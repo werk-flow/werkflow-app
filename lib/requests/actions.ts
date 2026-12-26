@@ -469,8 +469,9 @@ const PROMOTE_REFUSALS: ReadonlySet<string> = new Set([
 // Promote an unknown caller into a customer record without retyping: the new
 // customer, its first work site and its contact are created from the captured
 // caller fields and linked immediately. While the caller matches a customer,
-// only a promotion the user confirmed creates another one, and only for the
-// caller they confirmed; a page older than `confirmedCaller` names none. A retry
+// only a promotion the user confirmed creates another one. Every press names the
+// caller its page shows and creates nothing once another one is saved; a page
+// older than `confirmedCaller` names none. A retry
 // under `attemptKey` answers with the first promotion's customer.
 export async function promoteCallerToClient(
   rawRequestId: string,

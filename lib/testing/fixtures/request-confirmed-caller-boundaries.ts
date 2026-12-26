@@ -36,10 +36,10 @@ const { promoteCallerToClient } = await import('@/lib/requests/actions');
 world.rpc = () => ({ data: { ...request }, error: null });
 signInAs(world, 'buero');
 
-const promote = (id: unknown) =>
+const promote = (id: unknown, createDespiteMatches = true) =>
   promoteCallerToClient(
     String(id),
-    { createDespiteMatches: true, confirmedCaller: JSON.stringify(Object.values(caller)) },
+    { createDespiteMatches, confirmedCaller: JSON.stringify(Object.values(caller)) },
     attemptKey,
   );
 const promotion = {
@@ -56,10 +56,14 @@ const promotion = {
 
 assert.deepEqual(await promote(foreignRequest.id), { success: false, error: 'request_not_found' });
 
-// A colleague corrected any one field since: nothing is created.
+// A colleague corrected any one field since: neither press creates anything.
 for (const field of Object.keys(caller)) {
   Object.assign(request, caller, { [field]: null });
-  assert.deepEqual(await promote(request.id), { success: false, error: 'request_changed' });
+  for (const createDespiteMatches of [false, true])
+    assert.deepEqual(await promote(request.id, createDespiteMatches), {
+      success: false,
+      error: 'request_changed',
+    });
 }
 assert.deepEqual(world.rpcCalls, []);
 

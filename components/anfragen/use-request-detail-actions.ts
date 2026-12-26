@@ -106,7 +106,7 @@ function useRequestStatusToggle({
  * create a new one. While the caller matches a customer, the first press only
  * arms the create button; the second creates the customer anyway. A refresh
  * that brings another caller disarms it, so their matches are checked again;
- * the server refuses a second press that arrives before that refresh.
+ * the server refuses every press that arrives before that refresh.
  */
 function useCustomerCardActions(
   request: ClientRequest,
@@ -157,7 +157,7 @@ function useCustomerCardActions(
     void runPendingTask(async () => {
       const result = await promoteCallerToClient(
         request.id,
-        { createDespiteMatches: promoteArmed, confirmedCaller: promoteArmed ? caller : undefined },
+        { createDespiteMatches: promoteArmed, confirmedCaller: caller },
         promotion.attemptKey,
       ).catch(() => null);
       if (!result?.success) {
