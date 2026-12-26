@@ -7,7 +7,8 @@ import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { addLocalDays, formatBerlinLocalDate, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { assessPlanningOccurrences } from '@/lib/planning/server';
-import type { MaterializedOccurrence, PlanningAssignmentDraft } from '@/lib/planning/types';
+import { visitAssignments, type SourceAssignmentRow } from '@/lib/planning/edit-assignments';
+import type { MaterializedOccurrence } from '@/lib/planning/types';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { PlanningReadinessFacts } from './readiness';
 
@@ -24,7 +25,7 @@ export type ReadinessVisit = {
   start_date: string | null;
   end_date_exclusive: string | null;
   original_start_local: string | null;
-  assignments: Array<{ employee_record_id: string; team_source_id: string | null }>;
+  assignments: SourceAssignmentRow[];
 };
 
 function toMaterializedOccurrence(visit: ReadinessVisit): MaterializedOccurrence {
@@ -43,14 +44,6 @@ function toMaterializedOccurrence(visit: ReadinessVisit): MaterializedOccurrence
 /** The Berlin date a visit starts on. */
 function visitLocalDate(visit: ReadinessVisit): string | null {
   return visit.start_at ? formatBerlinLocalDate(visit.start_at) : visit.start_date;
-}
-
-/** The people on a visit as planning assignment drafts. */
-export function visitAssignments(visit: ReadinessVisit): PlanningAssignmentDraft[] {
-  return visit.assignments.map((assignment) => ({
-    employeeRecordId: assignment.employee_record_id,
-    teamSourceId: assignment.team_source_id,
-  }));
 }
 
 /** One scheduled visit of the organization by id; null after a logged failure, undefined when absent. */
@@ -128,7 +121,7 @@ export async function assessVisitReadiness(
 ): Promise<PlanningReadinessFacts | null> {
   const localDate = visit ? visitLocalDate(visit) : null;
   if (!visit || !localDate) return { state: 'no_visit' };
-  const assignments = visitAssignments(visit);
+  const assignments = visitAssignments(visit.assignments);
   if (assignments.length === 0) return { state: 'no_assignees' };
   const assessment = await assessPlanningOccurrences({
     orgId,

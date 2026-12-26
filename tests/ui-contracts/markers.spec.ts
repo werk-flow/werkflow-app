@@ -156,7 +156,7 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
       connected = await connect?.();
       page = await (connected ?? browser).newPage({
         deviceScaleFactor: SCALE,
-        viewport: { width: 1100, height: 760 },
+        viewport: { width: 1100, height: 1000 },
       });
       await openContractFixture(page, 'foundation', {
         stylesheet: true,
@@ -194,11 +194,54 @@ for (const [engine, connect] of Object.entries(ENGINES)) {
         .evaluateAll((markers) =>
           markers.flatMap((marker) => {
             const { height } = marker.getBoundingClientRect();
-            const line = Math.max(20, Number.parseFloat(getComputedStyle(marker).lineHeight));
-            return height < line + 0.1 ? [] : [`${marker.textContent}: ${height} px in a line of ${line} px`];
+            const words = document.createRange();
+            words.selectNodeContents(marker);
+            const lines = new Set(
+              Array.from(words.getClientRects())
+                .filter(({ width, height }) => width > 0 && height < 20)
+                .map(({ y }) => Math.round(y)),
+            ).size;
+            const line = Number.parseFloat(getComputedStyle(marker).lineHeight);
+            const room = Math.max(20, lines * line);
+            return height < room + 0.1 ? [] : [`${marker.textContent}: ${height} px in ${room} px`];
           }),
         );
       expect(lines).toEqual([]);
+    });
+
+    test('a sign stands in the middle of the first line of words that wrap, in both sizes', async () => {
+      const wrapped = await markers(page)
+        .locator('[data-wrapped-markers] [data-slot="marker"]')
+        .evaluateAll((all) =>
+          all.map((marker) => {
+            const box = marker.getBoundingClientRect();
+            const text = document.createRange();
+            const node = document.createTreeWalker(marker, NodeFilter.SHOW_TEXT).nextNode();
+            if (!node) throw new Error('A marker without words.');
+            text.selectNodeContents(node);
+            const lines = Array.from(text.getClientRects());
+            const first = lines[0];
+            if (!first) throw new Error('Words without a line.');
+            const sign = marker.querySelector('svg, [data-slot="marker-disc"]')?.getBoundingClientRect();
+            const glyph = getComputedStyle(marker, '::before');
+            const middle = sign
+              ? sign.y + sign.height / 2
+              : box.y + Number.parseFloat(glyph.marginTop) + Number.parseFloat(glyph.height) / 2;
+            return {
+              // A font's line box can be an odd number of pixels high.
+              centred: Math.abs(middle - first.y - first.height / 2) <= 0.5,
+              lines: lines.length > 1 ? 2 : 1,
+              height: box.height - lines.length * Number.parseFloat(getComputedStyle(marker).lineHeight),
+            };
+          }),
+        );
+      expect(wrapped).toHaveLength(8);
+      expect(wrapped.filter(({ lines }) => lines === 2)).toHaveLength(6);
+      // One 12 px line is 4 px lower than its sign; every other marker is exactly as high as its lines.
+      expect(wrapped.map(({ centred, height }) => [centred, height])).toEqual([
+        ...Array.from({ length: 7 }, () => [true, 0]),
+        [true, 4],
+      ]);
     });
 
     for (const scheme of ['light', 'dark'] as const) {

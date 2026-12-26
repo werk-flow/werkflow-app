@@ -23,7 +23,6 @@ import {
   assessVisitReadiness,
   loadNextJobVisit,
   loadReadinessVisit,
-  visitAssignments,
   type ReadinessVisit,
 } from './readiness-visit';
 import { dispatchReadFailed, loadEmployeeNameFacts, type EmployeeNameFacts } from './server';
@@ -259,7 +258,7 @@ async function loadVisitFacts(input: {
           input.admin,
           input.orgId,
           visit,
-          visitAssignments(visit).map((assignment) => assignment.employeeRecordId),
+          visit.assignments.map((assignment) => assignment.employee_record_id),
         )
       : Promise.resolve([]),
   ]);

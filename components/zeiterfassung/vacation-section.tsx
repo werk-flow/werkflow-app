@@ -3,10 +3,7 @@
 import { useState } from 'react';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { Card, CardContent } from '@/components/ui/card';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   withdrawVacationRequest,
   type OwnVacationOverview,
@@ -16,46 +13,14 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { DAILY_TARGET_LIVE_TABLES } from '@/lib/personnel/targets';
+import { AbsencePanelSkeleton, AbsenceSection } from './absence-section';
+import { lazyVacationRequestDialog } from './own-absence-dialogs';
 import { OwnVacationBalanceSummary } from './vacation-section-balance';
 import { getVacationRequestErrorMessage } from './vacation-section-messages';
-import { OwnVacationRequestDialog } from './vacation-section-request-dialog';
 import { OwnVacationRequestList } from './vacation-section-request-list';
 
 // Settle key for a request that has no row yet; request ids are UUIDs.
 const NEW_REQUEST_ID = 'new';
-
-/** The balance and the request button, or their skeleton while the first read runs. */
-function OwnVacationBalanceCard({
-  isLoading,
-  overview,
-  balance,
-  setShowRequestDialog,
-}: {
-  isLoading: boolean;
-  overview: OwnVacationOverview | null;
-  balance: OwnVacationOverview['balance'] | null;
-  setShowRequestDialog: (show: boolean) => void;
-}) {
-  return (
-    <Card>
-      <CardContent className="p-4">
-        {isLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-2 w-full" />
-            <Skeleton className="h-4 w-56" />
-          </div>
-        ) : (
-          <OwnVacationBalanceSummary
-            overview={overview}
-            balance={balance}
-            setShowRequestDialog={setShowRequestDialog}
-          />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 export function VacationSection() {
   const [showRequestDialog, setShowRequestDialog] = useState(false);
@@ -99,19 +64,15 @@ export function VacationSection() {
   const hasEntitlement = balance?.entitlementDays != null;
 
   return (
-    <div className="space-y-3">
-      <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground px-1">
-        Urlaub & Abwesenheit
-        <InlinePending active={busy.isBusy(NEW_REQUEST_ID)} />
-      </h2>
-
-      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
-        {/* A failed first read is a failure with retry, never an empty card. */}
+    <AbsenceSection title="Urlaub & Abwesenheit" pending={busy.isBusy(NEW_REQUEST_ID)}>
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {/* A failed first read is a failure with retry, never an empty panel. */}
         {loadFailed ? (
           <SectionError title="Die Urlaubsdaten konnten nicht geladen werden" onRetry={view.replace} />
+        ) : isLoading ? (
+          <AbsencePanelSkeleton kind="vacation" />
         ) : (
-          <OwnVacationBalanceCard
-            isLoading={isLoading}
+          <OwnVacationBalanceSummary
             overview={overview}
             balance={balance}
             setShowRequestDialog={setShowRequestDialog}
@@ -129,14 +90,15 @@ export function VacationSection() {
       </StaleRegion>
 
       {showRequestDialog && (
-        <OwnVacationRequestDialog
+        <lazyVacationRequestDialog.Dialog
+          open
           hasEntitlement={hasEntitlement}
-          onClose={(saved) => {
+          onOpenChange={(_open, saved) => {
             setShowRequestDialog(false);
             if (saved) void busy.run(NEW_REQUEST_ID, refetch);
           }}
         />
       )}
-    </div>
+    </AbsenceSection>
   );
 }

@@ -85,11 +85,7 @@ async function readEntryHistory(
     const status =
       statusFilter === 'all'
         ? undefined
-        : constrainedValue(
-            Constants.public.Enums.time_entry_status,
-            statusFilter,
-            'time entry status filter',
-          );
+        : constrainedValue(Constants.public.Enums.time_entry_status, statusFilter, 'time entry status');
     // A status on the read drops pending correction markers, even on approved time.
     const filter = status && status !== 'approved' && layout === 'entries' ? { status } : {};
     const [result, directChanges] = await Promise.all([

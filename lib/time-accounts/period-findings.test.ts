@@ -71,7 +71,7 @@ function findingsFor(input: {
       startInstant: '2026-08-31T22:00:00.000Z',
       endInstant: '2026-09-30T22:00:00.000Z',
       sources: { sessions: [], correctionRequests: [], correctionRevisions: [] },
-      index: { dates: DATES, entriesByEmployee: new Map() },
+      index: { dates: DATES, entriesByEmployee: new Map(), pendingByEmployee: new Map() },
       payloads: { findingPayload },
     },
   });
