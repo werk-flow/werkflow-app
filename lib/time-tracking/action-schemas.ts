@@ -88,7 +88,7 @@ export const timeEntryAuditInputSchema = getTimeEntriesInputSchema.omit({ status
 const auditName = z
   .object({ first_name: z.string().nullable(), last_name: z.string().nullable() })
   .transform(({ first_name, last_name }) =>
-    formatEmployeeRecordName({ firstName: first_name, lastName: last_name }),
+    first_name || last_name ? formatEmployeeRecordName({ firstName: first_name, lastName: last_name }) : null,
   )
   .nullable();
 

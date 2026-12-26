@@ -112,9 +112,18 @@ test('Büro sees whose time the Admin changed and the deletion of a former membe
   await expect(
     changes.getByRole('row', { name: /Kim Muster/ }).getByRole('cell', { name: 'Gelöscht' }),
   ).toBeVisible();
+  await expect(changes.getByRole('row', { name: /Löschung ausstehend/ }).getByRole('cell')).toHaveText([
+    'Robin Beispiel',
+    'Einstempeln · 07.09.2026, 07:30 · Löschung ausstehend',
+    'Einstempeln · 07.09.2026, 07:30 · Genehmigt',
+    'Robin Beispiel',
+    '09.09.2026, 10:25',
+  ]);
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(changes.getByText('Geändert von Robin Beispiel am 09.09.2026, 10:45')).toBeVisible();
   await expect(changes.getByText('Nachher: Gelöscht')).toBeVisible();
+  await expect(changes.getByText(/^Vorher: .*Löschung ausstehend$/)).toBeVisible();
+  await expect(changes.getByText(/^Nachher: .*Genehmigt$/)).toBeVisible();
 });
 
 test('Genehmigt keeps the pending correction visible and counts only approved entries', async ({ page }) => {

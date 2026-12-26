@@ -330,9 +330,9 @@ export type TimeEntryAuditEvent = {
   id: string;
   entryId: string;
   userId: string;
-  personName: string | null;
+  personName: string;
   actorId: string;
-  actorName: string | null;
+  actorName: string;
   action: 'edit' | 'delete';
   createdAt: string;
   before: AuditedEntryState;

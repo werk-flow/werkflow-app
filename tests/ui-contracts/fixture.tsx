@@ -1029,14 +1029,6 @@ createRoot(root).render(
         <EntryHistory
           organizationId="contract-organization"
           showDirectEntryChanges={window.uiContractFixture === 'entry-history-buero'}
-          members={
-            window.uiContractFixture === 'entry-history-buero'
-              ? [
-                  { user_id: 'worker', first_name: 'Alex', last_name: 'Test', email: '', role: 'employee' },
-                  { user_id: 'admin', first_name: 'Robin', last_name: 'Beispiel', email: '', role: 'admin' },
-                ]
-              : []
-          }
         />
       </main>
     </BannerProvider>

@@ -6,40 +6,39 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatProfileName, type MemberListEntry } from '@/lib/members/profile-name';
-import type { AuditedEntryState, TimeEntryAuditEvent } from '@/lib/time-tracking/types';
+import {
+  TIME_ENTRY_STATUS_LABELS,
+  type AuditedEntryState,
+  type TimeEntryAuditEvent,
+} from '@/lib/time-tracking/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 
 import { ENTRY_TYPE_LABELS } from './entry-history-labels';
 
-function describeState(state: AuditedEntryState): string {
-  return `${ENTRY_TYPE_LABELS[state.entryType]} · ${formatBerlinDateTime(state.timestamp)}`;
+function describeState(state: AuditedEntryState, showStatus: boolean): string {
+  const status = showStatus ? ` · ${TIME_ENTRY_STATUS_LABELS[state.status]}` : '';
+  return `${ENTRY_TYPE_LABELS[state.entryType]} · ${formatBerlinDateTime(state.timestamp)}${status}`;
 }
 
-function describeAfter(event: TimeEntryAuditEvent): string {
-  if (!event.after) return 'Gelöscht';
-  const jobNote = event.after.jobId === event.before.jobId ? '' : ' · Auftrag geändert';
-  return `${describeState(event.after)}${jobNote}`;
+function describeChange(event: TimeEntryAuditEvent) {
+  const { before, after } = event;
+  const showStatus = after !== null && after.status !== before.status;
+  const jobNote = after && after.jobId !== before.jobId ? ' · Auftrag geändert' : '';
+  return {
+    ...event,
+    before: describeState(before, showStatus),
+    after: after ? describeState(after, showStatus) + jobNote : 'Gelöscht',
+  };
 }
-
-type DirectEntryChangesProps = {
-  events: readonly TimeEntryAuditEvent[];
-  members: readonly MemberListEntry[];
-};
 
 /** Renders from the Verlauf's read: its skeleton, failure and stale marking cover this section too. */
-export function DirectEntryChanges({ events, members }: DirectEntryChangesProps) {
+export function DirectEntryChanges({ events }: { events: readonly TimeEntryAuditEvent[] }) {
   const [selectedPage, setPage] = useState(1);
   // Hidden while empty: no entry in the window changed directly.
   if (events.length === 0) return null;
   const page = Math.min(selectedPage, lastListPage(events.length));
   const offset = (page - 1) * LIST_PAGE_SIZE;
-  const names = new Map(members.map((member) => [member.user_id, formatProfileName(member)]));
-  const changes = events.slice(offset, offset + LIST_PAGE_SIZE).map((event) => ({
-    ...event,
-    personName: names.get(event.userId) ?? event.personName ?? 'Unbekannt',
-    actorName: names.get(event.actorId) ?? event.actorName ?? 'Unbekannt',
-  }));
+  const changes = events.slice(offset, offset + LIST_PAGE_SIZE).map(describeChange);
 
   return (
     <section className="space-y-3" aria-labelledby="direct-entry-changes-heading">
@@ -59,8 +58,8 @@ export function DirectEntryChanges({ events, members }: DirectEntryChangesProps)
               data-time-entry-audit-event={event.id}
             >
               <p className="text-sm font-medium">{event.personName}</p>
-              <p className="text-sm">Vorher: {describeState(event.before)}</p>
-              <p className="text-sm">Nachher: {describeAfter(event)}</p>
+              <p className="text-sm">Vorher: {event.before}</p>
+              <p className="text-sm">Nachher: {event.after}</p>
               <p className="text-sm text-muted-foreground">
                 Geändert von {event.actorName} am {formatBerlinDateTime(event.createdAt)}
               </p>
@@ -82,8 +81,8 @@ export function DirectEntryChanges({ events, members }: DirectEntryChangesProps)
               {changes.map((event) => (
                 <TableRow key={event.id} data-time-entry-audit-event={event.id}>
                   <TableCell className="font-medium wrap-anywhere">{event.personName}</TableCell>
-                  <TableCell>{describeState(event.before)}</TableCell>
-                  <TableCell>{describeAfter(event)}</TableCell>
+                  <TableCell>{event.before}</TableCell>
+                  <TableCell>{event.after}</TableCell>
                   <TableCell className="wrap-anywhere">{event.actorName}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {formatBerlinDateTime(event.createdAt)}

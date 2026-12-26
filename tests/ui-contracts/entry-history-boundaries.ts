@@ -72,11 +72,19 @@ export async function readInBackground(kind: string, input: { status?: string })
         action: 'edit',
         userId: 'admin',
         actorId: 'admin',
+        actorName: 'Robin Beispiel',
+        personName: 'Robin Beispiel',
         createdAt: '2026-09-09T08:30:00Z',
         before,
         after: { ...before, timestamp: '2026-09-07T05:00:00Z' },
       };
-      const employeeEdit = { ...edit, id: 'employee', userId: 'worker', createdAt: '2026-09-09T08:45:00Z' };
+      const employeeEdit = {
+        ...edit,
+        id: 'employee',
+        userId: 'worker',
+        personName: 'Alex Test',
+        createdAt: '2026-09-09T08:45:00Z',
+      };
       const deletion = {
         ...employeeEdit,
         id: 'deletion',
@@ -86,7 +94,14 @@ export async function readInBackground(kind: string, input: { status?: string })
         after: null,
         createdAt: '2026-09-09T08:35:00Z',
       };
-      return { success: true, events: [employeeEdit, deletion, edit] };
+      const decision = {
+        ...edit,
+        id: 'decision',
+        before: { ...before, status: 'pending_delete' },
+        after: before,
+        createdAt: '2026-09-09T08:25:00Z',
+      };
+      return { success: true, events: [employeeEdit, deletion, edit, decision] };
     }
     case 'time-entries': {
       const finalBreak = fixture === 'entry-history-final-break';

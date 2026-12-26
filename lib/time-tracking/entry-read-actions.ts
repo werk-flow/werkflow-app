@@ -3,6 +3,8 @@ import type { ActionFailure } from '@/lib/action-result';
 import { logReadFailure, logReadErrors } from '@/lib/data/read-request-cache';
 import { readJobAssignmentOfUser } from '@/lib/jobs/job-access-reads';
 import { logError } from '@/lib/logging';
+import { formatEmployeeRecordName } from '@/lib/personnel/types';
+import { readProfileReferences } from '@/lib/profile-reference';
 import { resolveActionContextFor } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
@@ -244,15 +246,27 @@ export async function getTimeEntryAuditEvents(rawParams: {
       logReadFailure('getTimeEntryAuditEvents: malformed audit event', { code: 'malformed_row' });
       return { success: false, error: 'fetch_failed' };
     }
+    // Only the authorized events supply IDs. Former members keep their name, never their email.
+    const ids = rows.data.flatMap((row) => [row.user_id ?? row.actor_id, row.actor_id]);
+    const references = await readProfileReferences(admin, organizationId, ids);
+    if (references.error) {
+      logReadFailure('getTimeEntryAuditEvents: profile read failed', references.error);
+      return { success: false, error: 'fetch_failed' };
+    }
+    const nameOf = (id: string, personnelName: string | null) => {
+      const profile = references.data.get(id);
+      if (profile?.firstName || profile?.lastName) return formatEmployeeRecordName(profile);
+      return personnelName ?? profile?.email ?? 'Unbekannt';
+    };
     return {
       success: true,
       events: rows.data.map((row) => ({
         id: row.id,
         entryId: row.entry_id,
         userId: row.user_id ?? row.actor_id,
-        personName: row.person,
+        personName: nameOf(row.user_id ?? row.actor_id, row.person),
         actorId: row.actor_id,
-        actorName: row.actor,
+        actorName: nameOf(row.actor_id, row.actor),
         action: row.action,
         createdAt: row.created_at,
         before: toAuditedEntryState(row.before_entry),

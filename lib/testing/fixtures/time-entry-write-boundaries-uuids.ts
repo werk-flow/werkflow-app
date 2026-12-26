@@ -123,11 +123,13 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
+  profiles: [{ id: formerUser, first_name: 'Kim', last_name: 'Muster', is_member: false }],
   // The oldest self-edits predate the two personnel links.
   time_entry_audit_events: [
     { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, userId: null },
     { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, userId: strangerUser },
     { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, userId: colleagueUser },
+    { organizationId: ownOrganization, entryId: ownIn, actorId: formerUser, userId: employeeUser },
   ].map(({ organizationId, entryId, actorId, userId }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
@@ -136,7 +138,12 @@ const tables: InMemoryTables = {
     user_id: userId,
     is_own_change: userId === null || userId === actorId,
     person: userId ? { first_name: 'Alex', last_name: 'Test' } : null,
-    actor: userId ? { first_name: 'Robin', last_name: 'Beispiel' } : null,
+    actor:
+      actorId === formerUser
+        ? { first_name: null, last_name: null }
+        : userId
+          ? { first_name: 'Robin', last_name: 'Beispiel' }
+          : null,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -205,6 +212,12 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      if (name === 'list_profile_references') {
+        assert.equal(args.p_organization_id, ownOrganization);
+        assert.ok(Array.isArray(args.p_user_ids));
+        assert.ok(!args.p_user_ids.includes(strangerUser));
+        return admin.from('profiles').select().in('id', args.p_user_ids);
+      }
       // The days' approved corrections: none. A read, so neither recorded nor refused.
       if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
@@ -273,7 +286,13 @@ assert.deepEqual(
   [
     [callerIn, callerUser, yesterday(8), yesterday(7)],
     [colleagueIn, callerUser, yesterday(8), yesterday(7)],
+    [ownIn, formerUser, yesterday(8), yesterday(7)],
   ],
+);
+assert.equal(
+  audit.events.find((event) => event.actorId === formerUser)?.actorName,
+  'Kim Muster',
+  'The profile still names a former editor whose personnel record has no name.',
 );
 const ownAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser });
 assert.ok(ownAudit.success);

@@ -287,7 +287,6 @@ type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   view: LiveViewState<EntryHistoryData>;
   /** The last read failed: the rows stay, marked stale and inert below its retry. */
   isStale: boolean;
-  members: MemberListEntry[];
   onResetFilters: () => void;
 };
 
@@ -297,7 +296,6 @@ function EntryHistoryRegion({
   hasRange,
   view,
   isStale,
-  members,
   onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
@@ -317,7 +315,7 @@ function EntryHistoryRegion({
   ) : (
     <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
       <EntryHistoryFound layout={layout} data={view.data} onResetFilters={onResetFilters} {...actionProps} />
-      <DirectEntryChanges events={view.data.directChanges} members={members} />
+      <DirectEntryChanges events={view.data.directChanges} />
     </StaleRegion>
   );
 }
@@ -419,7 +417,6 @@ export function EntryHistory({
         hasRange={hasRange}
         view={view}
         isStale={view.isStale}
-        members={members}
         onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}
