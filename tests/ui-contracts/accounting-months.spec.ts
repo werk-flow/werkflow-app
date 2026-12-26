@@ -50,7 +50,7 @@ for (const width of [375, 1280]) {
       'Oktober 2026',
       'September 2026',
     ]);
-    await expect(rows(page)).toContainText(['Offen', 'Übergeben', 'Ersetzt', 'Angenommen']);
+    await expect(rows(page)).toContainText(['Offen', 'Wartet auf Antwort', 'Ersetzt', 'Angenommen']);
     await expect(rows(page)).toContainText([
       '3 Punkte zu klären',
       'Übergabe 3, ersetzt Übergabe 2',
@@ -58,7 +58,7 @@ for (const width of [375, 1280]) {
       'Übergabe 1',
     ]);
     await expect(rows(page)).toContainText(['47.046,40 €', '39.865,00 €', '39.865,00 €', '28.512,40 €']);
-    await expect(rows(page).filter({ hasText: 'Übergeben' })).toContainText(
+    await expect(rows(page).filter({ hasText: 'Wartet auf Antwort' })).toContainText(
       phone ? 'seit 16.12.2026' : '16.12.2026',
     );
     await expect(rows(page).filter({ hasText: 'November 2026' })).toContainText(phone ? '21 Belege' : '21');

@@ -4,19 +4,11 @@ import { StatusPill } from '@/components/ui/badge';
 import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
+import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
 import type { AccountingMonth } from '@/lib/accounting/months-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { AccountingMonthsTable } from './accounting-months-skeleton';
-
-const labels: Record<AccountingMonth['state'], string> = {
-  open: 'Offen',
-  draft: 'Bereit zur Übergabe',
-  handed_over: 'Übergeben',
-  accepted: 'Angenommen',
-  rejected: 'Abgelehnt',
-  replaced: 'Ersetzt',
-};
 
 export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 
@@ -39,7 +31,7 @@ function monthRow(row: AccountingMonth, index: number, rows: AccountingMonth[]) 
     amount: formatEuroCents(row.sum_cents),
     status: (
       <StatusPill domain="accountingHandover" state={row.state}>
-        {labels[row.state]}
+        {ACCOUNTING_HANDOVER_LABELS[row.state]}
       </StatusPill>
     ),
     marker: findings !== null && findings > 0 && (

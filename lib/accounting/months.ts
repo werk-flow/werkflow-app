@@ -1,5 +1,14 @@
 import { formatBerlin } from '@/lib/utils';
-import type { AccountingMonths } from './months-read';
+import type { AccountingMonth, AccountingMonths } from './months-read';
+
+export const ACCOUNTING_HANDOVER_LABELS: Record<AccountingMonth['state'], string> = {
+  open: 'Offen',
+  draft: 'Bereit zur Übergabe',
+  handed_over: 'Wartet auf Antwort',
+  accepted: 'Angenommen',
+  rejected: 'Abgelehnt',
+  replaced: 'Ersetzt',
+};
 
 /** Two outstanding months fit the heading. The rows keep every handover, including replacements. */
 export function accountingSummary(result: AccountingMonths | null): string {
