@@ -85,14 +85,14 @@ export async function finishLoginDeletions(): Promise<{ finished: number; failed
     logError('finishLoginDeletions: list failed', error);
     return { finished: 0, failed: 1 };
   }
-  let finished = 0;
+  let failed = 0;
   for (const userId of userIds) {
     try {
       await finishLoginDeletion(admin, userId);
-      finished += 1;
     } catch (failure) {
       logError('finishLoginDeletions: a deletion stays unfinished', failure);
+      failed += 1;
     }
   }
-  return { finished, failed: userIds.length - finished };
+  return { finished: userIds.length - failed, failed };
 }

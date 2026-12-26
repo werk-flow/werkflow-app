@@ -86,10 +86,10 @@ export async function deleteAccount(): Promise<DeleteAccountResult> {
     return { success: false, error: 'delete_failed' };
   }
 
-  // The login is gone, so the person cannot try again: the nightly run finishes what fails here.
   try {
     await finishLoginDeletion(admin, user.id);
   } catch (failure) {
+    // best-effort: the login is gone, so the person cannot try again; the nightly run finishes this and reports what it cannot.
     logError('deleteAccount: the deletion stays unfinished until the nightly run', failure);
   }
 
