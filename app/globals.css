@@ -305,7 +305,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   .list-figures {
     --text-figure-key: --spacing(8);
   }
-  .list-sheet label {
+  .list-sheet [data-slot='field'] > label {
     align-items: end;
   }
   .list-check {

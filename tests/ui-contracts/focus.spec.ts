@@ -366,3 +366,25 @@ test('a refused save leaves the focus where the person moved it meanwhile', asyn
   await expect(dialog.getByText('Die Änderung konnte nicht gespeichert werden.')).toBeVisible();
   await expect(note).toBeFocused();
 });
+
+for (const { name, role } of [
+  { name: 'Speichern', role: 'button' },
+  { name: 'Bezeichnung', role: 'textbox' },
+] as const) {
+  test(`a second Enter after „${name}“ does not confirm the warning that came back`, async ({ page }) => {
+    await page.getByRole('button', { name: 'Dialog mit Warnung öffnen' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Gerät ändern' });
+    const field = dialog.getByRole('textbox', { name: 'Bezeichnung' });
+    // The changed name takes the warning back, so the button is called „Speichern“ again before the next save.
+    for (const value of ['Pumpe', 'Pumpe 2']) {
+      await field.fill(value);
+      await dialog.getByRole(role, { name, exact: true }).press('Enter');
+      await expect(dialog).toBeFocused();
+      await refuseSave(page);
+      await expect(dialog.getByRole('button', { name: 'Trotzdem speichern' })).toBeEnabled();
+      await expect(dialog).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog).not.toHaveAttribute('aria-busy');
+    }
+  });
+}
