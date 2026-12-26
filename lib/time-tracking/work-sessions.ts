@@ -196,7 +196,10 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   let onBreak = false;
 
   for (const [index, entry] of activeEntries.entries()) {
-    if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
+    if (
+      currentBreakStart &&
+      (!closesOnStartDay(currentBreakStart, entry) || (entry.entryType === 'clock_in' && !onBreak))
+    ) {
       sessions.push({
         breakStart: currentBreakStart,
         breakEnd: null,
@@ -255,6 +258,11 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   return sessions;
 }
 
+/** Only a closed or still-running break occupies time. A superseded start has no window. */
+export function breakWindows(entries: TimeEntry[]): BreakSession[] {
+  return calculateBreakSessions(entries).filter(({ breakEnd, isOpen }) => breakEnd !== null || isOpen);
+}
+
 /**
  * Since when the work or break that runs has gone on without a gap. `startedAt` is its own start, for
  * a read in the instant of a switch: what runs has no length yet, and `entries` leave it out.
@@ -262,7 +270,7 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
 export function runsWithoutGapSince(entries: TimeEntry[], startedAt: string): string {
   const intervals = [
     ...calculateWorkSessions(entries).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
-    ...calculateBreakSessions(entries).map(({ breakStart, breakEnd }) => ({
+    ...breakWindows(entries).map(({ breakStart, breakEnd }) => ({
       start: breakStart,
       end: breakEnd,
     })),

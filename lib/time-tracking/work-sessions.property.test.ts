@@ -3,8 +3,9 @@ import fc from 'fast-check';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
+import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntry } from './types';
-import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
+import { calculateBreakSessions, calculateWorkSessions, runsWithoutGapSince } from './work-sessions';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rules come from
 // docs/features/time-tracking.md, "Activities" and "Targets": recorded work runs from a start to
@@ -77,6 +78,40 @@ describe('A recorded day’s sessions', () => {
         );
       }),
     );
+  });
+
+  test('leave a stamped break unpaired and inactive when another clock-in follows', () => {
+    const start = Date.parse('2026-09-07T08:00:00Z');
+    const breakStart = recordedEntry('break', 'break_start', start);
+    fc.assert(
+      fc.property(fc.boolean(), fc.integer({ min: 1, max: 600 }), (tiedClockOut, gap) => {
+        const next = start + gap * MINUTE_MS;
+        const breaks = calculateBreakSessions([
+          breakStart,
+          ...(tiedClockOut ? [recordedEntry('out', 'clock_out', start)] : []),
+          recordedEntry('later-in', 'clock_in', next),
+          recordedEntry('later-out', 'clock_out', next + 60 * MINUTE_MS),
+        ]);
+        expect(breaks).toMatchObject([{ breakStart, breakEnd: null, durationMinutes: null, isOpen: false }]);
+      }),
+      { examples: [[true, 60]] },
+    );
+  });
+
+  test('a new shift read at its start does not run from an earlier unpaired break', () => {
+    const entries = [
+      recordedEntry('in', 'clock_in', Date.parse('2026-09-07T06:00:00Z')),
+      recordedEntry('break', 'break_start', Date.parse('2026-09-07T10:00:00Z')),
+      recordedEntry('later-in', 'clock_in', Date.parse('2026-09-07T10:30:00Z')),
+      recordedEntry('later-out', 'clock_out', Date.parse('2026-09-07T14:00:00Z')),
+    ];
+    const start = '2026-09-07T15:00:00.000Z';
+    setSystemTime(new Date(start));
+    try {
+      expect(runsWithoutGapSince(entries, start)).toBe(start);
+    } finally {
+      setSystemTime(RECORDED_DAY_CLOCK);
+    }
   });
 
   test('close a start with a clock-out at the next midnight, and orphan it past that midnight', () => {

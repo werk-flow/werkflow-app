@@ -3,6 +3,7 @@
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
 import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
@@ -21,6 +22,7 @@ import {
   now,
   onThePhone,
   onTheWeb,
+  readClock,
   rowsOf,
   startAt,
   startCase,
@@ -317,6 +319,27 @@ const cases: Record<string, Case> = {
     const running = await byHandAndStored('25:45', ...pair);
     await clock('26:00', 'end');
     return [...running, ...(await byHandAndStored('27:00', ...pair))];
+  },
+  'an admin enters afternoon work before a break that stays open': async () => {
+    const saved = await byHandFor(workerId, 'admin', '07:00', [
+      ['clock_in', '12:30'],
+      ['clock_out', '16:00'],
+    ]);
+    assert.ok(saved.success);
+    await clock('08:00', 'start', 'work');
+    await clock('12:00', 'switch', 'break');
+    goTo('16:10');
+    const { state, shows } = await readClock();
+    const { breakdown } = computeZeiterfassungLiveTotals(state, shows.presence, undefined, Date.parse(now()));
+    return { liveBreakMinutes: breakdown.breakMinutes };
+  },
+  'the office adds a shift after work that followed an unpaired break': async () => {
+    older(['clock_in', '08:00'], ['break_start', '12:00'], ['clock_in', '12:30'], ['clock_out', '16:00']);
+    const saved = await byHandFor(workerId, 'admin', '19:00', [
+      ['clock_in', '17:00'],
+      ['clock_out', '18:00'],
+    ]);
+    return saved.success ? 'accepted' : saved.error;
   },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import {
-  breakOverWorkSeconds,
   corrected,
   liveSession,
   type LiveTime,
@@ -227,12 +226,11 @@ if (ownProcess)
       expect([prepared.work / 60, prepared.blocked]).toEqual([240, ['missing_clock']]);
     });
 
-    test('a break that lost its end before a clock-in counts nothing and blocks; the week lets it run on over the work', async () => {
+    test('a break without an end before a clock-in counts nothing in the week or account and blocks close', async () => {
       const older: Entries = [
         ['clock_in', at('07:00')],
         ['break_start', at('10:00')],
       ];
-      // Live work from 12:00 to 14:15. The week ends the break of 10:00 at 14:15.
       for (const time of [
         { ...fromNoon, older: olderTime(older) },
         { ...fromNoon, older: olderTime(older.slice(0, 1)), handOvers: written(older.slice(1)) },
@@ -243,8 +241,7 @@ if (ownProcess)
           0,
           ['missing_clock'],
         ]);
-        expect(weekSeconds(time, DAYS)).toEqual({ work: 315 * 60, rest: 255 * 60 });
-        expect(breakOverWorkSeconds(time, DAYS)).toBe(255 * 60);
+        expect(weekSeconds(time, DAYS)).toEqual({ work: 315 * 60, rest: 0 });
       }
     });
 
@@ -253,11 +250,7 @@ if (ownProcess)
         fc.asyncProperty(handedOverArbitrary, async (time) => {
           const { work, rest, blocked } = await prepareLiveTime(time);
           const missesEnd = weekMissesEnd(time, DAYS);
-          const week = weekSeconds(time, DAYS);
-          // The one difference: a break that lost its end counts nothing here, and it blocks.
-          const overWork = breakOverWorkSeconds(time, DAYS);
-          expect({ work, rest }).toEqual({ work: week.work, rest: week.rest - overWork });
-          if (overWork > 0) expect(blocked).toEqual(['missing_clock']);
+          expect({ work, rest }).toEqual(weekSeconds(time, DAYS));
           if (missesEnd || blocked.length > 0) expect(blocked).toEqual(['missing_clock']);
           if (isComplete(time) && !missesEnd) expect(blocked).toEqual([]);
         }),
