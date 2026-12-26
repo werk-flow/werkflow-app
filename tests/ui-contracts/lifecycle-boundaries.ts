@@ -143,6 +143,7 @@ declare global {
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-filing'
+      | 'inventory-refresh'
       | 'inventory-unit'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'

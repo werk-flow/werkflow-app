@@ -114,7 +114,11 @@ import {
   initializeSupplierCatalogBoundary,
   SupplierCatalogContractFixture,
 } from './supplier-catalog-boundaries';
-import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
+import {
+  initializeInventoryUnitBoundary,
+  InventoryRefreshContractFixture,
+  InventoryUnitContractFixture,
+} from './inventory-unit-boundaries';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -774,8 +778,9 @@ if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
-    hydrationRoot.dataset.fixture === 'instruction-hydration'
-      ? 'instruction-hydration'
+    hydrationRoot.dataset.fixture === 'instruction-hydration' ||
+      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
 // The root layout's host of the unsent-work question, which no fixture renders.
@@ -812,6 +817,10 @@ createRoot(root).render(
     <GoodsReceiptContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
+  ) : window.uiContractFixture === 'inventory-refresh' ? (
+    <BannerProvider>
+      <InventoryRefreshContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'article-terms' ? (
     <BannerProvider>
       <ArticleTermsContractFixture />

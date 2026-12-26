@@ -1,5 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { hiddenHeader, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import {
+  hiddenHeader,
+  SkeletonList,
+  SkeletonTable,
+  type SkeletonColumn,
+} from '@/components/ui/skeleton-table';
 
 // One column definition for the item table and its route skeleton, so header
 // count, alignment, and widths cannot drift apart (design canon: skeletons
@@ -40,3 +46,20 @@ export const INVENTORY_ITEM_COLUMNS: readonly SkeletonColumn[] = [
     skeleton: <Skeleton className="size-8" />,
   },
 ];
+
+/** The articles while they load: cards on a phone, the table from the tablet on. */
+export function InventoryItemsSkeleton() {
+  return (
+    <>
+      <SkeletonList className="md:hidden">
+        <div className="min-w-0 flex-1 space-y-1">
+          <Skeleton className="my-0.5 h-4 w-2/3" />
+          <Skeleton className="my-0.5 h-3 w-1/2" />
+          <Skeleton className="my-0.5 h-3 w-3/4" />
+        </div>
+        <IconButtonSkeleton />
+      </SkeletonList>
+      <SkeletonTable columns={INVENTORY_ITEM_COLUMNS} className="hidden overflow-hidden bg-card md:block" />
+    </>
+  );
+}
