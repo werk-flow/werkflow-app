@@ -131,6 +131,7 @@ export type LabeledColumn = Exclude<ExportColumn, SecretColumn>;
 
 /** The CSV file of each exported table, without its folder and extension. */
 export const TABLE_FILES: Record<ExportTable, string> = {
+  account_deletion_requests: 'Kontolöschungen_Anfragen',
   accounting_export_events: 'Buchhaltung_Übergaben_Verlauf',
   accounting_export_facts: 'Buchhaltung_Übergaben_Belege',
   accounting_export_items: 'Buchhaltung_Übergaben_Buchungen',

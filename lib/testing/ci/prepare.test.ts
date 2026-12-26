@@ -59,7 +59,7 @@ esac
   supabase: `#!/usr/bin/env bash
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
-  --version) echo 2.121.0 ;;
+  --version) echo 2.122.1 ;;
   start)
     if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
     cp "$STUB/started-containers" "$STUB/containers" ;;

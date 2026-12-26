@@ -1,4 +1,4 @@
-// How often creating a job and changing its team wait for the database, and
+// How often creating a job, converting a request into one and changing a team wait for the database, and
 // that the qualification check and the visit's capacity check, which run side
 // by side, keep every refusal and its order: the real actions over the
 // in-memory database. The qualification check speaks first, and nothing is
@@ -22,6 +22,13 @@ const [erikUser, mehmetUser, strangerUser] = [id(2, 1), id(2, 2), id(2, 3)];
 const [capability, templateVersion] = [id(3, 1), id(4, 1)];
 // Two jobs without people yet, each with its visit: one on a free day, one beside other work.
 const [quietJob, crowdedJob] = [id(5, 1), id(5, 2)];
+const [openRequest, closedRequest, convertedRequest, foreignRequest] = [
+  id(8, 1),
+  id(8, 2),
+  id(8, 3),
+  id(8, 4),
+];
+const client = id(8, 5);
 const inA = { organization_id: ORGANIZATION_A };
 // Far ahead, so no visit has started whatever day the suite runs. Both are weekdays.
 const [freeDay, busyDay] = ['2099-11-06', '2099-11-05'];
@@ -51,6 +58,13 @@ const visitOf = (jobId: string, index: number, day: string): Row => ({
   end_date_exclusive: null,
   original_start_local: `${day}T08:00`,
   assignments: [],
+});
+const requestRow = (requestId: string, status: string): Row => ({
+  id: requestId,
+  ...inA,
+  client_id: client,
+  summary: 'Heizung fällt aus',
+  status,
 });
 const crew = [erik, mehmet];
 const personnel = (): Record<string, Row[]> => ({
@@ -140,6 +154,12 @@ const work = (): Record<string, Row[]> => ({
       superseded_at: null,
     },
   ],
+  client_requests: [
+    requestRow(openRequest, 'offen'),
+    requestRow(closedRequest, 'geschlossen'),
+    requestRow(convertedRequest, 'umgewandelt'),
+    { ...requestRow(foreignRequest, 'offen'), organization_id: ORGANIZATION_B },
+  ],
   // Both already work 08:00 to 10:00 in Berlin on the busy day.
   planning_occurrences: [
     {
@@ -164,6 +184,7 @@ const world = installActionWorld(seed());
 const waits = await installRequestWaits(world);
 const logged = spyOn(console, 'error').mockImplementation(() => undefined);
 const { createJob, updateJobAssignments } = await import('@/lib/jobs/actions');
+const { convertRequestToJob } = await import('@/lib/requests/actions');
 
 /** Lets the reads a refusal no longer waited for end, so they never join the next call's waits. */
 async function finishLeftoverReads(): Promise<void> {
@@ -234,6 +255,14 @@ async function refused(name: string, code: string, changes: Changes, failing: st
   return { answer, rounds };
 }
 
+/** The last call logged the capacity failure that its answer does not name. */
+function assertCapacityFailureLogged(): void {
+  assert.ok(
+    logged.mock.calls.some(([label]) => String(label).includes('capacity check failed')),
+    'the failure behind an earlier refusal is logged',
+  );
+}
+
 // The role decides before both checks.
 signInAs(world, 'employee');
 waits.reset();
@@ -283,10 +312,7 @@ await refused('a job without holidays', 'unexpected_error', {}, ['organization_c
 await refused('a missing qualification without holidays', 'qualification_warning', unqualified, [
   'organization_calendar',
 ]);
-assert.ok(
-  logged.mock.calls.some(([label]) => String(label).includes('capacity check failed')),
-  'the failure behind an earlier refusal is logged',
-);
+assertCapacityFailureLogged();
 
 // Both confirmed: the write carries both reasons and both fingerprints.
 assert.ok('evaluation' in both.answer);
@@ -412,4 +438,106 @@ assert.deepEqual(
     teamPlanning.fingerprint,
     teamPlanning.reason,
   ],
+);
+
+// --- A request becomes a job: the checks of a new job, behind the request's own. ---
+const convert = (changes: Changes = {}, failing: string[] = [], requestId = openRequest) =>
+  run(() => convertRequestToJob(requestId, { ...newJob, clientId: client, ...changes }), failing);
+async function conversionRefused(name: string, code: string, ...call: Parameters<typeof convert>) {
+  const { answer, rounds, writes } = await convert(...call);
+  assert.ok(!answer.success, `${name} is refused`);
+  assert.equal(answer.error, code, name);
+  assert.deepEqual(writes, [], `${name} writes nothing`);
+  return { answer, rounds };
+}
+
+for (const [name, changes, expected] of savedJobs) {
+  const { answer, rounds } = await convert(changes);
+  assert.equal(answer.success, true, `a conversion with ${name}: ${JSON.stringify(answer)}`);
+  assert.deepEqual(rounds.at(-1), ['rpc/convert_client_request_to_job_with_visit_assessment']);
+  // One wait and one request more than a new job: the request itself.
+  assert.deepEqual(
+    { waits: rounds.length, requests: rounds.flat().length },
+    { waits: expected.waits + 1, requests: expected.requests + 1 },
+    `a conversion with ${name}: ${JSON.stringify(rounds)}`,
+  );
+}
+
+// The request's own refusals start neither check, though both would refuse too.
+const wrongTwice = { ...unqualified, ...overlapping };
+const requestRefusals: Array<[name: string, code: string, changes: Changes, requestId: string]> = [
+  ['a foreign request', 'request_not_found', {}, foreignRequest],
+  ['a closed request', 'already_converted', {}, closedRequest],
+  ['a converted request', 'already_converted', {}, convertedRequest],
+  ['a job inside a project', 'standalone_job_only', { projectId: id(8, 6) }, openRequest],
+  ['a request without a customer', 'client_required', { clientId: '' }, openRequest],
+];
+for (const [name, code, changes, requestId] of requestRefusals) {
+  await conversionRefused(name, code, { ...wrongTwice, ...changes }, [], requestId);
+  // Read after the leftover reads ended, so a check started in vain would show.
+  assert.deepEqual(waits.rounds, [['identity'], ['client_requests']], `${name} starts neither check`);
+}
+
+const conversionGap = await conversionRefused(
+  'an unqualified conversion',
+  'qualification_warning',
+  unqualified,
+);
+assert.equal(
+  conversionGap.rounds.length,
+  5,
+  'an unqualified conversion does not wait for the capacity check',
+);
+await conversionRefused('an overlapping conversion', 'planning_warning', overlapping);
+const conversionBoth = await conversionRefused('both for a conversion', 'qualification_warning', wrongTwice);
+for (const table of capacityReads) {
+  await conversionRefused(`a conversion without ${table}`, 'load_failed', { selectedUserIds: [mehmetUser] }, [
+    table,
+  ]);
+  await conversionRefused(
+    `an unqualified conversion without ${table}`,
+    'qualification_warning',
+    unqualified,
+    [table],
+  );
+}
+await conversionRefused('a conversion without holidays', 'unexpected_error', {}, noHolidays);
+await conversionRefused(
+  'an unqualified conversion without holidays',
+  'qualification_warning',
+  unqualified,
+  noHolidays,
+);
+assertCapacityFailureLogged();
+
+assert.ok('evaluation' in conversionBoth.answer);
+const conversionApproval = {
+  fingerprint: conversionBoth.answer.evaluation.fingerprint,
+  reason: 'Erik kommt dazu',
+};
+const conversionOverlap = await conversionRefused('a confirmed conversion', 'planning_warning', {
+  ...wrongTwice,
+  assignmentApproval: conversionApproval,
+});
+assert.ok('fingerprint' in conversionOverlap.answer);
+const conversionPlanning = {
+  fingerprint: conversionOverlap.answer.fingerprint,
+  reason: 'Mit Mehmet abgestimmt',
+};
+const converted = await convert({
+  ...wrongTwice,
+  assignmentApproval: conversionApproval,
+  planningApproval: conversionPlanning,
+});
+assert.equal(converted.answer.success, true);
+const conversionArgs = converted.writes[0]?.args;
+assert.ok(isJsonRecord(conversionArgs?.p_visit_assessment));
+assert.deepEqual(
+  [
+    conversionArgs.p_organization_id,
+    conversionArgs.p_request_id,
+    conversionArgs.p_coverage_fingerprint,
+    conversionArgs.p_visit_assessment.capacity_fingerprint,
+  ],
+  [ORGANIZATION_A, openRequest, conversionApproval.fingerprint, conversionPlanning.fingerprint],
 );

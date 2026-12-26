@@ -4,7 +4,6 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
-import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -12,6 +11,7 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
@@ -25,6 +25,7 @@ import { EquipmentDetailContent } from '@/components/service/equipment-detail-co
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
@@ -47,6 +48,7 @@ import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import type { StandbyRuleSettings } from '@/lib/time-tracking/standby-rule-read';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CLOCK_USER_ID } from './clock-state-fixture';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -81,6 +83,7 @@ const FEEDBACK_FIXTURES = [
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
+  'account-deletion',
   'ai-settings',
   'ki-memory',
   'time-standby-rule-admin',
@@ -111,6 +114,7 @@ const readClientRelations = () => structuredClone(window.uiContractClientRelatio
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
+const readAccountDeletion = () => structuredClone(window.uiContractAccountDeletion);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
 const readMemory = () => (window.uiContractMemoryReadFails ? null : structuredClone(window.uiContractMemory));
 
@@ -119,6 +123,19 @@ function AiSettingsHost(): React.JSX.Element {
   return (
     <BannerProvider>
       <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+    </BannerProvider>
+  );
+}
+
+function AccountDeletionHost(): React.JSX.Element {
+  const state = useRouteProps(readAccountDeletion);
+  return (
+    <BannerProvider>
+      <AccountDeletionCard
+        organizationId="00000000-0000-4000-8000-0000000000a1"
+        organizationName="Haustechnik Krämer GmbH"
+        state={state}
+      />
     </BannerProvider>
   );
 }
@@ -529,7 +546,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryDialog />
+          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
         </RealtimeProvider>
       );
     case 'material-plan':
@@ -603,6 +620,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'work-artifact-customer-decision':
       return <CustomerDecisionHost />;
+    case 'account-deletion':
+      return <AccountDeletionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
     case 'ki-memory':
