@@ -14,6 +14,7 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { CalendarColumn, CalendarPage } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
@@ -464,6 +465,8 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   const [populated, setPopulated] = useState(false);
   const [absent, setAbsent] = useState(false);
   const [phone, setPhone] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [horizonWeeks, setHorizonWeeks] = useState<1 | 4>(1);
   const entries: TimeEntry[] = [0, 1].map((index) => {
     const timestamp = `2026-09-08T0${5 + index}:00:00.000Z`;
     return {
@@ -496,6 +499,12 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setPhone(!phone)}>
         Telefonansicht
       </button>
+      <button type="button" onClick={() => setLoading(!loading)}>
+        Ladeansicht
+      </button>
+      <button type="button" onClick={() => setHorizonWeeks(horizonWeeks === 1 ? 4 : 1)}>
+        {horizonWeeks === 1 ? 'Vier Wochen' : 'Eine Woche'}
+      </button>
       <button type="button" onClick={() => setSearch('Prüfauftrag')}>
         Nach Prüfauftrag suchen
       </button>
@@ -527,12 +536,26 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       >
         {({ jobs, board, mutations, actions, scroller }) => (
           <WithBoardAbsences board={board}>
+            {loading && (
+              <KalenderContentSkeleton
+                view="week"
+                isAdminOrManager
+                density={compact ? 'compact' : 'comfortable'}
+                columns={boardColumns({
+                  anchorIso: '2026-09-08',
+                  horizonWeeks: 1,
+                  hideWeekends: false,
+                  todayIso: '2026-09-08',
+                })}
+              />
+            )}
             <Plantafel
               anchorIso="2026-09-08"
               todayIso="2026-09-08"
               preferences={{
                 ...DEFAULT_CALENDAR_PREFERENCES,
                 density: compact ? 'compact' : 'comfortable',
+                horizonWeeks,
                 search,
               }}
               showActualTime={populated}

@@ -1,4 +1,5 @@
 import type { CalendarBoardRow } from '@/lib/calendar/board';
+import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
@@ -34,8 +35,13 @@ export function scopedMembers<Member extends { user_id: string }>(
 }
 
 /** Planned work; unassigned visits stay visible under every member selection. */
-export function scopedJobs(jobs: CalendarJob[], showJobs: boolean, scope: MemberScope): CalendarJob[] {
-  if (!showJobs) return [];
+export function scopedJobs(
+  jobs: CalendarJob[],
+  showJobs: boolean,
+  scope: MemberScope & { view: CalendarNavigationView },
+): CalendarJob[] {
+  // The week hides cards after computing planned hours for the same people.
+  if (!showJobs && scope.view !== 'week') return [];
   if (!scope.isManager) return jobs.filter((job) => job.assignedUserIds.includes(scope.currentUserId));
   return selectedOrUnassigned(jobs, scope.selectedMemberIds);
 }

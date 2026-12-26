@@ -233,6 +233,7 @@ function useScopedCalendarFlows(
   useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
+    view,
     preferences,
     showWorkingHours: viewState.showWorkingHours,
     entries: range.entries,

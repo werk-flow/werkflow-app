@@ -22,7 +22,3 @@ export type CalendarSurfaceActions = {
   /** The caller's `time_approval` holder: whose recorded blocks a manager may correct (`canManageBlock`). */
   approvalHolder: EffectiveResponsibilityHolder | null;
 };
-
-export const BOARD_NAME_COLUMN_PX = 160;
-export const BOARD_COLUMN_MIN_PX = 140;
-export const BOARD_LANE_HEIGHT = { comfortable: 46, compact: 26 } as const;

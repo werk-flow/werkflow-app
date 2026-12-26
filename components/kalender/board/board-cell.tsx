@@ -3,10 +3,12 @@
 import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { CalendarPlus } from 'lucide-react';
+import { CalendarDayCell } from '@/components/shared/calendar-grid';
 import { cn } from '@/lib/utils';
 import {
   boardCellCapacity,
   formatShortHours,
+  showsDayHours,
   type CalendarBoardDay,
   type CalendarBoardRow,
   type CapacityState,
@@ -16,10 +18,9 @@ import type { Unavailability } from '@/lib/planning/availability';
 import type { BoardColumn } from '@/lib/calendar/board-layout';
 import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
-import { BOARD_CELL_CLASS } from './board-parts';
 import type { CalendarSurfaceActions } from './types';
 
-export type BoardCellProps = {
+type BoardCellProps = {
   column: BoardColumn;
   columnIndex: number;
   rowIndex: number;
@@ -35,7 +36,7 @@ export type BoardCellProps = {
   unavailability: Unavailability | null;
 };
 
-/** Planned against target hours in the cell's corner; compact keeps only a full or overbooked day. */
+/** Planned against target hours in the cell's corner; compact says only the planned ones. */
 function capacityCorner(
   state: CapacityState,
   plannedMinutes: number,
@@ -46,9 +47,8 @@ function capacityCorner(
     <span
       aria-hidden="true"
       className={cn(
-        'pointer-events-none absolute bottom-0.5 right-1 rounded-sm px-1 text-xs tabular-nums leading-4',
+        'ml-auto mb-0.5 rounded-sm px-1 text-xs tabular-nums leading-4',
         statusMarkColor('capacity', state),
-        compact && state !== 'overbooked' && state !== 'full' && 'hidden',
       )}
     >
       {formatShortHours(plannedMinutes)}
@@ -86,7 +86,10 @@ export const BoardCell = memo(function BoardCell({
   const dateLabel = `${WEEKDAY_SHORT[column.weekday]} ${formatRefusalDate(column.date)}`;
   const canAdd = actions.isManager && !unavailability;
   return (
-    <div
+    <CalendarDayCell
+      index={columnIndex}
+      tone={day?.reason === 'holiday' || day?.reason === 'closure' ? 'holiday' : off ? 'off' : 'open'}
+      blocked={unavailability !== null}
       role="gridcell"
       tabIndex={rowIndex === 0 && columnIndex === 0 ? 0 : -1}
       data-board-cell=""
@@ -95,43 +98,45 @@ export const BoardCell = memo(function BoardCell({
       data-date={column.date}
       data-capacity={row ? state : undefined}
       aria-label={`${row ? `${row.displayName}, ` : ''}${dateLabel}${description ? `: ${description}` : ''}`}
-      className={cn(
-        BOARD_CELL_CLASS,
-        'focus-surface group/cell outline-none',
-        off ? 'bg-calendar-cell-off' : 'bg-background',
-        column.isToday && 'border-x border-x-primary-text',
-        day?.reason === 'holiday' || day?.reason === 'closure' ? 'bg-calendar-holiday' : '',
-        unavailability &&
-          'bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,var(--calendar-grid)_6px,var(--calendar-grid)_7px)]',
-      )}
-      style={{ gridColumn: columnIndex + 2, gridRow: '1 / -1' }}
       title={description || undefined}
     >
-      {row && day && state !== 'off' && capacityCorner(state, plannedMinutes, day.targetMinutes, compact)}
-      {actual && actual.minutes > 0 && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute bottom-0.5 left-1 rounded-sm px-1 text-xs tabular-nums leading-4',
-            actual.pending
-              ? 'bg-calendar-actual-pending text-calendar-actual-pending-foreground'
-              : 'bg-calendar-actual text-calendar-actual-foreground',
-          )}
-          title={actual.pending ? 'Ist-Zeit, Korrektur ausstehend' : 'Ist-Zeit'}
-        >
-          Ist {formatShortHours(actual.minutes)}
-        </span>
-      )}
+      <div
+        className="pointer-events-none flex min-w-0 flex-wrap items-end gap-x-1 self-end px-1"
+        style={{ gridRow: -2 }}
+      >
+        {actual && actual.minutes > 0 && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              'mb-0.5 rounded-sm px-1 text-xs tabular-nums leading-4',
+              actual.pending
+                ? 'bg-calendar-actual-pending text-calendar-actual-pending-foreground'
+                : 'bg-calendar-actual text-calendar-actual-foreground',
+            )}
+            title={actual.pending ? 'Ist-Zeit, Korrektur ausstehend' : 'Ist-Zeit'}
+          >
+            Ist {formatShortHours(actual.minutes)}
+          </span>
+        )}
+        {row &&
+          day &&
+          showsDayHours(day, state, compact) &&
+          capacityCorner(state, plannedMinutes, day.targetMinutes, compact)}
+      </div>
       {canAdd && (
         <PlainButton
           type="button"
-          className="absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100"
+          // Touch has no hover: a free day shows its button, a planned one leaves the corner to the card.
+          className={cn(
+            'absolute right-0.5 top-0.5 z-[1] rounded-md p-1 text-muted-foreground transition-opacity hover:bg-hover-ghost hover:text-foreground focus-visible:opacity-100 focus-control group-hover/cell:opacity-100',
+            hasPlannedWork ? 'opacity-0' : 'sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
+          )}
           aria-label={`Eintrag am ${dateLabel}${row ? ` für ${row.displayName}` : ''} anlegen`}
           onClick={() => actions.onAddEntry({ date: column.date, userId: row?.userId ?? undefined })}
         >
           <CalendarPlus className="size-3.5" aria-hidden="true" />
         </PlainButton>
       )}
-    </div>
+    </CalendarDayCell>
   );
 });
