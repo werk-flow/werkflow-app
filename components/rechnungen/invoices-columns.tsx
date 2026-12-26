@@ -1,7 +1,11 @@
+import { CircleDashed } from 'lucide-react';
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { Field } from '@/components/ui/field';
+import { RadioGroup } from '@/components/ui/radio-group';
 import type { ComponentProps, ReactElement } from 'react';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
-import { INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
+import { invoiceListFilterSchema, INVOICE_STATUS_LABELS, type InvoiceListFilter } from '@/lib/invoices/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
@@ -27,43 +31,66 @@ export const INVOICE_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 export const INVOICE_PRIMARY = { label: 'Rechnung erstellen', docked: true };
-export type InvoiceTab = InvoiceListFilter | 'alle';
-type Content = ComponentProps<typeof ListContentFrame<InvoiceTab>>;
+export const INVOICE_REFRESH = { label: 'Liste aktualisieren' };
+
+type Status = InvoiceListFilter | 'alle';
+type Content = ComponentProps<typeof ListContentFrame>;
 
 export function InvoiceResults({
-  waitingCount = 0,
   figures,
-  tabs,
-  search,
+  controls,
   ...content
 }: Pick<Content, 'results' | 'resetKey' | 'pagination'> & {
   figures?: ReactElement | null;
-  waitingCount?: number;
-  tabs: { loading: true } | { value: InvoiceTab; onChange: (value: InvoiceTab) => void };
-  search: { loading: true } | { value: string; onChange: (value: string) => void };
+  controls:
+    | { loading: true }
+    | {
+        loading?: false;
+        waitingCount: number;
+        status: InvoiceListFilter | null;
+        onStatusChange: (value: Status) => void;
+        search: string;
+        onSearchChange: (value: string) => void;
+      };
 }) {
+  const status = controls.loading ? null : controls.status;
+  const filters: ComponentProps<typeof ListFilters>['filters'] = [
+    {
+      label: 'Status',
+      icon: CircleDashed,
+      value: status ? INVOICE_STATUS_LABELS[status] : 'Alle',
+      fields: (id) =>
+        !controls.loading && (
+          <Field label="Status" htmlFor={id}>
+            <RadioGroup<Status>
+              options={[
+                { value: 'alle', label: 'Alle' },
+                ...invoiceListFilterSchema.options.map((value) => ({
+                  value,
+                  label:
+                    value === 'zur_freigabe' && controls.waitingCount > 0
+                      ? `${INVOICE_STATUS_LABELS[value]} (${controls.waitingCount})`
+                      : INVOICE_STATUS_LABELS[value],
+                })),
+              ]}
+              value={status ?? 'alle'}
+              onChange={controls.onStatusChange}
+            />
+          </Field>
+        ),
+      ...(!controls.loading && status && { clear: () => controls.onStatusChange('alle') }),
+    },
+  ];
   return (
-    <ListContentFrame<InvoiceTab>
-      tabs={{
-        label: 'Rechnungsstatus',
-        items: [
-          { value: 'alle', label: 'Alle' },
-          { value: 'entwurf', label: INVOICE_STATUS_LABELS.entwurf },
-          {
-            value: 'zur_freigabe',
-            label: INVOICE_STATUS_LABELS.zur_freigabe,
-            ...(waitingCount > 0 && { count: waitingCount }),
-          },
-          { value: 'ausgestellt', label: INVOICE_STATUS_LABELS.ausgestellt },
-          { value: 'storniert', label: INVOICE_STATUS_LABELS.storniert },
-        ],
-        ...tabs,
-      }}
+    <ListContentFrame
+      phoneFilter={<ListFilterSheet filters={filters} loading={Boolean(controls.loading)} />}
+      filters={<ListFilters filters={filters} loading={Boolean(controls.loading)} />}
+      chips={<ListFilterChips filters={filters} />}
       search={{
         label: 'Rechnungen durchsuchen',
         placeholder: 'Nummer, Kunde…',
-        refresh: 'Liste aktualisieren',
-        ...search,
+        refresh: INVOICE_REFRESH.label,
+        ...(controls.loading ? controls : { value: controls.search, onChange: controls.onSearchChange }),
       }}
       {...(figures && { figures })}
       {...content}
@@ -94,11 +121,5 @@ export function InvoicesListSkeleton() {
       </div>
     </div>
   );
-  return (
-    <InvoiceResults
-      tabs={{ loading: true }}
-      search={{ loading: true }}
-      results={{ kind: 'loading', skeleton: rows }}
-    />
-  );
+  return <InvoiceResults controls={{ loading: true }} results={{ kind: 'loading', skeleton: rows }} />;
 }

@@ -16,6 +16,16 @@ const DRAFT_TITLE = 'Rechnungsentwurf';
 const REASON_LABEL = 'Grund der Stornierung';
 const CHAIN_TITLE = 'Storno und Korrektur';
 
+export function invoicePhoneFilter(page: Page) {
+  const cancelled = INVOICE_STATUS_LABELS.storniert;
+  return {
+    open: page.getByRole('button', { name: 'Filter', exact: true }),
+    cancelled: page.getByRole('radio', { name: cancelled, exact: true }),
+    showResults: page.getByRole('button', { name: 'Ergebnisse anzeigen' }),
+    chip: page.getByRole('button', { name: `Status: ${cancelled} entfernen` }),
+  };
+}
+
 /** The page header, which carries the invoice's title, status and actions. */
 function invoiceHeader(page: Page): Locator {
   return page.locator('[data-page-header]').filter({ visible: true });

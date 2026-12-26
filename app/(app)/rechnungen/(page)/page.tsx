@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
 import { InvoicesContent, InvoiceCreation } from '@/components/rechnungen/invoices-content';
-import { INVOICE_PRIMARY } from '@/components/rechnungen/invoices-columns';
+import { INVOICE_REFRESH, INVOICE_PRIMARY } from '@/components/rechnungen/invoices-columns';
 import { InvoicesListSkeleton } from '@/components/rechnungen/invoices-page-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { UrlFlashBanner } from '@/components/ui/banner';
@@ -43,6 +43,7 @@ export default async function InvoicesPage({
   return (
     <ListPage
       title="Rechnungen"
+      phoneRefresh={INVOICE_REFRESH}
       summary={data.then(
         ({ page }) => page && `${page.total} ${page.total === 1 ? 'Rechnung' : 'Rechnungen'}`,
       )}

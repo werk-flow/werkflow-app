@@ -7,7 +7,9 @@ import { OrganizationProvider } from '@/components/organization/organization-con
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
-import { InvoiceRows } from '@/components/rechnungen/invoices-list';
+import { InvoicesContent } from '@/components/rechnungen/invoices-content';
+import { parseInvoiceListQuery } from '@/lib/invoices/list-page';
+import { useSearchParams } from './list-navigation-service-boundaries';
 import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
@@ -171,11 +173,19 @@ const LONG_NUMBERS: InvoiceListEntry[] = [
 /** The invoice list with an ordinary row; the button adds rows with long invoice numbers. */
 export function InvoiceListContractFixture(): React.JSX.Element {
   const [long, setLong] = useState(false);
+  const query = parseInvoiceListQuery(Object.fromEntries(useSearchParams()));
+  const entries = query.status === 'storniert' ? [] : long ? [LISTED, ...LONG_NUMBERS] : [LISTED];
   return (
     <main className="px-4">
       <h1>Komponentenverträge</h1>
       <button onClick={() => setLong(true)}>Lange Nummern zeigen</button>
-      <InvoiceRows entries={long ? [LISTED, ...LONG_NUMBERS] : [LISTED]} />
+      <BannerProvider>
+        <InvoicesContent
+          isAdmin
+          query={query}
+          page={{ entries, total: entries.length, hasAnyInvoice: true, waitingCount: 2 }}
+        />
+      </BannerProvider>
     </main>
   );
 }
