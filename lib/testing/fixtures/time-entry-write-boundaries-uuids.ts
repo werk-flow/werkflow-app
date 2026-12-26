@@ -24,6 +24,7 @@ const colleagueUser = '40000000-0000-4000-8000-000000000003';
 const strangerUser = '40000000-0000-4000-8000-000000000004';
 // Recorded entries of a person who has left the organization: no membership row.
 const formerUser = '40000000-0000-4000-8000-000000000005';
+const formerEditor = '40000000-0000-4000-8000-000000000006';
 const formerIn = '20000000-0000-4000-8000-000000000008';
 // The caller's own pending manual submission, and a colleague's.
 const callerPendingIn = '20000000-0000-4000-8000-000000000009';
@@ -123,13 +124,17 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  profiles: [{ id: formerUser, first_name: 'Kim', last_name: 'Muster', is_member: false }],
-  // The oldest self-edits predate the two personnel links.
+  profiles: [
+    { id: formerEditor, first_name: 'Kim', last_name: 'Muster', is_member: false },
+    { id: formerUser, first_name: null, last_name: null, is_member: false },
+  ],
+  // Old self-edits predate both links. Also exercise a read with just the actor's record.
   time_entry_audit_events: [
     { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, userId: null },
     { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, userId: strangerUser },
     { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, userId: colleagueUser },
-    { organizationId: ownOrganization, entryId: ownIn, actorId: formerUser, userId: employeeUser },
+    { organizationId: ownOrganization, entryId: ownIn, actorId: formerEditor, userId: employeeUser },
+    { organizationId: ownOrganization, entryId: formerIn, actorId: formerUser, userId: null },
   ].map(({ organizationId, entryId, actorId, userId }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
@@ -139,9 +144,9 @@ const tables: InMemoryTables = {
     is_own_change: userId === null || userId === actorId,
     person: userId ? { first_name: 'Alex', last_name: 'Test' } : null,
     actor:
-      actorId === formerUser
+      actorId === formerEditor
         ? { first_name: null, last_name: null }
-        : userId
+        : userId || actorId === formerUser
           ? { first_name: 'Robin', last_name: 'Beispiel' }
           : null,
     action: 'edit',
@@ -286,13 +291,20 @@ assert.deepEqual(
   [
     [callerIn, callerUser, yesterday(8), yesterday(7)],
     [colleagueIn, callerUser, yesterday(8), yesterday(7)],
-    [ownIn, formerUser, yesterday(8), yesterday(7)],
+    [ownIn, formerEditor, yesterday(8), yesterday(7)],
+    [formerIn, formerUser, yesterday(8), yesterday(7)],
   ],
 );
 assert.equal(
-  audit.events.find((event) => event.actorId === formerUser)?.actorName,
+  audit.events.find((event) => event.actorId === formerEditor)?.actorName,
   'Kim Muster',
   'The profile still names a former editor whose personnel record has no name.',
+);
+const legacyEdit = audit.events.find((event) => event.entryId === formerIn);
+assert.deepEqual(
+  [legacyEdit?.personName, legacyEdit?.actorName],
+  ['Robin Beispiel', 'Robin Beispiel'],
+  'The actor’s personnel record names a former member in both columns of a legacy self-edit.',
 );
 const ownAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser });
 assert.ok(ownAudit.success);

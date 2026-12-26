@@ -264,7 +264,7 @@ export async function getTimeEntryAuditEvents(rawParams: {
         id: row.id,
         entryId: row.entry_id,
         userId: row.user_id ?? row.actor_id,
-        personName: nameOf(row.user_id ?? row.actor_id, row.person),
+        personName: nameOf(row.user_id ?? row.actor_id, row.user_id === null ? row.actor : row.person),
         actorId: row.actor_id,
         actorName: nameOf(row.actor_id, row.actor),
         action: row.action,
