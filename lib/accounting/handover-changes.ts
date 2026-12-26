@@ -67,19 +67,20 @@ export const mappingSettings = {
 };
 
 function settingChange<T extends z.ZodType>(value: T) {
-  return z
-    .object({ before: value, after: value })
-    .refine((pair) => pair.before !== pair.after)
-    .optional();
+  return z.object({ before: value, after: value }).optional();
 }
-const settings = z.strictObject({
-  chart: settingChange(mappingSettings.chart),
-  adviser_number: settingChange(mappingSettings.adviser_number),
-  client_number: settingChange(mappingSettings.client_number),
-  account_length: settingChange(mappingSettings.account_length),
-  fiscal_year_start_month: settingChange(mappingSettings.fiscal_year_start_month),
-  reversal_style: settingChange(mappingSettings.reversal_style),
-});
+const settings = z
+  .strictObject({
+    chart: settingChange(mappingSettings.chart),
+    adviser_number: settingChange(mappingSettings.adviser_number),
+    client_number: settingChange(mappingSettings.client_number),
+    account_length: settingChange(mappingSettings.account_length),
+    fiscal_year_start_month: settingChange(mappingSettings.fiscal_year_start_month),
+    reversal_style: settingChange(mappingSettings.reversal_style),
+  })
+  .refine((changes) =>
+    Object.values(changes).every((pair) => pair !== undefined && pair.before !== pair.after),
+  );
 
 // SQL compares the frozen file with the plan. A document label need not match either booking number.
 const changedBooking = z

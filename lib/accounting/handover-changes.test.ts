@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { SKR03_EXPORT } from '@/lib/testing/fixtures/accounting-export';
+import type { z } from '@/lib/zod';
 import { handoverChangesSchema } from './handover-changes';
 
 const id = SKR03_EXPORT.id;
@@ -58,7 +59,7 @@ test('names, missing partners and settings change independently of bookings', ()
     account_length: { before: 4, after: 5 },
     fiscal_year_start_month: { before: 1, after: 3 },
     reversal_style: { before: 'general_reversal', after: 'reversed_booking' },
-  };
+  } satisfies z.output<typeof handoverChangesSchema>['settings'];
   expect(handoverChangesSchema.parse({ ...changes, settings }).settings).toEqual(settings);
 });
 test('a malformed comparison cannot count as changed or unchanged', () => {
@@ -66,6 +67,8 @@ test('a malformed comparison cannot count as changed or unchanged', () => {
     {},
     { settings: { unknown: { before: 5, after: 6 } } },
     { settings: { chart: { before: 'SKR03', after: 'other' } } },
+    { settings: { chart: { before: 'SKR03', after: 'SKR03' } } },
+    { settings: { client_number: { before: 3, after: 6 }, account_length: { before: 4, after: 4 } } },
     { is_changed: false, documents: [document] },
     ...[
       { before: null, after: null },
