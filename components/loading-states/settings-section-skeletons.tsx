@@ -3,6 +3,7 @@ import { ImagePlus } from 'lucide-react';
 
 import {
   ACCOUNT_DELETION_BUTTONS,
+  ADMIN_DELETES_ORGANIZATION_FIRST,
   AccountDeletionFacts,
   AccountDeletionFrame,
   AdminAccountDeletionNote,
@@ -112,7 +113,7 @@ export function AccountSecuritySkeleton({
         {canEdit ? (
           <>
             <AdminAccountDeletionNote organizationName={organizationName} />
-            <Skeleton className="h-5 w-full max-w-md" />
+            <TextSkeleton text={ADMIN_DELETES_ORGANIZATION_FIRST} />
             <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.organization}</ButtonSkeleton>
           </>
         ) : (
