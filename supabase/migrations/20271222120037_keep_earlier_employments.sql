@@ -9,19 +9,22 @@
 --    these rows cover it. "Is this person employed today" still reads the record.
 -- 2. set_personnel_employment_transition writes the row when a return begins after
 --    the exit, and a reactivation then sets the entry date to the return day, as a
---    planned return does. Withdrawing a planned return deletes the row again. Each
+--    planned return does. A return on or before the exit date keeps the entry date and
+--    only clears the exit date. Withdrawing a planned return deletes the row again. Each
 --    step's history entry also names the entry and exit date from before it. The rest
 --    of the function is 20271204110013_count_the_other_holders_after_the_wait.sql.
 -- 3. prepare_time_period and its base function count a month's people with both. The
 --    rest is 20260901132000_finalize_p1_23_release_invariants.sql and
 --    20260901129000_harden_p1_23_period_integrity.sql.
+-- 4. compute_p1_23_source_fingerprint covers the rows of a month, so an approval
+--    notices one that was added, corrected or removed since. A month without a row
+--    keeps its fingerprint. The rest is
+--    20271222120016_count_corrections_that_take_time_out_of_a_month.sql.
 --
 -- The table has no closed-period guard: entry and exit dates are facts the office may
--- record for a closed month too, and that month keeps its numbers. The source
--- fingerprint needs no part of its own: each write here comes with new dates on the
--- record, and they change the fingerprint of every month the write affects.
+-- record for a closed month too, and that month keeps its numbers.
 --
--- Expand only: a new table and a new function; the three replaced ones keep their
+-- Expand only: a new table and a new function; the four replaced ones keep their
 -- signature, result and grants. No backfill: the history holds the earlier steps.
 --
 -- Prevention: Tier 1 (the app's employment type requires the earlier employments),
@@ -97,7 +100,9 @@ declare
   restored_entry date;
   restored_exit date;
   today date;
+  has_begun boolean;
   returns_after_exit boolean;
+  keeps_entry boolean;
 begin
   -- The actor's role first: a replay answers only an Admin too.
   if not app_private.p1_24_is_admin(p_organization_id, p_actor_id) then raise exception 'forbidden'; end if;
@@ -217,11 +222,16 @@ begin
   select * into employee from public.employee_records
   where id = p_employee_record_id for update;
 
-  if p_transition_kind = 'cancel_scheduled' then
+  restored_entry := employee.entry_date;
+  restored_exit := employee.exit_date;
+  -- A second plan and a start replace a planned return, so they go on from the dates
+  -- that its withdrawal restores.
+  if p_transition_kind = 'cancel_scheduled'
+     or (p_transition_kind in ('plan_start', 'start')
+         and lifecycle.scheduled_state = 'active' and employee.exit_date is null)
+  then
     -- Each date returns only while it still holds what the plan wrote; one the
     -- office changed since stays.
-    restored_entry := employee.entry_date;
-    restored_exit := employee.exit_date;
     if lifecycle.scheduled_state = 'active'
        and employee.entry_date is not distinct from lifecycle.scheduled_for then
       restored_entry := lifecycle.replaced_entry_date;
@@ -232,11 +242,13 @@ begin
       restored_exit := lifecycle.replaced_exit_date;
     end if;
     -- An earlier exit that an edited entry date has overtaken does not return.
-    -- An earlier entry after an exit date the office set since cannot return
-    -- either: the plan stays until the office corrects the dates.
     if restored_exit < restored_entry and restored_exit is distinct from employee.exit_date then
       restored_exit := null;
     end if;
+  end if;
+  if p_transition_kind = 'cancel_scheduled' then
+    -- An earlier entry after an exit date the office set since cannot return
+    -- either: the plan stays until the office corrects the dates.
     if restored_exit < restored_entry then raise exception 'withdrawal_dates_conflict'; end if;
     -- The state follows the restored dates, as for a record without a
     -- lifecycle: an exit date of today or earlier is an exit.
@@ -244,19 +256,29 @@ begin
   end if;
 
   -- A return after the exit begins another employment. A return on or before the
-  -- exit day only takes the exit back, so the dates go on as one employment. A
-  -- planned employment that has not begun is replaced, never kept.
+  -- exit day only takes the exit back, so the dates go on as one employment. An
+  -- employment that has not begun, or begins after the chosen day, is replaced.
+  has_begun := coalesce(restored_entry <= least(today, p_effective_on), true);
   returns_after_exit := p_transition_kind in ('plan_start', 'start', 'reactivate')
-    and coalesce(employee.exit_date < p_effective_on, false)
-    and coalesce(employee.entry_date <= today, true);
+    and has_begun and coalesce(restored_exit < p_effective_on, false);
+  keeps_entry := p_transition_kind in ('plan_start', 'start')
+    and has_begun and coalesce(restored_exit >= p_effective_on, false);
   if returns_after_exit then
+    -- A row that begins inside the closed employment holds its dates from before the
+    -- office corrected them.
+    delete from public.employee_earlier_employments earlier
+    where earlier.employee_record_id = p_employee_record_id
+      and earlier.organization_id = p_organization_id
+      and coalesce(earlier.first_day, '-infinity')
+        between coalesce(restored_entry, '-infinity') and restored_exit;
+    -- The conflict is a first day corrected to a later one: that row begins before.
     insert into public.employee_earlier_employments(
       organization_id, employee_record_id, first_day, last_day
     ) values (
-      p_organization_id, p_employee_record_id, employee.entry_date, employee.exit_date
+      p_organization_id, p_employee_record_id, restored_entry, restored_exit
     ) on conflict (employee_record_id, last_day) do update set first_day = excluded.first_day;
-  elsif p_transition_kind = 'cancel_scheduled' and lifecycle.scheduled_state = 'active' then
-    -- The record's own dates describe the employment again that the withdrawn return
+  elsif (p_transition_kind = 'cancel_scheduled' or keeps_entry) and lifecycle.scheduled_state = 'active' then
+    -- The record's own dates describe the employment again that the replaced return
     -- had closed, so only that row goes. A later entry date that the office set since
     -- keeps it closed.
     delete from public.employee_earlier_employments earlier
@@ -322,7 +344,9 @@ begin
 
   if p_transition_kind in ('plan_start', 'start')
      or (p_transition_kind = 'reactivate' and returns_after_exit) then
-    update public.employee_records set entry_date = p_effective_on, exit_date = null
+    update public.employee_records set
+      entry_date = case when keeps_entry then restored_entry else p_effective_on end,
+      exit_date = null
     where id = p_employee_record_id;
   elsif p_transition_kind in ('plan_exit', 'exit') then
     update public.employee_records set exit_date = p_effective_on
@@ -601,4 +625,104 @@ begin
     p_findings, p_operation_id, p_request_hash
   );
 end;
+$$;
+
+create or replace function app_private.compute_p1_23_source_fingerprint(
+  p_organization_id uuid,
+  p_period_start_date date,
+  p_period_end_date date
+)
+returns text language sql stable security definer set search_path = '' as $$
+  select encode(extensions.digest((jsonb_build_object(
+    'period_sources', app_private.compute_p1_23_source_fingerprint_base(
+      p_organization_id,
+      p_period_start_date,
+      p_period_end_date
+    ),
+    'holiday_settings', coalesce((
+      select jsonb_build_object(
+        'holiday_region', settings.holiday_region,
+        'holiday_region_history', settings.holiday_region_history
+      )
+      from public.organization_settings settings
+      where settings.organization_id = p_organization_id
+    ), '{}'::jsonb),
+    'closure_days', coalesce((
+      select jsonb_agg(to_jsonb(closure_day) order by closure_day.closure_date, closure_day.id)
+      from public.organization_closure_days closure_day
+      where closure_day.organization_id = p_organization_id
+        and closure_day.closure_date between p_period_start_date and p_period_end_date
+    ), '[]'::jsonb)
+  ) || coalesce((
+    select jsonb_build_object(
+      'school_days',
+      jsonb_agg(jsonb_build_array(school.employee_record_id, school.school_date)
+        order by school.employee_record_id, school.school_date)
+    )
+    from (
+      select distinct school_day.employee_record_id, day::date as school_date
+      from public.school_days school_day
+      cross join lateral generate_series(
+        greatest(school_day.start_date, p_period_start_date)::timestamp,
+        least(coalesce(school_day.end_date, p_period_end_date), p_period_end_date)::timestamp,
+        interval '1 day'
+      ) day
+      where school_day.organization_id = p_organization_id
+        and school_day.cancelled_at is null
+        and school_day.start_date <= p_period_end_date
+        and coalesce(school_day.end_date, p_period_end_date) >= p_period_start_date
+        and (school_day.kind = 'block' or extract(isodow from day)::integer - 1 = school_day.weekday)
+    ) school
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object(
+      'standby_rules',
+      jsonb_agg(jsonb_build_array(rule.id, rule.effective_from, rule.counts_as_working_time)
+        order by rule.effective_from, rule.recorded_at, rule.id)
+    )
+    from public.standby_working_time_rules rule
+    where rule.organization_id = p_organization_id
+      and not rule.carried_over
+      and rule.effective_from <= p_period_end_date
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object('outside_corrections', jsonb_agg(application.id order by application.id))
+    from public.time_correction_applications application
+    where application.organization_id = p_organization_id
+      and app_private.time_correction_touches_days(
+        application.before_snapshot, application.applied_snapshot, p_period_start_date - 1, p_period_end_date
+      )
+      -- The base holds every correction with an applied time in the month.
+      and not exists (
+        select 1 from jsonb_array_elements(coalesce(application.applied_snapshot -> 'facts', '[]'::jsonb)) fact
+        where (nullif(fact.value ->> 'timestamp', '')::timestamptz at time zone 'Europe/Berlin')::date
+          between p_period_start_date and p_period_end_date
+      )
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object('last_midnight_ends', jsonb_agg(to_jsonb(entry) order by entry.id))
+    from public.time_entries entry
+    where entry.organization_id = p_organization_id
+      and entry.entry_type in ('clock_out', 'break_end')
+      and entry.timestamp = ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object('older_break_ends', jsonb_agg(entry.id order by entry.id))
+    from public.time_entries entry
+    where entry.organization_id = p_organization_id
+      and entry.entry_type = 'break_end'
+      and entry.status = 'approved'
+      and entry.timestamp >= ((p_period_start_date - 1)::timestamp at time zone 'Europe/Berlin')
+      and entry.timestamp < ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+    having count(*) > 0
+  ), '{}'::jsonb) || coalesce((
+    select jsonb_build_object('earlier_employments', jsonb_agg(
+      jsonb_build_array(earlier.employee_record_id, earlier.first_day, earlier.last_day)
+      order by earlier.employee_record_id, earlier.last_day))
+    from public.employee_earlier_employments earlier
+    where earlier.organization_id = p_organization_id
+      and coalesce(earlier.first_day, p_period_start_date) <= p_period_end_date
+      and earlier.last_day >= p_period_start_date
+    having count(*) > 0
+  ), '{}'::jsonb))::text, 'sha256'), 'hex');
 $$;

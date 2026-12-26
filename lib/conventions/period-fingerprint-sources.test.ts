@@ -12,7 +12,6 @@ import { publicTables } from './query-chains';
 
 /** What the preparation reads and the fingerprint leaves out, each with the reason. */
 const LEFT_OUT: Readonly<Record<string, string>> = {
-  employee_earlier_employments: 'each write also changes the dates on the record, which is known',
   jobs: 'only the number and project shown beside the minutes',
   projects: 'only the number shown beside the minutes',
   time_accounts: 'an opening or its correction also writes a time_account_events row',

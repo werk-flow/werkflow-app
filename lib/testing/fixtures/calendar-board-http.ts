@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import { z } from 'zod';
 import type { CalendarBoardInput } from '@/lib/calendar/board-actions';
+import { indexBoardPeople, rowOwnsJob, unavailableAssignees } from '@/lib/calendar/board-model';
+import { checkPersonDay } from '@/lib/calendar/refusal-checks';
+import { calendarBoardResponseSchema } from '@/lib/calendar/window-response';
+import type { CalendarJob } from '@/lib/jobs/types';
 import { createInMemoryAdmin } from './in-memory-admin';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
@@ -322,7 +326,49 @@ tables.employee_records = [
   returned('record-away', '2026-05-31'),
 ];
 const returnedBoard = boardSchema.parse(await check(await GET(request()), 200));
+// With the exit and the return in one window, a visit between them has nobody who can work it: it
+// lies in „Ohne Zuweisung“ with its warning, and no visit can be dropped onto that day.
+tables.employee_records = [...employeeRecords, returned('record-returned', '2026-06-12')];
+const gapDate = '2026-06-22';
+const gapBoard = calendarBoardResponseSchema.parse(
+  await check(await GET(request({ ...input, fromDate: '2026-06-08', toDate: '2026-07-12' })), 200),
+);
 tables.employee_records = employeeRecords;
+assert.ok(gapBoard.success);
+const gapRow = gapBoard.rows.find((row) => row.employeeRecordId === 'record-returned') ?? null;
+const gapPeople = indexBoardPeople(gapBoard.rows, gapBoard.rowlessAssignees);
+const gapVisit: CalendarJob = {
+  id: 'job-gap',
+  occurrenceId: 'occurrence-gap',
+  title: 'Wartung Heizung',
+  jobNumber: 'AUF-1',
+  status: 'nicht_bearbeitet',
+  executionState: null,
+  priority: 'mittel',
+  plannedDate: gapDate,
+  plannedTime: '09:00',
+  estimatedDurationMinutes: 60,
+  plannedWorkingMinutes: null,
+  location: 'Berlin',
+  clientName: 'Müller GmbH',
+  clientAddress: null,
+  projectName: null,
+  projectNumber: null,
+  assignedUserIds: [],
+  assignedEmployeeRecordIds: ['record-returned'],
+};
+assert.deepEqual([gapRow?.entryDate, gapRow?.exitDate], ['2026-07-06', null]);
+assert.deepEqual(
+  unavailableAssignees(gapVisit, gapPeople).map((assignee) => assignee.reason),
+  ['before_entry'],
+);
+assert.ok(rowOwnsJob({ key: 'unassigned', kind: 'unassigned', row: null }, gapVisit, gapPeople));
+assert.equal(
+  checkPersonDay({ row: gapRow, day: undefined, date: gapDate, allowWarnings: true }).ok,
+  false,
+  'a visit can be dropped onto a day between the exit and the return',
+);
+
 assert.deepEqual(
   returnedBoard.rows
     .slice(3)
@@ -344,7 +390,7 @@ assert.deepEqual(employeeBoard.dispatch, [
   { occurrenceId: 'occurrence-one', employeeRecordId: 'record-worker', state: 'bestaetigt' },
 ]);
 assert.deepEqual(employeeBoard.rowlessAssignees, []);
-assert.equal(dispatchReads, 3);
+assert.equal(dispatchReads, 4);
 
 // A member without an employee record sees nothing, not a failure.
 callerId = 'stranger';

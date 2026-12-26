@@ -32,16 +32,14 @@ describe('a person who came back', () => {
     expect(isEmployedBetween(RETURNED, from, to)).toBe(employed);
   });
 
-  test('shows the dates of the employment in the days asked for, else the current ones', () => {
+  test('shows the current dates, or those of the earlier employment when only it lies in the days asked for', () => {
     const first = { entryDate: '2020-01-01', exitDate: '2026-05-31' };
     const current = { entryDate: '2026-07-06', exitDate: null };
     expect(employmentDatesBetween(RETURNED, '2026-05-25', '2026-05-31')).toEqual(first);
     expect(employmentDatesBetween(RETURNED, '2026-06-08', '2026-06-14')).toEqual(current);
     expect(employmentDatesBetween(RETURNED, '2026-07-06', '2026-07-12')).toEqual(current);
-    expect(employmentDatesBetween(RETURNED, '2026-05-01', '2026-07-31')).toEqual({
-      entryDate: '2020-01-01',
-      exitDate: null,
-    });
+    // Joined, the days between the exit and the return would read as employed.
+    expect(employmentDatesBetween(RETURNED, '2026-05-01', '2026-07-31')).toEqual(current);
   });
 
   test('back on the day after the exit, no day is missing', () => {
@@ -51,7 +49,7 @@ describe('a person who came back', () => {
   });
 });
 
-test('the rows become one employment, whatever their order', () => {
+test('the latest earlier employment counts, whatever the order of the rows', () => {
   const employment = employmentOf({
     entry_date: '2026-07-06',
     exit_date: '2026-09-30',
@@ -60,9 +58,13 @@ test('the rows become one employment, whatever their order', () => {
       { first_day: null, last_day: '2022-12-31' },
     ],
   });
-  expect(employmentDatesBetween(employment, '2022-12-01', '2026-07-31')).toEqual({
+  expect(employmentDatesBetween(employment, '2022-12-01', '2026-06-30')).toEqual({
+    entryDate: '2024-01-01',
+    exitDate: '2026-05-31',
+  });
+  expect(employmentDatesBetween(employment, '2022-12-01', '2022-12-31')).toEqual({
     entryDate: null,
-    exitDate: '2026-09-30',
+    exitDate: '2022-12-31',
   });
 });
 

@@ -22,12 +22,23 @@ returns uuid language sql as $$
   values (p_org, p_name, p_entry, p_exit) returning id
 $$;
 
-create function pg_temp.step(p_record uuid, p_kind public.personnel_employment_transition_kind, p_on date)
+create function pg_temp.step(p_record uuid, p_kind public.personnel_employment_transition_kind, p_on date,
+  p_org uuid default '12490000-0000-4000-8000-000000000010')
 returns uuid language sql as $$
-  select public.set_personnel_employment_transition('12490000-0000-4000-8000-000000000001',
-    '12490000-0000-4000-8000-000000000010', p_record,
+  select public.set_personnel_employment_transition('12490000-0000-4000-8000-000000000001', p_org, p_record,
     coalesce((select version from public.personnel_employment_lifecycles where employee_record_id = p_record), 0),
     p_kind, p_on, 'Nachtrag', '[]', gen_random_uuid(), repeat('f', 64))
+$$;
+
+-- The office types an employment's first and last day again and records the comeback of 6 July.
+create function pg_temp.repair(p_record uuid, p_first_day date, p_last_day date,
+  p_org uuid default '12490000-0000-4000-8000-000000000010')
+returns void language plpgsql as $$
+begin
+  update public.employee_records set entry_date = p_first_day where id = p_record;
+  perform pg_temp.step(p_record, 'exit', p_last_day, p_org);
+  perform pg_temp.step(p_record, 'reactivate', '2026-07-06', p_org);
+end;
 $$;
 
 create function pg_temp.assert_employment(p_record uuid, p_expected text, p_case text)
@@ -51,6 +62,7 @@ do $$
 declare
   today constant date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
   v_record uuid;
+  v_case record;
 begin
   -- „Beschäftigung reaktivieren“.
   v_record := pg_temp.person('Back after five weeks', '2020-01-01', '2026-05-31');
@@ -118,6 +130,25 @@ begin
   perform pg_temp.assert_employment(v_record,
     '2026-07-06..2026-07-31 | 2020-01-01..2026-05-31, 2026-06-10..2026-06-20', 'the third return withdrawn');
 
+  -- A closed employment typed again replaces its row; an older employment stays.
+  for v_case in
+    select * from (values
+      ('an earlier exit', '2020-01-01'::date, '2026-05-15'::date, '2015-01-01..2017-12-31, 2020-01-01..2026-05-15'),
+      ('a later exit', '2020-01-01', '2026-06-20', '2015-01-01..2017-12-31, 2020-01-01..2026-06-20'),
+      ('an earlier first day', '2019-06-01', '2026-05-31', '2015-01-01..2017-12-31, 2019-06-01..2026-05-31'),
+      ('a later first day', '2021-03-01', '2026-05-31', '2015-01-01..2017-12-31, 2021-03-01..2026-05-31'),
+      ('the same days', '2020-01-01', '2026-05-31', '2015-01-01..2017-12-31, 2020-01-01..2026-05-31'),
+      ('no first day', null, '2026-05-15', '-..2026-05-15')
+    ) item(name, first_day, last_day, expected)
+  loop
+    v_record := pg_temp.person(v_case.name, '2015-01-01', '2017-12-31');
+    perform pg_temp.step(v_record, 'reactivate', '2020-01-01');
+    perform pg_temp.step(v_record, 'exit', '2026-05-31');
+    perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+    perform pg_temp.repair(v_record, v_case.first_day, v_case.last_day);
+    perform pg_temp.assert_employment(v_record, '2026-07-06..- | ' || v_case.expected, 'corrected to ' || v_case.name);
+  end loop;
+
   -- A planned exit after a return, withdrawn, leaves the earlier employment alone.
   v_record := pg_temp.person('Exit planned after a return', '2020-01-01', '2026-05-31');
   perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
@@ -150,6 +181,46 @@ begin
   perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..2026-05-31', today + 30), 'a second plan');
   perform pg_temp.step(v_record, 'cancel_scheduled', today);
   perform pg_temp.assert_employment(v_record, '2020-01-01..2026-05-31', 'the second plan withdrawn');
+
+  -- „Eintritt planen“ on or before an exit date the office typed: one employment goes on.
+  for v_case in select * from (values (14), (30)) item(plan_in_days) loop
+    v_record := pg_temp.person('Planned before the exit', '2020-01-01');
+    perform pg_temp.step(v_record, 'exit', today);
+    update public.employee_records set exit_date = today + 30 where id = v_record;
+    perform pg_temp.step(v_record, 'plan_start', today + v_case.plan_in_days);
+    perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'a return planned on or before the exit date');
+    perform pg_temp.step(v_record, 'cancel_scheduled', today);
+    perform pg_temp.assert_employment(v_record, format('2020-01-01..%s', today + 30),
+      'a return planned on or before the exit date, withdrawn');
+  end loop;
+
+  -- A second plan goes on from the dates before the first, on either side of the exit date.
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.step(v_record, 'plan_start', today + 31);
+  perform pg_temp.assert_employment(v_record, format('%s..- | 2020-01-01..%s', today + 31, today + 30),
+    'a second plan after the exit date');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.assert_employment(v_record, '2020-01-01..-', 'a third plan before the exit date');
+  perform pg_temp.step(v_record, 'plan_start', today + 31);
+  perform pg_temp.step(v_record, 'cancel_scheduled', today);
+  perform pg_temp.assert_employment(v_record, format('2020-01-01..%s', today + 30), 'the last plan withdrawn');
+
+  for v_case in
+    select * from (values
+      ('on the exit day', '2026-05-31'::date, '2020-01-01..-'),
+      ('before the exit day', '2026-05-20', '2020-01-01..-'),
+      ('before the first day', '2019-06-01', '2019-06-01..-')
+    ) item(name, start_on, expected)
+  loop
+    v_record := pg_temp.person('Started ' || v_case.name, '2020-01-01', '2026-05-31');
+    perform pg_temp.step(v_record, 'start', v_case.start_on);
+    perform pg_temp.assert_employment(v_record, v_case.expected, 'a start ' || v_case.name);
+  end loop;
+
+  v_record := pg_temp.person('Started instead of planned', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'plan_start', today + 14);
+  perform pg_temp.step(v_record, 'start', '2026-07-06');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a start that replaces a plan');
 
   -- The office changes a date between the plan and its withdrawal.
   v_record := pg_temp.person('Entry moved later', '2020-01-01', '2026-05-31');
@@ -212,12 +283,14 @@ $$;
 
 -- A month counts everyone employed on one of its days, before an exit and after the return.
 insert into public.organizations (id, name, admin_id, unique_code) values
-('12490000-0000-4000-8000-000000000012', 'Earlier employments months', '12490000-0000-4000-8000-000000000001', 'EARLYMON');
+('12490000-0000-4000-8000-000000000012', 'Earlier employments months', '12490000-0000-4000-8000-000000000001', 'EARLYMON'),
+('12490000-0000-4000-8000-000000000013', 'Earlier employments repair', '12490000-0000-4000-8000-000000000001', 'EARLYREP');
 
-create function pg_temp.prepare(p_month date, p_people uuid[]) returns uuid language sql as $$
-  select public.prepare_time_period('12490000-0000-4000-8000-000000000001', '12490000-0000-4000-8000-000000000012',
-    p_month, month.last_day,
-    app_private.compute_p1_23_source_fingerprint('12490000-0000-4000-8000-000000000012', p_month, month.last_day),
+create function pg_temp.prepare(p_month date, p_people uuid[],
+  p_org uuid default '12490000-0000-4000-8000-000000000012')
+returns uuid language sql as $$
+  select public.prepare_time_period('12490000-0000-4000-8000-000000000001', p_org, p_month, month.last_day,
+    app_private.compute_p1_23_source_fingerprint(p_org, p_month, month.last_day),
     (select jsonb_agg(jsonb_build_object(
       'id', gen_random_uuid(), 'employee_record_id', person, 'policy_version_id', null,
       'previous_balance_minutes', 0, 'target_minutes', 0, 'source_seconds', 0, 'source_minutes', 0,
@@ -288,6 +361,60 @@ begin
     join public.employee_records record on record.id = employed.employee_record_id
     where record.organization_id <> v_org
   ) then raise exception 'the days count a person of another organization'; end if;
+end;
+$$;
+
+-- A repair leaves the record with the dates it had, so only the earlier employment tells a
+-- prepared month that its people or their days changed.
+create function pg_temp.close_may() returns text language plpgsql as $$
+begin
+  perform public.close_time_period('12490000-0000-4000-8000-000000000001', period.organization_id, period.id,
+    gen_random_uuid(), repeat('d', 64))
+  from public.time_periods period
+  where period.organization_id = '12490000-0000-4000-8000-000000000013' and period.period_start_date = '2026-05-01';
+  return 'closed';
+exception when others then
+  return sqlerrm;
+end;
+$$;
+
+do $$
+declare
+  v_org constant uuid := '12490000-0000-4000-8000-000000000013';
+  v_stays uuid := pg_temp.person('Stays', '2020-01-01', p_org => '12490000-0000-4000-8000-000000000013');
+  v_repaired uuid := pg_temp.person('Repaired', '2026-07-06', p_org => '12490000-0000-4000-8000-000000000013');
+  v_june text;
+  v_may text;
+  v_found text;
+begin
+  perform public.open_time_account(v_org, person, 0, '2026-05-01', 'Test-Eröffnung',
+    '12490000-0000-4000-8000-000000000001', gen_random_uuid(), repeat('a', 64))
+  from unnest(array[v_stays, v_repaired]) person;
+  v_june := app_private.compute_p1_23_source_fingerprint(v_org, '2026-06-01', '2026-06-30');
+
+  perform pg_temp.prepare('2026-05-01', array[v_stays], v_org);
+  perform pg_temp.repair(v_repaired, '2020-01-01', '2026-05-15', v_org);
+  perform pg_temp.assert_employment(v_repaired, '2026-07-06..- | 2020-01-01..2026-05-15', 'the repair');
+  v_found := pg_temp.close_may();
+  if v_found is distinct from 'stale_calculation' then raise exception 'May after a repair added a person: %', v_found; end if;
+
+  perform pg_temp.prepare('2026-05-01', array[v_stays, v_repaired], v_org);
+  perform pg_temp.repair(v_repaired, '2020-01-01', '2026-05-31', v_org);
+  v_found := pg_temp.close_may();
+  if v_found is distinct from 'stale_calculation' then raise exception 'May after a repair moved the last day: %', v_found; end if;
+
+  -- A repair with the same days changes nothing, and the month between never held a row.
+  v_may := app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31');
+  perform pg_temp.repair(v_repaired, '2020-01-01', '2026-05-31', v_org);
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-05-01', '2026-05-31') is distinct from v_may then
+    raise exception 'a repair with the same days changes the month''s fingerprint';
+  end if;
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-06-01', '2026-06-30') is distinct from v_june then
+    raise exception 'a month without an earlier employment has another fingerprint';
+  end if;
+  perform pg_temp.prepare('2026-05-01', array[v_stays, v_repaired], v_org);
+  v_found := pg_temp.close_may();
+  if v_found is distinct from 'closed' then raise exception 'May prepared after the repair: %', v_found; end if;
 end;
 $$;
 

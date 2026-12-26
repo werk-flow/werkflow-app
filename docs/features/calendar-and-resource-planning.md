@@ -68,3 +68,4 @@ The calendar (`Kalender`) is the shared planning view of the office. It connects
 
 - Not built: route and travel-time providers, tool and vehicle reservation, material reservation, external calendar sync, outbound customer messages, phone forwarding for on-call, absence types beyond vacation, sickness and Berufsschule, a dedicated overdue-work view.
 - A vehicle is an inventory location. The Plantafel has no vehicle row.
+- When the visible days hold both a person's exit and their return, the Plantafel uses the dates of the new employment, so the days before the exit also read „Noch nicht eingetreten“.

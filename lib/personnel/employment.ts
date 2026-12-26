@@ -56,17 +56,17 @@ export function isEmployedBetween(employment: EmploymentInterval, from: string, 
 }
 
 /**
- * The entry and exit date to show for the days `from` to `to`: those of the
- * employments in them, or the record's own when none is. Two employments in
- * the same days read as one, from the first entry to the last exit.
+ * The entry and exit date to show for the days `from` to `to`: the record's own
+ * when it is employed on one of them, else those of the latest earlier
+ * employment in them, else the record's own. Two employments in the same days
+ * never read as one, because the person was away between them. So the days
+ * before that exit then read as before the entry.
  */
 export function employmentDatesBetween(
   employment: EmploymentInterval,
   from: string,
   to: string,
 ): EmploymentDates {
-  const inside = employmentsBetween(employment, from, to);
-  const { entryDate } = inside.at(0) ?? employment;
-  const { exitDate } = inside.at(-1) ?? employment;
+  const { entryDate, exitDate } = employmentsBetween(employment, from, to).at(-1) ?? employment;
   return { entryDate, exitDate };
 }
