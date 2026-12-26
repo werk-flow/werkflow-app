@@ -5,7 +5,7 @@ import { textInDom, visibleText } from '../golden/support/steps/shared';
 // One customer's case (docs/features/automations.md): before it is sent only its stage, then what the customer wrote
 // beside the photos, with the next step and the deletion.
 
-type Read = 'open' | 'due' | 'expired' | 'sent' | 'converted' | 'failed' | 'failed-first';
+type Read = 'open' | 'due' | 'expired' | 'sent' | 'replaced' | 'converted' | 'failed' | 'failed-first';
 
 async function open(page: Page, read: Read, width = 1280): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
@@ -92,6 +92,16 @@ test('a photo that fails full screen closes the viewer, and its tile holds the f
   await page.keyboard.press('Enter');
   await expect(photo.getByRole('img', { name: 'Ganzes Gerät' })).toBeVisible();
   await expect(retry).toHaveCount(0);
+});
+
+test('a photo the office replaced leaves the page with the next refresh, whatever address it showed', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  await expect(page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true })).toBeVisible();
+  await show(page, 'replaced');
+  await expect(textInDom(page, 'Dieses Foto wurde ersetzt.')).toHaveCount(2);
+  await expect(page.getByRole('img')).toHaveCount(0);
 });
 
 test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({

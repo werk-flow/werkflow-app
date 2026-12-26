@@ -86,6 +86,10 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  replaced: {
+    ...sentCase,
+    sent: { ...sent, photos: sent.photos.map((photo) => ({ ...photo, gone: 'replaced', url: null })) },
+  },
   converted: {
     ...sentCase,
     deletable: false,
