@@ -201,7 +201,7 @@ function PackFacts({ assignment }: { assignment: FieldSyncTodayAssignment }): Re
 function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssignment['instructions'] }) {
   return (
     <Section
-      title="Anweisungen"
+      title="Arbeitsschritte"
       density="form"
       state={
         instructions.length === 0
@@ -209,8 +209,8 @@ function PackInstructions({ instructions }: { instructions: FieldSyncTodayAssign
               kind: 'empty',
               empty: {
                 size: 'compact',
-                title: 'Keine Anweisungen für diesen Auftrag.',
-                reason: 'Das Büro hat keine Punkte für dich hinterlegt.',
+                title: 'Keine Arbeitsschritte für diesen Auftrag.',
+                reason: 'Das Büro hat keine Schritte für dich hinterlegt.',
                 nextStep: 'Frag im Zweifel im Büro nach.',
               },
             }
