@@ -18,6 +18,7 @@ import type { DailyTarget } from '@/lib/personnel/targets';
 import { getEmploymentState } from '@/lib/personnel/types';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import type { MemberStatus } from '@/lib/time-tracking/member-day';
+import { PreviewTrigger, type PersonPreview } from './personnel-preview';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { formatBerlin } from '@/lib/utils';
@@ -37,8 +38,7 @@ type RoleChangeHandler = (
   lastName: string,
 ) => Promise<string | null>;
 
-interface MembersTableProps {
-  members: OrgMember[];
+interface MemberRowOptions {
   currentUserId: string;
   currentUserRole: OrgRole;
   onRoleChange: RoleChangeHandler;
@@ -63,7 +63,7 @@ interface MembersTableProps {
 }
 
 /** What one member's row shows; the table and the phone list place the same parts. */
-function memberRow(
+export function memberRow(
   member: OrgMember,
   {
     currentUserId,
@@ -76,7 +76,7 @@ function memberRow(
     targetsByUserId,
     personnelByUserId,
     removalBlockedByUserId,
-  }: MembersTableProps,
+  }: MemberRowOptions,
 ) {
   const id = member.user_id;
   const name = `${member.first_name} ${member.last_name}`.trim() || member.email;
@@ -99,6 +99,7 @@ function memberRow(
     joinedAt: member.joined_at,
     href: `/mitarbeiter/${id}`,
     isBusy,
+    status: visibility === 'visible' && !awaitsStatus ? (status?.status ?? 'clocked_out') : undefined,
     presence: awaitsStatus ? (
       STATUS_SKELETON
     ) : (
@@ -163,13 +164,22 @@ function MemberPhoneRow({ row, showActions }: { row: MemberRow; showActions: boo
   );
 }
 
-function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boolean }) {
+function MemberTableRow({
+  row,
+  showActions,
+  preview,
+}: {
+  row: MemberRow;
+  showActions: boolean;
+  preview: PersonPreview | undefined;
+}) {
   const router = useRouter();
   const { href } = row;
   return (
     <TableRow
       interactive
-      onClick={() => router.push(href)}
+      open={preview?.id === row.id}
+      onClick={() => (preview ? preview.choose(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">
@@ -185,7 +195,9 @@ function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boo
           <InlinePending active={row.isBusy} />
         </div>
         <div title={row.email} className="truncate text-xs text-muted-foreground">
-          {row.email}
+          <PreviewTrigger row={row} preview={preview}>
+            {row.email}
+          </PreviewTrigger>
         </div>
       </TableCell>
       <TableCell>
@@ -206,9 +218,16 @@ function MemberTableRow({ row, showActions }: { row: MemberRow; showActions: boo
 
 // No loading prop on purpose: the list never turns into a skeleton over data
 // it already has (feedback canon); `MembersTableSkeleton` serves loading.tsx.
-export function MembersTable(props: MembersTableProps) {
-  const { members, currentUserRole } = props;
-  if (members.length === 0) {
+export function MembersTable({
+  rows,
+  currentUserRole,
+  preview,
+}: {
+  rows: MemberRow[];
+  currentUserRole: OrgRole;
+  preview?: PersonPreview;
+}) {
+  if (rows.length === 0) {
     return (
       <EmptyState
         title="Noch keine Mitarbeiter"
@@ -219,7 +238,6 @@ export function MembersTable(props: MembersTableProps) {
   }
 
   const showActions = canDoOfficeWork(currentUserRole);
-  const rows = members.map((member) => memberRow(member, props));
   return (
     <>
       <div className="divide-y md:hidden">
@@ -232,7 +250,7 @@ export function MembersTable(props: MembersTableProps) {
           <ColumnsTableHeader columns={memberColumns(showActions)} />
           <TableBody>
             {rows.map((row) => (
-              <MemberTableRow key={row.id} row={row} showActions={showActions} />
+              <MemberTableRow preview={preview} key={row.id} row={row} showActions={showActions} />
             ))}
           </TableBody>
         </Table>

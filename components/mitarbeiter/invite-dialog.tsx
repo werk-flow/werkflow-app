@@ -3,15 +3,14 @@
 import { INVITE_ROLE_OPTIONS } from '@/lib/roles';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { UserPlus } from 'lucide-react';
 
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
+import { usePageAction } from '@/components/shared/page-action';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useBanner } from '@/components/ui/banner';
-import { createOptimisticChannel } from '@/hooks/use-optimistic-channel';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import { describeFailure, SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { sendOrgInvite, type InviteRole } from '@/lib/invites/actions';
@@ -21,15 +20,9 @@ import { SEND_INVITE_MESSAGES } from './invite-messages';
 // Email validation regex (same as signup form)
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/**
- * The invitations list (`MitarbeiterTabs`) subscribes here: the page header
- * mounts this dialog outside the list's Suspense boundary, so the optimistic
- * row travels over a channel instead of a callback.
- */
-export const inviteCreations = createOptimisticChannel<Invite>();
+type InviteWriter = Pick<OptimisticList<Invite>, 'insert' | 'commit' | 'revert'>;
 
-/** The header's button with its dialog, which the empty lists open too. */
-export function InviteDialog() {
+export function InviteDialog({ list }: { list: InviteWriter }) {
   const { open, setOpen } = usePageAction();
   const [email, setEmail] = useState('');
   const [selectedRole, setSelectedRole] = useState<InviteRole>('employee');
@@ -65,11 +58,11 @@ export function InviteDialog() {
       expires_at: now,
       accepted_at: null,
     };
-    inviteCreations.publish({ kind: 'insert', tempId, draft });
+    list.insert(tempId, draft);
     resetForm();
     setOpen(false);
 
-    await sendInviteDraft({ invitedEmail, role, tempId, draft, showBanner, router });
+    await sendInviteDraft({ list, invitedEmail, role, tempId, draft, showBanner, router });
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -78,47 +71,39 @@ export function InviteDialog() {
   };
 
   return (
-    <>
-      <PageActionButton className="gap-2">
-        <UserPlus className="size-4" />
-        <span className="sr-only sm:not-sr-only">Mitarbeiter einladen</span>
-        <span className="sm:hidden" aria-hidden="true">
-          Einladen
-        </span>
-      </PageActionButton>
-      <DialogLayout
-        open={open}
-        onOpenChange={handleOpenChange}
-        size="md"
-        title="Mitarbeiter einladen"
-        description="Gib die E-Mail-Adresse der Person ein, die du einladen möchtest. Sie erhält eine E-Mail mit einem Einladungslink."
-        state={{
-          kind: 'form',
-          form: {
-            kind: 'ready',
-            onSubmit: (event) => void handleSubmit(event),
-            submit: { label: 'Einladung senden', pending: false },
-            sections: [
-              {
-                fields: (
-                  <InviteDialogFields
-                    email={email}
-                    setEmail={setEmail}
-                    emailError={hasAttemptedSubmit ? emailError : undefined}
-                    selectedRole={selectedRole}
-                    setSelectedRole={setSelectedRole}
-                  />
-                ),
-              },
-            ],
-          },
-        }}
-      />
-    </>
+    <DialogLayout
+      open={open}
+      onOpenChange={handleOpenChange}
+      size="md"
+      title="Mitarbeiter einladen"
+      description="Gib die E-Mail-Adresse der Person ein, die du einladen möchtest. Sie erhält eine E-Mail mit einem Einladungslink."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => void handleSubmit(event),
+          submit: { label: 'Einladung senden', pending: false },
+          sections: [
+            {
+              fields: (
+                <InviteDialogFields
+                  email={email}
+                  setEmail={setEmail}
+                  emailError={hasAttemptedSubmit ? emailError : undefined}
+                  selectedRole={selectedRole}
+                  setSelectedRole={setSelectedRole}
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }
 
 type InviteDraftSend = {
+  list: InviteWriter;
   invitedEmail: string;
   role: InviteRole;
   tempId: string;
@@ -128,7 +113,15 @@ type InviteDraftSend = {
 };
 
 /** Sends the invite after the dialog closed, then commits or rolls back its pending row. */
-async function sendInviteDraft({ invitedEmail, role, tempId, draft, showBanner, router }: InviteDraftSend) {
+async function sendInviteDraft({
+  list,
+  invitedEmail,
+  role,
+  tempId,
+  draft,
+  showBanner,
+  router,
+}: InviteDraftSend) {
   const result = await sendOrgInvite(invitedEmail, role).catch(() => null);
   if (!result || !result.success) {
     const reason = describeFailure(
@@ -136,19 +129,12 @@ async function sendInviteDraft({ invitedEmail, role, tempId, draft, showBanner, 
       SEND_INVITE_MESSAGES,
       SHARED_FAILURE_MESSAGES.unexpected_error,
     );
-    inviteCreations.publish({
-      kind: 'revert',
-      tempId,
-      revertMessage: `Einladung an ${invitedEmail} konnte nicht gesendet werden: ${reason}`,
-      show: (message) => showBanner({ variant: 'error', message }),
-    });
+    list.revert(tempId, `Einladung an ${invitedEmail} konnte nicht gesendet werden: ${reason}`, (message) =>
+      showBanner({ variant: 'error', message }),
+    );
     return;
   }
-  inviteCreations.publish({
-    kind: 'commit',
-    tempId,
-    confirmed: { ...draft, id: result.inviteId },
-  });
+  list.commit(tempId, { ...draft, id: result.inviteId });
   showBanner({
     variant: 'success',
     message: `Einladung an ${invitedEmail} wurde gesendet.`,

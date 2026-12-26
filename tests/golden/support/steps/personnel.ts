@@ -25,6 +25,7 @@ import {
   SHARED_COPY,
   typeIntoDatePicker,
   visibleText,
+  openMenuItem,
 } from './shared';
 import { dismissDialog, settledBeforeTimeout } from './interaction';
 import { getEmployeeRecordById, type PersistedEmployeeRecord } from '../db/personnel';
@@ -217,8 +218,11 @@ export async function editPersonnelExitDate(page: Page, dateIso: string): Promis
 }
 
 /** The page action that opens the „Personalakte anlegen“ dialog. */
-export function createPersonnelRecordButton(page: Page): Locator {
-  return page.getByRole('button', { name: PERSONNEL_COPY.createRecord });
+export function createPersonnelRecordButton(page: Page): Promise<Locator> {
+  return openMenuItem(
+    page.getByRole('button', { name: 'Weitere Aktionen', exact: true }),
+    page.getByRole('menuitem', { name: PERSONNEL_COPY.createRecord }),
+  );
 }
 
 /** Fields of the personnel record and condition dialogs, by their DOM id. */
@@ -430,7 +434,7 @@ export async function createPersonnelRecordViaDialog(
   },
 ): Promise<PersistedEmployeeRecord> {
   await page.goto('/mitarbeiter');
-  await createPersonnelRecordButton(page).click();
+  await (await createPersonnelRecordButton(page)).click();
   await expect(page.getByRole('heading', { name: PERSONNEL_COPY.createRecord })).toBeVisible();
 
   const dialog = page.getByRole('dialog');

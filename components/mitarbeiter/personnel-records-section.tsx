@@ -1,5 +1,6 @@
 'use client';
 
+import { PreviewTrigger, type PersonPreview } from './personnel-preview';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,28 +20,26 @@ import type { PersonnelListEntry } from '@/lib/personnel/record-read-actions';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 
 interface PersonnelRecordsSectionProps {
-  entries: PersonnelListEntry[];
-  // Names of linked users resolved from profiles (record id -> display name).
-  profileNames: Record<string, string>;
+  rows: PersonnelRow[];
+  preview: PersonPreview;
 }
 
 /** Planned first, then active, then exited; by name within a state. */
-function sortPersonnelRecordEntries(
-  entries: PersonnelListEntry[],
-  profileNames: Record<string, string>,
-): PersonnelListEntry[] {
-  return [...entries].sort((a, b) => {
-    const stateOrder = { geplant: 0, aktiv: 1, ausgeschieden: 2 } as const;
-    const stateA = getEmploymentState(a.record);
-    const stateB = getEmploymentState(b.record);
-    if (stateOrder[stateA] !== stateOrder[stateB]) {
-      return stateOrder[stateA] - stateOrder[stateB];
-    }
-    return formatEmployeeRecordName(a.record, profileNames[a.record.id]).localeCompare(
-      formatEmployeeRecordName(b.record, profileNames[b.record.id]),
-      'de',
-    );
-  });
+export function personnelRows(entries: PersonnelListEntry[], profileNames: Record<string, string>) {
+  return [...entries]
+    .sort((a, b) => {
+      const stateOrder = { geplant: 0, aktiv: 1, ausgeschieden: 2 } as const;
+      const stateA = getEmploymentState(a.record);
+      const stateB = getEmploymentState(b.record);
+      if (stateOrder[stateA] !== stateOrder[stateB]) {
+        return stateOrder[stateA] - stateOrder[stateB];
+      }
+      return formatEmployeeRecordName(a.record, profileNames[a.record.id]).localeCompare(
+        formatEmployeeRecordName(b.record, profileNames[b.record.id]),
+        'de',
+      );
+    })
+    .map((entry) => personnelRow(entry, profileNames[entry.record.id]));
 }
 
 /** What one record's row shows; the table and the phone list place the same parts. */
@@ -84,13 +83,14 @@ function PersonnelPhoneRow({ row }: { row: PersonnelRow }) {
   );
 }
 
-function PersonnelTableRow({ row }: { row: PersonnelRow }) {
+function PersonnelTableRow({ row, preview }: { row: PersonnelRow; preview: PersonPreview }) {
   const router = useRouter();
   const { href } = row;
   return (
     <TableRow
       interactive
-      onClick={() => router.push(href)}
+      open={preview?.id === row.id}
+      onClick={() => (preview ? preview.choose(row.id) : router.push(href))}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">
@@ -103,7 +103,11 @@ function PersonnelTableRow({ row }: { row: PersonnelRow }) {
         >
           {row.name}
         </Link>
-        <div className="truncate text-xs tabular-nums text-muted-foreground">{row.number || '—'}</div>
+        <div className="truncate text-xs tabular-nums text-muted-foreground">
+          <PreviewTrigger row={row} preview={preview}>
+            {row.number || '—'}
+          </PreviewTrigger>
+        </div>
       </TableCell>
       <TableCell>{row.state}</TableCell>
       <TableCell>{row.access}</TableCell>
@@ -119,13 +123,9 @@ function PersonnelTableRow({ row }: { row: PersonnelRow }) {
  * without app access, plus exited people whose membership was removed. Active
  * members stay in the members table above.
  */
-export function PersonnelRecordsSection({ entries, profileNames }: PersonnelRecordsSectionProps) {
+export function PersonnelRecordsSection({ rows, preview }: PersonnelRecordsSectionProps) {
   // Hidden while empty: everybody is an active member and stands in the table above.
-  if (entries.length === 0) return null;
-
-  const rows = sortPersonnelRecordEntries(entries, profileNames).map((entry) =>
-    personnelRow(entry, profileNames[entry.record.id]),
-  );
+  if (rows.length === 0) return null;
 
   return (
     <section className="mt-7.5">
@@ -158,7 +158,7 @@ export function PersonnelRecordsSection({ entries, profileNames }: PersonnelReco
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <PersonnelTableRow key={row.id} row={row} />
+              <PersonnelTableRow preview={preview} key={row.id} row={row} />
             ))}
           </TableBody>
         </Table>

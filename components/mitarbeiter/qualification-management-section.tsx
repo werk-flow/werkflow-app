@@ -1,6 +1,10 @@
 'use client';
 
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { InlineGrantSkeleton } from '@/components/loading-states/mitarbeiter-content-skeleton';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import type { DirectoryFilters } from './directory-filters';
 import { useRouter } from 'next/navigation';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
@@ -74,15 +78,18 @@ function useCurrentRecordList(employeeCapabilities: QualificationWorkspace['empl
 function QualificationManagementVocabulary({
   activeCapabilities,
   saving,
+  miss,
   ...actions
-}: ComponentProps<typeof QualificationManagementDefinitionList> & { saving: boolean }) {
+}: ComponentProps<typeof QualificationManagementDefinitionList> & { saving: boolean; miss: ReactNode }) {
   return (
     <>
       <ManagementFormColumn>
         <QualificationManagementDefinitionForm saving={saving} {...actions} />
       </ManagementFormColumn>
       <div className="mt-4">
-        <QualificationManagementDefinitionList activeCapabilities={activeCapabilities} {...actions} />
+        {!activeCapabilities.length && miss ? null : (
+          <QualificationManagementDefinitionList activeCapabilities={activeCapabilities} {...actions} />
+        )}
       </div>
     </>
   );
@@ -99,31 +106,40 @@ function QualificationManagementLayout({
   grant,
   results,
   apprenticeWarning,
-}: QualificationManagementSlots) {
-  return (
+  frame,
+}: QualificationManagementSlots & { frame: DirectoryFrame | undefined }) {
+  // The server puts the form in the wide pane. Reserve its inline space
+  // on small screens until the browser knows which position to use.
+  const hydrated = useHydrated();
+  const wide = !useMediaQuery('(width < 96rem)') && frame;
+  const content = (
     <div>
       {vocabulary}
-      <div className="not-first:mt-7.5">
-        <ManagementFormColumn>{grant}</ManagementFormColumn>
-      </div>
+      {frame && !hydrated && <InlineGrantSkeleton />}
+      {!wide && (
+        <div className="not-first:mt-7.5">
+          <ManagementFormColumn>{grant}</ManagementFormColumn>
+        </div>
+      )}
       <div className="not-first:mt-7.5">{results}</div>
       <div className="not-first:mt-7.5">
         <ManagementFormColumn>{apprenticeWarning}</ManagementFormColumn>
       </div>
     </div>
   );
+  return frame ? frame(content, wide ? <>{grant}</> : undefined) : content;
 }
+type DirectoryFrame = (content: ReactNode, grant?: React.ReactElement) => ReactNode;
 
 export function QualificationManagementSection({
-  capabilities,
-  employeeCapabilities,
-  employees,
-  apprenticeWarningEnabled,
-  isAdmin,
+  filters,
+  frame,
+  ...workspace
 }: Pick<
   QualificationWorkspace,
   'capabilities' | 'employeeCapabilities' | 'employees' | 'apprenticeWarningEnabled' | 'isAdmin'
->) {
+> & { filters?: DirectoryFilters; frame?: DirectoryFrame }) {
+  const { capabilities, employeeCapabilities, employees, apprenticeWarningEnabled, isAdmin } = workspace;
   const router = useRouter();
   const busy = useBusyIds();
 
@@ -153,11 +169,17 @@ export function QualificationManagementSection({
 
   const actions = { anyBusy: busy.anyBusy, runAction: busy.run };
 
+  const matches = (definition: QualificationWorkspace['capabilities'][number], name?: string) =>
+    !filters ||
+    ((!filters.query.value || definition.kind === filters.query.value) &&
+      filters.matches(definition.name, name));
   return (
     <QualificationManagementLayout
+      frame={frame}
       vocabulary={
         <QualificationManagementVocabulary
-          activeCapabilities={activeCapabilities}
+          activeCapabilities={activeCapabilities.filter((item) => matches(item))}
+          miss={filters?.miss}
           saving={busy.isBusy('create-definition')}
           {...actions}
           refresh={refresh}
@@ -175,6 +197,8 @@ export function QualificationManagementSection({
       results={
         <QualificationManagementRecordList
           recordList={recordList}
+          matches={matches}
+          miss={filters?.miss}
           definitionById={definitionById}
           employeeById={employeeById}
           form={grantForm}

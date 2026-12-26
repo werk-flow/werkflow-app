@@ -63,6 +63,7 @@ const PAIRS = [
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
   ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
+  ['components/mitarbeiter/invitations-table.tsx', 'components/mitarbeiter/invitations-table-columns.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
   ['components/mitarbeiter/own-qualification-rows.tsx'],
   [
@@ -90,8 +91,6 @@ const SYNCHRONOUS_TABLES = [
   // list's skeleton fills the same frame from the same columns.
   'components/service/maintenance-rows.tsx',
   'components/mitarbeiter/personnel-records-section.tsx',
-  // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
-  'components/mitarbeiter/invitations-table.tsx',
   // Per-person forms of the time rules page, rendered from its page payload;
   // the route's loading.tsx owns the skeleton of the whole page.
   'components/zeiterfassung/time-account-person-table.tsx',
@@ -144,11 +143,20 @@ function rowInteractions(source: string): Array<{ kind: string; skeleton: boolea
         const optimistic =
           Boolean(attribute(node, 'data-pending-row')) ||
           attribute(node, 'role')?.initializer?.getText() === '"status"';
-        // Header/empty rows are not records. Data TableRow owners have a key
-        // or click handler, even when their per-row action buttons are quiet.
+        // Extracted rows carry their key on the parent component. An identity
+        // cell still distinguishes the record from headers and empty rows.
+        const hasIdentity =
+          ts.isJsxElement(node.parent) &&
+          node.parent.children.some(
+            (child) => ts.isJsxElement(child) && attribute(child.openingElement, 'identity'),
+          );
         if (
           !optimistic &&
-          (name !== 'TableRow' || skeleton || attribute(node, 'key') || attribute(node, 'onClick'))
+          (name !== 'TableRow' ||
+            skeleton ||
+            hasIdentity ||
+            attribute(node, 'key') ||
+            attribute(node, 'onClick'))
         ) {
           rows.push({
             kind: ['ListRow', 'SkeletonList'].includes(name) ? 'card' : 'table',

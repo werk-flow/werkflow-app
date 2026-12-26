@@ -22,6 +22,10 @@ import {
   OwnQualificationRowsSkeleton,
 } from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
+import { MitarbeiterTabs } from '@/components/mitarbeiter/mitarbeiter-tabs';
+import { MitarbeiterPageSkeleton } from '@/components/loading-states/mitarbeiter-page-skeleton';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
@@ -74,6 +78,7 @@ const FEEDBACK_FIXTURES = [
   'material-use-off-page',
   'request-list',
   'client-relations',
+  'directory',
   'team-qualifications',
   'own-qualifications',
   'own-qualifications-unlinked',
@@ -477,6 +482,86 @@ function ClientRelationsHost(): React.JSX.Element {
   );
 }
 
+type DirectoryContract = React.ComponentProps<typeof MitarbeiterTabs> & {
+  loading: boolean;
+  statusMap: Record<string, MemberStatus>;
+};
+declare global {
+  interface Window {
+    directoryContract: DirectoryContract;
+  }
+}
+const policy = getDefaultTimeTrackingSettings('contract-organization');
+const joined = '2026-01-01T10:00:00Z';
+const day = memberStatusOf([], policy, '2026-01-01');
+function readDirectory(): DirectoryContract {
+  window.directoryContract ??= {
+    loading: false,
+    membersFailed: false,
+    invitesFailed: false,
+    failedRegions: [],
+    members: [
+      {
+        user_id: 'admin',
+        role: 'admin',
+        first_name: 'Ada',
+        last_name: 'Adler',
+        email: 'ada@example.test',
+        joined_at: joined,
+      },
+      {
+        user_id: 'worker',
+        role: 'employee',
+        first_name: 'Tim',
+        last_name: 'Tanner',
+        email: 'tim@example.test',
+        joined_at: joined,
+      },
+    ],
+    invites: [
+      {
+        id: 'one',
+        email: 'einladung@example.test',
+        status: 'pending',
+        invited_role: 'employee',
+        created_at: joined,
+        expires_at: '2999-01-01T00:00:00Z',
+        accepted_at: null,
+      },
+    ],
+    joinRequests: [{ id: 'request', name: 'Rita Requester', email: null, requestedAt: joined }],
+    personnelEntries: [],
+    personnelProfileNames: {},
+    removalBlockedByUserId: {},
+    nextHolderAccessChangeAt: null,
+    currentUserId: 'admin',
+    currentUserRole: 'admin',
+    organizationId: 'contract-organization',
+    breakPolicy: policy,
+    statusMap: { admin: { ...day, status: 'working', isClockedIn: true }, worker: day },
+    qualificationWorkspace: { ...readQualifications(), isAdmin: true, apprenticeWarningEnabled: false },
+  };
+  return structuredClone(window.directoryContract);
+}
+function DirectoryHost() {
+  const props = useRouteProps(readDirectory);
+  // Next updates its search parameter context after a native history push.
+  useEffect(() => {
+    const push = history.pushState.bind(history);
+    history.pushState = (...args) => {
+      push(...args);
+      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    };
+    const back = () => window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    window.addEventListener('popstate', back);
+    return () => {
+      history.pushState = push;
+      window.removeEventListener('popstate', back);
+    };
+  }, []);
+  return props.loading ? <MitarbeiterPageSkeleton /> : <MitarbeiterTabs {...props} />;
+}
+
 function TeamQualificationHost(): React.JSX.Element {
   const workspace = useRouteProps(readQualifications);
   return (
@@ -634,6 +719,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <RequestListHost />;
     case 'client-relations':
       return <ClientRelationsHost />;
+    case 'directory':
+      return <DirectoryHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
     case 'own-qualifications':

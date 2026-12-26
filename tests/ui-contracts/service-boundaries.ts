@@ -265,5 +265,7 @@ export function usePathname(): string {
 }
 
 export function useSearchParams(): URLSearchParams {
-  return new URLSearchParams();
+  return new URLSearchParams(
+    typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
+  );
 }
