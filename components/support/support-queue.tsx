@@ -8,14 +8,20 @@ import { ReportStatusBadge } from '@/components/problem-reports/report-status-ba
 import { ListPagePager, ListPageRows } from '@/components/shared/list-page';
 import type { RegionState } from '@/components/shared/section';
 import { ListRow } from '@/components/ui/list-row';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import type { SupportQueueQuery } from '@/lib/problem-reports/schemas';
+import {
+  SUPPORT_QUEUE_BUCKET_FILTERS,
+  type SupportQueueBucketFilter,
+  type SupportQueueQuery,
+} from '@/lib/problem-reports/schemas';
+import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-messages';
 import { supportReportHref } from '@/lib/problem-reports/support-queue-query';
 import type { SupportQueueEntry, SupportQueuePage } from '@/lib/problem-reports/types';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { BucketBadge, REPORT_PAGE, ScrubbedText } from './report-labels';
+import { BucketBadge, NOT_SORTED, REPORT_PAGE, ScrubbedText } from './report-labels';
 import { SupportQueueFrame, SupportQueueTable } from './support-queue-columns';
 
 // Support's queue: every organization's reports, oldest first. A row shows
@@ -109,6 +115,46 @@ function QueueTableRow({ entry }: { entry: SupportQueueEntry }) {
   );
 }
 
+const BUCKET_FILTER_LABELS: Record<SupportQueueBucketFilter, string> = {
+  alle: 'Alle',
+  ohne: NOT_SORTED,
+  ...PROBLEM_REPORT_BUCKET_LABELS,
+};
+
+/** One tap opens the choices: a single filter needs no sheet. */
+function BucketFilter({
+  value,
+  onChange,
+}: {
+  value: SupportQueueBucketFilter;
+  onChange: (value: SupportQueueBucketFilter) => void;
+}) {
+  const label = REPORT_PAGE.triage.bucket;
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) =>
+        onChange(SUPPORT_QUEUE_BUCKET_FILTERS.find((bucket) => bucket === next) ?? 'alle')
+      }
+    >
+      <SelectTrigger className="h-11 w-auto max-w-full md:h-9" aria-label={label}>
+        <SelectValue>
+          <span className="font-medium text-muted-foreground">
+            {label}: <span className="font-semibold text-foreground">{BUCKET_FILTER_LABELS[value]}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {SUPPORT_QUEUE_BUCKET_FILTERS.map((bucket) => (
+          <SelectItem key={bucket} value={bucket}>
+            {BUCKET_FILTER_LABELS[bucket]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function queueResults(
   page: SupportQueuePage | null,
   query: SupportQueueQuery,
@@ -169,7 +215,7 @@ export function SupportQueue({ page, query }: { page: SupportQueuePage | null; q
   return (
     <SupportQueueFrame
       status={{ value: shown.status, onChange: (status) => open({ status }) }}
-      bucket={{ value: shown.bucket, onChange: (bucket) => open({ bucket }) }}
+      filter={<BucketFilter value={shown.bucket} onChange={(bucket) => open({ bucket })} />}
       results={queueResults(page, query, () => open({ status: 'offen', bucket: 'alle' }))}
       pagination={
         // A failed read knows no total: the pager then names no page and only shows that a read runs.

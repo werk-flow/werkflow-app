@@ -1,19 +1,13 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
 import { PROBLEM_REPORT_STATUS_LABELS } from '@/lib/problem-reports/messages';
-import {
-  SUPPORT_QUEUE_BUCKET_FILTERS,
-  type SupportQueueBucketFilter,
-  type SupportQueueStatusFilter,
-} from '@/lib/problem-reports/schemas';
-import { PROBLEM_REPORT_BUCKET_LABELS } from '@/lib/problem-reports/support-messages';
-import { NOT_SORTED, REPORT_PAGE, SUPPORT_QUEUE_SUBTITLE } from './report-labels';
+import type { SupportQueueStatusFilter } from '@/lib/problem-reports/schemas';
+import { SUPPORT_QUEUE_SUBTITLE } from './report-labels';
 
 // The frame of support's queue, which the list and its skeleton share.
 
@@ -36,66 +30,27 @@ const STATUS_TABS: { value: SupportQueueStatusFilter; label: string }[] = [
   { value: 'abgelehnt', label: PROBLEM_REPORT_STATUS_LABELS.abgelehnt },
   { value: 'alle', label: 'Alle' },
 ];
-const BUCKET_FILTER_LABELS: Record<SupportQueueBucketFilter, string> = {
-  alle: 'Alle',
-  ohne: NOT_SORTED,
-  ...PROBLEM_REPORT_BUCKET_LABELS,
-};
-
-/** One tap opens the choices: a single filter needs no sheet. */
-function BucketFilter({
-  value,
-  onChange,
-}: {
-  value: SupportQueueBucketFilter;
-  onChange: (value: SupportQueueBucketFilter) => void;
-}) {
-  const label = REPORT_PAGE.triage.bucket;
-  return (
-    <Select
-      value={value}
-      onValueChange={(next) =>
-        onChange(SUPPORT_QUEUE_BUCKET_FILTERS.find((bucket) => bucket === next) ?? 'alle')
-      }
-    >
-      <SelectTrigger className="h-11 w-auto max-w-full md:h-9" aria-label={label}>
-        <SelectValue>
-          <span className="font-medium text-muted-foreground">
-            {label}: <span className="font-semibold text-foreground">{BUCKET_FILTER_LABELS[value]}</span>
-          </span>
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {SUPPORT_QUEUE_BUCKET_FILTERS.map((bucket) => (
-          <SelectItem key={bucket} value={bucket}>
-            {BUCKET_FILTER_LABELS[bucket]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 type Content = ComponentProps<typeof ListContentFrame<SupportQueueStatusFilter>>;
 
 export function SupportQueueFrame({
   status,
-  bucket,
+  filter,
   ...content
 }: Pick<Content, 'results' | 'pagination'> & {
   status:
     | { loading: true }
     | { value: SupportQueueStatusFilter; onChange: (value: SupportQueueStatusFilter) => void };
-  bucket: { loading: true } | ComponentProps<typeof BucketFilter>;
+  /** Omit it while the queue loads. Its dropdown stays out of this file, which the loading view loads as well. */
+  filter?: ReactElement;
 }) {
-  const filter =
-    'loading' in bucket ? <Skeleton className="h-11 w-42 md:h-9 md:w-40" /> : <BucketFilter {...bucket} />;
+  const shownFilter = filter ?? <Skeleton className="h-11 w-42 md:h-9 md:w-40" />;
   return (
     <ListContentFrame
       tabs={{ label: 'Status', items: STATUS_TABS, ...status }}
-      phoneFilter={filter}
-      filters={filter}
-      refresh={{ label: 'Meldungen aktualisieren', loading: 'loading' in bucket }}
+      phoneFilter={shownFilter}
+      filters={shownFilter}
+      refresh={{ label: 'Meldungen aktualisieren', loading: !filter }}
       {...content}
     />
   );
@@ -166,7 +121,6 @@ export function SupportQueueSkeleton() {
   return (
     <SupportQueueFrame
       status={{ loading: true }}
-      bucket={{ loading: true }}
       results={{
         kind: 'loading',
         skeleton: (
