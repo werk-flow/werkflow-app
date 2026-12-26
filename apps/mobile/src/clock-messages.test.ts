@@ -134,3 +134,15 @@ test('only a failed time in an app that is too old says that it can be sent agai
   for (const status of ['pending', 'held', 'conflict', 'correction', 'unreadable'] as const)
     expect(says(status, true), status).toBe(false);
 });
+
+test('an app that is too old promises no try now and names the update before the change of organization', () => {
+  const reason = (code: string, outdated: boolean): string =>
+    chainReason(viewOf({ ...END, status: 'failed', code }), outdated);
+  expect(reason('expired', false)).toContain('WerkFlow versucht weiter, sie zu senden.');
+  expect(reason('expired', true)).toBe(
+    'Diese Zeiten warten seit mehr als 7 Tagen. Erst nach dem Update versucht WerkFlow wieder automatisch, sie zu senden. Du kannst schon jetzt eine Zeitkorrektur beantragen oder die Zeiten löschen.',
+  );
+  expect(reason('organization_mismatch', true)).toBe(
+    'Diese Zeiten gehören zu einer anderen Organisation. Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und tippe auf „Erneut senden“.',
+  );
+});

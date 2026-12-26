@@ -115,6 +115,14 @@ export function chainPill(
     : { state, label: CHAIN_LABELS[state] };
 }
 
+/** New words, by the code of a failed time whose own reason names a step that an app that is too old cannot take. */
+const FAILED_BEFORE_UPDATE: Partial<Record<string, string>> = {
+  expired:
+    'Diese Zeiten warten seit mehr als 7 Tagen. Erst nach dem Update versucht WerkFlow wieder automatisch, sie zu senden. Du kannst schon jetzt eine Zeitkorrektur beantragen oder die Zeiten löschen.',
+  organization_mismatch:
+    'Diese Zeiten gehören zu einer anderen Organisation. Aktualisiere zuerst die App. Wechsle dann zur anderen Organisation und tippe auf „Erneut senden“.',
+};
+
 /** What happens next with the unsent time, or why it stopped. */
 export function chainReason(view: ClockDeviceView, outdated: boolean): string {
   const status = chainStatus(view);
@@ -136,10 +144,11 @@ export function chainReason(view: ClockDeviceView, outdated: boolean): string {
     return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb werden die Zeiten unten nicht mehr gesendet. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
   const code = view.events[0]?.code ?? null;
   const reason = STOPPED_REASONS[status](code);
+  if (status !== 'failed' || !outdated || code === 'outside_recording_window') return reason;
   // New words: „Erneut senden“ is not offered now, and „Löschen“ must not look like the only step left.
-  return status === 'failed' && outdated && code !== 'outside_recording_window'
-    ? `${reason} Nach dem Update kannst du die Zeiten erneut senden.`
-    : reason;
+  return (
+    (code && FAILED_BEFORE_UPDATE[code]) ?? `${reason} Nach dem Update kannst du die Zeiten erneut senden.`
+  );
 }
 
 /** What settles a stopped chain of a session the server still holds open: a correction beside it would count the time twice. */

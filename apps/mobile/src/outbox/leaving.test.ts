@@ -155,6 +155,25 @@ describe('the sign-out', () => {
     expect(signedIn()).toBe(true);
   });
 
+  test('asks again when the store does not say whether the server refused the time behind the open question', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions, phone } = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+        await quiet();
+        phone.database.phone.meddle = () => {
+          throw new Error('database is locked');
+        };
+        return 'leave';
+      },
+      'stay',
+    );
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ counts }) => counts)).toEqual([here(1), null]);
+    expect(signedIn()).toBe(true);
+  });
+
   test('the question opens while a send hangs', async () => {
     const { leaves, server, signedIn } = await leavingPhone('stay');
     server.reply = () => new Promise<Reply>(() => undefined);

@@ -212,12 +212,12 @@ export function createLeaving({
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
         // They agreed to when the rest goes out, which the server can change behind the question: it no longer
-        // answers this version, or it refused what was on its way.
+        // answers this version, or it refused what was on its way. A store that does not say so leaves it open.
         const isStopped =
           stopped ||
           (counts !== null &&
             counts !== 'unreadable' &&
-            (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => false)));
+            (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
         if (!isWanted()) return false;
         if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
         return leave();
