@@ -156,6 +156,12 @@ export const PERIOD_FINDING_FIXES: Partial<Record<TimeFindingKind, PeriodFinding
     fixedBy: 'manager',
     target: { href: '/zeiterfassung?tab=approvals', label: 'Zu den Freigaben' },
   },
+  pending_time: {
+    instruction:
+      'Nachgetragene Zeit genehmigen oder ablehnen. Siehst du sie unter „Anträge“ nicht, bitte einen Admin darum.',
+    fixedBy: 'manager',
+    target: { href: '/zeiterfassung?tab=approvals', label: 'Zu den Freigaben' },
+  },
   stale_calculation: {
     instruction: 'Monat neu vorbereiten.',
     fixedBy: 'manager',

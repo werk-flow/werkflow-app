@@ -36,7 +36,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Row menu that survives an optimistic replace or a Realtime remount | `RowActionsMenu` |
 | Table | `Table`, `SortableTableHead`, `TableRow interactive` (`"select"`: click selects, double click opens); an interactive row's menu or toggle sits in `TableActionsCell`; a number column passes `numeric` to `TableHead` and `TableCell` (tabular figures, a dash when empty; lint refuses `text-right`) |
 | Card row on phones, row in a divided card | `ListRow` (`variant="plain"` inside `divide-y`, `variant="panel"` without a border); its menu or checkbox sits in `ListRowActions` |
-| Form per person in a list | `Table` with a `ListRow` card on phones; the controls join the form through the `form` attribute (`components/zeiterfassung/time-account-person-table.tsx`) |
+| Table of input fields | `FieldTable` with `FieldRow` (`components/shared/field-table`): cards on phones, two `short` cells share a line; controls can join their row's `form` |
 | List skeleton | `SkeletonTable`, `SkeletonRows`, `SkeletonList` fed by the list's columns; `hiddenHeader` for a column without a title |
 | Page skeleton | `Skeleton` in `components/loading-states/` |
 | Row the user just created | `PendingRow` |
@@ -87,7 +87,7 @@ Use them instead of re-implementing: focus return to opener or neighbour (re-ren
 Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use. Keep the marks and the layout inside the parts.
 
 - `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap. `ListPage` owns its separate bottom action.
-- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with the same label. Put the count in the `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages or a stale page. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
 - `primary` with `kind: 'link'` opens a creation page.
 - `eyebrow` names the area above the title.
 - `refresh` serves lists without `search`.

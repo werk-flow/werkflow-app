@@ -181,6 +181,7 @@ describe('formatBerlin', () => {
     dayMonthTime: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
     shortDateTime: { dateStyle: 'short', timeStyle: 'short' },
     dateTime: { dateStyle: 'medium', timeStyle: 'short' },
+    dateTimeWithZone: { dateStyle: 'medium', timeStyle: 'long' },
     weekdayDateTime: {
       weekday: 'short',
       day: '2-digit',
@@ -237,6 +238,7 @@ describe('formatBerlin', () => {
       dayMonthTime: '03.09., 10:15',
       shortDateTime: '03.09.26, 10:15',
       dateTime: '03.09.2026, 10:15',
+      dateTimeWithZone: '03.09.2026, 10:15:00 MESZ',
       weekdayDateTime: 'Do., 03.09.2026, 10:15',
       longWeekdayDateTime: 'Donnerstag, 03.09.2026, 10:15',
     };

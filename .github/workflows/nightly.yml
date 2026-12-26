@@ -45,9 +45,8 @@ permissions:
   actions: read
 
 jobs:
-  # Whether the newest full run on main's head is green: only a nightly, release or main-full-run
-  # run of this exact commit on main, or the CI App's check run, counts, and the newest decides
-  # (.github/scripts/full-run-verdict.sh, the release gate's reader). Only a scheduled run asks.
+  # Only scheduled runs ask the release gate's reader (.github/scripts/full-run-verdict.sh)
+  # whether the newest nightly, release or main-full-run on this exact commit of main is green.
   decide:
     name: Decide
     if: github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof
@@ -56,7 +55,6 @@ jobs:
     permissions:
       contents: read
       actions: read # the full runs of GitHub Actions
-      checks: read # the CI App's full runs
     outputs:
       head_has_full_run: ${{ steps.decide.outputs.head_has_full_run }}
     steps:
@@ -108,8 +106,8 @@ jobs:
         run: bun run test:properties
 
   # The phone app on an emulator and a simulator, every night whatever the full run did, so a changed
-  # runner image shows up. It fills the compiler caches a landing's device jobs read. It is no part
-  # of the full run: the release reads only `Full run / Check`, so the phone never blocks it.
+  # runner image shows up. The queue's Android job reads the compiler cache saved here. This job is outside
+  # the full run. The release reads only `Full run / Check`, so the phone never blocks it.
   mobile:
     name: Phone app
     if: ${{ !inputs.alert_proof }}

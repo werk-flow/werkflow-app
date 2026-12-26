@@ -25,6 +25,8 @@ const UNCLEAR =
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
 const save = (page: Page) => page.getByRole('button', { name: 'Schritt speichern', exact: true });
 const createInvoice = (page: Page) => page.getByRole('button', { name: 'Rechnung erstellen', exact: true });
+const createInstalment = (page: Page) =>
+  page.getByRole('button', { name: 'Abschlagsrechnung erstellen', exact: true });
 const finalInvoice = (page: Page) =>
   page
     .getByRole('region', { name: 'Abrechnungsschritte' })
@@ -546,6 +548,69 @@ test('a step names its invoices, and the page the newest step without one', asyn
   await expect(finalInvoice(page)).toHaveCount(1);
 });
 
+test('beside an issued Schlussrechnung the button drafts the plain Rechnung without a menu', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Schlussrechnung ausstellen', exact: true }).click();
+  await expect(finalInvoice(page)).toHaveCount(0);
+  await expect(createInvoice(page)).not.toHaveAttribute('aria-haspopup');
+  await createInvoice(page).press('Enter');
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(createInvoice(page)).toBeDisabled();
+  await answerHeldWrite(page, 'lost');
+  await expect(
+    visibleText(page, 'Die Rechnung konnte nicht angelegt werden. Bitte versuche es erneut.'),
+  ).toBeVisible();
+  await expect(createInvoice(page)).toBeEnabled();
+  // The same press again carries its key.
+  await createInvoice(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep', 'createInvoiceDraftFromStep');
+  const [first, second] = (await writes(page)).map(({ input }) => input);
+  expect(first).toMatchObject({ stepId: '95500000-0000-4000-8000-000000000401', kind: 'rechnung' });
+  expect(second).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+});
+
+test('an Abschlagsrechnung from a page older than the issued Schlussrechnung is refused in words', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  await createInvoice(page).click();
+  await page.getByRole('menuitem', { name: 'Abschlagsrechnung aus diesem Schritt', exact: true }).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, 'invoice_final_issued');
+  await expect(
+    visibleText(
+      page,
+      'Für diesen Auftrag oder dieses Projekt steht schon eine Schlussrechnung. Erstelle aus dem Schritt eine normale Rechnung oder storniere zuerst die Schlussrechnung.',
+    ),
+  ).toBeVisible();
+});
+
+test('once the Schlussrechnung is cancelled, the step offers every kind again', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Schlussrechnung ausstellen', exact: true }).click();
+  await expect(finalInvoice(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Schlussrechnung stornieren', exact: true }).click();
+  await expect(finalInvoice(page)).toBeEnabled();
+  await createInvoice(page).click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Rechnung aus diesem Schritt',
+    'Abschlagsrechnung aus diesem Schritt',
+  ]);
+});
+
+test('the only kind left on a Schlussrechnung’s draft is drafted without a menu', async ({ page }) => {
+  await openContractFixture(page, 'billing-review');
+  await page.getByRole('button', { name: 'Eine Position offen lassen', exact: true }).click();
+  await createInstalment(page).click();
+  await expectHeldWrite(page, 'createInvoiceDraftFromStep');
+  expect((await writes(page))[0]?.input).toMatchObject({ kind: 'abschlagsrechnung' });
+});
+
 test('an invoice submitted for its release reads „Zur Freigabe“ on its step', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   const steps = page.getByRole('region', { name: 'Abrechnungsschritte' });
@@ -679,7 +744,7 @@ test('a lost answer leaves no failure beside its Rechnung while an Abschlagsrech
 
   await load('Letzte Position laden');
   await expect(invoices).toHaveCount(3);
-  await expect(createInvoice(page)).toBeEnabled();
+  await expect(createInstalment(page)).toBeEnabled();
   await expect(textInDom(page, failure)).toHaveCount(0);
 
   // The invoice was deleted: the first press drafts a new one instead of opening the deleted one.
@@ -709,7 +774,7 @@ test('an invoice seen and deleted while its press runs leaves neither the failur
   await expectHeldWrite(page, 'createInvoiceDraftFromStep');
   await load('Letzte Position laden');
   await expect(invoices).toHaveCount(3);
-  await expect(createInvoice(page)).toBeDisabled();
+  await expect(createInstalment(page)).toBeDisabled();
   await load('Rechnung an Schritt 2 laden');
   await expect(invoices).toHaveCount(2);
   await answerHeldWrite(page, 'lost');

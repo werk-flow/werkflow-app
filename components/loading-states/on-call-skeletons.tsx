@@ -1,28 +1,62 @@
+import { OnCallWeekFrame, ShiftRowFrame } from '@/components/on-call/on-call-week-frame';
 import { OnCallWeekSwitch } from '@/components/on-call/on-call-week-switch';
-import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
-import { ListRow } from '@/components/ui/list-row';
+import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** The office's week: the shift rows below the title row and the week switch that the page renders too. */
 export function OnCallWeekSkeleton() {
   return (
-    <ListSubpageSkeleton copy={SERVICE_SUBPAGES.onCall}>
-      <OnCallWeekSwitch monday={null} />
-      <div className="divide-y rounded-lg border">
+    <OnCallWeekFrame>
+      <div>
+        <div className="mb-1 flex flex-col gap-2.5 sm:mb-3 sm:flex-row sm:items-end sm:gap-6">
+          <Skeleton className="h-11 sm:h-9 sm:w-70" />
+          <div className="min-w-0 sm:order-first sm:flex-1">
+            <OnCallWeekSwitch monday={null} />
+          </div>
+        </div>
+        <div className="flex h-5 items-center">
+          <Skeleton className="h-3 w-20" />
+        </div>
         <span role="status" className="sr-only">
           Bereitschaft wird geladen.
         </span>
-        {[0, 1, 2].map((row) => (
-          <ListRow key={row} variant="plain" skeleton className="flex items-start gap-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-5 w-80 max-w-full" />
-              <Skeleton className="h-4 w-48" />
-            </div>
-            <Skeleton className="size-9" />
-          </ListRow>
-        ))}
+        <div className="divide-y">
+          {[0, 1, 2].map((row) => (
+            <ShiftRowFrame
+              key={row}
+              span={
+                <div className="flex flex-wrap gap-x-1">
+                  {[0, 1].map((part) => (
+                    <div key={part} className="flex h-5 w-44 items-center">
+                      <Skeleton className="h-3 w-full" />
+                    </div>
+                  ))}
+                </div>
+              }
+              badges={
+                <Skeleton
+                  style={{ height: 'calc(var(--spacing) * 5.5)', width: 'calc(var(--spacing) * 21)' }}
+                />
+              }
+              members={
+                <div className="flex h-5 items-center">
+                  <Skeleton className="h-3 w-48 max-w-full" />
+                </div>
+              }
+              note={
+                <div className="flex h-5 items-center">
+                  <Skeleton className="h-3 w-40 max-w-full" />
+                </div>
+              }
+              actions={
+                <>
+                  <Skeleton className="h-11 w-24 md:h-7.5" />
+                  <IconButtonSkeleton />
+                </>
+              }
+            />
+          ))}
+        </div>
       </div>
-    </ListSubpageSkeleton>
+    </OnCallWeekFrame>
   );
 }
