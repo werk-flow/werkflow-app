@@ -61,7 +61,10 @@ export const submitTimeCorrectionSchema = z.object({
       version: z.string().min(1).max(200).optional(),
     })
     .nullable(),
-  proposedFacts: z.array(timeCorrectionFactInputSchema).max(20),
+  proposedFacts: z
+    .array(timeCorrectionFactInputSchema)
+    .max(20)
+    .refine((facts) => new Set(facts.map((fact) => fact.factId)).size === facts.length),
   operationId: uuidSchema,
   calendarAdjustment: z.array(calendarBoundarySchema).min(2).max(20).optional(),
 });
