@@ -16,6 +16,7 @@
  */
 
 import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@werkflow/copy/action-messages';
+import { CORRECTION_TIMELINE_CONFLICT } from '@/lib/time-corrections/messages';
 import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 
 /** Codes returned by the actions the calendar calls (scanned by the unit test). */
@@ -29,6 +30,7 @@ type CalendarActionErrorCode =
   | 'calendar_transport_failed'
   | 'client_not_found'
   | 'clock_out_incomplete'
+  | 'correction_timeline_conflict'
   | 'create_failed'
   | 'delete_failed'
   | 'employee_not_found'
@@ -216,6 +218,7 @@ const CALENDAR_MESSAGES = {
   break_mode_automatic:
     'Pausen werden in dieser Organisation automatisch berechnet und lassen sich nicht einzeln ändern.',
   clock_out_incomplete: 'Die Person ist noch eingestempelt. Beende zuerst die laufende Arbeitszeit.',
+  correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
   past_day_needs_reason:
     'Für einen vergangenen Tag braucht die Freigabe einen Grund. Gib ihn an und speichere erneut.',
   entry_not_pending: REQUEST_STATE,

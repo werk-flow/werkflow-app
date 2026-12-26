@@ -1,14 +1,17 @@
 import type { ActionResult } from '@/lib/action-result';
 import { type InventoryUnitCode, INVENTORY_UNITS } from './units';
 
-// The UN/ECE unit codes wholesalers send, in Open Masterdata prices and IDS
-// Connect baskets: the one owner of their mapping for both. Only exact matches
+// The UN/ECE unit codes wholesalers send, in Open Masterdata prices, IDS
+// Connect baskets and e-invoices: the one owner of their mapping. Only exact matches
 // map: a dozen is not a piece, and grams are not kilograms. A code that maps
 // to no inventory unit keeps its German label as a line's unit text, never
 // Stück.
 
 const MAPPED: Readonly<Record<string, InventoryUnitCode>> = {
   PCE: 'piece',
+  // An e-invoice's piece: H87 is „piece“, C62 is „one“.
+  H87: 'piece',
+  C62: 'piece',
   MTR: 'meter',
   KGM: 'kilogram',
   LTR: 'liter',
