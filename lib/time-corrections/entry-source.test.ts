@@ -113,6 +113,32 @@ test('The Verlauf corrects only the time of a Pause of an approved correction', 
   ).toBe(false);
 });
 
+// werk-flow/werkflow-planning#1241: beside a break that a correction made work, an entry shows a start of
+// work where its source holds a boundary of the break, and the server goes by the stored boundary.
+test('What a start of work offers beside a corrected break follows the boundary that is stored', () => {
+  const shown = (entryType: TimeEntry['entryType']): TimeEntry => ({
+    ...entry,
+    recorded: [{ ...entry, entryType }],
+  });
+  // The start of the corrected break itself: its time only.
+  expect(correctsTimeOnly(shown('break_start'))).toBe(true);
+  expect(activityCorrectsTimeOnly('work', shown('break_start'))).toBe(true);
+  // The activity after it goes on in its session, so it cannot move to another person alone.
+  expect(activityCorrectsTimeOnly('work', shown('break_end'))).toBe(false);
+  expect(canChooseEntryCorrectionKind(entry, undefined, true, 'reassign')).toBe(true);
+  expect(canChooseEntryCorrectionKind(shown('break_end'), undefined, true, 'reassign')).toBe(false);
+  // A live entry finds its boundary by the type it shows, and the segment holds no start of work there.
+  const live = { correctionApplicationId: undefined, sourceKind: 'canonical_segment' as const };
+  const start: TimeEntry = {
+    ...entry,
+    ...live,
+    canonicalSegmentId: 'segment',
+    sourceVersion: '2026-09-08T07:00:00+00:00',
+  };
+  expect(entryCorrectionSource(start)).not.toBeNull();
+  expect(entryCorrectionSource({ ...start, recorded: [{ ...start, entryType: 'break_end' }] })).toBeNull();
+});
+
 // werk-flow/werkflow-planning#1190: a split keeps the recorded start and end, and each of its two
 // pieces may stay open for 24 hours, or for the whole 25-hour day of the autumn clock change.
 test.each([

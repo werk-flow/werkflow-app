@@ -1,9 +1,8 @@
 'use client';
 
-import { Check, RotateCw, TriangleAlert } from 'lucide-react';
+import { Check, CircleAlert, RotateCw, TriangleAlert } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 
-import { phoneHref } from '@/components/on-call/on-call-labels';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Spinner } from '@/components/ui/spinner';
@@ -15,6 +14,7 @@ import { PHOTO_MOTIFS, type PhotoMotif } from '@/lib/photo-cases/customer-motifs
 import { flawOf, type PhotoVerdict } from '@/lib/photo-cases/photo-check';
 import type { CustomerPhoto, PhotoWishes } from '@/lib/photo-cases/photo-wishes';
 import { shrinkPhoto } from '@/lib/photo-cases/shrink-photo';
+import { phoneHref } from '@/lib/ui/contact-links';
 import { cn } from '@/lib/utils';
 import { GuestFrame, StepActions } from './guest-frame';
 import { PhotoExample } from './photo-example';
@@ -68,29 +68,32 @@ function PhotoState({
   const failed = Boolean(photo?.error) && photo?.state !== 'uploading';
   const isWorking = photo?.state === 'uploading' || photo?.check === 'running';
   return (
-    <div className="grid *:col-start-1 *:row-start-1">
-      <ErrorText
-        field
-        className={cn('mt-0 items-start text-sm font-normal [&>svg]:mt-0.5', !failed && 'invisible')}
-      >
+    <div className="grid">
+      <ErrorText className={cn('col-start-1 row-start-1 flex items-start gap-1.5', !failed && 'invisible')}>
         {photo?.error && (
-          <span>
-            {photo.error}
-            {photo.remedy === 'limit' && phone && (
-              <>
-                {' '}
-                <TextLink href={phoneHref(phone)}>Oder rufen Sie an.</TextLink>
-              </>
-            )}
-          </span>
+          <>
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {photo.error}
+              {photo.remedy === 'limit' && phone && (
+                <>
+                  {' '}
+                  <TextLink href={phoneHref(phone)}>Oder rufen Sie an.</TextLink>
+                </>
+              )}
+            </span>
+          </>
         )}
       </ErrorText>
       {!failed && (
-        <p role="status" className="flex min-h-5 items-center gap-2 self-start text-sm">
+        <p
+          role="status"
+          className="col-start-1 row-start-1 flex min-h-5 items-start gap-2 self-start text-sm"
+        >
           {/* One spinner for both: a new one would stay hidden for its first second again. */}
           {isWorking && (
             <>
-              <Spinner />
+              <Spinner className="mt-0.5 shrink-0" />
               {photo?.state === 'uploading'
                 ? 'Wird übertragen. Sie können weitergehen.'
                 : 'Dieses Foto ist da und wird noch geprüft.'}

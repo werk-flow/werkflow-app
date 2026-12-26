@@ -237,7 +237,7 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   [
     '/rechnungen',
     titled('Rechnungen'),
-    () => import('@/components/rechnungen/invoices-skeleton').then((m) => page(m.InvoicesPageSkeleton)),
+    () => import('@/components/rechnungen/invoices-page-skeleton').then((m) => page(m.InvoicesPageSkeleton)),
   ],
 ];
 

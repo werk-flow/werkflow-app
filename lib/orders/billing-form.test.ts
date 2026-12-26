@@ -655,4 +655,20 @@ test('a correction hands a Festpreis part back whole, never a fraction of its Pa
     ok: true,
     value: [{ positionId: part.id, quantity: '-1' }],
   });
+  // Another person took the part back while it was typed here: its field is gone, the other entry still counts.
+  const material = { ...part, id: '95400000-0000-4000-8000-000000000013', sourceKind: 'material' as const };
+  const both: BillingStep = { ...step, positions: [part, material] };
+  const takenBack: BillingStep = {
+    ...step,
+    id: '95400000-0000-4000-8000-000000000014',
+    number: 2,
+    correctsStepId: step.id,
+    positions: [
+      { ...part, id: '95400000-0000-4000-8000-000000000015', quantity: '-1.000', amountCents: -15000 },
+    ],
+  };
+  expect(parseCorrectionForm([both, takenBack], both, { [part.id]: '1', [material.id]: '0,5' })).toEqual({
+    ok: true,
+    value: [{ positionId: material.id, quantity: '-0.5' }],
+  });
 });

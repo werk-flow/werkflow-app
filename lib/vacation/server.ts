@@ -3,6 +3,7 @@ import { logReadFailure, memoizeRequestRead } from '@/lib/data/read-request-cach
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
+import { EMPLOYMENT_COLUMNS, employmentOf, type EmploymentRow } from '@/lib/personnel/employment';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import { toWorkSchedule } from '@/lib/personnel/schedule';
 import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
@@ -81,8 +82,8 @@ export const readOpenAbsences = memoizeRequestRead(
 );
 
 /** The record fields vacation counting reads, loaded with the record the caller already reads. */
-export type VacationCountingRecord = Pick<Tables<'employee_records'>, 'id' | 'entry_date' | 'exit_date'>;
-export const VACATION_COUNTING_RECORD_COLUMNS = 'id, entry_date, exit_date';
+export type VacationCountingRecord = { id: string } & EmploymentRow;
+export const VACATION_COUNTING_RECORD_COLUMNS = `id, ${EMPLOYMENT_COLUMNS}` as const;
 
 /**
  * The counting context (schedules, conditions, holiday calendar, entry and
@@ -122,7 +123,7 @@ export async function loadVacationCountingContext(
     schedules: (schedulesResult.data ?? []).map(toWorkSchedule),
     conditions: (conditionsResult.data ?? []).map(toEmploymentCondition),
     calendar,
-    employment: { entryDate: record.entry_date, exitDate: record.exit_date },
+    employment: employmentOf(record),
   };
 }
 
@@ -306,21 +307,30 @@ export async function loadApprovedVacationSpansByRecord(
   organizationId: string,
   windowStartIso: string,
   windowEndIso: string,
+  /** Narrows the read to these records. */
+  employeeRecordIds?: readonly string[],
 ): Promise<Map<string, ApprovedAbsenceSpan[]> | null> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('vacation_requests')
-        .select('employee_record_id, start_date, end_date, day_portion')
-        .eq('organization_id', organizationId)
-        .eq('status', 'approved')
-        .lte('start_date', windowEndIso)
-        .gte('end_date', windowStartIso)
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
+  const rows = () =>
+    admin
+      .from('vacation_requests')
+      .select('employee_record_id, start_date, end_date, day_portion')
+      .eq('organization_id', organizationId)
+      .eq('status', 'approved')
+      .lte('start_date', windowEndIso)
+      .gte('end_date', windowStartIso);
+  const { data, error } = await (employeeRecordIds
+    ? readInBatches(employeeRecordIds, (ids) =>
+        readCompleteRows(
+          (from, to) =>
+            rows()
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
+      )
+    : readCompleteRows((from, to) => rows().order('id').range(from, to), LIST_ROW_CAP));
 
   if (error) {
     logError('Failed to load approved vacation spans:', error);

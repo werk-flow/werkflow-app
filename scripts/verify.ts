@@ -17,6 +17,7 @@ import {
   type GroupResult,
 } from '../lib/testing/evidence/group-evidence';
 import { ADVISORY_GROUP_ID, freshAdvisoryPass } from '../lib/testing/evidence/advisory-freshness';
+import { groupSecondsOf, readGroupDurations } from '../lib/testing/selection/group-durations';
 import { expandGroupAliases } from '../lib/testing/selection/component-areas';
 import {
   getGroupTimingRequirements,
@@ -27,6 +28,7 @@ import {
 import {
   createGroupQualification,
   directGroupRetryProblem,
+  SUPPORT_FIXTURE,
 } from '../lib/testing/evidence/group-qualification';
 import { writeJsonAtomically } from '../lib/testing/runner/file-lock';
 import { withWorkspaceTestLock } from '../lib/testing/runner/workspace-test-lock';
@@ -164,6 +166,7 @@ function parseArguments(): {
   jobs: number;
   fresh: boolean;
   untimed: boolean;
+  stopAtFailure: boolean;
   groupIds?: string[];
 } {
   const args = process.argv.slice(2);
@@ -173,6 +176,7 @@ function parseArguments(): {
   const values: Record<string, string> = {};
   let fresh = false;
   let untimed = false;
+  let stopAtFailure = false;
   for (let name = args.shift(); name !== undefined; name = args.shift()) {
     // `--fresh` runs the selected groups even when a proof exists: harness measurement and calibration need real executions.
     if (name === '--fresh') {
@@ -182,6 +186,11 @@ function parseArguments(): {
     // `--untimed` runs a wall-clock group's steps on any machine: CI's full runs (lib/testing/selection/ci-plan.ts).
     if (name === '--untimed') {
       untimed = true;
+      continue;
+    }
+    // `--stop-at-failure` starts no group after a failed one: the merge queue's shards (scripts/ci/job.ts).
+    if (name === '--stop-at-failure') {
+      stopAtFailure = true;
       continue;
     }
     if (!['--mode', '--target', '--group', '--jobs'].includes(name) || values[name])
@@ -197,6 +206,7 @@ function parseArguments(): {
     execute,
     fresh,
     untimed,
+    stopAtFailure,
     jobs: z.coerce
       .number()
       .int()
@@ -665,13 +675,18 @@ async function main(): Promise<void> {
           process.env[PREPARED_PLAN_ENV] = preparedPath;
         };
         // Only a failed shared prerequisite blocks the groups after it: a static gate, a drift of the
-        // inputs, or an interruption. A browser group's own failure never blocks its neighbours.
+        // inputs, or an interruption. A browser group's own failure never blocks its neighbours, except
+        // with `--stop-at-failure`.
         let globalBlock: string | undefined;
         const failedFirstTier: string[] = [];
+        const seconds = groupSecondsOf(readGroupDurations(repository));
         await runGroupSchedule({
           entries: planning,
           jobs: options.jobs,
-          tier: (entry) => entry.tier,
+          // Finish Fast before a long component group can start ahead of a static prerequisite.
+          tier: (entry) => (['static', 'unit'].includes(entry.group.kind) ? -2 : entry.tier),
+          seconds: (entry) => (entry.reusable ? 0 : seconds(entry.group.id)),
+          sharedFixtures: (entry) => entry.sharedFixtures,
           canOverlap: (entry) => overlapsNeighbours(entry.group.kind, Boolean(entry.timing.exclusive)),
           run: async (entry) => {
             if (entry.reusable) {
@@ -744,16 +759,6 @@ async function main(): Promise<void> {
             if (browser) {
               preparation ??= sharedHold('browser preparation', prepareBrowsers);
               await preparation;
-              const midnightBlock = await holdOutsideMidnightWindow({
-                groupId: entry.group.id,
-                ci: process.env.CI === 'true',
-                signal,
-                log: (line) => console.log(`[verify] ${line}`),
-              });
-              if (midnightBlock) {
-                recordBlocked(midnightBlock);
-                return;
-              }
               // The preflight proved the backend once per run; one that died since blocks the group instead of failing it.
               const before = await sharedHold(`${entry.group.id} backend probe`, () =>
                 backendHealthBeforeGroup({
@@ -766,16 +771,12 @@ async function main(): Promise<void> {
                 return;
               }
             }
-            const startedAt = new Date().toISOString();
             const runKey = runKeys.get(entry.group.id);
-            console.log(
-              `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
-            );
-            const log = createWriteStream(logPath);
-            log.on('error', () => undefined);
-            let errorMessage: string | undefined;
-            let exitCode = 1;
-            const execute = async (holdEnvironment: Readonly<Record<string, string>>): Promise<void> => {
+            const launch = async (holdEnvironment: Readonly<Record<string, string>>) => {
+              const startedAt = new Date().toISOString();
+              console.log(
+                `[verify] starting ${entry.group.id}${runKey ? ` as run ${runKey}` : ''}; log ${logPath}`,
+              );
               // A timing-sensitive group measures against the local Realtime service; a lagging tenant is
               // restarted before the group, never blamed on the group afterwards.
               if (browser && entry.timing.exclusive && options.target === 'local') {
@@ -791,8 +792,10 @@ async function main(): Promise<void> {
                   log: (line) => console.log(`[verify] ${entry.group.id}: ${line}`),
                 });
               }
+              const log = createWriteStream(logPath);
+              log.on('error', () => undefined);
               try {
-                exitCode = await runWithLogCleanup({
+                const exitCode = await runWithLogCleanup({
                   command: () =>
                     runSessionCommand(commandForGroup(entry.group, options.target), {
                       cwd: repository,
@@ -808,22 +811,37 @@ async function main(): Promise<void> {
                   reportSecondaryFailure: (error) =>
                     console.error(`Log finalization failed: ${String(error)}`),
                 });
+                return { startedAt, exitCode };
               } catch (error) {
-                errorMessage = error instanceof Error ? error.message : String(error);
+                return {
+                  startedAt,
+                  exitCode: 1,
+                  errorMessage: error instanceof Error ? error.message : String(error),
+                };
               }
             };
-            // Other worktrees share the local stack; a measuring group holds it alone (stack-lock.ts).
-            if (browser && options.target === 'local')
-              await withStackLock(
-                {
-                  mode: entry.timing.exclusive ? 'exclusive' : 'shared',
-                  operation: entry.group.id,
-                  repositoryRoot: repository,
+            const result = browser
+              ? await holdOutsideMidnightWindow({
+                  groupId: entry.group.id,
+                  ci: process.env.CI === 'true',
                   signal,
-                },
-                execute,
-              );
-            else await execute({});
+                  log: (line) => console.log(`[verify] ${line}`),
+                  localStack:
+                    options.target === 'local'
+                      ? {
+                          mode: entry.timing.exclusive ? 'exclusive' : 'shared',
+                          support: entry.sharedFixtures.includes(SUPPORT_FIXTURE),
+                          repositoryRoot: repository,
+                        }
+                      : undefined,
+                  launch,
+                })
+              : await launch({});
+            if (typeof result === 'string') {
+              recordBlocked(result);
+              return;
+            }
+            const { startedAt, exitCode, errorMessage } = result;
             const run = runKey ? readRunManifestIfPresent(runKey) : undefined;
             const current = captureInputSnapshot(repository);
             const drift = changedInputs(snapshot, current);
@@ -904,6 +922,8 @@ async function main(): Promise<void> {
             if (!passed && browser && entry.tier === 0) failedFirstTier.push(entry.group.id);
             if (!passed && (entry.group.kind === 'static' || drift.length || signal.aborted)) {
               globalBlock = `Required setup or source validity failed in ${entry.group.id}. ${reason}`;
+            } else if (!passed && options.stopAtFailure) {
+              globalBlock ??= `${entry.group.id} failed, and this run stops at its first failed group.`;
             }
           },
         });

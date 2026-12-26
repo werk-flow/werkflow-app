@@ -110,15 +110,16 @@ export async function memberLeavesOnboarding(userId: string): Promise<boolean> {
 export async function userHasOrganizations(userId: string): Promise<boolean> {
   const supabase = await createSupabaseServerClient();
 
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from('organization_members')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', userId);
+    .select('user_id')
+    .eq('user_id', userId)
+    .limit(1);
 
   if (error) {
     logError('Error checking organizations:', error);
     throw new SubscriptionReadError('membership_read_failed');
   }
 
-  return (count ?? 0) > 0;
+  return data.length > 0;
 }

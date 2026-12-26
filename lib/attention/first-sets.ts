@@ -17,11 +17,13 @@ import { openAbsencesSchema, readOpenAbsences } from '@/lib/vacation/server';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
+import { accountDeletionSetSchema } from './account-deletion-tasks';
 import { openExtraSetSchema } from './extra-tasks';
 import { overdueJobSetSchema } from './job-tasks';
 import { pendingApprovalSetSchema } from './ki-approval-tasks';
 import { dueMaintenanceSetSchema } from './maintenance-due-tasks';
 import { notificationWindowStartIso } from './resolution';
+import { refusedPhoneSetSchema } from './refused-phone-tasks';
 import { visitReportSetSchema } from './visit-report-tasks';
 
 const enums = Constants.public.Enums;
@@ -135,6 +137,8 @@ const officeSetsSchema = z.object({
   ...openExtraSetSchema.shape,
   ...pendingApprovalSetSchema.shape,
   ...visitReportSetSchema.shape,
+  ...accountDeletionSetSchema.shape,
+  ...refusedPhoneSetSchema.shape,
   approvals: approvalsSchema,
   requests: setOf(
     z.object({

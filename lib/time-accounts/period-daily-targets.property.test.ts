@@ -51,6 +51,8 @@ type Drawn = {
   region: HolidayRegion | null;
   weekMinutes: number[];
   entryDate: string | null;
+  /** The last day before a return, when there was one. */
+  lastDayBefore: string | null;
   exitDate: string | null;
   vacations: ApprovedAbsenceSpan[];
   sickness: ApprovedAbsenceSpan[];
@@ -101,6 +103,7 @@ const periodArbitrary: fc.Arbitrary<Drawn> = windowArbitrary.chain(({ dates, reg
       maxLength: 7,
     }),
     entryDate: optionalDate,
+    lastDayBefore: optionalDate,
     exitDate: optionalDate,
     vacations: fc.array(spanArbitrary(dates, 'vacation'), { maxLength: 2 }),
     sickness: fc.array(spanArbitrary(dates, 'sickness'), { maxLength: 2 }),
@@ -120,7 +123,14 @@ const periodArbitrary: fc.Arbitrary<Drawn> = windowArbitrary.chain(({ dates, reg
 function argumentsFor(drawn: Drawn): Parameters<typeof resolveEmployeeDailyTargets> {
   const id = 'record-1';
   return [
-    { id, entry_date: drawn.entryDate, exit_date: drawn.exitDate },
+    {
+      id,
+      entry_date: drawn.entryDate,
+      exit_date: drawn.exitDate,
+      employee_earlier_employments: drawn.lastDayBefore
+        ? [{ first_day: null, last_day: drawn.lastDayBefore }]
+        : [],
+    },
     new Map(drawn.dates.map((date) => [date, drawn.policy])),
     {
       sources: {
@@ -159,8 +169,9 @@ function argumentsFor(drawn: Drawn): Parameters<typeof resolveEmployeeDailyTarge
 }
 
 const employed = (drawn: Drawn, date: string): boolean =>
-  (drawn.entryDate === null || drawn.entryDate <= date) &&
-  (drawn.exitDate === null || date <= drawn.exitDate);
+  ((drawn.entryDate === null || drawn.entryDate <= date) &&
+    (drawn.exitDate === null || date <= drawn.exitDate)) ||
+  (drawn.lastDayBefore !== null && date <= drawn.lastDayBefore);
 
 const covering = (spans: readonly ApprovedAbsenceSpan[], date: string): ApprovedAbsenceSpan[] =>
   spans.filter((span) => span.startDate <= date && date <= span.endDate);
@@ -292,6 +303,7 @@ describe('The daily targets of a period', () => {
       region: null,
       weekMinutes: [480, 480, 480, 480, 480, 0, 0],
       entryDate: null,
+      lastDayBefore: null,
       exitDate: null,
       vacations: [],
       sickness: [{ type: 'sickness', startDate: '2026-12-24', endDate: '2026-12-24', dayPortion: 'full' }],

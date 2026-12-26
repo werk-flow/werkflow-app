@@ -1,7 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { withRunTemporaryFolder } from '../lib/testing/runner/run-temporary-folder';
-import { partOf, partUnitFiles } from '../lib/testing/ci/dag';
 import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
 import { runWatchedUnitTests } from '../lib/testing/runner/unit-run-watchdog';
 import { isBroadUnitRun, selectedUnitFiles, unitRunParts } from '../lib/testing/runner/unit-run-weight';
@@ -26,14 +25,12 @@ import { UNIT_PROGRESS_DEADLINE_MS, UNIT_RUN_DEADLINE_MS, UNIT_TEST_TIMEOUT_MS }
 // A run of many convention tests, the whole suite included, waits for one of the machine's heavy slots
 // and holds it until it exits (lib/testing/runner/unit-run-weight.ts).
 const repositoryRoot = resolve(import.meta.dir, '..');
-// On the CI mirror Fast's two parts each run their own files (CI_PART, lib/testing/ci/dag.ts).
 // The workspace packages' unit tests sit under packages/, the phone app's beside its modules under apps/mobile/src.
 const testFilesUnder = (folder: string): string[] =>
   readdirSync(resolve(repositoryRoot, folder), { recursive: true, encoding: 'utf8' })
     .filter((name) => /\.test\.(?:ts|tsx|mjs)$/.test(name))
     .map((name) => `./${folder}/${name}`);
 const testFiles = ['lib', 'packages', 'apps/mobile/src'].flatMap(testFilesUnder).sort();
-const sortedTestFiles = (): string[] => partUnitFiles(testFiles, partOf(process.env.CI_PART, 'fast'));
 const argumentsToRun = process.argv.slice(2);
 const selected = selectedUnitFiles(
   argumentsToRun,
@@ -55,7 +52,7 @@ await withWorkspaceTestLock({ operation: 'unit suite' }, async () => {
       return testExit;
     };
     if (argumentsToRun.length) return runTests(argumentsToRun);
-    const parts = unitRunParts(sortedTestFiles());
+    const parts = unitRunParts(testFiles);
     if (!parts.length) throw new Error('The unit suite holds no test file.');
     const exits: number[] = [];
     const ownMachine = process.env.CI === 'true' || process.env.WERKFLOW_BOAT_MACHINE === '1';

@@ -4,6 +4,13 @@ The PR's own thread merges at the merge gate (docs/technical/coderabbit.md, "The
 Full stop or AGENTS.md changes wait for the owner.
 -->
 
+<!-- For each planning issue, copy one line outside this comment and replace <n>.
+If the PR finishes the issue, use
+Closes werk-flow/werkflow-planning#<n>
+For an epic or unfinished work, use
+Part of werk-flow/werkflow-planning#<n>
+Check for stray closing keywords. A bare #<n> targets this repository. -->
+
 ## Problem
 
 <!-- The problem in a sentence or two: expected behavior, observed behavior, who is affected. -->
@@ -15,7 +22,7 @@ and how it stays expand-only (docs/technical/environments.md, "The migration rul
 
 ## Verification
 
-<!-- What you ran and what you observed: `bun run check:changed`, the focused tests or groups,
+<!-- What you ran and what you observed: the focused tests or groups, the draft's `Check`,
 a manual check. State what you could not check. "Tests pass" alone is not enough. -->
 
 ## Screenshots

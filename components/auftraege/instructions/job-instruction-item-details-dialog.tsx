@@ -32,25 +32,26 @@ type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequireme
 };
 
 export function InstructionItemDetailsDialog({
+  open,
+  onOpenChange,
   item,
   allItems,
-  onClose,
   onSaved,
 }: {
-  item: JobInstructionItemWithDetails | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: JobInstructionItemWithDetails;
   allItems: JobInstructionItemWithDetails[];
-  onClose: () => void;
   onSaved: (item: JobInstructionItemWithDetails) => void;
 }) {
-  const [itemKind, setItemKind] = useState(item?.itemKind ?? 'checklist');
-  const [requirementState, setRequirementState] = useState(item?.requirementState ?? 'required');
-  const [groupLabel, setGroupLabel] = useState(item?.groupLabel ?? '');
-  const [notes, setNotes] = useState(item?.notes ?? '');
-  const [predecessorIds, setPredecessorIds] = useState(item?.predecessors.map((entry) => entry.id) ?? []);
+  const [itemKind, setItemKind] = useState(item.itemKind);
+  const [requirementState, setRequirementState] = useState(item.requirementState);
+  const [groupLabel, setGroupLabel] = useState(item.groupLabel ?? '');
+  const [notes, setNotes] = useState(item.notes ?? '');
+  const [predecessorIds, setPredecessorIds] = useState(item.predecessors.map((entry) => entry.id));
   const [evidence, setEvidence] = useState(evidenceDraftsOf(item));
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
-  if (!item) return null;
   const itemId = item.id;
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -71,15 +72,15 @@ export function InstructionItemDetailsDialog({
       }
       onSaved(result.item);
     } catch {
-      setError('Die Eintragsdetails konnten nicht gespeichert werden.');
+      setError('Die Schrittdetails konnten nicht gespeichert werden.');
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isPending}>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
       <DialogContent size="xl">
         <form onSubmit={save} className="contents">
           <DialogHeader>
-            <DialogTitle>Eintragsdetails bearbeiten</DialogTitle>
+            <DialogTitle>Schrittdetails bearbeiten</DialogTitle>
             <DialogDescription>
               Die Angaben gehören zu diesem Auftrag oder Projekt und ändern die Vorlage nicht.
             </DialogDescription>
@@ -104,26 +105,21 @@ export function InstructionItemDetailsDialog({
             <InstructionItemEvidenceFields evidence={evidence} setEvidence={setEvidence} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
-          <InstructionItemDetailsFooter onClose={onClose} isPending={isPending} />
+          <InstructionItemDetailsFooter onClose={() => onOpenChange(false)} isPending={isPending} />
         </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-function evidenceDraftsOf(item: JobInstructionItemWithDetails | null): InstructionEvidenceDraft[] {
-  return (
-    item?.evidenceRequirements.map((entry, index) => ({
-      ...entry,
-      sortOrder: index,
-    })) ?? []
-  );
+function evidenceDraftsOf(item: JobInstructionItemWithDetails): InstructionEvidenceDraft[] {
+  return item.evidenceRequirements.map((entry, index) => ({ ...entry, sortOrder: index }));
 }
 
 function saveDetailsFailureMessage(code: string): string {
   return code === 'instruction_dependency_cycle'
     ? 'Abhängigkeiten dürfen keinen Kreis bilden.'
-    : 'Die Eintragsdetails konnten nicht gespeichert werden.';
+    : 'Die Schrittdetails konnten nicht gespeichert werden.';
 }
 
 function InstructionItemGroupField({
@@ -161,8 +157,8 @@ function InstructionItemPredecessorsField({
         selectedIds={predecessorIds}
         onSelectionChange={setPredecessorIds}
         placeholder="Keine Voraussetzungen"
-        searchPlaceholder="Eintrag suchen…"
-        emptyMessage="Kein anderer Eintrag"
+        searchPlaceholder="Schritt suchen…"
+        emptyMessage="Kein anderer Schritt"
       />
     </Field>
   );
@@ -261,7 +257,7 @@ function InstructionItemEvidenceFields({
         </Button>
       </div>
       {evidence.map((entry) => (
-        <div key={entry.id} className="grid gap-2 sm:grid-cols-[1fr_140px_auto]">
+        <div key={entry.id} className="grid gap-2 sm:grid-cols-[1fr_160px_auto]">
           <Input
             aria-label="Nachweisbeschreibung"
             value={entry.description}

@@ -7,13 +7,12 @@ import {
   addMissedTimeButton,
   fillMissedTime,
   fillOwnPastTime,
-  manualEntryDialog,
   openOwnTimeDialog,
   timeCorrectionDialog,
   timeCorrectionReasonField,
   timeCorrectionSaveButton,
-  timeHistoryTab,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-corrections';
+import { manualEntryDialog, timeHistoryTab } from '../../golden/support/steps/time-entries';
 
 /** The office's „Zeit nachtragen“ on the history: a correction, for another person when named. */
 export async function submitMissedTime(

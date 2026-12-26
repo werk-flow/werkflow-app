@@ -16,7 +16,7 @@ import {
   seedPendingManualInterval,
 } from '../../golden/support/db/time-tracking';
 import { expectBannerAfter } from '../../golden/support/steps/shared';
-import { openTimeApprovals } from '../../golden/support/steps/time-tracking';
+import { openTimeApprovals } from '../../golden/support/steps/time-entries';
 import { ensureTypicalProfile } from '../support/performance-profile';
 import {
   clockSheetAction,

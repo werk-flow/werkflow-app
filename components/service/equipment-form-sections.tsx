@@ -1,7 +1,9 @@
 'use client';
 
+import { MapPin, User } from 'lucide-react';
 import type { ReactElement } from 'react';
 
+import { FormPair } from '@/components/shared/form-body';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -9,12 +11,8 @@ import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import type { EquipmentFormMode } from './equipment-form-state';
+import type { EquipmentDateKey, EquipmentFormMode } from './equipment-form-state';
 import type { EquipmentFormController } from './use-equipment-form';
-
-function toDateValue(value: Date | undefined): string {
-  return value ? toLocalDateString(value) : '';
-}
 
 type EquipmentFormFieldsProps = Pick<EquipmentFormController, 'form' | 'updateField'>;
 
@@ -45,7 +43,7 @@ function EquipmentTextField({
   maxLength?: number;
 }): ReactElement {
   return (
-    <Field label={label} htmlFor={id}>
+    <Field density="form" label={label} htmlFor={id}>
       <Input
         value={form[name] ?? ''}
         onChange={(event) => updateField(name, event.target.value)}
@@ -67,52 +65,50 @@ export function EquipmentAssignmentFields({
   const { form, setForm, updateField, fieldErrors, clientSearch, clientOption } = controller;
   return (
     <>
-      <Field label="Kunde" htmlFor="equipment-client" required error={fieldErrors.clientId}>
-        <SearchableSelect
-          value={form.clientId}
-          disabled={mode !== 'create'}
-          onChange={(value) =>
-            setForm((current) => ({
-              ...current,
-              clientId: value,
-              siteId: '',
-              parentEquipmentId: null,
-            }))
-          }
-          options={clientSearch.options}
-          onSearchChange={clientSearch.onSearchChange}
-          loading={clientSearch.loading}
-          loadFailure={clientSearch.loadFailure}
-          onLoadMore={clientSearch.onLoadMore}
-          placeholder="Kunde auswählen"
-          searchPlaceholder="Kunde suchen…"
-        />
-      </Field>
-      <Field label="Einsatzort" htmlFor="equipment-site" required error={fieldErrors.siteId}>
-        <SearchableSelect
-          value={form.siteId}
-          disabled={!form.clientId || mode !== 'create'}
-          onChange={(value) =>
-            setForm((current) => ({
-              ...current,
-              siteId: value,
-              parentEquipmentId: null,
-            }))
-          }
-          options={controller.siteOptions}
-          loading={clientOption.loading}
-          loadFailure={clientOption.loadFailure}
-          placeholder="Einsatzort auswählen"
-          searchPlaceholder="Einsatzort suchen…"
-        />
-      </Field>
-      <Field
-        label="Bezeichnung"
-        htmlFor="equipment-name"
-        required
-        error={fieldErrors.name}
-        className="sm:col-span-2"
-      >
+      <FormPair>
+        <Field density="form" label="Kunde" htmlFor="equipment-client" required error={fieldErrors.clientId}>
+          <SearchableSelect
+            icon={User}
+            value={form.clientId}
+            disabled={mode !== 'create'}
+            onChange={(value) =>
+              setForm((current) => ({
+                ...current,
+                clientId: value,
+                siteId: '',
+                parentEquipmentId: null,
+              }))
+            }
+            options={clientSearch.options}
+            onSearchChange={clientSearch.onSearchChange}
+            loading={clientSearch.loading}
+            loadFailure={clientSearch.loadFailure}
+            onLoadMore={clientSearch.onLoadMore}
+            placeholder="Kunde auswählen"
+            searchPlaceholder="Kunde suchen…"
+          />
+        </Field>
+        <Field density="form" label="Einsatzort" htmlFor="equipment-site" required error={fieldErrors.siteId}>
+          <SearchableSelect
+            icon={MapPin}
+            value={form.siteId}
+            disabled={!form.clientId || mode !== 'create'}
+            onChange={(value) =>
+              setForm((current) => ({
+                ...current,
+                siteId: value,
+                parentEquipmentId: null,
+              }))
+            }
+            options={controller.siteOptions}
+            loading={clientOption.loading}
+            loadFailure={clientOption.loadFailure}
+            placeholder="Einsatzort auswählen"
+            searchPlaceholder="Einsatzort suchen…"
+          />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Bezeichnung" htmlFor="equipment-name" required error={fieldErrors.name}>
         <Input
           value={form.name}
           onChange={(event) => updateField('name', event.target.value)}
@@ -129,36 +125,47 @@ export function EquipmentTechnicalFields({
   mode,
 }: EquipmentFormFieldsProps & { mode: EquipmentFormMode }): ReactElement {
   const fields = { form, updateField };
+  const operator = (
+    <EquipmentTextField {...fields} name="operatorNumber" id="equipment-operator" label="Betreiberkennung" />
+  );
   return (
     <FormDisclosure label="Technische Angaben und Kennungen" defaultOpen={mode === 'edit'}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <EquipmentTextField {...fields} name="manufacturer" id="equipment-manufacturer" label="Hersteller" />
-        <EquipmentTextField {...fields} name="model" id="equipment-model" label="Modell" />
-        <EquipmentTextField {...fields} name="serialNumber" id="equipment-serial" label="Seriennummer" />
-        <EquipmentTextField
-          {...fields}
-          name="productNumber"
-          id="equipment-product"
-          label="Hersteller- oder Artikelnummer"
-        />
-        <EquipmentTextField
-          {...fields}
-          name="operatorNumber"
-          id="equipment-operator"
-          label="Betreiberkennung"
-        />
-        {/* A replacement is a new device: it does not take the predecessor's old number. */}
-        {mode !== 'replace' && (
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
+        <FormPair>
           <EquipmentTextField
             {...fields}
-            name="sourceNumber"
-            id="equipment-source-number"
-            label="Nummer im Altsystem"
-            placeholder="Nummer aus dem bisherigen Programm"
-            maxLength={100}
+            name="manufacturer"
+            id="equipment-manufacturer"
+            label="Hersteller"
           />
+          <EquipmentTextField {...fields} name="model" id="equipment-model" label="Modell" />
+        </FormPair>
+        <FormPair>
+          <EquipmentTextField {...fields} name="serialNumber" id="equipment-serial" label="Seriennummer" />
+          <EquipmentTextField
+            {...fields}
+            name="productNumber"
+            id="equipment-product"
+            label="Hersteller- oder Artikelnummer"
+          />
+        </FormPair>
+        {/* A replacement is a new device: it does not take the predecessor's old number. */}
+        {mode === 'replace' ? (
+          operator
+        ) : (
+          <FormPair>
+            {operator}
+            <EquipmentTextField
+              {...fields}
+              name="sourceNumber"
+              id="equipment-source-number"
+              label="Nummer im Altsystem"
+              placeholder="Nummer aus dem bisherigen Programm"
+              maxLength={100}
+            />
+          </FormPair>
         )}
-        <Field label="Technische Hinweise" htmlFor="equipment-notes" className="sm:col-span-2">
+        <Field density="form" label="Technische Hinweise" htmlFor="equipment-notes">
           <Textarea
             value={form.technicalNotes ?? ''}
             onChange={(event) => updateField('technicalNotes', event.target.value)}
@@ -170,48 +177,83 @@ export function EquipmentTechnicalFields({
   );
 }
 
-export function EquipmentWarrantyFields({ form, updateField }: EquipmentFormFieldsProps): ReactElement {
-  const fields = { form, updateField };
+/** One date of the dialog, stored as its calendar day. */
+function EquipmentDateField({
+  form,
+  updateField,
+  fieldErrors,
+  name,
+  id,
+  label,
+}: EquipmentFormFieldsProps &
+  Pick<EquipmentFormController, 'fieldErrors'> & {
+    name: EquipmentDateKey;
+    id: string;
+    label: string;
+  }): ReactElement {
   return (
-    <FormDisclosure label="Installation, Inbetriebnahme und Gewährleistung">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Installationsdatum" htmlFor="equipment-installation-date">
-          <DatePicker
-            value={parseIsoLocalDate(form.installationDate ?? '')}
-            onChange={(value) => updateField('installationDate', toDateValue(value))}
+    <Field density="form" label={label} htmlFor={id} error={fieldErrors[name]}>
+      <DatePicker
+        value={parseIsoLocalDate(form[name] ?? '')}
+        onChange={(value) => updateField(name, value ? toLocalDateString(value) : '')}
+      />
+    </Field>
+  );
+}
+
+export function EquipmentWarrantyFields({
+  form,
+  updateField,
+  fieldErrors,
+  refusedDates,
+}: EquipmentFormFieldsProps & Pick<EquipmentFormController, 'fieldErrors' | 'refusedDates'>): ReactElement {
+  const fields = { form, updateField };
+  const dates = { ...fields, fieldErrors };
+  return (
+    <FormDisclosure
+      key={refusedDates}
+      label="Installation, Inbetriebnahme und Gewährleistung"
+      defaultOpen={refusedDates > 0}
+    >
+      <div className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
+        <FormPair>
+          <EquipmentDateField
+            {...dates}
+            name="installationDate"
+            id="equipment-installation-date"
+            label="Installationsdatum"
           />
-        </Field>
-        <Field label="Inbetriebnahme" htmlFor="equipment-commissioning-date">
-          <DatePicker
-            value={parseIsoLocalDate(form.commissioningDate ?? '')}
-            onChange={(value) => updateField('commissioningDate', toDateValue(value))}
+          <EquipmentDateField
+            {...dates}
+            name="commissioningDate"
+            id="equipment-commissioning-date"
+            label="Inbetriebnahme"
           />
-        </Field>
-        <EquipmentTextField
-          {...fields}
-          name="warrantyProvider"
-          id="equipment-warranty-provider"
-          label="Gewährleistungsgeber"
-        />
-        <EquipmentTextField
-          {...fields}
-          name="warrantyBasis"
-          id="equipment-warranty-basis"
-          label="Grundlage"
-          placeholder="z. B. Vertrag oder Herstellerzusage"
-        />
-        <Field label="Beginn" htmlFor="equipment-warranty-start">
-          <DatePicker
-            value={parseIsoLocalDate(form.warrantyStartDate ?? '')}
-            onChange={(value) => updateField('warrantyStartDate', toDateValue(value))}
+        </FormPair>
+        <FormPair>
+          <EquipmentTextField
+            {...fields}
+            name="warrantyProvider"
+            id="equipment-warranty-provider"
+            label="Gewährleistungsgeber"
           />
-        </Field>
-        <Field label="Ende" htmlFor="equipment-warranty-end">
-          <DatePicker
-            value={parseIsoLocalDate(form.warrantyEndDate ?? '')}
-            onChange={(value) => updateField('warrantyEndDate', toDateValue(value))}
+          <EquipmentTextField
+            {...fields}
+            name="warrantyBasis"
+            id="equipment-warranty-basis"
+            label="Grundlage"
+            placeholder="z. B. Vertrag oder Herstellerzusage"
           />
-        </Field>
+        </FormPair>
+        <FormPair>
+          <EquipmentDateField
+            {...dates}
+            name="warrantyStartDate"
+            id="equipment-warranty-start"
+            label="Beginn"
+          />
+          <EquipmentDateField {...dates} name="warrantyEndDate" id="equipment-warranty-end" label="Ende" />
+        </FormPair>
       </div>
     </FormDisclosure>
   );

@@ -69,6 +69,8 @@ function rosterRows(): Record<string, Row[]> {
       // The responsibility read embeds the access lifecycle and open access blockers as arrays.
       .map((record) => ({
         ...record,
+        entry_date: null,
+        employee_earlier_employments: [],
         personnel_access_lifecycles: [],
         personnel_onboarding_requirements: [],
       }))
@@ -686,6 +688,46 @@ if (ISOLATED) {
         }
       },
     );
+
+    test('a submitted time is a task of the approver of that person’s role, and its queue reads no roles of its own', async () => {
+      const [officeColleague, leaver] = [uuid(27, 0), uuid(27, 1)];
+      const submittedTimes = () => {
+        const members = world.get('organization_members') ?? [];
+        world.set('organization_members', [...members, scoped({ user_id: officeColleague, role: 'buero' })]);
+        // Whoever left the organization keeps the entry and has no membership.
+        const entries = [USER, officeColleague, COLLEAGUE, leaver].map((userId, index) =>
+          scoped({
+            id: uuid(28, index),
+            user_id: userId,
+            status: 'pending',
+            entry_type: 'clock_in',
+            timestamp: RECENT,
+            created_at: RECENT,
+            job_id: null,
+          }),
+        );
+        world.set('time_entries', entries);
+        return counts();
+      };
+      for (const [viewer, tasks] of [
+        ['buero', 1],
+        ['admin', 2],
+      ] as const) {
+        const read = await rowsRead(viewer, { pending: 0, history: 0 }, submittedTimes);
+        expect(read.result).toMatchObject({ counts: { actionableCount: tasks } });
+        expect(Object.fromEntries(read.requestsByTable)).toEqual({
+          'rpc read_attention_first_sets': 1,
+          // The viewer's own membership, and the roles with the responsibilities.
+          organization_members: 2,
+          employee_records: 1,
+          organization_responsibility_configurations: 1,
+          organization_responsibility_assignments: 1,
+          organization_responsibility_delegations: 1,
+          time_entries: 1,
+          profiles: 1,
+        });
+      }
+    });
 
     test('a planted derivation that reads the whole history fails the budget', async () => {
       const wholeHistory = () =>

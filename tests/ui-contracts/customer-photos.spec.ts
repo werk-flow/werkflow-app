@@ -9,6 +9,9 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 // The page behind a photo link (docs/features/automations.md): the gas warning never waits, every step can be passed
 // without an answer, and nothing a customer typed is lost when a call fails.
 
+// A pressed button stands 2 px lower and takes 100 ms to come back up, which a measurement of its place would catch.
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const photoStep = (page: Page, photo: number) =>
@@ -452,10 +455,10 @@ for (const width of [320, 375, 1280]) {
 
   // A tap that was meant for the button before must never take the photo back.
   for (const again of [false, true])
-    test(`„Foto entfernen“ never stands where a button was when ${again ? 'another try' : 'an upload'} ends at ${width} px`, async ({
-      page,
-    }) => {
-      for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link']) {
+    for (const answer of [null, 'unavailable', 'photo_refused', 'too_many_photos_for_link'])
+      test(`„Foto entfernen“ never stands where a button was when ${again ? 'another try' : 'an upload'} ends (${answer ?? 'arrived'}) at ${width} px`, async ({
+        page,
+      }) => {
         await openPhotos(page, null, width);
         if (again) {
           await failPhoto(page, 'unavailable');
@@ -472,12 +475,8 @@ for (const width of [320, 375, 1280]) {
         const remove = page.getByRole('button', { name: 'Foto entfernen', exact: true });
         await expect(remove).toBeEnabled();
         const place = await boxOf(remove);
-        for (const [name, box] of before)
-          expect(overlap(place, box), `${name}, ${answer ?? 'arrived'}`).toBe(false);
-        // The next round starts without this one's draft.
-        await page.evaluate(() => window.sessionStorage.clear());
-      }
-    });
+        for (const [name, box] of before) expect(overlap(place, box), name).toBe(false);
+      });
 }
 
 /** The ids of the photo calls in their order, each after its kind. */

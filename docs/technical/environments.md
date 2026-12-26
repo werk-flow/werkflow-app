@@ -18,8 +18,8 @@ Both run Micro compute for one business. Latency rises steeply with concurrency;
 ### Vercel
 
 - Set variables for Production (PROD project, bucket and domain) and Preview (DEV project, bucket and staging as `NEXT_PUBLIC_SITE_URL`, the [IDS basket return](../features/inventory.md#opening-a-wholesalers-shop)'s origin).
-- Staging aliases `main` at `https://werkflow-app-git-main-werkflows-projects.vercel.app` behind Vercel Authentication. Allow it in DEV's Auth redirects for invite and password links.
-- The Git integration builds `production` on [release](#release-and-rollback). `staging.yml` deploys `main` through the REST API after DEV migrations.
+- Staging (`https://werkflow-app-git-main-werkflows-projects.vercel.app`, behind Vercel Authentication) can lag behind `main`. Allow DEV Auth redirects there for invites and passwords.
+- Git builds `production` on [release](#release-and-rollback). At 17:00 Berlin the nightly dispatches `staging.yml` if `main` changed since the last successful dispatch or none succeeded. [Deploy manually](../../.claude/skills/staging-journey/SKILL.md#before-you-start) with `gh workflow run staging.yml --ref main`.
 - The Ignored Build Step cancels other builds without failure mail, even without `vercel.json` (`git.deploymentEnabled`). Health fails if it differs from `.github/vercel/ignored-build-step.sh`. Update both together.
 - `SUPABASE_ACCESS_TOKEN` is never on Vercel.
 
@@ -121,24 +121,24 @@ Agents never read PROD data through any tool: results reach the model provider; 
 
 1. Every schema change is a committed file in `supabase/migrations/` first. A PR carries at most one migration, with its regenerated types: `bun run types:generate -- --local` writes them and leaves the shared stack alone ([types on Boat](boat-verification.md#types-on-boat)). CI fails while the committed types differ. Only `bun run stack:sync` writes the [shared local stack](../../.claude/skills/supabase-live-workflow/SKILL.md#the-shared-local-stack), from `main`. Keep the version `supabase migration new` stamps. Rename only when `bun run migrations:order` says so: for a version `main` or an open PR holds, or an object a higher `main` version changes.
 2. A migration that creates a table follows [add a table](security.md#add-a-table).
-3. DEV receives a migration only when its PR merges to `main`: `.github/workflows/staging.yml` runs `supabase db push --include-all`, deploys the edge functions, then that commit to staging. Never apply a migration to DEV by hand. `bun run migrations:check` and the canary fail when DEV's history diverges. `advisors:check:local` in CI's SQL job and `advisors:check` on DEV fail on an unreviewed advisor finding and a stale `ADVISOR_EXCEPTIONS` entry.
+3. On `main`, every push and dispatch of `staging.yml` runs `supabase db push --include-all` on DEV and deploys edge functions. Only dispatches then deploy that commit to staging via REST. Never migrate DEV manually. `bun run migrations:check` and the canary detect divergent history. CI's SQL job (`advisors:check:local`) and DEV (`advisors:check`) reject unreviewed findings and stale `ADVISOR_EXCEPTIONS` entries.
 4. PROD receives migrations only through the `release` workflow, once DEV's ledger holds each ([Release and rollback](#release-and-rollback)). Never link, push or apply a migration to PROD by hand.
 5. Migrations are expand-only: the previous release must work against the new schema (Instant Rollback). Add the replacement first. A drop or rename waits until a release has replaced the build that used the object. `bun run migrations:order` checks new files through `lib/testing/local-stack/migration-compatibility.ts`. It refuses a statement the previous code may not survive, including a changed function signature or parameter name, unless the comment directly above it reads `-- @destructive: after release <production commit>: <reason>`. CHECK and foreign-key constraints on existing tables require `not valid`, even with a marker, to skip existing-row scans. Function bodies and return shapes stay review points.
 6. Product code tolerates values it does not know yet, such as an enum value a newer release writes. The [backlog](enforcement-ladder-backlog.md) lists the reads that do not yet. A release that writes a new value to one of them is not rollback-safe, and its PR says so.
 7. Never edit the `*baseline*` repair migrations.
 8. A Realtime transport change has no expand step: pause writes, drain requests from the old app, change the database, deploy the compatible app, make open tabs reload, verify an authorized receiver, then reopen writes.
 
-Between releases, merged migrations wait on DEV. `migrations:check`, `types:check` and `realtime:check` each compare one thing against the committed files, never whole schemas or function bodies; `lib/testing/local-stack/migration-targets.ts` names what the order gate misses. The [PROD inspection](#which-tool-reaches-what) compares every app object's definition by hash and fails on drift once both ledgers match.
+Between releases, a `@destructive` migration waits only for a production release and can break older staging builds until redeployment, so [deploy staging](#vercel) before use. `migrations:check`, `types:check` and `realtime:check` omit whole schemas and function bodies. `lib/testing/local-stack/migration-targets.ts` names order gate limits. [PROD inspection](#which-tool-reaches-what) fails on drift by comparing app object hashes once both ledgers match.
 
 ## Work in a worktree
 
-T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts` in the background.
+T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`.
 
 - Wait for `.t3/setup-done` before any command. While setup itself waits, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix it and rerun `bun scripts/setup-worktree.ts`.
 - After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`; until then `check:changed` and `test:verify` refuse.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
 - Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
-- `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). Serving and CI take none. A hook refuses direct whole-repository `tsc`, wider `eslint` or `next build`, naming the slot command (`lib/testing/runner/heavy-command.ts`). Other heavy work: `bun scripts/heavy.ts -- <command>`.
+- `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files or without room, and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). Serving and CI take none. A hook refuses direct whole-repository `tsc`, any `eslint` or `next build`, naming the slot command (`lib/testing/runner/heavy-command.ts`). Other heavy work: `bun scripts/heavy.ts -- <command>`.
 - Hooks refuse a device boot or local thread start without room, and a thread above the load line or at Codex's usage limit (`lib/testing/runner/device-room.ts`, `child-start.ts`, `codex-limit.ts`). Wait for room with `bun run room --wait device` or `--wait thread`. Shut devices down.
 - `supabase stop` affects every worktree; the edit guard refuses it while one holds the stack. A hook refuses a second stack (`lib/testing/runner/second-stack.ts`). [Reset steps](../../.claude/skills/supabase-live-workflow/SKILL.md#reset-the-shared-stack).
 
@@ -149,7 +149,7 @@ T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`
 
 ## Release and rollback
 
-[Decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#releases) owns why. `main` is staging. Vercel serves the `production` branch on `app.werk-flow.app`.
+Vercel serves `production` on `app.werk-flow.app` ([decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#releases)).
 
 1. `.github/workflows/release.yml` ships a `main` commit to PROD only after a green full run ([release gate](testing.md#ci)). PROD is live weekdays by 05:00 Berlin: `ops/ci-alert.py` in `werk-flow/werkflow-planning` dispatches the release at 03:30 (`-f scheduled=true`). A scheduled run ships its starting commit only when `main` moved since `production` and its newest full run, or its own, passed. By hand, when a green `main` should not wait ("release main"): `gh workflow run release`, then `gh run watch`; `-f dry_run=true` prints a scheduled run's decision and checks a candidate's serving build (step 3). On failure, repair `main` by PR and release again; a rerun is safe.
 2. Rollback: `gh workflow run rollback.yml -f dry_run=false` switches the domain to the previous release's build (Vercel Instant Rollback), then redeploys that commit's edge functions. `-f target=<sha>` names an older release, or resumes one whose functions failed; without `dry_run=false` it only names the build. It takes only a build that served production, never older than a `@destructive` migration's release. It never moves `production` or touches the database (migration rule 6).

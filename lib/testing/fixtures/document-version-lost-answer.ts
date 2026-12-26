@@ -4,9 +4,13 @@
 // whether its answer arrives. A registration with an unknown outcome keeps
 // the staged upload, so the retry saves the same file as the same version. A
 // committed or refused one leaves no staged upload, and of two tries at once
-// one saves the version and the other reports it saved.
+// one saves the version and the other reports it saved. The actual browser
+// helper then keeps the first try's version number across its retries, also
+// when that try stored no bytes (werk-flow/werkflow-planning#1214).
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, installActionWorld, signInAs } from './action-boundary-world';
+import { installBrowserTransfer } from './browser-transfer';
 import { installInMemoryBucket } from './in-memory-bucket';
 
 const bucket = installInMemoryBucket();
@@ -246,3 +250,85 @@ assert.deepEqual(
 );
 world.failingTables.delete('document_versions');
 assert.deepEqual(await unread.finalize(), { success: false, error: 'already_finalized' });
+
+// The browser helper over the same actions. `beforeTicket` runs once, right before the next ticket is asked for.
+const transfer = installBrowserTransfer(bucket);
+let beforeTicket: (() => void) | null = null;
+mock.module('@/lib/documents/upload-actions', () => ({
+  createDocumentUploadTicket: () => assert.fail('a version upload asked for a library ticket'),
+  finalizeDocumentUpload: () => assert.fail('a version upload registered a library upload'),
+  finalizeDocumentVersionUpload,
+  createDocumentVersionUploadTicket: (input: Parameters<typeof createDocumentVersionUploadTicket>[0]) => {
+    const run = beforeTicket;
+    beforeTicket = null;
+    run?.();
+    return createDocumentVersionUploadTicket(input);
+  },
+}));
+const { uploadDocumentVersionDirect } = await import('@/lib/documents/upload-client');
+type Outcome = Awaited<ReturnType<typeof uploadDocumentVersionDirect>>;
+
+async function tryUpload(earlier: Outcome | null, transfers: number): Promise<Outcome> {
+  transfer.sent = 0;
+  const outcome = await uploadDocumentVersionDirect({
+    documentId: contractId,
+    file: new File(['version'], 'vertrag.pdf', { type: 'application/pdf' }),
+    transferred: earlier?.status === 'failed' ? earlier.transferred : null,
+  });
+  assert.equal(transfer.sent, transfers, `transfers of a try that ended ${JSON.stringify(outcome)}`);
+  return outcome;
+}
+function assertFailed(outcome: Outcome, reason: string, message: string): void {
+  assert.equal(outcome.status === 'failed' ? outcome.reason : outcome.status, reason, message);
+}
+
+/** A first try that leaves no stored original: its transfer broke off, or it failed to register and the original is gone. */
+const firstTries = {
+  'a broken transfer': async () => {
+    transfer.next = 'broken_off';
+    const outcome = await tryUpload(null, 1);
+    assertFailed(outcome, 'interrupted', 'a broken transfer');
+    return outcome;
+  },
+  'a missing original': async () => {
+    nextRegistration = 'lost_before_commit';
+    const outcome = await tryUpload(null, 1);
+    assertFailed(outcome, 'not_saved', 'a lost registration');
+    bucket.clear();
+    return outcome;
+  },
+};
+for (const [label, firstTry] of Object.entries(firstTries)) {
+  // Another upload saves a version between the tries, or between the retry's own two requests.
+  for (const moment of ['between the tries', 'before the new ticket'] as const) {
+    const first = await firstTry();
+    if (moment === 'between the tries') commitVersion(otherUploadPath);
+    else beforeTicket = () => commitVersion(otherUploadPath);
+    const current: number =
+      Number(contract.current_version_number) + (moment === 'between the tries' ? 0 : 1);
+    assertFailed(await tryUpload(first, 0), 'version_conflict', `${label}, ${moment}`);
+    assert.equal(contract.storage_path, otherUploadPath, `${label}, ${moment}: the version was replaced`);
+    assert.equal(contract.current_version_number, current);
+  }
+
+  // Without a version in between, the retry sends the file and saves it under the first number.
+  const expected: number = Number(contract.current_version_number) + 1;
+  const saved = await tryUpload(await firstTry(), 1);
+  assert.equal(saved.status, 'saved', label);
+  assert.equal(contract.current_version_number, expected, label);
+
+  // A refused ticket in between does not make the next retry forget the number.
+  const first = await firstTry();
+  beforeTicket = () => world.failingTables.add('documents');
+  const unread = await tryUpload(first, 0);
+  world.failingTables.delete('documents');
+  assertFailed(unread, 'not_saved', `${label}, a failed ticket`);
+  commitVersion(otherUploadPath);
+  assertFailed(await tryUpload(unread, 0), 'version_conflict', `${label}, a failed ticket`);
+}
+
+// The bytes arrived although the transfer looked broken: the retry registers them and sends nothing.
+transfer.next = 'stored_answer_lost';
+const arrived = await tryUpload(null, 1);
+assertFailed(arrived, 'interrupted', 'a transfer whose answer got lost');
+assert.equal((await tryUpload(arrived, 0)).status, 'saved');

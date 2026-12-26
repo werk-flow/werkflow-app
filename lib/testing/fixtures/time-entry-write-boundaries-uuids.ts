@@ -30,9 +30,9 @@ const callerPendingIn = '20000000-0000-4000-8000-000000000009';
 const callerPendingOut = '20000000-0000-4000-8000-000000000010';
 const colleaguePending = '20000000-0000-4000-8000-000000000011';
 const today = new Date(Date.now() - 1000).toISOString();
-const yesterday = (hour: number): string => {
+const yesterday = (hour: number, minute = 0): string => {
   const date = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  date.setHours(hour, 0, 0, 0);
+  date.setHours(hour, minute, 0, 0);
   return date.toISOString();
 };
 const twoDaysAgo = (hour: number): string => {
@@ -123,12 +123,17 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization.
-  time_entry_audit_events: [ownOrganization, foreignOrganization].map((organizationId, index) => ({
+  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  time_entry_audit_events: [
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
+  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
-    entry_id: index === 0 ? callerIn : foreignIn,
-    actor_id: index === 0 ? callerUser : strangerUser,
+    entry_id: entryId,
+    actor_id: actorId,
+    is_own_change: isOwnChange,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -197,6 +202,8 @@ const createAdmin = () => {
     },
     // Not async: a set-returning function's answer chains `order` and `range`.
     rpc: (name: string, args: Record<string, unknown> = {}) => {
+      // The days' approved corrections: none. A read, so neither recorded nor refused.
+      if (name === 'read_time_correction_applications') return admin.rpc(name, args);
       rpcCalls.push({ name, args });
       if (rpcRefusal)
         return Promise.resolve({ data: null, error: { code: 'P0001', message: rpcRefusal }, count: null });
@@ -251,8 +258,8 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, and
-// only when the caller belongs to it.
+// The audit of Admins' own changes reads only the named organization, only
+// when the caller belongs to it, and leaves out changes of other people's time.
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',
@@ -276,6 +283,9 @@ assert.deepEqual(await deleteEntriesBatch([ownIn, foreignIn]), {
 });
 assert.deepEqual(entryIds(), before);
 
+// Nor does an edit reach an entry of another organization.
+assert.deepEqual(await updateEntry(foreignIn, { jobId: null }), { success: false, error: 'not_a_member' });
+
 // A job of another organization is never written to an entry.
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: foreignJob }), {
   success: false,
@@ -297,6 +307,19 @@ assert.deepEqual(rpcCalls, [
     },
   },
 ]);
+
+// An approved correction replaced the entry: no direct change or deletion of it is accepted, alone or
+// in a batch, and nothing is written.
+tables.time_correction_applied_sources = [
+  { organization_id: ownOrganization, source_kind: 'legacy_entry', source_id: colleagueIn },
+];
+const beforeCorrected = structuredClone(tables.time_entries);
+const stale = { success: false, error: 'stale_version' };
+assert.deepEqual(await updateEntry(colleagueIn, { jobId: null }), stale);
+assert.deepEqual(await deleteEntry(colleagueIn), stale);
+assert.deepEqual(await deleteEntriesBatch([ownIn, colleagueIn]), stale);
+assert.deepEqual(tables.time_entries, beforeCorrected);
+tables.time_correction_applied_sources = [];
 
 // The clock state never names a job of another organization, even when a
 // stored entry points at one.
@@ -426,23 +449,33 @@ assert.deepEqual(await deleteEntry('colleague-in'), invalid);
 assert.deepEqual(await deleteEntry(colleagueIn, 'own-out'), invalid);
 assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
-assert.deepEqual(await updateEntry(colleagueIn, { timestamp: 'gestern' }), invalid);
+// A time is no field of this edit. One that is sent is refused whole, never saved without it.
+const withTime = { jobId: ownJob, timestamp: yesterday(9) };
+const colleagueEntry = structuredClone((tables.time_entries ?? []).find(({ id }) => id === colleagueIn));
+assert.deepEqual(await updateEntry(colleagueIn, withTime), invalid);
+assert.deepEqual(
+  (tables.time_entries ?? []).find(({ id }) => id === colleagueIn),
+  colleagueEntry,
+);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
+// A break's end starts the work after it, and this action could not name that work's job. Both
+// people have entries around these free minutes, so only the types refuse them.
+const breakStart = { entryType: 'break_start', timestamp: yesterday(10, 15) };
+const breakEnd = { entryType: 'break_end', timestamp: yesterday(10, 45) };
+for (const targetUserId of [callerUser, employeeUser]) {
+  for (const entries of [[breakStart, breakEnd], [breakStart], [breakEnd]]) {
+    const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
+      { organizationId: ownOrganization, targetUserId, entries },
+    ]);
+    assert.deepEqual(answer, invalid);
+  }
+}
 assert.deepEqual(entryIds(), unchanged);
 
-// A failed settings read fails the operation visibly; nothing is computed or
-// written with default break settings.
+// A failed settings read fails the read visibly; nothing is computed with
+// default break settings.
 settingsReadFails = true;
 assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, error: 'fetch_failed' });
-assert.deepEqual(
-  await addManualEntry({
-    organizationId: ownOrganization,
-    targetUserId: callerUser,
-    entries: [{ entryType: 'clock_in', timestamp: yesterday(9) }],
-  }),
-  { success: false, error: 'fetch_failed' },
-);
-assert.deepEqual(entryIds(), unchanged);
 
 // A failed read of the entry's person, of a named job or of the running job is
 // a load failure, never "not found" or a missing label; nothing changes.
@@ -525,7 +558,7 @@ if (callerMembership) callerMembership.role = 'buero';
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
-assert.deepEqual(await updateEntry(callerIn, { timestamp: yesterday(7) }), notAuthorized);
+assert.deepEqual(await updateEntry(callerIn, { jobId: null }), notAuthorized);
 assert.deepEqual(await deleteEntry(callerIn), notAuthorized);
 assert.deepEqual(await deleteEntriesBatch([callerIn]), notAuthorized);
 assert.deepEqual(rpcCalls, []);

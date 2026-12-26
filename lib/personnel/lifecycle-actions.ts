@@ -15,8 +15,9 @@ import type { Json } from '@werkflow/database-types';
 import { createSignedUploadUrl } from '@/lib/storage/r2';
 import {
   acceptPersonnelUpload,
-  discardPersonnelUpload,
-  discardRefusedPersonnelCopy,
+  discardRegisteredPersonnelUpload,
+  discardRefusedPersonnelUpload,
+  discardStagedPersonnelUpload,
   readPersonnelUploadOwner,
 } from './upload-storage';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES, DOCUMENT_STORAGE_BUCKET } from '@/lib/documents/types';
@@ -64,7 +65,7 @@ import {
   lifecycleSteps,
   readAccessLifecycle,
   readEmploymentLifecycle,
-  readMembership,
+  readLoginState,
   refuseUnfitAccessStep,
   refuseUnfitEmploymentStep,
   type PersonnelLifecycleSteps,
@@ -203,11 +204,11 @@ export async function getPersonnelLifecycle(
   const authorizedDocumentsQuery = canAdminister(role)
     ? documentsQuery
     : documentsQuery.eq('access_class', 'personnel_standard');
-  const [access, employment, membership, plans, requirements, documents, templates, inventory] =
+  const [access, employment, loginState, plans, requirements, documents, templates, inventory] =
     await Promise.all([
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
-      readMembership(admin, organizationId, userId),
+      readLoginState(admin, organizationId, userId),
       admin
         .from('personnel_onboarding_plans')
         .select('*')
@@ -224,14 +225,14 @@ export async function getPersonnelLifecycle(
       readPublishedTemplates(admin, organizationId),
       loadTransitionInventory({ ...context, employeeRecordId }),
     ]);
-  const failed = [access, employment, membership, plans, requirements, documents, templates].find(
+  const failed = [access, employment, loginState, plans, requirements, documents, templates].find(
     (result) => result.error,
   );
   if (failed?.error) {
     logError('Failed to load personnel lifecycle', failed.error);
     return { success: false, error: 'load_failed' };
   }
-  if (!inventory) return { success: false, error: 'load_failed' };
+  if (!inventory || !loginState.data) return { success: false, error: 'load_failed' };
   const requirementViews = (requirements.data ?? []).map(toRequirement);
 
   return {
@@ -248,7 +249,7 @@ export async function getPersonnelLifecycle(
       steps: lifecycleSteps({
         access: access.data,
         employment: employment.data,
-        isMember: membership.data !== null,
+        login: loginState.data,
         hasAccessBlocker: hasOpenAccessBlocker(requirementViews),
         entryDate: context.entryDate,
         exitDate: context.exitDate,
@@ -409,26 +410,27 @@ type PersonnelUploadActor = {
   admin: AdminClient;
   organizationId: string;
   actorId: string;
-  affectedUserId: string | null;
 };
 
 /**
  * Who may upload a personnel document: an Admin for any access class, Büro
- * for standard files, and the employee for their own health evidence.
+ * for standard files, and everyone, Büro included, for their own health
+ * evidence. A failed read says nothing about the permission.
  */
 async function requirePersonnelUploadActor(request: {
   employeeRecordId: string;
   accessClass: PersonnelDocumentAccessClass;
 }): Promise<PersonnelUploadActor | ActionFailure> {
   const manager = await requireManagerRecord(request.employeeRecordId);
+  if (!manager.success && manager.error === 'load_failed') return manager;
   if (manager.success) {
-    if (!mayManageAccessClass(request.accessClass, canAdminister(manager.role))) {
-      return { success: false, error: 'not_authorized' };
-    }
-    const { admin, organizationId, actorId, userId } = manager;
-    return { success: true, admin, organizationId, actorId, affectedUserId: userId };
+    const allowed =
+      mayManageAccessClass(request.accessClass, canAdminister(manager.role)) ||
+      (request.accessClass === 'health_evidence' && manager.userId === manager.actorId);
+    return allowed ? manager : { success: false, error: 'not_authorized' };
   }
   const self = await getSelfContext();
+  if (!self.success && self.error === 'load_failed') return self;
   if (
     !self.success ||
     self.employeeRecordId !== request.employeeRecordId ||
@@ -436,8 +438,7 @@ async function requirePersonnelUploadActor(request: {
   ) {
     return { success: false, error: 'not_authorized' };
   }
-  const { admin, organizationId, actorId } = self;
-  return { success: true, admin, organizationId, actorId, affectedUserId: actorId };
+  return self;
 }
 
 export type OwnPersonnelActions = {
@@ -714,8 +715,8 @@ export async function cleanupPersonnelDocumentUpload(input: unknown): Promise<Li
     'cleanupPersonnelDocumentUpload: documents read failed',
   );
   if (owner === undefined) return { success: false, error: 'load_failed' };
+  await discardStagedPersonnelUpload(upload);
   if (owner) return { success: true };
-  await discardPersonnelUpload(upload);
   const { error: auditError } = await context.admin.from('document_audit_events').insert({
     organization_id: context.organizationId,
     actor_id: context.actorId,
@@ -787,9 +788,10 @@ export async function finalizePersonnelDocumentUpload(
     }),
   );
   if (error || !data) {
-    await discardRefusedPersonnelCopy(upload, head, error);
+    await discardRefusedPersonnelUpload(upload, head, error);
     return { success: false, error: lifecycleFailureCode(error) };
   }
+  await discardRegisteredPersonnelUpload(upload, head);
   revalidatePersonnel();
   return { success: true, data: { documentId: data } };
 }

@@ -125,7 +125,11 @@ describe('the way to the server', () => {
       revoked = !access;
       const binding = bindingOf(session);
       const answer = await client.request(binding, { path: '/api/field-sync/v1/jobs/1' }, z.unknown());
-      expect(answer).toEqual(access ? { kind: 'refused', code: 'forbidden' } : { kind: 'ended' });
+      expect(answer).toEqual(
+        access
+          ? { kind: 'refused', status: 403, verdict: { outcome: 'rejected', code: 'forbidden' } }
+          : { kind: 'ended' },
+      );
       expect(session.state().status).toBe(access ? 'signedIn' : 'signedOut');
     }
   });

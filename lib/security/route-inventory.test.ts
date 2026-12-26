@@ -49,6 +49,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       'renderEInvoicePdf',
     ],
   },
+  'app/api/buchhaltung/route.ts': {
+    authorization:
+      'verified cookie identity, the active organization and the Admin or Büro role before any read; the query names only the batch, the organization comes from the membership; the database function rechecks the actor and reads the batch inside that organization; it writes nothing; private no-store responses, a refusal carries only fixed codes, field names and row numbers',
+    mustCall: ['resolveManagerContext', 'readAccountingExportFiles'],
+  },
   'app/api/eingangsrechnungen/route.ts': {
     authorization:
       "same-origin JSON guard; verified cookie identity, the active organization and the Admin or Büro role before any read; the document read inside the caller's organization, a protected personnel file by its own rule; the body names only the document and the retry key, every value comes from the stored bytes; the database function rechecks the actor, the document and its file; private no-store responses carry only fixed codes and field names",
@@ -150,6 +155,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       'materialSearchSchema',
       'withReadRequest',
     ],
+  },
+  'app/api/field-sync/v1/clock/route.ts': {
+    authorization:
+      "verified bearer identity or same-origin JSON cookie session; an identity check that cannot complete answers retry; current operational membership selects organization and role, by the X-WerkFlow-Organization hint only among them; readOwnClock reads only the caller's own clock, also for Admin and Büro, and names no customer or project; a source that cannot be read answers retry; private no-store responses and ETag checks after authorization",
+    mustCall: ['resolveFieldSyncContext', 'readOwnClock', 'ownClockSchema', 'withReadRequest'],
   },
   'app/api/field-sync/v1/me/route.ts': {
     authorization:
@@ -301,8 +311,8 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/storage-purge/route.ts': {
     authorization:
-      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix; the body holds counts only, no-store',
-    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects'],
+      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix, and the run finishes only the account deletions the database lists as unfinished; the body holds counts only, no-store',
+    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects', 'finishLoginDeletions'],
   },
   'app/api/werkflow-billing-reconciliation/route.ts': {
     authorization:
