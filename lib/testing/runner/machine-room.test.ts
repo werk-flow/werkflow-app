@@ -54,8 +54,8 @@ test('each machine admits a start exactly when its cost fits above the floor', (
     expect([machine, admitted('heavy', at(floor + 17.99), [0])]).toEqual([machine, false]);
     expect([machine, admitted('setup', at(floor + 0.11))]).toEqual([machine, true]);
     expect([machine, admitted('setup', at(floor + 0.09))]).toEqual([machine, false]);
-    expect([machine, admitted('thread', at(floor + 6.51))]).toEqual([machine, true]);
-    expect([machine, admitted('thread', at(floor + 6.49))]).toEqual([machine, false]);
+    expect([machine, admitted('thread', at(floor + 5.71))]).toEqual([machine, true]);
+    expect([machine, admitted('thread', at(floor + 5.69))]).toEqual([machine, false]);
     expect([machine, admitted('device', at(floor + 3.51))]).toEqual([machine, true]);
     expect([machine, admitted('device', at(floor + 3.49))]).toEqual([machine, false]);
   }
@@ -75,9 +75,9 @@ test('the overload of 2026-11-11 replayed: one heavy command at a time, and no s
   expect(admitted('setup', watched(10.6, 1.56), [0])).toBe(false);
   // The thread gate admitted the 18th agent. The watch now answers with what those agents leave of the
   // 9.62 GiB T3 Code grants all agent work there (werk-flow/werkflow-planning#1144): 5.2, over a floor of
-  // 0.96. A thread needs 7.46, the large steps of its check:changed one at a time included.
+  // 0.96. A thread needs 6.66, the largest single step included.
   expect(admitted('thread', watched(5.2, 0.96))).toBe(false);
-  expect(admitted('thread', watched(7.5, 0.96))).toBe(true);
+  expect(admitted('thread', watched(6.7, 0.96))).toBe(true);
 });
 
 test('the only heavy command runs whenever the machine is not blocked, and says when it has no measured room', () => {
@@ -97,12 +97,12 @@ test('a running heavy command reserves only what it has not used yet, and a thre
   expect(admission('heavy', watched(11.5, 1.56), wholeCommands(10 * GIB)).reason).toContain(
     '0.0 still reserved',
   );
-  // Heavy commands aside: 3 GiB available while a check holds 5.5 is the same machine as 8.5 available.
-  expect(admitted('thread', watched(3, 1.56), [5.5])).toBe(true);
-  expect(admitted('thread', watched(3, 1.56), [5])).toBe(false);
+  // Heavy commands aside: 3 GiB available while a check holds 4.3 is the same machine as 7.3 available.
+  expect(admitted('thread', watched(3, 1.56), [4.3])).toBe(true);
+  expect(admitted('thread', watched(3, 1.56), [4.2])).toBe(false);
   // All of what a command holds counts, also past its 9 GiB estimate: it frees that much when it ends.
   expect(admitted('thread', watched(0, 3.2), [10])).toBe(true);
-  expect(admitted('thread', watched(0, 3.2), [9])).toBe(false);
+  expect(admitted('thread', watched(0, 3.2), [8.8])).toBe(false);
 });
 
 test('a check:changed with only its unit tests left reserves their cost, not the static gates again', () => {
@@ -127,6 +127,31 @@ test('the overload of 2026-12-25 replayed: a lint of a few files beside a build 
   expect(smallLintFits(watched(30, 3.2, 'the 5-minute load is 60'), [])).toBe(false);
   // Nothing measures an unwatched machine, a CI runner among them.
   expect(smallLintFits(UNWATCHED, build)).toBe(true);
+});
+
+test('the idle Mac of 2026-12-26 takes a thread', () => {
+  // A review waited there at 2 % CPU with 7.9 GiB available: room for a check:changed was asked of it.
+  const mac = (available: number): RoomReading =>
+    watched(available, 1.8, null, { load: 2, cores: 11, normalLoad: 16.5 });
+  expect(admitted('thread', mac(7.9))).toBe(true);
+  expect(admitted('thread', mac(7.4))).toBe(false);
+});
+
+// The overloads of 2026-12-24 and 2026-12-25 (werk-flow/werkflow-app#1360, #1473, #1550): all agent work on
+// the PC has 9.62 GiB. T3 Code itself held 0.9 of them, an idle agent holds 0.3, and a type check 5.2.
+test('the PC takes no more idle agents than leave room for a type check, with and without a build running', () => {
+  const [limit, floor, server, agent, typecheck, build] = [9.62, 0.96, 0.9, 0.3, 5.2, 4.7];
+  for (const heavy of [[], [build]]) {
+    const commands = wholeCommands(...heavy.map((held) => held * GIB));
+    const beside = (agents: number): RoomReading =>
+      watched(limit - server - agents * agent - (heavy[0] ?? 0), floor);
+    let agents = 0;
+    while (agents < 30 && admission('thread', beside(agents), commands).admitted) agents += 1;
+    expect([heavy, agents]).toEqual([heavy, 7]);
+    expect(server + agents * agent + typecheck).toBeLessThan(limit - floor);
+    // Their small lints take turns with the build or the next heavy command.
+    expect(smallLintFits(beside(agents), commands)).toBe(false);
+  }
 });
 
 test('the overload of 2026-11-13 replayed: no simulator boot on the Mac with 3.1 GB available', () => {
@@ -157,7 +182,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   const busy = admission('thread', vm(29), []);
   expect(busy).toMatchObject({ admitted: false, measured: false, unwatched: false });
   expect(busy.reason).toBe(
-    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 9.7: the floor of 3.2, 6.0 for a check:changed and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
+    "19.0 GiB available plus 0.0 held by heavy commands (no heavy command runs); a thread needs 8.9: the floor of 3.2, 5.2 for the largest single step, a typecheck, and 0.5 for each agent. The 15-minute load is 29.0 on 16 cores; a thread needs it under 24.0, the load watch's normal line.",
   );
   expect(admitted('thread', vm(24))).toBe(false);
   expect(admitted('thread', vm(23.9))).toBe(true);
@@ -165,7 +190,7 @@ test('a thread waits for a 15-minute load under the normal line, however much me
   // 2.5 per core.
   for (const start of ['heavy', 'setup', 'device'] as const) expect(admitted(start, vm(29))).toBe(true);
   // Below the line, memory still decides.
-  expect(admitted('thread', watched(9.6, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
+  expect(admitted('thread', watched(8.8, 3.2, null, { load: 10, cores: 16, normalLoad: 24 }))).toBe(false);
 });
 
 test('the overload of 2026-11-17 replayed: above the normal line a further heavy command waits, however much memory is free', () => {
@@ -196,7 +221,7 @@ test('a macOS memory pressure of warn alone refuses nothing; the measured number
   const warn = mac(3.1, 'macOS reports memory pressure: warn');
   expect(admitted('heavy', warn)).toBe(true);
   expect(admitted('setup', warn)).toBe(true);
-  // A thread still needs memory for its agent and its check:changed: 3.1 GiB holds neither, and the
+  // A thread still needs memory for its agent and the largest single step: 3.1 GiB holds neither, and the
   // refusal names those numbers, never the pressure.
   const thread = admission('thread', warn, []);
   expect(thread.admitted).toBe(false);
