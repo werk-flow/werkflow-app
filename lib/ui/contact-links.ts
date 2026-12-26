@@ -4,10 +4,12 @@
 export function phoneHref(phone: string): string {
   const text = phone
     .replace(/^[^\d+]*/, '')
-    .replace(/^((?:\+|00)\s*\d{1,3}\)?)[\s./-]*\(0\)/, '$1')
+    .replace(/^((?:\+|00)\s*\d{1,3}\)?)[\s./\p{Pd}]*\(\s*0\s*\)/u, '$1')
     .replace(/\b(?:oder|und)\b/gi, '/')
-    .replace(/\b\d{1,2}(?:\s*[-–:.]\s*\d{1,2}){0,3}\s*(?=Uhr\b)/i, '')
-    .replace(/\p{L}.*/su, '');
+    // Notes can start with digits, as in „17 bis 19 Uhr“, „24h“ or „2. OG“.
+    .replace(/\b\d{1,2}(?:\s*(?:[\p{Pd}:.]|bis)\s*\d{1,2}){0,3}\s*(?=Uhr\b|h\b)/iu, '')
+    .replace(/\b\d{1,2}\.\s*(?=OG\b|Stock\b|Etage\b)/i, '')
+    .replace(/(?:\([^()]*)?\p{L}.*/su, '');
 
   let number = text.startsWith('+') ? '+' : '';
   for (const part of text.split(/[/,;|\r\n]/)) {
