@@ -112,9 +112,15 @@ async function settle(page: Page, task: RefusedPhoneTask): Promise<void> {
 }
 
 test('an entry names person, work, reason and origin, and opens with its ways on', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openAufgaben(page, [LATE_TIME, MATERIAL]);
-  await expect(section(page).getByRole('heading', { name: 'Vom Handy nicht übernommen' })).toBeVisible();
+  await expect(entry(page, LATE_TIME).getByText('Vom Handy nicht übernommen')).toBeVisible();
   await expect(section(page).getByRole('button')).toHaveCount(2);
+  const detail = page.getByRole('main').locator('[data-pattern-region="detail"]');
+  await expect(detail).toContainText(LATE_TIME.reason);
+  await expect(detail.getByRole('link', { name: 'Zur Zeitkorrektur' })).toHaveClass(/bg-primary/);
+  await entry(page, MATERIAL).hover();
+  await expect(detail).toContainText(MATERIAL.reason);
   await expect(entry(page, LATE_TIME)).toContainText('Max Mustermann · Stempelzeit');
   await expect(entry(page, LATE_TIME)).toContainText(LATE_TIME.reason);
   await expect(entry(page, LATE_TIME)).toContainText('29.09.2026');
@@ -163,7 +169,11 @@ test('an entry whose settlement failed comes back to its place with the reason, 
   await answerHeldWrite(page, 'settle_failed');
 
   await expect(section(page).getByRole('alert')).toHaveText([NOT_SETTLED]);
-  await expect(section(page).getByRole('button')).toHaveText([/^Max Mustermann/, /^Erika Musterfrau/]);
+  await expect(
+    section(page)
+      .getByRole('button')
+      .getByText(/ · (Stempelzeit|Materialbuchung)$/),
+  ).toHaveText(['Max Mustermann · Stempelzeit', 'Erika Musterfrau · Materialbuchung']);
 
   await settle(page, LATE_TIME);
   await expectHeldWrite(page, 'settle-refused-phone-work', 'settle-refused-phone-work');
@@ -173,7 +183,7 @@ test('an entry whose settlement failed comes back to its place with the reason, 
 
 test('a long list shows its three oldest entries; the next one moves up with the focus', async ({ page }) => {
   await openAufgaben(page, BACKLOG);
-  await expect(section(page).getByRole('heading')).toHaveText('Vom Handy nicht übernommen(5)');
+  await expect(section(page)).toHaveAccessibleName('Vom Handy nicht übernommen (5)');
   await expect(section(page).getByText('Die 3 ältesten von 5')).toBeVisible();
   await expect(entry(page, CLOSED_MONTH)).toBeVisible();
   await expect(entry(page, CHANGED_TIME)).toHaveCount(0);
@@ -263,7 +273,7 @@ test('the last settled entry leaves the finished list', async ({ page }) => {
   await settle(page, MATERIAL);
   await expect(section(page)).toHaveCount(0);
   await expect(page.getByTestId('aufgaben-content').getByText('Alles erledigt.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Offene Aufgaben' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Offene Aufgaben' })).toBeFocused();
 });
 
 test('a failed read says so instead of an empty list, and its retry shows the entries', async ({ page }) => {

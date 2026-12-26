@@ -36,12 +36,12 @@ type PreviewRowProps =
       icon: ReactNode;
       kind: string;
       age?: string;
-      title: string;
+      title: ReactNode;
       description: ReactNode;
       link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove' | 'onMouseLeave'>;
       selected: boolean;
       onPreview: () => void;
-      onHover: (link: HTMLAnchorElement) => void;
+      onHover: (element: HTMLElement) => void;
       onLeave: () => void;
     };
 

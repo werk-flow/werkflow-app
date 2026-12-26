@@ -20,6 +20,8 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:settings-4', 'layout/skeletons-settings-4.spec.ts', ['*']],
   ['layout:skeletons:settings-5', 'layout/skeletons-settings-5.spec.ts', ['*']],
   ['layout:skeletons:settings-6', 'layout/skeletons-settings-6.spec.ts', ['*']],
+  ['layout:skeletons:settings-7', 'layout/skeletons-settings-7.spec.ts', ['*']],
+  ['layout:skeletons:settings-8', 'layout/skeletons-settings-8.spec.ts', ['*']],
   ['layout:skeletons:documents', 'layout/skeletons-documents.spec.ts', ['*']],
   ['layout:skeletons:inventory', 'layout/skeletons-inventory.spec.ts', ['*']],
   ['layout:skeletons:inventory-2', 'layout/skeletons-inventory-2.spec.ts', ['*']],

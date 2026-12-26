@@ -24,26 +24,20 @@ const GLYPH_ROUND = cn(ROUND, 'glyph before:size-4');
  * or a `Marker` beside it carries the state.
  */
 export function KindIcon(
-  props: { kind: KindName; selected?: boolean } | { action: LucideIcon },
+  props: ({ kind: KindName } | { action: LucideIcon }) & { selected?: boolean },
 ): React.ReactNode {
-  // A next step repeats the glyph of its action. A record's file brings its own (shared/record-rows).
-  if ('action' in props)
-    return (
-      <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground')}>
-        <props.action aria-hidden className="size-4" />
-      </span>
-    );
+  const action = 'action' in props;
   return (
     <span
       data-slot="kind-icon"
-      // In a selected row, whose fill is the accent, the round stands on the page's ground.
       className={cn(
-        GLYPH_ROUND,
-        KINDS[props.kind],
+        action ? ROUND : [GLYPH_ROUND, KINDS[props.kind]],
         'text-foreground',
         props.selected ? 'bg-background' : 'bg-muted',
       )}
-    />
+    >
+      {action && <props.action aria-hidden className="size-4" />}
+    </span>
   );
 }
 

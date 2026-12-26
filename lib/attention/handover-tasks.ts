@@ -92,6 +92,7 @@ export function toWorkHandoverTasks(
         sourceType: 'work_handover_review',
         sourceId: job.id,
         targetType: 'job',
+        ...(job.job_number && { targetNumber: job.job_number }),
         targetLabel: job.job_number ? `${job.job_number} · ${job.title}` : job.title,
         targetHref:
           job.job_number && projectNumber
@@ -115,6 +116,7 @@ export function toWorkHandoverTasks(
         sourceType: 'work_handover_review',
         sourceId: project.id,
         targetType: 'project',
+        ...(project.project_number && { targetNumber: project.project_number }),
         targetLabel: project.project_number ? `${project.project_number} · ${project.name}` : project.name,
         targetHref: project.project_number
           ? `/auftraege/projekt/${encodeURIComponent(project.project_number)}/uebergabe`

@@ -442,8 +442,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
-                args.importer.endsWith('aufgaben-task-row.tsx') ||
-                args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('task-link.tsx') ||
+                args.importer.endsWith('aufgaben-preview.tsx') ||
                 args.importer.endsWith('refused-phone-task-dialog.tsx') ||
                 args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
@@ -892,6 +892,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/(lib\/supabase\/client|components\/organization\/organization-context|components\/user\/user-profile-context)$/,
               },
               (args) => {
+                if (args.importer.endsWith('aufgaben-page-skeleton.tsx'))
+                  return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
                 if (
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||

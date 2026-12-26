@@ -1,16 +1,14 @@
-import Link from 'next/link';
-
-import { ListRow } from '@/components/ui/list-row';
+import { TaskLink } from './task-link';
 import type { AttentionTask } from '@/lib/attention/types';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { REQUEST_STATUS_LABELS, REQUEST_URGENCY_LABELS } from '@/lib/requests/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
-import { formatOpenSince } from '@/lib/attention/task-sections';
 import { formatGermanDate, formatGermanDateRange, formatBerlinDateTime } from '@/lib/utils';
+import { formatOpenSince } from '@/lib/attention/task-sections';
 import { AccountDeletionTaskRow } from './account-deletion-task-row';
 
-type AttentionApprovalTask = Extract<
+export type AttentionApprovalTask = Extract<
   AttentionTask,
   {
     sourceType:
@@ -24,7 +22,7 @@ type AttentionDispatchTask = Extract<
   AttentionTask,
   { sourceType: 'dispatch_acknowledgement' | 'dispatch_challenge_open' }
 >;
-type AttentionWorkTask = Extract<
+export type AttentionWorkTask = Extract<
   AttentionTask,
   {
     sourceType:
@@ -36,7 +34,7 @@ type AttentionWorkTask = Extract<
   }
 >;
 type AttentionMaintenanceDueTask = Extract<AttentionTask, { sourceType: 'maintenance_due' }>;
-type AttentionClientTask = Extract<
+export type AttentionClientTask = Extract<
   AttentionTask,
   { sourceType: 'client_follow_up' | 'client_request_open' | 'client_request_callback_overdue' }
 >;
@@ -64,8 +62,8 @@ export function TaskRow({ task }: { task: AttentionTask }) {
           href="/mitarbeiter#beitrittsanfragen"
           ariaLabel={`Beitrittsanfrage von ${task.personName} öffnen`}
           sourceId={task.sourceId}
+          title={task.personName}
         >
-          <p className="truncate text-sm font-medium">{task.personName}</p>
           {task.email && <p className="truncate text-xs text-muted-foreground">{task.email}</p>}
         </TaskLink>
       );
@@ -80,10 +78,8 @@ export function TaskRow({ task }: { task: AttentionTask }) {
           href={`/kalender?date=${task.date}`}
           ariaLabel={`Einsatz ${task.visitTitle} von ${task.personName} am ${formatGermanDate(task.date)} umplanen`}
           sourceId={task.sourceId}
+          title={`${task.personName} · ${task.visitTitle}`}
         >
-          <p className="truncate text-sm font-medium">
-            {task.personName} · {task.visitTitle}
-          </p>
           <p className="text-xs text-muted-foreground tabular-nums">
             {formatGermanDate(task.date)}
             {task.time ? `, ${task.time} Uhr` : ''}
@@ -98,8 +94,8 @@ export function TaskRow({ task }: { task: AttentionTask }) {
           href={`/kunden/${task.clientId}?zugang=${task.sourceId}#einsatzorte`}
           ariaLabel={`Zugangshinweis von ${task.proposerName} zu ${task.siteName} prüfen`}
           sourceId={task.sourceId}
+          title={task.siteName}
         >
-          <p className="truncate text-sm font-medium">{task.siteName}</p>
           <p className="text-xs text-muted-foreground tabular-nums">
             {task.proposerName} · {formatGermanDate(task.proposedAt)}
             {task.jobNumber ? ` · ${task.jobNumber}` : ''}
@@ -138,8 +134,9 @@ function OrderExtraTaskRow({ task }: { task: Extract<AttentionTask, { sourceType
       href={task.targetHref}
       ariaLabel={`Nachtrag ${task.title} bei ${task.targetLabel} öffnen, ${state}`}
       sourceId={task.sourceId}
+      title={task.title}
+      wrap
     >
-      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
       <p className="text-xs text-muted-foreground wrap-anywhere">{`${task.targetLabel} · ${state}`}</p>
     </TaskLink>
   );
@@ -155,8 +152,8 @@ function JobPastLastVisitTaskRow({
       href={task.jobHref}
       ariaLabel={`Auftrag ${task.jobLabel} öffnen, letzter Einsatz am ${formatGermanDate(task.lastVisitDate)}`}
       sourceId={task.sourceId}
+      title={task.jobLabel}
     >
-      <p className="truncate text-sm font-medium">{task.jobLabel}</p>
       <p className="text-xs text-muted-foreground tabular-nums">
         Letzter Einsatz am {formatGermanDate(task.lastVisitDate)} · noch nicht abgeschlossen
       </p>
@@ -172,8 +169,9 @@ function VisitReviewTaskRow({ task }: { task: Extract<AttentionTask, { sourceTyp
       href={task.maintenanceHref ?? task.jobHref}
       ariaLabel={`${task.maintenanceHref ? 'Wartung zu Auftrag' : 'Auftrag'} ${task.jobLabel} öffnen, ${outcome}, ${reported}`}
       sourceId={task.sourceId}
+      title={task.jobLabel}
+      wrap
     >
-      <p className="text-sm font-medium wrap-anywhere">{task.jobLabel}</p>
       <p className="text-sm wrap-anywhere">
         {outcome}: {task.detail}
       </p>
@@ -192,8 +190,9 @@ function KiApprovalTaskRow({ task }: { task: Extract<AttentionTask, { sourceType
       href={task.href}
       ariaLabel={`${task.title} in ${task.agentName} öffnen, ${until}`}
       sourceId={task.sourceId}
+      title={task.title}
+      wrap
     >
-      <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
       {task.diff && task.diff.alt !== null && (
         <p className="text-xs line-clamp-2 wrap-anywhere">
           <span className="font-medium">Entfällt: </span>
@@ -218,9 +217,9 @@ function MaintenanceDueTaskRow({ task }: { task: AttentionMaintenanceDueTask }) 
       href={task.href}
       ariaLabel={`Wartung ${task.equipmentLabel}${task.siteName ? ` in ${task.siteName}` : ''} öffnen, ${due}`}
       sourceId={task.sourceId}
+      title={task.equipmentLabel}
+      wrap
     >
-      {/* Both lines wrap, even without break points: names that differ only at the end stay apart on a phone. */}
-      <p className="text-sm font-medium wrap-anywhere">{task.equipmentLabel}</p>
       <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
         {task.siteName ? `${due} · ${task.siteName}` : due}
       </p>
@@ -235,8 +234,8 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
         href="/zeiterfassung?tab=approvals"
         ariaLabel={`Zeitfreigabe von ${task.personName} öffnen`}
         sourceId={task.sourceId}
+        title={task.personName}
       >
-        <p className="truncate text-sm font-medium">{task.personName}</p>
         <p className="text-xs text-muted-foreground tabular-nums">
           {formatGermanDate(task.date)}
           {task.jobTitle ? ` · ${task.jobTitle}` : ''}
@@ -252,8 +251,8 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
         href="/zeiterfassung?tab=approvals"
         ariaLabel={`Änderungsantrag von ${task.personName} öffnen`}
         sourceId={task.sourceId}
+        title={task.personName}
       >
-        <p className="truncate text-sm font-medium">{task.personName}</p>
         <p className="text-xs text-muted-foreground">
           {task.requestType === 'delete' ? 'Löschung eines Zeiteintrags' : 'Änderung eines Zeiteintrags'}
           {` · ${formatOpenSince(task.openSinceDays)}`}
@@ -268,8 +267,8 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
         href="/zeiterfassung?tab=approvals"
         ariaLabel={`Zeitkorrektur von ${task.personName} öffnen`}
         sourceId={task.sourceId}
+        title={task.personName}
       >
-        <p className="truncate text-sm font-medium">{task.personName}</p>
         <p className="text-xs text-muted-foreground">
           {task.correctionLabel}
           {` · ${formatOpenSince(task.openSinceDays)}`}
@@ -283,8 +282,8 @@ function AttentionApprovalTaskRow({ task }: { task: AttentionApprovalTask }) {
       href="/zeiterfassung?tab=approvals"
       ariaLabel={`Urlaubsantrag von ${task.personName} öffnen`}
       sourceId={task.sourceId}
+      title={task.personName}
     >
-      <p className="truncate text-sm font-medium">{task.personName}</p>
       <p className="text-xs text-muted-foreground tabular-nums">
         {formatGermanDateRange(task.startDate, task.endDate)}
         {task.dayPortion === 'half_day' ? ' (halbtags)' : ''}
@@ -302,8 +301,8 @@ function AttentionDispatchTaskRow({ task }: { task: AttentionDispatchTask }) {
         href={task.jobNumber ? `/auftraege/${task.jobNumber}` : '/kalender'}
         ariaLabel={`Einsatz für ${task.jobTitle} bestätigen`}
         sourceId={task.sourceId}
+        title={task.jobTitle}
       >
-        <p className="truncate text-sm font-medium">{task.jobTitle}</p>
         <p className="text-xs text-muted-foreground tabular-nums">
           {task.startAt
             ? formatBerlinDateTime(task.startAt)
@@ -321,10 +320,8 @@ function AttentionDispatchTaskRow({ task }: { task: AttentionDispatchTask }) {
       href="/kalender"
       ariaLabel={`Rückfrage von ${task.personName} zu ${task.jobTitle} öffnen`}
       sourceId={task.sourceId}
+      title={`${task.personName} · ${task.jobTitle}`}
     >
-      <p className="truncate text-sm font-medium">
-        {task.personName} · {task.jobTitle}
-      </p>
       <p className="truncate text-xs text-muted-foreground">{task.reason}</p>
     </TaskLink>
   );
@@ -337,8 +334,8 @@ function AttentionWorkTaskRow({ task }: { task: AttentionWorkTask }) {
         href={task.targetHref}
         ariaLabel={`Wiedervorlage für ${task.targetLabel} öffnen`}
         sourceId={task.sourceId}
+        title={task.targetLabel}
       >
-        <p className="truncate text-sm font-medium">{task.targetLabel}</p>
         <p className="text-xs text-muted-foreground tabular-nums">
           {task.blockerKind === 'parking' ? 'Parkplatz' : 'Blocker'} · Wiedervorlage{' '}
           {formatGermanDate(task.nextReviewDate)}
@@ -355,8 +352,8 @@ function AttentionWorkTaskRow({ task }: { task: AttentionWorkTask }) {
         href={`${task.targetHref}?arbeitsnachweis=${task.sourceId}#arbeitsnachweise`}
         ariaLabel={`${needsReview ? 'Prüfung' : 'Korrektur'} für ${task.artifactTitle} öffnen`}
         sourceId={task.sourceId}
+        title={task.artifactTitle}
       >
-        <p className="truncate text-sm font-medium">{task.artifactTitle}</p>
         <p className="text-xs text-muted-foreground">
           {WORK_ARTIFACT_KIND_LABELS[task.artifactKind]} · Version {task.revisionNumber} ·{' '}
           {needsReview ? 'Prüfung ausstehend' : 'Korrektur erforderlich'}
@@ -371,8 +368,8 @@ function AttentionWorkTaskRow({ task }: { task: AttentionWorkTask }) {
         href={`${task.targetHref}?arbeitsnachweis=${task.sourceId}#arbeitsnachweise`}
         ariaLabel={`Fälligen Mangel ${task.artifactTitle} öffnen`}
         sourceId={task.sourceId}
+        title={task.artifactTitle}
       >
-        <p className="truncate text-sm font-medium">{task.artifactTitle}</p>
         <p className="text-xs text-muted-foreground tabular-nums">
           {task.targetLabel} · fällig {formatGermanDate(task.dueDate)}
         </p>
@@ -385,8 +382,8 @@ function AttentionWorkTaskRow({ task }: { task: AttentionWorkTask }) {
       href={task.targetHref}
       ariaLabel={`Übergabe für ${task.targetLabel} prüfen`}
       sourceId={task.sourceId}
+      title={task.targetLabel}
     >
-      <p className="truncate text-sm font-medium">{task.targetLabel}</p>
       <p className="text-xs text-muted-foreground">
         {task.packageState === 'reopened'
           ? 'Erneute Freigabe erforderlich'
@@ -405,8 +402,8 @@ function AttentionClientTaskRow({ task }: { task: AttentionClientTask }) {
         href={`/kunden/${task.clientId}?followUp=${task.sourceId}#nachfassaktionen`}
         ariaLabel={`Nachfassaktion ${task.title} für ${task.clientName} öffnen`}
         sourceId={task.sourceId}
+        title={task.title}
       >
-        <p className="truncate text-sm font-medium">{task.title}</p>
         <p className="text-xs text-muted-foreground">
           {task.clientName} · fällig {formatBerlinDateTime(task.dueAt)}
           {task.ownerUnavailable ? ` · Zuständig: ${task.ownerName} (nicht mehr verfügbar)` : ''}
@@ -421,11 +418,8 @@ function AttentionClientTaskRow({ task }: { task: AttentionClientTask }) {
         href={`/anfragen/${task.sourceId}`}
         ariaLabel={`Rückruf zur Anfrage ${task.requestNumber ?? task.summary} öffnen`}
         sourceId={task.sourceId}
+        title={task.requestNumber ? `${task.requestNumber} · ${task.summary}` : task.summary}
       >
-        <p className="truncate text-sm font-medium">
-          {task.requestNumber ? `${task.requestNumber} · ` : ''}
-          {task.summary}
-        </p>
         <p className="text-xs text-muted-foreground">
           Rückruf bis {formatBerlinDateTime(task.callbackDueAt)}
           {` · ${REQUEST_URGENCY_LABELS[task.urgency]}`}
@@ -446,11 +440,8 @@ function AttentionClientTaskRow({ task }: { task: AttentionClientTask }) {
       href={`/anfragen/${task.sourceId}`}
       ariaLabel={`Anfrage ${task.requestNumber ?? task.summary} öffnen`}
       sourceId={task.sourceId}
+      title={task.requestNumber ? `${task.requestNumber} · ${task.summary}` : task.summary}
     >
-      <p className="truncate text-sm font-medium">
-        {task.requestNumber ? `${task.requestNumber} · ` : ''}
-        {task.summary}
-      </p>
       <p className="text-xs text-muted-foreground">
         {REQUEST_STATUS_LABELS[task.status]}
         {` · ${REQUEST_URGENCY_LABELS[task.urgency]}`}
@@ -462,25 +453,5 @@ function AttentionClientTaskRow({ task }: { task: AttentionClientTask }) {
             : ' · Nicht zugewiesen'}
       </p>
     </TaskLink>
-  );
-}
-
-function TaskLink({
-  href,
-  ariaLabel,
-  sourceId,
-  children,
-}: {
-  href: string;
-  ariaLabel: string;
-  sourceId: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <ListRow asChild interactive variant="plain">
-      <Link href={href} aria-label={ariaLabel} data-task-source={sourceId}>
-        {children}
-      </Link>
-    </ListRow>
   );
 }

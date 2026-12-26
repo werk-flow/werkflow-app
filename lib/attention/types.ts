@@ -210,6 +210,8 @@ export type AttentionTask =
       sourceType: 'work_handover_review';
       sourceId: string;
       targetType: 'job' | 'project';
+      /** The number in the label, even when the handover link must use the job id. */
+      targetNumber?: string;
       targetLabel: string;
       targetHref: string;
       packageState:
