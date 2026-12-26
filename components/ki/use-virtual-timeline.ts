@@ -21,6 +21,8 @@ type Tracking = {
   heights: ReadonlyMap<string, number>;
   start: number;
   threadId: string | null;
+  /** The position after the last placement, or null until this thread opens. */
+  lastScrollTop: number | null;
   /** The view stays at the latest entry: on open, and until the person scrolls away from it. */
   follow: boolean;
   /** The entry at the top of the view and its distance from the top of the body. */
@@ -126,6 +128,12 @@ function syncTimeline(
   const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
   const bodyTop = body.getBoundingClientRect().top;
   const listTop = list.getBoundingClientRect().top - bodyTop + body.scrollTop;
+  // A commit or resize can see a scroll before its event. Only a moved view replaces the
+  // previous anchor or ends following: a growing answer alone leaves scrollTop unchanged.
+  if (state.lastScrollTop !== null && body.scrollTop !== state.lastScrollTop) {
+    state.follow = body.scrollHeight - body.scrollTop - body.clientHeight <= AT_END;
+    state.anchor = null;
+  }
   if (state.follow) body.scrollTop = body.scrollHeight;
   else if (state.anchor) {
     // An anchor outside the rendered entries, as after older entries came in above it, stands where the list says.
@@ -133,6 +141,7 @@ function syncTimeline(
     if (top !== null && Math.abs(top - state.anchor.offset) >= 1) body.scrollTop += top - state.anchor.offset;
   } else state.anchor = anchorOf(list, body, state);
   const next = { scrollTop: body.scrollTop, height: body.clientHeight, listTop, gap };
+  state.lastScrollTop = next.scrollTop;
   setViewport((current) => (sameViewport(current, next) ? current : next));
   // Decided on the view as just placed: an effect would see the view before this commit's scroll.
   if (state.onNearTop && next.scrollTop - listTop < next.height) {
@@ -167,6 +176,7 @@ export function useVirtualTimeline({
     heights,
     start: 0,
     threadId: null,
+    lastScrollTop: null,
     follow: true,
     anchor: null,
     onNearTop: null,
@@ -176,7 +186,8 @@ export function useVirtualTimeline({
   useLayoutEffect(() => {
     const state = tracking.current;
     // Another thread opens at its latest entry.
-    if (state.threadId !== threadId) Object.assign(state, { follow: true, anchor: null });
+    if (state.threadId !== threadId)
+      Object.assign(state, { follow: true, anchor: null, lastScrollTop: null });
     Object.assign(state, { keys, heights, start: range.start, threadId, onNearTop, nested });
     syncTimeline(listRef.current, state, setHeights, setViewport);
   }, [keys, nested, heights, range.start, range.before, threadId, onNearTop]);
@@ -186,20 +197,14 @@ export function useVirtualTimeline({
     const body = list ? pageBodyOf(list) : null;
     if (!list || !body) return;
     const sync = (): void => syncTimeline(list, tracking.current, setHeights, setViewport);
-    const onScroll = (): void => {
-      const state = tracking.current;
-      state.follow = body.scrollHeight - body.scrollTop - body.clientHeight <= AT_END;
-      state.anchor = state.follow ? null : anchorOf(list, body, state);
-      sync();
-    };
     // A streaming answer, an opened row or a turned phone changes sizes without a render of the list.
     const resize = new ResizeObserver(sync);
     resize.observe(list);
     resize.observe(body);
-    body.addEventListener('scroll', onScroll, { passive: true });
+    body.addEventListener('scroll', sync, { passive: true });
     return () => {
       resize.disconnect();
-      body.removeEventListener('scroll', onScroll);
+      body.removeEventListener('scroll', sync);
     };
   }, []);
 

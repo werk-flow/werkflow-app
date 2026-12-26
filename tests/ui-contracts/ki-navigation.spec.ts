@@ -304,6 +304,32 @@ test('a long thread renders only what is in view, and older history pages in abo
   expect(await page.evaluate(() => window.uiContractKiReadInputs.length)).toBe(1);
 });
 
+for (const from of ['the end', 'an earlier entry'] as const)
+  test(`a resize before the scroll event preserves a jump to the top from ${from}`, async ({ page }) => {
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(101, 40, true));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Frage 140', { exact: true })).toBeInViewport();
+
+    const top = await timeline(page).evaluate(async (list, start) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      if (!body) throw new Error('The timeline needs a scroll region.');
+      window.uiContractKiHeldReads = [];
+      if (start === 'an earlier entry') body.scrollTop -= 100;
+      // This frame has delivered the first scroll. ResizeObserver runs after the frame callback,
+      // before the browser delivers the jump to the top in the next frame.
+      await new Promise(requestAnimationFrame);
+      const last = list.lastElementChild;
+      if (!(last instanceof HTMLElement)) throw new Error('The timeline needs a rendered entry.');
+      body.scrollTop = 0;
+      last.style.paddingBottom = '64px';
+      await new Promise(requestAnimationFrame);
+      return body.scrollTop;
+    }, from);
+    expect(top, 'the resize must not undo the jump').toBe(0);
+    await expect.poll(() => heldReads(page)).toBe(1);
+  });
+
 /** A read of turn `c`, saved after the turn's answer, which its turn saves when it starts. */
 const turnRead = (key: string, sequence: number, label: string, summary: string): AiToolRow => ({
   key,
