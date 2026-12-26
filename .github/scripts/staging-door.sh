@@ -13,9 +13,11 @@ set -euo pipefail
 check=staging-door
 address="$1"
 closed=/login
+repair="Remove the address's Deployment Protection Exception first, then repair the rule."
 if test "${BREAK_CHECK:-}" = "$check"; then
   echo "::warning title=${check}::Manual proof run: a path that the rule lets through stands in for ${closed}."
   closed=/api/field-sync/v1/me
+  repair="This failure is the proof. Change nothing in Vercel."
 fi
 
 # DEV data only, so a failure assigns nobody (alert-issue.sh).
@@ -29,22 +31,26 @@ fail() {
   failures=$((failures + 1))
 }
 
-# Prints the HTTP status. On a timeout or refused connection curl prints 000 itself and exits non-zero.
+# Prints the HTTP status, or 000 when the answer did not arrive completely.
 get() {
-  curl --silent --max-time 30 --dump-header "$work/headers" --output "$work/body" \
-    --write-out '%{http_code}' "${address}$1" || true
+  local status
+  status="$(curl --silent --max-time 30 --dump-header "$work/headers" --output "$work/body" \
+    --write-out '%{http_code}' "${address}$1")" || status=000
+  echo "$status"
 }
 
 # The app answers 403 as well, so only Vercel's own header proves that the firewall refused.
 status="$(get "$closed")"
 if test "$status" = 000; then
-  fail "The address did not answer, so whether staging is closed is unknown."
+  fail "The address gave no complete answer, so whether staging is closed is unknown."
 elif ! grep -qi '^x-vercel-mitigated: deny' "$work/headers"; then
-  fail "The firewall did not deny a page of the web app (HTTP ${status}). Remove the address's Deployment Protection Exception first, then repair the rule."
+  fail "The firewall did not deny a page of the web app (HTTP ${status}). ${repair}"
 fi
 
 status="$(get /api/field-sync/v1/me)"
-if test "$status" != 403 || ! jq -e '.code == "forbidden"' "$work/body" > /dev/null 2>&1; then
+if test "$status" = 000; then
+  fail "The phone's route gave no complete answer, so whether the staging app reaches staging is unknown."
+elif test "$status" != 403 || ! jq -e '.code == "forbidden"' "$work/body" > /dev/null 2>&1; then
   fail "The phone's routes did not answer with the app's own refusal (HTTP ${status}), so the staging app cannot reach staging."
 fi
 
