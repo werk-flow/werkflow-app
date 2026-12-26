@@ -38,7 +38,12 @@ type Day = { block: string[]; end?: string; spans: Span[] };
 
 /** The end that a save gives the early block together with its new break. */
 const LONGER_UNTIL = 12 + 50 / 60;
-const DRIVE = { kind: 'travel', allocationKind: 'job', travelRoute: 'company_to_site', travelRole: 'driver' };
+const DRIVE = {
+  kind: 'travel',
+  allocationKind: 'job',
+  travelRoute: 'company_to_site',
+  travelRole: 'driver',
+} as const;
 const early = () => work('05:00', '07:00', jobA);
 const later = () => work('08:00', '12:00', jobB);
 

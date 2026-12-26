@@ -1,4 +1,5 @@
 import fc from 'fast-check';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import { DAY_MINUTES, MINUTE_MS, correctionFact, recordedEntry } from './time-correction-arbitraries';
@@ -158,11 +159,20 @@ function formMarks(form: Form, start: number, end: number): Mark[] {
   }
 }
 
+/** The activity of a corrected time, with the details that a correction stores. */
+function activityOf({ job, kind }: Allocation): TimeActivitySelection {
+  if (job === null) return { kind: 'work', allocationKind: 'unallocated', jobId: null };
+  return kind === 'work'
+    ? { kind, allocationKind: 'job', jobId: job }
+    : { kind, allocationKind: 'job', jobId: job, travelRoute: 'company_to_site', travelRole: 'driver' };
+}
+
 const applicationOf = (
   applicationId: string,
   sources: TimeCorrectionApplicationProjection['sources'],
   facts: readonly Mark[],
-  { job, kind }: Allocation = WITHOUT_JOB,
+  allocation: Allocation = WITHOUT_JOB,
+  activity = activityOf(allocation),
 ): TimeCorrectionApplicationProjection => ({
   applicationId,
   requestId: applicationId,
@@ -177,7 +187,7 @@ const applicationOf = (
         `${applicationId}-${index}`,
         entryType,
         scenarioInstant(minute),
-        entryType === 'break_start' ? {} : { jobId: job, activityKind: kind, activity: undefined },
+        entryType === 'break_start' ? {} : { jobId: allocation.job, activityKind: activity.kind, activity },
       ),
     ),
   },
