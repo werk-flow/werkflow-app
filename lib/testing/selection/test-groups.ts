@@ -395,6 +395,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['request-attach-to-work', ['request_attach_to_work.sql'], ['customers', 'work', 'service', 'documents']],
   ['photo-cases', ['photo_cases.sql', 'photo_case_deletion_concurrency.sql'], ['customers']],
+  ['photo-case-rounds', ['photo_case_rounds.sql', 'photo_case_round_concurrency.sql'], ['customers']],
   ['client-duplicates', ['client_duplicates.sql'], ['customers']],
   ['client-archive-history', ['client_archive_history.sql'], ['customers']],
   ['client-site-roles', ['client_site_roles.sql'], ['customers', 'service']],

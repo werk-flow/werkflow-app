@@ -76,7 +76,7 @@ begin
     foreach v_function in array array[
       'public.create_photo_case(uuid,uuid,uuid,text,text,text,text)',
       'public.issue_photo_case_link(uuid,uuid,uuid,text,text)',
-      'public.delete_photo_case(uuid,uuid,uuid,boolean)',
+      'public.delete_photo_case(uuid,uuid,uuid,boolean,integer)',
       'public.photo_case_deletion_blocker(uuid,uuid)',
       'public.open_photo_case(text)',
       'public.redeem_photo_case_code(text,text)',

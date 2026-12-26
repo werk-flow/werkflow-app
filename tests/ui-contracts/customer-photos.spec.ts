@@ -4,6 +4,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import { visibleText } from '../golden/support/steps/shared';
 import { appFonts } from './app-fonts';
+import { choosePhoto, photoInput } from './customer-photo-steps';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The page behind a photo link (docs/features/automations.md): the gas warning never waits, every step can be passed
@@ -13,7 +14,6 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const photoStep = (page: Page, photo: number) =>
   page.getByRole('heading', { level: 1, name: new RegExp(`^Foto ${photo} von `) });
-const photoInput = (page: Page) => page.getByRole('main').getByTestId('customer-photo-input');
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
 
 const OPENED = new Date('2026-12-25T10:00:00Z');
@@ -84,22 +84,6 @@ async function openPhotos(page: Page, answer: string | null = null, width?: numb
   await press(page, 'Los geht’s');
   await press(page, 'Heizung');
   await expect(photoStep(page, 1)).toBeVisible();
-}
-
-/** Chooses a drawn picture of `width` by half of it, as the phone's own dialog hands it over. */
-async function choosePhoto(page: Page, width: number): Promise<void> {
-  const address = await page.evaluate((wide) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = wide;
-    canvas.height = wide / 2;
-    canvas.getContext('2d')?.fillRect(0, 0, wide / 2, wide / 2);
-    return canvas.toDataURL('image/png');
-  }, width);
-  await photoInput(page).setInputFiles({
-    name: 'foto.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(address.split(',')[1] ?? '', 'base64'),
-  });
 }
 
 /** Chooses a photo and answers its upload with a failure. */

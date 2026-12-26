@@ -5,15 +5,29 @@ export type PhotoLinkSender = { name: string; phone: string | null };
 
 const PHOTO_LINK_SUBJECT = 'Fotos für unseren Besuch';
 
-/** The finished message to the customer; `further` is a link after the first one. */
-export function photoLinkMessage(link: { url: string; sender: PhotoLinkSender; further: boolean }): string {
-  const ask = link.further
-    ? 'uns fehlen noch Ihre Fotos für unseren Besuch. Über diesen Link können Sie sie direkt vom Handy schicken:'
-    : 'bitte schicken Sie uns vor unserem Besuch ein paar Fotos. Über diesen Link geht das direkt vom Handy:';
+/** Why the office sends a link: the first one, a further one before anything was sent, or something is missing. */
+export type PhotoLinkOccasion = 'first' | 'further' | 'missing';
+
+const ASKS: Readonly<Record<PhotoLinkOccasion, string>> = {
+  first:
+    'bitte schicken Sie uns vor unserem Besuch ein paar Fotos. Über diesen Link geht das direkt vom Handy:',
+  further:
+    'uns fehlen noch Ihre Fotos für unseren Besuch. Über diesen Link können Sie sie direkt vom Handy schicken:',
+  // What is missing stands on the page only: a message may be read or passed on by anybody.
+  missing:
+    'uns fehlt noch etwas zu Ihrer Anfrage. Über diesen Link sehen Sie, was es ist, und können es direkt vom Handy schicken:',
+};
+
+/** The finished message to the customer. */
+export function photoLinkMessage(link: {
+  url: string;
+  sender: PhotoLinkSender;
+  occasion: PhotoLinkOccasion;
+}): string {
   return [
     'Guten Tag,',
     '',
-    ask,
+    ASKS[link.occasion],
     link.url,
     '',
     'Der Link gilt 14 Tage.',

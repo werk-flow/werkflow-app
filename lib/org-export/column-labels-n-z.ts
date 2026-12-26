@@ -514,6 +514,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   void_reason: 'Grund der Ungültigkeit',
   voided_at: 'Ungültig seit',
   voided_by: 'Ungültig gemacht von (ID)',
+  wanted: 'Was fehlt',
   warning_kind: 'Warnungsart',
   warranty_basis: 'Grundlage der Gewährleistung',
   warranty_end_date: 'Gewährleistung bis',

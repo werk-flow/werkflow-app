@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, RotateCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 
 import { phoneHref } from '@/components/on-call/on-call-labels';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,15 @@ import { PhotoExample } from './photo-example';
 import { useFocusOnMain } from './use-focus-on-main';
 
 /** The customer's own photo, from the bytes on the phone. */
-function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
+export function TakenPhoto({
+  picture,
+  title,
+  className,
+}: {
+  picture: Blob;
+  title: string;
+  className?: string;
+}) {
   const show = useCallback(
     (image: HTMLImageElement | null) => {
       if (!image) return;
@@ -32,7 +40,7 @@ function TakenPhoto({ picture, title }: { picture: Blob; title: string }) {
     [picture],
   );
   // eslint-disable-next-line @next/next/no-img-element -- an object URL of bytes on this device; next/image cannot load it
-  return <img ref={show} alt={`Ihr Foto: ${title}`} className="size-full object-contain" />;
+  return <img ref={show} alt={`Ihr Foto: ${title}`} className={cn('size-full object-contain', className)} />;
 }
 
 /** What the check of a stored photo said: it asks once for a better one, or says nothing against it. */
@@ -106,6 +114,34 @@ function PhotoState({
         </p>
       )}
     </div>
+  );
+}
+
+/** Opens the phone's own dialog for one photo; a button of the page presses it. */
+export function PhotoInput({
+  input,
+  onChoose,
+}: {
+  input: RefObject<HTMLInputElement | null>;
+  onChoose: (file: File) => void;
+}) {
+  return (
+    <input
+      ref={input}
+      type="file"
+      // Without `capture` the phone offers its camera and its gallery.
+      accept="image/*"
+      data-testid="customer-photo-input"
+      tabIndex={-1}
+      aria-hidden="true"
+      className="sr-only"
+      onChange={(event) => {
+        const file = event.target.files?.[0];
+        // Choosing the same photo again must fire again.
+        event.target.value = '';
+        if (file) onChoose(file);
+      }}
+    />
   );
 }
 
@@ -202,22 +238,7 @@ function PhotoStep({
         </div>
         <PhotoState motif={motif} photo={photo} undeleted={undeleted} phone={phone} />
       </div>
-      <input
-        ref={input}
-        type="file"
-        // Without `capture` the phone offers its camera and its gallery.
-        accept="image/*"
-        data-testid="customer-photo-input"
-        tabIndex={-1}
-        aria-hidden="true"
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          // Choosing the same photo again must fire again.
-          event.target.value = '';
-          if (file) onChoose(file);
-        }}
-      />
+      <PhotoInput input={input} onChoose={onChoose} />
       <PhotoActions photo={photo} onPick={() => input.current?.click()} {...ways} />
     </div>
   );

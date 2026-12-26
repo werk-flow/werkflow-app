@@ -13,7 +13,7 @@ import {
 } from './action-boundary-world';
 import { companyProfileRow } from './company-profile-rows';
 import { assertRefused } from './operations-boundary-refusals';
-import { photoCaseRow } from './photo-case-rows';
+import { photoCaseProgressRow, photoCaseRow } from './photo-case-rows';
 
 process.env.NEXT_PUBLIC_SITE_URL = 'https://app.example.test';
 process.env.EMAIL_OTP_HASH_SECRET = 'fixture-secret';
@@ -22,16 +22,18 @@ const OWN_CASE = '12761000-0000-4000-8000-000000000001';
 const FOREIGN_CASE = '12761000-0000-4000-8000-000000000009';
 const SENT_AT = '2026-12-01T10:00:00.000Z';
 
+const CASES = [
+  photoCaseRow(OWN_CASE, ORGANIZATION_A),
+  photoCaseRow('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
+  photoCaseRow('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
+  photoCaseRow(FOREIGN_CASE, ORGANIZATION_B),
+];
 const world = installActionWorld({
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   company_document_profiles: [{ ...companyProfileRow(ORGANIZATION_A, '', ''), phone: ' ' }],
   organizations: [{ id: ORGANIZATION_A, name: 'Haustechnik Sonnenberg GmbH' }],
-  photo_cases: [
-    photoCaseRow(OWN_CASE, ORGANIZATION_A),
-    photoCaseRow('12761000-0000-4000-8000-000000000002', ORGANIZATION_A),
-    photoCaseRow('12761000-0000-4000-8000-000000000003', ORGANIZATION_A, { received_at: SENT_AT }),
-    photoCaseRow(FOREIGN_CASE, ORGANIZATION_B),
-  ],
+  photo_cases: CASES,
+  photo_case_progress: CASES.map((row) => photoCaseProgressRow(row)),
 });
 let limiterAllows: boolean | null = true;
 world.rpc = ({ name, args }) => {
@@ -55,10 +57,13 @@ const newCase = {
 };
 const own = { organizationId: ORGANIZATION_A, caseId: OWN_CASE };
 const deletion = { ...own, withRequest: true };
+const ROUND = '12761000-0000-4000-8000-000000000201';
+const request = { attemptKey: ROUND, wanted: ' Das <b>Typenschild</b> ', replaces: null };
 const everyAction = (organizationId: string) =>
   [
     ['createPhotoCase', () => createPhotoCase({ ...newCase, organizationId })],
     ['issuePhotoCaseLink', () => issuePhotoCaseLink({ ...own, organizationId })],
+    ['issuePhotoCaseLink with a request', () => issuePhotoCaseLink({ ...own, organizationId, request })],
     ['deletePhotoCase', () => deletePhotoCase({ ...deletion, organizationId })],
   ] as const;
 const storeCalls = () => world.rpcCalls.filter((call) => call.name !== 'consume_rate_limit');
@@ -90,6 +95,14 @@ await assertRefused(
     ['a case without a name', () => createPhotoCase({ ...newCase, customerName: '  ' })],
     ['a malformed case id', () => deletePhotoCase({ ...deletion, caseId: 'K-1' })],
     ['a malformed case id', () => issuePhotoCaseLink({ ...own, caseId: 'K-1' })],
+    [
+      'a request without a text',
+      () => issuePhotoCaseLink({ ...own, request: { ...request, wanted: '\u0000 ' } }),
+    ],
+    [
+      'a request that is too long',
+      () => issuePhotoCaseLink({ ...own, request: { ...request, wanted: 'x'.repeat(501) } }),
+    ],
   ],
   { success: false, error: 'invalid_input' },
   'none',
@@ -98,6 +111,7 @@ await assertRefused(
 // Another organization's case gets no link and is not deleted.
 for (const answer of [
   await issuePhotoCaseLink({ ...own, caseId: FOREIGN_CASE }),
+  await issuePhotoCaseLink({ ...own, caseId: FOREIGN_CASE, request }),
   await deletePhotoCase({ ...deletion, caseId: FOREIGN_CASE }),
 ])
   assert.deepEqual(answer, { success: false, error: 'photo_case_not_found' });
@@ -118,6 +132,7 @@ limiterAllows = true;
 for (const [name, call] of [
   ['create_photo_case', () => createPhotoCase(newCase)],
   ['issue_photo_case_link', () => issuePhotoCaseLink(own)],
+  ['ask_photo_case_customer', () => issuePhotoCaseLink({ ...own, request })],
 ] as const) {
   world.rpcCalls.length = 0;
   const answer = await call();
@@ -133,6 +148,16 @@ for (const [name, call] of [
   const [stored, ...others] = storeCalls();
   assert.ok(stored && others.length === 0, 'one database call');
   assert.equal(stored.name, name);
+  if (name === 'ask_photo_case_customer') {
+    assert.deepEqual(
+      [stored.args.p_case_id, stored.args.p_attempt_key, stored.args.p_wanted, stored.args.p_replaces],
+      [OWN_CASE, ROUND, 'Das <b>Typenschild</b>', null],
+    );
+    assert.ok(
+      message.includes('fehlt noch etwas') && !message.includes('Typenschild'),
+      'the page alone says what',
+    );
+  }
   assert.deepEqual([stored.args.p_organization_id, stored.args.p_actor_id], [ORGANIZATION_A, CALLER_ID]);
   assert.equal(stored.args.p_link_hash, createHash('sha256').update(token).digest('hex'));
   assert.match(String(stored.args.p_code_hash), /^[0-9a-f]{64}$/);
@@ -143,6 +168,14 @@ for (const [name, call] of [
     'the database never receives the link or the code',
   );
 }
+// A further link for an open request says that something is missing, too.
+const [ownProgress] = world.tables.photo_case_progress ?? [];
+assert.ok(ownProgress);
+ownProgress.open_round_id = ROUND;
+const reminder = await issuePhotoCaseLink(own);
+assert.ok(reminder.success && reminder.link.message.includes('fehlt noch etwas'));
+ownProgress.open_round_id = null;
+
 // The database learns whether the page showed the case as sent, and its refusal reaches the office.
 for (const withRequest of [true, false]) {
   world.rpcCalls.length = 0;
@@ -163,6 +196,13 @@ const accepts = world.rpc;
 for (const error of ['photo_case_has_request', 'photo_case_has_work', 'photo_case_in_use']) {
   world.rpc = () => ({ data: null, error: { code: 'P0001', message: error } });
   assert.deepEqual(await deletePhotoCase(deletion), { success: false, error });
+}
+for (const error of ['photo_case_not_open', 'photo_case_changed', 'photo_case_received']) {
+  world.rpc = ({ name }) =>
+    name === 'consume_rate_limit'
+      ? { data: true, error: null }
+      : { data: null, error: { code: 'P0001', message: error } };
+  assert.deepEqual(await issuePhotoCaseLink({ ...own, request }), { success: false, error });
 }
 world.rpc = accepts;
 

@@ -12,7 +12,8 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import { photoLinkMessage } from './link-message';
+import { furtherRequestSchema } from './further-request';
+import { photoLinkMessage, type PhotoLinkOccasion } from './link-message';
 import { isAutomationReleasedFor } from './release-gate';
 import { readPhotoLinkSender } from './sender';
 import { newPhotoCaseCapabilities } from './tokens';
@@ -31,11 +32,13 @@ const createSchema = z.object({
   customerPhone: z.string().trim().max(100),
 });
 const caseSchema = z.object({ organizationId: uuidSchema, caseId: uuidSchema });
+/** `request`: first asks for what is missing in a case that was sent. Without it the link repeats what is open. */
+const linkSchema = caseSchema.extend({ request: furtherRequestSchema.optional() });
 /** `withRequest`: the page showed the case as sent, so its Anfrage and photos go too. */
 const deletionSchema = caseSchema.extend({ withRequest: z.boolean() });
 
 export type CreatePhotoCaseInput = z.input<typeof createSchema>;
-export type PhotoCaseInput = z.input<typeof caseSchema>;
+export type PhotoCaseLinkInput = z.input<typeof linkSchema>;
 export type PhotoCaseDeletionInput = z.input<typeof deletionSchema>;
 
 /** What the office passes on: the link in a finished message, and the short address with its code. */
@@ -50,6 +53,8 @@ const refusal = writeRefusalFor(
     'photo_case_has_request',
     'photo_case_has_work',
     'photo_case_in_use',
+    'photo_case_not_open',
+    'photo_case_changed',
   ]),
 );
 
@@ -68,12 +73,11 @@ async function resolvePhotoCaseCaller(organizationId: string) {
 
 type Issue = { p_actor_id: string; p_organization_id: string; p_link_hash: string; p_code_hash: string };
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
-type StoredOutcome = { error: { message: string } | null };
+type StoredOutcome = { error: { message: string } | null; occasion: PhotoLinkOccasion };
 
-/** Issues one link and code: `store` writes their hashes in one database call. */
+/** Issues one link and code: `store` writes their hashes in one database call and says what the link is for. */
 async function issueLink(
   organizationId: string,
-  further: boolean,
   store: (admin: Admin, issue: Issue) => PromiseLike<StoredOutcome>,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
   const caller = await resolvePhotoCaseCaller(organizationId);
@@ -95,7 +99,7 @@ async function issueLink(
   }
 
   const { token, tokenHash, code, codeHash } = newPhotoCaseCapabilities();
-  const { error } = await store(admin, {
+  const { error, occasion } = await store(admin, {
     p_actor_id: caller.context.userId,
     p_organization_id: caller.context.orgId,
     p_link_hash: tokenHash,
@@ -111,7 +115,7 @@ async function issueLink(
     success: true,
     link: {
       url,
-      message: photoLinkMessage({ url, sender, further }),
+      message: photoLinkMessage({ url, sender, occasion }),
       address: `${page.host}${page.pathname}`,
       code,
     },
@@ -126,9 +130,9 @@ export async function createPhotoCase(
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;
   try {
-    return await issueLink(input.organizationId, false, (admin, issue) =>
+    return await issueLink(input.organizationId, async (admin, issue) => {
       // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
-      admin.rpc(
+      const { error } = await admin.rpc(
         'create_photo_case',
         rpcArgs('create_photo_case', {
           ...issue,
@@ -136,26 +140,54 @@ export async function createPhotoCase(
           p_customer_name: input.customerName,
           p_customer_phone: input.customerPhone || null,
         }),
-      ),
-    );
+      );
+      return { error, occasion: 'first' };
+    });
   } catch (error) {
     logError('createPhotoCase: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
   }
 }
 
-/** Gives a customer who has not sent anything yet a further link; the earlier ones stay valid. */
+/**
+ * Gives a customer a further link for what is still open, or first asks the customer of a sent case for what is
+ * missing. The earlier links stay valid.
+ */
 export async function issuePhotoCaseLink(
-  rawInput: PhotoCaseInput,
+  rawInput: PhotoCaseLinkInput,
 ): Promise<ActionResult<{ link: IssuedPhotoLink }>> {
-  const parsed = caseSchema.safeParse(rawInput);
+  const parsed = linkSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
-  const { organizationId, caseId } = parsed.data;
+  const { organizationId, caseId, request } = parsed.data;
   try {
-    return await issueLink(organizationId, true, (admin, issue) =>
+    return await issueLink(organizationId, async (admin, issue) => {
+      if (request) {
+        // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
+        const { error } = await admin.rpc(
+          'ask_photo_case_customer',
+          rpcArgs('ask_photo_case_customer', {
+            ...issue,
+            p_case_id: caseId,
+            p_attempt_key: request.attemptKey,
+            p_wanted: request.wanted,
+            p_replaces: request.replaces,
+          }),
+        );
+        return { error, occasion: 'missing' };
+      }
       // tenant-scope: built-from-context — issueLink builds these arguments from the resolved context
-      admin.rpc('issue_photo_case_link', { ...issue, p_case_id: caseId }),
-    );
+      const { error } = await admin.rpc('issue_photo_case_link', { ...issue, p_case_id: caseId });
+      const progress = await admin
+        .from('photo_case_progress')
+        .select('open_round_id')
+        .eq('organization_id', issue.p_organization_id)
+        .eq('id', caseId)
+        .maybeSingle();
+      return {
+        error: error ?? progress.error,
+        occasion: progress.data?.open_round_id ? 'missing' : 'further',
+      };
+    });
   } catch (error) {
     logError('issuePhotoCaseLink: unexpected error', error);
     return { success: false, error: 'unexpected_error' };
