@@ -4,6 +4,7 @@ import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups'
 import { dismissDialog, pressKey, settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
+import { phoneTaskView, expectPhoneTaskView } from './geometry-tab';
 import { expectNoAxeViolations } from './axe';
 import type { DialogOpener } from './dialog-opener';
 import {
@@ -104,13 +105,9 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     await softly(at, () =>
       viewport.width === PHONE.width ? expectPhoneMeasures(page, at) : expectNoSidewaysOverflow(page, at),
     );
-    if (route === '/aufgaben' && !['tasks', 'notes'].includes(value) && viewport.width < 1280) {
+    if (phoneTaskView(route, viewport.width, value)) {
       await expect(trigger).toBeHidden();
-      if (value === 'own')
-        await expect(
-          page.getByRole('region', { name: /^(Meine Anträge|Keine Urlaubsanträge von dir)$/ }),
-        ).toBeVisible();
-      else await expect(page.getByRole('button', { name: `Bereich: ${value}` })).toBeVisible();
+      await expectPhoneTaskView(page, value);
     } else if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
       await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
     else

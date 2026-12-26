@@ -50,14 +50,15 @@ export function RefusedPhoneTaskRow({
           <PlainButton
             focusAppearance="surface"
             aria-current={events.selected || undefined}
-            onMouseMove={events.selected ? undefined : events.onPreview}
+            onMouseMove={events.selected ? undefined : (event) => events.onHover(event.currentTarget)}
+            onMouseLeave={events.onLeave}
             aria-haspopup="dialog"
             aria-label={`${task.workName} von ${task.personName} öffnen, ${refusedPhoneOrigin(task)}`}
             data-task-source={task.sourceId}
             data-focus-key={task.sourceId}
             onPointerEnter={lazyRefusedPhoneTaskDialog.preload}
-            onFocus={() => {
-              events.onPreview();
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) events.onPreview();
               lazyRefusedPhoneTaskDialog.preload();
             }}
             onClick={() => setOpen(true)}

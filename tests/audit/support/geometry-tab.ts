@@ -1,12 +1,44 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { inPageTab } from '../../golden/support/steps/shared';
-import { settled } from '../../golden/support/steps/interaction';
+import { dismissDialog, settled } from '../../golden/support/steps/interaction';
 import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
 
-/** A recorded tab press must leave another visible tab, including when the target is the default. */
-export async function leaveSelectedGeometryTab(page: Page, value: string, width: number): Promise<void> {
+// On phones the area tabs are in a popover and own requests are at the end of the task list.
+export function phoneTaskView(route: string, width: number, value: string) {
+  if (route !== '/aufgaben' || width >= 1280 || value === 'tasks' || value === 'notes') return null;
+  return value === 'own' ? 'own' : 'area';
+}
+
+export async function expectPhoneTaskView(page: Page, value: string) {
+  if (value === 'own') {
+    await expect(inPageTab(page.getByRole('main'), 'tasks')).toHaveAttribute('data-state', 'active');
+    await expect(
+      page.getByRole('region', { name: /^(Meine Anträge|Keine Urlaubsanträge von dir)$/ }),
+    ).toBeVisible();
+  } else await expect(page.getByRole('button', { name: 'Bereich: ' + value })).toBeVisible();
+}
+
+/** Prepare the switch before the recorder starts. Return the gesture that it should measure. */
+export async function prepareGeometryTab(page: Page, route: string, value: string, width: number) {
   const main = page.getByRole('main');
   if (width >= NARROW_ONLY_HIDDEN_FROM && (await narrowOnlyTab(main, value).count()) > 0) return;
+  const phone = phoneTaskView(route, width, value);
+  const scope = phone === 'area' ? page.getByRole('dialog', { name: 'Bereich' }) : main;
+  if (phone === 'area') await main.getByRole('button', { name: /^Bereich:/ }).click();
+  const key = phone === 'own' ? 'tasks' : value;
+  const target = inPageTab(scope, key);
+  await leaveSelectedGeometryTab(page, scope, key);
+  return async () => {
+    await target.click();
+    if (phone === 'area') {
+      await expect(target).toHaveAttribute('data-state', 'active');
+      await dismissDialog(scope);
+    }
+  };
+}
+
+/** A recorded tab press must leave another visible tab, including when the target is the default. */
+async function leaveSelectedGeometryTab(page: Page, main: Locator, value: string) {
   const target = inPageTab(main, value);
   await expect(target).toBeVisible();
   if ((await target.getAttribute('data-state')) !== 'active') return;

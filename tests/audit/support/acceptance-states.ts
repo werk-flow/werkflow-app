@@ -22,7 +22,7 @@ import { openSurface } from './surface-routes';
 import { startSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
 import { nextFrames } from './layout-measure';
 import { narrowOnlyTab, NARROW_ONLY_HIDDEN_FROM } from './narrow-only-tab';
-import { leaveSelectedGeometryTab } from './geometry-tab';
+import { prepareGeometryTab, phoneTaskView, expectPhoneTaskView } from './geometry-tab';
 
 // The browser half of the state captures (acceptance-state-plan.ts owns the
 // plan): it reaches the planned state through the test's route interception
@@ -152,13 +152,14 @@ async function reachState(
   const navigates = plan.reach === 'client-navigation';
   const allowForeignPrefetches = navigates ? await refuseForeignPrefetches(page, route) : null;
   let interception: Interception;
+  let pressTab: (() => Promise<void>) | undefined;
   try {
     await openSurface(page, { route: plan.reach === 'gesture' ? route : navigationStart(route) });
     // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
     if (beforeGesture && view.kind === 'tab') {
-      await leaveSelectedGeometryTab(page, view.value, width);
+      pressTab = await prepareGeometryTab(page, route, view.value, width);
       await settleLiveShell(page);
     }
     const heldPlan: StatePlan = beforeGesture ? { ...plan, intercepts: ['reads', 'navigation'] } : plan;
@@ -172,15 +173,15 @@ async function reachState(
   }
   if (plan.reach === 'page-load') await page.goto(route);
   if (view.kind === 'tab') {
-    const tab = inPageTab(main, view.value);
-    const hiddenPaneSwitch =
-      beforeGesture &&
-      width >= NARROW_ONLY_HIDDEN_FROM &&
-      (await narrowOnlyTab(main, view.value).count()) > 0;
-    if (!hiddenPaneSwitch) {
+    if (beforeGesture) {
+      if (pressTab) {
+        await pressTab();
+        await nextFrames(page);
+      }
+    } else {
+      const tab = inPageTab(main, view.value);
       await tab.click();
-      if (beforeGesture) await nextFrames(page);
-      else await expect(tab).toHaveAttribute('data-state', 'active');
+      await expect(tab).toHaveAttribute('data-state', 'active');
     }
   }
   return { scope: main, interception };
@@ -339,7 +340,9 @@ export async function loadingGeometryJourney(
       const main = context.page.getByRole('main');
       const hiddenPaneSwitch =
         width >= NARROW_ONLY_HIDDEN_FROM && (await narrowOnlyTab(main, view.value).count()) > 0;
-      if (!hiddenPaneSwitch)
+      if (phoneTaskView(context.route, width, view.value))
+        await expectPhoneTaskView(context.page, view.value);
+      else if (!hiddenPaneSwitch)
         await expect(inPageTab(main, view.value)).toHaveAttribute('data-state', 'active');
     }
     await capture('ready');

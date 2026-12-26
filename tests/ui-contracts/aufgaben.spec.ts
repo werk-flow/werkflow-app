@@ -168,36 +168,41 @@ for (const width of [375, 1280, 1920]) {
     const header = main.locator('[data-page-header]');
     if (width === 375) await expect(header.locator('.text-figure-key')).toHaveText('1');
     const detail = 'Ersatzteil fehlt. Der neue Heizkörper wird erst nächste Woche geliefert.';
-    await page.evaluate((detail) => {
-      const answer = window.uiContractAttentionRead;
-      if (answer)
-        answer.tasks = [
-          {
-            sourceType: 'job_visit_review',
-            sourceId: 'visit',
-            jobLabel: 'AUF-2026-014 · Heizung warten',
-            outcome: 'partial',
-            detail,
-            reporterName: 'Max Mustermann',
-            reportedAt: '2026-10-10T09:00:00Z',
-            maintenanceHref: null,
-            jobHref: '/auftraege/AUF-2026-014',
-          },
-        ];
-    }, detail);
+    const number = width === 1280 ? 'A/12' : 'AUF-2026-014';
+    const title = 'Heizung warten · Bad';
+    await page.evaluate(
+      ({ detail, number, title }) => {
+        const answer = window.uiContractAttentionRead;
+        if (answer)
+          answer.tasks = [
+            {
+              sourceType: 'job_visit_review',
+              sourceId: 'visit',
+              jobLabel: number + ' · ' + title,
+              outcome: 'partial',
+              detail,
+              reporterName: 'Max Mustermann',
+              reportedAt: '2026-10-10T09:00:00Z',
+              maintenanceHref: null,
+              jobHref: '/auftraege/' + encodeURIComponent(number),
+            },
+          ];
+      },
+      { detail, number, title },
+    );
     await refreshInbox(page);
-    const row = main.getByRole('link', { name: /Auftrag AUF-2026-014/ });
-    await expect(row.getByText('Heizung warten', { exact: true })).toBeVisible();
+    const row = main.getByRole('link', { name: 'Auftrag ' + number });
+    await expect(row.getByText(title, { exact: true })).toBeVisible();
     const meta = row.getByText(/Teilweise erledigt/);
-    await expect(meta).toContainText(detail + ' · AUF-2026-014 · Max Mustermann');
+    await expect(meta).toContainText(detail + ' · ' + number + ' · Max Mustermann');
     await expect(meta).toHaveCSS('text-overflow', 'ellipsis');
     await expect(meta).toHaveCSS('white-space', 'nowrap');
     if (width === 375) await expect(header).toHaveText('Aufgaben');
     else {
       await expect(row.locator('[data-slot=kind-icon]')).toHaveClass(/bg-background/);
       const preview = main.locator('[data-pattern-region=detail]');
-      await expect(preview.getByText('Heizung warten', { exact: true })).toBeVisible();
-      await expect(preview.locator('dd')).toContainText([detail, 'AUF-2026-014', 'Max Mustermann']);
+      await expect(preview.getByText(title, { exact: true })).toBeVisible();
+      await expect(preview.locator('dd')).toContainText([detail, number, 'Max Mustermann']);
     }
   });
 
@@ -243,6 +248,32 @@ for (const width of [375, 1280, 1920]) {
     }
   });
 }
+
+test('equally named reports identify their work in the row and preview', async ({ page }) => {
+  await openInbox(page, 1280);
+  await page.evaluate(() => {
+    const answer = window.uiContractAttentionRead;
+    if (answer)
+      answer.tasks = ['Bad', 'Keller'].map((targetLabel) => ({
+        sourceType: 'work_artifact_review',
+        sourceId: targetLabel,
+        artifactTitle: 'Montage',
+        artifactKind: 'work_report',
+        revisionNumber: 1,
+        targetLabel,
+        targetHref: '/auftraege/' + targetLabel,
+        stateVersion: '1',
+      }));
+  });
+  await refreshInbox(page);
+  const main = page.getByRole('main');
+  const preview = main.locator('[data-pattern-region=detail]');
+  for (const name of ['Bad', 'Keller']) {
+    const row = main.getByRole('link', { name: 'Prüfung für Montage öffnen' }).filter({ hasText: name });
+    await row.hover();
+    await expect(preview.getByText(name, { exact: true })).toBeVisible();
+  }
+});
 
 test('Aufgaben defaults an unknown tab to tasks, follows history and resets a missed area', async ({
   page,

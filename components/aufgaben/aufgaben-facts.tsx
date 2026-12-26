@@ -64,8 +64,11 @@ export function taskHeading(task: AttentionTask, title: string) {
     task.sourceType === 'work_handover_review' ||
     task.sourceType === 'job_past_last_visit'
   ) {
-    const prefix = /^[A-Z]+-\d[\w-]* · /.exec(title)?.[0];
-    if (prefix) return { title: title.slice(prefix.length), number: prefix.slice(0, -3) };
+    const path =
+      task.sourceType === 'work_handover_review' ? task.targetHref.replace(/\/uebergabe$/, '') : task.jobHref;
+    const number = decodeURIComponent(path.split('/').at(-1) ?? '');
+    const prefix = number + ' · ';
+    if (number && title.startsWith(prefix)) return { title: title.slice(prefix.length), number };
   }
   return { title, number: null };
 }
@@ -192,6 +195,7 @@ function groupedFacts(
     case 'work_artifact_review':
     case 'work_artifact_correction':
       return {
+        Bezug: task.targetLabel,
         Art: WORK_ARTIFACT_KIND_LABELS[task.artifactKind],
         Version: String(task.revisionNumber),
         Status: task.sourceType === 'work_artifact_review' ? 'Prüfung ausstehend' : 'Korrektur erforderlich',
