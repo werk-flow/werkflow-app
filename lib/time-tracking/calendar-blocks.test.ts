@@ -1,6 +1,7 @@
 // The calendar's day never shows a block or a segment shorter than a minute,
-// which it would read as „Arbeit 08:16–08:16“.
-import { expect, test } from 'bun:test';
+// which it would read as „Arbeit 08:16–08:16“. A block that ends at midnight
+// belongs to the day it closes and ends with its recorded entry.
+import { describe, expect, test } from 'bun:test';
 import { actualMinutesByUserDate } from '@/lib/calendar/board-model';
 import { calculateCalendarWorkBlocks, getCalendarBlockDisplaySegments } from './calendar-blocks';
 import type { TimeEntry, TimeEntryType } from './types';
@@ -61,4 +62,55 @@ test("the board's actual-time strip leaves out a block shorter than a minute, so
     NOW,
   );
   expect([...totals.values()]).toEqual([{ minutes: 120, pending: false }]);
+});
+
+describe('a block that ends at midnight', () => {
+  /** 17 September 2026, 24:00 in Berlin. */
+  const MIDNIGHT = '2026-09-17T22:00:00.000Z';
+  const evening = [
+    entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+    entry('out', 'clock_out', MIDNIGHT),
+  ] as const;
+
+  test('ends with its recorded clock-out, once, for its whole length', () => {
+    expect(
+      calculateCalendarWorkBlocks([...evening]).map(({ end, endEntry, sourceEntries }) => ({
+        end,
+        endId: endEntry?.id,
+        sources: sourceEntries.map((source) => source.id),
+      })),
+    ).toEqual([{ end: MIDNIGHT, endId: 'out', sources: ['in', 'out'] }]);
+    expect([...actualMinutesByUserDate(evening, NOW).values()]).toEqual([{ minutes: 240, pending: false }]);
+  });
+
+  test('is pending when only its clock-out waits for a review', () => {
+    const [start, end] = evening;
+    const blocks = calculateCalendarWorkBlocks([start, { ...end, status: 'pending' }]);
+    expect(blocks.map((block) => block.isPending)).toEqual([true]);
+  });
+
+  test('shows the last minute of the day', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('late-in', 'clock_in', '2026-09-17T21:59:00.000Z'),
+      entry('late-out', 'clock_out', MIDNIGHT),
+    ]);
+    expect(blocks.map((block) => block.startEntry.id)).toEqual(['late-in']);
+  });
+
+  test('ends with a break that ends there, and the next day shows no work without a start', () => {
+    const blocks = calculateCalendarWorkBlocks([
+      entry('in', 'clock_in', '2026-09-17T18:00:00.000Z'),
+      entry('pause', 'break_start', '2026-09-17T21:00:00.000Z'),
+      entry('resume', 'break_end', MIDNIGHT),
+      entry('out', 'clock_out', '2026-09-18T00:00:00.000Z'),
+    ]);
+    expect(
+      blocks.map((block) => block.segments.map((segment) => [segment.type, segment.start, segment.end])),
+    ).toEqual([
+      [
+        ['work', '2026-09-17T18:00:00.000Z', '2026-09-17T21:00:00.000Z'],
+        ['break', '2026-09-17T21:00:00.000Z', MIDNIGHT],
+      ],
+    ]);
+  });
 });

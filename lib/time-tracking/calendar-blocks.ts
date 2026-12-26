@@ -1,7 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
-import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
+import { entryBusinessDate, getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
   getAutomaticBreakRanges,
@@ -392,6 +392,11 @@ function dayEndClockOut(segmentStart: TimeEntry): TimeEntry {
   };
 }
 
+/** Whether the entry ends the day before its own date: an end at midnight (`entryBusinessDate`). */
+function closesDayBefore(entry: TimeEntry): boolean {
+  return entryBusinessDate(entry) !== formatBerlinLocalDate(entry.timestamp);
+}
+
 /** Whether the next entry is a clock-in on the entry's Berlin day. */
 function isFollowedByClockIn(entries: readonly TimeEntry[], index: number): boolean {
   const [entry, next] = [entries[index], entries[index + 1]];
@@ -418,7 +423,7 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
   for (let index = 0; index < effectiveEntries.length; index += 1) {
     const entry = effectiveEntries[index];
     if (!entry) continue;
-    if (current && !isSameLocalDay(new Date(current.segmentStart.timestamp), new Date(entry.timestamp))) {
+    if (current && entryBusinessDate(current.segmentStart) !== entryBusinessDate(entry)) {
       const dayEndEntry = dayEndClockOut(current.segmentStart);
 
       current = addClosedSegment(current, dayEndEntry);
@@ -451,8 +456,9 @@ export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkB
 
         current = addClosedSegment(current, entry);
 
-        // Work without an end shows no time, so the block ends with its break before any clock-in of the day.
-        if (isFollowedByClockIn(effectiveEntries, index)) {
+        // Work without an end shows no time, so the block ends with its break before any clock-in of the
+        // day, and at the midnight that closes the day.
+        if (isFollowedByClockIn(effectiveEntries, index) || closesDayBefore(entry)) {
           blocks.push(cloneBlock(current, entry, false));
           current = null;
           break;
