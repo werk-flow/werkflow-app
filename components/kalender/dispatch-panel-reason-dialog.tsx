@@ -2,17 +2,8 @@
 
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { usePendingTask } from '@/hooks/use-server-action';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { dispatchErrorMessage } from '@/lib/dispatch/types';
@@ -39,8 +30,7 @@ export function DispatchReasonDialog({
 
   const [reasonError, setReasonError] = useState<string | null>(null);
 
-  const handleConfirm = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleConfirm = async () => {
     const nextReasonError =
       reason.trim().length < minLength
         ? `Bitte gib eine Begründung mit mindestens ${minLength} Zeichen an.`
@@ -57,34 +47,35 @@ export function DispatchReasonDialog({
     });
   };
 
+  const fields = (
+    <Field
+      density="form"
+      label="Begründung"
+      htmlFor="dispatch-reason-dialog"
+      required
+      description={`Mindestens ${minLength} Zeichen.`}
+      error={reasonError}
+    >
+      <Textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} />
+    </Field>
+  );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleConfirm} noValidate className="space-y-4">
-          <Field
-            label="Begründung"
-            htmlFor="dispatch-reason-dialog"
-            required
-            description={`Mindestens ${minLength} Zeichen.`}
-            error={reasonError}
-          >
-            <Textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} />
-          </Field>
-          <ErrorText>{error}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              {confirmLabel}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="md"
+      title={title}
+      description={description}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          error,
+          onSubmit: handleConfirm,
+          submit: { label: confirmLabel, pending: isSaving },
+        },
+      }}
+    />
   );
 }
