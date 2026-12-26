@@ -166,6 +166,23 @@ test('a new customer despite matches is armed for one caller, not for the next',
   await expect(createAnyway).toBeVisible();
 });
 
+test('a caller who comes back after another one is not armed again', async ({ page }) => {
+  await openRequest(page, { read: 'known-caller' });
+  const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
+  await create.click();
+  await expect(page.getByRole('button', { name: 'Trotzdem neu anlegen' })).toBeVisible();
+  await refreshRequest(page, 'changed-caller');
+  await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
+
+  await refreshRequest(page, 'caller');
+  await expect(page.getByRole('main')).toContainText('Ines Imhof');
+  await create.click();
+  await expectHeldWrite(page, 'promoteCallerToClient');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    createDespiteMatches: false,
+  });
+});
+
 test('the message about a match leaves the page with the caller it speaks of', async ({ page }) => {
   await openRequest(page);
   const create = page.getByRole('button', { name: 'Als neuen Kunden anlegen' });
