@@ -72,18 +72,26 @@ async function installFrameReader(page: Page): Promise<void> {
       }
       // A transparent single wrapper is not a region. Compare the boxes of the
       // actual content columns, rather than a full-width wrapper hiding drift.
+      // The list's preview (`ListContentFrame`) is a column only where the width shows it.
+      const columnsOf = (element: Element | null): Element[] =>
+        Array.from(element?.children ?? []).filter(
+          (child) => !child.matches('[data-pattern-region="detail"]') || visible(child),
+        );
       let body = main?.querySelector('[data-page-body]') ?? null;
-      while (
-        body?.children.length === 1 &&
-        body.firstElementChild &&
-        body.firstElementChild.children.length > 0 &&
-        !body.firstElementChild.matches('[data-slot="skeleton"], table, [data-slot="card"]') &&
-        !body.firstElementChild.querySelector(':scope > [data-slot="list-row"]')
-      ) {
-        body = body.firstElementChild;
+      for (;;) {
+        const [only, second] = columnsOf(body);
+        if (
+          !only ||
+          second ||
+          only.children.length === 0 ||
+          only.matches('[data-slot="skeleton"], table, [data-slot="card"]') ||
+          only.querySelector(':scope > [data-slot="list-row"]')
+        )
+          break;
+        body = only;
       }
       const contentRegions = new Map<Element, string>();
-      Array.from(body?.children ?? [])
+      columnsOf(body)
         .filter(visible)
         .forEach((element, index) => {
           contentPart(`content:${index}`, element);
