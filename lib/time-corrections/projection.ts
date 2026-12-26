@@ -4,6 +4,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { getLocalDayStart } from '@werkflow/domain/berlin';
+import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 
 import { snapshotSegments } from './snapshot-segments';
 import {
@@ -178,20 +179,6 @@ const wasBreak = ({ entryType, activitySelection, correctionApplicationId }: Tim
   activitySelection !== undefined &&
   activitySelection.kind !== 'break';
 
-/** The starts and ends of one person's real breaks inside a corrected break, which stay as they are. */
-export function breaksInside(entries: readonly TimeEntry[]): ReadonlySet<TimeEntry> {
-  const inside = new Set<TimeEntry>();
-  let isInside = false;
-  for (const [index, entry] of entries.entries()) {
-    const next = entries[index + 1];
-    if (wasBreak(entry)) isInside = true;
-    else if (isInside && entry.entryType === 'break_start' && next?.entryType === 'break_end')
-      inside.add(entry).add(next);
-    else if (!inside.has(entry)) isInside = false;
-  }
-  return inside;
-}
-
 /**
  * One person's approved entries with a corrected break as live capture records work after work. A break
  * shares its boundaries with the time beside it: its start ends the work before it, and the work after it
@@ -220,6 +207,11 @@ function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
       if (open && !lead) {
         const { activityKind, activitySelection, jobId } = open;
         result.push(addedEnd(entry, { activityKind, activitySelection, jobId }));
+      }
+      // The clock-in that goes on after the break is the start of its own.
+      if (!starts && next && resumesAtBreakEnd(entry, next)) {
+        open = null;
+        continue;
       }
       open = {
         ...entry,
@@ -298,10 +290,9 @@ export function applyApprovedTimeCorrections(
   const isApproved = ({ status }: TimeEntry) => status === 'approved';
   return [
     ...applied.filter((entry) => !isApproved(entry)),
-    ...[...Map.groupBy(applied.filter(isApproved), ({ userId }) => userId).values()].flatMap((own) => {
-      const inside = breaksInside(own);
-      return [...inside, ...withCorrectedBreaks(own.filter((entry) => !inside.has(entry)))];
-    }),
+    ...[...Map.groupBy(applied.filter(isApproved), ({ userId }) => userId).values()].flatMap(
+      withCorrectedBreaks,
+    ),
   ].sort(compareTimeEntries);
 }
 

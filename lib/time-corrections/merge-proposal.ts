@@ -3,6 +3,7 @@ import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isSameActivitySelection } from '@/lib/time-tracking/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { atMidnight, canEndAtLastBreak, isSession, partsOfShiftEnd } from './shift-end';
+import { countedKindOf } from './snapshot-segments';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
@@ -260,13 +261,13 @@ function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: numbe
   );
 }
 
-/** Whether the break start at `index` and the clock-in before it are one start of a break. */
+/** Whether the break start at `index` and the clock-in before it are one start of a break, or of what it became. */
 function startsInBreak(facts: readonly TimeCorrectionFact[], index: number): boolean {
   const [lead, start] = [facts[index - 1], facts[index]];
   return (
     start?.entryType === 'break_start' &&
     lead?.entryType === 'clock_in' &&
-    lead.activityKind === 'break' &&
+    (lead.activityKind === 'break' || countedKindOf(start) !== 'break') &&
     lead.userId === start.userId &&
     atOneInstant(lead, start)
   );

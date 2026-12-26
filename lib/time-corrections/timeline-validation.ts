@@ -3,7 +3,7 @@ import { formatBerlinLocalDate, getLocalDayStart, getLocalDayEnd } from '@werkfl
 import type { RunningActivity } from '@/lib/time-tracking/segments';
 import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
-import { applyCorrectionFacts, breaksInside, openFactOf, replacedSegmentIds } from './projection';
+import { applyCorrectionFacts, openFactOf, replacedSegmentIds } from './projection';
 import { isOpenTooLong } from './shift-end';
 import {
   correctionFactIdOf,
@@ -149,12 +149,6 @@ function entriesByDay(entries: readonly TimeEntry[]): Map<string, TimeEntry[]> {
     entries.filter((entry) => entry.status !== 'rejected' && entry.status !== 'pending_delete'),
     (entry) => `${entry.userId}:${formatBerlinLocalDate(correctionDayOwner(entry))}`,
   );
-}
-
-/** A day in the order that `validateDayEntrySequence` checks: a break inside a corrected break follows work. */
-function withoutBreaksInside(day: readonly TimeEntry[] = []): TimeEntry[] {
-  const inside = breaksInside(day);
-  return day.filter((entry) => !inside.has(entry));
 }
 
 type Shift = { entries: TimeEntry[]; ended: boolean };
@@ -377,9 +371,7 @@ export function validateCorrectionTimeline(input: {
   const daysBefore = entriesByDay(before);
   const affected = [...entriesByDay(entries)].filter(([key]) => input.affectedDays.has(key));
   const daysAfter = affected.map(([, day]) => day);
-  const isInOrder = ([key, day]: (typeof affected)[number]) =>
-    validateDayEntrySequence(withoutBreaksInside(day), withoutBreaksInside(daysBefore.get(key))).valid;
-  if (affected.every(isInOrder)) {
+  if (affected.every(([key, day]) => validateDayEntrySequence(day, daysBefore.get(key)).valid)) {
     return reopensEndedShift({ before, applications, daysAfter, candidates, organizationId })
       ? 'correction_timeline_conflict'
       : null;

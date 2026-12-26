@@ -6,6 +6,7 @@ import { z } from '@/lib/zod';
 // call-out counts as that everywhere, and can be corrected further.
 const counted = z.object({ work: z.number(), break: z.number() });
 const dayMinutes = { week: counted, zeitkonto: counted, blockedBy: z.array(z.string()) };
+const correctedDay = z.object({ recorded: z.object(dayMinutes), corrected: z.object(dayMinutes) });
 const outputSchema = z.object({
   results: z.record(
     z.string(),
@@ -22,7 +23,8 @@ const outputSchema = z.object({
   calendar: z.array(z.string()),
   jobForCorrectedBreak: z.string(),
   closedBefore: z.record(z.string(), z.unknown()),
-  olderDay: z.record(z.string(), counted),
+  olderDay: correctedDay,
+  olderClockIns: z.array(correctedDay),
   undecided: z.object({ different: z.array(z.string()), zeitkonto: z.array(z.string()) }),
   noWorkBetweenBreaks: z.object({
     ...dayMinutes,
@@ -31,6 +33,8 @@ const outputSchema = z.object({
   }),
   blockMovedOntoIt: z.record(z.string(), z.unknown()),
   realBreakInside: z.record(z.string(), z.unknown()),
+  whileItRuns: z.record(z.string(), z.record(z.string(), z.unknown())),
+  pendingEndOfOlderBreak: z.array(z.string()),
 });
 
 let output: z.infer<typeof outputSchema>;
@@ -145,11 +149,54 @@ describe('A recorded break that a correction made work', () => {
     });
   });
 
+  const counts = (work: number, pause: number, ...blockedBy: string[]) => {
+    const minutes = { work, break: pause };
+    return { week: minutes, zeitkonto: minutes, blockedBy };
+  };
+
   test('counts the same on a day from before live capture', () => {
-    expect(output.olderDay).toEqual({
-      recorded: { work: 300, break: 60 },
-      week: { work: 360, break: 0 },
-      zeitkonto: { work: 360, break: 0 },
+    expect(output.olderDay).toEqual({ recorded: counts(300, 60), corrected: counts(360, 0) });
+  });
+
+  test('ends where an older clock-in goes on after it, less than a minute later', () => {
+    // The clock-in follows by 0, 1, 59 999 and 60 000 milliseconds. From a minute on the break end lacks its end.
+    const rounded = output.olderClockIns.map(({ recorded, corrected }) =>
+      [recorded, corrected].map(({ week, zeitkonto, blockedBy }) => {
+        expect(Math.round(week.work)).toBe(zeitkonto.work);
+        return [zeitkonto.work, zeitkonto.break, ...blockedBy];
+      }),
+    );
+    expect(rounded).toEqual([
+      [
+        [300, 60],
+        [360, 0],
+      ],
+      [
+        [300, 60],
+        [360, 0],
+      ],
+      [
+        [299, 60],
+        [359, 0],
+      ],
+      [
+        [299, 60, 'missing_clock'],
+        [359, 0, 'missing_clock'],
+      ],
+    ]);
+  });
+
+  test('marks both rows of an older boundary that waits for a new time', () => {
+    expect(output.pendingEndOfOlderBreak).toEqual(['13:00 clock_out', '13:00 clock_in']);
+  });
+
+  test('bills the finished work before it while it or the time after it runs, and the clock keeps its count', () => {
+    // Four hours on the job until 12:00, read at 13:10; the clock-out at 14:00 changes neither count.
+    const expected = { billing: 240, presence: 310, clockOut: [360, 360], billingAfter: 240 };
+    expect(output.whileItRuns).toEqual({
+      'the corrected break': expected,
+      'work after it': expected,
+      'a real break after it': expected,
     });
   });
 
@@ -166,26 +213,11 @@ describe('A recorded break that a correction made work', () => {
     });
   });
 
-  test('keeps a break entered inside it a break, and the day can still be corrected', () => {
+  test('takes no other break, neither entered by hand nor by the approval of one that waited', () => {
     expect(output.realBreakInside).toEqual({
-      answer: 'approved',
-      week: { work: 345, break: 15 },
-      zeitkonto: { work: 345, break: 15 },
-      blockedBy: [],
-      job: { card: 60, billing: 60 },
-      entries: [
-        '08:00 clock_in work',
-        '12:00 clock_out work',
-        '12:00 clock_in work',
-        '12:15 break_start ',
-        '12:30 break_end ',
-        '13:00 clock_out work',
-        '13:00 clock_in work on the job',
-        '14:00 clock_out work on the job',
-      ],
-      later: 'approved',
-      // Its end moved from 14:00 to 14:30.
-      then: { work: 375, break: 15 },
+      entered: 'sequence_break_start_not_working',
+      approved: 'correction_timeline_conflict',
+      minutesStay: true,
     });
   });
 

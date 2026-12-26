@@ -18,6 +18,7 @@ import {
   at,
   boundary,
   clock,
+  clockOuts,
   correct,
   correctListed,
   goTo,
@@ -26,6 +27,7 @@ import {
   newId,
   now,
   onTheWeb,
+  readClock,
   rowsOf,
   startCase,
   text,
@@ -171,7 +173,11 @@ async function onOtherScreens(entries: TimeEntry[]) {
   as('admin');
   const read = await getTimeEntriesForJob(jobId);
   assert.ok(read.success, JSON.stringify(read));
-  const billed = approvedTimeOfJob(jobId, read.entries, new Date(now())).map(
+  // As the billing step reads it: nothing of an activity that still runs.
+  const running = new Set(
+    rowsOf('time_segments').flatMap(({ id, ended_at }) => (ended_at === null ? [text(id)] : [])),
+  );
+  const billed = approvedTimeOfJob(jobId, read.entries, new Date(now()), running).map(
     ({ thousandths }) => thousandths * 0.06,
   );
   return {
@@ -351,22 +357,34 @@ async function noWorkBetweenBreaks() {
   return { ...(await minutes()), calendar, entries: listed(entries) };
 }
 
-/** A day from before live capture, whose entries stand each for itself. */
-async function olderDay() {
+/**
+ * The minutes of a day from before live capture, whose entries stand each for itself, and the same once its
+ * break became another activity. A clock-in may follow the break end by some milliseconds.
+ */
+async function olderDay(activityKind: 'work' | 'callout', clockInAfter?: number) {
   startCase();
   recordEntry('08:00', { type: 'clock_in', status: 'approved' });
   recordEntry('12:00', { type: 'break_start', status: 'approved' });
   recordEntry('13:00', { type: 'break_end', status: 'approved' });
   recordEntry('14:00', { type: 'clock_out', status: 'approved' });
+  if (clockInAfter !== undefined) {
+    recordEntry('13:00', { type: 'clock_in', status: 'approved' });
+    const clockIn = rowsOf('time_entries').at(-1);
+    assert.ok(clockIn);
+    clockIn.timestamp = new Date(Date.parse(at('13:00')) + clockInAfter).toISOString();
+  }
   goTo('15:00');
-  const recorded = (await minutes()).zeitkonto;
+  const counted = async () => {
+    const { week, zeitkonto, blockedBy } = await minutes();
+    return { week, zeitkonto, blockedBy };
+  };
+  const recorded = await counted();
   await correct('15:00', {
     kind: 'reclassify',
     source: { kind: 'legacy_entry', id: text(rowsOf('time_entries')[1]?.id) },
-    proposedFacts: [boundary('break_start', '12:00', { activityKind: 'work' })],
+    proposedFacts: [boundary('break_start', '12:00', { activityKind })],
   });
-  const { week, zeitkonto } = await minutes();
-  return { recorded, week, zeitkonto };
+  return { recorded, corrected: await counted() };
 }
 
 /**
@@ -397,52 +415,74 @@ async function blockMovedOntoIt() {
 }
 
 /**
- * A break that the person enters by hand inside the hour that is work now; the office approves it. Then
- * the end of the shift is corrected too.
+ * A break inside the hour that is work now: the person enters it by hand, or the office approves one that
+ * was filed before.
  */
-async function realBreakInside(from: string, to: string) {
-  startCase();
-  await inTheMiddle();
-  goTo('16:00');
+async function realBreakInside() {
+  const day = async () => {
+    startCase();
+    await inTheMiddle();
+    goTo('16:00');
+  };
+  await day();
+  const before = await minutes();
   as('employee');
   const filed = await addManualEntry({
     organizationId: ORGANIZATION_A,
     targetUserId: workerId,
     entries: [
-      { entryType: 'break_start', timestamp: at(from) },
-      { entryType: 'break_end', timestamp: at(to) },
+      { entryType: 'break_start', timestamp: at('12:15') },
+      { entryType: 'break_end', timestamp: at('12:30') },
     ],
   });
-  if (!filed.success) return { answer: filed.error };
-  for (const row of rowsOf('time_entries')) {
-    row.operation_id ??= null;
-    row.created_at ??= now();
-    row.updated_at ??= now();
-  }
+  await day();
+  recordEntry('12:15', { type: 'break_start', status: 'pending' });
+  recordEntry('12:30', { type: 'break_end', status: 'pending' });
   as('admin');
   const review = await reviewEntries(
-    filed.entries.map(({ id }) => id),
+    rowsOf('time_entries').map(({ id }) => text(id)),
     'approved',
   );
-  const { week, zeitkonto, blockedBy } = await minutes();
-  const shown = await weekEntries();
-  const { job } = await onOtherScreens(shown);
-  const later = await correctListed(
-    '16:10',
-    { entryType: 'clock_out', at: '14:00' },
-    { kind: 'edit', proposedFacts: [boundary('clock_out', '14:30')] },
-  );
-  const answer = review.success ? 'approved' : review.error;
   return {
-    answer,
-    week,
-    zeitkonto,
-    blockedBy,
-    job,
-    entries: listed(shown),
-    later,
-    then: (await minutes()).week,
+    entered: filed.success || filed.error,
+    approved: review.success || review.error,
+    minutesStay: isDeepStrictEqual((await minutes()).zeitkonto, before.zeitkonto),
   };
+}
+
+/** The clock and the job's billing at 13:10, while the activity after a corrected running break runs. */
+async function whileItRuns(next: 'work' | 'break' | null) {
+  startCase();
+  await shift(['08:00', 'work on the job'], ['12:00', 'break']);
+  await breakWas('12:20', 1, '12:00', 'work');
+  if (next) await clock('13:00', 'switch', next);
+  goTo('13:10');
+  const { job } = await onOtherScreens(await weekEntries());
+  const { shows } = await readClock();
+  await clock('14:00', 'end');
+  const [clockOut] = clockOuts;
+  assert.ok(clockOut);
+  return {
+    billing: job.billing,
+    presence: shows.presence,
+    clockOut: [clockOut.presence, clockOut.after],
+    billingAfter: (await onOtherScreens(await weekEntries())).job.billing,
+  };
+}
+
+/** What the history marks as waiting once the end of an older break that became work is to move. */
+async function pendingEndOfOlderBreak() {
+  await olderDay('work');
+  as('employee');
+  const answer = await onTheWeb({
+    kind: 'edit',
+    source: { kind: 'legacy_entry', id: text(rowsOf('time_entries')[2]?.id) },
+    proposedFacts: [boundary('break_end', '13:15')],
+  });
+  assert.equal(answer, 'accepted');
+  return (await weekEntries())
+    .filter(({ pendingCorrectionRequestId }) => pendingCorrectionRequestId)
+    .map(({ timestamp, entryType }) => `${wallTime(timestamp)} ${entryType}`);
 }
 
 const results: Record<string, unknown> = {};
@@ -470,10 +510,22 @@ process.stdout.write(
     calendar: await movedInTheCalendar(),
     jobForCorrectedBreak: await jobForCorrectedBreak(),
     closedBefore: await closedBefore(),
-    olderDay: await olderDay(),
+    olderDay: await olderDay('work'),
     undecided: await undecidedEntries(),
     noWorkBetweenBreaks: await noWorkBetweenBreaks(),
     blockMovedOntoIt: await blockMovedOntoIt(),
-    realBreakInside: await realBreakInside('12:15', '12:30'),
+    realBreakInside: await realBreakInside(),
+    whileItRuns: {
+      'the corrected break': await whileItRuns(null),
+      'work after it': await whileItRuns('work'),
+      'a real break after it': await whileItRuns('break'),
+    },
+    olderClockIns: [
+      await olderDay('callout', 0),
+      await olderDay('callout', 1),
+      await olderDay('callout', 59_999),
+      await olderDay('callout', 60_000),
+    ],
+    pendingEndOfOlderBreak: await pendingEndOfOlderBreak(),
   }),
 );

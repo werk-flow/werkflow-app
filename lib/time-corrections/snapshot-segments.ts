@@ -16,7 +16,7 @@ function isBerlinMidnight(instant: string): boolean {
 }
 
 /** What a fact starts. A break start is a break, unless a correction made another activity of that break. */
-const countedKindOf = ({ entryType, activity, activityKind }: TimeCorrectionFact): TimeSegmentKind =>
+export const countedKindOf = ({ entryType, activity, activityKind }: TimeCorrectionFact): TimeSegmentKind =>
   entryType === 'break_start' ? (activity?.kind ?? 'break') : (activity?.kind ?? activityKind ?? 'work');
 
 /**

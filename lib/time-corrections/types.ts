@@ -182,6 +182,10 @@ export const addedEnd = (boundary: TimeEntry, ended: Partial<TimeEntry> = {}): T
   recorded: [boundary],
 });
 
+/** Whether an entry is such an end. */
+export const isAddedEnd = ({ entryType, recorded }: TimeEntry): boolean =>
+  entryType === 'clock_out' && recorded?.length === 1;
+
 /** The boundary, as its source holds it, that a correction of the entry changes. */
 export const boundaryOf = (entry: TimeEntry): TimeEntry =>
   (entry.recorded?.length === 1 ? entry.recorded[0] : undefined) ?? entry;
