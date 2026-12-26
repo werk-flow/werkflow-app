@@ -1,0 +1,157 @@
+// The list of Aufträge puts a project where its jobs put it. The cases are those of the SQL test,
+// so the page the database selects and the row the browser draws agree.
+// check:changed scans supabase/tests/project_state_in_lists.sql
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { projectStatusPill } from '@/components/auftraege/job-status';
+import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
+import {
+  PROJECT_STATUS_LABELS,
+  getEffectiveProjectStatus,
+  type Job,
+  type ProjectWithDetails,
+} from '@/lib/jobs/types';
+import { buildUnifiedList, getEntryUnifiedStatus, splitEntries } from '@/lib/jobs/unified-list';
+import { inertRouter } from '@/lib/testing/inert-router';
+import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
+import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { z } from '@/lib/zod';
+
+const workState = z.enum([
+  'not_started',
+  'in_progress',
+  'interrupted',
+  'execution_complete',
+  'handed_over',
+  'cancelled',
+]);
+const caseSchema = z.object({
+  label: z.string(),
+  ownState: workState.nullable(),
+  setStatus: z.enum(['nicht_begonnen', 'in_bearbeitung', 'abgeschlossen', 'geparkt']).nullable(),
+  jobs: z.array(
+    z.object({
+      status: z.enum(['nicht_bearbeitet', 'in_bearbeitung', 'fertig', 'geparkt']),
+      state: workState.nullable(),
+    }),
+  ),
+  workState,
+  section: z.enum(['active', 'parked', 'archived']),
+  listState: z.union([workState, z.literal('parked')]),
+});
+type Case = z.infer<typeof caseSchema>;
+
+const sqlTest = readFileSync(
+  resolve(import.meta.dir, '../../supabase/tests/project_state_in_lists.sql'),
+  'utf8',
+);
+const cases = z.array(caseSchema).parse(JSON.parse(sqlTest.split('$cases$')[1] ?? ''));
+
+const STAMP = '2026-08-20T08:00:00.000Z';
+const shared = {
+  organizationId: 'org-1',
+  clientId: null,
+  description: null,
+  executionVersion: 0,
+  siteId: null,
+  contactId: null,
+  createdBy: 'user-1',
+  createdAt: STAMP,
+  updatedAt: STAMP,
+};
+
+function jobsOf({ jobs }: Case): Job[] {
+  return jobs.map(({ status, state }, index) => ({
+    ...shared,
+    id: `job-${index}`,
+    projectId: 'project-1',
+    jobNumber: null,
+    title: 'Montage',
+    status,
+    executionState: state,
+    priority: 'mittel',
+    plannedDate: null,
+    plannedTime: null,
+    estimatedDurationMinutes: null,
+    plannedWorkingMinutes: null,
+    actualCompletionDate: null,
+    location: null,
+  }));
+}
+
+/** The project as a list that holds its jobs shows it. */
+function shownProject(example: Case): ProjectWithDetails {
+  const project: ProjectWithDetails = {
+    ...shared,
+    id: 'project-1',
+    name: example.label,
+    projectNumber: null,
+    statusOverride: example.setStatus,
+    executionStateOverride: example.ownState,
+    executionOverrideReason: null,
+    plannedStartDate: null,
+    plannedEndDate: null,
+    client: null,
+    jobCount: 0,
+    completedJobCount: 0,
+    inProgressJobCount: 0,
+    parkedJobCount: 0,
+  };
+  let shown: ProjectWithDetails[] = [];
+  function List({ onShow }: { onShow: (projects: ProjectWithDetails[]) => void }) {
+    const { projects } = useLiveAuftraegeData({
+      initialJobs: jobsOf(example),
+      initialProjects: [project],
+      initialJobAssignmentMap: {},
+    });
+    onShow(projects);
+    return null;
+  }
+  renderToStaticMarkup(
+    <AppRouterContext.Provider value={inertRouter}>
+      <List
+        onShow={(projects) => {
+          shown = projects;
+        }}
+      />
+    </AppRouterContext.Provider>,
+  );
+  const [only] = shown;
+  if (!only) throw new Error('The list lost its project.');
+  return only;
+}
+
+describe('a project in the list of Aufträge', () => {
+  test.each(cases)('with $label', (example) => {
+    const jobs = jobsOf(example);
+    expect(resolveProjectHandoverExecutionState(example.ownState, example.setStatus, jobs)).toBe(
+      example.workState,
+    );
+    const project = shownProject(example);
+    const entries = buildUnifiedList(jobs, [project]);
+    expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
+    expect(splitEntries(entries)[example.section]).toEqual(entries);
+  });
+
+  test('says „Storniert“ in the tone of a cancelled job once every job is cancelled', () => {
+    const cancelled = cases.filter((example) => example.listState === 'cancelled');
+    expect(cancelled.length).toBeGreaterThan(1);
+    for (const example of cancelled)
+      expect(projectStatusPill(shownProject(example))).toEqual({
+        domain: 'work',
+        state: 'cancelled',
+        children: WORK_EXECUTION_LABELS.cancelled,
+      });
+  });
+
+  test('says what its own page says while its jobs or a set status decide', () => {
+    for (const example of cases) {
+      if (example.ownState || example.listState === 'cancelled') continue;
+      const page = PROJECT_STATUS_LABELS[getEffectiveProjectStatus(shownProject(example), jobsOf(example))];
+      expect(projectStatusPill(shownProject(example)).children.split(' · ')[0]).toBe(page);
+    }
+  });
+});
