@@ -45,7 +45,9 @@ function namesNoClass(node: ts.Node): boolean {
   const { parent } = node;
   if (ts.isLiteralTypeNode(parent)) return true;
   if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
-  if (ts.isJsxAttribute(parent)) return parent.name.getText() === 'size';
+  // `components/ui/sheet.tsx` maps this one value to its classes.
+  if (ts.isJsxAttribute(parent))
+    return parent.getText() === 'size="filter"' && parent.parent.parent.tagName.getText() === 'SheetContent';
   return (
     ts.isCallExpression(parent) &&
     ts.isPropertyAccessExpression(parent.expression) &&
@@ -56,6 +58,9 @@ function namesNoClass(node: ts.Node): boolean {
 
 /** The words of `source` that are in `words` and may be a class. */
 function classWords(source: string, words: ReadonlySet<string>): string[] {
+  // Parsing is slow, and most files only call `.filter()`. An escape such as `\n` may separate two classes.
+  const mayStandInString = new RegExp(`(?:[\\s'"\`}]|\\\\\\w)(?:${[...words].join('|')})[\\s'"\`$\\\\]`);
+  if (!mayStandInString.test(source)) return [];
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -76,15 +81,12 @@ test('no element uses a word the stylesheet excludes: Tailwind would drop its cl
     ),
   );
   expect(excluded.size).toBeGreaterThan(0);
-  // Parsing is slow, and most files only call `.filter()`.
-  const mayStandInString = new RegExp(`[\\s'"\`}](?:${[...excluded].join('|')})[\\s'"\`$]`);
   const uses: string[] = [];
   for (const directory of ['app', 'components']) {
     const root = resolve(import.meta.dir, '../..', directory);
     for (const name of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
       if (!name.endsWith('.tsx')) continue;
       const source = readFileSync(resolve(root, name), 'utf8');
-      if (!mayStandInString.test(source)) continue;
       uses.push(...classWords(source, excluded).map((word) => `${directory}/${name}: ${word}`));
     }
   }
@@ -92,7 +94,7 @@ test('no element uses a word the stylesheet excludes: Tailwind would drop its cl
 });
 
 test('an excluded word counts as a class wherever it may become one', () => {
-  const words = new Set(['blur']);
+  const words = new Set(['blur', 'filter']);
   for (const source of [
     '<p className="p-2 blur" />',
     '<p className={cn("p-2", busy && "blur")} />',
@@ -102,6 +104,8 @@ test('an excluded word counts as a class wherever it may become one', () => {
     '<p className={`${other} blur ${more}`} />',
     '<Panel contentClassName="blur" />',
     '<Panel look="blur" />',
+    '<SheetContent size="blur" />',
+    '<p className={"flex\\nblur\\tp-2"} />',
     'const HIDDEN = "blur";',
     'const looks = { soft: "blur" };',
     'const looks = ["blur"];',
@@ -111,12 +115,13 @@ test('an excluded word counts as a class wherever it may become one', () => {
     'base += "blur";',
   ])
     expect({ source, found: classWords(source, words) }).toEqual({ source, found: ['blur'] });
+  expect(classWords('<Panel size="filter" />', words)).toEqual(['filter']);
   for (const source of [
     'window.addEventListener("blur", clear);',
     'window.removeEventListener("blur", clear);',
     'if (size === "blur" || "blur" !== size) clear();',
     'type Size = "field" | "blur";',
-    '<Trigger size="blur" />',
+    '<SheetContent size="filter" />',
     '<p className="backdrop-blur blur-sm" />',
   ])
     expect({ source, found: classWords(source, words) }).toEqual({ source, found: [] });
