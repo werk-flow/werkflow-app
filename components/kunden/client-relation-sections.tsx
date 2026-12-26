@@ -104,8 +104,7 @@ export function useClientRelationSections({
   equipment,
   equipmentLoadFailed,
   doNotContact,
-  onRequestContact,
-  isCheckingContact,
+  ...contactPress
 }: ClientRelationSectionsInput) {
   const { lastRead, refresh } = useLastRelations(relations);
   const { contacts, sites } = lastRead ?? NO_RELATIONS;
@@ -124,8 +123,6 @@ export function useClientRelationSections({
   const isPendingRow = (id: string) =>
     rowTasks.isBusy(id) || contactState.isOptimistic(id) || siteState.isOptimistic(id);
 
-  const rows = { isPendingRow, onRequestContact, isCheckingContact };
-
   return {
     /** The contacts and sites as last read; null until a read succeeded. */
     lastRead,
@@ -138,7 +135,8 @@ export function useClientRelationSections({
         doNotContact={doNotContact}
         refresh={refresh}
         error={contactError}
-        {...rows}
+        isPendingRow={isPendingRow}
+        {...contactPress}
         onAddContact={contactState.openNewContact}
         onEditContact={contactState.openContactEditor}
         onRestoreContact={contactState.toggleContactActive}
@@ -158,7 +156,8 @@ export function useClientRelationSections({
         equipmentLoadFailed={equipmentLoadFailed}
         stale={refresh.failed}
         error={siteError}
-        {...rows}
+        isPendingRow={isPendingRow}
+        {...contactPress}
         onAddSite={siteState.openNewSite}
         onAdoptAddress={siteState.adoptAddressAsSite}
         onEditSite={siteState.openSiteEditor}

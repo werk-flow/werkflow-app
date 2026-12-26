@@ -145,6 +145,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
+            // The work list's project menu and create form write through these; no contract answers them.
+            builder.onResolve({ filter: /^@\/lib\/(jobs|projects)\/actions$/ }, (args) => {
+              if (
+                /(?:project-actions-menu|create-project-(?:form-content|submission))\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             // The contact guard's tel: and mailto: links are recorded, not opened.
             builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
               if (args.importer.endsWith('use-communication-contact-guard.tsx'))

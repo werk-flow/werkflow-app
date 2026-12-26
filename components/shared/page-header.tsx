@@ -226,7 +226,7 @@ export function RecordHeading({ children, standard = false }: { children: ReactN
 }
 
 /** On phones only the rail stays put. On desktop the controls float
- * beside the title, leaving precisely their actual width out of its line. */
+ * beside the title, leaving precisely their actual width and a gap out of its line. */
 export function StandardRecordHeader({
   breadcrumbs,
   actions,
@@ -241,7 +241,7 @@ export function StandardRecordHeader({
       className="top-0 z-10 -mx-4 flex h-14 items-center border-b bg-background px-4 sticky md:static md:block md:h-auto md:border-0"
     >
       <PagePath pattern="standard" breadcrumbs={breadcrumbs} />
-      <div className="flex items-center gap-2 pr-(--shell-actions) md:float-right">{actions}</div>
+      <div className="flex items-center gap-2 pr-(--shell-actions) md:float-right md:ml-4">{actions}</div>
     </header>
   );
 }

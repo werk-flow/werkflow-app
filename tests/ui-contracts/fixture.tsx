@@ -28,6 +28,8 @@ import {
   CustomerContractFixture,
   CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
+  CustomerWorkContractFixture,
+  EmployeeWorkContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
@@ -931,6 +933,10 @@ createRoot(root).render(
     <CustomerContractFixture />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
+  ) : window.uiContractFixture === 'customer-work' ? (
+    <CustomerWorkContractFixture />
+  ) : window.uiContractFixture === 'employee-work' ? (
+    <EmployeeWorkContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
   ) : window.uiContractFixture === 'customer-communication' ? (

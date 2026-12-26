@@ -3,13 +3,12 @@
 import { Pencil, Phone, Plus, Navigation, ReceiptText, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { RecordPage } from '@/components/shared/record-page';
 import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import {
@@ -56,19 +55,7 @@ const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_CO
   hideClientColumn: true,
 });
 
-const WORK = (
-  <div className="space-y-4">
-    <div className="flex items-center justify-between gap-2">
-      <Skeleton className="h-6 w-56" />
-      <ButtonSkeleton size="sm" variant="outline">
-        <Plus className="size-3.5" />
-        <span className="sr-only sm:not-sr-only">Erstellen</span>
-      </ButtonSkeleton>
-    </div>
-    <Skeleton className="h-9 w-full" />
-    <AuftraegeTableSkeleton count={5} showActions visibleColumns={WORK_COLUMNS} />
-  </div>
-);
+const WORK = <WorkListSkeleton visibleColumns={WORK_COLUMNS} />;
 
 const OFFERS = (
   <div className="divide-y border-y">
@@ -146,7 +133,7 @@ export function KundenDetailPageSkeleton() {
           ),
         ],
         main: [
-          loadingGroup('arbeit', 'Zugeordnete Aufträge & Projekte', WORK),
+          loadingGroup('arbeit', 'Aufträge & Projekte', WORK, { action: { ...ADD, label: 'Erstellen' } }),
           loadingGroup('nachfassaktionen', 'Nachfassaktionen', TEXT, {
             action: { ...ADD, label: 'Anlegen' },
           }),
