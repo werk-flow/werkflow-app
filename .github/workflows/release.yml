@@ -91,13 +91,12 @@ jobs:
     needs: candidate
     if: needs.candidate.outputs.release == 'true' && needs.candidate.outputs.verified != 'true' && !inputs.dry_run
     # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
-    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Unit job asks
-    # for pull-requests, its Plan job for issues (CI cost reads labels and alerts).
+    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Fast job asks
+    # for pull-requests, its Plan job for actions.
     permissions:
       contents: read
       actions: read
       pull-requests: read
-      issues: read
     uses: ./.github/workflows/ci.yml
     with:
       full: Release ${{ needs.candidate.outputs.sha }}
@@ -216,7 +215,7 @@ jobs:
 
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
-          version: 2.121.0
+          version: 2.122.1
 
       # Migrations first, so production code never runs ahead of its schema. They are
       # expand-only, so the running production build keeps working against the new schema.

@@ -100,8 +100,7 @@ export function initializeServiceBoundaries(): void {
       }
       // The auth URL contracts record every Auth request at Playwright's network boundary.
       if (
-        (window.uiContractFixture === 'auth-url-session' ||
-          window.uiContractFixture === 'auth-url-reset-form') &&
+        window.uiContractFixture.startsWith('auth-url-') &&
         String(input instanceof Request ? input.url : input).startsWith(CONTRACT_SUPABASE_URL)
       ) {
         return browserFetch(input, init);

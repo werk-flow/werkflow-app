@@ -137,7 +137,7 @@ export const SCHEDULES = {
     trigger: { on: 'time', conductor: 'release' },
   },
   'list-growth': {
-    runs: 'Reruns Check from Fast for a growth label or from Plan for `approved: ci cost`.',
+    runs: 'Reruns Fast, and with it Check, when the owner adds or removes a growth label.',
     sources: ['list-growth.yml#rerun'],
     trigger: {
       on: 'event',

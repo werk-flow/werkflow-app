@@ -2,9 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DEVICE_STEPS } from '../lib/testing/ci/dag';
 import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
-import { integrationCost } from '../lib/testing/selection/integration-cost';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
-import { costNotices } from './ci/cost-guard';
 import { prepareSelection } from './ci/selection';
 
 // The `Plan` job of .github/workflows/ci.yml: which browser groups this run
@@ -31,47 +29,19 @@ const { groups, plan, fast, invoices, devices, durations } = selection(
 );
 for (const line of planLog(plan, fast.reasons, invoices, devices)) console.info(line);
 const output = process.env.GITHUB_OUTPUT;
-function writeOutputs(values: Record<string, string>): void {
-  if (output)
-    appendFileSync(
-      output,
-      `${Object.entries(values)
-        .map(([key, value]) => `${key}=${value}`)
-        .join('\n')}\n`,
-    );
-}
-
-try {
-  const notices =
-    flag === '--base'
-      ? costNotices({
-          cost: integrationCost(plan, fast, durations),
-          base: value,
-          checkout: repository,
-          environment: process.env,
-          exemption: plan.costExemption,
-          select: (range) => {
-            const selected = selection({ kind: 'change', ...range });
-            return {
-              cost: integrationCost(selected.plan, selected.fast, selected.durations),
-              exemption: selected.plan.costExemption,
-            };
-          },
-        })
-      : [];
-  writeOutputs({
-    ...plannerOutputs({
-      groups,
-      plan,
-      fast,
-      selectedInvoices: invoices ? E_INVOICE_STEP : '',
-      selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
-      componentShards: componentShards(fast.components, durations),
-    }),
-    ...(notices.length ? { ci_cost_notice: JSON.stringify(notices) } : {}),
-  });
-} catch (error) {
-  const denial = error instanceof Error ? error.message : String(error);
-  if (!output) throw error;
-  writeOutputs({ ci_cost_denial: JSON.stringify(denial) });
-}
+if (output)
+  appendFileSync(
+    output,
+    `${Object.entries(
+      plannerOutputs({
+        groups,
+        plan,
+        fast,
+        selectedInvoices: invoices ? E_INVOICE_STEP : '',
+        selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
+        componentShards: componentShards(fast.components, durations),
+      }),
+    )
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')}\n`,
+  );

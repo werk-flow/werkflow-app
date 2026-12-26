@@ -104,13 +104,13 @@ Wrong turn: code kept for possible future scope. Every later agent reads, mainta
 
 ## Verify your work
 
-Run `bun run check:changed`: every static gate (the dependency audit only when its inputs changed), where a lint warning fails like an error, and the unit tests the change selects. Then do the deletion pass and the review below.
+The draft's `Check` runs every static gate, where a lint warning fails like an error, and all unit tests ([testing.md](testing.md#run-checks-while-you-work)). Then do the deletion pass and the review below.
 
 ## Deletion pass and review
 
-Both happen after `bun run check:changed` passes and before the PR is [finished](boat-budget.md). The PR template records the deletion pass. The review findings and their dispositions live in the PR.
+Both happen before the PR is [finished](boat-budget.md). The PR template records the deletion pass. The review findings and their dispositions live in the PR.
 
-1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Run `bun run check:changed` again. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
+1. **Deletion pass, by the session that wrote the code.** Walk the diff file by file (`git diff --stat HEAD` plus untracked files). For every added file, export, function, branch, state variable, effect, wrapper and dependency, ask whether the outcome survives without it. Delete what does not earn its place. Fold a one-caller helper into its caller. Replace a copy with an import. Record the `git diff --shortstat` line before and after and what the pass removed, in the PR and in the commit's `Deletion pass:` line.
 2. **Review, by the PR's [review level](coderabbit.md#choose-the-review-level).** The level sets the review. At levels 1 and 2, `astra-loop` runs in a different session and is the independent review; level 2 adds the external review the broker assigns. Each finding gets one row: the finding, its disposition (repaired, declined with the reason, deferred with its owner) and, for a kept finding, the tier where its prevention landed.
 
 A failed reviewer launch is no review; record it as missing.
