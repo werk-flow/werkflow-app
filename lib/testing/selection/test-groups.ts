@@ -269,6 +269,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['wave-2:p1-24', 'wave-2/p1-24.spec.ts', ['personnel', 'documents', 'time', 'work', 'attention']],
   ['wave-3:p1-24a', 'wave-3/p1-24a.spec.ts', ['planning', 'time', 'personnel', 'work', 'attention']],
   ['wave-3:document-pdfs', 'wave-3/document-pdfs.spec.ts', ['commercial', 'documents', 'service']],
+  ['wave-3:e3-incoming', 'wave-3/e3-incoming.spec.ts', ['commercial', 'documents']],
   ['wave-3:e2c-invoice-cancel', 'wave-3/e2c-invoice-cancel.spec.ts', ['commercial', 'documents']],
   // Every list page at 375 px; the detail pages, aliases and wide widths in layout:viewports (about four minutes each).
   ['layout', 'layout/mobile-viewport.spec.ts', ['*']],

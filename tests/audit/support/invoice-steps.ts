@@ -76,3 +76,31 @@ export const STORNO_CHAIN_LABEL = /^Stornorechnung \S+$/;
 
 /** The label of a correction draft's chain link. */
 export const CORRECTION_DRAFT_CHAIN_LABEL = 'Korrektur ohne Nummer';
+
+export function uploadLayer(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Rechnungen hochladen' });
+}
+
+/** The second file has the same bytes. Each batch has its own content, also on the next audit width. */
+export async function uploadInvoices(page: Page, names: string[]): Promise<void> {
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Rechnung hochladen', exact: true }).click();
+  const buffer = Buffer.from('<Scan>' + crypto.randomUUID() + '</Scan>');
+  await (await chooser).setFiles(names.map((name) => ({ name, mimeType: 'application/xml', buffer })));
+}
+export async function offerDuplicate(page: Page): Promise<Locator> {
+  await uploadInvoices(page, ['Beleg.xml', incomingUploadCopy.copy]);
+  return uploadLayer(page).getByRole('button', { name: 'Trotzdem aufnehmen' });
+}
+
+export async function acceptDuplicate(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });
+  await dialog.getByRole('textbox', { name: 'Grund' }).fill('Zweite Lieferung mit gleichem Beleg');
+  await dialog.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
+}
+
+export const incomingUploadCopy = {
+  pending: '1 von 2 abgeschlossen',
+  accepted: '2 Rechnungen sind aufgenommen.',
+  copy: 'Kopie.xml',
+};

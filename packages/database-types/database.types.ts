@@ -26334,6 +26334,18 @@ export type Database = {
           version: number;
         }[];
       };
+      list_supplier_invoice_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_state?: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;

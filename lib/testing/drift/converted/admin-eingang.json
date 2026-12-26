@@ -1,0 +1,45 @@
+{
+  "screens": ["admin-eingang", "buero-eingang"],
+  "files": [
+    "app/(app)/rechnungen/eingang/page.tsx",
+    "app/(app)/rechnungen/eingang/loading.tsx",
+    "components/rechnungen/invoice-area.tsx",
+    "components/rechnungen/incoming-content.tsx",
+    "components/rechnungen/incoming-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "results", "primary"],
+      "components": {
+        "header": ["button"],
+        "results": ["list-row"],
+        "tools": ["input", "button"],
+        "primary": ["button"]
+      },
+      "docked": ["primary"]
+    },
+    "1280": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"],
+        "primary": ["button"]
+      },
+      "inside": {
+        "header": ["primary"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"],
+        "primary": ["button"]
+      },
+      "inside": {
+        "header": ["primary"]
+      }
+    }
+  }
+}

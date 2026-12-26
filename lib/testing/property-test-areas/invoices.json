@@ -32,6 +32,8 @@
     "lib/werkflow-billing/invoice-model.ts"
   ],
   "exempt": {
+    "lib/incoming-invoices/list.ts": "The status labels and URL of the list. No amount rule.",
+    "lib/incoming-invoices/page-read.ts": "Server reader. The database supplies the deadline and gross amount.",
     "lib/incoming-invoices/embedded-invoice.ts": "Finds the XML inside a PDF; no amount.",
     "lib/incoming-invoices/model.ts": "The types and codes of a received invoice; no amount rule.",
     "lib/incoming-invoices/read-original.ts": "Picks the reader for a file and runs the rule check; values come from read-invoice.ts.",

@@ -2,7 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { statusMarkColor } from '@/components/auftraege/status-classes';
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { CheckCircle, FileText, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,9 @@ type DocumentUploadFailure = UploadFailureReason | 'folder_failed';
 
 /** One listed file. A failed row keeps its reason and the bytes an earlier try already stored. */
 export type DocumentUploadRow = DocumentUploadItem & {
-  status: 'queued' | 'uploading' | 'done' | 'error';
+  status: 'queued' | 'uploading' | 'done' | 'error' | 'decision';
+  decision?: ReactNode;
+  failureText?: string;
   progress?: number;
   failure?: DocumentUploadFailure | undefined;
   transferred: TransferredUpload | null;
@@ -124,7 +126,12 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                 {row.status === 'uploading' ? (
                   <Spinner className="shrink-0" />
                 ) : (
-                  <StatusIcon className={cn('size-4 shrink-0', statusMarkColor('upload', row.status))} />
+                  <StatusIcon
+                    className={cn(
+                      'size-4 shrink-0',
+                      statusMarkColor('upload', row.status === 'decision' ? 'queued' : row.status),
+                    )}
+                  />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{row.file.name}</p>
@@ -137,8 +144,11 @@ export function DocumentUploadRowList({ rows }: { rows: DocumentUploadRow[] }): 
                       : ''}
                     {row.status === 'done' ? ' · Gespeichert' : ''}
                   </p>
+                  {row.status === 'decision' && row.decision}
                   <ErrorText className="mt-0.5 text-xs">
-                    {row.status === 'error' && row.failure ? FAILURE_TEXT[row.failure] : null}
+                    {row.status === 'error'
+                      ? (row.failureText ?? (row.failure && FAILURE_TEXT[row.failure]))
+                      : null}
                   </ErrorText>
                 </div>
               </li>

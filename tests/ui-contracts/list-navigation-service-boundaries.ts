@@ -23,6 +23,9 @@ const router = {
     window.listNavigationContract.requests.push(href);
   },
   prefetch(): void {},
+  refresh(): void {
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  },
 };
 declare global {
   interface Window {
