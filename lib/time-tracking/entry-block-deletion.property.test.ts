@@ -234,7 +234,8 @@ describe('Deleting one block', () => {
           const marks = [...drawDay(draw, 0), ...drawDay(draw, 1)];
           const { recorded, applications } = drawRecorded(draw, marks);
           const around = draw(fc.constantFrom<number[]>, 0, ...marks.map(({ minute }) => minute));
-          setSystemTime(new Date(instantOf(Math.min(around + draw(fc.nat, 90), 2 * DAY_MINUTES - 1))));
+          const now = Math.min(around + draw(fc.nat, 90), 2 * DAY_MINUTES - 1);
+          setSystemTime(new Date(instantOf(now)));
           const live = drawLiveSession(draw, marks);
           const counted = enteredTimeThatCounts({ organizationId: 'org', userId: 'person' }, [
             { window: { fromMs: 0, toMs: 0 }, stamped: [], applications },
@@ -247,9 +248,20 @@ describe('Deleting one block', () => {
             if (!named.every(({ id }) => recordedIds.has(id))) continue;
             const namedIds = new Set(named.map(({ id }) => id));
             const deletion = blockDeletion(startEntry.id, counted(recorded));
-            // The action refuses these before it asks for the clock.
-            if ('error' in deletion || deletion.removedIds.some((id) => !namedIds.has(id))) continue;
+            const refused =
+              'error' in deletion
+                ? deletion.error
+                : deletion.removedIds.some((id) => !namedIds.has(id)) && 'stale_version';
+            if ('error' in deletion || refused) {
+              // Only an end that the calendar does not show yet makes a block it shows a stale one.
+              const ahead = inTimeOrder(marksOf(counted(recorded))).find(({ minute }) => minute > now);
+              const endsAhead = end === null && ahead !== undefined && ahead.entryType !== 'clock_in';
+              if (refused === 'stale_version') expect(endsAhead).toBe(true);
+              continue;
+            }
             const kept = keptEntries(recorded, deletion);
+            const work = { recorded: counted(recorded), kept: counted(kept) };
+            expect(keepsOtherWork(deletion, startEntry.id, work)).toBe(true);
             const [before, after] = [deriveCurrentClockState(recorded), deriveCurrentClockState(kept)];
             const isUnchanged =
               before.status === after.status && before.statusStartedAt === after.statusStartedAt;
@@ -272,14 +284,15 @@ describe('Deleting one block', () => {
           setSystemTime();
         }),
     );
-    expect([...reached].toSorted()).toEqual([
+    // `invalid_input` needs a rare correction; direct-change-of-corrected-day.test.ts holds its case.
+    const outcomes = [
       'earlier_block_without_end',
       'hidden_block_without_end',
-      'invalid_input',
       'its own time ends',
       'nothing runs',
       'other time goes on',
       'refused beside a live session',
-    ]);
+    ];
+    expect(outcomes.filter((outcome) => !reached.has(outcome))).toEqual([]);
   });
 });

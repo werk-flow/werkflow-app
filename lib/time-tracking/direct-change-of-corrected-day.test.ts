@@ -100,10 +100,15 @@ test('a direct change is checked against the time that counts, and loses none of
       'missing_clock',
     ],
     'work deleted whose break end starts running work, before a start still to come': [
-      'invalid_input, clock 12:30 then 12:30',
-      240,
-      30,
+      'deleted, clock 12:30 then 12:30',
+      0,
+      0,
       'missing_clock',
+    ],
+    'running work deleted at its break end, before work still to come': [
+      'deleted, clock 12:30 then null',
+      300,
+      30,
     ],
     'a break removed whose end starts running work, before a start still to come': [
       'invalid_input, clock 12:30 then 12:30',

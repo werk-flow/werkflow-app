@@ -149,10 +149,11 @@ export async function refuseBlockEdit(
   if (rule) return { success: false, ...rule };
   // A removed break can stop the work that starts at its end. The sentences of a refused clock are
   // about a deletion, so a save says only that it cannot be.
-  const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
-  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
-  if (edit.removedIds.length > 0 && brokenClock(ownIds, { recorded, kept: saved, shown }))
-    return blockRefusal('invalid_input');
+  if (edit.removedIds.length > 0) {
+    const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
+    const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
+    if (brokenClock(ownIds, { recorded, kept: saved, shown })) return blockRefusal('invalid_input');
+  }
 
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);

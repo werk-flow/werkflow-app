@@ -118,7 +118,8 @@ export function blockDeletion(
   counted: readonly TimeEntry[],
 ): BlockDeletion | { error: 'stale_version' | 'invalid_input' | 'break_in_corrected_time' } {
   const inOrder = sortTimeEntries(counted.filter(countsAsTime));
-  const blocks = splitIntoBlocks(inOrder);
+  // As the calendar shows them: a start still to come ends no work that runs now.
+  const blocks = splitIntoBlocks(getEffectiveTimeEntries(counted));
   const block = blocks.find(({ startEntry }) => startEntry.id === startId);
   const start = inOrder.find(({ id }) => id === startId);
   if (!block || !start) return { error: 'stale_version' };
@@ -129,7 +130,9 @@ export function blockDeletion(
   // Work that runs on past midnight is more than the block the calendar shows of it.
   const next = inOrder[inOrder.findIndex((entry) => entry === held.at(-1)) + 1];
   const isCut = block.endEntry === null || !inOrder.includes(block.endEntry);
-  if (isCut && next && next.entryType !== 'clock_in') return { error: 'invalid_input' };
+  // An end still to come is one that the calendar does not show yet.
+  if (isCut && next && next.entryType !== 'clock_in')
+    return { error: Date.parse(next.timestamp) > Date.now() ? 'stale_version' : 'invalid_input' };
 
   const changes: BlockDeletion['changes'] = held.flatMap(({ id, entryType }) =>
     entryType === 'break_end' && startsOther.has(id) ? [{ id, entryType: 'clock_in' as const }] : [],

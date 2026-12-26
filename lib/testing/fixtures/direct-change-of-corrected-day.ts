@@ -267,6 +267,11 @@ const cases: Record<string, () => Promise<string>> = {
     enter('clock_in', '15:00', otherJobId);
     return removeToday(block, '13:00');
   },
+  'running work deleted at its break end, before work still to come': () => {
+    const [, , breakEnd] = sharedBreakEnd();
+    work('15:00', '16:00', otherJobId);
+    return removeToday([breakEnd], '13:00');
+  },
   'a break removed whose end starts running work, before a start still to come': () => {
     const block = sharedBreakEnd();
     enter('clock_in', '15:00', otherJobId);
