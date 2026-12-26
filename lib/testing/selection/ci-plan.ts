@@ -196,6 +196,7 @@ export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof E
   'lib/testing/selection/skeleton-groups.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
+  'lib/testing/selection/invoice-dialog-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/page-tab-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/mobile-route-inventory.ts': EVERY_DECLARATION,
