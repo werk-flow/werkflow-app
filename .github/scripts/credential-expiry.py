@@ -62,12 +62,12 @@ def check(today):
     if not alerts:
         return 0
     first = min(due)
-    expired = date.fromisoformat(first) < today
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"expiry_environment={environment}", file=output)
-        print(f"expiry_title=Owner action: keys {'expired' if expired else 'expire'} on {first}", file=output)
+        # The same title after the date, so that the day a key expires continues its issue.
+        print(f"expiry_title=Owner action: keys expire on {first}", file=output)
         print("expiry_alerts<<EOF", *alerts, "", AFTER_RENEWAL, "EOF", sep="\n", file=output)
-    return int(expired)
+    return int(date.fromisoformat(first) < today)
 
 
 if __name__ == "__main__":

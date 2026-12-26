@@ -252,9 +252,10 @@ jobs:
           # A renewed key moves the first date on: the issue of another date closes. A check that
           # could not read the dates closes nothing.
           if test "$EXPIRY_OUTCOME" = success || test -n "$EXPIRY_ALERTS"; then
-            open_alerts="$(gh issue list --state open --label ci-alert --json title)"
+            open_alerts="$(gh issue list --state open --label ci-alert --limit 1000 --json title)"
             jq -r --arg proof "$proof" --arg current "$expiry_title" '.[].title
-              | select(test("^Owner action: keys expired? on ") and endswith("(proof)") == ($proof != "") and . != $current)' \
+              | select(test("^Owner action: keys expire on [0-9]{4}-[0-9]{2}-[0-9]{2}( \\(proof\\))?$")
+                  and endswith("(proof)") == ($proof != "") and . != $current)' \
               <<< "$open_alerts" | while read -r passed; do
                 bash .github/scripts/alert-issue.sh close "$passed" 'This is no longer the first expiry date.'
               done

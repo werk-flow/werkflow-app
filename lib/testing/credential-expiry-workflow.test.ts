@@ -73,7 +73,7 @@ test('the expiry date still warns and the day after fails with the steps', () =>
   expect(lastDay.status, lastDay.log).toBe(0);
   const expired = runExpiry(folder, '2027-01-31');
   expect(expired.status, expired.log).toBe(1);
-  expect(expired.outputs).toContain('expiry_title=Owner action: keys expired on 2027-01-30\n');
+  expect(expired.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
   expect(expired.outputs).toContain('- `DEV_TOKEN` (dev). Expired on 2027-01-30. Renew: Create it in DEV.\n');
 });
 

@@ -24,7 +24,12 @@ for argument in "$@"; do
   previous="$argument"
 done
 case "$*" in
-  'issue list'*) cat "$STUB/issues.json" ;;
+  'issue list'*)
+    # gh lists the newest 30 issues unless --limit says otherwise.
+    limit=30
+    if [[ "$*" =~ limit.([0-9]+) ]]; then limit="\${BASH_REMATCH[1]}"; fi
+    jq --argjson limit "$limit" '.[:$limit]' "$STUB/issues.json"
+    ;;
   *'/jobs?'*) jq -r "$filter" "$STUB/jobs.json" ;;
 esac
 `;
@@ -413,6 +418,7 @@ test('an expiring production key opens an issue of its own on a passing run and 
     { number: 12, title: 'Owner action: keys expire on 2027-01-24' },
     { number: 13, title: 'Owner action: keys expire on 2027-01-24 (proof)' },
     { number: 14, title: 'Owner action: Boat key' },
+    { number: 15, title: 'Owner action: keys expire on different dates' },
   ]);
   const report = healthReport(EXPIRING);
   expect(report.passed, report.output).toBe(true);
@@ -455,6 +461,22 @@ test('the expiry issue closes once no key is due, never because the dates were u
   expect(unreadable.passed).toBe(false);
   expect(unreadable.calls).toContain('- credential-expiry');
   expect(unreadable.calls).not.toContain('issue close');
+
+  const renewed = healthReport({});
+  expect(renewed.passed, renewed.output).toBe(true);
+  expect(renewed.calls).toContain('issue close 12');
+});
+
+test('an expiry issue behind 30 newer alerts still closes, and an open one is never opened twice', () => {
+  const newer = Array.from({ length: 30 }, (_, index) => ({
+    number: 100 - index,
+    title: `CI alert: ${index}`,
+  }));
+  writeOpenIssues([...newer, { number: 12, title: EXPIRING.EXPIRY_TITLE }]);
+  const again = healthReport(EXPIRING);
+  expect(again.passed, again.output).toBe(true);
+  expect(again.calls).toContain('issue comment 12');
+  expect(again.calls).not.toContain('issue create');
 
   const renewed = healthReport({});
   expect(renewed.passed, renewed.output).toBe(true);
