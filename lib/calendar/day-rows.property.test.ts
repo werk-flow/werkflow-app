@@ -16,10 +16,13 @@ import { deriveDayRows } from './day-rows';
 // "Actual time": the day view shows the time every other reader counts, so live time over midnight, or up
 // to it, has the week's minutes on each day it touches.
 
+/** After every drawn date, so all of the time is finished. */
+const NOW = new Date('2100-06-01T12:00:00.000Z');
+
 // The day view runs in the browser's zone; the test pins the German user's.
 const hostZone = process.env.TZ;
 beforeAll(() => {
-  setSystemTime(new Date('2100-06-01T12:00:00.000Z'));
+  setSystemTime(NOW);
   process.env.TZ = 'Europe/Berlin';
 });
 afterAll(() => {
@@ -38,7 +41,7 @@ function readWindow(segments: readonly TimeSegmentFact[], start: Date, end: Date
     segment,
   }));
   const people = new Map(segments.map((segment) => [segment.employeeRecordId, 'user']));
-  const window = { from: start, to: new Date(windowReadEnd(end.getTime())), now: new Date() };
+  const window = { from: start, to: new Date(windowReadEnd(end.getTime())), now: NOW };
   return projectedTransitionEntries(rows, people, window).filter((entry) =>
     isInEntryWindow(entry, { fromMs: start.getTime(), toMs: end.getTime() }),
   );
@@ -57,7 +60,7 @@ function dayViewMinutes(segments: readonly TimeSegmentFact[], dateIso: string): 
     entries: readWindow(segments, start, end),
     dateIso,
     dayStart: new Date(berlinMidnightMs(dateIso)),
-    now: new Date(),
+    now: NOW,
     organizationSettings: MANUAL,
     hourWidth: 80,
     isManager: false,
