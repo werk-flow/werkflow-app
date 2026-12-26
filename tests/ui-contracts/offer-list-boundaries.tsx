@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { AngeboteAreaFrame } from '@/components/angebote/angebote-area-frame';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
+import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { OffersContent } from '@/components/angebote/offers-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -17,7 +18,7 @@ import { useSearchParams } from './list-navigation-service-boundaries';
 
 // The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
 // the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
-// `?fehler=1` fails the page's read, and a path below `/angebote/` shows the frame the catalogs share.
+// `?laden=1` holds the page's read, `?fehler=1` fails it, and a path below `/angebote/` shows the frame the catalogs share.
 // Row changes come from `window.calendarContract.emit` (calendar-service-boundaries.tsx).
 type PreviewResult = ActionResult<{ preview: OfferPreview }>;
 declare global {
@@ -108,10 +109,16 @@ function OfferList(): React.JSX.Element {
       nav={<AngeboteNav />}
       primary={{ kind: 'create', ...OFFER_LIST.primary }}
     >
-      <OffersContent
-        page={params.fehler ? null : { entries: read.entries, total: read.entries.length, hasAnyOffer: true }}
-        query={query}
-      />
+      {params.laden ? (
+        <OffersContentLoading />
+      ) : (
+        <OffersContent
+          page={
+            params.fehler ? null : { entries: read.entries, total: read.entries.length, hasAnyOffer: true }
+          }
+          query={query}
+        />
+      )}
     </ListPage>
   );
 }

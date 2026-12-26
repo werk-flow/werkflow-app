@@ -294,6 +294,24 @@ test('a failed offer list keeps its tools and hides the create button until it l
   await expect(create).toBeVisible();
 });
 
+test('„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  await page.evaluate(() => window.listNavigationContract.commit('?laden=1'));
+  const create = page.getByRole('button', { name: 'Angebot anlegen' });
+  await expect(create).toHaveAttribute('aria-busy', 'true');
+  await create.dispatchEvent('click');
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
+  await expect(create).not.toHaveAttribute('aria-busy');
+  await create.click();
+  await expect(page.getByRole('dialog', { name: 'Angebot anlegen' })).toBeVisible();
+});
+
 for (const width of [1280, 1920])
   test(`the server draws the offer table as wide as the live one at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

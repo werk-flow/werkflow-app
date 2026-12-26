@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { AngeboteNav } from '@/components/angebote/angebote-nav';
 import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
 import { OffersContent } from '@/components/angebote/offers-content';
-import { OffersContentSkeleton } from '@/components/angebote/offer-list-skeleton';
+import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
 import { ListPage } from '@/components/shared/list-page';
 import { logError } from '@/lib/logging';
 import { parseOfferListQuery } from '@/lib/offers/list-page';
@@ -62,7 +62,7 @@ export default async function OffersPage({
       phoneRefresh={{ label: OFFER_LIST.search.refresh }}
       primary={{ kind: 'create', ...OFFER_LIST.primary }}
     >
-      <Suspense fallback={<OffersContentSkeleton />}>
+      <Suspense fallback={<OffersContentLoading />}>
         <OffersData offers={offers} />
       </Suspense>
     </ListPage>

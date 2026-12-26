@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 
 import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { PageActionLoading } from '@/components/shared/page-action';
 import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListTableFrame, SkeletonRows } from '@/components/ui/skeleton-table';
 import { AngeboteNav } from './angebote-nav';
@@ -14,7 +15,7 @@ import { OfferStatusBadge } from './offers-list';
 const ROWS = 5;
 
 /** The list's tools and rows while they load, in the places the loaded ones take. */
-export function OffersContentSkeleton() {
+function OffersContentSkeleton() {
   const filters = [OFFER_FILTERS.status, OFFER_FILTERS.client].map((filter) => ({
     ...filter,
     value: UNFILTERED,
@@ -47,6 +48,16 @@ export function OffersContentSkeleton() {
       }}
       detail={<ListPreviewSkeleton />}
     />
+  );
+}
+
+/** The open page's list while its read runs: „Angebot anlegen“ is busy, since its dialog opens in the list. */
+export function OffersContentLoading() {
+  return (
+    <>
+      <PageActionLoading />
+      <OffersContentSkeleton />
+    </>
   );
 }
 
