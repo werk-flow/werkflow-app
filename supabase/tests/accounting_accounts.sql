@@ -72,10 +72,10 @@ begin
   if actual is distinct from expected then raise exception '%: expected %, not %', label, expected, actual; end if;
 end $$;
 create function pg_temp.mapping(actor integer default 2, org integer default 10) returns jsonb language sql as $$
-  select app_private.get_accounting_mapping(pg_temp.id(actor), pg_temp.id(org));
+  select public.get_accounting_mapping(pg_temp.id(actor), pg_temp.id(org));
 $$;
 create function pg_temp.map(expected integer, changed jsonb default '{}') returns integer language sql as $$
-  select app_private.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), expected, gen_random_uuid(),
+  select public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), expected, gen_random_uuid(),
     '{"chart":"SKR03","adviser_number":1001,"client_number":1,"account_length":4,"fiscal_year_start_month":1,
       "reversal_style":"general_reversal","customer_invoices_from":"2037-01-01"}'::jsonb || changed,
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"},
@@ -135,6 +135,7 @@ end $$;
 do $$
 declare
   answer jsonb;
+  attempt constant uuid := gen_random_uuid();
 begin
   perform pg_temp.map(0);
   perform pg_temp.map(1, '{"adviser_number":1002}');
@@ -144,8 +145,15 @@ begin
     or answer ->> 'saved_at' is null then
     raise exception 'the newest version with who saved it: %', answer;
   end if;
-  perform app_private.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, gen_random_uuid(), answer -> 'settings',
+  perform public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, attempt, answer -> 'settings',
     answer -> 'accounts');
+  if public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, attempt, answer -> 'settings',
+      answer -> 'accounts') is distinct from 3 then
+    raise exception 'retrying the same mapping must return the original version';
+  end if;
+  perform pg_temp.refused('a retry with changed accounts', format(
+    'select public.save_accounting_mapping(%L, %L, 2, %L, %L, %L)', pg_temp.id(2), pg_temp.id(10),
+    attempt, answer -> 'settings', '[]'), 'attempt_changed');
   perform pg_temp.expect('what was read can be saved again', pg_temp.mapping() - array['version', 'saved_at'],
     answer - array['version', 'saved_at']);
 end $$;
@@ -297,11 +305,19 @@ declare
   actor integer;
   call text;
 begin
+  if exists (select 1 from unnest(array['public.get_accounting_mapping(uuid,uuid)'::regprocedure,
+      'public.save_accounting_mapping(uuid,uuid,integer,uuid,jsonb,jsonb)'::regprocedure]) fn
+      where not has_function_privilege('service_role', fn, 'EXECUTE')
+        or has_function_privilege('anon', fn, 'EXECUTE') or has_function_privilege('authenticated', fn, 'EXECUTE')) then
+    raise exception 'only the service role may call the public mapping functions';
+  end if;
   foreach actor in array array[3, 4] loop
-    foreach call in array array['get_accounting_mapping(%L, %L)', 'search_accounting_customers(%L, %L, ''hafen'')',
-      'propose_accounting_numbers(%L, %L, ''{}'')',
-      format('save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
-      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select app_private.' || call, pg_temp.id(actor),
+    perform pg_temp.refused('read another office mapping', format('select public.get_accounting_mapping(%L, %L)',
+      pg_temp.id(actor), pg_temp.id(10)), 'not_authorized');
+    foreach call in array array['app_private.search_accounting_customers(%L, %L, ''hafen'')',
+      'app_private.propose_accounting_numbers(%L, %L, ''{}'')',
+      format('app_private.save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
+      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
   end loop;
@@ -315,7 +331,7 @@ begin
   end if;
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
       where pronamespace = 'app_private'::regnamespace and proname in ('country_codes', 'accounting_number_range',
-        'get_accounting_mapping', 'accounting_customers', 'search_accounting_customers', 'propose_accounting_numbers',
+        'accounting_customers', 'search_accounting_customers', 'propose_accounting_numbers',
         'save_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the accounts';
   end if;

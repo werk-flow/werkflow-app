@@ -4,6 +4,7 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
 import {
   Archive,
+  BookCheck,
   Briefcase,
   Building2,
   Calendar,
@@ -32,6 +33,7 @@ export type SettingsSectionSlug =
   | 'organisation'
   | 'dokumente'
   | 'rechnungen'
+  | 'buchhaltung'
   | 'grosshaendler'
   | 'kalender'
   | 'zeiterfassung'
@@ -155,6 +157,17 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
     implemented: true,
   },
   {
+    slug: 'buchhaltung',
+    label: 'Buchhaltung',
+    shortDescription: 'Angaben der Steuerberatung',
+    description: 'Für die DATEV-Dateien an deine Steuerberatung.',
+    icon: BookCheck,
+    group: 'organization',
+    scope: 'organization',
+    managersOnly: true,
+    implemented: true,
+  },
+  {
     slug: 'grosshaendler',
     label: 'Großhändler',
     shortDescription: 'Zugänge für Shop und Preise',
@@ -231,7 +244,7 @@ const SETTINGS_SECTIONS: SettingsSection[] = [
 export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = PROFILE.slug;
 
 // Add a path when its page and loading state both supply their own title and body.
-const PAGE_FRAMES = new Set<string>(['/einstellungen/auftraege-projekte']);
+const PAGE_FRAMES = new Set<string>(['/einstellungen/auftraege-projekte', '/einstellungen/buchhaltung']);
 
 export function getSettingsRoute(pathname: string): {
   section: SettingsSection;

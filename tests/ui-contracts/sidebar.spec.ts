@@ -242,7 +242,7 @@ for (const role of Constants.public.Enums.org_role) {
     await openSettings(page, role, 1280, '/einstellungen/profil');
     const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
     await expect(column).toHaveCSS('width', '224px');
-    await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 14 : role === 'buero' ? 12 : 4);
+    await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
     await expect(column.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
@@ -326,7 +326,7 @@ for (const role of Constants.public.Enums.org_role) {
       role === 'admin' ? 4 : 3,
     );
     await expect(sheet.getByRole('navigation', { name: 'Organisation' }).getByRole('link')).toHaveCount(
-      role === 'admin' ? 10 : role === 'buero' ? 9 : 1,
+      role === 'admin' ? 11 : role === 'buero' ? 10 : 1,
     );
     await expect(sheet.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute('aria-current', 'page');
     await page.keyboard.press('Escape');
@@ -607,10 +607,10 @@ for (const role of ['admin', 'employee'] as const) {
     await expect(main.getByText('Einstellungen konnten nicht geladen werden')).toBeVisible();
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
     const strip = main.getByRole('navigation', { name: 'Einstellungsbereiche' });
-    await expect(strip.getByRole('link')).toHaveCount(role === 'admin' ? 14 : 4);
+    await expect(strip.getByRole('link')).toHaveCount(role === 'admin' ? 15 : 4);
     await main.getByRole('button', { name: 'Einstellungsbereiche' }).click();
     await expect(page.getByRole('dialog', { name: 'Einstellungsbereiche' }).getByRole('link')).toHaveCount(
-      role === 'admin' ? 14 : 4,
+      role === 'admin' ? 15 : 4,
     );
   });
 }

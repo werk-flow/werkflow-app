@@ -44,7 +44,7 @@ begin
     '{"organizationName":"Heizung West","profile":{},"files":{},"buyer":{"name":"Hausverwaltung Eiche"}}',
     public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber',
     (clock_timestamp() at time zone 'Europe/Berlin')::date);
-  perform app_private.save_accounting_mapping(actor, org, 0, gen_random_uuid(), '{"chart":"SKR03","adviser_number":1001,
+  perform public.save_accounting_mapping(actor, org, 0, gen_random_uuid(), '{"chart":"SKR03","adviser_number":1001,
       "client_number":1,"account_length":4,"fiscal_year_start_month":1,"reversal_style":"general_reversal",
       "customer_invoices_from":"2026-01-01"}',
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"}]');

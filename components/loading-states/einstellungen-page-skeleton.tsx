@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
+import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
@@ -157,6 +158,7 @@ const SECTION_SKELETONS = {
     </>
   ),
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
+  buchhaltung: () => <AccountingSettingsSkeleton />,
   kunden: () => PLACEHOLDER,
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,
