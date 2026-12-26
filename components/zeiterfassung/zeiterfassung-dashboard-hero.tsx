@@ -125,9 +125,11 @@ function TodaySplit({ totals }: { totals: ZeiterfassungLiveTotals }) {
                   )}
                   {parts.map((part, index) => (
                     <span key={part.kind}>
-                      {index > 0 ? ' · ' : null}
+                      {index > 0 ? ' ' : null}
+                      {/* The dot stays with the part before it, so no line begins with one. */}
                       <Unbroken>
                         {part.label} {formatDuration(part.minutes)}
+                        {index < parts.length - 1 ? ' ·' : null}
                       </Unbroken>
                     </span>
                   ))}
