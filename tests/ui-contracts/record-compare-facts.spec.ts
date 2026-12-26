@@ -3,19 +3,20 @@ import { expect, test, type Page } from '@playwright/test';
 import { switchScheme } from '../../lib/testing/scheme';
 import { openComparison } from './open-comparison';
 
+async function capture(page: Page, directory: string, name: string) {
+  const root = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? directory;
+  for (const scheme of ['light', 'dark'] as const) {
+    await switchScheme(page, scheme);
+    const path = join(root, 'grundlagen', `${name}-${scheme}.png`);
+    await page.screenshot({ path, animations: 'disabled' });
+  }
+}
+
 for (const width of [375, 1280, 1920] as const) {
   for (const example of ['request', 'read', 'form', 'loading', 'empty', 'failed'] as const) {
     test(`comparison ${example} at ${width} px`, async ({ page }, info) => {
       await openComparison(page, width, example);
-      for (const scheme of ['light', 'dark'] as const) {
-        await switchScheme(page, scheme);
-        const path = join(
-          process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir,
-          'grundlagen',
-          `comparison-${example}-${width}-${scheme}.png`,
-        );
-        await page.screenshot({ path, animations: 'disabled' });
-      }
+      await capture(page, info.outputDir, `comparison-${example}-${width}`);
       if (example === 'request' || example === 'empty' || example === 'failed') {
         await expect(page.getByRole('region', { name: 'Angaben' })).toHaveCount(0);
         if (example === 'failed') {
@@ -142,7 +143,7 @@ test('resizing keeps the form and the original mounted', async ({ page }) => {
     expect(await original.evaluate((node) => node.isConnected)).toBe(true);
   }
 });
-test('only the two comparison groups are required', async ({ page }) => {
+test('a short original alone lets the comparison form grow back after a resize', async ({ page }) => {
   await openComparison(page, 1280, 'minimal');
   await expect(page.getByRole('heading', { name: 'Rechnungsdaten' })).toBeVisible();
   await expect(
@@ -153,6 +154,13 @@ test('only the two comparison groups are required', async ({ page }) => {
       ),
   ).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Öffnen/ })).toBeVisible();
+  const facts = page.getByRole('region', { name: 'Angaben' });
+  const height = () => facts.evaluate((node) => node.clientHeight);
+  const original = await height();
+  await page.setViewportSize({ width: 1280, height: 380 });
+  await expect.poll(height).toBeLessThan(original);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(height).toBe(original);
 });
 test('retry replaces the failed check beside the same original', async ({ page }) => {
   await openComparison(page, 375, 'retry');
@@ -217,15 +225,7 @@ for (const width of [375, 1280, 1920] as const) {
       });
       await openComparison(page, width, example);
       await expect(page.getByRole('region', { name: 'Angaben' })).toHaveCount(0);
-      for (const scheme of ['light', 'dark'] as const) {
-        await switchScheme(page, scheme);
-        const path = join(
-          process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir,
-          'grundlagen',
-          `before-${example}-${width}-${scheme}.png`,
-        );
-        await page.screenshot({ path, animations: 'disabled' });
-      }
+      await capture(page, info.outputDir, `before-${example}-${width}`);
     });
   }
 }

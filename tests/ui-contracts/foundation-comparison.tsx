@@ -114,7 +114,7 @@ function Lines({ loading }: { loading: boolean }) {
   );
 }
 
-function Original({ loading }: { loading: boolean }) {
+function Original({ loading, short }: { loading: boolean; short: boolean }) {
   return (
     <>
       <RecordRow
@@ -125,22 +125,24 @@ function Original({ loading }: { loading: boolean }) {
         meta="Öffnen"
         link={{ href: '#original' }}
       />
-      <div className="hidden rounded-lg border p-6 md:block">
-        {loading ? (
-          <Skeleton className="h-6 w-1/2" />
-        ) : (
-          <p className="text-lg font-semibold">Musterhandel Nord</p>
-        )}
-        <div className="my-4">
-          <MetadataSection
-            isEditable={false}
-            variant="compact"
-            loading={loading}
-            fields={values.slice(1, 5).map(([label, value]) => ({ label: compactLabel(label), value }))}
-          />
+      {!short && (
+        <div className="hidden rounded-lg border p-6 md:block">
+          {loading ? (
+            <Skeleton className="h-6 w-1/2" />
+          ) : (
+            <p className="text-lg font-semibold">Musterhandel Nord</p>
+          )}
+          <div className="my-4">
+            <MetadataSection
+              isEditable={false}
+              variant="compact"
+              loading={loading}
+              fields={values.slice(1, 5).map(([label, value]) => ({ label: compactLabel(label), value }))}
+            />
+          </div>
+          <Lines loading={loading} />
         </div>
-        <Lines loading={loading} />
-      </div>
+      )}
     </>
   );
 }
@@ -148,7 +150,8 @@ function Original({ loading }: { loading: boolean }) {
 function ComparisonPage({ example }: { example: ComparisonExample }) {
   const [failed, setFailed] = useState(example === 'retry' || example === 'failed');
   const loading = example === 'loading';
-  const form = example === 'form';
+  const minimal = example === 'minimal';
+  const form = example === 'form' || minimal;
   const page = {
     variant: 'standard',
     number: 'RE-42',
@@ -205,13 +208,13 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
       ),
     ),
   ];
-  const original = [section('original', 'Original', <Original loading={loading} />)];
+  const original = [section('original', 'Original', <Original loading={loading} short={minimal} />)];
   const action = { label: 'Freigeben', id: 'approve', icon: Check, href: '#history' };
   const groups = {
     facts,
 
     main: [
-      ...(example === 'minimal'
+      ...(minimal
         ? []
         : [
             failed
@@ -225,7 +228,7 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
           ]),
       ...(window.ordinaryRecord ? original : []),
     ],
-    ...(example !== 'minimal' && {
+    ...(!minimal && {
       side: { afterMain: [section('lines', 'Positionen', <Lines loading={loading} />)] },
       history: [
         section(
@@ -260,17 +263,15 @@ function ComparisonPage({ example }: { example: ComparisonExample }) {
         ...(form
           ? {
               ...(window.ordinaryRecord ? {} : { compareFacts: { mode: 'form' as const, original } }),
-              next: { title: 'Werte eintragen' },
+              ...(!minimal && { next: { title: 'Werte eintragen' } }),
             }
           : {
               ...read,
-              ...(example !== 'minimal' && {
-                next: {
-                  title: '238,00 € prüfen',
-                  action,
-                  secondary: [{ id: 'edit', label: 'Werte korrigieren', icon: SquarePen, href: '#values' }],
-                },
-              }),
+              next: {
+                title: '238,00 € prüfen',
+                action,
+                secondary: [{ id: 'edit', label: 'Werte korrigieren', icon: SquarePen, href: '#values' }],
+              },
             }),
         ...groups,
       }}

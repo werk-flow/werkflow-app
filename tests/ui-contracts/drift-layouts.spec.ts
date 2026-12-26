@@ -1434,6 +1434,22 @@ for (const width of [375, 1280, 1920] as const) {
           layoutFindings(page, { pattern: 'record-page', arrangement, selected: false }),
         );
       expect(await findings()).toEqual([]);
+      if (mode === 'form') {
+        const scroll = page
+          .getByRole('main')
+          .locator(width === 375 ? '[data-page-body]' : '[data-pattern-region="facts"]');
+        await scroll.evaluate((node) => {
+          node.scrollTop = 100;
+        });
+        const overlap = await page.addStyleTag({
+          content: 'form > [data-pattern-region="actions"] { transform: translateY(-96px); }',
+        });
+        expect((await findings()).map((finding) => finding.found)).toContainEqual(
+          expect.stringContaining('actions starts above'),
+        );
+        expect(await scroll.evaluate((node) => node.scrollTop)).toBe(100);
+        await overlap.evaluate((node) => node.parentNode?.removeChild(node));
+      }
       await page.addStyleTag({
         content: '[data-pattern-region="original"] { transform: translateY(-10rem); }',
       });

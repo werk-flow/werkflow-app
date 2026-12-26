@@ -218,21 +218,26 @@ function openParts(): void {
   helpers.pair = (first, then) => {
     let shared = first.parentElement;
     while (shared && !shared.contains(then)) shared = shared.parentElement;
-    const a = shared && reach(first, shared);
-    const b = shared && reach(then, shared);
-    // The pinned submit covers fields while they scroll. Compare the last field
-    // with the space the footer still occupies at the end of the form.
-    if (
-      a &&
-      b &&
-      then.matches('[data-pattern-region="facts"] form > [data-pattern-region="actions"]') &&
-      helpers.root.querySelector('[data-pattern-region="original"]') &&
-      getComputedStyle(then).position === 'sticky'
-    ) {
-      const form = then.parentElement;
-      if (form) b.top = Math.round(form.getBoundingClientRect().bottom - then.getBoundingClientRect().height);
+    if (!shared) return null;
+    // At the end of the form even the last field must clear the pinned submit.
+    const facts =
+      then.matches('form > [data-pattern-region="actions"]') &&
+      getComputedStyle(then).position === 'sticky' &&
+      helpers.root.querySelector('[data-pattern-region="original"]')
+        ? then.closest('[data-pattern-region="facts"]')
+        : null;
+    const scroll =
+      facts && (getComputedStyle(facts).overflowY === 'auto' ? facts : facts.closest('[data-page-body]'));
+    const start = scroll?.scrollTop;
+    try {
+      if (scroll)
+        scroll.scrollTop += shared.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom;
+      const a = reach(first, shared);
+      const b = reach(then, shared);
+      return a && b ? [a, b] : null;
+    } finally {
+      if (scroll && start !== undefined) scroll.scrollTop = start;
     }
-    return a && b ? [a, b] : null;
   };
   helpers.partAt = (path) =>
     path.reduce<Element | undefined>(

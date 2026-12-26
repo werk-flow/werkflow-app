@@ -19,8 +19,8 @@ export function ComparisonFacts({ children }: { children: ReactNode }) {
         return;
       }
       const page = body.getBoundingClientRect();
-      const bounds = track.getBoundingClientRect();
-      const room = Math.min(page.bottom, bounds.bottom) - Math.max(page.top, bounds.top);
+      // The form itself can size the track, so its bottom reflects the previous cap.
+      const room = page.bottom - Math.max(page.top, track.getBoundingClientRect().top);
       facts.style.maxHeight = `${Math.max(0, room)}px`;
       if (facts.tabIndex !== 0) facts.tabIndex = 0;
     };
@@ -38,7 +38,8 @@ export function ComparisonFacts({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className="record-track contents self-stretch">
-      <div className="record-facts min-w-0 self-stretch" style={{ order: 0 }}>
+      {/* Extend the sticky track through the record body's bottom padding. */}
+      <div className="record-facts min-w-0 self-stretch @4xl/detail:-mb-10" style={{ order: 0 }}>
         <div
           ref={ref}
           role="region"
