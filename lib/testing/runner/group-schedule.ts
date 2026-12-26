@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { addLocalDays } from '@werkflow/domain/berlin';
 import { resolveBusinessDate } from './business-date';
 import { withStackLock, type StackLockMode } from './stack-lock';
 
@@ -75,7 +76,7 @@ export function clockPastMidnight(now: Date): Date | undefined {
 
 /** When the next midnight start window opens: the start a midnight proof run assumes. */
 export function nextMidnightWindowOpens(now: Date): Date {
-  const tomorrow = resolveBusinessDate(undefined, new Date(now.getTime() + 24 * HOUR_MS));
+  const tomorrow = addLocalDays(resolveBusinessDate(undefined, now), 1);
   return new Date(berlinMidnight(tomorrow) - MIDNIGHT_START_WINDOW.leadMs);
 }
 

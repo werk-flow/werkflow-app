@@ -180,6 +180,9 @@ test('the next midnight window opens at 23:40 Berlin, in winter, in summer and a
     ['2026-03-29T11:00:00Z', '2026-03-29T21:40:00.000Z'],
     ['2026-10-24T11:00:00Z', '2026-10-24T21:40:00.000Z'],
     ['2026-10-25T11:00:00Z', '2026-10-25T22:40:00.000Z'],
+    // Within 24 hours of a change the clock time a day later is on another date.
+    ['2026-10-24T22:30:00Z', '2026-10-25T22:40:00.000Z'],
+    ['2026-03-28T22:15:00Z', '2026-03-28T22:40:00.000Z'],
   ] as const) {
     const window = nextMidnightWindowOpens(new Date(now));
     expect(window.toISOString()).toBe(opens);

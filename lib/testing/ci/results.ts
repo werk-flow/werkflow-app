@@ -160,6 +160,24 @@ export function readResult(path: string): CiResult | { unreadable: string } {
   }
 }
 
+/** A job CI no longer has. Ledgers outlive it: their older receipts and plans still name it. */
+const RETIRED_JOB = 'midnight';
+const olderReceiptSchema = z.looseObject({
+  job: z.string(),
+  plan: z.looseObject({ jobs: z.array(z.string()), skips: z.record(z.string(), z.unknown()) }).optional(),
+});
+
+/** A ledger line's receipt without the retired job, or null for that job's own receipt, which held no group. */
+function withoutRetiredJob(line: unknown): unknown {
+  const older = olderReceiptSchema.safeParse(line);
+  if (!older.success) return line;
+  if (older.data.job === RETIRED_JOB) return null;
+  const { plan } = older.data;
+  if (!plan) return line;
+  const skips = Object.fromEntries(Object.entries(plan.skips).filter(([job]) => job !== RETIRED_JOB));
+  return { ...older.data, plan: { ...plan, jobs: plan.jobs.filter((job) => job !== RETIRED_JOB), skips } };
+}
+
 /** The runner's ledger as `readLedger` returns it. */
 export type Ledger = readonly CiResult[] | { unreadable: string };
 
@@ -181,7 +199,9 @@ export function readLedger(path: string): CiResult[] | { unreadable: string } {
   for (const [index, line] of lines.entries()) {
     if (!line.trim()) continue;
     try {
-      const parsed = ciResultSchema.safeParse(JSON.parse(line));
+      const receipt = withoutRetiredJob(JSON.parse(line));
+      if (receipt === null) continue;
+      const parsed = ciResultSchema.safeParse(receipt);
       if (!parsed.success) return { unreadable: `${path}:${index + 1} is no valid receipt` };
       receipts.push(parsed.data);
     } catch {
