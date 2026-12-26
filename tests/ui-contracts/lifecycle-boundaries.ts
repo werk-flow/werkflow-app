@@ -160,6 +160,7 @@ declare global {
       | 'leistungen'
       | 'leistungen-packages'
       | 'textbausteine'
+      | 'automations'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'
