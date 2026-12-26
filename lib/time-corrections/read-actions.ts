@@ -78,6 +78,7 @@ export async function getTimeCorrectionRequests(
     callerUserId: user.id,
     callerRole,
     filter: { status: 'submitted' },
+    resolveBreakEnds: true,
   });
 }
 
