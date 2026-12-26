@@ -21,7 +21,7 @@ import {
   weekMissesEnd,
   weekSeconds,
 } from '@/lib/testing/fixtures/live-session-corrections';
-import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
+import { DAYS, OTHER_JOB, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import {
@@ -48,7 +48,6 @@ import { z } from '@/lib/zod';
 const ownProcess = inOwnPeriodProcess(import.meta.path);
 const { buildPayrollExportRows } = await import('./payroll-export-rows');
 
-const OTHER_JOB = '22222222-2222-4222-8222-222222222222';
 const WIDE = { start: '2026-11-05', end: '2026-11-10', endExclusive: '2026-11-11' };
 
 const again = (factIndex: number, to: number) => (time: LiveTime) =>
@@ -695,7 +694,10 @@ if (ownProcess)
           { activity: PAUSE, until: at('09:30') },
           { activity: WORK, until: at('12:00') },
         ),
-        [120, 150],
+        [
+          [120, 'A-1'],
+          [150, 'A-1'],
+        ],
       ],
       [
         'work split onto two jobs',
@@ -703,9 +705,12 @@ if (ownProcess)
           { activity: WORK, until: at('09:00') },
           { activity: { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB }, until: at('12:00') },
         ),
-        [120, 180],
+        [
+          [120, 'A-1'],
+          [180, 'A-2'],
+        ],
       ],
-    ])('one correction with %s: each part is a source of its own', async (_name, time, minutes) => {
+    ])('one correction with %s: each part is a source of its own', async (_name, time, parts) => {
       const { result, repeatedSources } = await prepareLiveTime(time);
       expect(repeatedSources).toEqual([]);
       const { allocationRows } = buildPayrollExportRows(payrollSourcesOf(result), {
@@ -713,8 +718,8 @@ if (ownProcess)
         period_end_date: DAYS.end,
       });
       const worked = allocationRows.filter(({ activityKind }) => activityKind === 'work');
-      expect(worked.map(({ creditedMinutes }) => creditedMinutes)).toEqual(minutes);
-      expect(new Set(worked.map(({ sourceReference }) => sourceReference)).size).toBe(minutes.length);
+      expect(worked.map((row) => [row.creditedMinutes, row.jobNumber])).toEqual(parts);
+      expect(new Set(worked.map(({ sourceReference }) => sourceReference)).size).toBe(parts.length);
     });
 
     const breakUntilMidnight: LiveTime = {
