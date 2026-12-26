@@ -1,0 +1,567 @@
+{
+  "schemas": [
+    {
+      "user_version": 1,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        }
+      ]
+    },
+    {
+      "user_version": 2,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        }
+      ]
+    }
+  ],
+  "records": [
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "time_events": [
+        {
+          "position": 1,
+          "operation_id": "50000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:01:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 1,
+            "capturedAt": "2026-12-23T11:01:00.000Z",
+            "action": "start",
+            "selection": {
+              "kind": "work",
+              "allocationKind": "job",
+              "jobId": "30000000-0000-4000-8000-000000000001"
+            },
+            "expected": {
+              "sessionId": null,
+              "version": null
+            },
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 2,
+          "operation_id": "50000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:02:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000002",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 2,
+            "capturedAt": "2026-12-23T11:02:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "work",
+              "allocationKind": "unallocated",
+              "jobId": null
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 3,
+          "operation_id": "50000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:03:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000003",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 3,
+            "capturedAt": "2026-12-23T11:03:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "travel",
+              "allocationKind": "job",
+              "jobId": "30000000-0000-4000-8000-000000000001",
+              "travelRoute": "company_to_site",
+              "travelRole": "driver"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 4,
+          "operation_id": "50000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:04:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000004",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 4,
+            "capturedAt": "2026-12-23T11:04:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "travel",
+              "allocationKind": "unallocated",
+              "jobId": null,
+              "travelRoute": "other",
+              "travelRole": "passenger"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 5,
+          "operation_id": "50000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000005",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 5,
+            "capturedAt": "2026-12-23T11:05:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "break",
+              "allocationKind": "none"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 6,
+          "operation_id": "50000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:06:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000006",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 6,
+            "capturedAt": "2026-12-23T11:06:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "standby",
+              "allocationKind": "none",
+              "standbyContext": "remote"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 7,
+          "operation_id": "50000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:07:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000007",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 7,
+            "capturedAt": "2026-12-23T11:07:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "callout",
+              "allocationKind": "job",
+              "jobId": "30000000-0000-4000-8000-000000000001"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 8,
+          "operation_id": "50000000-0000-4000-8000-000000000008",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:08:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000008",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 8,
+            "capturedAt": "2026-12-23T11:08:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "callout",
+              "allocationKind": "unallocated",
+              "jobId": null
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 9,
+          "operation_id": "50000000-0000-4000-8000-000000000009",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:09:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000009",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 9,
+            "capturedAt": "2026-12-23T11:09:00.000Z",
+            "action": "switch",
+            "selection": {
+              "kind": "internal_activity",
+              "allocationKind": "internal_activity",
+              "internalType": "meeting"
+            },
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 10,
+          "operation_id": "50000000-0000-4000-8000-000000000010",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:10:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000010",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 10,
+            "capturedAt": "2026-12-23T11:10:00.000Z",
+            "action": "end",
+            "selection": null,
+            "expected": null,
+            "triedOnline": false,
+            "verdict": null
+          }
+        },
+        {
+          "position": 12,
+          "operation_id": "50000000-0000-4000-8000-000000000012",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:12:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000012",
+            "userId": "b0000000-0000-4000-8000-000000000002",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 2,
+            "capturedAt": "2026-12-23T11:12:00.000Z",
+            "action": "end",
+            "selection": null,
+            "expected": {
+              "sessionId": "40000000-0000-4000-8000-000000000001",
+              "version": 4
+            },
+            "triedOnline": false,
+            "verdict": {
+              "outcome": "conflict",
+              "code": "version_conflict"
+            }
+          }
+        },
+        {
+          "position": 16,
+          "operation_id": "50000000-0000-4000-8000-000000000014",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "20000000-0000-4000-8000-000000000002",
+          "captured_at": "2026-12-23T11:14:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000014",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "20000000-0000-4000-8000-000000000002",
+            "sequence": 2,
+            "capturedAt": "2026-12-23T11:14:00.000Z",
+            "action": "end",
+            "selection": null,
+            "expected": {
+              "sessionId": "40000000-0000-4000-8000-000000000002",
+              "version": 1
+            },
+            "triedOnline": false,
+            "verdict": {
+              "outcome": "rejected",
+              "code": "invalid"
+            }
+          }
+        }
+      ],
+      "time_clocks": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "record": {
+            "version": 1,
+            "holder": "a0000000-0000-4000-8000-000000000001:10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "base": {
+              "organizationId": "10000000-0000-4000-8000-000000000001",
+              "breakPolicy": {
+                "breakMode": "manual",
+                "autoBreakThresholdMinutes": 360,
+                "autoBreakDurationMinutes": 30,
+                "secondStep": null
+              },
+              "dayBreakPolicy": null,
+              "status": "clocked_out",
+              "isClockedIn": false,
+              "isOnBreak": false,
+              "clockInTime": null,
+              "statusStartedAt": null,
+              "breakStartTime": null,
+              "todayMinutes": 0,
+              "workMinutes": 0,
+              "breakMinutes": 0,
+              "trackedBreakMinutes": 0,
+              "standbyMinutes": 0,
+              "uncountedStandbyMinutes": 0,
+              "standbyCountsAsWorkingTime": true,
+              "travelMinutes": 0,
+              "calloutMinutes": 0,
+              "internalMinutes": 0,
+              "timelineSegments": [],
+              "activeJobId": null,
+              "captureModel": "none",
+              "sessionId": null,
+              "sessionVersion": null,
+              "currentSegmentId": null,
+              "currentActivity": null,
+              "resumeActivity": null,
+              "recoveryReason": null,
+              "legacyOpen": false,
+              "fetchedAt": "2026-12-23T11:00:00.000Z"
+            },
+            "wipeGeneration": "phone"
+          }
+        },
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "record": {
+            "version": 1,
+            "holder": "b0000000-0000-4000-8000-000000000002:10000000-0000-4000-8000-000000000001",
+            "userId": "b0000000-0000-4000-8000-000000000002",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "base": {
+              "organizationId": "10000000-0000-4000-8000-000000000001",
+              "breakPolicy": {
+                "breakMode": "manual",
+                "autoBreakThresholdMinutes": 360,
+                "autoBreakDurationMinutes": 30,
+                "secondStep": null
+              },
+              "dayBreakPolicy": null,
+              "status": "on_break",
+              "isClockedIn": true,
+              "isOnBreak": true,
+              "clockInTime": "2026-12-23T06:00:00.000Z",
+              "statusStartedAt": "2026-12-23T11:11:00.000Z",
+              "breakStartTime": "2026-12-23T11:11:00.000Z",
+              "todayMinutes": 311,
+              "workMinutes": 311,
+              "breakMinutes": 0,
+              "trackedBreakMinutes": 0,
+              "standbyMinutes": 0,
+              "uncountedStandbyMinutes": 0,
+              "standbyCountsAsWorkingTime": true,
+              "travelMinutes": 0,
+              "calloutMinutes": 0,
+              "internalMinutes": 0,
+              "timelineSegments": [
+                {
+                  "type": "work",
+                  "minutes": 311
+                }
+              ],
+              "activeJobId": null,
+              "captureModel": "canonical",
+              "sessionId": "40000000-0000-4000-8000-000000000001",
+              "sessionVersion": 4,
+              "currentSegmentId": null,
+              "currentActivity": {
+                "kind": "break",
+                "allocationKind": "none"
+              },
+              "resumeActivity": {
+                "kind": "work",
+                "allocationKind": "job",
+                "jobId": "30000000-0000-4000-8000-000000000001"
+              },
+              "recoveryReason": null,
+              "legacyOpen": false,
+              "fetchedAt": "2026-12-23T11:11:00.000Z"
+            },
+            "after": {
+              "sessionId": "40000000-0000-4000-8000-000000000001",
+              "version": 4
+            },
+            "afterAt": "2026-12-23T11:15:00.000Z",
+            "recorded": ["50000000-0000-4000-8000-000000000011"],
+            "wipeGeneration": "phone"
+          }
+        },
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "20000000-0000-4000-8000-000000000002",
+          "record": {
+            "version": 1,
+            "holder": "a0000000-0000-4000-8000-000000000001:20000000-0000-4000-8000-000000000002",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "20000000-0000-4000-8000-000000000002",
+            "base": null,
+            "after": {
+              "sessionId": "40000000-0000-4000-8000-000000000002",
+              "version": 1
+            },
+            "afterAt": "2026-12-23T11:17:00.000Z",
+            "recorded": ["50000000-0000-4000-8000-000000000013"],
+            "wipeGeneration": "unreadable"
+          }
+        }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "userId": "a0000000-0000-4000-8000-000000000001",
+      "accessToken": "access-anna",
+      "refreshToken": "refresh-anna",
+      "expiresAt": 1798027200
+    },
+    {
+      "userId": "a0000000-0000-4000-8000-000000000001",
+      "accessToken": "access-anna",
+      "refreshToken": "refresh-anna",
+      "expiresAt": 1798027200,
+      "organizationId": "10000000-0000-4000-8000-000000000001"
+    },
+    {
+      "userId": "a0000000-0000-4000-8000-000000000001",
+      "accessToken": "access-anna",
+      "refreshToken": "refresh-anna",
+      "expiresAt": 1798027200,
+      "organizationId": null,
+      "me": null
+    },
+    {
+      "userId": "a0000000-0000-4000-8000-000000000001",
+      "accessToken": "access-anna",
+      "refreshToken": "refresh-anna",
+      "expiresAt": 1798027200,
+      "organizationId": "10000000-0000-4000-8000-000000000001",
+      "me": {
+        "userId": "a0000000-0000-4000-8000-000000000001",
+        "name": "Anna Beispiel",
+        "organizationId": "10000000-0000-4000-8000-000000000001",
+        "memberships": [
+          {
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "name": "Haustechnik Muster",
+            "role": "employee"
+          },
+          {
+            "organizationId": "20000000-0000-4000-8000-000000000002",
+            "name": "Bäder Muster",
+            "role": "employee"
+          }
+        ]
+      }
+    }
+  ],
+  "storage": {
+    "database": "werkflow.db",
+    "session": "session",
+    "keys": {
+      "store-key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "session-key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+    },
+    "unfinished": "new:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  }
+}

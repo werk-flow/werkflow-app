@@ -1,0 +1,143 @@
+// Rule test: a new way to reach native storage needs its own golden records.
+// check:changed scans apps/mobile/src/**
+import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { join } from 'node:path';
+import { app, CONFIRMED, quiet } from '../outbox/fixtures';
+import { memoryVault } from '../session/fixtures';
+import { createSessionStore } from '../session/session-store';
+import { createDeviceStore } from './device-store';
+import { memoryDatabase } from './fixtures';
+import { sessions, storage } from './stored-records.golden.json';
+
+// Only Expo needs a stand-in. Exercise the phone's file and key names and encodings too.
+// The golden session is the JSON before encryption: every save uses a fresh nonce.
+const keys = new Map<string, string>();
+const files = new Map<string, Uint8Array>();
+const bytes = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
+const { vault } = memoryVault();
+const document = { uri: 'document/' };
+let database = memoryDatabase();
+
+mock.module('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+  getItemAsync: async (name: string) => keys.get(name) ?? null,
+  setItemAsync: async (name: string, value: string) => void keys.set(name, value),
+}));
+mock.module('expo-file-system', () => ({
+  Paths: { document },
+  File: class {
+    constructor(
+      directory: unknown,
+      readonly name: string,
+    ) {
+      expect(directory).toBe(document);
+    }
+    get exists() {
+      return files.has(this.name);
+    }
+    async bytes() {
+      return files.get(this.name);
+    }
+    async write(data: Uint8Array) {
+      files.set(this.name, data);
+    }
+  },
+}));
+mock.module('expo-crypto', () => ({
+  getRandomBytesAsync: async (length: number) => {
+    expect(length).toBe(bytes.length);
+    return bytes;
+  },
+  AESEncryptionKey: {
+    generate: async () => ({ encoded: (encoding: BufferEncoding) => bytes.toString(encoding) }),
+    import: async (key: string, encoding: BufferEncoding) => Buffer.from(key, encoding).toString('base64'),
+  },
+  AESSealedData: { fromCombined: (data: Uint8Array) => data },
+  aesEncryptAsync: async (data: Uint8Array, key: string) => ({
+    combined: () => vault.encrypt(new TextDecoder().decode(data), key),
+  }),
+  aesDecryptAsync: async (data: Uint8Array, key: string) =>
+    new TextEncoder().encode(await vault.decrypt(data, key)),
+}));
+mock.module('expo-sqlite', () => ({
+  deleteDatabaseAsync: async () => {
+    throw new Error('Unexpected database deletion.');
+  },
+  openDatabaseAsync: async (name: string, _options: unknown, directory: string) => {
+    expect([name, directory]).toEqual([storage.database, document.uri]);
+    const db = await database.parts.open();
+    return { execAsync: db.exec, getFirstAsync: db.first, closeAsync: db.close };
+  },
+}));
+
+const { phoneVault } = await import('../session/phone-vault');
+const { phoneDatabase } = await import('./phone-database');
+
+beforeEach(() => {
+  setSystemTime(CONFIRMED);
+  keys.clear();
+  files.clear();
+  database = memoryDatabase();
+});
+afterEach(() => void setSystemTime());
+
+test('a session from before or after organization choice and profile storage keeps all its facts', async () => {
+  for (const session of sessions) {
+    const key = storage.keys['session-key'];
+    keys.set('session-key', key);
+    files.set(storage.session, await vault.encrypt(JSON.stringify(session), key));
+    expect(await createSessionStore(phoneVault).load()).toEqual({
+      organizationId: null,
+      me: null,
+      ...session,
+    });
+  }
+});
+
+test('sign-in and access confirmation write exactly the golden session records', async () => {
+  const { session, client } = app({ database, vault: phoneVault });
+  const written: unknown[] = [];
+  await session.signIn('anna@example.test', 'x');
+  for (const confirmed of [false, true]) {
+    if (confirmed) {
+      await client.checkAccess();
+      await quiet();
+    }
+    expect([...files.keys()]).toEqual([storage.session]);
+    expect(Object.fromEntries(keys)).toEqual({ 'session-key': storage.keys['session-key'] });
+    const file = files.get(storage.session);
+    if (!file) throw new Error('No session file was written.');
+    written.push(JSON.parse(await vault.decrypt(file, storage.keys['session-key'])));
+  }
+  expect(written).toEqual(sessions.slice(-2));
+});
+
+test('an interrupted database creation leaves its unfinished key, then the next start finishes with that key', async () => {
+  database.phone.meddle = (sql) => {
+    if (sql === 'BEGIN IMMEDIATE') throw new Error('interrupted');
+  };
+  const open = () => createDeviceStore(phoneDatabase).use((db) => db.first('PRAGMA user_version'));
+  await expect(open()).rejects.toThrow('interrupted');
+  expect(Object.fromEntries(keys)).toEqual({ 'store-key': storage.unfinished });
+  files.set(storage.database, new Uint8Array());
+  database.phone.meddle = () => undefined;
+  await open();
+  expect(Object.fromEntries(keys)).toEqual({ 'store-key': storage.keys['store-key'] });
+  await open();
+});
+
+// A separate adapter would escape both the SQLite table check and the calls to the two adapters above.
+test('every native storage adapter is exercised by the golden files and keys', async () => {
+  const sources = join(import.meta.dir, '..');
+  const adapters: string[] = [];
+  for (const file of new Bun.Glob('**/*.{ts,tsx}').scanSync(sources)) {
+    if (file.includes('.test.')) continue;
+    const source = await Bun.file(join(sources, file)).text();
+    if (!source.includes('expo-')) continue;
+    const transpiler = new Bun.Transpiler({ loader: file.endsWith('.tsx') ? 'tsx' : 'ts' });
+    const imports = transpiler.scanImports(source);
+    if (imports.some(({ path }) => /^expo-(secure-store|file-system|sqlite)(\/|$)/.test(path)))
+      adapters.push(file);
+  }
+  expect(adapters.sort()).toEqual(['session/phone-vault.ts', 'store/phone-database.ts']);
+});
