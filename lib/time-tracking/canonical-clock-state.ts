@@ -24,6 +24,7 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 import type { TimeEntry } from './types';
 import { dayBreakPolicy } from './weekly';
+import { runsWithoutGapSince } from './work-sessions';
 
 // The caller's canonical clock day for getCurrentClockState: the segments of
 // every session that overlaps today and, while one is open, its live state.
@@ -199,6 +200,9 @@ export async function buildCanonicalClockState(
     totals: ClockTotalsState;
     session: OpenSession;
     capture: ClockCapture;
+    /** The caller's entries since `readFrom` with the approved corrections, as the week shows them. */
+    entries: TimeEntry[];
+    readFrom: Date;
     /** The same read from an earlier start; null when it fails. */
     readSince: (from: Date) => Promise<ClockCapture | null>;
     now: Date;
@@ -224,6 +228,8 @@ export async function buildCanonicalClockState(
   const activeJobId = activity?.jobId ?? null;
   const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
   if (!jobs.success) return jobs;
+  // The read does not hold the whole of a shift that began before it.
+  const beganBeforeRead = Date.parse(session.started_at) < input.readFrom.getTime();
   return {
     success: true,
     state: {
@@ -232,7 +238,9 @@ export async function buildCanonicalClockState(
       status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak,
-      clockInTime: session.started_at,
+      clockInTime: beganBeforeRead
+        ? session.started_at
+        : runsWithoutGapSince(input.entries, running?.startedAt ?? session.started_at),
       statusStartedAt: startedAt,
       breakStartTime: isOnBreak ? startedAt : null,
       activeJobId,

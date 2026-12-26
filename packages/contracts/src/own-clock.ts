@@ -39,7 +39,11 @@ export const ownClockSchema = z.strictObject({
   currentSegmentId: uuidSchema.nullable(),
   /** Why the open session ends only through recovery; any value but null means it does. */
   recoveryReason: z.string().nullable(),
-  /** The recorded start of the shift, which an approved correction does not move. */
+  /**
+   * Since when the time has run without a gap, for display. Approved corrections count on a `canonical` clock
+   * only; a shift from before the previous Berlin day keeps its recorded start (decision 0010, amendment
+   * 2026-12-26 on the clock's start).
+   */
   clockInTime: instantSchema.nullable(),
   /** Since when the running activity counts. An approved correction of its start moves it on a `canonical` clock only. */
   statusStartedAt: instantSchema.nullable(),
