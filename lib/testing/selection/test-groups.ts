@@ -476,6 +476,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'list-pagination',
     [
       'operational_list_pages.sql',
+      'project_state_in_lists.sql',
       'inventory_pagination.sql',
       'service_list_pages.sql',
       'maintenance_list_pages.sql',
