@@ -77,13 +77,19 @@ create function pg_temp.fence(p_worker integer) returns jsonb language sql as $$
   select jsonb_build_object('timelineRevision', coalesce((select revision from public.time_timeline_revisions
     where organization_id = pg_temp.org(p_worker)), 0));
 $$;
--- A fact of a correction: from `p_moved` after the recorded start on, the activity and the job.
-create function pg_temp.fact(
-  p_worker integer, p_kind text, p_job uuid, p_moved interval default '0', p_entry_type text default 'clock_in'
-) returns jsonb language sql as $$
-  select jsonb_build_object('factId', p_entry_type || p_moved, 'employeeRecordId', pg_temp.record_of(p_worker),
-    'userId', pg_temp.id(p_worker, 0), 'entryType', p_entry_type,
-    'timestamp', now() - interval '1 hour' + p_moved, 'jobId', p_job, 'activityKind', p_kind, 'isManual', true);
+-- A fact of a correction as lib/time-corrections/segment-snapshot.ts and merge-proposal.ts store it for running
+-- time: from `p_moved` after the recorded start on, the activity and the job. A break opens with `clock_in` too.
+create function pg_temp.fact(p_worker integer, p_kind text, p_job uuid, p_moved interval default '0')
+returns jsonb language sql as $$
+  select jsonb_build_object('factId', format('%s:%s', pg_temp.id(p_worker, 6), p_moved),
+    'employeeRecordId', pg_temp.record_of(p_worker), 'userId', pg_temp.id(p_worker, 0), 'entryType', 'clock_in',
+    'timestamp', now() - interval '1 hour' + p_moved, 'jobId', p_job, 'activityKind', p_kind, 'isManual', false,
+    'activity', case when p_kind = 'break' then jsonb_build_object('kind', 'break', 'allocationKind', 'none')
+      else jsonb_build_object('kind', p_kind, 'jobId', p_job,
+          'allocationKind', case when p_job is null then 'unallocated' else 'job' end)
+        || case when p_kind = 'travel' then '{"travelRoute": "site_to_site", "travelRole": "driver"}'::jsonb
+          else '{}'::jsonb end
+      end);
 $$;
 -- The person files what ran instead, for the running work or for the correction `p_corrects`.
 create function pg_temp.file(p_worker integer, p_facts jsonb, p_corrects uuid default null) returns uuid
@@ -166,7 +172,7 @@ create function pg_temp.clock(p_worker integer, p_job uuid) returns text languag
 $$;
 
 set local session_replication_role = replica;
-select pg_temp.run(n, pg_temp.id(n, 1)) from generate_series(11, 24) n;
+select pg_temp.run(n, pg_temp.id(n, 1)) from generate_series(11, 25) n;
 -- Worker 16 works without a job, and worker 41 works on the job of worker 40.
 update public.time_segments set job_id = null, allocation_kind = 'unallocated' where id = pg_temp.id(16, 6);
 select pg_temp.run(40, pg_temp.id(40, 1)), pg_temp.run(41, pg_temp.id(40, 1)), pg_temp.run(71, pg_temp.id(71, 1));
@@ -187,7 +193,7 @@ begin
 
   perform pg_temp.approve(14, jsonb_build_array(pg_temp.fact(14, 'work', pg_temp.id(14, 2))));
   perform pg_temp.expect('work moved to job B', pg_temp.held(14), 'A 0, B 1, P 0, Q 1');
-  perform pg_temp.approve(15, jsonb_build_array(pg_temp.fact(15, 'break', null, '0', 'break_start')));
+  perform pg_temp.approve(15, jsonb_build_array(pg_temp.fact(15, 'break', null)));
   perform pg_temp.expect('work that was a break', pg_temp.held(15), 'A 0, B 0, P 0, Q 0');
   perform pg_temp.expect('work without a job', pg_temp.held(16), 'A 0, B 0, P 0, Q 0');
   perform pg_temp.approve(16, jsonb_build_array(pg_temp.fact(16, 'work', pg_temp.id(16, 2))));
@@ -198,6 +204,9 @@ begin
   perform pg_temp.expect('work that was a call-out on job B', pg_temp.held(18), 'A 0, B 1, P 0, Q 1');
   perform pg_temp.approve(19, jsonb_build_array(pg_temp.fact(19, 'travel', pg_temp.id(19, 2))));
   perform pg_temp.expect('work that was a drive to job B', pg_temp.held(19), 'A 0, B 0, P 0, Q 0');
+  -- The older shape names the activity in `activityKind` only.
+  perform pg_temp.approve(25, jsonb_build_array(pg_temp.fact(25, 'travel', pg_temp.id(25, 2)) - 'activity'));
+  perform pg_temp.expect('a drive to job B in the older shape', pg_temp.held(25), 'A 0, B 0, P 0, Q 0');
 
   v_first := pg_temp.approve(20, jsonb_build_array(pg_temp.fact(20, 'work', pg_temp.id(20, 2))));
   perform pg_temp.approve(20, jsonb_build_array(pg_temp.fact(20, 'work', pg_temp.id(20, 1), '10 minutes')), v_first);
@@ -249,9 +258,8 @@ from (values
 set local session_replication_role = origin;
 do $$
 begin
-  perform pg_temp.expect('an approved start of yesterday', pg_temp.held(30), 'A 0, B 0, P 0, Q 0');
   perform pg_temp.expect('a waiting start of yesterday', pg_temp.held(31), 'A 0, B 0, P 0, Q 0');
-  perform pg_temp.expect('the last second of yesterday', pg_temp.held(32), 'A 0, B 0, P 0, Q 0');
+  perform pg_temp.expect('an approved start in the last second of yesterday', pg_temp.held(32), 'A 0, B 0, P 0, Q 0');
   perform pg_temp.expect('an approved start at the midnight of today', pg_temp.held(33), 'A 1, B 0, P 0, Q 0');
   perform pg_temp.expect('a waiting start at the midnight of today', pg_temp.held(34), 'A 1, B 0, P 0, Q 0');
   perform pg_temp.expect('completing the job of a start of yesterday',

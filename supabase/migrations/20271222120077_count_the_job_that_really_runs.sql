@@ -1,22 +1,18 @@
 -- The completion check of a job counts who really works on it
 -- (werk-flow/werkflow-planning#1242, point 1 of werk-flow/werkflow-planning#1399).
 --
--- activeJobClocks holds a job or project open while somebody works on it. It was wrong twice:
+-- activeJobClocks holds a job or project open while somebody works on it.
 --
--- - Live time counted for the recorded job. After an approved correction moved running time from job A to
---   job B, A stayed held and B did not, until the person's next clock action. The count now takes the
---   activity and the job from the correction in force, as the person's clock and
---   app_private.transition_time_activity do.
--- - An older start without its end held its job for good, although nobody works. It now holds the job only
---   on its own Berlin day, as the clock, the week and the calendar read it. The missing end stays visible
---   on its day.
+-- - Live time counted for the recorded job until the next clock action. It now counts for the activity and the
+--   job of the correction in force, as on the person's clock and in app_private.transition_time_activity.
+-- - An older start without its end held its job for good. It now holds the job on its own Berlin day only, as
+--   the clock, the week and the calendar read it. A live session that nobody ended still runs, so it still
+--   holds its job.
 --
--- A live session that nobody ended still runs on the clock, so it still holds its job on every day.
---
--- Everything else in both functions is unchanged: build_work_gate_snapshot_p1_15 from
--- 20260824024603_integrate_p1_15_artifacts.sql, where it still had the name build_work_gate_snapshot, and
--- build_work_gate_snapshot from 20260831100920_add_p1_21_time_segments.sql. Expand-only: both keep their
--- signature, result, owner and grants (create or replace).
+-- The rest of both functions is unchanged: build_work_gate_snapshot_p1_15 from
+-- 20260824024603_integrate_p1_15_artifacts.sql, where it was named build_work_gate_snapshot, and
+-- build_work_gate_snapshot from 20260831100920_add_p1_21_time_segments.sql. Expand-only: signature, result,
+-- owner and grants stay.
 
 create or replace function app_private.build_work_gate_snapshot_p1_15(
   p_organization_id uuid,
