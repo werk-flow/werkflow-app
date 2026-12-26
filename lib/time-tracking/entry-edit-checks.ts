@@ -7,7 +7,7 @@ import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { z } from '@/lib/zod';
 import { getDayBounds } from './action-access';
 import type { updateEntryInputSchema } from './action-schemas';
-import { toTimeEntries, type TimeEntryRow, type TimeValidationActionFailure } from './types';
+import { toTimeEntries, type TimeEntry, type TimeEntryRow, type TimeValidationActionFailure } from './types';
 import { validateDayEntrySequence, validateTimestampUpdate } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
 
@@ -105,10 +105,11 @@ function validateEntryEdit(
     );
 
     const dayReference = new Date(targetTimestamp);
-    const dayEntries = simulatedEntries.filter((timeEntry) =>
-      isSameLocalDay(new Date(timeEntry.timestamp), dayReference),
+    const isOnDay = (timeEntry: TimeEntry) => isSameLocalDay(new Date(timeEntry.timestamp), dayReference);
+    const sequenceResult = validateDayEntrySequence(
+      simulatedEntries.filter(isOnDay),
+      timeEntries.filter(isOnDay),
     );
-    const sequenceResult = validateDayEntrySequence(dayEntries);
 
     if (!sequenceResult.valid) return sequenceResult.failure;
   }
