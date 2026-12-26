@@ -131,8 +131,12 @@ begin
   -- no role may execute, because definer functions reach it (security_boundaries.sql).
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('document_id:' || document_id::text, 0))
   from unnest(v_document_ids) as document_id;
+  -- Also what else belongs to the Anfrage, so a document that is just being restored from the trash keeps it.
   perform 1 from public.documents document
-  where document.organization_id = p_organization_id and document.id = any (v_document_ids)
+  where document.organization_id = p_organization_id and document.id = any (v_document_ids || array(
+    select link.document_id from public.document_links link
+    where link.organization_id = p_organization_id and link.request_id = p_request_id
+  ))
   order by document.id
   for update;
   v_blocker := public.photo_case_deletion_blocker(p_organization_id, p_case_id);

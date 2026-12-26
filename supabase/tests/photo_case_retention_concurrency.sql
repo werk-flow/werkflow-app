@@ -1,7 +1,8 @@
 -- The daily job deletes a photo case whose period has passed while somebody works on it (werk-flow/werkflow-planning#1281).
 -- Both lock the case, then its Anfrage, and the job decides after that. So what came first counts: a new link, a further
 -- request, an answer, a reopened or converted Anfrage or one with a new Wiedervorlage is never deleted, and after the
--- deletion the other call is refused. The office's own deletion keeps the same order with a Wiedervorlage.
+-- deletion the other call is refused. The office's own deletion keeps the same order with a Wiedervorlage. A
+-- document restored from the trash keeps its Anfrage only when that came first, as without a race.
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
 -- deletes it at the start (a run that broke off) and at the end. The main session only orchestrates and rolls back.
@@ -21,8 +22,8 @@ insert into retention_race_cleanup values
 select dblink_exec('retention_race_setup', statement) from retention_race_cleanup;
 
 -- Cases a and b were never sent, and their link ended 100 days ago. Every other one was sent and has an open further
--- request with an unsent photo. The Anfrage of c to f and 5 to 8 was closed 180 days ago, that of 1 to 4 is open. The
--- request's link still works for e and f; for the others it ended 10 days ago.
+-- request with an unsent photo. The Anfrage of 1 to 4 is open, every other one was closed 180 days ago. That of 9 and 0
+-- has a document in the trash. The request's link still works for e and f; for the others it ended 10 days ago.
 select dblink_exec('retention_race_setup', $setup$
 do $$
 declare
@@ -42,7 +43,7 @@ begin
   insert into public.automation_releases (organization_id) values ('12850000-0000-4000-8000-000000000010');
   insert into public.clients (id, organization_id, name) values
   ('12850000-0000-4000-8000-000000000020', '12850000-0000-4000-8000-000000000010', 'Rita Sommer');
-  foreach v_race in array array['a', 'b', 'c', 'd', 'e', 'f', '1', '2', '3', '4', '5', '6', '7', '8'] loop
+  foreach v_race in array array['a', 'b', 'c', 'd', 'e', 'f', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'] loop
     v_link_end := case when v_race in ('a', 'b') then interval '-100 days' when v_race in ('e', 'f') then interval '1 day'
       else interval '-10 days' end;
     insert into public.photo_cases (id, organization_id, customer_name, attempt_key, link_issued_at) values
@@ -57,7 +58,7 @@ begin
         case when closed then 'kein_bedarf' end::public.request_close_reason,
         case when closed then '12850000-0000-4000-8000-000000000001'::uuid end,
         case when closed then now() - interval '180 days' end
-      from (select v_race in ('c', 'd', 'e', 'f', '5', '6', '7', '8') as closed) as anfrage;
+      from (select v_race in ('c', 'd', 'e', 'f', '5', '6', '7', '8', '9', '0') as closed) as anfrage;
       update public.photo_cases set received_at = now() - interval '190 days',
         request_id = ('12850000-0000-4000-8000-00000000004' || v_race)::uuid
       where id = ('12850000-0000-4000-8000-00000000005' || v_race)::uuid;
@@ -69,6 +70,16 @@ begin
        ('12850000-0000-4000-8000-00000000005' || v_race)::uuid, 'nachgereicht', 'eins', 'Nachgereicht',
        '12850000-0000-4000-8000-000000000010/fotos/12850000-0000-4000-8000-00000000005' || v_race
          || '/12850000-0000-4000-8000-00000000007' || v_race || '.jpg', 1000);
+    end if;
+    if v_race in ('9', '0') then
+      insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category, mime_type,
+        size_bytes, uploaded_by, deleted_at, deleted_by) values
+      (('12850000-0000-4000-8000-00000000008' || v_race)::uuid, '12850000-0000-4000-8000-000000000010',
+       '12850000-0000-4000-8000-000000000010/plan-' || v_race || '.pdf', 'Plan.pdf', 'Plan ' || v_race || '.pdf', 'other',
+       'application/pdf', 1000, '12850000-0000-4000-8000-000000000001', now(), '12850000-0000-4000-8000-000000000001');
+      insert into public.document_links (organization_id, document_id, request_id, created_by) values
+      ('12850000-0000-4000-8000-000000000010', ('12850000-0000-4000-8000-00000000008' || v_race)::uuid,
+       ('12850000-0000-4000-8000-00000000004' || v_race)::uuid, '12850000-0000-4000-8000-000000000001');
     end if;
     insert into public.photo_case_tokens (organization_id, case_id, round_id, kind, token_hash, expires_at) values
     ('12850000-0000-4000-8000-000000000010', ('12850000-0000-4000-8000-00000000005' || v_race)::uuid,
@@ -117,6 +128,10 @@ $$;
 create function pg_temp.office_deletion(p_race text) returns text language sql as $$
   select format($call$select public.delete_photo_case('12850000-0000-4000-8000-000000000001',
     '12850000-0000-4000-8000-000000000010', '12850000-0000-4000-8000-00000000005%s', true, 0)::text$call$, p_race);
+$$;
+create function pg_temp.restoring(p_race text) returns text language sql as $$
+  select format($call$select 'restored' || public.restore_document('12850000-0000-4000-8000-000000000001',
+    '12850000-0000-4000-8000-000000000010', '12850000-0000-4000-8000-00000000008%1$s', 'Plan %1$s.pdf')::text$call$, p_race);
 $$;
 create function pg_temp.follow_up(p_race text) returns text language sql as $$
   select format($call$select (public.create_client_follow_up('12850000-0000-4000-8000-000000000010',
@@ -168,6 +183,8 @@ select pg_temp.expect_second('a Wiedervorlage, then the office deletes', pg_temp
   'photo_case_in_use');
 select pg_temp.expect_second('the office deletes, then a Wiedervorlage', pg_temp.office_deletion('8'), pg_temp.follow_up('8'),
   'follow-up request source mismatch');
+select pg_temp.expect_second('a restored document, then the job', pg_temp.restoring('9'), pg_temp.job('9'), 'not_due');
+select pg_temp.expect_second('the job, then a restored document', pg_temp.job('0'), pg_temp.restoring('0'), 'restored');
 
 -- What each race left: the Anfrage, how many further requests, and whether the customer's photo is sent or still waits.
 do $$
@@ -184,7 +201,8 @@ begin
     where photo_case.organization_id = '12850000-0000-4000-8000-000000000010'
   $read$) as answer(value text);
   if v_left is distinct from '1 offen 2 offen | 2 offen 2 | 3 umgewandelt 1 | 4 umgewandelt 1 | 5 geschlossen 1'
-    || ' | 7 geschlossen 1 offen | a 0 | c offen 1 | e geschlossen 1 gesendet | f geschlossen 1 gesendet' then
+    || ' | 7 geschlossen 1 offen | 9 geschlossen 1 offen | a 0 | c offen 1'
+    || ' | e geschlossen 1 gesendet | f geschlossen 1 gesendet' then
     raise exception 'the job deleted what somebody just worked on, or left what is over: %', v_left;
   end if;
 end $$;

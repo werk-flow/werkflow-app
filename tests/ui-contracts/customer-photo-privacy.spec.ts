@@ -126,6 +126,24 @@ test('„Zurück“ leads to the page of a link that a code just became', async 
   await expect(heading(page, 'Datenschutz')).toBeHidden();
 });
 
+test('a code that becomes a link while the customer reads opens it on the way back', async ({ page }) => {
+  await open(page);
+  await page.getByRole('textbox', { name: 'Code' }).fill('ABCD2345');
+  await button(page, 'Weiter').click();
+  await expectHeldWrite(page, 'redeem');
+  await openPrivacy(page);
+  await answerHeldWrite(page, null);
+  await button(page, 'Zurück').click();
+  await expectHeldWrite(page, 'redeem', 'open');
+  await answerHeldWrite(page, null);
+  await expect(button(page, 'Los geht’s')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#fromCode');
+  // The address of „Datenschutz“ stayed its own.
+  await page.goForward();
+  await expect(heading(page, 'Datenschutz')).toBeVisible();
+  await expect(page).toHaveURL('http://localhost/fotos/datenschutz');
+});
+
 test('the business takes the place that was kept for it, and what it did not save is left out', async ({
   page,
 }) => {

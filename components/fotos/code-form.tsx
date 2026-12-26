@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -23,7 +23,12 @@ export function CodeForm({ redeem }: { redeem: CustomerActions['redeem'] }) {
   /** Why this very code was refused. It stands at the field until the customer changes the code. */
   const [refusal, setRefusal] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
   const { run, isPending } = useServerAction(redeem);
+  // While „Datenschutz“ is open this page is hidden and the address is not its own, so the link waits until it shows again.
+  useEffect(() => {
+    if (link) window.location.replace(`#${link}`);
+  }, [link]);
   const fieldError = missing && !code.trim() ? MISSING : refusal;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -33,7 +38,7 @@ export function CodeForm({ redeem }: { redeem: CustomerActions['redeem'] }) {
     setError(null);
     setRefusal(null);
     const answer = await run(code, attemptKey);
-    if (answer.success) window.location.replace(`#${answer.token}`);
+    if (answer.success) setLink(answer.token);
     else if (answer.error === 'photo_link_invalid') {
       const refused = describeCodeFailure(answer.error);
       setRefusal(refused);
