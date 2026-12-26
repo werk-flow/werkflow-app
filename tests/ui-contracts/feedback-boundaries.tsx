@@ -11,6 +11,7 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
@@ -82,6 +83,7 @@ const FEEDBACK_FIXTURES = [
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
+  'account-deletion',
   'ai-settings',
   'ki-memory',
   'time-standby-rule-admin',
@@ -112,6 +114,7 @@ const readClientRelations = () => structuredClone(window.uiContractClientRelatio
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
 const readQualifications = () => structuredClone(window.uiContractQualifications);
 const readTimeAccounts = () => structuredClone(window.uiContractTimeAccounts);
+const readAccountDeletion = () => structuredClone(window.uiContractAccountDeletion);
 const readAiSwitch = () => structuredClone(window.uiContractAiSwitch);
 const readMemory = () => (window.uiContractMemoryReadFails ? null : structuredClone(window.uiContractMemory));
 
@@ -120,6 +123,19 @@ function AiSettingsHost(): React.JSX.Element {
   return (
     <BannerProvider>
       <AiSettingsCard organizationId="00000000-0000-4000-8000-0000000000a1" state={state} />
+    </BannerProvider>
+  );
+}
+
+function AccountDeletionHost(): React.JSX.Element {
+  const state = useRouteProps(readAccountDeletion);
+  return (
+    <BannerProvider>
+      <AccountDeletionCard
+        organizationId="00000000-0000-4000-8000-0000000000a1"
+        organizationName="Haustechnik Krämer GmbH"
+        state={state}
+      />
     </BannerProvider>
   );
 }
@@ -604,6 +620,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       );
     case 'work-artifact-customer-decision':
       return <CustomerDecisionHost />;
+    case 'account-deletion':
+      return <AccountDeletionHost />;
     case 'ai-settings':
       return <AiSettingsHost />;
     case 'ki-memory':

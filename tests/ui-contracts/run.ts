@@ -386,6 +386,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
+                args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
                 args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
                 args.importer.endsWith('office-start-sections.tsx') ||
@@ -609,6 +611,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('components/ki/ki-approval-card.tsx'))
                 return { path: join(import.meta.dir, 'ki-approval-boundaries.ts') };
             });
+            // „Konto löschen“ asks and withdraws through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/account-deletion\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
+            }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
