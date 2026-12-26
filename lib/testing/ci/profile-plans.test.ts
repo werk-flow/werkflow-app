@@ -116,6 +116,8 @@ function dryRun(input: {
     groups,
     graph: GRAPH,
     changedFiles,
+    lintOnly: browser.tooling.lintOnly,
+    fullRun: input.fullRun,
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
@@ -168,7 +170,7 @@ const RUNS: readonly DryRun[] = [
     name: 'queue batch of 4',
     event: 'integration',
     changedFiles: [...DOCS, ...CODE, ...TOOLING, ...PRODUCT, ...PHONE],
-    raises: ['queue-run-completed'],
+    raises: ['queue-run-requested', 'queue-run-completed'],
   }),
   dryRun({
     name: 'push that lands the batch',

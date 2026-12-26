@@ -168,8 +168,8 @@ mock.module('@/lib/storage/r2', () => ({
   },
   uploadStagingPath: (organizationId: string, path: string) =>
     `${organizationId}/staging/${path.slice(organizationId.length + 1)}`,
-  promoteUploadedObject: async ({ path }: { path: string }) => {
-    storageCalls.push(`promote ${path}`);
+  copyStagedUpload: async ({ path }: { path: string }) => {
+    storageCalls.push(`copy ${path}`);
     return { exists: true, sizeBytes: 2048, contentType: 'image/jpeg', path: `${path}-copy` };
   },
   discardStorageObjects: async ({ paths }: { paths: readonly string[] }) => {

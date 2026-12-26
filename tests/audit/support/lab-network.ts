@@ -68,6 +68,8 @@ export type LabNetwork = {
   inFlight: () => string[];
   /** Milliseconds since the last request started, received data or ended. */
   quietForMs: () => number;
+  /** Changes whenever a request starts, receives data or ends. */
+  activity: () => number;
   read: () => LabNetworkRead;
 };
 
@@ -95,7 +97,9 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
   let tracked = new Map<string, Tracked>();
   let lastActivity = Date.now();
   let resetAt = lastActivity;
+  let activity = 0;
   const touch = (): void => {
+    activity += 1;
     lastActivity = Date.now();
   };
   const pending = new Set<Promise<void>>();
@@ -195,6 +199,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     },
     inFlight: () => [...tracked.values()].filter((entry) => !entry.finished).map((entry) => entry.shape),
     quietForMs: () => (pending.size ? 0 : Date.now() - lastActivity),
+    activity: () => activity,
     read: () => {
       const entries = [...tracked.values()];
       const payloads = new Map<string, LabNetworkRead['payloads'][number]>();

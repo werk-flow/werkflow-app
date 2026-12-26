@@ -7,6 +7,7 @@ import {
 import { getEmployeeRecordStateByUser } from '../../../golden/support/db/personnel';
 import { hydratedAndSettled, settled } from '../../../golden/support/steps/interaction';
 import { seedOrganizationCertification } from '../../../golden/support/db/qualifications';
+import { seedFestpreisStep } from '../../../golden/support/db/billing-steps';
 import { seedCustomer } from '../../../golden/support/db/customers';
 import {
   seedDeclaredWorkDependency,
@@ -85,6 +86,7 @@ import { worldName } from '../../../../lib/testing/seed-world-plan';
  * opener seeds its job and opens its detail page inside `trigger`.
  */
 const AUDIT_JOB_TITLES = {
+  billed: 'Spülkastentausch mit einem Abrechnungsschritt',
   clientless: 'Heizkörpertausch ohne Kundenzuordnung',
   checklist: 'Thermenwartung mit Arbeitsanweisung',
   dated: 'Geplanter Austausch des Ausdehnungsgefäßes',
@@ -161,6 +163,19 @@ async function openSitelessCustomerJob({ page, world }: SurfaceContext): Promise
   await expect(jobPageHeading(page, title)).toBeVisible();
 }
 
+/** „Korrektur erfassen“ on the first billing step of a job the audit seeds once per world. */
+async function stepCorrectionButton({ page, world }: SurfaceContext): Promise<Locator> {
+  const { jobNumber, title } = auditJob(world, 'billed');
+  const jobId = await surfaceFixture(world, 'work.billed', async () => {
+    const id = await seedJob({ orgId: world.orgId, actorId: world.users.admin.id, jobNumber, title });
+    await seedFestpreisStep(world, id);
+    return id;
+  });
+  await page.goto(`/auftraege/abrechnung/auftrag/${jobId}`);
+  await expect(jobPageHeading(page, title)).toBeVisible();
+  return page.getByRole('button', { name: 'Korrektur erfassen', exact: true });
+}
+
 type LayoutRecord = 'job' | 'project';
 
 /**
@@ -220,6 +235,10 @@ export const WORK_OPENERS = {
   'work.order-extra-price': {
     trigger: (context) => orderExtraStepButton(context, 'Preis erfassen'),
     layer: (page) => page.getByRole('dialog', { name: 'Preis erfassen', exact: true }),
+  },
+  'work.billing-correction': {
+    trigger: stepCorrectionButton,
+    layer: (page) => page.getByRole('dialog', { name: 'Korrektur zu Schritt 1', exact: true }),
   },
   'work.artifact': {
     trigger: async ({ page }) => workArtifactCreateButton(page),

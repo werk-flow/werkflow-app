@@ -67,9 +67,37 @@
               },
               "runKeys": ["2026-12-25T043149405Z-8cbe9f"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 64,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 40,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T062541827Z-bec787"],
+              "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 40,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 38,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T171623000Z-f03950"],
+              "reason": null
             }
           ],
-          "reference": 64,
+          "reference": 38,
           "tolerance": 1
         }
       },
@@ -997,7 +1025,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 537,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 537,
+                "tolerance": 10
+              },
+              "to": {
+                "reference": 513,
+                "tolerance": 10
+              },
+              "runKeys": ["2026-12-25T065412421Z-5cda6b"],
+              "reason": null
+            }
+          ],
+          "reference": 513,
           "tolerance": 10
         }
       },
@@ -1295,7 +1339,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 50,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 50,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T090922068Z-4c86a3"],
+              "reason": null
+            }
+          ],
+          "reference": 47,
           "tolerance": 1
         }
       },
@@ -1629,7 +1689,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 51,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 51,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T090922068Z-4c86a3"],
+              "reason": null
+            }
+          ],
+          "reference": 47,
           "tolerance": 1
         }
       },
@@ -2862,9 +2938,37 @@
               },
               "runKeys": ["2026-12-25T043149405Z-494ce7"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 90,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 56,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T062541827Z-e3e99a"],
+              "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 56,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 54,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T171623000Z-f16036"],
+              "reason": null
             }
           ],
-          "reference": 90,
+          "reference": 54,
           "tolerance": 1
         },
         "componentRenders": {
@@ -3709,9 +3813,23 @@
               },
               "runKeys": ["2026-12-25T031724719Z-bcaf26"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 80,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 77,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T112446404Z-016455"],
+              "reason": null
             }
           ],
-          "reference": 80,
+          "reference": 77,
           "tolerance": 1
         },
         "componentRenders": {
@@ -3729,9 +3847,23 @@
               },
               "runKeys": ["2026-12-25T062849797Z-aae897"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1424,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1359,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-25T065412421Z-965990"],
+              "reason": null
             }
           ],
-          "reference": 1424,
+          "reference": 1359,
           "tolerance": 31
         }
       },
@@ -4140,9 +4272,23 @@
               },
               "runKeys": ["2026-12-25T062849797Z-aae897"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 711,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 689,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-25T065412421Z-965990"],
+              "reason": null
             }
           ],
-          "reference": 711,
+          "reference": 689,
           "tolerance": 15
         }
       },
@@ -4530,7 +4676,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 44,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 44,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 26,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T062541827Z-e3e99a"],
+              "reason": null
+            }
+          ],
+          "reference": 26,
           "tolerance": 1
         },
         "componentRenders": {
@@ -5168,9 +5330,23 @@
               },
               "runKeys": ["2026-12-25T043149405Z-494ce7"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 58,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 41,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T062541827Z-e3e99a"],
+              "reason": null
             }
           ],
-          "reference": 58,
+          "reference": 41,
           "tolerance": 1
         }
       },
@@ -5433,7 +5609,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 41,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 41,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 22,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T062541827Z-e3e99a"],
+              "reason": null
+            }
+          ],
+          "reference": 22,
           "tolerance": 1
         }
       },

@@ -96,6 +96,13 @@ begin
   perform pg_temp.keep_document('Gap (4).pdf', v_plans);
   perform pg_temp.expect_name('a gap below a taken number', pg_temp.upload('Gap.pdf', v_plans), 'Gap (5).pdf');
 
+  -- Every power of two that a bigint holds is taken: the doubling goes past them.
+  perform pg_temp.keep_document('Potenz.pdf', v_plans);
+  perform pg_temp.keep_document('Potenz (' || (1::bigint << exponent) || ').pdf', v_plans)
+  from generate_series(0, 62) as exponent;
+  perform pg_temp.expect_name('numbers past the bigint range', pg_temp.upload('Potenz.pdf', v_plans),
+    'Potenz (4611686018427387905).pdf');
+
   v_trashed := pg_temp.keep_document('Weg.pdf', v_plans);
   update public.documents set deleted_at = now() where id = v_trashed;
   perform pg_temp.expect_name('a name in the trash', pg_temp.upload('Weg.pdf', v_plans), 'Weg.pdf');

@@ -4,7 +4,7 @@ import {
   ANNA,
   BEN,
   memoryVault,
-  ORGANIZATION,
+  meOf,
   OTHER_ORGANIZATION,
   scriptedAuth,
   settled,
@@ -47,7 +47,7 @@ async function tokenOf(session: ReturnType<typeof createSession>): Promise<strin
 describe('the session', () => {
   test('a start opens with the kept session, and without one with the sign-in screen', async () => {
     const { session, store } = phoneWith({});
-    await store.save({ ...tokensOf(ANNA, 'anna'), organizationId: null }, 'new');
+    await store.save({ ...tokensOf(ANNA, 'anna'), organizationId: null, me: null }, 'new');
     expect(session.state()).toEqual({ status: 'loading' });
     await session.restore();
     expect(session.state()).toEqual({ status: 'signedIn', check: 'restored' });
@@ -209,7 +209,7 @@ describe('the session', () => {
       // The stored refresh token is used up.
       ['renewal', (session) => session.accessToken(liveBinding(session), 'access-anna')],
       // The stored session would accept any organization.
-      ['organization', (session) => session.checked(liveBinding(session), { organizationId: ORGANIZATION })],
+      ['organization', (session) => session.checked(liveBinding(session), meOf(ANNA))],
     ];
     for (const [name, change] of changes) {
       const failing: Partial<Vault> = {};
@@ -250,14 +250,14 @@ describe('the session', () => {
   test('a binding ends with its session, its person and its organization', async () => {
     const { session } = phoneWith({});
     await session.signIn('anna@example.test', 'x');
-    session.checked(liveBinding(session), { organizationId: ORGANIZATION });
+    session.checked(liveBinding(session), meOf(ANNA));
     const first = liveBinding(session);
     expect(session.isLive(first)).toBe(true);
     expect(session.isLive({ ...first, organizationId: OTHER_ORGANIZATION })).toBe(false);
     expect(session.isLive({ ...first, userId: BEN })).toBe(false);
     session.signOutHere();
     await session.signIn('anna@example.test', 'x');
-    session.checked(liveBinding(session), { organizationId: ORGANIZATION });
+    session.checked(liveBinding(session), meOf(ANNA));
     expect(session.isLive(first)).toBe(false);
     // What an old request still wants to say about its session is void too.
     session.end(first, 'forbidden');

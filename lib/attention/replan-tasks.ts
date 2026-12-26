@@ -3,21 +3,19 @@ import 'server-only';
 // The planner's „Einsatz umplanen“ tasks behind the attention Server Actions
 // in `./actions`: an approved vacation that takes a person away from a
 // scheduled visit, or a visit after the person's exit, which the handover
-// left open. Derived live from the open absences the approver queue reads in
-// the same request and the planning reader the approval card uses; never
+// left open. Derived live from the open absences of the first sets and the
+// planning reader the approval card uses; never
 // stored.
 
 import { loadAbsencesAffectedVisits, type AbsenceVisitWindow } from '@/lib/calendar/absence-visits';
 import { getBusinessTodayIso, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import type { ActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { logError } from '@/lib/logging';
-import { readOpenAbsences } from '@/lib/vacation/server';
 import { readPersonNames } from './notifications';
 import { dedupeAttentionItems } from './resolution';
 import type { AttentionTask } from './types';
 import type { AbsenceAffectedVisit } from '@/lib/calendar/absence-visits-types';
-import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import type { AttentionFirstSets } from './first-sets';
 
 /**
  * Whether the visit has started, the rule that makes it history the planning
@@ -40,24 +38,19 @@ const LEAVER_WINDOW_END = '9999-12-30';
  */
 export async function deriveVisitReplanTasks(
   context: ActionContext,
+  { office }: Pick<AttentionFirstSets, 'office'>,
 ): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
-  if (!canDoOfficeWork(context.role)) return { tasks: [], failed: false };
+  if (!office) return { tasks: [], failed: false };
   const admin = createSupabaseAdminClient();
   const today = getBusinessTodayIso();
-  // The approver queue's read of the open absences, shared within one request.
-  const openAbsences = await readOpenAbsences(context.orgId, today);
-  if (openAbsences.error) {
-    logError('Failed to load open absences for replanning', openAbsences.error);
-    return { tasks: [], failed: true };
-  }
-  const vacations = openAbsences.data.vacations.filter((row) => row.status === 'approved');
+  const vacations = office.open_absences.vacations.filter((row) => row.status === 'approved');
   const absences: AbsenceVisitWindow[] = [
     ...vacations.map((vacation) => ({
       employeeRecordId: vacation.employee_record_id,
       from: vacation.start_date > today ? vacation.start_date : today,
       to: vacation.end_date,
     })),
-    ...openAbsences.data.leaverWindows.map((window) => ({ ...window, to: LEAVER_WINDOW_END })),
+    ...office.open_absences.leaverWindows.map((window) => ({ ...window, to: LEAVER_WINDOW_END })),
   ];
   const affected = await loadAbsencesAffectedVisits({ admin, orgId: context.orgId, absences });
   if (!affected) return { tasks: [], failed: true };

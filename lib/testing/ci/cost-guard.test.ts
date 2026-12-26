@@ -49,6 +49,8 @@ function replay(
     groups: realGroups,
     changedFiles,
     graph: new Map(),
+    lintOnly: plan.tooling.lintOnly,
+    fullRun: undefined,
     fullReason: plan.fullReason,
     everyGroupOf: plan.tooling.fast,
     rowChanges: [],

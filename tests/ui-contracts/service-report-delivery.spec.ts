@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { visibleText } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 // „Versand“ of a Servicebericht ("Sending a Servicebericht"): a send whose
@@ -67,6 +68,85 @@ test('an email whose answer was lost is sent again under its key, also after „
   expect([first, changed], 'a new email after a confirmed send replayed an earlier one').not.toContain(next);
 });
 
+test('a send runs once at a time, its focus stays in the form and a wrong address leads to its field', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'service-report-delivery');
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const recipient = dialog.getByLabel('Empfänger');
+  const send = dialog.getByRole('button', { name: 'Senden' });
+  const openEmail = dialog.getByRole('button', { name: 'Per E-Mail senden' });
+
+  await openEmail.click();
+  await expect(recipient, 'the step opened without a focused field').toBeFocused();
+  await recipient.fill('hausmeister');
+  await send.click();
+  const wrong = dialog.getByText('Gib eine E-Mail-Adresse ein', { exact: false });
+  await expect(wrong).toBeVisible();
+  await expect(recipient).toBeFocused();
+  await recipient.fill('hausmeister@lindenhof.example');
+  await expect(wrong).toBeHidden();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await send.click();
+  const first = await heldAttemptKey(page, 1);
+  await expect(recipient, 'the pressed button took the focus with it').toBeFocused();
+  const fields = [recipient, dialog.getByLabel('Betreff'), dialog.getByLabel('Nachricht')];
+  for (const field of fields)
+    await expect(field, 'a field takes text that is thrown away').not.toBeEditable();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x');
+  await expect(recipient, 'the email changed while it was sent').toHaveValue('hausmeister@lindenhof.example');
+  expect(await heldAttemptKey(page, 1), 'a second press sent the email twice').toBe(first);
+
+  await answerHeldWrite(page, 'lost_answer');
+  await expect(dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false })).toBeVisible();
+  for (const field of fields) await expect(field, 'a failed send keeps its fields locked').toBeEditable();
+  await expect(recipient, 'the failure took the focus with it').toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await heldAttemptKey(page, 2), 'the same email was sent as a new one').toBe(first);
+  await answerHeldWrite(page, 'lost_answer');
+  await dialog.getByRole('button', { name: 'Zurück' }).click();
+  await expect(openEmail, 'the way back left the focus on the dialog').toBeFocused();
+});
+
+test('on a phone only the X closes the dialog; from the tablet on the footer does it too', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const close = dialog.getByRole('button', { name: 'Schließen', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Per E-Mail senden' })).toBeEnabled();
+  await expect(close).toHaveCount(1);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(close).toHaveCount(2);
+});
+
+test('on a phone a retried read of the sends leaves the focus on a button the phone shows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+  await page.evaluate(() => {
+    window.uiContractDeliveryReadFails = true;
+  });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractDeliveryReadFails = false;
+  });
+  await retry.click();
+  await expect(
+    dialog.getByRole('button', { name: 'Als manuell versendet markieren' }),
+    'the retry took the focus with it',
+  ).toBeFocused();
+});
+
 test('a manual record keeps its note and key across „Zurück“ until it is confirmed, and the note waits for the answer', async ({
   page,
 }) => {
@@ -80,10 +160,11 @@ test('a manual record keeps its note and key across „Zurück“ until it is co
   await note.fill('per Post');
   await record.click();
   const first = await heldAttemptKey(page, 1);
-  await expect(note, 'the note changed while its record was pending').toBeDisabled();
+  await expect(note, 'the note changed while its record was pending').not.toBeEditable();
+  await expect(note, 'the pressed button took the focus with it').toBeFocused();
   await answerHeldWrite(page, 'lost_answer');
   await expect(dialog.getByText('Der Versand konnte nicht vermerkt werden.', { exact: false })).toBeVisible();
-  await expect(note).toBeEnabled();
+  await expect(note).toBeEditable();
 
   await dialog.getByRole('button', { name: 'Zurück' }).click();
   await dialog.getByRole('button', { name: 'Als manuell versendet markieren' }).click();
@@ -108,4 +189,75 @@ test('a manual record keeps its note and key across „Zurück“ until it is co
   await record.click();
   const next = await heldAttemptKey(page, 4);
   expect([first, changed], 'a new record after a confirmed one replayed an earlier one').not.toContain(next);
+});
+
+for (const screen of [
+  { name: 'a phone held sideways', width: 667, height: 375 },
+  { name: 'a small upright phone', width: 375, height: 667 },
+]) {
+  test(`on ${screen.name} the email step opens at its note, and a refusal keeps room for its field and buttons`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: screen.width, height: screen.height });
+    await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+    await page.evaluate(() => {
+      window.uiContractDeliveryLong = true;
+    });
+    await page.getByRole('button', { name: 'Versand' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
+    const recipient = dialog.getByLabel('Empfänger');
+    await expect(recipient).toBeFocused();
+    const note = dialog.getByText('Frag am besten beim Kunden nach', { exact: false });
+    await expect(note).toBeInViewport();
+    const opening = await note.evaluate((element) => {
+      const body = element.closest('[data-slot="dialog-body"]');
+      if (!body) throw new Error('The note stands outside the scrolling body.');
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+      const shown = body.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+      return { scrolled: body.scrollTop, shownLines: Math.floor(shown / lineHeight) };
+    });
+    expect(opening.scrolled, 'the focus scrolled the note about the earlier email away').toBe(0);
+    expect(opening.shownLines, 'the note does not start in view').toBeGreaterThanOrEqual(2);
+    await expect(recipient, 'the note is not read with its field').toHaveAccessibleDescription(
+      /ist unklar\. Frag am besten beim Kunden nach/,
+    );
+    await dialog.getByRole('button', { name: 'Senden' }).click();
+    await heldAttemptKey(page, 1);
+    await answerHeldWrite(page, 'lost_answer');
+    await expect(
+      dialog.getByText('Die E-Mail konnte nicht versendet werden.', { exact: false }),
+    ).toBeVisible();
+
+    await recipient.scrollIntoViewIfNeeded();
+    await expect(recipient, 'the email’s scroll area cuts its field').toBeInViewport({ ratio: 1 });
+    for (const name of ['Senden', 'Zurück']) {
+      await expect(dialog.getByRole('button', { name }), `„${name}“ lies outside the screen`).toBeInViewport({
+        ratio: 1,
+      });
+    }
+  });
+}
+
+test('the field’s problem is read with the note about an earlier email, and a step without that note shows its field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await openContractFixture(page, 'service-report-delivery', { stylesheet: true, extraCss: appFonts() });
+  await page.evaluate(() => {
+    window.uiContractDeliveryLong = true;
+  });
+  await page.getByRole('button', { name: 'Versand' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Als manuell versendet markieren' }).click();
+  const note = dialog.getByLabel('Notiz');
+  await expect(note).toBeFocused();
+  await expect(note, 'the focused field lies outside the screen').toBeInViewport({ ratio: 1 });
+
+  await dialog.getByRole('button', { name: 'Zurück' }).click();
+  await dialog.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  const recipient = dialog.getByLabel('Empfänger');
+  await recipient.fill('hausmeister');
+  await dialog.getByRole('button', { name: 'Senden' }).click();
+  await expect(recipient).toHaveAccessibleDescription(/Gib eine E-Mail-Adresse ein.*ist unklar/);
 });
