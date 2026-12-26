@@ -3,6 +3,7 @@ import { AccountingSettingsSkeleton } from '@/components/loading-states/accounti
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
 import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
@@ -17,6 +18,7 @@ import { OrganizationProvider, useOrganization } from '@/components/organization
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
 import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
@@ -24,6 +26,7 @@ import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 import { ContractPathname, usePathname } from './service-boundaries';
 
@@ -39,6 +42,8 @@ declare global {
     sidebarSettingsLoaded?: () => void;
     /** The membership read of the settings failed. */
     sidebarSettingsFailed?: boolean;
+    /** Refreshes the organization page with a failed read of its organization, or with one that worked again. */
+    failOrganizationRead?: (failed: boolean) => void;
     /** How many page titles each commit of a navigation left in view. */
     settingsTitleCounts?: number[];
     /** Every page title the settings showed since the page load. */
@@ -206,11 +211,52 @@ function AccountingFixture() {
   );
 }
 
+const ORGANIZATION_READ = {
+  name: 'Musterbetrieb Haustechnik GmbH',
+  uniqueCode: 'ABC234',
+  createdAtLabel: '1. September 2026',
+  memberCount: 12,
+};
+const DELETION_SCOPE: OrganizationDeletionScope = {
+  members: 12,
+  openInvites: 0,
+  clients: 3,
+  projects: 1,
+  jobs: 5,
+  employeeRecords: 2,
+  documents: 4,
+  retainedDocuments: 0,
+  timeTrackedPeople: 0,
+  closedPeriods: 0,
+  payrollExports: 0,
+  retentionRefusals: [],
+};
+
+function OrganizationRoute(): ReactElement {
+  const [organization, setOrganization] = useState<typeof ORGANIZATION_READ | null>(ORGANIZATION_READ);
+  useEffect(() => {
+    window.failOrganizationRead = (failed) => setOrganization(failed ? null : { ...ORGANIZATION_READ });
+  }, []);
+  const isAdmin = window.sidebarFitRole === 'admin';
+  return (
+    <OrganizationSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      organization={organization}
+      deletionScope={isAdmin ? DELETION_SCOPE : null}
+      aiSwitch={isAdmin ? { released: true, enabled: true, revision: 1 } : null}
+      aiMemoryHref="/einstellungen/organisation/ki-wissen"
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
+  if (ownsFrame && section.slug === 'organisation')
+    return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (
