@@ -129,9 +129,12 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [wizardState, setWizardState] = useState(initialState);
   const [completionState, setCompletionState] = useState<CompletionState | null>(null);
-  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure(CODE_FIELD_ID);
   const [currentOtpCode, setCurrentOtpCode] = useState('');
   const [newEmailOtpCode, setNewEmailOtpCode] = useState('');
+  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure(
+    CODE_FIELD_ID,
+    wizardState.step === 'verify_new' ? newEmailOtpCode : currentOtpCode,
+  );
   const tasks = useEmailChangeTasks();
   const now = useWallClockTick(1000, true, countdownEnd(wizardState));
   const emailForm = useNewEmailForm(initialState, setWizardState);

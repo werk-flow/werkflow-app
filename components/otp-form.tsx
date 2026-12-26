@@ -162,7 +162,7 @@ function OtpResendPrompt({ resendCooldown, isResending, handleResend }: ReturnTy
 export function OTPForm({ email, inviteCode, returnPath = null, className, ...props }: OTPFormProps) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [code, setCode] = useState('');
-  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure('otp');
+  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure('otp', code);
   const { run: runSubmit, isPending: isSubmitting } = usePendingTask();
   const { resendCooldown, isResending, handleResend } = useOtpResend({
     supabase,

@@ -103,9 +103,12 @@ export function applyCodeResult(
   setError: (error: string | null) => void,
   refuseCode: (error: string) => void,
 ): void {
-  applyResultError(result, setState, setError);
-  if (!result.success && (result.error === 'invalid_code' || result.error === 'new_email_invalid_code'))
-    refuseCode(translateActionError(result.error));
+  if (result.success || (result.error !== 'invalid_code' && result.error !== 'new_email_invalid_code')) {
+    applyResultError(result, setState, setError);
+    return;
+  }
+  setState(result.state);
+  refuseCode(translateActionError(result.error));
 }
 
 export type EmailChangeTimers = {

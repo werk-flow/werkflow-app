@@ -158,6 +158,21 @@ async function expectUnmarkedCode(page: Page, code: Locator, sentence: string): 
   await expect(code).not.toHaveAttribute('aria-invalid');
 }
 
+/** Types another code while the first is being checked. The focus then rests elsewhere, so taking it would show. */
+async function retypeCode(code: Locator, next: string): Promise<void> {
+  // A full field would replace only its last digit.
+  await code.clear();
+  await code.fill(next);
+  await code.blur();
+}
+
+async function expectUntouchedCode(page: Page, code: Locator, typed: string): Promise<void> {
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(code).not.toHaveAttribute('aria-invalid');
+  await expect(code).not.toBeFocused();
+  await expect(code).toHaveValue(typed);
+}
+
 /** A refusal as Auth sends it: the client reads the code only where the version header is exposed to the page. */
 const authRefusal = (status: number, code: string) => ({
   status,
@@ -200,6 +215,35 @@ test('a sign-in code that is incomplete or refused marks its field until it is c
   expect(checked).toEqual([SIGN_IN_CHECK]);
 });
 
+test('a refused sign-in code says nothing about the one typed meanwhile', async ({ page }) => {
+  await openContractFixture(page, 'auth-url-code-form', { stylesheet: true });
+  const held: Route[] = [];
+  const checked = await answerSignInCheck(page, async (route) => void held.push(route));
+  const code = page.getByRole('textbox', { name: 'Verifizierungscode' });
+  const confirm = page.getByRole('button', { name: 'Code bestätigen' });
+  const busy = page.getByRole('button', { name: 'Überprüfung läuft…' });
+  await code.fill('111111');
+  await confirm.click();
+  await expect(busy).toBeDisabled();
+  await expect.poll(() => held.length).toBe(1);
+  await retypeCode(code, '222222');
+  await held[0]?.fulfill(authRefusal(403, 'otp_expired'));
+  await expect(confirm).toBeEnabled();
+  await expectUntouchedCode(page, code, '222222');
+
+  await confirm.click();
+  await expect(busy).toBeDisabled();
+  await expect.poll(() => held.length).toBe(2);
+  await retypeCode(code, '333333');
+  await held[1]?.fulfill(authRefusal(429, 'over_request_rate_limit'));
+  await expectUnmarkedCode(page, code, 'Zu viele Versuche. Bitte warte etwas und versuche es dann erneut.');
+  await expect(code).toHaveValue('333333');
+  expect(checked).toEqual([
+    expect.objectContaining({ token: '111111' }),
+    expect.objectContaining({ token: '222222' }),
+  ]);
+});
+
 for (const { cause, answer, sentence } of [
   {
     cause: 'a rate limit',
@@ -228,20 +272,28 @@ for (const { cause, answer, sentence } of [
   });
 }
 
-for (const { fixture, confirm, wrong, spent } of [
+for (const { fixture, confirm, busy, wrong, spent } of [
   {
     fixture: 'auth-url-email-current',
     confirm: 'Code bestätigen',
+    busy: 'Code wird geprüft…',
     wrong: 'Der eingegebene Code ist ungültig.',
     spent: 'Zu viele Versuche. Bitte warte etwas und fordere dann einen neuen Code an.',
   },
   {
     fixture: 'auth-url-email-new',
     confirm: 'Neue E-Mail-Adresse bestätigen',
+    busy: 'Neue Adresse wird bestätigt…',
     wrong: 'Der Code für die neue E-Mail-Adresse ist ungültig.',
     spent: 'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte sende einen neuen Code.',
   },
-] satisfies { fixture: AuthUrlFixtureName; confirm: string; wrong: string; spent: string }[]) {
+] satisfies {
+  fixture: AuthUrlFixtureName;
+  confirm: string;
+  busy: string;
+  wrong: string;
+  spent: string;
+}[]) {
   test(`${fixture}: a wrong code marks its field, any other refusal stays with the step`, async ({
     page,
   }) => {
@@ -253,10 +305,34 @@ for (const { fixture, confirm, wrong, spent } of [
     await code.fill('123456');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await send.click();
+    await expect(page.getByRole('button', { name: busy })).toBeDisabled();
     await answerHeldWrite(page, 'code');
     await expectRefusedCode(page, code, wrong);
     await send.click();
+    await expect(page.getByRole('button', { name: busy })).toBeDisabled();
     await answerHeldWrite(page, 'attempts');
     await expectUnmarkedCode(page, code, spent);
+  });
+
+  test(`${fixture}: a refused code says nothing about the one typed meanwhile`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true });
+    const code = page.getByRole('textbox', { name: 'Bestätigungscode' });
+    const send = page.getByRole('button', { name: confirm });
+    await code.fill('111111');
+    await send.click();
+    await expect(page.getByRole('button', { name: busy })).toBeDisabled();
+    await retypeCode(code, '222222');
+    await answerHeldWrite(page, 'code');
+    await expect(send).toBeEnabled();
+    await expectUntouchedCode(page, code, '222222');
+
+    await send.click();
+    await expect(page.getByRole('button', { name: busy })).toBeDisabled();
+    await retypeCode(code, '333333');
+    await answerHeldWrite(page, 'attempts');
+    await expectUnmarkedCode(page, code, spent);
+    await expect(code).toHaveValue('333333');
+    const sent = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+    expect(sent).toEqual(['111111', '222222']);
   });
 }
