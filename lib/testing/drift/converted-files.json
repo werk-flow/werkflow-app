@@ -11,15 +11,55 @@
     "app/(app)/meldungen/loading.tsx",
     "components/loading-states/meldungen-page-skeleton.tsx"
   ],
+  "admin-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
+  "buero-rechnungen": [
+    "app/(app)/rechnungen/(page)/page.tsx",
+    "app/(app)/rechnungen/(page)/loading.tsx",
+    "components/rechnungen/invoices-content.tsx",
+    "components/rechnungen/invoices-page-skeleton.tsx"
+  ],
   "employee-meldungen": [
     "app/(app)/meldungen/page.tsx",
     "app/(app)/meldungen/loading.tsx",
     "components/loading-states/meldungen-page-skeleton.tsx"
   ],
+  "admin-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
+  ],
+  "employee-qualifikationen": [
+    "app/(app)/qualifikationen/page.tsx",
+    "app/(app)/qualifikationen/loading.tsx",
+    "components/loading-states/qualifikationen-page-skeleton.tsx",
+    "components/mitarbeiter/own-qualification-overview.tsx",
+    "components/mitarbeiter/own-qualification-sections.tsx"
+  ],
   "dialog-auftrag-erstellen": [
     "components/auftraege/forms/create-auftrag-project-dialog.tsx",
     "components/auftraege/forms/create-job-form-content.tsx",
     "components/auftraege/forms/create-job-form-sections.tsx"
+  ],
+  "buero-abrechnung-auftrag": [
+    "app/(app)/auftraege/abrechnung/[targetType]/[targetId]/page.tsx",
+    "app/(app)/auftraege/abrechnung/[targetType]/[targetId]/loading.tsx",
+    "components/auftraege/billing/billing-review-page.tsx",
+    "components/auftraege/billing/kept-billing-review.tsx",
+    "components/auftraege/billing/billing-review-content.tsx",
+    "components/auftraege/billing/billing-review-facts.tsx",
+    "components/auftraege/billing/billing-step-form.tsx",
+    "components/auftraege/billing/billing-source-row.tsx",
+    "components/auftraege/billing/festpreis-row.tsx",
+    "components/auftraege/billing/billing-step-history.tsx",
+    "components/auftraege/billing/billing-correction-dialog.tsx",
+    "components/loading-states/billing-review-skeleton.tsx"
   ],
   "admin-ki": ["app/(app)/ki/(page)/page.tsx", "components/ki/ki-chat.tsx"],
   "admin-ki-auftrag": ["components/ki/ki-panel.tsx"],

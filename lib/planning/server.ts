@@ -249,11 +249,19 @@ async function loadDailyTargetRows(input: {
   const [schedulesResult, conditionsResult, calendar, vacationSpans, sicknessSpans, pendingVacationResult] =
     await Promise.all([
       readInBatches(employeeRecordIds, (ids) =>
-        input.admin
-          .from('work_schedules')
-          .select('*')
-          .eq('organization_id', input.orgId)
-          .in('employee_record_id', [...ids]),
+        readCompleteRows(
+          (from, to) =>
+            input.admin
+              .from('work_schedules')
+              .select('*')
+              .eq('organization_id', input.orgId)
+              .in('employee_record_id', [...ids])
+              // A version applies until the next one starts, so the one in force on the first day can be any age.
+              .lte('valid_from', windowEnd)
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
       ),
       readInBatches(employeeRecordIds, (ids) =>
         readCompleteRows(

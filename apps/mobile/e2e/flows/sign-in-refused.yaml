@@ -18,6 +18,7 @@ tags:
 - runFlow: ../steps/password-focused.yaml
 - eraseText: 10
 - inputText: Richtig-2026
+- assertVisible: •+.?
 - pressKey: Enter
 - runFlow: ../steps/signed-in.yaml
 - launchApp:
@@ -35,10 +36,15 @@ tags:
     start: 50%,45%
     end: 50%,15%
 - tapOn: Anmelden
+# The first field with a problem has the cursor. This check comes first: when the simulator stalls, iOS gives
+# up on the keyboard after 5 s and takes the cursor away again.
+- runFlow: ../steps/email-focused.yaml
 - assertVisible: Bitte gib eine gültige E-Mail-Adresse ein.
 - assertVisible: Bitte gib dein Passwort ein.
-# The first field with a problem has the cursor.
+- tapOn: E-Mail, Pflichtfeld
+- runFlow: ../steps/email-focused.yaml
 - inputText: monteur@example.com
+- assertVisible: (?-i:monteur@example.com)
 - assertNotVisible: Bitte gib eine gültige E-Mail-Adresse ein.
 - runFlow:
     file: ../steps/sign-in.yaml

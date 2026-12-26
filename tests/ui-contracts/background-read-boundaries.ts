@@ -3,7 +3,7 @@
 import { readPlanningOptionContract } from './planning-option-service-boundaries';
 import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
-import { getWorkLifecycleSnapshot } from './lifecycle-boundaries';
+import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
 import { readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
@@ -59,15 +59,18 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
         plannedDate: window.uiContractKiPlannedDate ?? null,
       },
     };
-  if (kind === 'job-details' && window.uiContractSavedRelations)
+  if (kind === 'job-details' && (window.uiContractSavedRelations || window.uiContractWarnings))
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
+  if (kind === 'next-job-number') return { success: true, jobNumber: 'AUF-2026-156' };
+  if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
+  if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')
     return readApprovalContract(kind);
   if (
