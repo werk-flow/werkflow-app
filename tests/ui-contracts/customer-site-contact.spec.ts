@@ -111,15 +111,27 @@ test('a repeated exception keeps its key until the contact opens, another one ta
   await send('Rohrbruch', null);
   // The contact opened, so the same reason is a new exception.
   await open();
+  await send('Rohrbruch', 'transport');
+  // So is it once the contact opened without a warning, because the preference was lifted for a while.
+  await guard.getByRole('button', { name: SHARED_COPY.action.close, exact: true }).click();
+  await page.evaluate(() => {
+    window.uiContractGuidance = 'clear';
+  });
+  await open();
+  await expect.poll(() => openedLinks(page)).toHaveLength(2);
+  await page.evaluate(() => {
+    window.uiContractGuidance = undefined;
+  });
+  await open();
   await send('Rohrbruch', null);
   const keys = await page.evaluate(() =>
     window.uiContractWrites.calls.map(
       ({ input }) => /"attemptKey":"([^"]+)"/.exec(JSON.stringify(input))?.[1],
     ),
   );
-  const [first, , , changed, , later] = keys;
-  expect(keys).toEqual([first, first, first, changed, changed, later]);
-  expect(new Set([first, changed, later, undefined]).size).toBe(4);
+  const [first, , , changed, , later, unwarned] = keys;
+  expect(keys).toEqual([first, first, first, changed, changed, later, unwarned]);
+  expect(new Set([first, changed, later, unwarned, undefined]).size).toBe(5);
 });
 
 test("the customer's own number goes through the same check", async ({ page }) => {

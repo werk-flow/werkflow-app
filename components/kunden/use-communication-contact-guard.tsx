@@ -148,8 +148,9 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
   const [exception, setException] = useState<ExceptionDraft>(EMPTY_EXCEPTION);
-  // One key per typed exception, until its contact opens: a repeat after a lost answer adds no second
-  // history entry, also from a guard opened again.
+  // One key per typed exception, until a contact opens: a repeat after a lost answer adds no second
+  // history entry, also from a guard opened again. Only the last sent exception keeps its key, so one
+  // repeated after another exception or an opened contact is recorded again.
   const attempt = usePayloadAttemptKey();
   const { run: runGuardTask, isPending } = usePendingTask();
   // The server check runs on the link click itself; the caller shows the
@@ -169,6 +170,7 @@ export function useCommunicationContactGuard({ clientId }: { clientId: string })
         return;
       }
       if (checked.warnings.length === 0) {
+        attempt.settle();
         loadDocument(input.href);
         return;
       }

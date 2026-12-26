@@ -8,11 +8,8 @@
 -- The request is what the person entered: customer, Ansprechpartner, channel, purpose and reason. The
 -- warnings stay out of it, because the server reads them from the current Kontaktvorgaben, which may change
 -- between two sends. For the same reason the function, and no longer its caller, refuses a call without
--- warnings (exception_not_required): it does so after the claim, so a repeat is answered first.
---
--- Expand-only: the parameters of the replaced function keep their names and order, and the new one defaults
--- to null. The result becomes void: the deployed build reads only the error, and it never sends a call
--- without warnings.
+-- warnings (exception_not_required): it does so after the claim, so a repeat is answered first. The deployed
+-- build never sends a call without warnings.
 
 -- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release calls this function by name with its 8 parameters, unchanged in the replacement below, and reads no result; the added p_attempt_key defaults to null
 drop function public.record_client_communication_exception(uuid, uuid, uuid, text, text, jsonb, text, uuid);

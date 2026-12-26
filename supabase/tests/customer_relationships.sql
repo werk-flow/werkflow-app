@@ -177,11 +177,12 @@ create function pg_temp.record_exception(
   p_contact uuid default null,
   p_actor uuid default '10100000-0000-0000-0000-000000000002',
   p_organization uuid default '10100000-0000-0000-0000-000000000010',
-  p_client uuid default '10100000-0000-0000-0000-000000000020'
+  p_client uuid default '10100000-0000-0000-0000-000000000020',
+  p_purpose text default 'appointment_service'
 ) returns void language sql as $$
   select public.record_client_communication_exception(
     p_organization_id => p_organization, p_client_id => p_client, p_contact_id => p_contact,
-    p_channel => p_channel, p_purpose => 'appointment_service', p_warnings => p_warnings,
+    p_channel => p_channel, p_purpose => p_purpose, p_warnings => p_warnings,
     p_reason => p_reason, p_actor_id => p_actor, p_attempt_key => p_key);
 $$;
 -- The refusal of a call, or null when it answered.
@@ -230,6 +231,10 @@ begin
       format('select pg_temp.record_exception(%L, p_channel => %L)', first_key, 'email'), 'attempt_changed'),
     ('another Ansprechpartner under the key', format('select pg_temp.record_exception(%L, p_contact => %L)',
       first_key, '10100000-0000-0000-0000-000000000021'), 'attempt_changed'),
+    ('another customer under the key', format('select pg_temp.record_exception(%L, p_client => %L)',
+      first_key, '10100000-0000-0000-0000-000000000030'), 'attempt_changed'),
+    ('another purpose under the key',
+      format('select pg_temp.record_exception(%L, p_purpose => %L)', first_key, 'marketing'), 'attempt_changed'),
     ('another person under the key', format('select pg_temp.record_exception(%L, p_actor => %L)',
       first_key, '10100000-0000-0000-0000-000000000001'), 'attempt_changed'),
     ('an employee with the key', format('select pg_temp.record_exception(%L, p_actor => %L)',
