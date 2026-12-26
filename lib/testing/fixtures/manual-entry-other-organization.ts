@@ -2,7 +2,7 @@
 // clocked in at another organization keeps a new open entry out, and the
 // refusal names that organization only to a caller who is a member there.
 import assert from 'node:assert/strict';
-import { mock, setSystemTime } from 'bun:test';
+import { setSystemTime } from 'bun:test';
 import { ORGANIZATION_A, ORGANIZATION_B, installActionWorld, signInAs } from './action-boundary-world';
 import { databaseSnapshot } from './workforce-boundary-support';
 
@@ -40,14 +40,6 @@ const world = installActionWorld({
   ],
   time_periods: [],
 });
-// The organization's break settings have their own tests; manual breaks stand in.
-mock.module('@/lib/time-tracking/organization-settings-read', () => ({
-  readOrganizationSettings: async () => ({
-    breakMode: 'manual',
-    autoBreakThresholdMinutes: 360,
-    autoBreakDurationMinutes: 30,
-  }),
-}));
 const { addManualEntry } = await import('@/lib/time-tracking/entry-write-actions');
 
 // An open clock-in for the employee an hour later, in the named organization.
