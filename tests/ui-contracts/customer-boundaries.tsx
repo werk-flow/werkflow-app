@@ -260,7 +260,7 @@ const workJob = (id: string, title: string, values: Partial<Job> = {}): Job => (
 const WORK_PROJECT: ProjectWithDetails = {
   ...workRecord,
   id: 'contract-project',
-  name: 'Badsanierung',
+  name: 'Badsanierung mit neuer Dusche, neuen Leitungen und Heizkörper in allen vier Wohnungen im Erdgeschoss, im ersten Stock und im Dachgeschoss',
   projectNumber: 'PRJ-1',
   statusOverride: null,
   executionStateOverride: null,
@@ -277,7 +277,11 @@ const LINKED_WORK = {
   jobs: [
     workJob('1', 'Pumpe tauschen', { plannedDate: '2026-12-01' }),
     workJob('2', 'Ventil dichten', { plannedDate: '2026-12-02', executionState: 'in_progress' }),
-    workJob('3', 'Wanne setzen', { projectId: WORK_PROJECT.id }),
+    workJob(
+      '3',
+      'Wanne setzen, anschließen, abdichten und den Ablauf prüfen, in allen vier Wohnungen im Erdgeschoss, im ersten Stock und im Dachgeschoss',
+      { projectId: WORK_PROJECT.id },
+    ),
   ],
   projects: [WORK_PROJECT],
   clientMap: { [workRecord.clientId]: 'Sanitär Kaya' },

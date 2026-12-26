@@ -76,6 +76,8 @@ type DatedRow = Summary & {
   /** Read aloud before the date, where the page shows more than one kind of date. */
   dateLabel?: string;
   time?: ReactNode;
+  /** Two lines for the title on a phone, where the row's menu takes the width of one. */
+  longTitle?: boolean;
   status: ReactNode;
   actions?: ReactNode;
 };
@@ -109,6 +111,8 @@ function LoadingBar({ second, className }: { second?: boolean; className: string
 
 function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: boolean }) {
   const state = item.kind === 'file' && item.status;
+  const cut =
+    item.kind === 'dated' && item.longTitle ? 'line-clamp-2 wrap-anywhere sm:block sm:truncate' : 'truncate';
   return (
     <div className="min-w-0 flex-1">
       <div
@@ -116,7 +120,7 @@ function RecordSummary({ item, loading }: { item: DatedRow | FileRow; loading: b
         style={
           item.kind === 'file' ? { fontSize: 'clamp(var(--text-action), 5cqi, var(--text-sm))' } : undefined
         }
-        className={cn('text-sm font-semibold leading-5', item.link ? 'truncate' : 'wrap-anywhere')}
+        className={cn('text-sm font-semibold leading-5', item.link ? cut : 'wrap-anywhere')}
       >
         {loading ? <LoadingBar className="h-3.5 w-2/3" /> : item.title}
       </div>

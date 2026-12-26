@@ -186,6 +186,7 @@ const JobRow = memo(
     return (
       <RecordRow
         kind="dated"
+        longTitle
         {...workSummary(job, visibleColumns, { clientName, people, visit, open: visitsKnown && waiting })}
         link={{ href: detailHref, prefetch: false }}
         status={workStatus(job, visibleColumns, isActive)}
@@ -275,6 +276,7 @@ const ProjectRow = memo(
       <>
         <RecordRow
           kind="dated"
+          longTitle
           {...workSummary(project, visibleColumns, {
             clientName,
             people,

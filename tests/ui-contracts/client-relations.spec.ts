@@ -128,6 +128,27 @@ test('a visit over several days keeps its two lines on a phone and its whole spa
   }
 });
 
+test('the title of a work row takes two lines on a phone and one on a desktop', async ({ page }) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
+  await work.getByRole('button', { name: '1 Auftrag im Projekt, 0 erledigt' }).click();
+  for (const [width, lines] of [
+    [375, 2],
+    [1280, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of [/^Badsanierung mit/, /^Wanne setzen/]) {
+      const title = await work
+        .getByText(name)
+        .evaluate(({ clientHeight, clientWidth, scrollHeight, scrollWidth }) => ({
+          height: clientHeight,
+          cut: scrollHeight > clientHeight || scrollWidth > clientWidth,
+        }));
+      expect(title, `${name} at ${width} px`).toEqual({ height: 20 * lines, cut: true });
+    }
+  }
+});
+
 test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
   await openContractFixture(page, 'employee-work', { stylesheet: true });
   const headings = page
