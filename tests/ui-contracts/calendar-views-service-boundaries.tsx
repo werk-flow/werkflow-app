@@ -9,8 +9,13 @@ import { reviewTimeCorrectionContract } from './time-approval-boundaries';
  * completes it, so the contract proves optimism, rollback, Undo and the
  * release of refresh ownership against the real components.
  */
-type Result = { success: true } | { success: false; error: string };
-type HeldCall = { kind: 'planning' | 'job' | 'park' | 'unpark' | 'entries'; id: string; input: unknown };
+/** A saved visit answers with its new version, one higher per held call. */
+type Result = { success: true; version: number } | { success: false; error: string };
+type HeldCall = {
+  kind: 'planning' | 'status' | 'job' | 'park' | 'unpark' | 'entries';
+  id: string;
+  input: unknown;
+};
 const held: Array<{ resolve: (result: Result) => void; reject: (error: Error) => void }> = [];
 declare global {
   interface Window {
@@ -26,7 +31,8 @@ window.calendarWriteContract = {
     const call = held[index];
     if (!call) throw new Error(`No held calendar write ${index}`);
     if (outcome === 'reject') call.reject(new Error('controlled transport failure'));
-    else call.resolve(outcome === 'success' ? { success: true } : { success: false, error });
+    else
+      call.resolve(outcome === 'success' ? { success: true, version: 4 + index } : { success: false, error });
   },
 };
 function hold(call: HeldCall): Promise<Result> {
@@ -42,10 +48,13 @@ export function updatePlanningCalendarEntry(
 }
 export function setPlanningOccurrenceStatus(
   occurrenceId: string,
-  ...input: [status: 'skipped' | 'cancelled', reason: string]
+  status: string,
+  reason: string,
+  shownVersion?: number,
 ): Promise<Result> {
-  return hold({ kind: 'planning', id: occurrenceId, input });
+  return hold({ kind: 'status', id: occurrenceId, input: { status, reason, shownVersion } });
 }
+// The edit dialog's other writes; no contract drives them.
 export const reschedulePlanningSeries = unexpectedWrite;
 export const extendPlanningSeriesHorizon = unexpectedWrite;
 export function updateJob(jobId: string, input: Parameters<typeof ServerUpdateJob>[1]): Promise<Result> {

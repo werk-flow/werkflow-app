@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -22,11 +22,11 @@ import {
 } from '@/lib/time-accounts/period-finding-groups';
 import { FINDING_DECISION_LABELS, FINDING_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import type { OpenPeriodSession, TimePeriodDetail } from '@/lib/time-accounts/queries';
-import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { formatBerlin, formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import { TimePeriodFindingDecisionForm } from './time-period-finding-decision-form';
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
-type AbsenceDifferences = NonNullable<TimePeriodDetail['absenceDifferences']>;
+type MonthDifferences = NonNullable<TimePeriodDetail['monthDifferences']>;
 
 function FindingIcon({ severity }: { severity: string }) {
   if (severity === 'close_blocked')
@@ -234,17 +234,23 @@ function FindingCard({
   );
 }
 
-/** The absences that changed after the month was closed. The month counts them once an Admin reopens it. */
-function AbsenceDifferencesCard({
+const DIFFERENCE_LABELS: Readonly<Record<MonthDifferences[number]['causes'][number]['cause'], string>> = {
+  absence: 'Abwesenheit',
+  schedule: 'Wochenplan',
+  employment: 'Ein- oder Austritt',
+};
+
+/** What changed after the month was closed. The month counts it once an Admin reopens it. */
+function MonthDifferencesCard({
   differences,
   viewer,
 }: {
-  differences: AbsenceDifferences;
+  differences: MonthDifferences;
   viewer: FindingViewer;
 }): ReactElement {
   return (
     <FindingCard
-      label="Abwesenheit weicht vom Abschluss ab"
+      label="Angaben weichen vom Abschluss ab"
       severity="approval_required"
       people={differences}
       summary="Der Monat ist noch mit dem alten Stand dieser Tage abgeschlossen."
@@ -257,10 +263,20 @@ function AbsenceDifferencesCard({
       }
     >
       <ul className="divide-y border-t pt-3">
-        {differences.map(({ employeeRecordId, employeeName, dates }) => (
+        {differences.map(({ employeeRecordId, employeeName, causes }) => (
           <li key={employeeRecordId} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
             <p className="font-medium">{employeeName}</p>
-            <p className="text-sm text-muted-foreground">{dates.map(formatGermanDate).join(', ')}</p>
+            {causes.map(({ cause, ranges }) => (
+              <p key={cause} className="text-sm text-muted-foreground">
+                {DIFFERENCE_LABELS[cause]}:{' '}
+                {ranges.map(({ start, end }, index) => (
+                  <Fragment key={start}>
+                    {index > 0 && ', '}
+                    <span className="whitespace-nowrap">{formatGermanDateRange(start, end)}</span>
+                  </Fragment>
+                ))}
+              </p>
+            ))}
           </li>
         ))}
       </ul>
@@ -316,14 +332,14 @@ function FindingGroupCard({
 }
 
 /**
- * The period's Prüfhinweise: the absences a closed month misses first, then one
+ * The period's Prüfhinweise: what a closed month misses first, then one
  * card per kind with the people it affects, what fixes it and where.
  */
 export function TimePeriodFindings({
   periodId,
   findings,
   liveSessions,
-  absenceDifferences,
+  monthDifferences,
   viewer,
 }: {
   periodId: string;
@@ -331,18 +347,18 @@ export function TimePeriodFindings({
   /** Running sessions the calculation has no finding for yet (the page filters them). */
   liveSessions: readonly OpenPeriodSession[];
   /** Absent for a viewer who is neither Admin nor Büro. */
-  absenceDifferences: TimePeriodDetail['absenceDifferences'];
+  monthDifferences: TimePeriodDetail['monthDifferences'];
   viewer: FindingViewer;
 }): ReactElement {
   const groups = groupPeriodFindings([...findings, ...liveSessions.map(liveSessionFinding)]);
-  const hasDifferences = absenceDifferences !== undefined && absenceDifferences.length > 0;
+  const hasDifferences = monthDifferences !== undefined && monthDifferences.length > 0;
   return (
     <section className="space-y-3" aria-labelledby="time-period-findings-title">
       <h3 id="time-period-findings-title" className="font-semibold">
         Prüfhinweise
       </h3>
       <div className="space-y-2">
-        {hasDifferences ? <AbsenceDifferencesCard differences={absenceDifferences} viewer={viewer} /> : null}
+        {hasDifferences ? <MonthDifferencesCard differences={monthDifferences} viewer={viewer} /> : null}
         {groups.length === 0 && !hasDifferences ? (
           <EmptyState
             size="compact"
