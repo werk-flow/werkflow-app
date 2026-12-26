@@ -305,7 +305,12 @@ export function EquipmentFormDialog({
                         <EquipmentAssignmentFields controller={controller} mode={mode} />
                         <EquipmentClassificationFields controller={controller} mode={mode} />
                         <EquipmentTechnicalFields form={form} updateField={updateField} mode={mode} />
-                        <EquipmentWarrantyFields form={form} updateField={updateField} />
+                        <EquipmentWarrantyFields
+                          form={form}
+                          updateField={updateField}
+                          fieldErrors={controller.fieldErrors}
+                          refusedDates={controller.refusedDates}
+                        />
                         {mode !== 'create' && <EquipmentReasonField controller={controller} />}
                       </>
                     ),

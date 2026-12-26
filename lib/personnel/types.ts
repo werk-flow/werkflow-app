@@ -196,8 +196,9 @@ export function getEmploymentState(
 export function getAccessState(
   record: Pick<EmployeeRecord, 'userId' | 'inviteId'>,
   hasPendingInvite: boolean,
+  loginDeleted: boolean,
 ): AccessState {
-  if (record.userId) return 'mit_zugang';
+  if (record.userId) return loginDeleted ? 'ohne_zugang' : 'mit_zugang';
   if (record.inviteId && hasPendingInvite) return 'eingeladen';
   return 'ohne_zugang';
 }

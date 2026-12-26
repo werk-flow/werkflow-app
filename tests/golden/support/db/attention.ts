@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { overdueJobSetSchema, toOverdueJobTasks } from '../../../../lib/attention/job-tasks';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { LIST_ROW_CAP } from '../../../../lib/supabase/query-batches';
@@ -66,4 +67,32 @@ export async function countOfficeOverdueJobTasks(orgId: string): Promise<number>
   });
   if (error) throw new Error(`Office overdue job read failed: ${error.message}`);
   return toOverdueJobTasks(overdueJobSetSchema.parse(data).overdue_jobs, getBusinessTodayIso()).length;
+}
+
+/**
+ * A clock start the server refused because it arrived more than a day late,
+ * recorded as a phone's upload records it. Returns its operation id.
+ */
+export async function seedRefusedClockStart(
+  world: { orgId: string },
+  person: { id: string },
+): Promise<string> {
+  const operationId = crypto.randomUUID();
+  const { error } = await createAdminClient().rpc('record_field_sync_verdicts', {
+    p_organization_id: world.orgId,
+    p_actor_id: person.id,
+    p_verdicts: [
+      {
+        operationId,
+        kind: 'time.transition',
+        outcome: 'conflict',
+        code: 'correction_required',
+        fingerprint: createHash('sha256').update(operationId).digest('hex'),
+        capturedAt: new Date(Date.now() - 26 * 60 * 60_000).toISOString(),
+        sentAt: new Date().toISOString(),
+      },
+    ],
+  });
+  if (error) throw new Error(`The refused clock start was not recorded: ${error.message}`);
+  return operationId;
 }

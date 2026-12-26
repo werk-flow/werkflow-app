@@ -24,7 +24,8 @@ import { useBoardAbsences } from './board-absences-context';
 interface ScheduleParkedDialogProps {
   job: CalendarJob;
   rows: readonly CalendarBoardRow[];
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSchedule: (input: { date: string; time: string | undefined; row: CalendarBoardRow | null }) => void;
 }
 
@@ -68,7 +69,13 @@ function ScheduleParkedPersonField({
 }
 
 /** „Einplanen am …": the keyboard route from the Parkplatz onto the calendar (P1-24a, criterion 33). */
-export function ScheduleParkedDialog({ job, rows, onClose, onSchedule }: ScheduleParkedDialogProps) {
+export function ScheduleParkedDialog({
+  job,
+  rows,
+  open,
+  onOpenChange,
+  onSchedule,
+}: ScheduleParkedDialogProps) {
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [time, setTime] = useState('');
   const [recordId, setRecordId] = useState('');
@@ -76,7 +83,7 @@ export function ScheduleParkedDialog({ job, rows, onClose, onSchedule }: Schedul
   const dateIso = date ? toLocalDateString(date) : '';
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <form
           onSubmit={(event) => {
@@ -122,7 +129,7 @@ export function ScheduleParkedDialog({ job, rows, onClose, onSchedule }: Schedul
           )}
           {error && !date && <ErrorText>{error}</ErrorText>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Abbrechen
             </Button>
             <Button type="submit">Einplanen</Button>
