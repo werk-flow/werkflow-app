@@ -70,6 +70,7 @@ function customer(
     dueDate: deadline,
     openCents,
     owedCents: openCents,
+    reducibleCents: openCents,
     recipientName: null,
     kind: 'rechnung',
     status: 'ausgestellt',
@@ -98,6 +99,7 @@ function supplier(
     dueDate: deadline,
     openCents,
     owedCents: openCents,
+    reducibleCents: openCents,
     kind: 'invoice',
     status: 'approved',
     phone: '0555 02 00 00',
@@ -120,6 +122,7 @@ window.uiContractOpenItems = {
   customers: [
     customer('Gaststätte Alter Hafen', 'RE-2026-0131', '2026-12-04', 238000, {
       owedCents: 476000,
+      reducibleCents: 476000,
       daysOverdue: 24,
       phone: '0555 01 20 31',
     }),

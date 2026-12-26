@@ -151,6 +151,7 @@ test('a supplier row names the next deadline and the expected credit, and opens 
         deadline: null,
         daysOverdue: 0,
         owedCents: 0,
+        reducibleCents: 0,
         openCents: 0,
         creditCents: item.openCents,
       })),
@@ -475,6 +476,51 @@ test('supplier Skonto uses the day alone and a larger payment records no reducti
   await amount.press('Enter');
   await expectHeldWrite(page, 'payment');
   expect((await calls(page))[0]).toMatchObject({ kind: 'payment', side: 'supplier', amountCents: 215000 });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('after a bounced payment only the reducible rest may be discounted', async ({ page }) => {
+  await open(page);
+  await change(page, {
+    customers: await page.evaluate(() =>
+      window.uiContractOpenItems.customers
+        .filter((row) => row.number === 'RE-2026-0136')
+        .map((row) => ({ ...row, owedCents: 12000, reducibleCents: 11925, openCents: 20000 })),
+    ),
+  });
+  const row = rowOf(page, 'RE-2026-0136');
+  await expect(row.getByText('200,00 €')).toBeVisible();
+  await row.getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+  await amount.fill('80,75');
+  await expect(dialog.getByRole('radio', { name: 'Skonto' })).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+  await amount.fill('80,74');
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCount(0);
+  await amount.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  expect((await calls(page))[0]).toMatchObject({ kind: 'payment', amountCents: 8074 });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a lost answer asks for a retry in the same dialog with the same attempt key', async ({ page }) => {
+  await open(page);
+  await rowOf(page, 'RE-2026-0136').getByRole('button').click();
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Zahlung erfassen' });
+  await dialog.getByRole('textbox', { name: 'Betrag' }).fill('100,00');
+  await save.click();
+  await expectHeldWrite(page, 'payment');
+  const sent = await calls(page);
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog.getByText(/Die Antwort ist ausgeblieben.*in diesem Fenster/)).toBeVisible();
+  await save.click();
+  await expectHeldWrite(page, 'payment', 'payment');
+  expect(await calls(page)).toEqual([...sent, ...sent]);
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
 });

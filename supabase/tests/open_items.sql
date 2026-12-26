@@ -159,7 +159,7 @@ begin
     'id', pg_temp.id(101), 'number', (select invoice_number from public.invoices where id = pg_temp.id(101)),
     'kind', 'rechnung', 'status', 'ausgestellt', 'customer_name', 'Hausverwaltung Eiche', 'recipient_name', 'WEG Buche',
     'supplier_name', null, 'phone', '0555 01 20 31', 'due_date', pg_temp.today() + 10, 'deadline', pg_temp.today() + 10,
-    'days_overdue', 0, 'owed_cents', 11925, 'open_cents', 11925, 'credit_cents', 0,
+    'days_overdue', 0, 'owed_cents', 11925, 'reducible_cents', 11925, 'open_cents', 11925, 'credit_cents', 0,
     'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 5, 'basis_points', 200, 'amount_cents', 239),
     'expected_credit_cents', 0, 'set_off_invoice_count', 0));
   if pg_temp.item(customers, pg_temp.id(102)) @> '{"recipient_name":null,"days_overdue":2,"agreed_skonto":null}' is not true
@@ -171,7 +171,7 @@ begin
   perform pg_temp.expect('a supplier''s invoice', pg_temp.item(suppliers, pg_temp.bill(201)), jsonb_build_object(
     'id', pg_temp.bill(201), 'number', 'L-201', 'kind', 'invoice', 'status', 'approved', 'customer_name', null,
     'recipient_name', null, 'supplier_name', 'Rohrhandel Muster', 'phone', '0555 02 11 00',
-    'due_date', pg_temp.today() + 20, 'deadline', pg_temp.today() + 7, 'days_overdue', 0, 'owed_cents', 11900,
+    'due_date', pg_temp.today() + 20, 'deadline', pg_temp.today() + 7, 'days_overdue', 0, 'owed_cents', 11900, 'reducible_cents', 11900,
     'open_cents', 11900, 'credit_cents', 0,
     -- The supplier's percentage is unknown, not zero.
     'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 7, 'basis_points', null, 'amount_cents', null),
@@ -301,6 +301,8 @@ begin
 
   -- Both persons have a name: who recorded the payment and who took it back.
   perform app_private.reverse_invoice_payment(admin_id, org, payment, gen_random_uuid(), pg_temp.today(), 'Falsche Rechnung');
+  perform pg_temp.expect('the reduction remains after reversing just the payment',
+    pg_temp.item(pg_temp.page('supplier', 0), pg_temp.bill(202)) -> 'reducible_cents', '23000');
   if app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202)) -> 'facts' @> jsonb_build_array(
       jsonb_build_object('id', payment, 'recorded_by_name', 'Erika Musterfrau'),
       jsonb_build_object('reverses_payment_id', payment, 'recorded_by_name', 'Max Mustermann')) is not true
@@ -312,6 +314,8 @@ begin
   payment := public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'payment', 20000, pg_temp.today());
   perform public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'refund', 8075, pg_temp.today());
   perform app_private.reverse_invoice_payment(office, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
+  perform pg_temp.expect('a refund never increases the reducible amount',
+    pg_temp.item(pg_temp.page('customer', 0), pg_temp.id(101)) -> 'reducible_cents', '11925');
   perform pg_temp.refused('a rest above the invoice', format('select pg_temp.pay_with_rest(%L, null, 8074, 20000, ''skonto'')',
     pg_temp.id(101)), 'invalid_input');
   perform pg_temp.pay_with_rest(pg_temp.id(101), null, 8075, 20000, 'skonto');

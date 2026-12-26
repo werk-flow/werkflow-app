@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -33,7 +33,9 @@ const REST = [
 ] as const;
 type Rest = (typeof REST)[number]['value'];
 const missing = INVOICE_FAILURE_MESSAGES.invoice_not_found;
+const retryHere = ANSWER_LOST + ' Bleib dafür in diesem Fenster.';
 const failures = {
+  unexpected_error: retryHere,
   invoice_not_found: missing,
   supplier_invoice_not_found: missing,
   supplier_invoice_not_payable: 'Die Rechnung ist nicht mehr zur Zahlung freigegeben.',
@@ -74,13 +76,7 @@ function usePaymentSave(onClose: () => void) {
       setError(null);
       const result = await write().catch(() => null);
       if (!result?.success) {
-        setError(
-          describeFailure(
-            result?.error ?? 'save_failed',
-            failures,
-            'Das Speichern ist fehlgeschlagen. Versuche es erneut.',
-          ),
-        );
+        setError(result ? describeFailure(result.error, failures, retryHere) : retryHere);
         return;
       }
       showBanner({ variant: 'success', message });
@@ -128,9 +124,9 @@ function usePayment(props: PaymentProps) {
   const [attempted, attempt] = useState(false);
   const { save, attemptKey, error, pending } = usePaymentSave(onClose);
   const amount = parsePaymentAmount(draft.amount);
-  const partial = Boolean(amount && amount < balance && !refund && item.owedCents > 0);
   const { kind, description: terms, rest } = restOf(item, amount ?? 0, draft.day, draft.choice);
-  const reduction = partial && kind === 'reduction';
+  const canReduce = Boolean(amount && !refund && rest > 0 && rest <= item.reducibleCents);
+  const reduction = canReduce && kind === 'reduction';
   const errors = {
     amount: !amount ? amountError : refund && amount > balance ? failures.refund_exceeds_credit : undefined,
     day: draft.day ? undefined : 'Gib das Zahlungsdatum an.',
@@ -141,7 +137,7 @@ function usePayment(props: PaymentProps) {
     if (focusFirstInvalidField(errors) || !amount) return;
     const side = 'customerName' in item ? 'customer' : 'supplier';
     const action =
-      partial && kind !== 'payment'
+      canReduce && kind !== 'payment'
         ? { kind, expectedOpenCents: balance, reason: draft.reason }
         : { kind: refund ? ('refund' as const) : ('payment' as const) };
     save(
@@ -165,7 +161,7 @@ function usePayment(props: PaymentProps) {
     attempted,
     errors,
     pending,
-    partial,
+    canReduce,
     rest,
     terms,
     kind,
@@ -176,7 +172,7 @@ function usePayment(props: PaymentProps) {
 }
 
 function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePayment> }) {
-  const { draft, edit, attempted, errors, pending, partial, rest, terms, kind, reduction } = payment;
+  const { draft, edit, attempted, errors, pending, canReduce, rest, terms, kind, reduction } = payment;
   return (
     <>
       <Field label="Betrag" required htmlFor="amount" error={attempted && errors.amount}>
@@ -196,7 +192,7 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
           onChange={(value) => edit({ day: value ? toLocalDateString(value) : '' })}
         />
       </Field>
-      {partial && (
+      {canReduce && (
         <Field
           label={`Was ist mit dem Rest von ${formatScreenEuroCents(rest)}?`}
           required

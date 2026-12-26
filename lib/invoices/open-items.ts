@@ -27,6 +27,8 @@ type OpenItemFacts = {
   daysOverdue: number;
   /** The whole amount of the document. */
   owedCents: number;
+  /** What can still be settled by Skonto or Nachlass after previous reductions. */
+  reducibleCents: number;
   openCents: number;
   /** What is owed back. An item has either an open amount or a credit. */
   creditCents: number;

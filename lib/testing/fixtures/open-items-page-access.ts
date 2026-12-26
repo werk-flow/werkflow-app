@@ -25,6 +25,7 @@ const ROW = {
   deadline: '2026-12-04',
   days_overdue: 24,
   owed_cents: 476000,
+  reducible_cents: 475000,
   open_cents: 238000,
   credit_cents: 0,
   agreed_skonto: null,
@@ -92,6 +93,7 @@ for (const role of ['admin', 'buero'] as const) {
 const past = await shownAt({ page: '9' });
 assert.equal(field(past, 'props', 'page', 'page'), 2);
 assert.equal(field(past, 'props', 'page', 'items', '0', 'openCents'), 238000);
+assert.equal(field(past, 'props', 'page', 'items', '0', 'reducibleCents'), 475000);
 assert.equal(field(past, 'props', 'figures', 'customer', 'openCents'), 1286509);
 
 // Each read fails alone.
