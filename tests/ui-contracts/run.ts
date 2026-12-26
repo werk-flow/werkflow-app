@@ -223,6 +223,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (
+                args.importer.endsWith('use-vacation-section-days-preview.ts') ||
                 args.importer.endsWith('use-suggested-record-number.ts') ||
                 args.importer.endsWith('use-client-option.ts') ||
                 args.importer.endsWith('use-request-work-targets.ts') ||
@@ -245,6 +246,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/invoices\/customer-payment-terms-actions$/ }, (args) => {
               if (args.importer.endsWith('client-payment-terms-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-payment-terms-service-boundaries.ts') };
+            });
+            // The employee's vacation request waits at the write gate.
+            builder.onResolve({ filter: /^@\/lib\/vacation\/actions$/ }, (args) => {
+              if (args.importer.endsWith('vacation-section-request-dialog.tsx'))
+                return { path: join(import.meta.dir, 'vacation-request-boundaries.tsx') };
             });
             // The billing review's save waits at the write gate.
             builder.onResolve({ filter: /^@\/lib\/orders\/billing-actions$/ }, () => ({
