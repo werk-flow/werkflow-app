@@ -212,6 +212,9 @@ test('a draft replaced while the date has the focus is the one the next key chan
 });
 
 test('a year being typed outlives a replaced draft and changes nothing else in it', async ({ page }) => {
+  // Paused, or a slow run outlasts the second after which the field completes the year by itself.
+  await page.clock.install({ time: new Date('2026-12-11T09:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-11T09:00:01Z'));
   await formDate(page).locator('[data-segment="year"]').click();
   await page.keyboard.type('28');
   await openRepair(page);
