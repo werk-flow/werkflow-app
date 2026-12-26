@@ -197,7 +197,8 @@ export async function readSupportQueuePage(
         admin
           // tenant-scope: cross-organization-by-design — the count of the same queue
           .from('problem_reports')
-          .select('id', { count: 'exact', head: true }),
+          .select('id', { count: 'exact' })
+          .limit(1),
         query,
       ),
     );
