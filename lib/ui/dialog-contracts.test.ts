@@ -8,6 +8,11 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      kind: 'command',
+      reason: 'Links to where the work is checked or added, then one explicit settlement; it has no fields.',
+    },
   'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     kind: 'multiple-actions',
     reason:

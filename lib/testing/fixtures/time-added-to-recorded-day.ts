@@ -3,7 +3,7 @@
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
-import type { TimeEntryType } from '@/lib/time-tracking/types';
+import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
 import { remove } from './entered-day-world';
@@ -60,6 +60,7 @@ world.rpc = async (call) => {
 };
 
 type Entry = readonly [TimeEntryType, string];
+type EntryByHand = readonly [ManualEntryInput['entryType'], string];
 
 /** Clock entries from before live capture; a time may carry a millisecond offset. */
 function older(...entries: ReadonlyArray<readonly [TimeEntryType, string, number?]>): void {
@@ -121,13 +122,13 @@ const breakEndAt = (time: string) => ({
 type ByHand = Awaited<ReturnType<typeof addManualEntry>>;
 
 /** „Zeit nachtragen“ by the person at a time of the day. */
-const byHand = (time: string, ...entries: Entry[]): Promise<ByHand> =>
+const byHand = (time: string, ...entries: EntryByHand[]): Promise<ByHand> =>
   byHandFor(workerId, 'employee', time, entries);
 async function byHandFor(
   targetUserId: string,
   caller: 'employee' | 'admin',
   time: string,
-  entries: Entry[],
+  entries: EntryByHand[],
 ): Promise<ByHand> {
   goTo(time);
   as(caller);
@@ -140,19 +141,26 @@ async function byHandFor(
   return result;
 }
 
-/** The answers to a pair by hand: when it is saved, and when one saved before this rule is approved. */
-async function byHandAndStored(time: string, ...pair: Entry[]): Promise<string[]> {
-  const saved = await decide(await byHand(time, ...pair), 'approved');
+/** The approval of waiting entries that were stored before the action refused them. */
+async function approveStored(time: string, ...entries: Entry[]): Promise<string> {
+  goTo(time);
   const before = rowsOf('time_entries').length;
-  older(...pair);
+  older(...entries);
   const stored = rowsOf('time_entries').slice(before);
   for (const row of stored) Object.assign(row, { status: 'pending', is_manual: true });
   as('admin');
   const ids = stored.map(({ id }) => text(id));
   const approval = await reviewEntries(ids, 'approved');
+  if (approval.success) return 'approved';
   assert.ok((await reviewEntries(ids, 'rejected')).success);
-  return [saved, approval.success ? 'approved' : approval.error];
+  return approval.error;
 }
+
+/** The answers to a pair by hand: when it is saved, and when one stored before is approved. */
+const byHandAndStored = async (time: string, ...pair: EntryByHand[]): Promise<string[]> => [
+  await decide(await byHand(time, ...pair), 'approved'),
+  await approveStored(time, ...pair),
+];
 
 async function decide(filed: ByHand, decision: 'approved' | 'rejected'): Promise<string> {
   if (!filed.success) return filed.error;
@@ -241,7 +249,7 @@ const cases: Record<string, Case> = {
   },
   'by hand inside ended work, by the office': async () => {
     await LIVE_DAY();
-    const pair: Entry[] = [
+    const pair: EntryByHand[] = [
       ['clock_in', '11:00'],
       ['clock_out', '12:00'],
     ];
@@ -257,30 +265,27 @@ const cases: Record<string, Case> = {
     await clock('15:00', 'end');
     return answer;
   },
-  'a break by hand inside clocked work': async () => {
+  'a stored break inside clocked work': async () => {
     await clock('06:00', 'start', 'work');
     await clock('15:00', 'end');
-    return byHandAndStored('16:00', ['break_start', '10:00'], ['break_end', '10:30']);
+    return approveStored('16:00', ['break_start', '10:00'], ['break_end', '10:30']);
   },
-  'a break by hand inside running work': async () => {
+  'a stored break inside running work': async () => {
     await clock('06:00', 'start', 'work');
-    const answer = await decide(
-      await byHand('13:00', ['break_start', '10:00'], ['break_end', '10:30']),
-      'approved',
-    );
+    const answer = await approveStored('13:00', ['break_start', '10:00'], ['break_end', '10:30']);
     await clock('15:00', 'end');
     return answer;
   },
-  'the end of a running break by hand': async () => {
+  'a stored end of a running break': async () => {
     await clock('06:00', 'start', 'work');
     await clock('08:00', 'switch', 'break');
-    const answer = await decide(await byHand('13:00', ['break_end', '08:30']), 'approved');
+    const answer = await approveStored('13:00', ['break_end', '08:30']);
     await clock('15:00', 'end');
     return answer;
   },
-  'a break by hand inside older work': async () => {
+  'a stored break inside older work': async () => {
     older(['clock_in', '06:00'], ['clock_out', '15:00']);
-    return decide(await byHand('16:00', ['break_start', '10:00'], ['break_end', '10:30']), 'approved');
+    return approveStored('16:00', ['break_start', '10:00'], ['break_end', '10:30']);
   },
   'by hand from midnight, after an evening clocked until midnight': async () => {
     await clock('20:00', 'start', 'work');
@@ -300,7 +305,7 @@ const cases: Record<string, Case> = {
     ];
   },
   'by hand after midnight, inside a shift that runs over it and after its end': async () => {
-    const pair: Entry[] = [
+    const pair: EntryByHand[] = [
       ['clock_in', '25:00'],
       ['clock_out', '25:30'],
     ];
@@ -325,7 +330,7 @@ const cases: Record<string, Case> = {
     });
     assert.equal(given, 'accepted');
     assert.equal(await approveLatest(), 'approved');
-    const pair: Entry[] = [
+    const pair: EntryByHand[] = [
       ['clock_in', '08:00'],
       ['clock_out', '10:00'],
     ];

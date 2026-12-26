@@ -1,67 +1,33 @@
-// A job body keeps the runner contract of scripts/ci/job.ts: a CI Plan start always reaches the
-// ledger, a job runs only by its own run's plan, its gates see the base that plan recorded, and no
-// child process can write a receipt. Each case runs the real job.ts.
+// A job body keeps the runner contract of scripts/ci/job.ts: a job runs only by its own run's plan,
+// its gates see the base that plan recorded, no child process learns the producer, and a push reuses
+// a passed merge-queue run only from a clean checkout. Each case runs the real job.ts.
 import { expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   EMPTY_OUTPUTS,
   fixture,
   git,
   inFolder,
-  planOf,
-  repository,
   RUN_URL,
   runJob,
   writePlan,
 } from '../fixtures/ci-job-repository';
 import { CI_JOBS } from './dag';
-import { type CiResult, readLedger, readResult, resultFileName, type RunPlan } from './results';
-import { plannedWork } from './run-plan';
+import { type CiResult, readResult, resultFileName, type RunPlan } from './results';
 
-const ledgerOf = (path: string): CiResult[] => {
-  const receipts = readLedger(path);
-  if ('unreadable' in receipts) throw new Error(receipts.unreadable);
-  return receipts;
-};
-
-test("a CI runner's Plan start in a changed checkout reaches the ledger without a producer, so it withdraws an older pass", () => {
-  inFolder((folder) => {
-    const ledger = join(folder, 'ledger.jsonl');
-    // An empty index makes the checkout differ from its commit. No CI_BASE_SHA: the plan stops
-    // after its start receipt.
-    runJob(repository, 'plan', {
-      CI_EVENT: 'integration',
-      CI_RESULTS_DIR: join(folder, 'run'),
-      CI_PRODUCER: 'mac-standin',
-      CI_LEDGER: ledger,
-      CI_RUN_URL: RUN_URL,
-      GIT_INDEX_FILE: join(folder, 'empty-index'),
-    });
-    expect(ledgerOf(ledger)[0]).toMatchObject({
-      job: 'plan',
-      event: 'integration',
-      status: 'running',
-      producer: null,
-      runUrl: RUN_URL,
-    });
-  });
-});
-
-test("Fast's migration gate sees the plan's base and no ledger or producer, and only job.ts writes the receipts", () => {
+test("Fast's migration gate sees the plan's base, and no child of the job sees its producer", () => {
   inFolder((folder) => {
     const root = fixture(folder);
     const run = join(folder, 'run');
     const dumps = join(folder, 'dumps');
     mkdirSync(dumps);
-    const ledger = join(folder, 'ledger.jsonl');
     writePlan(root, run);
     const code = runJob(root, 'fast', {
       CI_EVENT: 'integration',
       CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'mac-standin',
-      CI_LEDGER: ledger,
+      CI_PRODUCER: 'github-actions',
       CI_RUN_URL: RUN_URL,
       ENV_DUMP_DIR: dumps,
     });
@@ -70,14 +36,12 @@ test("Fast's migration gate sees the plan's base and no ledger or producer, and 
       JSON.parse(readFileSync(join(dumps, `${name}.json`), 'utf8'));
     expect(seen('static:migration-order')).toMatchObject({ CI: 'true', CI_BASE_SHA: 'd'.repeat(40) });
     expect(seen('static:migration-order')).not.toHaveProperty('GITHUB_ACTIONS');
-    for (const child of ['static:migration-order', 'env-local', 'build']) {
-      expect(seen(child)).not.toHaveProperty('CI_LEDGER');
+    for (const child of ['static:migration-order', 'env-local', 'build'])
       expect(seen(child)).not.toHaveProperty('CI_PRODUCER');
-    }
-    expect(ledgerOf(ledger).map(({ job, status, producer }) => ({ job, status, producer }))).toEqual([
-      { job: 'fast', status: 'running', producer: 'mac-standin' },
-      { job: 'fast', status: 'passed', producer: 'mac-standin' },
-    ]);
+    expect(readResult(join(run, resultFileName('fast', null)))).toMatchObject({
+      status: 'passed',
+      producer: 'github-actions',
+    });
   });
 });
 
@@ -92,7 +56,7 @@ test('a job records its cost and the runner measurement inputs, and an unreadabl
       const code = runJob(root, 'fast', {
         CI_EVENT: 'integration',
         CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'mac-standin',
+        CI_PRODUCER: 'github-actions',
         CI_RUN_URL: RUN_URL,
         ENV_DUMP_DIR: dumps,
         ...measurement,
@@ -102,30 +66,20 @@ test('a job records its cost and the runner measurement inputs, and an unreadabl
       expect([measurement, code]).toEqual([measurement, 0]);
       return result;
     };
-    const runnerStartedAt = '2026-11-20T19:00:00.000Z';
-    const measured = fast({
-      CI_PRS: '12',
-      CI_RUN_ATTEMPT: '2',
-      CI_FIRST_ATTEMPT_CLASS: 'environment',
-      CI_JOB_STARTED_AT: runnerStartedAt,
-    });
-    expect(measured).toMatchObject({ prs: [12], attempt: 2, firstAttemptClass: 'environment' });
+    const measured = fast({ CI_PRS: '12', CI_RUN_ATTEMPT: '2' });
+    expect(measured).toMatchObject({ prs: [12], attempt: 2 });
     expect(measured.cost).toEqual({
       machineStart: true,
-      runnerStartedAt,
-      // Fast's build is a gate, not setup: only the runner's time before the body counts.
-      setupMs: Date.parse(measured.startedAt) - Date.parse(runnerStartedAt),
-      wallMs: Date.parse(measured.completedAt ?? '') - Date.parse(runnerStartedAt),
+      // Fast's build is a gate, not setup.
+      setupMs: 0,
+      wallMs: Date.parse(measured.completedAt ?? '') - Date.parse(measured.startedAt),
     });
-    // Each unreadable input leaves a readable receipt, so Check and reuse still read it.
+    // Each unreadable input leaves a readable result, so Check still reads it.
     for (const inputs of [
-      { CI_PRS: 'twelve', CI_RUN_ATTEMPT: 'x', CI_JOB_STARTED_AT: 'soon' },
+      { CI_PRS: 'twelve', CI_RUN_ATTEMPT: 'x' },
       { CI_PRS: '9007199254740992', CI_RUN_ATTEMPT: '9007199254740992' },
-    ]) {
-      const unknown = fast(inputs);
-      expect(unknown).toMatchObject({ status: 'passed', prs: [], attempt: null, firstAttemptClass: null });
-      expect(unknown.cost).toMatchObject({ runnerStartedAt: null, setupMs: 0 });
-    }
+    ])
+      expect(fast(inputs)).toMatchObject({ status: 'passed', prs: [], attempt: null });
   });
 });
 
@@ -136,20 +90,17 @@ test('a job whose checkout changed while it ran, by an edit or a new commit, fai
       const run = join(folder, change, 'run');
       const dumps = join(folder, change, 'dumps');
       mkdirSync(dumps);
-      const ledger = join(folder, change, 'ledger.jsonl');
       writePlan(root, run);
       const code = runJob(root, 'fast', {
         CI_EVENT: 'integration',
         CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'mac-standin',
-        CI_LEDGER: ledger,
+        CI_PRODUCER: 'github-actions',
         CI_RUN_URL: RUN_URL,
         ENV_DUMP_DIR: dumps,
         CHANGE_CHECKOUT: change,
       });
       const fast = readResult(join(run, resultFileName('fast', null)));
       expect([change, code, fast]).toMatchObject([change, 1, { status: 'failed', producer: null }]);
-      expect(ledgerOf(ledger).at(-1)).toMatchObject({ job: 'fast', status: 'failed', producer: null });
     }
   });
 });
@@ -186,7 +137,7 @@ exit $code
     const code = runJob(root, 'fast', {
       CI_EVENT: 'integration',
       CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'mac-standin',
+      CI_PRODUCER: 'github-actions',
       CI_RUN_URL: RUN_URL,
       ENV_DUMP_DIR: dumps,
       PATH: `${bin}:${process.env.PATH}`,
@@ -214,7 +165,7 @@ test('a job refuses a stale same-tree plan of another run, event or a plan witho
       const code = runJob(root, 'fast', {
         CI_EVENT: 'integration',
         CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'mac-standin',
+        CI_PRODUCER: 'github-actions',
         CI_RUN_URL: RUN_URL,
         ENV_DUMP_DIR: dumps,
       });
@@ -226,121 +177,71 @@ test('a job refuses a stale same-tree plan of another run, event or a plan witho
   });
 });
 
-/** The fixture planner's outputs, as scripts/ci-plan.ts writes them in `fixture`. */
-const FIXTURE_OUTPUTS = {
-  ...EMPTY_OUTPUTS,
-  static: 'static:migration-order',
-  sql: 'sql:grants',
-  selected_static: 'static:migration-order',
-  selected_sql: 'sql:grants',
-  selected_components: 'ui:contracts:work',
-  component_shards: '[{"shard":1,"groups":"ui:contracts:work"}]',
-};
-
 /** The skips of a plan that runs only Plan and Check. */
 const everyJobSkipped = (reason: string): RunPlan['skips'] =>
   Object.fromEntries(CI_JOBS.filter((job) => job !== 'plan' && job !== 'check').map((job) => [job, reason]));
 
-/** An integration run of the fixture's tree in the ledger: its Plan start, its passed Plan on `base` with `work`, and its passed Check. */
-function integrationPass(root: string, ledger: string, base: string, work: readonly string[]): string {
-  const integration = 'https://ci.example/runs/1';
-  const start = planOf(root, {
-    runUrl: integration,
-    status: 'running',
-    completedAt: null,
-    plan: undefined,
-    base,
-  });
-  const planned = planOf(root, {
-    runUrl: integration,
-    base,
-    plan: {
-      jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'check'],
-      skips: {},
-      shards: [],
-      outputs: FIXTURE_OUTPUTS,
-      work: [...work],
-    },
-  });
-  const check = {
-    ...start,
-    job: 'check',
-    status: 'passed',
-    completedAt: '2026-11-20T20:30:00.000Z',
-    planStartedAt: start.startedAt,
-  };
-  writeFileSync(ledger, [start, planned, check].map((receipt) => `${JSON.stringify(receipt)}\n`).join(''));
-  return integration;
-}
-
-/** Plan of a push of the fixture's commit with base `base`, against `ledger`. */
-function pushPlan(
-  root: string,
-  run: string,
-  ledger: string,
-  base: string,
-  extra: Record<string, string> = {},
-): CiResult | { unreadable: string } {
+/** Plan of a push of the fixture's commit on GitHub Actions, where `gh` prints `answer` for the queue's runs. */
+function pushPlan(root: string, folder: string, answer: string): CiResult {
+  const bin = join(folder, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(folder, 'answer.json'), answer);
+  // No answer: the API call fails.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\ntest -s "$GH_ANSWER" && cat "$GH_ANSWER"\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  const run = join(folder, 'run');
   const code = runJob(root, 'plan', {
     CI_EVENT: 'main',
-    CI_BASE_SHA: base,
+    CI_BASE_SHA: 'HEAD',
     CI_RESULTS_DIR: run,
-    CI_PRODUCER: 'mac-standin',
-    CI_LEDGER: ledger,
+    CI_PRODUCER: 'github-actions',
     CI_RUN_URL: RUN_URL,
-    ...extra,
+    GITHUB_ACTIONS: 'true',
+    GITHUB_REPOSITORY: 'o/r',
+    GH_ANSWER: join(folder, 'answer.json'),
+    PATH: `${bin}:${process.env.PATH}`,
   });
   expect(code).toBe(0);
-  return readResult(join(run, resultFileName('plan', null)));
+  const plan = readResult(join(run, resultFileName('plan', null)));
+  if ('unreadable' in plan) throw new Error(plan.unreadable);
+  return plan;
 }
 
-test("a push reuses the landing an integration run passed: Plan's own start, appended before it reads, does not withdraw it", () => {
+test('a push reuses the green merge-queue run of its commit, and runs its jobs from a changed checkout or without a readable answer', () => {
   inFolder((folder) => {
     const root = fixture(folder);
-    const run = join(folder, 'run');
-    const ledger = join(folder, 'ledger.jsonl');
-    const head = git(root, 'rev-parse', 'HEAD');
-    const integration = integrationPass(root, ledger, head, plannedWork('main', FIXTURE_OUTPUTS));
-    // A symbolic base counts by the commit it names.
-    const plan = pushPlan(root, run, ledger, 'HEAD');
-    expect(plan).toMatchObject({ status: 'passed', reusedFrom: integration });
-    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'check']);
-    expect(ledgerOf(ledger).map(({ job, status, runUrl }) => ({ job, status, runUrl }))).toEqual([
-      { job: 'plan', status: 'running', runUrl: integration },
-      { job: 'plan', status: 'passed', runUrl: integration },
-      { job: 'check', status: 'passed', runUrl: integration },
-      { job: 'plan', status: 'running', runUrl: RUN_URL },
-      { job: 'plan', status: 'passed', runUrl: RUN_URL },
+    const queueRun = 'https://ci.example/runs/1';
+    const answer = JSON.stringify([
+      {
+        workflow_runs: [
+          {
+            head_sha: git(root, 'rev-parse', 'HEAD'),
+            status: 'completed',
+            conclusion: 'success',
+            html_url: queueRun,
+          },
+        ],
+      },
     ]);
+    const reused = pushPlan(root, folder, answer);
+    expect(reused).toMatchObject({ status: 'passed', reusedFrom: queueRun });
+    expect(reused.plan?.jobs).toEqual(['plan', 'check']);
+    const everyJob = ['plan', 'lint', 'fast', 'sql', 'components', 'check'];
+    for (const unreadable of ['', '{'])
+      expect(pushPlan(root, folder, unreadable)).toMatchObject({
+        reusedFrom: null,
+        plan: { jobs: everyJob },
+      });
+    writeFileSync(join(root, 'untracked'), '');
+    expect(pushPlan(root, folder, answer)).toMatchObject({
+      producer: null,
+      reusedFrom: null,
+      plan: { jobs: everyJob },
+    });
   });
 });
 
-test('a push runs its jobs when another run of its tree starts while its planner runs: Plan reads the ledger after planning', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const ledger = join(folder, 'ledger.jsonl');
-    integrationPass(root, ledger, git(root, 'rev-parse', 'HEAD'), plannedWork('main', FIXTURE_OUTPUTS));
-    const another = planOf(root, {
-      runUrl: 'https://ci.example/runs/3',
-      status: 'running',
-      completedAt: null,
-      plan: undefined,
-    });
-    const plan = pushPlan(root, join(folder, 'run'), ledger, 'HEAD', {
-      PLAN_LEDGER: ledger,
-      PLAN_APPENDS: JSON.stringify(another),
-    });
-    expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-    // Plan's own start still reached the ledger before the planner ran.
-    expect(
-      ledgerOf(ledger)
-        .slice(3)
-        .map(({ runUrl, status }) => `${runUrl} ${status}`),
-    ).toEqual([`${RUN_URL} running`, 'https://ci.example/runs/3 running', `${RUN_URL} passed`]);
-  });
-});
-
-test('Plan records the commit its base names, so the planner, the receipt and reuse agree on one commit', () => {
+test('Plan records the commit its base names, so the planner and the result agree on one commit', () => {
   inFolder((folder) => {
     const root = fixture(folder);
     const run = join(folder, 'run');
@@ -351,32 +252,6 @@ test('Plan records the commit its base names, so the planner, the receipt and re
       status: 'passed',
       base: git(root, 'rev-parse', 'HEAD'),
     });
-  });
-});
-
-test('a push runs its jobs when the integration pass of its tree diffed against another base or required other work', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const head = git(root, 'rev-parse', 'HEAD');
-    const work = plannedWork('main', FIXTURE_OUTPUTS);
-    const cases = [
-      { base: 'e'.repeat(40), work },
-      { base: head, work: work.filter((entry) => !entry.startsWith('sql:')) },
-    ];
-    for (const [index, { base, work: required }] of cases.entries()) {
-      const ledger = join(folder, `ledger-${index}.jsonl`);
-      integrationPass(root, ledger, base, required);
-      const plan = pushPlan(root, join(folder, `run-${index}`), ledger, 'HEAD');
-      expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-      expect('plan' in plan && plan.plan?.jobs).toEqual([
-        'plan',
-        'lint',
-        'fast',
-        'sql',
-        'components',
-        'check',
-      ]);
-    }
   });
 });
 
@@ -399,8 +274,7 @@ function integrationAttempt(root: string, folder: string, base: string, plan?: R
   return {
     CI_EVENT: 'integration',
     CI_RESULTS_DIR: run,
-    CI_PRODUCER: 'mac-standin',
-    CI_LEDGER: join(folder, 'ledger.jsonl'),
+    CI_PRODUCER: 'github-actions',
     CI_RUN_URL: runUrl,
     ENV_DUMP_DIR: dumps,
     PLAN_OUTPUT: plannerLines({
@@ -465,32 +339,10 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
   });
 });
 
-test('a ledger that rejects appends and reads leaves Plan passed, with the full work of its event and no reuse', () => {
+test("Check fails without a scheduler report when this run's Plan is missing, or failed beside an earlier attempt's passed plan", () => {
   inFolder((folder) => {
     const root = fixture(folder);
-    const run = join(folder, 'run');
-    // A directory refuses both the append and the read.
-    const ledger = join(folder, 'ledger.jsonl');
-    mkdirSync(ledger);
-    const code = runJob(root, 'plan', {
-      CI_EVENT: 'integration',
-      CI_BASE_SHA: 'HEAD',
-      CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'mac-standin',
-      CI_LEDGER: ledger,
-      CI_RUN_URL: RUN_URL,
-    });
-    expect(code).toBe(0);
-    const plan = readResult(join(run, resultFileName('plan', null)));
-    expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
-  });
-});
-
-test("off GitHub, Check fails without a scheduler report when this run's Plan is missing, or failed beside an earlier attempt's passed plan", () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const variables = { CI_EVENT: 'integration', CI_PRODUCER: 'mac-standin', CI_RUN_URL: RUN_URL };
+    const variables = { CI_EVENT: 'integration', CI_PRODUCER: 'github-actions', CI_RUN_URL: RUN_URL };
     const missing = join(folder, 'missing');
     mkdirSync(missing);
     expect(runJob(root, 'check', { ...variables, CI_RESULTS_DIR: missing })).toBe(1);
@@ -501,10 +353,6 @@ test("off GitHub, Check fails without a scheduler report when this run's Plan is
     writePlan(root, rerun, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
     // The earlier attempt's plan alone passes Check, so only the rerun's failed Plan can fail it.
     expect(runJob(root, 'check', { ...variables, CI_RESULTS_DIR: rerun })).toBe(0);
-    // Check names the Plan it verified the run by, so a push reuses the run only by that Plan.
-    expect(readResult(join(rerun, resultFileName('check', null)))).toMatchObject({
-      planStartedAt: planOf(root).startedAt,
-    });
     expect(runJob(root, 'plan', { ...variables, CI_RESULTS_DIR: rerun })).toBe(1);
     expect(readResult(join(rerun, resultFileName('plan', null)))).toMatchObject({ status: 'failed' });
     expect(runJob(root, 'check', { ...variables, CI_RESULTS_DIR: rerun })).toBe(1);
@@ -550,7 +398,7 @@ test("a pull request's Check needs the comparison of a converted screen, and the
       return runJob(root, 'check', {
         CI_EVENT: event,
         CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'mac-standin',
+        CI_PRODUCER: 'github-actions',
         CI_RUN_URL: RUN_URL,
         CI_PRS: '7',
         PULL_REQUEST: pull,
@@ -563,111 +411,15 @@ test("a pull request's Check needs the comparison of a converted screen, and the
   });
 });
 
-test('a pull request run that a newer push superseded ends at once and records nothing; on its current head it plans', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const head = git(root, 'rev-parse', 'HEAD');
-    // The repository is its own origin, whose pull request ref first holds a newer commit.
-    git(root, 'remote', 'add', 'origin', root);
-    git(root, 'commit', '--quiet', '--allow-empty', '--message', 'newer push');
-    git(root, 'update-ref', 'refs/pull/1/head', 'HEAD');
-    git(root, 'checkout', '--quiet', '--detach', head);
-    const ledger = join(folder, 'ledger.jsonl');
-    const variables = {
-      CI_EVENT: 'pr',
-      CI_BASE_SHA: 'HEAD',
-      CI_PRODUCER: 'mac-standin',
-      CI_LEDGER: ledger,
-      CI_RUN_URL: RUN_URL,
-      CI_PR_HEAD_REF: 'refs/pull/1/head',
-    };
-    const superseded = join(folder, 'superseded');
-    expect(runJob(root, 'plan', { ...variables, CI_RESULTS_DIR: superseded })).toBe(1);
-    expect(readResult(join(superseded, resultFileName('plan', null)))).toHaveProperty('unreadable');
-    expect(readLedger(ledger)).toEqual([]);
-    git(root, 'update-ref', 'refs/pull/1/head', head);
-    const current = join(folder, 'current');
-    expect(runJob(root, 'plan', { ...variables, CI_RESULTS_DIR: current })).toBe(0);
-    expect(readResult(join(current, resultFileName('plan', null)))).toMatchObject({ status: 'passed' });
-  });
-});
+const FIXED_CLOCK = resolve(import.meta.dir, '../fixtures/fixed-clock.ts');
 
-test("Check's start reaches the ledger before its end, so a cancelled Check still counts as started", () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const run = join(folder, 'run');
-    const ledger = join(folder, 'ledger.jsonl');
-    const reason = 'The integration run https://ci.example/runs/1 passed this exact tree.';
-    const skips = everyJobSkipped(reason);
-    writePlan(root, run, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
-    const code = runJob(root, 'check', {
-      CI_EVENT: 'integration',
-      CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'mac-standin',
-      CI_LEDGER: ledger,
-      CI_RUN_URL: RUN_URL,
-    });
-    expect(code).toBe(0);
-    expect(ledgerOf(ledger).map(({ job, status }) => ({ job, status }))).toEqual([
-      { job: 'check', status: 'running' },
-      { job: 'check', status: 'passed' },
-    ]);
-  });
-});
-
-test("a full run's Check records the failed groups no landed plan selected, and only from a runner's ledger", () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const run = join(folder, 'run');
-    const ledger = join(folder, 'ledger.jsonl');
-    // main's push of this tree selected sql:grants; the full run fails it and sql:missed.
-    const landed = planOf(root, {
-      event: 'main',
-      runUrl: 'https://ci.example/runs/1',
-      plan: {
-        jobs: ['plan', 'sql', 'check'],
-        skips: {},
-        shards: [],
-        outputs: { ...EMPTY_OUTPUTS, selected_sql: 'sql:grants' },
-      },
-    });
-    writeFileSync(ledger, `${JSON.stringify(landed)}\n`);
-    const outputs = { ...EMPTY_OUTPUTS, selected_sql: 'sql:grants,sql:missed' };
-    writePlan(root, run, {
-      event: 'full',
-      plan: { jobs: ['plan', 'sql', 'check'], skips: {}, shards: [], outputs },
-    });
-    const failed = (id: string) => ({ id, outcome: 'failed' as const, durationMs: 1 });
-    writeFileSync(
-      join(run, resultFileName('sql', null)),
-      JSON.stringify(
-        planOf(root, {
-          job: 'sql',
-          event: 'full',
-          status: 'failed',
-          plan: undefined,
-          groups: [failed('sql:grants'), failed('sql:missed')],
-        }),
-      ),
-    );
-    const variables = {
-      CI_EVENT: 'full',
-      CI_RESULTS_DIR: run,
-      CI_PRODUCER: 'mac-standin',
-      CI_RUN_URL: RUN_URL,
-    };
-    expect(runJob(root, 'check', { ...variables, CI_LEDGER: ledger })).toBe(1);
-    expect(readResult(join(run, resultFileName('check', null)))).toMatchObject({
-      unselectedFailures: ['sql:missed'],
-    });
-    // Without a ledger no plan of the landed trees is known, so the count stays unknown.
-    expect(runJob(root, 'check', variables)).toBe(1);
-    expect(readResult(join(run, resultFileName('check', null)))).not.toHaveProperty('unselectedFailures');
-    // A result Check cannot read may hold failures, so the count stays unknown too, never a known zero.
-    writeFileSync(join(run, resultFileName('sql', null)), '{');
-    expect(runJob(root, 'check', { ...variables, CI_LEDGER: ledger })).toBe(1);
-    expect(readResult(join(run, resultFileName('check', null)))).not.toHaveProperty('unselectedFailures');
-  });
+test('a process that preloads the fixed clock reads noon in Berlin on 26 November', () => {
+  const clock = spawnSync(
+    process.execPath,
+    ['--preload', FIXED_CLOCK, '--eval', 'console.log(new Date().toISOString())'],
+    { encoding: 'utf8' },
+  );
+  expect(clock.stdout.trim()).toBe('2026-11-26T11:00:00.000Z');
 });
 
 /** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
@@ -716,7 +468,7 @@ test.each([
           RUNNER_ENVIRONMENT: runner,
           REFUSED_ACTION: refusedAction,
         },
-        { fixedClock: true },
+        { preload: FIXED_CLOCK },
       );
       expect(readFileSync(calls, 'utf8').split('\n').filter(Boolean)).toEqual([...expected]);
       expect(code).toBe(1);

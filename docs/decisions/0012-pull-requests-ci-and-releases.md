@@ -178,3 +178,9 @@ The owner decided on 26 December to remove the cost gate (werk-flow/werkflow-pla
 ## Amendment 2026-12-26: Deploy staging daily or by hand
 
 Rule 24 now sends every merge to DEV and builds staging only on dispatch, after DEV migrations. The scheduled nightly dispatches staging if `main` has moved since the last successful dispatch or none succeeded. This also amends "Vercel previews of PR branches". To try a merged change before the daily build, [deploy staging by hand](../technical/environments.md#vercel).
+
+## Amendment 2026-12-26: No fallback beside GitHub Actions
+
+The owner decided on 2026-12-26 to remove the fallback CI from `main` (werk-flow/werkflow-planning#1274), because no workflow reached it and changes to the live CI still had to edit it. Rule 6 now reads: GitHub Actions runs CI. The revisit trigger "GitHub Actions fails for the organization again" no longer names a switch: the owner decides then, and the tag `archive/ci-fallback-2026-12-26` holds the removed code and its guide. [Decision 0011](0011-ci-profiles.md#amendment-2026-12-26-the-fallback-is-withdrawn) has the details.
+
+Rule 10 named the ledger's reuse. On GitHub Actions a push reuses the merge queue's green run of the same commit (`lib/testing/ci/actions-reuse.ts`). The behavior is unchanged.

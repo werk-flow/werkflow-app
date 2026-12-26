@@ -226,6 +226,22 @@ try {
         isProvisionalCorrection: true,
         activitySelection: { kind: 'work', allocationKind: 'unallocated', jobId: null },
         standbyContext: 'remote',
+        recorded: [
+          {
+            id: 'recorded-one',
+            userId: 'worker-one',
+            organizationId,
+            entryType: 'break_end',
+            timestamp: '2026-06-15T07:00:00Z',
+            isManual: false,
+            jobId: null,
+            status: 'approved',
+            reviewedBy: null,
+            reviewedAt: null,
+            createdAt: '2026-06-15T07:00:00Z',
+            updatedAt: '2026-06-15T07:00:00Z',
+          },
+        ],
       } satisfies Required<TimeEntry>,
     ],
     jobs: [

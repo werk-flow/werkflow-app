@@ -6,10 +6,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { readOrganizationSettings } from './organization-settings-read';
 import { addManualEntryInputSchema } from './action-schemas';
 import {
-  type TimeEntryType,
   type AddManualEntryParams,
   type AddManualEntryResult,
   type WithdrawSubmissionResult,
@@ -34,10 +32,6 @@ function manualEntryInsertFailure(error: { message: string } | null): string {
   return timeWriteFailure('Error inserting manual entries:', error, 'insert_failed');
 }
 
-function isManualBreakEntry(entry: { entryType: TimeEntryType }): boolean {
-  return entry.entryType === 'break_start' || entry.entryType === 'break_end';
-}
-
 // ============================================
 // Manual Entry Actions
 // ============================================
@@ -60,17 +54,9 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
     const [firstEntry] = entries;
     if (!firstEntry) return { success: false, error: 'validation_failed' };
 
-    const [callerRole, organizationSettings] = await Promise.all([
-      verifyCurrentMembership(organizationId),
-      readOrganizationSettings(organizationId),
-    ]);
+    const callerRole = await verifyCurrentMembership(organizationId);
     if (!callerRole) {
       return { success: false, error: 'not_a_member' };
-    }
-    if (!organizationSettings) return { success: false, error: 'fetch_failed' };
-
-    if (organizationSettings.breakMode === 'automatic' && entries.some(isManualBreakEntry)) {
-      return { success: false, error: 'break_mode_automatic' };
     }
 
     const admin = createSupabaseAdminClient();

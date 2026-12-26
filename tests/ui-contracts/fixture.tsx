@@ -106,6 +106,7 @@ import {
   ProblemReportContractFixture,
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
+import { SupportQueueContractFixture } from './support-queue-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
   initializeInventoryImportBoundary,
@@ -144,6 +145,7 @@ import {
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
 import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
+import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
@@ -805,6 +807,8 @@ createRoot(root).render(
     <OwnProblemReportsContractFixture />
   ) : window.uiContractFixture === 'support-triage' ? (
     <SupportTriageContractFixture />
+  ) : window.uiContractFixture === 'support-queue' ? (
+    <SupportQueueContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
@@ -853,6 +857,8 @@ createRoot(root).render(
     <BannerProvider>
       <PackagesContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'customer-photos' ? (
+    <CustomerPhotosContractFixture />
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
