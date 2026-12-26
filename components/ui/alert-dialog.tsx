@@ -73,7 +73,7 @@ function AlertDialogContent({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   const pending = React.useContext(AlertDialogPendingContext);
-  const rememberFocus = useFocusAfterPending(pending);
+  const focusAfterPending = useFocusAfterPending(pending);
   const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <AlertDialogPortal>
@@ -90,7 +90,7 @@ function AlertDialogContent({
         )}
         {...props}
         {...returnFocus}
-        onFocus={rememberFocus}
+        {...focusAfterPending}
         // The refused dismissal is observable: assistive technology and the
         // browser tests' settle step wait on it instead of on time.
         aria-busy={pending || undefined}
