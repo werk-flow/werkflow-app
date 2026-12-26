@@ -96,7 +96,7 @@ const TSC_INFO = new Set(['-v', '--version', '-h', '--help', '--all', '--init', 
 /** A program a simple command starts, or the script of a nested shell (`sh -c`, `sh file`), which keeps its own folder. */
 type Started = ({ name: string; args: string[] } | { script: string } | { scriptFile: string }) & {
   /** The folder `wsl --cd` starts it in. */
-  startFolder?: string;
+  startFolder?: string | undefined;
 };
 
 /** Bash flags that take the next word as their value, beside a cluster that ends in `o` (`-euo pipefail`). */
