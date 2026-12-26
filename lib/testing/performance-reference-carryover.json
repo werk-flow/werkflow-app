@@ -79,27 +79,27 @@
     {
       "scenarioId": "customers.list.open",
       "fileDigest": "05598191ea2c43349993f569fb4fb510637be9089456766d4ce6d7e28bfc4fe7",
-      "measuredTestDigest": "02fade7aa99cb4028e43375a67eaa96b3bd186263eb29a7781fd88f2254fa105"
+      "measuredTestDigest": "dcf1a3c46d5cc79fb2b329af60551da80ded8237d3992c1bf3323bfd5a2f51a9"
     },
     {
       "scenarioId": "jobs.list.open",
       "fileDigest": "83f533102717ce2600c974d8f635ab3339405821d53d8ac5b524ff018fc440f9",
-      "measuredTestDigest": "2e1c3b7b2c6ad1e22f260f70676873a6eb001f6969b3fd35ea0a4004eaba4528"
+      "measuredTestDigest": "c97ebbeff6c9846fda01e0e058481a4631089c174639d03e778afe5d44172e85"
     },
     {
       "scenarioId": "jobs.detail.open",
       "fileDigest": "a873965288a3635aae8a112de429232397dca0da35fc77b8333ed60700a0ff2e",
-      "measuredTestDigest": "10e1f2b6ef8de13aa0336ab39571e23a0bb54c0a776088052551d5156351481a"
+      "measuredTestDigest": "7f9dcdff576df4dbec75c3b04f8ee974769a22d5e1f4aae84b4d7405b6e99ff9"
     },
     {
       "scenarioId": "equipment.list.open",
       "fileDigest": "52ac1b2e1fe805aebeb0b88131be2917803d8cb5bb0deaa94944bb25b422696e",
-      "measuredTestDigest": "5d0d1f9f73bcd749611cb786c79d89f6c0435c82c0cc85bccd40ee244772e6b3"
+      "measuredTestDigest": "46e78b9ea2c101289c7d93aec32dc680b505354e64a786b2415e4a2ac531b82c"
     },
     {
       "scenarioId": "tasks.list.open",
       "fileDigest": "6341573f15e500159d70f8f01f85e68746af6664a09c272e6bcef15c83ec11b4",
-      "measuredTestDigest": "962c09fb321df8909a73828aab192e6213f17d67a6dbda4f1866af6eb63c9a2b"
+      "measuredTestDigest": "e45da42dfaffa92edf35627af4ca8959d0bf6ab99c2206b06b0ab7e8e4ad2e34"
     },
     {
       "scenarioId": "jobs.list.assignment.cross-session",

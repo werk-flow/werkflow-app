@@ -308,6 +308,8 @@ export interface FilterState {
   employeeIds: string[];
   dateFrom: string;
   dateTo: string;
+  /** Only entries without a date. It excludes the two bounds. */
+  undated: boolean;
   entryType: EntryTypeFilter;
 }
 
@@ -316,6 +318,7 @@ export const EMPTY_FILTER_STATE: FilterState = {
   employeeIds: [],
   dateFrom: '',
   dateTo: '',
+  undated: false,
   entryType: 'alle',
 };
 
@@ -323,7 +326,7 @@ export function countActiveFilters(state: FilterState): number {
   let count = 0;
   if (state.clientIds.length > 0) count++;
   if (state.employeeIds.length > 0) count++;
-  if (state.dateFrom || state.dateTo) count++;
+  if (state.undated || state.dateFrom || state.dateTo) count++;
   if (state.entryType !== 'alle') count++;
   return count;
 }

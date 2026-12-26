@@ -112,7 +112,10 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
   );
 }
 
-/** The jump opens a separate section and stays out of the filter strip's arrow-key order. */
+/**
+ * The jump opens a separate section and stays out of the filter strip's arrow-key order. It stands at the
+ * end of the row; one that grows (`grow-999`) follows the last tab and draws the rest of the strip's line.
+ */
 export function ListPageToolbar<Value extends string>({
   tabs,
   jump,
@@ -155,7 +158,7 @@ export function ListPageToolbar<Value extends string>({
           {(tabs || jump) && (
             <div data-pattern-region="tabs" className="flex min-w-0 items-end sm:order-first sm:flex-1">
               {tabs && (
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-auto">
                   <PageTabs {...tabs} />
                 </div>
               )}

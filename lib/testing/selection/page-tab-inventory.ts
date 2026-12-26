@@ -24,6 +24,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
   },
   {
+    component: 'components/auftraege/list/job-list-frame.tsx',
+    route: '/auftraege',
+    role: 'admin',
+    tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
     component: 'components/dashboard/office-start-layout.tsx',
     route: '/dashboard',
     role: 'admin',

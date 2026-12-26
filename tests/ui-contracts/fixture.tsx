@@ -63,6 +63,7 @@ import {
 } from './calendar-views-boundaries';
 import { OptionContractFixture } from './option-boundaries';
 import { DocumentRowsFixture, DocumentWorkContextFixture } from './document-rows-fixture';
+import { JobListFiltersFixture } from './job-list-filters-fixture';
 import { DocumentSearchFixture, ListNavigationFixture } from './list-navigation-boundaries';
 import {
   DocumentArchiveContractFixture,
@@ -1099,6 +1100,8 @@ createRoot(root).render(
     <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
+  ) : window.uiContractFixture === 'job-list-filters' ? (
+    <JobListFiltersFixture />
   ) : window.uiContractFixture === 'document-links' ? (
     <DocumentLinksContractFixture />
   ) : window.uiContractFixture === 'document-rows' ? (

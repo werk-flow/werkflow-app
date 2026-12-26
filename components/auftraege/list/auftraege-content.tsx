@@ -2,7 +2,7 @@
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type { JobListPagination } from '@/lib/jobs/list-page';
 
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type Ref } from 'react';
 import { RefreshButton } from '@/components/ui/refresh-button';
 
 import { usePageAction, usePageActionLoader } from '@/components/shared/page-action';
@@ -14,16 +14,17 @@ import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import { activeSectionFrame } from './active-section-frame';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import {
+  activeStatusCounts,
   AuftraegeCollapsibleSection,
-  AuftraegeSectionFilterBar,
   AuftraegeSectionTable,
-  AuftraegeStatusFilterPills,
+  SecondaryJobListToolbar,
+  useJobListFilterSlots,
 } from './auftraege-list-sections';
+import { ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
 import { useAuftraegeOptimisticList } from './use-auftraege-optimistic-list';
-import { useAuftraegeSectionQuery, type AuftraegeSectionQuery } from './use-auftraege-section-query';
+import { useAuftraegeSections, type AuftraegeSectionQuery } from './use-auftraege-section-query';
 
 // Only Admin and Büro create work here. The create forms download on the header
 // button's intent, so the field worker's cold start never carries them (`lab.field.cold-start`).
@@ -47,38 +48,14 @@ type AuftraegeSectionTableSharedProps = Omit<
   'section' | 'paginationLabel' | 'rawEntries' | 'query' | 'statusFilter' | 'onResetFilters' | 'isArchive'
 >;
 
-/** The search, filters and sort of the three sections, in the URL for a paged list. */
-function useAuftraegeSectionQueries(
-  pagination: JobListPagination | undefined,
-  navigation: ReturnType<typeof useListNavigation>,
-) {
-  const activeQuery = useAuftraegeSectionQuery({
-    section: 'active',
-    pagination,
-    navigation,
-    firstSortDirection: 'asc',
-  });
-  const parkedQuery = useAuftraegeSectionQuery({
-    section: 'parked',
-    pagination,
-    navigation,
-    firstSortDirection: 'desc',
-  });
-  const archivedQuery = useAuftraegeSectionQuery({
-    section: 'archived',
-    pagination,
-    navigation,
-    firstSortDirection: 'desc',
-  });
-  return { activeQuery, parkedQuery, archivedQuery };
-}
-
 type AuftraegeActiveSectionProps = {
   activeStatusFilter: AuftraegeActiveStatusFilter;
   onStatusFilterChange: (status: AuftraegeActiveStatusFilter) => void;
   rawActive: UnifiedListEntry[];
   query: AuftraegeSectionQuery;
   members: OrgMemberOption[];
+  parkedCount: number;
+  onJumpToParked: () => void;
   sectionTableProps: AuftraegeSectionTableSharedProps;
 };
 
@@ -88,40 +65,52 @@ function AuftraegeActiveSection({
   rawActive,
   query,
   members,
+  parkedCount,
+  onJumpToParked,
   sectionTableProps,
 }: AuftraegeActiveSectionProps) {
-  return activeSectionFrame({
-    titleId: 'auftraege-active-title',
-    title: (
-      <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
-        Aktuelle Aufträge und Projekte
-      </h2>
-    ),
-    refresh: <RefreshButton label="Tabelle aktualisieren" />,
-    statusFilters: (
-      <AuftraegeStatusFilterPills
-        activeStatusFilter={activeStatusFilter}
-        onChange={onStatusFilterChange}
-        rawActive={rawActive}
-        pagination={sectionTableProps.pagination}
-      />
-    ),
-    filterBar: <AuftraegeSectionFilterBar query={query} members={members} />,
-    entries: (
-      <AuftraegeSectionTable
-        section="active"
-        paginationLabel="Aktuelle Aufträge"
-        rawEntries={rawActive}
-        query={query}
-        statusFilter={activeStatusFilter}
-        onResetFilters={() => {
-          query.resetFilters();
-          onStatusFilterChange('alle');
-        }}
-        {...sectionTableProps}
-      />
-    ),
-  });
+  return (
+    <ActiveJobListFrame
+      titleId="auftraege-active-title"
+      title={
+        <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
+          Aktuelle Aufträge und Projekte
+        </h2>
+      }
+      refresh={<RefreshButton label={JOB_LIST_REFRESH} />}
+      counts={activeStatusCounts(rawActive, sectionTableProps.pagination)}
+      tabs={{ value: activeStatusFilter, onChange: onStatusFilterChange }}
+      jump={<ParkedJump count={parkedCount} onJump={onJumpToParked} />}
+      search={{ value: query.search, onChange: query.changeSearch }}
+      {...useJobListFilterSlots(query, members, true)}
+      results={{
+        kind: 'ready',
+        content: (
+          <AuftraegeSectionTable
+            section="active"
+            paginationLabel="Aktuelle Aufträge"
+            rawEntries={rawActive}
+            query={query}
+            statusFilter={activeStatusFilter}
+            onResetFilters={() => {
+              query.resetFilters();
+              onStatusFilterChange('alle');
+            }}
+            {...sectionTableProps}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+/** The entries a section holds before its search and filters. */
+function sectionCount(
+  section: 'parked' | 'archived',
+  rawEntries: UnifiedListEntry[],
+  pagination: JobListPagination | undefined,
+): number {
+  return pagination?.pages[section].sectionTotal ?? rawEntries.length;
 }
 
 type AuftraegeSecondarySectionProps = {
@@ -133,6 +122,7 @@ type AuftraegeSecondarySectionProps = {
   members: OrgMemberOption[];
   expanded: boolean;
   onToggle: () => void;
+  headingRef?: Ref<HTMLButtonElement>;
   isArchive?: boolean;
   sectionTableProps: AuftraegeSectionTableSharedProps;
 };
@@ -146,20 +136,22 @@ function AuftraegeSecondarySection({
   members,
   expanded,
   onToggle,
+  headingRef,
   isArchive,
   sectionTableProps,
 }: AuftraegeSecondarySectionProps) {
-  const { pagination } = sectionTableProps;
+  const count = sectionCount(section, rawEntries, sectionTableProps.pagination);
   // Hidden while empty: Parkplatz and Archiv are side lists; the main list explains an empty page.
-  if (!(pagination ? pagination.pages[section].sectionTotal > 0 : rawEntries.length > 0)) return null;
+  if (count === 0) return null;
   return (
     <AuftraegeCollapsibleSection
       title={title}
-      count={pagination?.pages[section].sectionTotal ?? rawEntries.length}
+      count={count}
       expanded={expanded}
       onToggle={onToggle}
+      {...(headingRef && { headingRef })}
     >
-      <AuftraegeSectionFilterBar query={query} members={members} />
+      <SecondaryJobListToolbar title={title} query={query} members={members} />
       <AuftraegeSectionTable
         section={section}
         paginationLabel={title}
@@ -190,16 +182,15 @@ function useAuftraegeContentState({
     });
 
   const navigation = useListNavigation();
-  const queries = useAuftraegeSectionQueries(pagination, navigation);
-  const [activeStatusFilterState, setActiveStatusFilter] = useState<AuftraegeActiveStatusFilter>(
-    pagination?.queries.active.status ?? 'alle',
-  );
+  const sections = useAuftraegeSections(pagination, navigation);
   const [parkplatzExpanded, setParkplatzExpanded] = useState(true);
-  const [archiveExpandedState, setArchiveExpanded] = useState(pagination?.queries.archived.enabled ?? false);
-  const activeStatusFilter =
-    pagination && !navigation.busy ? pagination.queries.active.status : activeStatusFilterState;
-  const archiveExpanded =
-    pagination && !navigation.busy ? pagination.queries.archived.enabled : archiveExpandedState;
+  const parkedHeading = useRef<HTMLButtonElement>(null);
+  /** Brings the heading to the top and gives it the focus, so the keyboard goes on from there. */
+  function jumpToParked(): void {
+    setParkplatzExpanded(true);
+    parkedHeading.current?.focus({ preventScroll: true });
+    parkedHeading.current?.scrollIntoView();
+  }
   // The create button lives in the page header outside the data boundary.
   const { open: createDialogOpen, setOpen: setCreateDialogOpen } = usePageAction();
 
@@ -217,13 +208,11 @@ function useAuftraegeContentState({
     jobs,
     jobAssignmentMap,
     navigation,
-    ...queries,
-    activeStatusFilter,
-    setActiveStatusFilter,
+    ...sections,
     parkplatzExpanded,
     setParkplatzExpanded,
-    archiveExpanded,
-    setArchiveExpanded,
+    parkedHeading,
+    jumpToParked,
     createDialogOpen,
     setCreateDialogOpen,
     list,
@@ -250,7 +239,7 @@ function useBillingSectionWarmup(isAdminOrManager: boolean) {
 export function AuftraegeContent(props: AuftraegeContentProps) {
   const { clientMap, members, isAdminOrManager, visibleColumns, pagination } = props;
   const state = useAuftraegeContentState(props);
-  const { list, navigation, activeQuery, archivedQuery, archiveExpanded } = state;
+  const { list, navigation, activeQuery, archivedQuery } = state;
   const { rawActive, rawParked, rawArchived } = list;
   usePageActionLoader(
     isAdminOrManager ? lazyCreateDialogs.preload : null,
@@ -279,20 +268,20 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
     <UsableContent name="auftraege" count={state.jobs.length}>
       <div className="space-y-6" onPointerMove={warmBillingSection} onFocus={warmBillingSection}>
         <AuftraegeActiveSection
-          activeStatusFilter={state.activeStatusFilter}
-          onStatusFilterChange={(status) => {
-            state.setActiveStatusFilter(status);
-            if (pagination) activeQuery.navigate({ status });
-          }}
+          activeStatusFilter={state.activeStatus}
+          onStatusFilterChange={state.changeActiveStatus}
           rawActive={rawActive}
           query={activeQuery}
           members={members}
+          parkedCount={sectionCount('parked', rawParked, pagination)}
+          onJumpToParked={state.jumpToParked}
           sectionTableProps={sectionTableProps}
         />
 
         <AuftraegeSecondarySection
           section="parked"
           title="Parkplatz"
+          headingRef={state.parkedHeading}
           rawEntries={rawParked}
           query={state.parkedQuery}
           members={members}
@@ -307,11 +296,8 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
           rawEntries={rawArchived}
           query={archivedQuery}
           members={members}
-          expanded={archiveExpanded}
-          onToggle={() => {
-            state.setArchiveExpanded((value) => !value);
-            if (pagination) archivedQuery.navigate({ open: archiveExpanded ? null : '1' });
-          }}
+          expanded={state.archiveOpen}
+          onToggle={state.toggleArchive}
           isArchive
           sectionTableProps={sectionTableProps}
         />
