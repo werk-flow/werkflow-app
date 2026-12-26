@@ -11,23 +11,30 @@ import {
   type AuditedEntryState,
   type TimeEntryAuditEvent,
 } from '@/lib/time-tracking/types';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { formatBerlin, formatBerlinDateTime } from '@/lib/utils';
 
 import { ENTRY_TYPE_LABELS } from './entry-history-labels';
-
-function describeState(state: AuditedEntryState, showStatus: boolean): string {
-  const status = showStatus ? ` · ${TIME_ENTRY_STATUS_LABELS[state.status]}` : '';
-  return `${ENTRY_TYPE_LABELS[state.entryType]} · ${formatBerlinDateTime(state.timestamp)}${status}`;
-}
 
 function describeChange(event: TimeEntryAuditEvent) {
   const { before, after } = event;
   const showStatus = after !== null && after.status !== before.status;
   const jobNote = after && after.jobId !== before.jobId ? ' · Auftrag geändert' : '';
+  // The repeated autumn hour can hide a one-hour edit behind identical wall times.
+  const showZone =
+    after &&
+    Date.parse(before.timestamp) !== Date.parse(after.timestamp) &&
+    formatBerlinDateTime(before.timestamp) === formatBerlinDateTime(after.timestamp);
+
+  function describeState(state: AuditedEntryState): string {
+    const status = showStatus ? ` · ${TIME_ENTRY_STATUS_LABELS[state.status]}` : '';
+    const time = formatBerlin(state.timestamp, showZone ? 'dateTimeWithZone' : 'dateTime');
+    return `${ENTRY_TYPE_LABELS[state.entryType]} · ${time}${status}`;
+  }
+
   return {
     ...event,
-    before: describeState(before, showStatus),
-    after: after ? describeState(after, showStatus) + jobNote : 'Gelöscht',
+    before: describeState(before),
+    after: after ? describeState(after) + jobNote : 'Gelöscht',
   };
 }
 

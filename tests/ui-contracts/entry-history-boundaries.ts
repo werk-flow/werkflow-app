@@ -101,7 +101,14 @@ export async function readInBackground(kind: string, input: { status?: string })
         after: before,
         createdAt: '2026-09-09T08:25:00Z',
       };
-      return { success: true, events: [employeeEdit, deletion, edit, decision] };
+      const repeatedHour = {
+        ...edit,
+        id: 'repeated-hour',
+        before: { ...before, timestamp: '2026-10-25T00:30:00Z' },
+        after: { ...before, timestamp: '2026-10-25T01:30:00Z' },
+        createdAt: '2026-10-26T08:30:00Z',
+      };
+      return { success: true, events: [repeatedHour, employeeEdit, deletion, edit, decision] };
     }
     case 'time-entries': {
       const finalBreak = fixture === 'entry-history-final-break';
