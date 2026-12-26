@@ -13,6 +13,7 @@ import {
   customerCreateSubmit,
   archiveInsteadOfDeleting,
   archivedCustomerNotice,
+  customerActionsButton,
   customerArchiveInsteadDialog,
   customerDeleteMenuItem,
   showArchivedCustomers,
@@ -490,7 +491,7 @@ test.describe('A1 Kunden und Auftragsdaten @AUDIT-W1-A1', () => {
     await expect(visibleText(adminPage, customerName)).toBeVisible();
 
     await openCustomerDetail(adminPage, customerName);
-    await detailActionsButton(adminPage).click();
+    await customerActionsButton(adminPage).click();
     const deleteCustomer = customerDeleteMenuItem(adminPage);
     await expect(deleteCustomer).toBeInViewport({ timeout: 5_000 });
     await deleteCustomer.click();

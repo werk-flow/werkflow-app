@@ -220,7 +220,7 @@ test.describe('A2 Kundenbeziehungen @AUDIT-W1-A2', () => {
 
     await expectGone(editableFollowUpRow(adminPage, `A2 Quelle site ${world.runId}`));
     await expect(editableFollowUpRow(adminPage, `A2 Quelle job ${world.runId}`)).toBeVisible();
-    await expect(internal).toHaveAttribute('aria-pressed', 'true');
+    await expect(internal).toHaveAttribute('aria-selected', 'true');
     await expect(timeline.getByText(contact)).toBeVisible();
     await expect(timeline.getByText(site)).toBeVisible();
     const followUpEventRow = newestCustomerTimelineRow(adminPage, 'followUpChanged');
@@ -277,11 +277,11 @@ test.describe('A2 Kundenbeziehungen @AUDIT-W1-A2', () => {
     await expect(section).toContainText(contactTimeNote);
     await expect(section).toContainText(languageNote);
     await expect(section).toContainText(accessibilityNote);
-    await expect(section).toContainText(CUSTOMER_TEXT.communicationNoMessagesSent);
-    await expect(section).toContainText(CUSTOMER_TEXT.communicationDisclaimer);
 
     await addPreferenceButton(adminPage).click();
     const dialog = adminPage.getByRole('dialog');
+    await expect(dialog).toContainText(CUSTOMER_TEXT.communicationNoMessagesSent);
+    await expect(dialog).toContainText(CUSTOMER_TEXT.communicationDisclaimer);
     await expectSelectOptions(adminPage, customerDialogField(dialog, 'preferenceChannel'), [
       CHANNEL_LABELS.phone,
       CHANNEL_LABELS.email,

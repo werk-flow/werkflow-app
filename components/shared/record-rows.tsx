@@ -81,7 +81,14 @@ type RecordItem =
   | DatedRow
   | FileRow
   | { kind: 'quantity'; title: string; quantity: string; status: ReactNode }
-  | { kind: 'history'; date: string; children: ReactNode };
+  | {
+      kind: 'history';
+      date: string;
+      time?: string;
+      /** The moment itself, for a list whose order a program reads. */
+      dateTime?: string;
+      children: ReactNode;
+    };
 
 /** A placeholder bar inside its text line, so the row keeps the height of its words. */
 function LoadingBar({ second, className }: { second?: boolean; className: string }) {
@@ -188,7 +195,8 @@ function QuantitySummary({
 
 /** Compose in a divide-y list. A file's menu is a sibling of its link, never inside it. */
 export function RecordRow({ loading = false, ...item }: RecordItem & { loading?: boolean }) {
-  if (item.kind === 'history')
+  if (item.kind === 'history') {
+    const Moment = item.dateTime ? 'time' : 'div';
     return (
       <ListRow
         variant="record"
@@ -199,11 +207,15 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         {loading ? (
           <LoadingBar className="h-3 w-2/3" />
         ) : (
-          <div className="tabular-nums text-muted-foreground">{item.date}</div>
+          <Moment dateTime={item.dateTime} className="tabular-nums text-muted-foreground">
+            <span className="block">{item.date}</span>
+            {item.time && <span className="block">{item.time}</span>}
+          </Moment>
         )}
         {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
       </ListRow>
     );
+  }
   if (item.kind === 'quantity')
     return (
       <ListRow

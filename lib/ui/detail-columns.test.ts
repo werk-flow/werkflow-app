@@ -48,7 +48,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/kunden/[clientId]',
     pages: ['components/kunden/kunden-detail-content.tsx'],
-    skeleton: 'app/(app)/kunden/[clientId]/loading.tsx',
+    skeleton: 'components/loading-states/kunden-detail-page-skeleton.tsx',
   },
   {
     // A member with a login opens the member detail; a record without one the

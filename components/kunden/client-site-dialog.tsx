@@ -20,6 +20,8 @@ interface ClientSiteDialogProps {
   contacts: ClientContact[];
   onSiteDialogChange: (next: SiteDialogState | null) => void;
   onSave: () => void;
+  /** Archives the opened stored site; null while there is none to archive. */
+  onArchive: (() => void) | null;
 }
 
 const NUMBER_TAKEN = clientRelationErrorMessage('source_number_taken');
@@ -177,6 +179,7 @@ export function ClientSiteDialog({
   contacts,
   onSiteDialogChange,
   onSave,
+  onArchive,
 }: ClientSiteDialogProps) {
   // The optimistic save closes the dialog and disables the edit button. On
   // refusal it becomes available again before the reopened dialog takes focus.
@@ -240,6 +243,7 @@ export function ClientSiteDialog({
       size="form"
       state={{
         kind: 'form',
+        ...(onArchive && { secondaryAction: { label: 'Archivieren', onClick: onArchive } }),
         form: {
           kind: 'ready',
           onSubmit: onSave,

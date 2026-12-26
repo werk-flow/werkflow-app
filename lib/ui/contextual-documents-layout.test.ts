@@ -85,6 +85,18 @@ test('resolved and loading documents use the same responsive frame and inert row
   expect(loading).not.toMatch(/<(?:button|input|a)(?:\s|>)/);
 });
 
+test('a bare group has no card and the heading level of a record section, loading or not', () => {
+  const resolved = renderToStaticMarkup(
+    createElement(ContextualDocumentsFrame, { title: 'Dokumente', bare: true }),
+  );
+  const loading = renderToStaticMarkup(createElement(ContextualDocumentsSkeleton, { bare: true }));
+  for (const markup of [resolved, loading]) {
+    expect(slotClass(markup, 'contextual-documents-frame')).not.toMatch(/(?:^| )(?:border|bg-card|p-4)/);
+    expect(markup).toContain('data-pattern-region="heading"');
+    expect(markup).toMatch(/<h2[^>]*data-focus-key/);
+  }
+});
+
 /** The unseen buttons inside the toolbar's placeholders, in order. */
 function toolbarPlaceholderClasses(markup: string): string[][] {
   const actions = markup.slice(

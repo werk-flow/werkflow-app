@@ -17,8 +17,10 @@ export const CONTEXTUAL_DOCUMENTS_FRAME_CLASS =
 
 type ContextualDocumentsFrameProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title: string;
-  description: string;
+  description?: string | undefined;
   actions?: ReactNode;
+  /** One group of a record among others: no card, and the heading of its neighbours. */
+  bare?: boolean;
 };
 
 /** Shared responsive shell for resolved documents and their loading state. */
@@ -26,15 +28,21 @@ export function ContextualDocumentsFrame({
   title,
   description,
   actions,
+  bare = false,
   children,
   className,
   ...props
 }: ContextualDocumentsFrameProps): ReactElement {
   const titleId = useId();
+  // It takes the focus of the last file's dialog when that file is gone.
+  const focus = { id: titleId, tabIndex: -1, 'data-focus-key': titleId };
   return (
     <div
       data-slot="contextual-documents-frame"
-      className={cn(CONTEXTUAL_DOCUMENTS_FRAME_CLASS, className)}
+      className={cn(
+        bare ? 'min-w-0 rounded-lg transition-colors' : CONTEXTUAL_DOCUMENTS_FRAME_CLASS,
+        className,
+      )}
       // Before the spread: the skeleton's role="status" wins, and its own
       // aria-label must not lose to the title (aria-labelledby takes precedence).
       role="region"
@@ -44,19 +52,28 @@ export function ContextualDocumentsFrame({
     >
       <div
         data-slot="contextual-documents-header"
+        // A record's narrow column sets its headings by this name.
+        data-pattern-region={bare ? 'heading' : undefined}
         // Wraps by the frame's own width: it also stands in a narrow record column on a wide screen.
-        className="mb-4 flex flex-wrap items-start gap-3"
+        className={cn('flex flex-wrap items-start', bare ? 'mb-2 gap-x-3 gap-y-2' : 'mb-4 gap-3')}
       >
         <div className="min-w-0 flex-1 basis-64">
-          {/* It takes the focus of the last file's dialog when that file is gone. */}
-          <h3 id={titleId} tabIndex={-1} data-focus-key={titleId} {...sectionTitleProps('focus-control')}>
-            <FileText className="size-4" />
-            {title}
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+          {bare ? (
+            <div>
+              <h2 {...focus} {...sectionTitleProps('focus-control text-foreground')}>
+                {title}
+              </h2>
+            </div>
+          ) : (
+            <h3 {...focus} {...sectionTitleProps('focus-control')}>
+              <FileText className="size-4" />
+              {title}
+            </h3>
+          )}
+          {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
         </div>
         {actions && (
-          <div data-slot="contextual-documents-actions" className="flex shrink-0 flex-wrap gap-2">
+          <div data-slot="contextual-documents-actions" className="flex flex-wrap gap-2">
             {actions}
           </div>
         )}
@@ -102,19 +119,22 @@ export function ContextualDocumentsSkeleton({
   canAttach = false,
   placeholder,
   emphasizeUpload = CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD,
+  bare = false,
 }: {
   title?: string;
-  description: string;
+  description?: string;
   canUpload?: boolean;
   canAttach?: boolean;
   /** Use a compact placeholder where the usual first view has no files. */
   placeholder?: ReactElement;
   emphasizeUpload?: boolean;
+  bare?: boolean;
 }): ReactElement {
   return (
     <ContextualDocumentsFrame
       title={title}
       description={description}
+      bare={bare}
       role="status"
       aria-label="Dokumente werden geladen"
       aria-busy="true"

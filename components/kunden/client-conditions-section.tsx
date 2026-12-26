@@ -1,10 +1,9 @@
 'use client';
 
-import { Percent } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -52,18 +51,28 @@ function conditionVersionState(
 }
 
 /** One version: its number, first day, state, the discount per kind of line and its own prices. */
-function ConditionVersion({ condition, state }: { condition: CustomerCondition; state: VersionState }) {
+function ConditionVersion({
+  condition,
+  state,
+  children,
+}: {
+  condition: CustomerCondition;
+  state: VersionState;
+  /** A sign beside the version. */
+  children: ReactNode;
+}) {
   return (
-    <li className="space-y-2 py-3 first:pt-0 last:pb-0">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+    <li className="grid gap-2 py-3">
+      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
         <span>
           Stand {condition.version} · ab {formatGermanDate(condition.validFrom)}
         </span>
         <StatusPill domain="priceVersion" state={state}>
           {VERSION_LABELS[state]}
         </StatusPill>
+        {children}
       </p>
-      <dl className="grid grid-cols-3 gap-2 text-sm">
+      <dl className="grid grid-cols-3 gap-2">
         {CONDITION_LINE_KINDS.map((kind) => (
           <div key={kind} className="min-w-0">
             <dt className="text-muted-foreground">{CONDITION_LINE_KIND_LABELS[kind]}</dt>
@@ -76,7 +85,7 @@ function ConditionVersion({ condition, state }: { condition: CustomerCondition; 
         ))}
       </dl>
       {condition.leistungPrices.length > 0 && (
-        <ul className="space-y-1 text-sm">
+        <ul className="grid gap-1">
           {condition.leistungPrices.map((price) => {
             const unit = INVENTORY_UNITS.find((entry) => entry.code === price.unit)?.shortLabel;
             return (
@@ -103,23 +112,66 @@ function ConditionVersion({ condition, state }: { condition: CustomerCondition; 
 }
 
 /** The newest versions, and how many older ones the list leaves out. */
-function renderConditionVersions(conditions: CustomerConditions, today: string) {
+function renderConditionVersions(conditions: CustomerConditions, today: string, settling: ReactElement) {
   const left = conditions.total - conditions.versions.length;
-  return {
-    rows: conditions.versions.map((condition) => (
-      <ConditionVersion
-        key={condition.id}
-        condition={condition}
-        state={conditionVersionState(condition, conditions, today)}
-      />
-    )),
-    remainder: left > 0 && (
-      <p className="text-sm text-muted-foreground">
-        Dazu {left === 1 ? 'kommt ein älterer Stand' : `kommen ${String(left)} ältere Stände`}, die hier nicht
-        stehen.
-      </p>
-    ),
+  return (
+    <div className="grid gap-2 text-action">
+      <ul className="divide-y border-y">
+        {conditions.versions.map((condition, index) => (
+          <ConditionVersion
+            key={condition.id}
+            condition={condition}
+            state={conditionVersionState(condition, conditions, today)}
+          >
+            {index === 0 && settling}
+          </ConditionVersion>
+        ))}
+      </ul>
+      {left > 0 && (
+        <p className="text-muted-foreground">
+          {left === 1
+            ? 'Dazu kommt ein älterer Stand, der hier nicht steht.'
+            : `Dazu kommen ${String(left)} ältere Stände, die hier nicht stehen.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NoConditions({
+  archived,
+  settling,
+  onAdd,
+}: {
+  archived: boolean;
+  settling: ReactElement;
+  onAdd: () => void;
+}) {
+  const copy = {
+    title: 'Noch keine Kundenkonditionen',
+    reason: 'Neue Positionen in Angeboten bekommen den Listenpreis.',
   };
+  if (archived)
+    return (
+      <EmptyState
+        size="compact"
+        {...copy}
+        nextStep="Der Kunde ist archiviert, seine Konditionen bleiben, wie sie sind."
+      />
+    );
+  return (
+    <EmptyState
+      {...copy}
+      action={
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={onAdd}>
+            Konditionen festlegen
+          </Button>
+          {settling}
+        </div>
+      }
+    />
+  );
 }
 
 /**
@@ -168,39 +220,29 @@ export function ClientConditionsSection({
   };
 
   const newest = conditions?.versions[0] ?? null;
-  const versions = conditions && renderConditionVersions(conditions, today);
-  const change = !archived && conditions && (
-    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-      {newest ? 'Konditionen ändern' : 'Konditionen festlegen'}
-    </Button>
-  );
+  const openDialog = () => setOpen(true);
+  const settling = <InlinePending active={save.isSettling} label="Konditionen werden aktualisiert" />;
   return (
-    <section aria-labelledby="konditionen-title" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle id="konditionen-title" icon={<Percent className="size-4" />}>
-          Konditionen
-        </SectionTitle>
-        <div className="flex items-center gap-2">
-          <InlinePending active={save.isSettling} label="Konditionen werden aktualisiert" />
-          {newest && change}
-        </div>
-      </div>
-      {!versions ? (
-        <RegionLoadError title="Die Konditionen dieses Kunden konnten nicht geladen werden" />
-      ) : !newest ? (
-        <EmptyState
-          title="Noch keine Kundenkonditionen"
-          reason="Neue Positionen in Angeboten bekommen den Listenpreis."
-          {...(change
-            ? { action: change }
-            : { nextStep: 'Der Kunde ist archiviert, seine Konditionen bleiben, wie sie sind.' })}
-        />
-      ) : (
-        <div className="space-y-2">
-          <ul className="divide-y rounded-lg border p-3 sm:p-4">{versions.rows}</ul>
-          {versions.remainder}
-        </div>
-      )}
+    <>
+      <Section
+        title="Konditionen"
+        {...(newest &&
+          !archived && {
+            action: { label: 'Ändern', name: 'Konditionen ändern', icon: Pencil, onClick: openDialog },
+          })}
+        state={
+          !conditions
+            ? { kind: 'failed', message: 'Die Konditionen dieses Kunden konnten nicht geladen werden' }
+            : {
+                kind: 'ready',
+                content: newest ? (
+                  renderConditionVersions(conditions, today, settling)
+                ) : (
+                  <NoConditions archived={archived} settling={settling} onAdd={openDialog} />
+                ),
+              }
+        }
+      />
       {open && (
         <ClientConditionDialog
           newest={newest}
@@ -209,6 +251,6 @@ export function ClientConditionsSection({
           onClose={() => setOpen(false)}
         />
       )}
-    </section>
+    </>
   );
 }

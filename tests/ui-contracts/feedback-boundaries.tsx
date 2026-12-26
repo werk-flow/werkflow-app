@@ -12,7 +12,7 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
-import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
@@ -114,7 +114,8 @@ function useRouteProps<Props>(read: () => Props): Props {
 
 const readMaterialLines = () => structuredClone(window.uiContractMaterial.lines);
 const readWorkBlock = () => structuredClone(window.uiContractWorkBlock);
-const readClientRelations = () => structuredClone(window.uiContractClientRelations);
+const readClientRelations = () =>
+  window.uiContractClientRelationsReadFails ? null : structuredClone(window.uiContractClientRelations);
 // Not cloned: a read that returns the same roles keeps their identity, as a
 // refresh with unchanged server props does.
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
@@ -461,19 +462,23 @@ function RequestListHost(): React.JSX.Element {
 function ClientRelationsHost(): React.JSX.Element {
   const relations = useRouteProps(readClientRelations);
   const siteRoles = useRouteProps(readClientSiteRoles);
+  const sections = useClientRelationSections({
+    clientId: clientRelationContractId,
+    clientAddress: null,
+    relations,
+    siteRoles,
+    equipment: [],
+    equipmentLoadFailed: false,
+    doNotContact: null,
+    onRequestContact: () => undefined,
+    isCheckingContact: () => false,
+  });
   return (
-    <ClientRelationsSection
-      clientId={clientRelationContractId}
-      clientAddress={null}
-      contacts={relations.contacts}
-      sites={relations.sites}
-      siteRoles={siteRoles}
-      isAdminOrManager
-      equipment={[]}
-      equipmentLoadFailed={false}
-      onRequestContact={() => undefined}
-      isCheckingContact={() => false}
-    />
+    <div className="grid gap-6">
+      {sections.contacts}
+      {sections.sites}
+      {sections.dialogs}
+    </div>
   );
 }
 

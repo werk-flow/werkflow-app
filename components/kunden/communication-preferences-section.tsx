@@ -1,9 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { CircleAlert, MessageSquareWarning, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
+import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { useBanner } from '@/components/ui/banner';
 import {
@@ -20,76 +23,74 @@ import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferenceDialog } from './communication-preference-dialog';
 import { ANSWER_LOST, CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
 import { CommunicationSettingsDialog } from './communication-settings-dialog';
+import { DoNotContactNotice } from './do-not-contact-notice';
+import { FactWords } from './fact-parts';
 
 function communicationTargetLabel(contactId: string | null, contacts: ClientContact[]): string {
   if (!contactId) return 'Kunde (Standard)';
   return contacts.find((contact) => contact.id === contactId)?.name ?? 'Archivierter Ansprechpartner';
 }
 
+/** The four general facts, read-only here: „Allgemein bearbeiten“ changes them together. */
+function communicationFacts(
+  settings: CustomerRelationshipBundle['communicationSettings'],
+  contacts: ClientContact[],
+): MetadataField[] {
+  const unset = 'Nicht festgelegt';
+  return [
+    {
+      label: 'Bevorzugter Kontakt',
+      value: settings?.preferredContactId
+        ? communicationTargetLabel(settings.preferredContactId, contacts)
+        : unset,
+    },
+    {
+      label: 'Bevorzugter Kanal',
+      value: settings?.preferredChannel ? CHANNEL_LABELS[settings.preferredChannel] : unset,
+    },
+    { label: 'Kontaktzeit', value: settings?.contactTimeNote || unset },
+    {
+      label: 'Sprache / Barrierefreiheit',
+      value: [settings?.languageNote, settings?.accessibilityNote].filter(Boolean).join(' · ') || unset,
+    },
+  ];
+}
+
 function renderCommunicationPreferences(bundle: CustomerRelationshipBundle, contacts: ClientContact[]) {
   const settings = bundle.communicationSettings;
-  const preferredContactName = settings?.preferredContactId
-    ? (contacts.find((contact) => contact.id === settings.preferredContactId)?.name ??
-      'Archivierter Ansprechpartner')
-    : null;
-
   return (
     <>
       {settings?.doNotContactInstruction && (
-        <div className="flex gap-2 rounded-md border bg-panel px-3 py-2 text-sm">
-          <CircleAlert className="mt-0.5 size-4 shrink-0" />
-          <div>
-            <p className="font-medium">Nicht kontaktieren ohne Prüfung</p>
-            <p className="text-muted-foreground">{settings.doNotContactInstruction}</p>
-          </div>
-        </div>
+        <DoNotContactNotice instruction={settings.doNotContactInstruction} />
       )}
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted-foreground">Bevorzugter Kontakt</dt>
-          <dd>{preferredContactName ?? 'Nicht festgelegt'}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Bevorzugter Kanal</dt>
-          <dd>
-            {settings?.preferredChannel ? CHANNEL_LABELS[settings.preferredChannel] : 'Nicht festgelegt'}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Kontaktzeit</dt>
-          <dd>{settings?.contactTimeNote || 'Nicht festgelegt'}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Sprache / Barrierefreiheit</dt>
-          <dd>
-            {[settings?.languageNote, settings?.accessibilityNote].filter(Boolean).join(' · ') ||
-              'Nicht festgelegt'}
-          </dd>
-        </div>
-      </dl>
+      {/* The label column is narrower than one long German word. */}
+      <div className="hyphens-auto">
+        <MetadataSection
+          variant="compact"
+          fields={communicationFacts(settings, contacts)}
+          isEditable={false}
+        />
+      </div>
       {bundle.communicationPreferences.length > 0 && (
-        <div className="divide-y border-t">
+        <ul className="divide-y border-y text-action">
           {bundle.communicationPreferences.map((preference) => (
-            <div
-              key={preference.id}
-              className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
-            >
-              <div>
-                <p>
-                  {communicationTargetLabel(preference.contactId, contacts)} ·{' '}
-                  {CHANNEL_LABELS[preference.channel]}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {PURPOSE_LABELS[preference.purpose]}
-                  {preference.sourceNote ? ` · Quelle: ${preference.sourceNote}` : ''}
-                </p>
-              </div>
+            <li key={preference.id} className="grid justify-items-start gap-1 py-2">
+              <p className="wrap-anywhere">
+                {communicationTargetLabel(preference.contactId, contacts)} ·{' '}
+                {CHANNEL_LABELS[preference.channel]}
+              </p>
+              <FactWords
+                words={[
+                  PURPOSE_LABELS[preference.purpose],
+                  preference.sourceNote && `Quelle: ${preference.sourceNote}`,
+                ]}
+              />
               <StatusPill domain="communicationPreference" state={preference.state}>
                 {STATE_LABELS[preference.state]}
               </StatusPill>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </>
   );
@@ -158,9 +159,7 @@ function useCommunicationPreferenceEditors({
   const [preferenceDraft, setPreferenceDraft] = useState(NEW_PREFERENCE);
 
   function handlePreferenceOpenChange(open: boolean) {
-    if (!open) {
-      setPreferenceDraft(NEW_PREFERENCE);
-    }
+    if (!open) setPreferenceDraft(NEW_PREFERENCE);
     setPreferenceError(null);
     onPreferenceOpenChange(open);
   }
@@ -225,79 +224,55 @@ function useCommunicationPreferenceEditors({
   };
 }
 
-/** The section heading with the two editor openers. */
-function CommunicationPreferencesHeader({
-  isSettling,
-  onEditSettings,
-  onAddPreference,
-}: {
-  isSettling: boolean;
-  onEditSettings: () => void;
-  onAddPreference: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 id="communication-heading" className="flex items-center gap-2 text-sm font-semibold">
-          <MessageSquareWarning className="size-4 text-muted-foreground" />
-          Kontaktvorgaben
-          <InlinePending active={isSettling} />
-        </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Hinweise für zukünftige Kontakte. Es werden keine Nachrichten versendet.
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={onEditSettings}>
-          Allgemein bearbeiten
-        </Button>
-        <Button variant="outline" size="sm" onClick={onAddPreference}>
-          <Plus className="size-3.5" /> Präferenz
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-interface CommunicationPreferencesSectionProps extends CommunicationPreferenceEditorsOptions {
+interface CommunicationPreferencesSectionProps
+  extends Omit<CommunicationPreferenceEditorsOptions, 'onSettingsOpenChange' | 'onPreferenceOpenChange'> {
   contacts: ClientContact[];
-  settingsOpen: boolean;
-  preferenceOpen: boolean;
   isPending: boolean;
   /** A save was confirmed and the refreshed bundle has not landed yet. */
   isSettling: boolean;
 }
 
 export function CommunicationPreferencesSection(props: CommunicationPreferencesSectionProps) {
-  const { contacts, bundle, settingsOpen, preferenceOpen, isPending, isSettling, onSettingsOpenChange } =
-    props;
-  const editors = useCommunicationPreferenceEditors(props);
+  const { contacts, bundle, isPending, isSettling } = props;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [preferenceOpen, setPreferenceOpen] = useState(false);
+  const editors = useCommunicationPreferenceEditors({
+    ...props,
+    onSettingsOpenChange: setSettingsOpen,
+    onPreferenceOpenChange: setPreferenceOpen,
+  });
+  const unconfigured = !bundle.communicationSettings && bundle.communicationPreferences.length === 0;
 
   return (
-    <section id="kontaktvorgaben" className="scroll-mt-4 space-y-3" aria-labelledby="communication-heading">
-      <CommunicationPreferencesHeader
-        isSettling={isSettling}
-        onEditSettings={editors.openSettings}
-        onAddPreference={() => editors.handlePreferenceOpenChange(true)}
+    <>
+      <Section
+        title="Kontaktvorgaben"
+        density="fact"
+        action={{ label: 'Präferenz', icon: Plus, onClick: () => editors.handlePreferenceOpenChange(true) }}
+        state={{
+          kind: 'ready',
+          content: (
+            <div className="grid gap-3">
+              {unconfigured ? (
+                <EmptyState
+                  size="compact"
+                  title="Noch keine Kontaktvorgaben hinterlegt."
+                  reason="Unbekannt bedeutet weder erlaubt noch verboten."
+                  nextStep="Vor einem Kontakt sollte die Situation geprüft werden."
+                />
+              ) : (
+                renderCommunicationPreferences(bundle, contacts)
+              )}
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" onClick={editors.openSettings}>
+                  Allgemein bearbeiten
+                </Button>
+                <InlinePending active={isSettling} />
+              </div>
+            </div>
+          ),
+        }}
       />
-
-      {!bundle.communicationSettings && bundle.communicationPreferences.length === 0 ? (
-        <div className="rounded-md border border-dashed px-3 py-3">
-          <p className="text-sm font-medium">Noch nicht konfiguriert</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Unbekannt bedeutet weder erlaubt noch verboten. Vor einem Kontakt sollte die Situation geprüft
-            werden.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3 rounded-lg border bg-card p-4">
-          {renderCommunicationPreferences(bundle, contacts)}
-        </div>
-      )}
-      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-        <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-        Diese Angaben sind betriebliche Kontaktvorgaben und keine Aussage zur rechtlichen Zulässigkeit.
-      </p>
 
       <CommunicationSettingsDialog
         open={settingsOpen}
@@ -308,7 +283,7 @@ export function CommunicationPreferencesSection(props: CommunicationPreferencesS
         onDraftChange={editors.setSettingsDraft}
         onOpenChange={(open) => {
           if (!open) editors.setSettingsError(null);
-          onSettingsOpenChange(open);
+          setSettingsOpen(open);
         }}
         onSave={editors.saveSettings}
       />
@@ -323,6 +298,6 @@ export function CommunicationPreferencesSection(props: CommunicationPreferencesS
         onOpenChange={editors.handlePreferenceOpenChange}
         onSave={editors.savePreference}
       />
-    </section>
+    </>
   );
 }

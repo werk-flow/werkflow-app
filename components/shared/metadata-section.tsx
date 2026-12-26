@@ -32,6 +32,8 @@ export class MetadataSaveError extends Error {
 
 export interface MetadataField {
   label: string;
+  /** What the narrow label column of a compact section shows; `label` stays the accessible name. */
+  shortLabel?: string;
   value: React.ReactNode;
   editableConfig?:
     | {
@@ -290,6 +292,16 @@ function MetadataFieldEditorRow({
   );
 }
 
+/** A label the narrow column shortens. Assistive technology reads the full word. */
+function ShortFieldLabel({ label, short }: { label: string; short: string }) {
+  return (
+    <>
+      <span aria-hidden>{short}</span>
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
 function MetadataValueRow({
   field,
   compact,
@@ -321,7 +333,7 @@ function MetadataValueRow({
       aria-label={compact ? undefined : field.label}
     >
       <Term className={compact ? 'text-muted-foreground' : 'text-xs font-medium text-muted-foreground'}>
-        {field.label}
+        {compact && field.shortLabel ? <ShortFieldLabel {...field} short={field.shortLabel} /> : field.label}
       </Term>
       <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
         {loading ? (
