@@ -152,7 +152,7 @@ declare
   written text;
   batch jsonb;
 begin
-  perform app_private.save_accounting_mapping('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
+  perform public.save_accounting_mapping('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
     0, gen_random_uuid(), jsonb_build_object('chart', 'SKR03', 'adviser_number', 1234567, 'client_number', 42,
       'account_length', 4, 'fiscal_year_start_month', 1, 'reversal_style', 'general_reversal',
       'supplier_invoices_from', pg_temp.today() - 60, 'supplier_payments_from', pg_temp.today() - 60),
