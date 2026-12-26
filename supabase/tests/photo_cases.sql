@@ -746,6 +746,7 @@ select photo_case.id as case_id, null::uuid as request_id from public.photo_case
 where photo_case.organization_id = '12760000-0000-4000-8000-000000000010'
   and photo_case.attempt_key = '12760000-0000-4000-8000-000000000103';
 grant select, update on sent_ids to service_role;
+set local role service_role;
 create function pg_temp.sent_photo_path(p_photo text) returns text language sql as $$
   select '12760000-0000-4000-8000-000000000010/fotos/' || case_id || '/' || p_photo || '.jpg' from sent_ids;
 $$;
@@ -757,7 +758,6 @@ create function pg_temp.delete_sent_case(p_with_request boolean default true) re
   select public.delete_photo_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
     (select case_id from sent_ids), p_with_request);
 $$;
-set local role service_role;
 select pg_temp.store_photo('12770000-0000-4000-8000-000000000011', 'geraet', 'heizung', 'rita',
   p_path => pg_temp.sent_photo_path('12770000-0000-4000-8000-000000000011'));
 select pg_temp.store_photo('12770000-0000-4000-8000-000000000012', 'typenschild', 'heizung', 'rita',
