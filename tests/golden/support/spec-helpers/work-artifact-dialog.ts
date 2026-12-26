@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { AUTHORIZATION_STATE_LABELS } from '../../../../components/auftraege/artifacts/work-artifact-content';
+import { AUTHORIZATION_STATE_LABELS } from '@werkflow/copy/work-artifacts';
 import {
   EXTRA_AUTHORIZATION_CHANNEL_LABELS,
   EXTRA_PRICE_BASIS_LABELS,

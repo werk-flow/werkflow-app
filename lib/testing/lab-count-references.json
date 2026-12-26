@@ -81,9 +81,23 @@
               },
               "runKeys": ["2026-12-25T062541827Z-bec787"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 40,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 38,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T171623000Z-f03950"],
+              "reason": null
             }
           ],
-          "reference": 40,
+          "reference": 38,
           "tolerance": 1
         }
       },
@@ -1325,7 +1339,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 50,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 50,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T090922068Z-4c86a3"],
+              "reason": null
+            }
+          ],
+          "reference": 47,
           "tolerance": 1
         }
       },
@@ -1659,7 +1689,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 51,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 51,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T090922068Z-4c86a3"],
+              "reason": null
+            }
+          ],
+          "reference": 47,
           "tolerance": 1
         }
       },
@@ -2906,9 +2952,23 @@
               },
               "runKeys": ["2026-12-25T062541827Z-e3e99a"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 56,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 54,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T171623000Z-f16036"],
+              "reason": null
             }
           ],
-          "reference": 56,
+          "reference": 54,
           "tolerance": 1
         },
         "componentRenders": {
@@ -3753,9 +3813,23 @@
               },
               "runKeys": ["2026-12-25T031724719Z-bcaf26"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 80,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 77,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-25T112446404Z-016455"],
+              "reason": null
             }
           ],
-          "reference": 80,
+          "reference": 77,
           "tolerance": 1
         },
         "componentRenders": {

@@ -1,10 +1,11 @@
 import type { OrgRole } from '@/lib/roles';
 import type { ClockStatus, ClockTimelineSegment } from '@werkflow/domain/clock-state';
 import type { BreakSession, TimeEntry, TimeEntryStatus, WorkSession } from './types';
+import { formatDuration } from '@werkflow/copy/time-entries';
 import { DEFAULT_DAILY_TARGET_MINUTES } from '@/lib/personnel/targets';
 import { MANAGED_ROLES } from './types';
 import { getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
-import { getEffectiveTimeEntries } from './effective-entries';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import { entryBusinessDate } from './closed-period-dates';
 import {
   canHolderApproveTarget,
@@ -15,6 +16,7 @@ import { canAdminister } from '@/lib/org/can-administer';
 // For the components only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
 export { getNonNegativeElapsedMs, liveMinutes, todayRunningSince } from '@werkflow/domain/live-minutes';
 export { applyTransitionEcho } from '@werkflow/domain/clock-echo';
+export { formatDuration };
 
 // ── Time model constants ──────────────────────────────────────────────
 const TOTAL_RING_MINUTES = 510; // 8.5h = one full rotation of main ring
@@ -462,27 +464,6 @@ export function calculateBreakMinutes(sessions: BreakSession[]): number {
   return sessions.reduce((total, session) => {
     return total + (session.durationMinutes || 0);
   }, 0);
-}
-
-/**
- * Format duration in minutes to human-readable string (German)
- * Rounds to nearest minute for display purposes
- */
-export function formatDuration(minutes: number): string {
-  // Round to nearest minute for display (prevents long decimal numbers)
-  const totalMins = Math.round(minutes);
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-
-  if (hours === 0) {
-    return `${mins} Min.`;
-  }
-
-  if (mins === 0) {
-    return `${hours} Std.`;
-  }
-
-  return `${hours} Std. ${mins} Min.`;
 }
 
 /** A minute delta with its sign: „+1 Std. 30 Min.", „−45 Min.", „+0 Min."; zero counts as positive. */

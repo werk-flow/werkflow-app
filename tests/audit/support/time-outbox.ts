@@ -4,7 +4,7 @@ import { z } from '@/lib/zod';
 
 import { formatBerlinTime } from '../../../lib/utils';
 import { createAdminClient } from '../../golden/support/db/shared';
-import { timeHistoryPanel } from '../../golden/support/steps/time-tracking';
+import { timeHistoryPanel } from '../../golden/support/steps/time-entries';
 import type { TestWorld } from '../../golden/support/world';
 
 // The time outbox a phone keeps without signal
