@@ -313,3 +313,11 @@ On 2026-12-22 the owner chose between three directions for the app's look (werk-
 - **The behavior stays the phone's.** Every view is native, never a web view. The back button, back gesture, swipe back, keyboard, sheets, permission dialogs and screen reader are the platform's own.
 - **The bar.** Heute stands on the left, the clock in the middle and Mehr on the right. The clock takes the place of a „Zeit“ entry, so it is one tap away on every screen. Kalender and Aufgaben join beside the clock with their first screen: an entry without a screen misleads.
 - **Android's lower edge.** A phone shows three buttons or one gesture line there. The bar fits both, and the shell flow runs in both.
+
+## Amendment 2026-12-26: test the iPhone nightly
+
+The owner moved the iPhone job out of the merge queue. It runs every night on `main`. Android stays in the queue (werk-flow/werkflow-planning#1274).
+
+From 24 to 26 December, the iPhone job ran in 47 of 435 completed queue runs and failed 7 times. The simulator or its driver caused 4 failures. Two remain unexplained. The nightly also caught the one app fault, already on `main`. We know of no case where the job blocked a fault introduced by the PR.
+
+An iPhone-only fault can now stay on `main` for up to a day. Revisit this decision before the first release to customers.

@@ -15,7 +15,7 @@ import { type CiRun, checkRun, parseScheduler, runPlanOf } from '../../lib/testi
 import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { isMidnightProof, onShardClock, shardClock } from '../../lib/testing/ci/midnight-clock';
-import { CI_EVENTS, CI_JOBS, type CiJob, DEVICE_STEPS, type DeviceJob } from '../../lib/testing/ci/dag';
+import { ANDROID_STEP, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
 import { type CiResult, readResult, resultFileName, type RunPlan } from '../../lib/testing/ci/results';
 import { isStep, jobShards, plannedGroups, planRun } from '../../lib/testing/ci/run-plan';
 import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
@@ -26,7 +26,7 @@ import { repository, run, step, verify } from './run';
 
 // One CI job's body, the same on GitHub Actions (.github/workflows/ci.yml) and on a workstation
 // (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts holds the jobs, their needs and events.
-// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|ios|browser|check>
+// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|browser|check>
 // The job exits 0 when it passed. It reads plain environment variables only:
 //   CI_EVENT        pr | integration | main | full (lib/testing/ci/dag.ts). Required.
 //   CI_RESULTS_DIR  The run's results directory. Required. Each job writes <job>.json there
@@ -313,12 +313,9 @@ async function invoices(): Promise<boolean> {
   return everyGroupPassed();
 }
 
-/**
- * The phone app as a Release build, driven on a device of one platform (apps/mobile/e2e/run.ts). It
- * fails on a machine without one. Its logs stay under .agent-logs/mobile/.
- */
-async function device(job: DeviceJob): Promise<boolean> {
-  record([await step(DEVICE_STEPS[job], [[process.execPath, ['apps/mobile/e2e/run.ts', job]]])]);
+/** Run the Release build on an Android emulator. Logs stay under .agent-logs/mobile/. */
+async function android(): Promise<boolean> {
+  record([await step(ANDROID_STEP, [[process.execPath, ['apps/mobile/e2e/run.ts', 'android']]])]);
   return everyGroupPassed();
 }
 
@@ -459,8 +456,7 @@ const bodies: Record<CiJob, () => Promise<boolean> | boolean> = {
   sql,
   components,
   invoices,
-  android: () => device('android'),
-  ios: () => device('ios'),
+  android,
   browser,
   check,
 };

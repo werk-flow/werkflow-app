@@ -108,8 +108,8 @@ jobs:
         run: bun run test:properties
 
   # The phone app on an emulator and a simulator, every night whatever the full run did, so a changed
-  # runner image shows up. It fills the compiler caches a landing's device jobs read. It is no part
-  # of the full run: the release reads only `Full run / Check`, so the phone never blocks it.
+  # runner image shows up. The queue's Android job reads the compiler cache saved here. This job is outside
+  # the full run. The release reads only `Full run / Check`, so the phone never blocks it.
   mobile:
     name: Phone app
     if: ${{ !inputs.alert_proof }}
