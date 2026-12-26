@@ -20,13 +20,8 @@ source "$(dirname "$0")/curl-headers.sh"
 
 readonly DEPTH=100
 
-# The sources whose `Full run / …` check runs count: GitHub Actions, and the CI App once
-# check-app.json names one. A commit status, or another app's check of the same name, counts for nothing.
-source "$(dirname "${BASH_SOURCE[0]}")/check-app.sh"
-check_app_id || exit 1
-trusted='.app.slug == "github-actions"'
-test -z "$CHECK_APP_ID" || trusted="(${trusted} or .app.id == ${CHECK_APP_ID})"
-readonly trusted
+# Only GitHub Actions' check runs count for the decision and the alert.
+readonly trusted='.app.slug == "github-actions"'
 
 # The newest commits up to this run's, one `<sha> <subject>` per line.
 commits() {
@@ -36,10 +31,7 @@ commits() {
 
 # The full run on one commit as `<started> <state>`: the epoch its first job started, and the
 # conclusion of `Full run / Check`, or `running` while any of its jobs runs or before that job ends.
-# Nothing for a commit without one. Only the trusted sources' check runs count, so a run of one
-# source still running holds the next back even after the other source's Check ended. GitHub Actions
-# ends every job by its timeout, and the CI App posts only a completed `Full run / Check`, so no
-# entry runs for ever.
+# Nothing for a commit without one.
 full_run() {
   gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/$1/check-runs?per_page=100" \
     --jq '.check_runs[] | select('"${trusted}"' and (.name | startswith("Full run / ")))
