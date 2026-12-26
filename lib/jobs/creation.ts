@@ -2,6 +2,8 @@ import 'server-only';
 
 import type { ActionFailure } from '@/lib/action-result';
 import type { Database } from '@werkflow/database-types';
+import { logError } from '@/lib/logging';
+import { assessNewJobPlan, type JobPlanAssessmentResult } from '@/lib/planning/job-team-assessment';
 import { toJson } from '@/lib/supabase/json';
 import { loadWorkTemplateRequirementRows } from '@/lib/work-templates/server';
 import type { z } from '@/lib/zod';
@@ -109,4 +111,33 @@ export async function prepareJobCreation(
       p_template_assessment: templateRequirements.templateRequirementCount > 0,
     },
   };
+}
+
+type NewJobAssessment = {
+  success: true;
+  arguments: JobCreationArguments;
+  planAssessment: Extract<JobPlanAssessmentResult, { success: true }>['planAssessment'];
+};
+
+/**
+ * The two checks of a new job, side by side: the qualifications of its people, and the calendar's
+ * capacity check of the visit it plans with them. The qualification check speaks first: its refusal
+ * does not wait for the capacity check's answer or its failure.
+ */
+export async function assessNewJob(
+  context: AssignmentContext,
+  input: JobCreationInput,
+): Promise<
+  | NewJobAssessment
+  | QualificationWarningResult
+  | Exclude<JobPlanAssessmentResult, { success: true }>
+  | ActionFailure
+> {
+  const planCheck = assessNewJobPlan({ admin: context.admin, orgId: context.orgId, job: input });
+  planCheck.catch((error: unknown) => logError('assessNewJob: capacity check failed:', error));
+  const prepared = await prepareJobCreation(context, input, input.jobNumber ?? '');
+  if (!prepared.success) return prepared;
+  const plan = await planCheck;
+  if (!plan.success) return plan;
+  return { success: true, arguments: prepared.arguments, planAssessment: plan.planAssessment };
 }

@@ -82,6 +82,9 @@ declare
   personnel_document_id uuid;
   test_document_id constant uuid := '24000000-0000-0000-0000-000000000020';
   release_id uuid;
+  release_before jsonb;
+  refused_document_id uuid;
+  refusal text;
   acknowledgement_id uuid;
   template_id uuid;
 begin
@@ -255,6 +258,27 @@ begin
     '24000000-0000-0000-0000-000000000039', repeat('4', 64)
   );
   if release_id is null then raise exception 'document release was not created'; end if;
+  -- The Admin of another organization withdraws neither this release nor an unknown one.
+  select to_jsonb(release) into release_before
+  from public.personnel_document_releases release where release.id = release_id;
+  foreach refused_document_id in array array[
+    personnel_document_id, '24000000-0000-0000-0000-000000000099'
+  ]::uuid[] loop
+    refusal := null;
+    begin
+      perform public.set_personnel_document_release(
+        '24000000-0000-0000-0000-000000000004', '24000000-0000-0000-0000-000000000011',
+        refused_document_id, 1, false, 'Fremde Rücknahme', gen_random_uuid(), repeat('6', 64)
+      );
+    exception when others then
+      refusal := sqlerrm;
+    end;
+    if (select to_jsonb(release) from public.personnel_document_releases release
+        where release.id = release_id) is distinct from release_before
+      then raise exception 'another organization changed a personnel document release'; end if;
+    if refusal is distinct from 'personnel_document_not_found'
+      then raise exception 'a foreign or unknown document release was not refused as not found: %', refusal; end if;
+  end loop;
   acknowledgement_id := public.acknowledge_personnel_item(
     employee_user_id, test_organization_id, 'requirement_completed',
     null, null, requirement_id, 1, 'Gelesen und erledigt.',
@@ -527,6 +551,61 @@ $$;
 set local role service_role;
 update public.documents set deleted_at = null
 where id = '24000000-0000-0000-0000-000000000020';
+
+-- A Büro member uploads their own health evidence, released to them at once,
+-- but neither another person's nor an Admin-only file of their own
+-- (werk-flow/werkflow-planning#1310).
+do $$
+declare
+  buero_id constant uuid := '24000000-0000-0000-0000-000000000002';
+  test_organization_id constant uuid := '24000000-0000-0000-0000-000000000010';
+  own_record_id uuid;
+  other_record_id uuid;
+  evidence_id uuid;
+begin
+  select id into strict own_record_id from public.employee_records
+    where organization_id = test_organization_id and user_id = buero_id;
+  select id into strict other_record_id from public.employee_records
+    where organization_id = test_organization_id and user_id = '24000000-0000-0000-0000-000000000003';
+  evidence_id := public.finalize_personnel_document_metadata(
+    buero_id, test_organization_id, own_record_id, '24000000-0000-0000-0000-000000000023',
+    'organization-documents', test_organization_id::text || '/24000000-0000-0000-0000-000000000023/attest.pdf',
+    'attest.pdf', 'Eigener Nachweis', 'other', 'application/pdf', 42,
+    'Nachweis', 'health_evidence', 'valid', null,
+    '24000000-0000-0000-0000-000000000053', repeat('a', 64)
+  );
+  if not exists (
+    select 1 from public.personnel_document_releases release
+    join public.personnel_documents document on document.id = release.personnel_document_id
+    where document.document_id = evidence_id and release.employee_record_id = own_record_id
+      and release.revoked_at is null
+  ) then raise exception 'a Büro member''s own health evidence was not released to them'; end if;
+  begin
+    perform public.finalize_personnel_document_metadata(
+      buero_id, test_organization_id, other_record_id, '24000000-0000-0000-0000-000000000024',
+      'organization-documents', test_organization_id::text || '/24000000-0000-0000-0000-000000000024/attest.pdf',
+      'attest.pdf', 'Fremder Nachweis', 'other', 'application/pdf', 42,
+      'Nachweis', 'health_evidence', 'valid', null,
+      '24000000-0000-0000-0000-000000000054', repeat('b', 64)
+    );
+    raise exception 'a Büro member uploaded another person''s health evidence';
+  exception when others then
+    if sqlerrm is distinct from 'forbidden' then raise; end if;
+  end;
+  begin
+    perform public.finalize_personnel_document_metadata(
+      buero_id, test_organization_id, own_record_id, '24000000-0000-0000-0000-000000000025',
+      'organization-documents', test_organization_id::text || '/24000000-0000-0000-0000-000000000025/akte.pdf',
+      'akte.pdf', 'Eigene Akte', 'other', 'application/pdf', 42,
+      'Akte', 'admin_restricted', 'valid', null,
+      '24000000-0000-0000-0000-000000000055', repeat('c', 64)
+    );
+    raise exception 'a Büro member uploaded an Admin-only file to their own record';
+  exception when others then
+    if sqlerrm is distinct from 'forbidden' then raise; end if;
+  end;
+end;
+$$;
 
 -- An employee confirms only acknowledgement requirements; Admin or Büro
 -- completes every other type.

@@ -26,6 +26,8 @@ export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, rea
   ['layout:skeletons:inventory-3', 'layout/skeletons-inventory-3.spec.ts', ['*']],
   ['layout:skeletons:commercial', 'layout/skeletons-commercial.spec.ts', ['*']],
   ['layout:skeletons:commercial-2', 'layout/skeletons-commercial-2.spec.ts', ['*']],
+  ['layout:skeletons:commercial-3', 'layout/skeletons-commercial-3.spec.ts', ['*']],
+  ['layout:skeletons:commercial-4', 'layout/skeletons-commercial-4.spec.ts', ['*']],
   ['layout:skeletons:service', 'layout/skeletons-service.spec.ts', ['*']],
   ['layout:skeletons:service-2', 'layout/skeletons-service-2.spec.ts', ['*']],
   ['layout:skeletons:service-3', 'layout/skeletons-service-3.spec.ts', ['*']],

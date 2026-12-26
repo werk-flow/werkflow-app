@@ -4,7 +4,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
-import { FigureMarker, Marker } from '@/components/ui/marker';
+import { FigureMarker } from '@/components/ui/figure-marker';
+import { Marker } from '@/components/ui/marker';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 

@@ -115,8 +115,16 @@ export const setInstalledEquipmentArchived = (input: { archived: boolean }) =>
   equipmentWrite('archive', input, { archivedAt: input.archived ? '2026-10-03T09:00:00.000Z' : null });
 export const getEquipmentPredecessorHistory = unexpectedWrite;
 
-// `./equipment-form-dialog` and `./equipment-carry-over`
-export const EquipmentFormDialog = (): null => null;
+export const createInstalledEquipment = unexpectedWrite;
+export const replaceInstalledEquipment = unexpectedWrite;
+export const updateInstalledEquipment = (input: unknown) => equipmentWrite('edit', input);
+
+// `next/navigation`
+export function useRouter() {
+  return { push: unexpectedWrite };
+}
+
+// `./equipment-carry-over`
 export const EquipmentReplaceDialog = (): null => null;
 
 // `@/components/dokumente/contextual-documents-section`

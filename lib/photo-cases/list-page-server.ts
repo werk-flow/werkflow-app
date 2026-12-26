@@ -12,11 +12,11 @@ async function countStage(admin: AdminClient, organizationId: string, stage: Pho
   const { reached, open } = stageColumns(stage);
   let customers = admin
     .from('photo_cases')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
     .eq('organization_id', organizationId)
     .not(reached, 'is', null);
   for (const column of open) customers = customers.is(column, null);
-  const { count, error } = await customers;
+  const { count, error } = await customers.limit(1);
   if (error || count === null) throw new Error('photo_case_count_failed');
   return [stage, count] as const;
 }

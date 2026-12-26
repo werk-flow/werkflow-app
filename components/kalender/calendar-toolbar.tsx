@@ -2,7 +2,10 @@
 
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { CalendarHeader } from './calendar-header';
-import { CalendarFilterBand } from './calendar-parts';
+import { Button } from '@/components/ui/button';
+import { Send } from 'lucide-react';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { ParkplatzButton } from './parkplatz-button';
 import { CalendarViewTabs } from './calendar-view-tabs';
 import { BoardToolbar } from './board/board-toolbar';
 import type { CalendarMember } from './members';
@@ -17,10 +20,9 @@ type CalendarToolbarProps = {
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
-  todayIso: string;
+  parkingFailed: boolean;
   calendarHeaderRef: React.RefObject<HTMLDivElement | null>;
   parkplatzButtonRef: React.RefObject<HTMLButtonElement | null>;
-  onRefresh: () => Promise<void>;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
   onSilentRefresh: () => void;
 };
@@ -33,69 +35,69 @@ export function CalendarToolbar({
   members,
   isAdminOrManager,
   phone,
-  todayIso,
+  parkingFailed,
   calendarHeaderRef,
   parkplatzButtonRef,
-  onRefresh,
   onManualEntrySuccess,
   onSilentRefresh,
 }: CalendarToolbarProps): React.JSX.Element {
-  const { currentDate, view, setView, preferences, updatePreferences } = viewState;
+  const { view, setView, preferences, updatePreferences } = viewState;
   const { setParkplatzOpen, setDispatchPanelOpen, setHelpOpen } = overlays;
-  return (
-    <>
-      <div ref={calendarHeaderRef}>
-        <CalendarHeader
-          currentDate={currentDate}
-          view={view}
-          todayIso={todayIso}
-          horizonWeeks={preferences.horizonWeeks}
-          onPrevious={viewState.handlePrevious}
-          onNext={viewState.handleNext}
-          onToday={viewState.handleToday}
-          onRefresh={onRefresh}
-          onManualEntrySuccess={onManualEntrySuccess}
-          isAdminOrManager={isAdminOrManager}
-          onJobSuccess={onSilentRefresh}
-          parkedJobCount={viewScope.filteredParkedJobs.length}
-          parkplatzOpen={overlays.parkplatzOpen}
-          onParkplatzToggle={() => {
-            setParkplatzOpen((open) => !open);
-            setDispatchPanelOpen(false);
-          }}
-          parkplatzButtonRef={parkplatzButtonRef}
-          dispatchPanelOpen={overlays.dispatchPanelOpen}
-          onDispatchPanelToggle={() => {
-            setDispatchPanelOpen((open) => !open);
-            setParkplatzOpen(false);
-          }}
-        />
-      </div>
 
-      <CalendarFilterBand>
-        <CalendarViewTabs
-          view={view}
-          onViewChange={setView}
-          members={members}
-          selectedMemberIds={viewScope.selectedMemberIds}
-          onSelectedMemberIdsChange={(memberUserIds) => updatePreferences({ memberUserIds })}
-          isAdminOrManager={isAdminOrManager}
+  const hydrated = useHydrated();
+  const board = isAdminOrManager && view === 'week';
+  return (
+    <CalendarHeader
+      viewState={viewState}
+      isAdminOrManager={isAdminOrManager}
+      calendarHeaderRef={calendarHeaderRef}
+      onManualEntrySuccess={onManualEntrySuccess}
+      onSilentRefresh={onSilentRefresh}
+      queue={
+        isAdminOrManager && (
+          <>
+            <Button
+              variant={overlays.dispatchPanelOpen ? 'selected' : 'ghost'}
+              size="sm"
+              onClick={() => {
+                setDispatchPanelOpen((open) => !open);
+                setParkplatzOpen(false);
+              }}
+              disabled={!hydrated}
+              data-testid="dispatch-panel-toggle"
+              aria-label={overlays.dispatchPanelOpen ? 'Einsätze schließen' : 'Einsätze öffnen'}
+              aria-pressed={overlays.dispatchPanelOpen}
+            >
+              <Send aria-hidden />
+              Einsätze
+            </Button>
+            <ParkplatzButton
+              ref={parkplatzButtonRef}
+              count={parkingFailed ? null : viewScope.filteredParkedJobs.length}
+              isOpen={overlays.parkplatzOpen}
+              onToggle={() => {
+                setParkplatzOpen((open) => !open);
+                setDispatchPanelOpen(false);
+              }}
+            />
+          </>
+        )
+      }
+      tabs={<CalendarViewTabs value={view} onChange={setView} />}
+      tools={
+        <BoardToolbar
+          preferences={preferences}
+          onChange={updatePreferences}
+          teams={viewScope.boardTeams}
+          showActualTime={viewScope.showActualTime}
+          onHelp={() => setHelpOpen(true)}
+          board={board}
+          phone={phone}
+          members={isAdminOrManager ? members : []}
           showWorkingHours={viewState.showWorkingHours}
           onShowWorkingHoursChange={viewState.setShowWorkingHours}
-          showJobs={preferences.showJobs}
-          onShowJobsChange={(showJobs) => updatePreferences({ showJobs })}
-        >
-          {view === 'week' && !phone && isAdminOrManager && (
-            <BoardToolbar
-              preferences={preferences}
-              onChange={updatePreferences}
-              teams={viewScope.boardTeams}
-              showActualTime={viewScope.showActualTime}
-              onHelp={() => setHelpOpen(true)}
-            />
-          )}
-        </CalendarViewTabs>
-      </CalendarFilterBand>
-    </>
+        />
+      }
+    />
   );
 }

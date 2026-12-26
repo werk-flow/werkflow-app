@@ -4,7 +4,11 @@ import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/qu
 import type { Database } from '@werkflow/database-types';
 import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
 import type { OrgRole } from '@/lib/roles';
-import { loadPlannedAssignedJobs, type VacationCountingRecord } from './server';
+import {
+  loadPlannedAssignedJobs,
+  VACATION_COUNTING_RECORD_COLUMNS,
+  type VacationCountingRecord,
+} from './server';
 import type { VacationRequestRow } from './types';
 import { logError } from '@/lib/logging';
 
@@ -15,13 +19,10 @@ import { logError } from '@/lib/logging';
 type RequestTargetMaps = {
   recordById: Map<
     string,
-    {
-      id: string;
+    VacationCountingRecord & {
       user_id: string | null;
       first_name: string | null;
       last_name: string | null;
-      entry_date: string | null;
-      exit_date: string | null;
     }
   >;
   roleByUserId: Map<string, OrgRole>;
@@ -38,7 +39,7 @@ export async function loadRequestTargetMaps(
   const { data: records, error: recordsError } = await readInBatches(recordIds, (batch) =>
     admin
       .from('employee_records')
-      .select('id, user_id, first_name, last_name, entry_date, exit_date')
+      .select(`user_id, first_name, last_name, ${VACATION_COUNTING_RECORD_COLUMNS}`)
       .eq('organization_id', orgId)
       .in('id', [...batch]),
   );
@@ -134,7 +135,7 @@ export async function resolveDecidableTarget(
   if (!(await isAuthorized(record.id, record.user_id, targetRole))) return null;
   return {
     recordId: record.id,
-    countingRecord: { id: record.id, entry_date: record.entry_date, exit_date: record.exit_date },
+    countingRecord: record,
     targetUserId: record.user_id,
     personName: formatTargetName(record, maps.profileByUserId.get(record.user_id)),
   };

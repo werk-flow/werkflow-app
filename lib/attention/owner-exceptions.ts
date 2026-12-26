@@ -49,6 +49,8 @@ function isOwnerException(task: AttentionTask, businessDate: string): boolean {
     case 'time_correction_approval':
     case 'vacation_request_approval':
     case 'dispatch_challenge_open':
+    // Only Admin decides about an account.
+    case 'account_deletion_request':
       return true;
     case 'client_request_callback_overdue':
       return isCallbackPastThreshold(task.callbackDueAt, businessDate);
@@ -75,6 +77,7 @@ function isOwnerException(task: AttentionTask, businessDate: string): boolean {
     case 'site_access_proposal':
     case 'job_past_last_visit':
     case 'job_visit_review':
+    case 'field_sync_refusal':
     // Only its author can confirm a WerkFlow KI change.
     case 'ki_approval':
     case 'order_extra_open':

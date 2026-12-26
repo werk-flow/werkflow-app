@@ -39,8 +39,8 @@ function addDays(dateIso: string, days: number): string {
 
 /**
  * Groups the visible range's single-day visits and work blocks by date, and
- * the blocks' intervals by `userId:date` for the drop checks. An open block
- * ends at `nowTick`.
+ * the intervals of every loaded block by `userId:date` for the drop checks,
+ * which also read the day beside the grid. An open block ends at `nowTick`.
  */
 export function monthCellItemsByDate(input: {
   jobs: readonly CalendarJob[];
@@ -69,9 +69,12 @@ export function monthCellItemsByDate(input: {
     for (const block of blocks) {
       const start = new Date(block.start);
       const dateIso = toLocalDateString(start);
+      const endMs = block.end ? new Date(block.end).getTime() : nowTick;
+      const list = byUserDate.get(`${userId}:${dateIso}`) ?? [];
+      list.push({ id: block.id, startMs: start.getTime(), endMs });
+      byUserDate.set(`${userId}:${dateIso}`, list);
       if (dateIso < range.from || dateIso > range.to) continue;
       const dayStart = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-      const endMs = block.end ? new Date(block.end).getTime() : nowTick;
       push(dateIso, {
         kind: 'block',
         key: block.id,
@@ -82,9 +85,6 @@ export function monthCellItemsByDate(input: {
         endMinutes: minutesIntoDay(new Date(endMs), dayStart),
         dateIso,
       });
-      const list = byUserDate.get(`${userId}:${dateIso}`) ?? [];
-      list.push({ id: block.id, startMs: start.getTime(), endMs });
-      byUserDate.set(`${userId}:${dateIso}`, list);
     }
   }
   for (const list of byDate.values()) {

@@ -56,7 +56,7 @@ function offenders(
     .map((entry) => `${entry.file}:${entry.line}: ${entry.value.slice(0, 100)}`);
 }
 
-const uiStrings = productStrings(['app', 'components']);
+const uiStrings = productStrings(['app', 'components', 'packages']);
 const libStrings = productStrings(['lib', 'hooks']);
 const messageModuleStrings = libStrings.filter((entry) => /\/messages\.ts$/.test(entry.file));
 

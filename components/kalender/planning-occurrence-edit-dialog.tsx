@@ -26,9 +26,9 @@ import {
   updatePlanningCalendarEntry,
 } from '@/lib/planning/actions';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { calendarRefusalMessage } from '@/lib/calendar/messages';
 import {
   checkPlanningOccurrenceEdit,
+  planningEditRefusalMessage,
   planningEditSuccessMessage,
   planningStatusChangeMessage,
   type PlanningEditScope,
@@ -48,6 +48,8 @@ interface PlanningOccurrenceEditDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  /** The dialog closed after a refusal because the visit had changed: what opened it shows an old visit. */
+  onOutdated?: () => void;
 }
 
 /** The occurrence's edit state, refilled each time the dialog opens, and its series extension. */
@@ -75,6 +77,7 @@ function usePlanningOccurrenceEdit({
   const [reason, setReason] = useState('');
   const { run: runSubmit, isPending: submitting } = usePendingTask();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [outdated, setOutdated] = useState(false);
   const [statusIntent, setStatusIntent] = useState<PlanningStatusIntent | null>(null);
   const [statusReasonError, setStatusReasonError] = useState<string | undefined>();
   const extension = usePlanningSeriesExtension({ seriesId: job.seriesId, showBanner, onSuccess });
@@ -92,6 +95,7 @@ function usePlanningOccurrenceEdit({
     setFingerprint(null);
     setReason('');
     setSubmitError(null);
+    setOutdated(false);
     setStatusIntent(null);
     setStatusReasonError(undefined);
     resetSeriesExtension();
@@ -111,7 +115,7 @@ function usePlanningOccurrenceEdit({
     fields: { date, setDate, time, setTime, durationHours, setDurationHours, scope, setScope },
     employees: { employeeRecordIds, setEmployeeRecordIds, employeeSearch },
     review: { conflicts, setConflicts, fingerprint, setFingerprint, reason, setReason },
-    submit: { runSubmit, submitting, submitError, setSubmitError },
+    submit: { runSubmit, submitting, submitError, setSubmitError, outdated, setOutdated },
     status: { statusIntent, setStatusIntent, statusReasonError, setStatusReasonError },
     fieldErrors,
     setFieldErrors,
@@ -137,11 +141,12 @@ async function submitOccurrenceEdit({
   const { showBanner, fields, employees, review, submit, setFieldErrors } = edit;
   const { date, time, durationHours, scope } = fields;
   const { conflicts, setConflicts, fingerprint, setFingerprint, reason } = review;
-  const { runSubmit, setSubmitError } = submit;
+  const { runSubmit, setSubmitError, setOutdated } = submit;
   const { occurrenceId } = job;
   if (!occurrenceId) return;
   setFieldErrors({});
   const editCheck = checkPlanningOccurrenceEdit({
+    visit: job,
     date,
     time,
     durationHours,
@@ -185,7 +190,8 @@ async function submitOccurrenceEdit({
         }
         return;
       }
-      setSubmitError(calendarRefusalMessage(result.error) ?? 'Die Änderung konnte nicht gespeichert werden.');
+      setOutdated(result.error === 'stale_occurrence');
+      setSubmitError(planningEditRefusalMessage(result.error));
     } catch {
       setSubmitError('Die Änderung konnte nicht gespeichert werden.');
     }
@@ -201,7 +207,7 @@ async function submitOccurrenceStatus({
 }: OccurrenceCommand): Promise<void> {
   const { showBanner, review, submit, status } = edit;
   const { reason } = review;
-  const { runSubmit, setSubmitError } = submit;
+  const { runSubmit, setSubmitError, setOutdated } = submit;
   const { statusIntent, setStatusReasonError } = status;
   const { occurrenceId } = job;
   if (!occurrenceId || !statusIntent) return;
@@ -211,9 +217,15 @@ async function submitOccurrenceStatus({
   setSubmitError(null);
   await runSubmit(async () => {
     try {
-      const result = await setPlanningOccurrenceStatus(occurrenceId, statusIntent, reason);
+      const result = await setPlanningOccurrenceStatus(occurrenceId, statusIntent, reason, job.version);
       if (!result.success) {
-        setSubmitError('Der Terminstatus konnte nicht geändert werden.');
+        const changedMeanwhile = result.error === 'stale_occurrence';
+        setOutdated(changedMeanwhile);
+        setSubmitError(
+          changedMeanwhile
+            ? planningEditRefusalMessage(result.error)
+            : 'Der Terminstatus konnte nicht geändert werden.',
+        );
         return;
       }
       onOpenChange(false);
@@ -258,16 +270,21 @@ export function PlanningOccurrenceEditDialog({
   open,
   onOpenChange,
   onSuccess,
+  onOutdated,
 }: PlanningOccurrenceEditDialogProps) {
   const edit = usePlanningOccurrenceEdit({ job, open, onSuccess });
   const { fields, review, submit, status, fieldErrors, extension } = edit;
   const { conflicts, setConflicts, reason, setReason } = review;
-  const { submitting, submitError, setSubmitError } = submit;
+  const { submitting, submitError, setSubmitError, outdated } = submit;
   const { statusIntent, setStatusIntent } = status;
   const command = { job, onOpenChange, onSuccess, edit };
+  const changeOpen = (next: boolean) => {
+    onOpenChange(next);
+    if (!next && outdated) onOutdated?.();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={submitting}>
+    <Dialog open={open} onOpenChange={changeOpen} pending={submitting}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Geplanten Termin bearbeiten</DialogTitle>
@@ -314,12 +331,13 @@ export function PlanningOccurrenceEditDialog({
           <PlanningOccurrenceEditFooter
             isSeries={Boolean(job.seriesId)}
             submitting={submitting}
+            shownWarnings={conflicts.length > 0 ? review.fingerprint : null}
             statusIntent={statusIntent}
             onStatusIntentChange={setStatusIntent}
             onReasonChange={setReason}
             onConflictsChange={setConflicts}
             onSubmitErrorChange={setSubmitError}
-            onOpenChange={onOpenChange}
+            onOpenChange={changeOpen}
           />
         </form>
       </DialogContent>
@@ -330,6 +348,8 @@ export function PlanningOccurrenceEditDialog({
 interface PlanningOccurrenceEditFooterProps {
   isSeries: boolean;
   submitting: boolean;
+  /** The fingerprint of the shown warnings, which the submit confirms; null without warnings. */
+  shownWarnings: string | null;
   statusIntent: PlanningStatusIntent | null;
   onStatusIntentChange: (statusIntent: PlanningStatusIntent | null) => void;
   onReasonChange: (reason: string) => void;
@@ -342,6 +362,7 @@ interface PlanningOccurrenceEditFooterProps {
 function PlanningOccurrenceEditFooter({
   isSeries,
   submitting,
+  shownWarnings,
   statusIntent,
   onStatusIntentChange,
   onReasonChange,
@@ -382,7 +403,7 @@ function PlanningOccurrenceEditFooter({
       <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
         Schließen
       </Button>
-      <Button pending={submitting} type="submit" disabled={submitting}>
+      <Button pending={submitting} type="submit" value={shownWarnings ?? undefined} disabled={submitting}>
         {submitting ? 'Wird geprüft …' : statusIntent ? 'Status speichern' : 'Änderung speichern'}
       </Button>
     </DialogFooter>

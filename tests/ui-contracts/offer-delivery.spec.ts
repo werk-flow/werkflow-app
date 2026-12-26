@@ -34,7 +34,11 @@ test('the newest revision is sent by email and retried; a replaced revision list
   const send = newest.getByRole('button', { name: 'Senden' });
   await send.click();
   await expect(send, 'the send shows no pending state while its answer is held').toBeDisabled();
-  await expect(newest.getByLabel('Empfänger')).toBeDisabled();
+  await expect(newest.getByLabel('Empfänger'), 'the pressed button took the focus with it').toBeFocused();
+  await page.keyboard.type('x');
+  await expect(newest.getByLabel('Empfänger'), 'the email changed while it was sent').toHaveValue(
+    'einkauf@lindenhof.example',
+  );
   await answerHeldWrite(page, null);
   await expect(visibleText(page, 'Das Angebot ist an einkauf@lindenhof.example versendet.')).toBeVisible();
   await expect(newest, 'a confirmed send left its dialog open').toBeHidden();

@@ -43,3 +43,12 @@ test('the handover backlog shows its three oldest rows and opens the rest on „
     'false',
   );
 });
+
+test('an account deletion names who asked and when, and opens their personnel record', async ({ page }) => {
+  await expect(
+    page.getByTestId('attention-account-deletion-tasks').getByRole('link', {
+      name: 'Personalakte von Erika Musterfrau öffnen, Löschung angefragt am 05.10.2026',
+      exact: true,
+    }),
+  ).toHaveAttribute('href', '/mitarbeiter/00000000-0000-4000-8000-000000000012');
+});

@@ -38,7 +38,10 @@ const labPayloadSchema = z
     shape: z.string().min(1),
     requests: z.number().int().positive(),
     encodedBytes: labCount,
+    /** Without `scriptNameBytes`; null for a binary shape. */
     decodedBytes: labCount.nullable(),
+    /** The bytes that name the page's script files (`scriptNameBytes` in lab-shapes.ts), never judged. */
+    scriptNameBytes: labCount.optional(),
     rows: labCount.nullable(),
   })
   .strict();

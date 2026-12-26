@@ -1,17 +1,19 @@
 'use client';
 
-import { focusOnMount } from '@/lib/ui/focus-on-mount';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-layout';
+import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
+import { closedMonthsNote } from '@/components/zeiterfassung/closed-months-note';
 import { cn, toLocalDateString } from '@/lib/utils';
 import { AbsenceAffectedVisits } from '@/components/kalender/absence-affected-visits';
 
 import type { SicknessReportCorrectionForm } from './use-sickness-report-correction-form';
 import { SicknessAbsenceTypeSelect } from './sickness-absence-type-select';
+import { savedSicknessContent } from './sickness-report-saved';
 import {
   useSicknessReportRecordForm,
   type RecordedSickness,
@@ -42,8 +44,7 @@ export function RecordSicknessDialog({
         recorded
           ? {
               kind: 'ready',
-              content: <RecordedSicknessSummary recorded={recorded} />,
-              secondaryActions: [{ label: 'Fertig', onClick: () => onClose(true) }],
+              ...savedSicknessContent(<RecordedSicknessSummary recorded={recorded} />, () => onClose(true)),
             }
           : {
               kind: 'form',
@@ -83,23 +84,24 @@ export function RecordSicknessDialog({
   );
 }
 
-/** The submit disappears on save. Keep focus on the way out while the visits load. */
-function focusDone(summary: HTMLDivElement | null) {
-  if (!summary) return;
-  const dialog = summary.closest('[role="dialog"]');
-  focusOnMount(dialog?.querySelector<HTMLElement>('[data-pattern-region="actions"] button') ?? null);
-}
-
 function RecordedSicknessSummary({ recorded }: { recorded: RecordedSickness }) {
-  const { report, vacationOverlap } = recorded;
+  const { report, vacationOverlap, closedMonths } = recorded;
+  const closedNote = closedMonthsNote(closedMonths, 'office');
   return (
-    <div ref={focusDone} className="grid gap-4">
+    <>
       {vacationOverlap && (
-        <p role="status" className="text-xs text-muted-foreground">
-          Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Eine Anpassung des Urlaubs bleibt
-          eine bewusste Entscheidung über die Urlaubsverwaltung.
-        </p>
+        <SavedAbsenceNote>
+          Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis er
+          in der Zeiterfassung storniert wird.
+        </SavedAbsenceNote>
       )}
+      {vacationOverlap === null && (
+        <SavedAbsenceNote>
+          Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden.
+          Frag dazu bitte die Person, die Urlaub freigibt.
+        </SavedAbsenceNote>
+      )}
+      {closedNote && <SavedAbsenceNote>{closedNote}</SavedAbsenceNote>}
       <AbsenceAffectedVisits
         absence={{
           employeeRecordId: report.employeeRecordId,
@@ -107,7 +109,7 @@ function RecordedSicknessSummary({ recorded }: { recorded: RecordedSickness }) {
           endDate: report.endDate,
         }}
       />
-    </div>
+    </>
   );
 }
 

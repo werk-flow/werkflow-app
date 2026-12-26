@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { isMultiDay, monthCellItemsByDate } from './month-cell-items';
 import type { CalendarJob } from '@/lib/jobs/types';
-import type { CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
+import { calculateCalendarWorkBlocks, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
 const job = (overrides: Partial<CalendarJob>): CalendarJob => ({
@@ -113,6 +113,18 @@ describe('month cell items', () => {
     ]);
   });
 
+  test('a block beside the range is no item, and the drop checks still know it', () => {
+    const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
+      jobs: [],
+      blocksByUser: new Map([['u1', [block({ id: 'beside' })]]]),
+      nameByUser: new Map(),
+      nowTick: 0,
+      range: { from: '2026-10-06', to: '2026-11-08' },
+    });
+    expect(itemsByDate.size).toBe(0);
+    expect(blocksByUserDate.get('u1:2026-10-05')?.map(({ id }) => id)).toEqual(['beside']);
+  });
+
   test('ends an open block at the tick and names an unknown member generically', () => {
     const nowTick = new Date('2026-10-05T08:30:00').getTime();
     const { itemsByDate } = monthCellItemsByDate({
@@ -124,5 +136,37 @@ describe('month cell items', () => {
     });
     const item = itemsByDate.get('2026-10-05')?.[0];
     expect(item?.kind === 'block' ? [item.name, item.endMinutes] : null).toEqual(['Mitarbeiter', 510]);
+  });
+});
+
+describe('recorded time up to midnight', () => {
+  // The month view runs in the browser's zone; the test pins the German user's.
+  const hostZone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = 'Europe/Berlin';
+  });
+  afterAll(() => {
+    if (hostZone === undefined) delete process.env.TZ;
+    else process.env.TZ = hostZone;
+  });
+
+  test('an evening that ends at midnight is listed on its own day only', () => {
+    const evening: TimeEntry[] = [
+      { ...entry, id: 'in', timestamp: '2026-10-05T18:00:00.000Z' },
+      { ...entry, id: 'out', entryType: 'clock_out', timestamp: '2026-10-05T22:00:00.000Z' },
+    ];
+    const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
+      jobs: [],
+      blocksByUser: new Map([['u1', calculateCalendarWorkBlocks(evening)]]),
+      nameByUser: new Map(),
+      nowTick: 0,
+      range,
+    });
+    const listed = [...itemsByDate].map(([date, items]) => [
+      date,
+      items.map((item) => (item.kind === 'block' ? [item.startMinutes, item.endMinutes] : item.key)),
+    ]);
+    expect(listed).toEqual([['2026-10-05', [[20 * 60, 24 * 60]]]]);
+    expect([...blocksByUserDate.keys()]).toEqual(['u1:2026-10-05']);
   });
 });

@@ -52,7 +52,7 @@ function PhotoRow({
   const failed = state === 'failed';
   return (
     <li className="flex gap-3 py-3 first:pt-0">
-      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
         {picture ? (
           <TakenPhoto picture={picture} title={title} className="object-cover" />
         ) : (
@@ -345,7 +345,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
           ref={submit}
           type="submit"
           size="form-submit"
-          className="w-full md:w-auto md:min-w-32"
+          className="w-full min-w-32 md:w-auto"
           pending={isPending}
         >
           Absenden

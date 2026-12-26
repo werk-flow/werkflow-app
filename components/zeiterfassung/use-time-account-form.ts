@@ -36,6 +36,8 @@ export function useTimeAccountForm<Action extends TimeAccountAction>({
   isPending: boolean;
   pendingValue: string | null;
   error: string | null;
+  /** Removes the refusal once the user changes what it was about. */
+  clearError: () => void;
 } {
   const { showBanner } = useBanner();
   const [error, setError] = useState<string | null>(null);
@@ -73,5 +75,5 @@ export function useTimeAccountForm<Action extends TimeAccountAction>({
     event.preventDefault();
   };
 
-  return { handleSubmit, handleKeyDown, isPending, pendingValue, error };
+  return { handleSubmit, handleKeyDown, isPending, pendingValue, error, clearError: () => setError(null) };
 }

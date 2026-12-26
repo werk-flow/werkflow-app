@@ -1,12 +1,8 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
-import {
-  type ActivityInterval,
-  intervalMinutes,
-  jobActivityIntervals,
-  pairActivityIntervals,
-} from './activity-intervals';
+import { intervalMinutes, pairActivityIntervals } from '@werkflow/domain/activity-intervals';
+import { type ActivityInterval, jobActivityIntervals } from './activity-intervals';
 
 // Property tests (docs/technical/testing.md, "Property tests"). The rule comes from
 // docs/features/time-tracking.md, "Activities": each start ends at the next clock-out or break of

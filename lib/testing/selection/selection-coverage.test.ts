@@ -62,6 +62,8 @@ function fixturePlan(
         groups,
         graph,
         changedFiles: diff?.files,
+        lintOnly: [],
+        fullRun,
         fullReason: fullRun,
         everyGroupOf: {},
         rowChanges: [],

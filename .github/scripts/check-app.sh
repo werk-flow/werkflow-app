@@ -1,8 +1,8 @@
 # The CI App whose check runs the gates trust beside GitHub Actions' (werk-flow/werkflow-planning#512).
 # full-run-verdict.sh (the release gate's and the nightly's reader) and main-full-run.sh source
-# it. check-app.json beside it holds {"appId": <the App's id>}, or {"appId": null} while there is none; scripts/ci/publish-check.ts
-# posts `Check` and `Full run / Check` as that App. lib/testing/ci/check-app.ts matches the file
-# with the same pattern, so no JSON parser's leniency decides which App counts.
+# it. check-app.json beside it holds {"appId": <the App's id>}, or {"appId": null} for none. Nothing posts as that App now: its
+# publisher went with the fallback CI (tag archive/ci-fallback-2026-12-26). A pattern matches the file,
+# so no JSON parser's leniency decides which App counts.
 
 # Sets CHECK_APP_ID to the App's id, or to nothing while none is configured. A missing or malformed
 # file fails: it could stand for any App. The id goes into the gates' jq filters, so only digits pass.

@@ -15,35 +15,38 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import {
+  calendarTimeCorrectionDialog,
+  fillOwnPastTime,
+  selectFirstTimelineJob,
+  submitCalendarTimeCorrection,
+  TIME_CORRECTION_COPY,
+  timeCorrectionCard,
+  typeIntoTimeGroup,
+} from '../../golden/support/steps/time-corrections';
+import {
   approvePendingTimeEntry,
   breakModeSelect,
-  calendarTimeCorrectionDialog,
   createOwnManualTimeEntry,
-  fillOwnPastTime,
   manualEntryDialog,
   manualEntryHeaderButton,
   openTimeApprovals,
   provisionalTimeSummary,
   refreshTimeHistoryButton,
   saveAutomaticBreakRule,
-  selectFirstTimelineJob,
   selectTimeHistoryStatus,
   setTimeHistoryDay,
-  submitCalendarTimeCorrection,
-  TIME_CORRECTION_COPY,
   TIME_ENTRY_COPY,
   TIME_ENTRY_STATUS_TEXT,
-  timeCorrectionCard,
   TIME_SETTINGS_COPY,
   timeHistoryFilter,
   timeHistoryPanel,
   timeHistoryRows,
   timeHistoryTab,
-  typeIntoTimeGroup,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-entries';
 import { timeEntryDetailsDialog, timeEntryDetailsHeading } from '../../golden/support/steps/calendar';
 import {
-  calendarRefreshButton,
+  openCalendarFilters,
+  closeCalendarFilters,
   calendarStepButton,
   calendarViewTab,
   calendarWorkTimeBlock,
@@ -176,8 +179,9 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
     await adminPage.goto('/kalender');
     await calendarViewTab(adminPage, 'day').click();
     await calendarStepButton(adminPage, 'previous').click();
+    await openCalendarFilters(adminPage);
     await visibleCalendarLayerToggle(adminPage, 'work').click();
-    await calendarRefreshButton(adminPage).click();
+    await closeCalendarFilters(adminPage);
     const workBlock = visibleCalendarTimeBlock(adminPage, /10:00.*11:00/);
     await expect(workBlock).toBeVisible();
     await workBlock.click();
@@ -238,7 +242,7 @@ test.describe('A1 Zeiterfassung @AUDIT-W1-A1', () => {
       from: '12:00',
       to: '13:00',
     });
-    await calendarRefreshButton(adminPage).click();
+    // The open day receives the new booking through the same live read as a colleague's edit.
     const sourceRow = dayRow(adminPage, world.users.employee.id);
     const source = calendarWorkTimeBlock(sourceRow, '12:00', '13:00');
     await expect(source).toBeVisible();

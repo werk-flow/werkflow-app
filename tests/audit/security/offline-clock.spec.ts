@@ -8,7 +8,7 @@ import {
   clockStatus,
   clockOut,
   tapClockOut,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-clock';
 import { bypassHttpCache, setNetwork, waitForOfflineShell } from '../support/offline-shell';
 import {
   UNSENT_COPY,

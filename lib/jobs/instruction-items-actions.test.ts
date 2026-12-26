@@ -24,3 +24,7 @@ test('Instruction list changes are manager-only, never reach another organizatio
 test('An instruction reader names a former member without their current email or avatar path', async () => {
   await runFixture('instruction-item-reader-boundaries.ts');
 });
+
+test('A tick waits three times after the identity check and is refused or fails before it writes', async () => {
+  await runFixture('instruction-item-waits.ts');
+});

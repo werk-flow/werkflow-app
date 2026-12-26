@@ -50,11 +50,18 @@ for (const width of [375, 1280])
       '/anfragen/12790000-0000-4000-8000-000000000010',
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    if (width === 375)
-      await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveAttribute(
-        'href',
-        'tel:01705550109',
-      );
+    const route = page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' });
+    if (width === 375) {
+      const call = page.getByRole('link', { name: 'Erika Beispiel anrufen' });
+      await expect(call).toHaveAttribute('href', 'tel:01705550109');
+      await expect(route).toHaveAttribute('href', 'geo:0,0?q=Musterweg%205%2C%2012345%20Musterstadt');
+      await expect(call).toBeInViewport({ ratio: 1 });
+      await expect(route).toBeInViewport({ ratio: 1 });
+      const [phoneBox, routeBox] = await Promise.all([call.boundingBox(), route.boundingBox()]);
+      if (!phoneBox || !routeBox) throw new Error('Both contact actions must be visible');
+      expect(routeBox.y).toBe(phoneBox.y);
+      expect(routeBox.x).toBeGreaterThanOrEqual(phoneBox.x + phoneBox.width);
+    } else await expect(route).toBeHidden();
 
     const photo = page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true });
     await photo.click();
@@ -102,6 +109,16 @@ test('a photo the office replaced leaves the page with the next refresh, whateve
   await show(page, 'replaced');
   await expect(textInDom(page, 'Dieses Foto wurde ersetzt.')).toHaveCount(2);
   await expect(page.getByRole('img')).toHaveCount(0);
+});
+
+test('the phone offers a route only with an address, even without a callable number', async ({ page }) => {
+  await open(page, 'open', 375);
+  await expect(page.getByRole('link', { name: /^Route zu / })).toHaveCount(0);
+  await show(page, 'converted');
+  await expect(
+    page.getByRole('link', { name: 'Route zu Musterweg 5, 12345 Musterstadt öffnen' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
 });
 
 test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({

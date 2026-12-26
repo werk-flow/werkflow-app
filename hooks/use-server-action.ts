@@ -21,13 +21,33 @@ export function usePendingTask(options: { waitLine?: string } = {}): {
   return { run, isPending };
 }
 
+/** What a leave answers its run with, so the run can tell it from an action's answer. */
+const PAGE_LEFT = Symbol('page left');
+/** The runs that left a page and wait for a page to be shown again. */
+let endLeaves: Array<() => void> = [];
+
 /**
  * The last step of a task that leaves the page (`loadDocument`, a
- * `router.push` to another route): it never settles, so the owner hook stays
- * pending until the page unmounts and the control cannot be used twice.
+ * `router.push` to another route): the owner hook stays pending while the page
+ * leaves, so the control cannot be used twice. Next keeps a left page mounted
+ * but hidden (`cacheComponents`) and Back shows it with its state; the run
+ * ends then, so its control works again. A press that creates a record takes
+ * a new attempt key before it leaves, or the next press opens that record
+ * again. End a task with `return untilPageLeaves()`: `run` then never answers
+ * its caller. After an `await` the task goes on once the page is shown again.
  */
 export function untilPageLeaves(): Promise<never> {
-  return new Promise<never>(() => undefined);
+  return new Promise<never>((resolve) => {
+    // `never` keeps callers from reading an answer; only the owner hook sees this one.
+    endLeaves.push(() => void Reflect.apply(resolve, undefined, [PAGE_LEFT]));
+  });
+}
+
+/** A page is shown again: whatever left a page before has left it. */
+function pageShownAgain(): void {
+  const ended = endLeaves;
+  endLeaves = [];
+  for (const end of ended) end();
 }
 
 /**
@@ -77,6 +97,7 @@ export function useServerAction<Args extends readonly unknown[], Result>(
   const [pendingCount, setPendingCount] = useState(0);
   const [settlingCount, setSettlingCount] = useState(0);
   const mountedRef = useRef(true);
+  const wasShownRef = useRef(false);
   const actionRef = useRef(action);
   const settleRef = useRef(options.settle);
   const waitLineRef = useRef(options.waitLine ?? DEFAULT_WAIT_LINE);
@@ -92,6 +113,9 @@ export function useServerAction<Args extends readonly unknown[], Result>(
 
   useEffect(() => {
     mountedRef.current = true;
+    // An effect that runs a second time belongs to a page that was hidden and is shown again.
+    if (wasShownRef.current) pageShownAgain();
+    wasShownRef.current = true;
     // The Set is created once and never replaced; the cleanup ends its lines.
     const waitLines = waitLinesRef.current;
     return () => {
@@ -118,10 +142,10 @@ export function useServerAction<Args extends readonly unknown[], Result>(
     } finally {
       waitLinesRef.current.delete(endWaitLine);
       endWaitLine();
-      if (mountedRef.current) {
-        setPendingCount((count) => count - 1);
-      }
+      // Also while the page is hidden: it keeps its state, and Back would show the run as pending.
+      setPendingCount((count) => count - 1);
     }
+    if (Object.is(result, PAGE_LEFT)) return new Promise<never>(() => undefined);
     const settle = settleRef.current;
     if (settle && mountedRef.current) {
       setSettlingCount((count) => count + 1);
@@ -129,7 +153,7 @@ export function useServerAction<Args extends readonly unknown[], Result>(
         // eslint-disable-next-line no-restricted-syntax -- the settle read reports its own failure; here only the indicator has to end
         .catch(() => undefined)
         .finally(() => {
-          if (mountedRef.current) setSettlingCount((count) => count - 1);
+          setSettlingCount((count) => count - 1);
         });
     }
     return result;

@@ -132,7 +132,7 @@ export function readQueueRange(
 /** GitHub's read-only API, including its pagination options. */
 export type GitHubRead = (...args: string[]) => string | undefined;
 
-/** A single read of GitHub's queue for both approval gates. */
+/** A single read of GitHub's queue. */
 export function readQueueBindings(repository: string, read: GitHubRead): Map<string, Binding> | Unreadable {
   const [owner = '', name = ''] = repository.split('/');
   const answer = read('graphql', '-f', `query=${QUEUE_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
@@ -151,33 +151,4 @@ export function readCommitBinding(
   const answer = read(`repos/${repository}/commits/${commit}/pulls`);
   if (answer === undefined) return { unreadable: `The pull requests of ${commit} cannot be read.` };
   return landedBinding(answer, commit);
-}
-
-const labelEventSchema = z.object({ event: z.enum(['labeled', 'unlabeled']) }).and(
-  z.object({
-    id: z.number().int().positive(),
-    created_at: z.iso.datetime({ offset: true }),
-    label: z.object({ name: z.string() }),
-    actor: z.object({ login: z.string() }).nullable(),
-  }),
-);
-const issueEventsSchema = z.array(z.array(z.object({ event: z.string() }).loose()));
-
-// GitHub identifies the actor by account. Decision 0012 names the limitation of a shared account.
-const OWNER_LOGIN = 'tamaycbn';
-
-/** Verify the current application of a label. A removal and re-add starts a new approval. */
-export function ownerAppliedLabel(repository: string, pr: number, label: string, read: GitHubRead): boolean {
-  const answer = read('--paginate', '--slurp', `repos/${repository}/issues/${pr}/events?per_page=100`);
-  if (answer === undefined) throw new Error(`The label history of #${pr} cannot be read.`);
-  const pages = issueEventsSchema.parse(parsedJson(answer));
-  const latest = pages
-    .flat()
-    .filter(({ event }) => event === 'labeled' || event === 'unlabeled')
-    .map((entry) => labelEventSchema.parse(entry))
-    .filter((entry) => entry.label.name === label)
-    .sort(
-      (left, right) => Date.parse(right.created_at) - Date.parse(left.created_at) || right.id - left.id,
-    )[0];
-  return latest?.event === 'labeled' && latest.actor?.login.toLowerCase() === OWNER_LOGIN;
 }

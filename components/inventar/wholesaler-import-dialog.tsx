@@ -412,6 +412,7 @@ export function WholesalerImportDialog({
                   ? 'Übernehmen'
                   : 'Fertig',
             pending: wholesalerImport.isPending,
+            ...(step.kind === 'preview' && { value: step.preview.prices.fingerprint }),
           },
         },
       }}

@@ -300,6 +300,15 @@ select pg_temp.expect('a code of the first round', pg_temp.state_of('aus-erstem-
 select pg_temp.store_photo('rita', 'zweiter', 2, 'eins');
 select pg_temp.store_photo('rita', 'zweiter', 3, 'zwei');
 select pg_temp.store_photo('rita', 'zweiter', 4, 'zwei');
+select pg_temp.expect_refusal('another link cannot bring a replaced photo back',
+  $sql$select pg_temp.store_photo('rita', 'erinnert', 3, 'zwei')$sql$, 'photo_missing');
+select pg_temp.store_photo('rita', 'zweiter', 10, 'drei');
+select public.remove_photo_case_file('12810000-0000-4000-8000-000000000010', pg_temp.hash('zweiter'), pg_temp.photo_id(10));
+select pg_temp.expect_refusal('another link cannot bring a removed photo back',
+  $sql$select pg_temp.store_photo('rita', 'erinnert', 10, 'drei')$sql$, 'photo_missing');
+select public.remove_photo_case_file('12810000-0000-4000-8000-000000000010', pg_temp.hash('zweiter'), pg_temp.photo_id(11));
+select pg_temp.expect_refusal('removal before registration protects the current photo of a further request',
+  $sql$select pg_temp.store_photo('rita', 'zweiter', 11, 'eins')$sql$, 'photo_missing');
 select pg_temp.expect('the photos before the answer', pg_temp.photos('rita'), 'Foto 01, Foto 02 offen, Foto 04 offen');
 select pg_temp.expect('the replaced photo waits for the purge', pg_temp.is_queued(pg_temp.photo_path('rita', 3)), true);
 select pg_temp.expect('photos came', (pg_temp.progress('rita')).photos_at, now());

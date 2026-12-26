@@ -3,6 +3,7 @@ import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-rou
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
 import { formatRefusalDate } from '../../../lib/calendar/messages';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
+import { getSettingsRoute } from '../../../lib/settings/sections';
 import { ROLE_NAMES } from '../../../lib/ui/nav-names';
 import {
   CALENDAR_PAGE_TITLE,
@@ -16,9 +17,9 @@ import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import {
   periodListHeading,
   periodOpenLinks,
-  TIME_ACCOUNT_COPY,
+  PERIOD_COPY,
   TIME_AREA_HEADER,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-area';
 import { ownedBerlinWeekAtOffset } from '../../golden/support/date-ownership';
 import { createAdminClient } from '../../golden/support/db/shared';
 import type { TestWorld } from '../../golden/support/world';
@@ -113,11 +114,11 @@ async function visualPeriodRoute(page: Page): Promise<string> {
   await expect(periodListHeading(content)).toBeVisible();
   const open = periodOpenLinks(content);
   if ((await open.count()) === 0) {
-    const monthInput = content.getByRole('textbox', { name: TIME_ACCOUNT_COPY.month, exact: true });
+    const monthInput = content.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
     await expect(monthInput).toHaveValue(/^\d{2}\.\d{4}$/);
     await monthInput.fill(PERIOD_MONTH);
     await monthInput.blur();
-    await content.getByRole('button', { name: TIME_ACCOUNT_COPY.preparePeriod, exact: true }).click();
+    await content.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
     await expect(page).toHaveURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     return new URL(page.url()).pathname;
   }
@@ -438,15 +439,17 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     route: fixed('/zeiterfassung/einstellungen'),
     heading: TIME_AREA_HEADER.title,
   },
-  ...SETTINGS_SECTIONS.map(
-    (section): AppFamily => ({
-      id: `einstellungen-${section}`,
+  ...SETTINGS_SECTIONS.map((slug): AppFamily => {
+    const path = `/einstellungen/${slug}` as const;
+    const { section, ownsFrame } = getSettingsRoute(path);
+    return {
+      id: `einstellungen-${slug}`,
       role: 'admin',
-      covers: [`/einstellungen/${section}`],
-      route: fixed(`/einstellungen/${section}`),
-      heading: 'Einstellungen',
-    }),
-  ),
+      covers: [path],
+      route: fixed(path),
+      heading: ownsFrame ? section.label : 'Einstellungen',
+    };
+  }),
   {
     id: 'kalender',
     role: 'admin',

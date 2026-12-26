@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type SetStateAction } from 'react';
 
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { BackgroundReadInput } from '@/lib/data/background-reads';
@@ -8,6 +8,8 @@ import type { InstructionListOwner, JobInstructionItemWithDetails } from '@/lib/
 
 export type RenderedInstructionItem = JobInstructionItemWithDetails & {
   isOptimistic?: boolean;
+  /** Its tick is still being saved, so no list from the server knows it. */
+  isTicking?: boolean;
 };
 
 type JobInstructionItemListOptions = {
@@ -16,13 +18,25 @@ type JobInstructionItemListOptions = {
   refreshSignal: number;
 };
 
+/** The server's list with what it cannot know yet: a tick still being saved and a create in flight. */
+function withUnsavedRows(
+  serverItems: JobInstructionItemWithDetails[],
+  currentItems: RenderedInstructionItem[],
+): RenderedInstructionItem[] {
+  return [
+    ...serverItems.map((item) => currentItems.find((row) => row.isTicking && row.id === item.id) ?? item),
+    ...currentItems.filter((row) => row.isOptimistic),
+  ];
+}
+
 /** The rendered instruction rows and their reconciliation with the server. */
 export function useJobInstructionItemList({
   owner,
   initialItems,
   refreshSignal,
 }: JobInstructionItemListOptions) {
-  const [items, setItems] = useState<RenderedInstructionItem[]>(initialItems);
+  const [items, setRows] = useState<RenderedInstructionItem[]>(initialItems);
+  const ownChangesRef = useRef(0);
 
   // A new server list replaces the rows during render, never in an effect. A
   // mount effect inside a hydrated Suspense boundary runs at idle priority;
@@ -31,8 +45,7 @@ export function useJobInstructionItemList({
   const [renderedInitialItems, setRenderedInitialItems] = useState(initialItems);
   if (initialItems !== renderedInitialItems) {
     setRenderedInitialItems(initialItems);
-    // A route refresh during a create keeps that create's optimistic row.
-    setItems((currentItems) => [...initialItems, ...currentItems.filter((item) => item.isOptimistic)]);
+    setRows((currentItems) => withUnsavedRows(initialItems, currentItems));
   }
 
   // The project detail route renders these rows into `initialItems`, so the
@@ -52,15 +65,21 @@ export function useJobInstructionItemList({
       owner.projectId !== undefined
         ? { targetType: 'project', targetId: owner.projectId }
         : { targetType: 'job', targetId: owner.jobId };
+    const ownChanges = ownChangesRef.current;
     const result = await readInBackground('instruction-items', target);
-    if (!result.success) return;
-
-    // A create still in flight keeps its optimistic row, so its success can
-    // replace that row; the read never contains the row's temporary id.
-    setItems((currentItems) => [...result.items, ...currentItems.filter((item) => item.isOptimistic)]);
+    // A list read before the user's latest change is older than the rows. That change brings its own:
+    // a saved one with the route in its answer, a refused one with the next read.
+    if (!result.success || ownChanges !== ownChangesRef.current) return;
+    setRows((currentItems) => withUnsavedRows(result.items, currentItems));
   }
 
-  function replaceItem(nextItem: JobInstructionItemWithDetails) {
+  /** The user's own change to the rows. */
+  function setItems(change: SetStateAction<RenderedInstructionItem[]>) {
+    ownChangesRef.current += 1;
+    setRows(change);
+  }
+
+  function replaceItem(nextItem: RenderedInstructionItem) {
     setItems((currentItems) => currentItems.map((item) => (item.id === nextItem.id ? nextItem : item)));
   }
 

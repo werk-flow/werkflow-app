@@ -21,6 +21,7 @@ insert into public.organizations (id, name, admin_id, unique_code) values
 insert into public.organization_members (organization_id, user_id, role, joined_at) values
 ('cc000000-0000-4000-8000-000000000010', 'cc000000-0000-4000-8000-000000000003', 'employee', now() - interval '2 days'),
 ('cc000000-0000-4000-8000-000000000011', 'cc000000-0000-4000-8000-000000000003', 'buero', now() - interval '1 day');
+insert into public.automation_releases (organization_id) values ('cc000000-0000-4000-8000-000000000010');
 reset role;
 
 -- What the Data API would answer to this person's token.
@@ -77,6 +78,27 @@ begin
   if answer is not null then
     raise exception 'A request without a person must get no answer, got %', answer;
   end if;
+end;
+$$;
+
+-- The release of the automations: for the office of a released organization, for nobody else.
+do $$
+declare
+  expected record;
+  actual text;
+begin
+  for expected in select * from (values
+    ('the Admin of the released organization', 1, 0, 'cc000000-0000-4000-8000-000000000010'),
+    ('the Admin of an organization without the release', 2, 0, null),
+    ('a field worker of the released organization', 3, 0, null),
+    ('Büro of an organization without the release', 3, 1, null)
+  ) as listed(label, person, position, release) loop
+    actual := pg_temp.answer(expected.person) -> 'memberships' -> expected.position
+      #>> '{organizations,automation_releases,organization_id}';
+    if actual is distinct from expected.release then
+      raise exception 'The release for % is %, expected %', expected.label, actual, expected.release;
+    end if;
+  end loop;
 end;
 $$;
 

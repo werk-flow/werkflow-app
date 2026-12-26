@@ -103,8 +103,11 @@ async function runFixture(): Promise<void> {
         table === 'time_entries' && database.refusesEntryWrites
           ? refusingWrites(admin.from(table))
           : admin.from(table),
-      rpc: async (name: string, args?: Record<string, unknown>) =>
-        database.refusesEntryWrites ? triggerRefusal : admin.rpc(name, args),
+      // The trigger refuses writes only: the read of approved corrections still answers.
+      rpc: (name: string, args?: Record<string, unknown>) =>
+        database.refusesEntryWrites && name !== 'read_time_correction_applications'
+          ? Promise.resolve(triggerRefusal)
+          : admin.rpc(name, args),
     };
   };
 
@@ -133,6 +136,7 @@ async function runFixture(): Promise<void> {
   const { addManualEntry, updateEntry, deleteEntry, deleteEntriesBatch } = await import(
     '@/lib/time-tracking/entry-write-actions'
   );
+  const { saveEntryBlock } = await import('./entry-block-actions');
   const { reviewEntries, reviewChangeRequest } = await import('@/lib/time-tracking/review-actions');
   const refused = { success: false, error: 'period_closed' };
   const entryCount = (): number => (tables.time_entries ?? []).length;
@@ -161,7 +165,18 @@ async function runFixture(): Promise<void> {
   database.refusesEntryWrites = true;
   assert.deepEqual(await addManualEntry(manualPair('2026-04-14')), refused);
   assert.deepEqual(await reviewEntries([ids.openPending], 'approved'), refused);
-  assert.deepEqual(await updateEntry(ids.openIn, { timestamp: '2026-04-02T07:30:00.000Z' }), refused);
+  assert.deepEqual(await updateEntry(ids.openIn, { jobId: null }), refused);
+  assert.deepEqual(
+    await saveEntryBlock({
+      organizationId: organization,
+      userId: employee,
+      entries: [{ id: ids.openIn, version: '2026-04-02T07:00:00.000Z' }],
+      changes: [{ id: ids.openIn, timestamp: '2026-04-02T07:30:00.000Z' }],
+      addedBreaks: [],
+      removedIds: [],
+    }),
+    refused,
+  );
   assert.deepEqual(await deleteEntry(ids.openIn, ids.openOut), refused);
   assert.deepEqual(await deleteEntriesBatch([ids.openIn]), refused);
   assert.deepEqual(await reviewChangeRequest(ids.openDelete, 'approve'), refused);

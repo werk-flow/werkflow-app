@@ -101,6 +101,16 @@ async function transferDocument(stored = upload) {
 
 signInAs(world, 'buero');
 
+// The upload sends the file's own name, also when a document has it: the
+// database function numbers a taken name (werk-flow/werkflow-planning#1303).
+commitDocument('30000000-0000-4000-8000-0000000000f1', `${ORGANIZATION_A}/taken/aufmass.pdf`);
+const taken = await transferDocument();
+assert.ok((await taken.finalize()).success);
+assert.equal(
+  world.rpcCalls.find((call) => call.name === 'finalize_document_upload')?.args.p_display_name,
+  'aufmass.pdf',
+);
+
 // The registration fails once with an unknown outcome and never committed.
 const lost = await transferDocument();
 nextRegistration = 'lost_before_commit';

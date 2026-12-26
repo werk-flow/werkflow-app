@@ -88,10 +88,11 @@ export type UploadFailureReason =
   | 'uploader_changed';
 
 /**
- * The upload whose bytes reached storage. A retry first registers these
- * bytes instead of sending the file again, so a registration whose answer
- * got lost never registers the file twice. A new version also keeps its
- * number and the upload's own identity.
+ * The upload a retry continues. The retry first registers its stored bytes
+ * instead of sending the file again, so a registration whose answer got lost
+ * never registers the file twice. A new version also keeps its number and the
+ * upload's own identity, from its ticket on: its transfer may have failed, so
+ * its bytes may be missing.
  */
 export type TransferredUpload = {
   documentId: string;
@@ -104,7 +105,7 @@ export type UploadOutcome<Saved> =
   | { status: 'saved'; saved: Saved | null }
   | { status: 'failed'; reason: UploadFailureReason; transferred: TransferredUpload | null };
 
-/** One try of one file: the earlier try's stored bytes, progress and cancellation. */
+/** One try of one file: the earlier try's upload to continue, progress and cancellation. */
 export type UploadAttempt = {
   transferred: TransferredUpload | null;
   onProgress?: UploadProgressHandler;
@@ -271,7 +272,9 @@ export async function uploadWorkArtifactSignatureDirect({
  * Uploads a new version of a document. A retry with the earlier try's
  * `transferred` registers the stored bytes first, like `uploadDocumentDirect`:
  * when the lost answer of the earlier try had saved them, the retry is saved.
- * When another upload saved a version meanwhile, the try is a `version_conflict`.
+ * When another upload saved a version meanwhile, the try is a `version_conflict`,
+ * also when the earlier try stored no bytes: the retry never sends the file as
+ * a later version than the first ticket's.
  */
 export async function uploadDocumentVersionDirect({
   documentId,
@@ -293,7 +296,6 @@ export async function uploadDocumentVersionDirect({
       // The lost answer of the earlier try had saved this upload's version.
       if (result.error === 'already_finalized') return { status: 'saved', saved: null };
       if (result.error !== 'file_missing') return failedUpload(refusalReason(result.error), stored);
-      stored = null;
     }
     const ticketResult = await createDocumentVersionUploadTicket({
       documentId,
@@ -301,11 +303,14 @@ export async function uploadDocumentVersionDirect({
       fileSizeBytes: file.size,
       mimeType: file.type || null,
     });
-    if (!ticketResult.success) return failedUpload(refusalReason(ticketResult.error), null);
-    await putFileWithProgress(ticketResult.ticket.uploadUrl, file, onProgress, signal);
-    const { versionNumber, uploadId, storagePath } = ticketResult.ticket;
+    if (!ticketResult.success) return failedUpload(refusalReason(ticketResult.error), stored);
+    const { versionNumber, uploadId, storagePath, uploadUrl } = ticketResult.ticket;
+    if (stored?.version && stored.version.versionNumber !== versionNumber) {
+      return failedUpload('version_conflict', stored);
+    }
     const version = { versionNumber, uploadId };
     stored = { documentId, version, storagePath };
+    await putFileWithProgress(uploadUrl, file, onProgress, signal);
     const result = await registerVersion(version);
     if (result.success) return { status: 'saved', saved: result.version };
     return failedUpload(refusalReason(result.error), stored);
@@ -313,6 +318,32 @@ export async function uploadDocumentVersionDirect({
     logError('Direct version upload failed', error);
     return failedUpload(thrownReason(error), stored);
   }
+}
+
+/** Finalize failures that leave open whether the upload is registered. */
+const UNSETTLED_PERSONNEL_FAILURES: ReadonlySet<string> = new Set([
+  'load_failed',
+  'upload_failed',
+  'mutation_failed',
+]);
+
+/**
+ * Registers a transferred personnel document. The dialogs start every try as
+ * a new upload, so a finalize whose outcome is unknown is repeated here,
+ * once: the repeat of the same operation answers with the document the first
+ * call registered, or registers it.
+ */
+async function finalizePersonnelUpload(
+  request: Parameters<typeof finalizePersonnelDocumentUpload>[0],
+): ReturnType<typeof finalizePersonnelDocumentUpload> {
+  const first = await finalizePersonnelDocumentUpload(request).catch((error: unknown) => {
+    logError('Personnel document finalize answer lost', error);
+    return null;
+  });
+  if (first && (first.success || !UNSETTLED_PERSONNEL_FAILURES.has(first.error))) return first;
+  const repeat = await finalizePersonnelDocumentUpload(request);
+  // The first call was a refusal that discarded the upload: its failure says why.
+  return first && !repeat.success && repeat.error === 'file_missing' ? first : repeat;
 }
 
 export async function uploadPersonnelDocumentDirect({
@@ -350,7 +381,7 @@ export async function uploadPersonnelDocumentDirect({
       cleanupToken: ticket.data.cleanupToken,
     };
     await putFileWithProgress(ticket.data.uploadUrl, file, onProgress);
-    const finalized = await finalizePersonnelDocumentUpload({
+    const finalized = await finalizePersonnelUpload({
       employeeRecordId,
       documentId: ticket.data.documentId,
       fileName: file.name,

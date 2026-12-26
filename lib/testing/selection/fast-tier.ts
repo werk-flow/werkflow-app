@@ -2,7 +2,9 @@ import { compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import { existsSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
+import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
+import { changedDependencyInputs } from '../publication/dependency-audit';
 import { SCRIPT_UNIT_COVERAGE } from './unit-script-inputs';
 
 /** A component, unit, SQL or static group as the fast tier sees it. */
@@ -27,8 +29,7 @@ const LINT = 'static:lint';
 const UNIT_SCRIPT_PATHS = new Set(SCRIPT_UNIT_COVERAGE.map(({ path }) => path));
 /**
  * The static gates a text-only diff runs: `docs:check`, and `test:coverage`, which reads the flow
- * catalog. The dependency audit is not among them: text adds no package, and every code change and
- * the nightly still audit.
+ * catalog.
  */
 const TEXT_GATES = ['static:docs', 'static:coverage'];
 /**
@@ -174,11 +175,17 @@ const SQL_FILE_LISTS = 'lib/testing/selection/sql-file-lists.ts';
  * the contracts' support, or an unresolved import. SQL groups run for their own files, and all of them for any other
  * change under `supabase/`, the generated types or the SQL job's scripts. The unit suite runs in
  * every plan with code, because its convention tests read the repository at run time, as do Lint and
- * the static gates. A diff of text alone (`isTextOnly`) runs the gates
+ * the static gates, except the dependency audit: only a full run, an unreadable diff and a change to
+ * its inputs ask for new advisories (`changedDependencyInputs`). A diff of text alone (`isTextOnly`) runs the gates
  * that read text and the unit tests that read a changed file (scripts/ci/text-tests.ts).
  */
 type FastTierDiff = {
+  /** The whole diff, the files of `lintOnly` among them. */
   changedFiles: readonly string[] | undefined;
+  /** Dependency files that moved only lint or type packages: they select the static gates alone. */
+  lintOnly: readonly string[];
+  /** Why this is a full run, or undefined; `fullReason` also names a diff that takes every group. */
+  fullRun: string | undefined;
   fullReason: string | undefined;
   everyGroupOf: Readonly<Partial<Record<'ui' | 'sql' | 'static', string>>>;
   rowChanges: readonly string[];
@@ -228,9 +235,16 @@ function planFastTier(
     }
   };
   const ofKind = (kind: string): FastTierGroup[] => input.groups.filter((group) => group.kind === kind);
-  const changed = input.changedFiles;
+  const changed = input.changedFiles?.filter((file) => !input.lintOnly.includes(file));
+  // From the whole diff: a new lint or type package can carry an advisory too.
+  const audits =
+    input.fullRun !== undefined ||
+    input.changedFiles === undefined ||
+    changedDependencyInputs(input.changedFiles).length > 0;
   const lint = input.groups.filter((group) => group.id === LINT);
-  const gates = ofKind('static').filter((group) => group.id !== LINT);
+  const gates = ofKind('static').filter(
+    (group) => group.id !== LINT && (audits || group.id !== ADVISORY_GROUP_ID),
+  );
   const unitFile = changed?.find(
     (file) => unitInputs.has(file) || UNIT_SCRIPT_PATHS.has(file) || file === 'bunfig.toml',
   );

@@ -1,10 +1,10 @@
-// check:changed scans .github/{workflows,held-workflows}/* .github/scripts/*
+// check:changed scans .github/workflows/* .github/scripts/*
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { GITHUB_CURL_STUB } from './github-api-stub';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -197,7 +197,7 @@ test('the production alert workflow offers exactly the titles the release, Boat 
     'Owner action: Boat key',
     'Owner action: agent login',
   ]);
-  const text = readFileSync(join(repositoryRoot, workflowsFolder(), 'production-alert.yml'), 'utf8');
+  const text = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'production-alert.yml'), 'utf8');
   expect(text).toContain('alert-issue.sh "$ACTION" "$TITLE" "$NOTE"');
   // A pending run replaces the older pending run of its group, so one alert cannot drop another's.
   expect(text).toContain('group: production-alert-${{ inputs.title }}\n');
@@ -309,7 +309,7 @@ test('an unreadable production flag fails the job instead of guessing', () => {
 });
 
 test('only the release, the rollback, the missed-run alert, the ruleset watch, the health check and the PROD inspection can assign the owner', () => {
-  const workflows = join(repositoryRoot, workflowsFolder());
+  const workflows = join(repositoryRoot, WORKFLOWS_FOLDER);
   const callers = readdirSync(workflows).filter((file) =>
     readFileSync(join(workflows, file), 'utf8').includes('AFFECTS_PRODUCTION'),
   );
@@ -327,7 +327,7 @@ test('only the release, the rollback, the missed-run alert, the ruleset watch, t
 
 test('every caller of the health check names its environment first', () => {
   const callers = [
-    ...readdirSync(join(repositoryRoot, workflowsFolder())).map((file) => `${workflowsFolder()}/${file}`),
+    ...readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((file) => `${WORKFLOWS_FOLDER}/${file}`),
     ...readdirSync(join(repositoryRoot, '.github/scripts')).map((file) => `.github/scripts/${file}`),
   ];
   const calls = callers.flatMap((file) =>
@@ -337,7 +337,7 @@ test('every caller of the health check names its environment first', () => {
       ),
     ].map((call) => ({ file, environment: call[1] ?? '' })),
   );
-  expect(calls.filter((call) => call.file === `${workflowsFolder()}/health.yml`).length).toBeGreaterThan(0);
+  expect(calls.filter((call) => call.file === `${WORKFLOWS_FOLDER}/health.yml`).length).toBeGreaterThan(0);
   expect(calls.filter((call) => call.file === '.github/scripts/release-smoke.sh')).toEqual([
     { file: '.github/scripts/release-smoke.sh', environment: 'prod' },
   ]);

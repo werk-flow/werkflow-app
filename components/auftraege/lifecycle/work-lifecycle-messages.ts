@@ -23,6 +23,7 @@ export function workLifecycleErrorMessage(code: string): string {
 }
 
 // Read failures inside the dialogs are not save failures; they get their own copy.
+export const PREDECESSORS_LOAD_FAILED_MESSAGE = 'Die Auswahl konnte nicht geladen werden.';
 export const PREDECESSOR_SEARCH_FAILED_MESSAGE =
   'Die Suche konnte gerade nicht ausgeführt werden. Tippe erneut, um es noch einmal zu versuchen.';
 export const APPROVALS_LOAD_FAILED_MESSAGE = 'Die Freigaben konnten nicht geladen werden.';

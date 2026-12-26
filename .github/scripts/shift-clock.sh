@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Moves this disposable runner's kernel clock, for .github/workflows/date-lookahead.yml. Containers
-# share the kernel's clock, so one step moves Bun, every child process, Chromium, the app and the
-# Supabase stack together; a clock shifted per process leaves Postgres on today.
+# Moves this disposable runner's kernel clock, for .github/workflows/date-lookahead.yml and for a
+# browser shard of ci.yml near midnight (lib/testing/ci/midnight-clock.ts). Containers share the
+# kernel's clock, so one step moves Bun, every child process, Chromium, the app and the Supabase
+# stack together; a clock shifted per process leaves Postgres on today.
 #
 # Usage: shift-clock.sh set <instant>
 #        shift-clock.sh restore

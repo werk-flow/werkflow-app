@@ -59,6 +59,8 @@ function draftFailed(stepNumber: number, error: string | null): string {
   }`;
 }
 
+const newKeys = () => ({ step: crypto.randomUUID(), draft: crypto.randomUUID() });
+
 /**
  * „Alles Offene abrechnen“ on a job or project with an order, in two calls:
  * one billing step of everything that remains, then E2c's draft Rechnung of
@@ -66,13 +68,14 @@ function draftFailed(stepNumber: number, error: string | null): string {
  * „Rechnung erstellen“, which opens an empty draft. When only the draft fails,
  * the step stays; the office presses again or drafts it under „Abrechnung
  * prüfen“. Each press sends the same two keys until a draft opens, so a press
- * repeated after a lost answer opens the first step and draft.
+ * repeated after a lost answer opens the first step and draft. After that, a
+ * press on the page Back shows is a new one, as after a reload.
  */
 export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   // A press before hydration would run no action.
   const hydrated = useHydrated();
   const router = useRouter();
-  const [keys] = useState(() => ({ step: crypto.randomUUID(), draft: crypto.randomUUID() }));
+  const [keys, setKeys] = useState(newKeys);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
@@ -96,6 +99,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         setError(draftFailed(step.number, draft?.error ?? null));
         return;
       }
+      setKeys(newKeys());
       router.push(`/rechnungen/${draft.invoiceId}`);
       return untilPageLeaves();
     });

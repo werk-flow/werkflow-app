@@ -267,7 +267,7 @@ mock.module('@/lib/storage/r2', () => ({
   // Support's filing reaches these; nothing here files.
   createSignedUploadUrl: async () => assert.fail('an upload was signed'),
   uploadStagingPath: () => assert.fail('an upload path was built'),
-  promoteUploadedObject: async () => assert.fail('an upload was promoted'),
+  copyStagedUpload: async () => assert.fail('an upload was copied'),
   discardStorageObjects: async () => assert.fail('an object was discarded'),
 }));
 mock.module('next/server', () => ({ ...nextServer, connection: async () => {} }));

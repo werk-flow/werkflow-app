@@ -17,13 +17,12 @@ Kevin Schmid
 Handwerker/in
 Kalender
 Montag, 12. Januar 2026
-Heute
 Zeit nachtragen
 Tag
 Woche
 Monat
-Arbeitszeiten
-Termine
+Heute
+Filter
 Mitarbeiter
 00
 :00
@@ -62,6 +61,7 @@ Mitarbeiter
 17
 :00
 18
+:00
 Kevin Schmid
 Gastherme warten und Abgasmessung
 08:00 · 2,5 h

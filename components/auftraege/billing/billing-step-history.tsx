@@ -1,89 +1,125 @@
 import { InvoiceFromStepButton } from '@/components/rechnungen/invoice-from-step-button';
-import { SectionTitle } from '@/components/shared/section-title';
+import { InvoiceStatusBadge } from '@/components/rechnungen/invoices-list';
+import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
 import { formatEuroCents } from '@/lib/document-rendering/format';
+import type { InvoicedBillingStep, StepInvoice } from '@/lib/invoices/billing-step-lines';
+import { INVOICE_KIND_LABELS } from '@/lib/invoices/types';
 import { quantityLabel } from '@/lib/orders/billing-form';
 import { thousandthsOf } from '@/lib/orders/billing-quantities';
-import type { BillingStep } from '@/lib/orders/billing-types';
+import type { BillingStep, BillingStepPosition } from '@/lib/orders/billing-types';
 import { formatBerlin } from '@/lib/utils';
+import {
+  BillingPosition,
+  BillingPositions,
+  BillingStepActions,
+  BillingStepEntry,
+  BillingStepInvoice,
+  BillingStepInvoices,
+} from './billing-row';
+
+/** Where „Zu Schritt …“ leads. */
+export const stepAnchor = (step: BillingStep) => `abrechnungsschritt-${step.number}`;
+
+function StepInvoices({ invoices }: { invoices: readonly StepInvoice[] }) {
+  return (
+    <BillingStepInvoices>
+      {invoices.map((invoice) => (
+        <BillingStepInvoice
+          key={invoice.invoiceId}
+          href={`/rechnungen/${invoice.invoiceId}`}
+          name={`${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber ?? 'ohne Nummer'}`}
+          status={<InvoiceStatusBadge status={invoice.status} submitted={invoice.submitted} />}
+        />
+      ))}
+    </BillingStepInvoices>
+  );
+}
+
+function StepPositions({ positions }: { positions: readonly BillingStepPosition[] }) {
+  return (
+    <BillingPositions>
+      {positions.map((position) => (
+        <BillingPosition
+          key={position.id}
+          name={`${[position.name, position.detail].filter(Boolean).join(' · ')}, ${quantityLabel(thousandthsOf(position.quantity), position.unitLabel)}`}
+          note={position.decision === 'excluded' ? `Ausgeschlossen: ${position.exclusionReason ?? ''}` : null}
+          amount={
+            position.decision === 'billable' ? formatEuroCents(position.amountCents) : 'Nicht berechnet'
+          }
+          amountNote={position.costCents === null ? null : `Kosten ${formatEuroCents(position.costCents)}`}
+        />
+      ))}
+    </BillingPositions>
+  );
+}
 
 /**
- * The saved steps of „Abrechnung prüfen“, newest first, with their positions,
- * amounts and kept costs; an original step offers „Korrektur erfassen“ while
- * no save runs.
+ * The saved steps of „Abrechnung prüfen“, newest first, with the invoices they
+ * stand on, their positions, amounts and kept costs. A step offers „Rechnung
+ * erstellen“ for the kinds a draft still takes positions for, and an original step
+ * „Korrektur erfassen“, both while no save runs and the page is up to date.
  */
 export function StepHistory({
   steps,
   disabled,
+  onCorrectIntent,
   onCorrect,
 }: {
-  steps: BillingStep[];
+  steps: InvoicedBillingStep[];
   disabled: boolean;
+  /** The correction is about to open: its form may load. */
+  onCorrectIntent: () => void;
   onCorrect: (step: BillingStep) => void;
 }) {
   return (
-    <section aria-labelledby="billing-steps-title" className="space-y-3">
-      <SectionTitle id="billing-steps-title">Abrechnungsschritte</SectionTitle>
-      {steps.length === 0 && (
-        <EmptyState
-          size="compact"
-          title="Noch kein Abrechnungsschritt gespeichert."
-          reason="Von dieser Arbeit ist noch nichts abgerechnet."
-          nextStep="Jeder gespeicherte Schritt erscheint hier; aus ihm erstellst du die Rechnung."
-        />
-      )}
-      {[...steps].reverse().map((step) => (
-        <div key={step.id} className="space-y-2 rounded-lg border bg-card p-4 text-sm">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="font-medium">
-              {`Schritt ${step.number}`}
-              {step.correctsStepId && (
-                <span className="font-normal text-muted-foreground">
-                  {` · korrigiert Schritt ${steps.find((other) => other.id === step.correctsStepId)?.number ?? ''}`}
-                </span>
-              )}
-            </p>
-            <InvoiceFromStepButton stepId={step.id} disabled={disabled} />
-            {/* Only an original step takes a correction. */}
-            {!step.correctsStepId && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={disabled}
-                onClick={() => onCorrect(step)}
-              >
-                Korrektur erfassen
-              </Button>
-            )}
-          </div>
-          <p className="text-muted-foreground">
-            {formatBerlin(step.createdAt, 'dateTime')}
-            {step.createdBy ? ` von ${step.createdBy}` : ''}
-          </p>
-          <ul className="divide-y">
-            {step.positions.map((position) => (
-              <li key={position.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2">
-                <span className="min-w-0 wrap-anywhere">
-                  {`${[position.name, position.detail].filter(Boolean).join(' · ')}, ${quantityLabel(thousandthsOf(position.quantity), position.unitLabel)}`}
-                  {position.decision === 'excluded' && (
-                    <span className="block text-muted-foreground">{`Ausgeschlossen: ${position.exclusionReason ?? ''}`}</span>
+    <div className="divide-y">
+      {[...steps].reverse().map((step) => {
+        const corrected =
+          step.correctsStepId &&
+          `korrigiert Schritt ${steps.find((other) => other.id === step.correctsStepId)?.number ?? ''}`;
+        const meta = [step.createdBy, corrected].filter(Boolean).join(' · ');
+        return (
+          <BillingStepEntry key={step.id} id={stepAnchor(step)}>
+            <RecordRow
+              kind="dated"
+              date={formatBerlin(step.createdAt, 'date')}
+              time={formatBerlin(step.createdAt, 'time')}
+              title={`Schritt ${step.number}`}
+              meta={meta}
+              status={
+                <BillingStepActions>
+                  {step.draftKinds.length > 0 && (
+                    <InvoiceFromStepButton
+                      stepId={step.id}
+                      kinds={step.draftKinds}
+                      invoices={step.invoices}
+                      disabled={disabled}
+                    />
                   )}
-                </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  {position.decision === 'billable'
-                    ? formatEuroCents(position.amountCents)
-                    : 'Nicht berechnet'}
-                  {position.costCents !== null && (
-                    <span className="block text-muted-foreground">{`Kosten ${formatEuroCents(position.costCents)}`}</span>
+                  {/* Only an original step takes a correction. */}
+                  {!step.correctsStepId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={disabled}
+                      onPointerMove={onCorrectIntent}
+                      onPointerDown={onCorrectIntent}
+                      onFocus={onCorrectIntent}
+                      onClick={() => onCorrect(step)}
+                    >
+                      Korrektur erfassen
+                    </Button>
                   )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </section>
+                </BillingStepActions>
+              }
+            />
+            {step.invoices.length > 0 && <StepInvoices invoices={step.invoices} />}
+            <StepPositions positions={step.positions} />
+          </BillingStepEntry>
+        );
+      })}
+    </div>
   );
 }
