@@ -435,7 +435,7 @@ test.describe('A2 Anfragen @AUDIT-W1-A2', () => {
     await expect(dialog.getByRole('combobox').filter({ hasText: customer })).toBeVisible();
     await expect(requestField(dialog, 'convertSite')).toContainText(site);
     await expect(requestField(dialog, 'convertContact')).toContainText(contact);
-    await expect(requestField(dialog, 'convertPriority')).toContainText(JOB_PRIORITY_LABELS.hoch);
+    await expect(dialog.getByRole('radio', { name: JOB_PRIORITY_LABELS.hoch, exact: true })).toBeChecked();
     await expect(requestField(dialog, 'convertDate')).toContainText(REQUEST_DETAIL_TEXT.noPlannedDate);
     await expect(dialog.getByText(REQUEST_DETAIL_TEXT.noAutomaticScheduling)).toBeVisible();
     await requestField(dialog, 'convertTitle').fill(editedTitle);
