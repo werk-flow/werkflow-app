@@ -5,6 +5,7 @@ import type { OwnVacationOverview } from '@/lib/vacation/actions';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { AbsencePanel, NewAbsenceButton } from './absence-section';
 import { lazyVacationRequestDialog } from './own-absence-dialogs';
+import { REQUEST_ERROR_MESSAGES } from './vacation-section-messages';
 
 function formatGermanNumber(value: number): string {
   return new Intl.NumberFormat('de-DE', {
@@ -24,6 +25,7 @@ export function OwnVacationBalanceSummary({
   balance,
   setShowRequestDialog,
 }: OwnVacationBalanceSummaryProps) {
+  const hasRecord = !!overview?.employeeRecordId;
   // Non-null exactly when an entitlement is stored for the year.
   const entitlementDays = balance?.entitlementDays ?? null;
   // Approved days split at today: taken so far, and planned („verplant“) after today.
@@ -71,6 +73,8 @@ export function OwnVacationBalanceSummary({
             </span>
           </div>
         </>
+      ) : !hasRecord ? (
+        <p className="mt-1 text-xs text-muted-foreground">{REQUEST_ERROR_MESSAGES.no_employee_record}</p>
       ) : (
         <p className="mt-1 text-xs text-muted-foreground">
           Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs&shy;konditionen
@@ -82,7 +86,7 @@ export function OwnVacationBalanceSummary({
         kind="vacation"
         onClick={() => setShowRequestDialog(true)}
         onIntent={lazyVacationRequestDialog.preload}
-        disabled={!overview?.employeeRecordId}
+        disabled={!hasRecord}
       />
     </AbsencePanel>
   );

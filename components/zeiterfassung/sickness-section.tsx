@@ -54,28 +54,28 @@ export function SicknessSection() {
 
   return (
     <AbsenceSection title="Krankmeldung" pending={settling.isBusy(NEW_REPORT_ID)}>
-      {/* A failed first read is a failure with retry, never an empty panel. */}
-      {loadFailed ? (
-        <SectionError title="Die Krankmeldungen konnten nicht geladen werden" onRetry={view.replace} />
-      ) : isLoading ? (
-        <AbsencePanelSkeleton kind="sickness" />
-      ) : (
-        <SicknessReportPanel
-          hasRecord={!!overview?.employeeRecordId}
-          onReport={() => setShowReportDialog(true)}
-        />
-      )}
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {/* A failed first read is a failure with retry, never an empty panel. */}
+        {loadFailed ? (
+          <SectionError title="Die Krankmeldungen konnten nicht geladen werden" onRetry={view.replace} />
+        ) : isLoading ? (
+          <AbsencePanelSkeleton kind="sickness" />
+        ) : (
+          <SicknessReportPanel
+            hasRecord={!!overview?.employeeRecordId}
+            onReport={() => setShowReportDialog(true)}
+          />
+        )}
 
-      {reports.length > 0 && (
-        <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {reports.length > 0 && (
           <OwnSicknessReportList
             reports={reports}
             settling={settling}
             setEndReport={setEndReport}
             setCancelReport={setCancelReport}
           />
-        </StaleRegion>
-      )}
+        )}
+      </StaleRegion>
 
       {showReportDialog && (
         <lazySicknessReportDialog.Dialog

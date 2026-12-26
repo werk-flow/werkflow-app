@@ -11,11 +11,10 @@ test('a refused vacation request shows its reason above the buttons on a phone, 
   const dialog = page.getByRole('dialog', { name: 'Urlaub beantragen' });
   const submit = dialog.getByRole('button', { name: 'Antrag einreichen' });
   await expect(dialog.getByText('Urlaubstage werden berechnet…')).toBeVisible();
-  await page.evaluate(() => {
-    window.uiContractOwnVacation.refusal = 'overlap_conflict';
-    window.uiContractOwnVacation.count?.();
-  });
+  await page.evaluate(() => window.uiContractOwnVacation.count?.());
   await submit.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractWrites.calls.length)).toBe(1);
+  await page.evaluate(() => window.uiContractWrites.answer?.('overlap_conflict'));
 
   const reason = dialog.getByRole('alert');
   await expect(reason).toHaveText(/existiert bereits ein offener oder genehmigter Urlaubsantrag/);

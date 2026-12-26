@@ -296,6 +296,37 @@ test('an own report over approved vacation in a closed month shows both notes', 
   ]);
 });
 
+test('after a failed refresh an empty sickness section says so and offers the retry before a new report', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'sickness-sections');
+  const section = page.getByRole('region', { name: 'Krankmeldung', exact: true });
+  const report = section.getByRole('button', { name: 'Krank melden' });
+  // Each saved report reads the section again.
+  const saveAndRead = async (next: [] | null) => {
+    await page.evaluate((reports) => {
+      window.uiContractAbsence.ownReports = reports;
+    }, next);
+    await report.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Krank melden' }).click();
+  };
+  await saveAndRead([]);
+  await expect(section.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await saveAndRead(null);
+  await expect(section.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  const locked = section.locator('[data-stale] [inert]');
+  await expect(locked.getByRole('button', { name: 'Krank melden' })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.uiContractAbsence.ownReports = [];
+  });
+  await section.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(locked).toHaveCount(0);
+  await expect(report).toBeEnabled();
+});
+
 test('a refused period keeps its explanation through unrelated edits until the dates change', async ({
   page,
 }) => {
