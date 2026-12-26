@@ -1,7 +1,9 @@
--- save_time_entry_block (migration 20271222120009_save_a_recorded_block_at_once.sql):
--- the changed times, new breaks and removed breaks of a recorded block apply
--- together, and a refusal leaves every entry as it was. An Admin's change of an
--- own block is recorded, a change of another person's is not. A suspended actor
+-- save_time_entry_block (migrations 20271222120009_save_a_recorded_block_at_once.sql
+-- and 20271222120019_record_who_changed_recorded_time.sql): the changed times,
+-- new breaks and removed breaks of a recorded block apply together, and a
+-- refusal leaves every entry as it was. Every change is recorded with who made
+-- it and whose time it is. A new break keeps the job of the work it interrupts,
+-- and starts or refuses no job. A suspended actor
 -- saves nothing. A suspended person's time stays correctable by whoever their
 -- kept role allows. Two sessions at once: time_entry_block_saves_concurrency.sql.
 begin;
@@ -42,6 +44,11 @@ insert into public.jobs (id, organization_id, title, job_number, status, created
   'BLOCK-1', 'in_bearbeitung', '11470000-0000-4000-8000-000000000001'),
 ('11470000-0000-4000-8000-000000000022', '11470000-0000-4000-8000-000000000011', 'Fremder Auftrag',
   'BLOCK-2', 'in_bearbeitung', '11470000-0000-4000-8000-000000000005');
+insert into public.jobs (id, organization_id, title, job_number, execution_state, created_by) values
+('11470000-0000-4000-8000-000000000023', '11470000-0000-4000-8000-000000000010', 'Fertiger Auftrag',
+  'BLOCK-3', 'execution_complete', '11470000-0000-4000-8000-000000000001'),
+('11470000-0000-4000-8000-000000000024', '11470000-0000-4000-8000-000000000010', 'Unterbrochener Auftrag',
+  'BLOCK-4', 'interrupted', '11470000-0000-4000-8000-000000000001');
 
 -- One block of 15 July 2026 for each person: 07:00 to 16:00 with a break from
 -- 12:00 to 12:30. The last digit of the entry id counts the entry, the one
@@ -171,8 +178,8 @@ begin
 end;
 $$;
 
--- Büro moves a suspended employee's block to the next day and swaps its break;
--- nobody records that yet. An Admin does the same with the own block.
+-- Büro moves a suspended employee's block to the next day and swaps its break.
+-- An Admin does the same with the own block.
 reset role;
 insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
 select record.organization_id, record.id, 'suspended', now()
@@ -183,7 +190,6 @@ set local role service_role;
 do $$
 declare
   v_org constant uuid := '11470000-0000-4000-8000-000000000010';
-  v_admin constant uuid := '11470000-0000-4000-8000-000000000001';
   v_case record;
   v_block text;
   v_events text;
@@ -207,26 +213,102 @@ begin
       and entry.user_id = ('11470000-0000-4000-8000-00000000000' || v_case.person)::uuid
       and entry.is_manual;
     if v_block is distinct from 'clock_in 16 07:00 approved job, break_start 16 13:00 approved, '
-      || 'break_end 16 13:20 approved, clock_out 16 16:00 approved'
+      || 'break_end 16 13:20 approved job, clock_out 16 16:00 approved'
     then raise exception 'the saved block of person % reads %', v_case.person, v_block; end if;
     if (select count(*) from public.time_entries entry
       where entry.organization_id = v_org and entry.reviewed_at is not null
         and entry.reviewed_by = ('11470000-0000-4000-8000-00000000000' || v_case.actor)::uuid) <> 2
     then raise exception 'the new breaks do not name who entered them'; end if;
-  end loop;
 
-  select string_agg(event.action || ' ' || (event.before_entry ->> 'entry_type')
-      || to_char(event.entry_timestamp at time zone 'Europe/Berlin', ' DD HH24:MI')
-      || coalesce(to_char((event.after_entry ->> 'timestamp')::timestamptz at time zone 'Europe/Berlin',
-        ' to DD HH24:MI'), ''), ', ' order by event.entry_timestamp)
-    into v_events
-  from public.time_entry_audit_events event
-  where event.organization_id = v_org and event.actor_id = v_admin;
-  if v_events is distinct from 'edit clock_in 15 07:00 to 16 07:00, delete break_start 15 12:00, '
-    || 'delete break_end 15 12:30, edit clock_out 15 16:00 to 16 16:00'
-  then raise exception 'the Admin''s own save was recorded as %', v_events; end if;
-  if (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 4
-  then raise exception 'a save of another person''s block was recorded'; end if;
+    select string_agg(event.action || ' ' || (event.before_entry ->> 'entry_type')
+        || to_char(event.entry_timestamp at time zone 'Europe/Berlin', ' DD HH24:MI')
+        || coalesce(to_char((event.after_entry ->> 'timestamp')::timestamptz at time zone 'Europe/Berlin',
+          ' to DD HH24:MI'), '') || case when event.after_entry ->> 'job_id' is null then '' else ' job' end,
+        ', ' order by event.entry_timestamp)
+      into v_events
+    from public.time_entry_audit_events event
+    where event.organization_id = v_org
+      and event.actor_id = ('11470000-0000-4000-8000-00000000000' || v_case.actor)::uuid
+      and event.user_id = ('11470000-0000-4000-8000-00000000000' || v_case.person)::uuid
+      and event.is_own_change = (v_case.actor = v_case.person);
+    if v_events is distinct from 'edit clock_in 15 07:00 to 16 07:00 job, delete break_start 15 12:00, '
+      || 'delete break_end 15 12:30, edit clock_out 15 16:00 to 16 16:00'
+    then raise exception 'the save of person % was recorded as %', v_case.person, v_events; end if;
+  end loop;
+  if (select count(*) from public.time_entry_audit_events where organization_id = v_org) <> 8
+  then raise exception 'the saves recorded more than their eight changes'; end if;
+end;
+$$;
+
+-- Work on a finished job until 12:00, a break, then work on an interrupted job.
+-- One save adds a break to the first and two to the second. Its caller read the
+-- block before the break at 12:00 was recorded, so it names only the clock-in and
+-- the clock-out. Each new break end names the job of its work, and neither job
+-- starts again. Refused work, another person's work and the work of another day
+-- give no job: they name another one here, and a block without a job stays
+-- without one.
+reset role;
+insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status)
+select id::uuid, user_id::uuid, '11470000-0000-4000-8000-000000000010', 'clock_in', recorded_at::timestamptz, true,
+  status::public.time_entry_status
+from (values
+  ('11470000-0000-4000-8000-000000000251', '11470000-0000-4000-8000-000000000004', '2026-07-15 13:00+02', 'rejected'),
+  ('11470000-0000-4000-8000-000000000252', '11470000-0000-4000-8000-000000000002', '2026-07-14 07:00+02', 'approved'),
+  ('11470000-0000-4000-8000-000000000253', '11470000-0000-4000-8000-000000000004', '2026-07-16 07:00+02', 'approved'),
+  ('11470000-0000-4000-8000-000000000254', '11470000-0000-4000-8000-000000000002', '2026-07-15 13:30+02', 'approved')
+) as work(id, user_id, recorded_at, status);
+update public.time_entries set job_id = '11470000-0000-4000-8000-000000000021'
+where id in ('11470000-0000-4000-8000-000000000251', '11470000-0000-4000-8000-000000000252',
+  '11470000-0000-4000-8000-000000000253', '11470000-0000-4000-8000-000000000254');
+update public.time_entries set job_id = '11470000-0000-4000-8000-000000000023'
+where id = '11470000-0000-4000-8000-000000000141';
+update public.time_entries set job_id = '11470000-0000-4000-8000-000000000024'
+where id = '11470000-0000-4000-8000-000000000143';
+set local role service_role;
+do $$
+declare
+  v_org constant uuid := '11470000-0000-4000-8000-000000000010';
+  v_person constant uuid := '11470000-0000-4000-8000-000000000004';
+  v_block text;
+  v_jobs text;
+begin
+  perform public.save_time_entry_block('11470000-0000-4000-8000-000000000001', v_org, v_person, pg_temp.revision(),
+    (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
+      from public.time_entries entry where entry.id in
+        ('11470000-0000-4000-8000-000000000141', '11470000-0000-4000-8000-000000000144')),
+    '[]',
+    '[{"entry_type": "break_start", "timestamp": "2026-07-15 09:00+02"},
+      {"entry_type": "break_end", "timestamp": "2026-07-15 09:15+02"},
+      {"entry_type": "break_start", "timestamp": "2026-07-15 14:00+02"},
+      {"entry_type": "break_end", "timestamp": "2026-07-15 14:20+02"},
+      {"entry_type": "break_start", "timestamp": "2026-07-15 15:00+02"},
+      {"entry_type": "break_end", "timestamp": "2026-07-15 15:10+02"}]', '{}');
+  select string_agg(entry.entry_type || to_char(entry.timestamp at time zone 'Europe/Berlin', ' HH24:MI')
+      || coalesce(' ' || job.job_number, ''), ', ' order by entry.timestamp)
+    into v_block
+  from public.time_entries entry left join public.jobs job on job.id = entry.job_id
+  where entry.organization_id = v_org and entry.user_id = v_person
+    and entry.status = 'approved' and entry.timestamp < '2026-07-16';
+  if v_block is distinct from 'clock_in 07:00 BLOCK-3, break_start 09:00, break_end 09:15 BLOCK-3, '
+    || 'break_start 12:00, break_end 12:30 BLOCK-4, break_start 14:00, break_end 14:20 BLOCK-4, '
+    || 'break_start 15:00, break_end 15:10 BLOCK-4, clock_out 16:00'
+  then raise exception 'the block with new breaks reads %', v_block; end if;
+  select string_agg(job.job_number || ' ' || job.execution_state || ' ' || job.execution_version || ' '
+      || (select count(*) from public.work_execution_events event where event.job_id = job.id), ', ' order by job.job_number)
+    into v_jobs
+  from public.jobs job where job.id in
+    ('11470000-0000-4000-8000-000000000023', '11470000-0000-4000-8000-000000000024');
+  if v_jobs is distinct from 'BLOCK-3 execution_complete 0 0, BLOCK-4 interrupted 0 0'
+  then raise exception 'a new break changed the state of its job: %', v_jobs; end if;
+
+  perform public.save_time_entry_block('11470000-0000-4000-8000-000000000001', v_org,
+    '11470000-0000-4000-8000-000000000002', pg_temp.revision(), pg_temp.versions(2), '[]',
+    '[{"entry_type": "break_start", "timestamp": "2026-07-15 09:00+02"},
+      {"entry_type": "break_end", "timestamp": "2026-07-15 09:15+02"}]', '{}');
+  if (select count(*) from public.time_entries entry
+    where entry.user_id = '11470000-0000-4000-8000-000000000002' and entry.job_id is null
+      and entry.entry_type = 'break_end' and entry.timestamp = '2026-07-15 09:15+02') <> 1
+  then raise exception 'a new break took the job of another day'; end if;
 end;
 $$;
 reset role;

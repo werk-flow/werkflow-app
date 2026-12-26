@@ -40,7 +40,7 @@ export type UseCalendarMutationsOptions = {
     conflicts: PlanningConflict[],
     fingerprint: string,
   ) => Promise<{ fingerprint: string; reason: string } | null>;
-  /** Refreshes without ownership; used after an undo whose outcome is unknown. */
+  /** Refreshes without ownership; used after an undo whose outcome is unknown and after a refused edit form. */
   silentRefresh: () => void;
 };
 
@@ -112,6 +112,7 @@ export function useCalendarMutations(options: UseCalendarMutationsOptions) {
       unparkJob,
       undoLast,
       writeJob,
+      refresh: silentRefresh,
     }),
     [
       run,
@@ -125,6 +126,7 @@ export function useCalendarMutations(options: UseCalendarMutationsOptions) {
       unparkJob,
       undoLast,
       writeJob,
+      silentRefresh,
     ],
   );
 }

@@ -24,17 +24,21 @@ const marksOf = (times: Times) =>
 const block = (name: string, times: Times): TimeEntry[] =>
   marksOf(times).map(({ entryType, at }) => recordedEntry(`${name}-${entryType}`, entryType, at));
 
-/** An approved correction that puts the entries at the given times. */
-const correction = (entries: readonly TimeEntry[], times: Times): TimeCorrectionApplicationProjection => ({
-  applicationId: 'correction',
-  requestId: 'correction',
+/** An approved correction that puts the entries at the given times; without entries it adds the times. */
+const correction = (
+  entries: readonly TimeEntry[],
+  times: Times,
+  id = 'correction',
+): TimeCorrectionApplicationProjection => ({
+  applicationId: id,
+  requestId: id,
   appliedAt: '2026-07-18T10:00:00Z',
   appliedBy: 'reviewer',
   sourceFingerprint: '',
   sources: entries.map(({ id }) => ({ kind: 'legacy_entry', id, version: 'v1' })),
   snapshot: {
     schemaVersion: 1,
-    facts: marksOf(times).map(({ entryType, at }) => correctionFact(`fact-${entryType}`, entryType, at)),
+    facts: marksOf(times).map(({ entryType, at }) => correctionFact(`${id}-${entryType}`, entryType, at)),
   },
 });
 
@@ -92,6 +96,50 @@ describe('One recorded block beside another', () => {
     const edited = (from: string, to: string) => block('edited', { clock_in: from, clock_out: to });
     expect(addsWork(now, others, edited('03:00', '04:00'), edited('15:00', '16:00'))).toBe(true);
     expect(addsWork(now, others, edited('03:00', '04:00'), edited('10:00', '10:30'))).toBe(false);
+  });
+
+  test('a block keeps its times when an older correction put the end of the one before into it', () => {
+    const now = instant('72:00');
+    setSystemTime(now);
+    const earlier = block('earlier', { clock_in: '08:00', clock_out: '11:00' });
+    const corrected = correction(earlier.slice(1), { clock_out: '14:00' });
+    const later = { clock_in: '12:00', clock_out: '16:00' };
+    const withBreak = block('edited', { ...later, break_start: '13:00', break_end: '13:30' });
+    // The earlier work covers the break of the later block, which therefore cannot become work.
+    expect(addsWork(now, earlier, withBreak, block('edited', later), [corrected])).toBe(true);
+  });
+
+  test('a deleted entry that lies inside another block never joins it to the edited one', () => {
+    const now = instant('72:00');
+    setSystemTime(now);
+    const other = block('other', { clock_in: '09:00', clock_out: '11:00' });
+    const stray = block('stray', { clock_out: '10:00' });
+    const edited = (from: string, to: string) => block('edited', { clock_in: from, clock_out: to });
+    const deleted = correction(stray, {});
+    const others = [...other, ...stray];
+    expect(addsWork(now, others, edited('13:00', '14:00'), edited('09:30', '10:30'), [deleted])).toBe(true);
+  });
+
+  test('a block keeps its break when added work lies in it, where moved work was recorded', () => {
+    const now = instant('72:00');
+    setSystemTime(now);
+    const other = block('other', {
+      clock_in: '08:00',
+      break_start: '09:00',
+      break_end: '11:00',
+      clock_out: '12:00',
+    });
+    const moved = block('moved', { clock_in: '10:30', clock_out: '10:45' });
+    const corrections = [
+      correction(moved, { clock_in: '14:00', clock_out: '15:00' }, 'moved'),
+      correction([], { clock_in: '09:30', clock_out: '10:00' }, 'added'),
+    ];
+    const edited = (from: string, to: string) => block('edited', { clock_in: from, clock_out: to });
+    const others = [...other, ...moved];
+    expect(addsWork(now, others, edited('17:00', '18:00'), edited('11:15', '11:45'), corrections)).toBe(true);
+    expect(addsWork(now, others, edited('17:00', '18:00'), edited('10:15', '10:45'), corrections)).toBe(
+      false,
+    );
   });
 
   test('a correction that reaches two recorded blocks counts once', () => {

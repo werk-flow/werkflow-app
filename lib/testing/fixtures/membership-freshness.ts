@@ -41,6 +41,7 @@ let queryCount = 0;
 let wrongUser = false;
 let wrongOrganization = false;
 let blocked = false;
+let released = false;
 let scheduled = false;
 let endsAt: string | null = null;
 mock.module('@/lib/supabase/admin', () => ({
@@ -58,6 +59,8 @@ mock.module('@/lib/supabase/admin', () => ({
               'personnel_onboarding_requirements!personnel_onboarding_requirements_employee_org_fkey',
             ),
           );
+          // A missing embed reads as "not released", so without this line the entry could vanish unnoticed.
+          assert.ok(selection.includes('automation_releases (organization_id)'));
           return query;
         },
         eq: (...args: unknown[]) => {
@@ -97,6 +100,7 @@ mock.module('@/lib/supabase/admin', () => ({
               id: wrongOrganization ? 'foreign' : id,
               name: id,
               unique_code: id,
+              automation_releases: released ? { organization_id: id } : null,
               employee_records: [
                 {
                   id: `employee-${id}`,
@@ -122,7 +126,9 @@ mock.module('@/lib/supabase/admin', () => ({
 }));
 
 const { withReadRequest } = await import('@/lib/data/read-request-cache');
-const { getCachedMemberships, getOwnEmployeeRecordId } = await import('@/lib/data/cached');
+const { getAutomationOrganizationIds, getCachedMemberships, getOwnEmployeeRecordId } = await import(
+  '@/lib/data/cached'
+);
 const { resolveActiveOrgId } = await import('@/lib/org/cookies');
 const freshRead = <Result>(read: () => Promise<Result>): Promise<Result> =>
   withReadRequest(new Request('https://fixture.invalid/read'), read);
@@ -134,6 +140,29 @@ await freshRead(async () => {
   assert.equal(await getOwnEmployeeRecordId('caller', 'foreign'), null, 'No record outside a membership');
   assert.equal(queryCount, 1, 'The own record comes from the same membership read');
 });
+for (const [caller, release, expected] of [
+  ['admin', false, []],
+  ['admin', true, ['old']],
+  ['buero', true, ['old']],
+  ['employee', true, []],
+] as const) {
+  [role, released] = [caller, release];
+  const reads = queryCount;
+  await freshRead(async () => {
+    await getCachedMemberships('caller');
+    assert.deepEqual(
+      await getAutomationOrganizationIds('caller'),
+      expected,
+      `${caller}, released: ${release}`,
+    );
+  });
+  assert.equal(
+    queryCount,
+    reads + 1,
+    'The release comes with the memberships and costs no request of its own',
+  );
+}
+[role, released] = ['admin', false];
 organizations = ['old', 'new'];
 // The real resolver reads the real request cookie store.
 const cookies = RequestCookiesAdapter.seal(new RequestCookies(new Headers({ cookie: 'current_org_id=new' })));

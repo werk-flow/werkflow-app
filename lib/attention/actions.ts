@@ -34,6 +34,7 @@ import { deriveOverdueJobTasks } from './job-tasks';
 import { deriveKiApprovalTasks } from './ki-approval-tasks';
 import { deriveMaintenanceDueTasks } from './maintenance-due-tasks';
 import { deriveOrderExtraTasks } from './extra-tasks';
+import { deriveAccountDeletionTasks } from './account-deletion-tasks';
 import { deriveVisitReportTasks } from './visit-report-tasks';
 import { readAttentionFirstSets, type AttentionFirstSets } from './first-sets';
 import { deriveSiteAccessProposalTasks } from './site-access-tasks';
@@ -282,6 +283,7 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
     ...deriveOrderExtraTasks(first),
     ...deriveKiApprovalTasks(context, first),
     ...deriveVisitReportTasks(first),
+    ...deriveAccountDeletionTasks(context, first),
   ];
   return {
     businessDate,

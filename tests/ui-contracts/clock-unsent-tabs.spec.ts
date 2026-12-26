@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clockDock } from '../golden/support/steps/time-tracking';
+import { clockDock } from '../golden/support/steps/time-clock';
 import { CLOCK_ORGANIZATION_ID, CLOCK_USER_ID } from './clock-state-fixture';
 import {
   CLOCKED_OUT_STATE,

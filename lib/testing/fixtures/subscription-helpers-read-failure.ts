@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 
-type ReadResult = { data?: unknown; count?: number | null; error: { code: string; message: string } | null };
+type ReadResult = { data: unknown; error: { code: string; message: string } | null };
 let nextResult: ReadResult = { data: null, error: null };
 /** Answers for the next reads in order, before nextResult. */
 const queued: ReadResult[] = [];
@@ -15,6 +15,7 @@ function builder(): object {
     select: () => chain,
     eq: () => chain,
     is: () => chain,
+    limit: () => chain,
     maybeSingle: () => Promise.resolve(answer()),
     then: (resolve: (value: ReadResult) => unknown) => Promise.resolve(answer()).then(resolve),
   };
@@ -31,6 +32,7 @@ const { memberLeavesOnboarding, readOpenReservation, readOrganizationSubscriptio
   await import('@/lib/subscription/helpers');
 const userId = '30000000-0000-4000-8000-000000000001';
 const organizationId = '20000000-0000-4000-8000-00000000000a';
+const membership = { user_id: userId };
 const failure = {
   code: '57014',
   message: 'canceling statement due to statement timeout, user x@example.test',
@@ -62,11 +64,11 @@ nextResult = { data: null, error: failure };
 await assert.rejects(readOpenReservation(userId), { name: 'SubscriptionReadError' });
 await assert.rejects(readOrganizationSubscription(organizationId), { name: 'SubscriptionReadError' });
 
-nextResult = { count: 2, error: null };
+nextResult = { data: [membership], error: null };
 assert.equal(await userHasOrganizations(userId), true);
-nextResult = { count: 0, error: null };
+nextResult = { data: [], error: null };
 assert.equal(await userHasOrganizations(userId), false);
-nextResult = { count: null, error: failure };
+nextResult = { data: null, error: failure };
 await assert.rejects(userHasOrganizations(userId), { name: 'SubscriptionReadError' });
 
 // Onboarding sends a member to the dashboard, except while they name the further
@@ -79,16 +81,16 @@ const heldReservation = {
   runs_subscription: true,
   checkout_session_id: null,
 };
-queued.push({ count: 1, error: null }, { data: heldReservation, error: null });
+queued.push({ data: [membership], error: null }, { data: heldReservation, error: null });
 assert.equal(await memberLeavesOnboarding(userId), false, 'a paid further organization could not be named');
 queued.push(
-  { count: 1, error: null },
+  { data: [membership], error: null },
   { data: { ...heldReservation, holds_subscription: false }, error: null },
 );
 assert.equal(await memberLeavesOnboarding(userId), true, 'an unpaid reservation kept a member in onboarding');
-queued.push({ count: 1, error: null }, { data: null, error: null });
+queued.push({ data: [membership], error: null }, { data: null, error: null });
 assert.equal(await memberLeavesOnboarding(userId), true);
-queued.push({ count: 0, error: null });
+queued.push({ data: [], error: null });
 assert.equal(await memberLeavesOnboarding(userId), false, 'a newcomer was sent away from onboarding');
-queued.push({ count: 1, error: null }, { data: null, error: failure });
+queued.push({ data: [membership], error: null }, { data: null, error: failure });
 await assert.rejects(memberLeavesOnboarding(userId), { name: 'SubscriptionReadError' });

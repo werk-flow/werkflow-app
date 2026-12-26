@@ -1,17 +1,14 @@
-import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { SUPPORT_AREA, SUPPORT_QUEUE_CRUMB, SUPPORT_QUEUE_TITLE } from '@/components/support/report-labels';
 import { SupportQueueSkeleton } from '@/components/support/support-queue-columns';
-import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-export const SUPPORT_AREA = 'WerkFlow Support';
-export const SUPPORT_QUEUE_TITLE = 'Meldungen';
+export { SUPPORT_AREA, SUPPORT_QUEUE_CRUMB, SUPPORT_QUEUE_TITLE };
 export const SUPPORT_QUEUE_SUBTITLE = 'Die Meldungen aller Organisationen, die älteste zuerst.';
 export const SUPPORT_FILING_TITLE = 'Meldung aufnehmen';
 export const SUPPORT_FILING_SUBTITLE =
   'Für jemanden, der angerufen hat. Die Person sieht die Meldung danach in „Meine Meldungen“.';
-export const SUPPORT_QUEUE_CRUMB = { label: SUPPORT_QUEUE_TITLE, href: '/support' } as const;
 
 /** Mirrors the queue page: its header and the list's own skeleton. */
 export function SupportQueuePageSkeleton() {
@@ -30,52 +27,6 @@ export function SupportQueuePageSkeleton() {
       />
       <PageBody>
         <SupportQueueSkeleton />
-      </PageBody>
-    </PageShell>
-  );
-}
-
-function CardSkeleton({ lines }: { lines: number }) {
-  return (
-    <Card>
-      <CardContent className="space-y-4">
-        <Skeleton className="h-5 w-28" />
-        {Array.from({ length: lines }, (_, index) => (
-          <Skeleton key={index} className="h-5 w-full" />
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** The four cards of a report's page, in the page's own columns. */
-function SupportReportDetailSkeleton() {
-  return (
-    <DetailColumns layout="main-and-wide-aside">
-      <div className="min-w-0 space-y-6">
-        <CardSkeleton lines={4} />
-        <CardSkeleton lines={2} />
-      </div>
-      <div className="min-w-0 space-y-6">
-        <CardSkeleton lines={5} />
-        <CardSkeleton lines={3} />
-      </div>
-    </DetailColumns>
-  );
-}
-
-/** Mirrors a report's page while its number is not known yet. */
-export function SupportReportPageSkeleton() {
-  return (
-    <PageShell>
-      <PageHeader
-        eyebrow={SUPPORT_AREA}
-        breadcrumbs={[SUPPORT_QUEUE_CRUMB]}
-        title={<Skeleton className="h-7 w-64" />}
-        actions={<Skeleton className="size-8" />}
-      />
-      <PageBody>
-        <SupportReportDetailSkeleton />
       </PageBody>
     </PageShell>
   );

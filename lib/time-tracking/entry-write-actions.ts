@@ -246,10 +246,10 @@ export async function withdrawPendingSubmission(rawEntryId: string): Promise<Wit
 // Update/Delete Actions
 // ============================================
 
-/** Edits a time entry directly: Admin any entry, Büro an employee's entry. */
+/** Edits the type or the job of a time entry directly: Admin any entry, Büro an employee's entry. */
 export async function updateEntry(
   rawEntryId: string,
-  rawFields: { timestamp?: string; entryType?: TimeEntryType; jobId?: string | null },
+  rawFields: { entryType?: TimeEntryType; jobId?: string | null },
 ): Promise<UpdateEntryResult | RequestChangeResult> {
   try {
     const parsed = updateEntryInputSchema.safeParse({ entryId: rawEntryId, fields: rawFields });
@@ -298,25 +298,17 @@ export async function updateEntry(
       return { success: false, error: 'not_authorized' };
     }
 
-    const targetTimestamp = new Date(fields.timestamp ?? entry.timestamp);
-    // A closed month changes only after a reasoned reopen (P1-23). The
-    // recorded day and the new day both count.
-    if (
-      await touchesClosedTimePeriod(admin, entry.organization_id, [
-        entry.timestamp,
-        targetTimestamp.toISOString(),
-      ])
-    ) {
+    // A closed month changes only after a reasoned reopen (P1-23).
+    if (await touchesClosedTimePeriod(admin, entry.organization_id, [entry.timestamp])) {
       return { success: false, error: 'period_closed' };
     }
 
-    const editRefusal = await refuseEntryEdit(admin, entry, fields, targetTimestamp);
+    const editRefusal = await refuseEntryEdit(admin, entry, fields);
     if (editRefusal) return editRefusal;
 
     // Only the named fields change. The function refuses an own entry for
     // every caller but an Admin, and records an Admin's own change.
-    const changes: { timestamp?: string; entry_type?: TimeEntryType; job_id?: string | null } = {};
-    if (fields.timestamp) changes.timestamp = fields.timestamp;
+    const changes: { entry_type?: TimeEntryType; job_id?: string | null } = {};
     if (fields.entryType !== undefined) changes.entry_type = fields.entryType;
     if (fields.jobId !== undefined) changes.job_id = fields.jobId;
 

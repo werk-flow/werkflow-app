@@ -2,6 +2,7 @@
 // run found that no plan had selected. scripts/ci/full-run.ts asks the rule for any runner; GitHub's
 // main-full-run.yml and the stand-in's scheduler both call it.
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
+import { ADVISORY_GROUP_ID } from '../evidence/advisory-freshness';
 import { isStep, plannedGroups } from './run-plan';
 import type { CiResult } from './results';
 
@@ -24,7 +25,7 @@ export const MAIN_HISTORY_DEPTH = 100;
 export const FULL_RUN_SLOTS = { first: '06:00', last: '20:00', intervalMs: 6 * 60 * 60 * 1000 };
 /**
  * A full run in a ledger without its final Check this long after its start has died with its
- * runner (its jobs' own timeouts and the midnight hold end a live one sooner), so it neither holds
+ * runner (its jobs' own timeouts end a live one sooner), so it neither holds
  * the next one back nor counts as tested.
  */
 const FULL_RUN_STALE_MS = 4 * 60 * 60 * 1000;
@@ -176,8 +177,8 @@ export function treesSinceFullRun(
 
 /**
  * The groups a full run failed that `landedSelections` lacks: the breaks only the full run could
- * find. A failed step (`step:build`, `step:server`) is no group. Their count per full run is what justifies its cadence, or retires it.
+ * find. A failed step (`step:build`, `step:server`) is no group, and a new advisory is no break a plan missed. Their count per full run is what justifies its cadence, or retires it.
  */
 export function unselectedFailures(failed: readonly string[], selected: ReadonlySet<string>): string[] {
-  return [...new Set(failed)].filter((id) => !isStep(id) && !selected.has(id));
+  return [...new Set(failed)].filter((id) => !isStep(id) && id !== ADVISORY_GROUP_ID && !selected.has(id));
 }

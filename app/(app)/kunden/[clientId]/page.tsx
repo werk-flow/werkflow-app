@@ -20,6 +20,7 @@ import { SITE_ACCESS_REVIEW_PARAM } from '@/lib/site-access-proposals/types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import { readOfferPage } from '@/lib/offers/reads';
+import { getOpenRequestsForClient } from '@/lib/requests/open-client-requests';
 import { readCustomerConditions } from '@/lib/price-catalog/customer-prices';
 import { readCustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms-reads';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -59,6 +60,7 @@ function readKundenDetail(clientId: string, activeOrgId: string, userId: string)
       logError('kunde.payment_terms_read_failed', error);
       return null;
     }),
+    getOpenRequestsForClient(clientId),
   ]);
 }
 
@@ -100,6 +102,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     offers,
     conditions,
     paymentTerms,
+    requestsResult,
   ] = await readKundenDetail(clientId, activeOrgId, user.id);
 
   // A missing or forbidden client leaves the page; a failed read must not look like one.
@@ -141,6 +144,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
               projects: jobsResult.projects,
               clientMap: jobsResult.clientMap,
               jobAssignmentMap: jobsResult.jobAssignmentMap,
+              nextVisits: jobsResult.nextVisits,
             }
           : null
       }
@@ -154,6 +158,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
       offers={offers}
       conditions={conditions}
       paymentTerms={paymentTerms}
+      requests={requestsResult.success ? requestsResult.requests : null}
     />
   );
 }

@@ -14,7 +14,7 @@ import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { calculateEmployeePeriod, hasScheduleTargets } from './calculation';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
-import { pushEmployeeFindings } from './period-findings';
+import { pushEmployeeFindings, pushLeftOutEmployeeFindings } from './period-findings';
 import { resolvePoliciesForPeriod } from './period-policies';
 import { employeeSetupGaps, type UncomputedResultCause } from './period-results';
 import {
@@ -418,5 +418,12 @@ export async function buildTimePeriodPreparation(input: {
   for (const employee of index.periodEmployees) {
     appendEmployeePeriodResults(employee, policiesByEmployee, shared);
   }
+  for (const employee of index.leftOutEmployees)
+    pushLeftOutEmployeeFindings({
+      employee,
+      intervals: buildEmployeeActivityIntervals(employee, shared),
+      wasInLastClose: sources.lastCloseRecordIds.has(employee.id),
+      shared,
+    });
   return payloads;
 }

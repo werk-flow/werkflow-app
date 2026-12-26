@@ -1,6 +1,8 @@
 'use client';
 
-import { ListPageContent } from '@/components/shared/list-page';
+import type { ReactElement, ReactNode } from 'react';
+
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Section, type RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
@@ -11,11 +13,16 @@ import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
-import { EmployeeStockRow } from './inventory-parts';
+import { EMPLOYEE_INVENTORY, EmployeeStockRow } from './inventory-parts';
 
 const PLACES_PER_PAGE = 12;
 
 type Navigation = ReturnType<typeof useListNavigation>;
+
+/** The field worker's page around its results, loaded and failed. */
+export function EmployeeInventoryFrame({ children }: { children: ReactNode }): ReactElement {
+  return <ListPage {...EMPLOYEE_INVENTORY}>{children}</ListPage>;
+}
 
 export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventoryStock }) {
   const navigation = useListNavigation();

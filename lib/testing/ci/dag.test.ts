@@ -56,7 +56,7 @@ test('the events map to the DAG events, and a draft becoming ready starts no sec
     "github.event_name == 'pull_request' && 'pr'",
     "github.event_name == 'merge_group' && 'integration'",
     "|| 'main'",
-    "inputs.full || inputs.midnight_proof_minutes) && 'full'",
+    "inputs.full || github.event_name == 'workflow_dispatch') && 'full'",
   ])
     expect(event).toContain(mapping);
   expect(ci.text('env', 'CI_BASE_SHA')).toContain(

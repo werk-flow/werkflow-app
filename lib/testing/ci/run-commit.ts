@@ -14,12 +14,8 @@ import type { CiResult, RunPlan } from './results';
 import { endReceipt, type ReceiptRun, startReceipt } from './run-commit-receipts';
 import { ciBrowserStartWaitMs } from '../runner/group-schedule';
 import { jobShards } from './run-plan';
-import { heldUntil } from './schedule';
 
-/**
- * The file a run-commit holds in its run's results directory for the run's whole life: one
- * orchestrator per run, and scripts/ci/schedule.ts never names a run that holds it.
- */
+/** The file a run-commit holds in its run's results directory for the run's whole life: one orchestrator per run. */
 export const RUN_COMMIT_LOCK = 'run-commit.lock';
 
 /**
@@ -525,13 +521,9 @@ async function startUnit(
 type Deferred = { waitMs: number; why: string };
 
 /**
- * Whether a waiting unit starts now. The run's own held shards start here and nowhere else: the
- * scheduler never names a run its orchestrator holds (scripts/ci/schedule.ts), and job.ts midnight
- * fails before the hold ends. Returns the wait until the hold ends for a midnight job held now. A
- * browser shard that could still reach a group inside the midnight start window before its timeout
- * waits until the window closes (startDeferral): Plan's hold assumed every shard starts right after
- * Fast, and a runner with fewer slots than units starts the later shards hours after Plan. A unit
- * its executor deferred waits until the executor's `retryAt`.
+ * Whether a waiting unit starts now. A browser shard that could reach a group inside the midnight
+ * start window before its timeout waits until the window closes (startDeferral). A unit its executor
+ * deferred waits until the executor's `retryAt`.
  */
 function admit(
   unit: Unit,
@@ -539,7 +531,6 @@ function admit(
     units: readonly Unit[];
     states: Map<string, UnitState>;
     retryAt: ReadonlyMap<string, number>;
-    hold: ReturnType<typeof heldUntil>;
     now: number;
   },
   log: (line: string) => void,
@@ -556,16 +547,7 @@ function admit(
   if (retryAt !== undefined && retryAt > context.now)
     return { waitMs: retryAt - context.now, why: `${name}: its executor deferred it` };
   const deferred = startDeferral(unit, context.now);
-  if (deferred) return { waitMs: deferred.retryAt - context.now, why: `${name}: ${deferred.detail}` };
-  if (unit.job !== 'midnight') return ready;
-  const { hold } = context;
-  if (!(hold instanceof Date)) {
-    context.states.set(name, 'skipped');
-    log(`[run] ${name}: skipped, ${hold?.unreadable ?? 'the plan holds no midnight hold'}`);
-    return 'wait';
-  }
-  const left = hold.getTime() - context.now;
-  return left > 0 ? { waitMs: left, why: 'The browser shards wait for the midnight hold' } : 'start';
+  return deferred ? { waitMs: deferred.retryAt - context.now, why: `${name}: ${deferred.detail}` } : ready;
 }
 
 /** Runs the units by their needs, at most `parallel` at once, until none can start any more. */
@@ -578,7 +560,6 @@ async function runUnits(
   const { units, owner } = planned;
   const states = new Map<string, UnitState>(units.map((unit) => [unitName(unit), 'waiting']));
   if (!owner) return states;
-  const hold = heldUntil(owner.plan);
   const running = new Map<string, Promise<void>>();
   const retryAt = new Map<string, number>();
   const announced = new Set<string>();
@@ -589,7 +570,7 @@ async function runUnits(
       if (states.get(name) !== 'waiting') continue;
       if (signal.aborted) states.set(name, 'cancelled');
       if (states.get(name) !== 'waiting') continue;
-      const admitted = admit(unit, { units, states, retryAt, hold, now: deps.now() }, deps.log);
+      const admitted = admit(unit, { units, states, retryAt, now: deps.now() }, deps.log);
       if (typeof admitted === 'object') {
         holdWait = Math.min(holdWait ?? admitted.waitMs, admitted.waitMs);
         if (!announced.has(admitted.why))

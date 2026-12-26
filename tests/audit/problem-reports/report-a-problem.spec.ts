@@ -18,7 +18,7 @@ import {
   redactScreenshotMiddle,
   sendProblemReport,
 } from '../../golden/support/steps/problem-reports';
-import { clockDock, clockInOnJob, runningClockLauncher } from '../../golden/support/steps/time-tracking';
+import { clockDock, clockInOnJob, runningClockLauncher } from '../../golden/support/steps/time-clock';
 import { createSupportPage } from '../../golden/support/support-session';
 import { TEST_SUPPORT_USER } from '../../../lib/testing/support-user';
 import { PROBLEM_REPORT_RESPONSE_MAX_LENGTH } from '../../../lib/problem-reports/types';

@@ -46,6 +46,10 @@ const DOCUMENT_MAIL_ORDER =
 const INVOICE_ORIGINAL_ORDER =
   'Ordered around storage: the original’s fresh key is queued for the storage purge (queue_storage_purge) before its bytes are stored, and the one call that issues, cancels or files registers it after, because a storage write cannot join a transaction; the purge deletes the key once due unless that registration committed.';
 const ALLOWED_SEPARATE_WRITES: Readonly<Record<string, string>> = {
+  'lib/photo-cases/actions.ts::createPhotoCase':
+    'Independent housekeeping: the rate-limit attempt must persist when the link is refused; create_photo_case writes the rest in one transaction.',
+  'lib/photo-cases/actions.ts::issuePhotoCaseLink':
+    'Independent housekeeping: the rate-limit attempt must persist when the link is refused; issue_photo_case_link writes the rest in one transaction.',
   'lib/invoices/issue-actions.ts::issueInvoice': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/issue-actions.ts::fileInvoiceOriginal': INVOICE_ORIGINAL_ORDER,
   'lib/invoices/cancel-actions.ts::cancelInvoice': INVOICE_ORIGINAL_ORDER,

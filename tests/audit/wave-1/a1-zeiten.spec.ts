@@ -15,32 +15,34 @@ import {
   visibleText,
 } from '../../golden/support/steps/shared';
 import {
+  calendarTimeCorrectionDialog,
+  fillOwnPastTime,
+  selectFirstTimelineJob,
+  submitCalendarTimeCorrection,
+  TIME_CORRECTION_COPY,
+  timeCorrectionCard,
+  typeIntoTimeGroup,
+} from '../../golden/support/steps/time-corrections';
+import {
   approvePendingTimeEntry,
   breakModeSelect,
-  calendarTimeCorrectionDialog,
   createOwnManualTimeEntry,
-  fillOwnPastTime,
   manualEntryDialog,
   manualEntryHeaderButton,
   openTimeApprovals,
   provisionalTimeSummary,
   refreshTimeHistoryButton,
   saveAutomaticBreakRule,
-  selectFirstTimelineJob,
   selectTimeHistoryStatus,
   setTimeHistoryDay,
-  submitCalendarTimeCorrection,
-  TIME_CORRECTION_COPY,
   TIME_ENTRY_COPY,
   TIME_ENTRY_STATUS_TEXT,
-  timeCorrectionCard,
   TIME_SETTINGS_COPY,
   timeHistoryFilter,
   timeHistoryPanel,
   timeHistoryRows,
   timeHistoryTab,
-  typeIntoTimeGroup,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-entries';
 import { timeEntryDetailsDialog, timeEntryDetailsHeading } from '../../golden/support/steps/calendar';
 import {
   calendarRefreshButton,

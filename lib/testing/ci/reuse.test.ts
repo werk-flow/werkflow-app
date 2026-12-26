@@ -497,6 +497,38 @@ test('an absent ledger is empty; a ledger that cannot be read, or holds one bad 
   }
 });
 
+test('a ledger from before the midnight job ended still counts: no plan runs that job, and its own receipt holds nothing', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ci-ledger-'));
+  try {
+    const ledger = join(folder, 'ledger.jsonl');
+    const plan = { jobs: ['plan', 'fast', 'check'], skips: { ios: 'None.' }, shards: [], outputs: {} };
+    const daytime = { ...plan, skips: { ...plan.skips, midnight: 'No browser shard waits.' } };
+    const held = { ...plan, jobs: ['plan', 'fast', 'midnight', 'check'] };
+    const lines = [
+      { ...receipt(), job: 'plan', plan: daytime },
+      { ...receipt(), job: 'plan', plan: held },
+      { ...receipt(), job: 'midnight' },
+      receipt(),
+    ];
+    writeFileSync(ledger, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    const read = readLedger(ledger);
+    if ('unreadable' in read) throw new Error(read.unreadable);
+    // The written plans hold plain strings, so both sides compare as unknown.
+    expect<unknown>(read.map((entry) => [entry.job, entry.plan?.jobs, entry.plan?.skips])).toEqual([
+      ['plan', plan.jobs, daytime.skips],
+      ['plan', plan.jobs, plan.skips],
+      [receipt().job, undefined, undefined],
+    ]);
+    // Any other unknown job, half a receipt of the retired one and an empty value are still no receipt.
+    for (const line of [{ ...receipt(), job: 'other' }, { job: 'midnight' }, null]) {
+      writeFileSync(ledger, `${JSON.stringify(receipt())}\n${JSON.stringify(line)}\n`);
+      expect(readLedger(ledger)).toEqual({ unreadable: `${ledger}:2 is no valid receipt` });
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 /** Plan's own start in run 2, and a ledger file that holds `before` until Plan appends. */
 function planLedger(before: CiResult[], during: CiResult[] = []) {
   const own = planStart({ runUrl: RUN_2, startedAt: '2026-11-20T21:00:00.000Z' });

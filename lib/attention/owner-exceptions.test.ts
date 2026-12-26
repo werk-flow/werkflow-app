@@ -164,10 +164,18 @@ describe('the exceptions on the owner start', () => {
         personName: 'Erika Musterfrau',
         email: null,
       },
+      {
+        sourceType: 'account_deletion_request',
+        sourceId: 'deletion',
+        userId: 'user',
+        personName: 'Max Mustermann',
+        requestedAt: '2026-11-18T08:00:00.000Z',
+      },
     ];
     expect(exceptionIds(tasks, '2026-11-19')).toEqual([
       ['time', ['change', 'correction']],
       ['vacation', ['vacation']],
+      ['accountDeletion', ['deletion']],
       ['dispatchChallenge', ['challenge']],
     ]);
   });

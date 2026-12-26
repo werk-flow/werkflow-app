@@ -1,6 +1,6 @@
 // Rule test: a phone flow keeps its screen and its device test on Android and iOS
 // (docs/technical/architecture.md, "Run the app on a device"; werk-flow/werkflow-planning#699).
-// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/**
+// check:changed scans apps/mobile/e2e/flows/** apps/mobile/src/** apps/mobile/e2e/steps/**
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -228,15 +228,39 @@ test('an assertion counts only where it must run and must see something', () => 
   ]);
 });
 
+// A phone's keyboard can drop letters. Unchecked, the run fails some steps later and names a step that is fine.
+const TYPES_ADDRESS = /inputText: "?([^\s"]+@example\.com).*\n(?: *#.*\n)*(.*)/g;
+const uncheckedAddresses = (source: string): string[] =>
+  [...source.matchAll(TYPES_ADDRESS)].flatMap(([, address = '', next = '']) =>
+    next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
+  );
+
+test('every address a flow types is checked before the next step', () => {
+  const folder = join(repositoryRoot, 'apps/mobile/e2e');
+  const sources = ['flows', 'steps'].flatMap((name) =>
+    readdirSync(join(folder, name)).map((file) => readFileSync(join(folder, name, file), 'utf8')),
+  );
+  expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
+  expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
+  for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
+    expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
+});
+
 // "CI ran it on both platforms" needs no report: Maestro gets the whole folder on each platform, and
 // its failure ends the job. These lines of run.ts carry that; a filter or a lost platform changes one.
 const RUNS_EVERY_FLOW = [
-  "logged(name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`, path], ]);",
-  "const runFlows = (name: string): void => void maestro(name, flow ? resolve(flow) : join(import.meta.dir, 'flows'));",
-  "if (platform === 'ios') runFlows('flows'); else {",
-  "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); runFlows(`flows-${bar}`); }",
+  "await logged( name, MAESTRO, [ ...['--device', id, 'test', '--test-output-dir', results], ...['-e', `APP_ID=${applicationId}`], ...(checks ? [join(import.meta.dir, 'steps/keyboard-ready.yaml')] : []), ...files, ],",
+  '} catch (error) { const driver = driverErrors(',
+  'if (!checks || !KEYBOARD_FAILED.test(says())) throw error;',
+  "const folder = join(import.meta.dir, 'flows');",
+  'const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) => join(folder, name), );',
+  'const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);',
+  "if (platform === 'ios') await runFlows('flows'); else {",
+  "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); await runFlows(`flows-${bar}`); }",
   "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
-  "if (ran.status !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
+  "if (!flow) { const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
+  "const plain = storedFileProblems(files); if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);",
+  "if (child.exitCode !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];
 const lostLines = (source: string): string[] =>
   RUNS_EVERY_FLOW.filter((line) => !source.replace(/\s+/g, ' ').includes(line));
@@ -248,12 +272,17 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
     'A pinned line of run.ts changed. Check that both jobs still run the whole folder and fail with Maestro, then update the line here.',
   ).toEqual([]);
   expect(lostLines(run.replace("id, 'test',", "id, 'test', '--include-tags', 'E16-F01',"))).toHaveLength(1);
-  expect(lostLines(run.replace("runFlows('flows')", 'undefined'))).toHaveLength(1);
+  expect(lostLines(run.replace("await runFlows('flows')", "void runFlows('flows')"))).toHaveLength(1);
   expect(lostLines(run.replace("join(import.meta.dir, 'flows')", "'flows/shell.yaml'"))).toHaveLength(1);
   expect(lostLines(run.replace('const [flow, ', "const [flow = 'shell.yaml', "))).toHaveLength(1);
   expect(
     lostLines(run.replace('throw new Error(`${name} ended', 'return void (`${name} ended')),
   ).toHaveLength(1);
+  // The proof that the stored day is encrypted runs behind the flows and fails the job too.
+  expect(
+    lostLines(run.replace('if (plain.length) throw new Error(', 'if (plain.length) console.warn(')),
+  ).toHaveLength(1);
+  expect(lostLines(run.replace('if (!flow) {', 'if (flow) {'))).toHaveLength(1);
   // Neither the nightly's workflow nor a landing's job names one flow.
   const nightly = readWorkflow('mobile.yml');
   for (const platform of ['android', 'ios'])

@@ -90,7 +90,7 @@ A metric earns its gate by two jobs: it repeats across five runs within toleranc
 - A count reference moves down without review. Only `ratchet` and `calibrate` write it. Never edit `lib/testing/lab-count-references.json` by hand: its history must replay. On conflict, keep `main`'s side and measure again.
 - A count of ten or more keeps a tolerance of one or 2 %, whichever is larger.
 - Script files are judged by bytes. `requests` leaves them out, and their number fails only past three extra, or at a step's first: every build packs differently.
-- Any other payload is judged by decoded bytes and rows. Its request count, the encoded size of a streamed text response and prefetch shapes print only, because they follow timing.
+- Any other payload is judged by rows and decoded bytes, without script file names. Its request count, a streamed text response's encoded size and prefetch shapes print only: they follow timing.
 - A lab step fails when it released a live read that a dialog held since before the step (`<html data-live-read-held>`). Settle the page before you open the dialog: `settleLiveShell` waits until no live read is queued or running.
 - A request shape is named by its route pattern or background-read kind, never by ids or query values.
 - A step fails when it reads one answer to one request twice (`lib/testing/lab-shapes.ts`): cover the save's echo. A join catch-up may repeat one.

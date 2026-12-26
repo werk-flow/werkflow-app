@@ -23,6 +23,18 @@ test('a time-entry card leaves at once and confirms only after the server accept
   expect(await page.evaluate(() => window.uiContractTimeApprovals.sessions)).toEqual([]);
 });
 
+test('the details opened from a time-entry card name one working time, also with a break added there', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
+  await expect(dialog.getByText('8 Std.', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true }).click();
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
+  await expect(dialog.getByText('7 Std. 30 Min.', { exact: true })).toBeVisible();
+});
+
 test('a refused time-entry review comes back and says that nothing changed', async ({ page }) => {
   const approve = page.getByTitle('Genehmigen - Eintrag bleibt erhalten', { exact: true });
   await expect(approve).toBeVisible();

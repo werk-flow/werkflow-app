@@ -101,6 +101,7 @@ export function useJobCreation({
       <QualificationWarningDialog
         evaluation={form.qualificationWarning}
         isSubmitting={isLoading}
+        error={form.error}
         onCancel={() => form.setQualificationWarning(null)}
         onConfirm={form.submitJob}
       />

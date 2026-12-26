@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import type { ReviewedPosition } from '@/lib/orders/billing-types';
+import type { BillingReview, BillingStep, ReviewedPosition } from '@/lib/orders/billing-types';
 import { draftAmounts } from './amounts';
-import { invoiceLineOfPosition, positionsToDraft, type HeldBillingPosition } from './billing-step-lines';
+import {
+  invoiceLineOfPosition,
+  positionsToDraft,
+  withStepInvoices,
+  type HeldBillingPosition,
+  type OwnStepInvoiceKind,
+} from './billing-step-lines';
 
 const STEP_1 = '46200000-0000-4000-8000-000000000070';
 const STEP_2 = '46200000-0000-4000-8000-000000000071';
@@ -223,5 +229,163 @@ describe('a draft bills only the quantity corrections left on the original posit
       ]),
     ).toEqual([{ ...original, quantity: '-1.5', amountCents: -1875 }]);
     expect(positionsToDraft([original], [], STEP_1, 'rechnung', [])).toEqual([original]);
+  });
+});
+
+describe('the review names each step’s invoices and offers the kinds a draft takes positions for', () => {
+  const PIPE = '46200000-0000-4000-8000-000000000090';
+  const SEALS = '46200000-0000-4000-8000-000000000091';
+  const saved = (
+    id: string,
+    number: number,
+    positions: ReviewedPosition[],
+    correctsStepId: string | null = null,
+  ): BillingStep => ({
+    id,
+    number,
+    correctsStepId,
+    createdAt: '2026-12-02T08:00:00+00:00',
+    createdBy: null,
+    positions: positions.map((entry) => ({
+      ...entry,
+      detail: null,
+      costCents: null,
+      costBasis: null,
+    })),
+  });
+  const first = [position('80', { sourceId: PIPE }), position('81', { sourceId: SEALS })];
+  const steps = [saved(STEP_1, 1, first)];
+  const review = (list: BillingStep[]): BillingReview => ({
+    work: { targetType: 'job', targetId: PIPE, number: 'AUF-1', title: 'Hofweg', href: '/', customer: null },
+    orders: [],
+    changes: [],
+    chargingBasis: null,
+    projectOrdered: false,
+    festpreis: null,
+    material: [],
+    time: [],
+    timeRevision: null,
+    steps: list,
+  });
+  const issued = (id: string, kind: HeldBillingPosition['kind']): HeldBillingPosition => ({
+    ...held(id, kind),
+    invoiceId: '46200000-0000-4000-8000-000000000098',
+    invoiceNumber: 'RE-2026-0007',
+    status: 'ausgestellt',
+  });
+
+  const own: OwnStepInvoiceKind[] = ['rechnung', 'abschlagsrechnung'];
+  const second = saved(STEP_2, 2, [position('83', { sourceId: SEALS })]);
+
+  test.each([
+    ['a free step, as after a cancelled invoice', steps, [], [], own, STEP_1],
+    [
+      'fully held by an Abschlagsrechnung, which the Schlussrechnung deducts',
+      steps,
+      [issued('80', 'abschlagsrechnung'), issued('81', 'abschlagsrechnung')],
+      ['RE-2026-0007'],
+      [],
+      STEP_1,
+    ],
+    ['partly held: a line removed from the draft', steps, [held('80', 'rechnung')], [null], own, STEP_1],
+    ['fully held by a Rechnung', steps, [held('80', 'rechnung'), held('81', 'rechnung')], [null], [], null],
+    [
+      'fully held by a Rechnung beside a step the Schlussrechnung still takes',
+      [...steps, second],
+      [held('80', 'rechnung'), held('81', 'rechnung')],
+      [null],
+      [],
+      STEP_1,
+    ],
+    [
+      'the issued Abschlagsrechnung before the Schlussrechnung’s draft',
+      steps,
+      [
+        held('80', 'schlussrechnung'),
+        held('81', 'schlussrechnung'),
+        issued('80', 'abschlagsrechnung'),
+        issued('81', 'abschlagsrechnung'),
+      ],
+      ['RE-2026-0007', null],
+      [],
+      null,
+    ],
+    [
+      'an issued Rechnung before the draft of the rest',
+      steps,
+      [held('80', 'rechnung'), issued('81', 'rechnung')],
+      ['RE-2026-0007', null],
+      [],
+      null,
+    ],
+    ['another step’s invoice', [...steps, second], [held('83', 'rechnung')], [], own, STEP_1],
+  ] satisfies [
+    string,
+    BillingStep[],
+    HeldBillingPosition[],
+    (string | null)[],
+    OwnStepInvoiceKind[],
+    string | null,
+  ][])('%s', (_label, list, taken, numbers, kinds, finalStep) => {
+    const invoiced = withStepInvoices(review(list), taken);
+    expect(invoiced.steps[0]?.invoices.map(({ invoiceNumber }) => invoiceNumber)).toEqual(numbers);
+    expect(invoiced.steps[0]?.draftKinds).toEqual([...kinds]);
+    expect(invoiced.finalInvoiceStepId).toBe(finalStep);
+  });
+
+  test('two drafts stand in the order they are billed, whatever order they were read in', () => {
+    const schluss = { ...held('80', 'schlussrechnung'), invoiceId: '46200000-0000-4000-8000-000000000097' };
+    const [step] = withStepInvoices(review(steps), [schluss, held('80', 'abschlagsrechnung')]).steps;
+    expect(step?.invoices.map(({ kind }) => kind)).toEqual(['abschlagsrechnung', 'schlussrechnung']);
+  });
+
+  test('a step with nothing billable, a full hand-back and its correction draft no invoice of their own', () => {
+    const back = (id: string, sourceId: string, quantity: string) => position(id, { sourceId, quantity });
+    const excluded = saved(STEP_2, 2, [
+      position('83', { decision: 'excluded', exclusionReason: 'Gewährleistung' }),
+    ]);
+    const correction = (quantity: string) =>
+      saved(STEP_2, 2, [back('84', PIPE, quantity), back('85', SEALS, quantity)], STEP_1);
+    const offers = (list: BillingStep[], taken: HeldBillingPosition[] = []) => {
+      const invoiced = withStepInvoices(review(list), taken);
+      return [...invoiced.steps.map(({ draftKinds }) => draftKinds), invoiced.finalInvoiceStepId];
+    };
+    expect(offers([])).toEqual([null]);
+    expect(offers([...steps, excluded])).toEqual([own, [], STEP_1]);
+    expect(offers([...steps, correction('-2.500')])).toEqual([[], [], null]);
+    expect(offers([...steps, correction('-1.000')])).toEqual([own, [], STEP_1]);
+    // What a correction left on a held position stays on that invoice.
+    const onRechnung = [held('80', 'rechnung'), held('81', 'rechnung')];
+    expect(offers([...steps, correction('-1.000')], onRechnung)).toEqual([[], [], null]);
+  });
+
+  test('a Schlussrechnung takes the same positions through every step of the work', () => {
+    const correction = '46200000-0000-4000-8000-000000000072';
+    const excluded = '46200000-0000-4000-8000-000000000073';
+    const reviewed = [
+      ...first,
+      position('83', { stepId: STEP_2, stepNumber: 2 }),
+      position('84', { stepId: correction, stepNumber: 3, quantity: '-1.000' }),
+      position('85', { stepId: excluded, stepNumber: 4, decision: 'excluded', exclusionReason: 'Kulanz' }),
+    ];
+    const returned = [
+      { positionId: position('84').id, correctsPositionId: position('80').id, quantity: '-1.000' },
+    ];
+    const everyStep = [STEP_1, STEP_2, correction, excluded];
+    const through = (taken: HeldBillingPosition[]) =>
+      everyStep.map((stepId) => positionsToDraft(reviewed, taken, stepId, 'schlussrechnung', returned));
+    for (const taken of [
+      [],
+      [held('81', 'rechnung')],
+      [held('80', 'rechnung'), held('81', 'rechnung'), held('83', 'schlussrechnung')],
+    ]) {
+      const [answer] = through(taken);
+      expect(through(taken)).toEqual(everyStep.map(() => answer ?? 'all_held'));
+    }
+    const [partly] = through([held('81', 'rechnung')]);
+    expect(typeof partly !== 'string' && partly?.map(({ id, quantity }) => [id, quantity])).toEqual([
+      [position('80').id, '1.5'],
+      [position('83').id, '2.500'],
+    ]);
   });
 });

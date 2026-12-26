@@ -430,9 +430,9 @@ function dispatchCardSortKey(card: EmployeeDispatchCard): number {
 async function loadCardCommitments(
   admin: AdminClient,
   orgId: string,
-  revisions: CardRevisionRow[],
+  dispatches: DispatchRow[],
 ): Promise<Map<string, CommitmentWindowRow> | null> {
-  const dispatchOccurrenceIds = revisions.flatMap((row) => (row.occurrence_id ? [row.occurrence_id] : []));
+  const dispatchOccurrenceIds = dispatches.flatMap((row) => (row.occurrence_id ? [row.occurrence_id] : []));
   const commitmentsResult = await readInBatches(dispatchOccurrenceIds, (batch) =>
     admin
       .from('planning_customer_commitments')
@@ -485,29 +485,31 @@ export async function loadEmployeeDispatchCards(input: {
   jobId: string;
 }): Promise<EmployeeDispatchCard[] | null> {
   const admin = createSupabaseAdminClient();
-  const { data: record, error: recordError } = await admin
-    .from('employee_records')
-    .select('id')
-    .eq('organization_id', input.orgId)
-    .eq('user_id', input.userId)
-    .maybeSingle();
-  if (recordError) return dispatchReadFailed('loadEmployeeDispatchCards', 'employee record', recordError);
-  if (!record) return [];
-
-  // A daily series over two years gives one job more than 700 visits: read
-  // them in pages and look their dispatches up in id batches, never as one
-  // id list inside the query string.
-  const { data: jobOccurrences, error: occurrenceError } = await readCompleteRows(
-    (from, to) =>
+  const [{ data: record, error: recordError }, { data: jobOccurrences, error: occurrenceError }] =
+    await Promise.all([
       admin
-        .from('planning_occurrences')
+        .from('employee_records')
         .select('id')
         .eq('organization_id', input.orgId)
-        .eq('job_id', input.jobId)
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
+        .eq('user_id', input.userId)
+        .maybeSingle(),
+      // A daily series over two years gives one job more than 700 visits: read
+      // them in pages and look their dispatches up in id batches, never as one
+      // id list inside the query string.
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('planning_occurrences')
+            .select('id')
+            .eq('organization_id', input.orgId)
+            .eq('job_id', input.jobId)
+            .order('id')
+            .range(from, to),
+        LIST_ROW_CAP,
+      ),
+    ]);
+  if (recordError) return dispatchReadFailed('loadEmployeeDispatchCards', 'employee record', recordError);
+  if (!record) return [];
   if (occurrenceError)
     return dispatchReadFailed('loadEmployeeDispatchCards', 'job occurrences', occurrenceError);
 
@@ -542,11 +544,12 @@ export async function loadEmployeeDispatchCards(input: {
   const revisionIds = dispatchRows.flatMap((row) =>
     row.current_revision_id ? [row.current_revision_id] : [],
   );
-  const ownRevisions = await loadOwnDispatchRevisions(admin, input.orgId, record.id, revisionIds);
-  if (!ownRevisions) return null;
-
-  const commitmentByOccurrence = await loadCardCommitments(admin, input.orgId, ownRevisions.revisions);
-  if (!commitmentByOccurrence) return null;
+  // A dispatch and its current revision name the same visit, so the commitments need no revision.
+  const [ownRevisions, commitmentByOccurrence] = await Promise.all([
+    loadOwnDispatchRevisions(admin, input.orgId, record.id, revisionIds),
+    loadCardCommitments(admin, input.orgId, dispatchRows),
+  ]);
+  if (!ownRevisions || !commitmentByOccurrence) return null;
   return toEmployeeDispatchCards({
     dispatchRows,
     ownRevisions,

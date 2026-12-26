@@ -1,5 +1,6 @@
-import { FormCardSkeleton } from '@/components/loading-states/standalone-skeletons';
+import { OnboardingFormSkeleton } from '@/components/onboarding/onboarding-form-skeleton';
+import { CREATE_HEAD } from '@/components/onboarding/onboarding-words';
 
 export default function CreateOrganizationLoading() {
-  return <FormCardSkeleton fields={1} centered />;
+  return <OnboardingFormSkeleton head={CREATE_HEAD} submit="Organisation erstellen" />;
 }

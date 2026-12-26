@@ -35,6 +35,7 @@ const AUFGABEN_OVERVIEW_TABLES = [
   // A field worker's access proposal appears, is replaced or is decided.
   'site_access_proposals',
   'organization_join_requests',
+  'account_deletion_requests',
   // An owner who leaves or loses the role hands their overdue callbacks and
   // follow-ups to every manager.
   'organization_members',

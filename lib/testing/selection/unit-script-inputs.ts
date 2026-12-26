@@ -18,12 +18,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/replay-integration-cost.ts',
-    coveredBy: [
-      { module: 'lib/testing/selection/integration-cost.ts', test: 'lib/testing/ci/cost-guard.test.ts' },
-    ],
-  },
-  {
     path: 'scripts/agent-access-check.ts',
     coveredBy: [
       { module: 'lib/security/staging-agent-keys.ts', test: 'lib/security/staging-agent-keys.test.ts' },

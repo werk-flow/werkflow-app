@@ -41,8 +41,15 @@ beforeEach(() => {
 const read = (file: string): string =>
   existsSync(join(stub, file)) ? readFileSync(join(stub, file), 'utf8') : '';
 
-function pullRequest(state: string, queuedSha?: string) {
-  const entry = queuedSha ? { headCommit: { oid: queuedSha } } : null;
+function pullRequest(state: string, queuedSha?: string, stateAhead = 'AWAITING_CHECKS') {
+  const nodes = [
+    { position: 1, state: stateAhead },
+    { position: 2, state: 'UNMERGEABLE' },
+    { position: 3, state: 'UNMERGEABLE' },
+  ];
+  const entry = queuedSha
+    ? { position: 2, headCommit: { oid: queuedSha }, mergeQueue: { entries: { nodes } } }
+    : null;
   writeFileSync(
     join(stub, 'pr.json'),
     JSON.stringify({ data: { repository: { pullRequest: { state, mergeQueueEntry: entry } } } }),
@@ -103,12 +110,12 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
   expect(read('gh.calls')).toContain('-F number=442 ');
   expect(read('gh.calls')).toContain('--method POST repos/owner/repo/issues/442/comments');
   const body = read('comment');
-  expect(body).toStartWith(
-    `The merge queue's run of this PR failed, so GitHub took the PR out of the queue: ${RUN_URL}\n`,
-  );
+  expect(body).toStartWith(`The merge queue's run of this PR failed: ${RUN_URL}\n`);
   expect(body).toContain('Failed jobs:\n- `Browser 3 @owner`\n- `Build`\n- `Check`\n');
   expect(body).not.toContain('Unit');
-  expect(body).toContain('`gh pr view 442 --json state,autoMergeRequest`');
+  expect(body).toContain(
+    'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone',
+  );
   expect(body).toContain('`gh pr merge 442 --squash --auto`');
 });
 
@@ -117,6 +124,15 @@ test('a PR still queued on the failed commit hears of it, since the queue is abo
   jobs([{ name: 'Check', conclusion: 'failure' }]);
   expect(comment().passed).toBe(true);
   expect(read('comment')).toContain('- `Check`');
+});
+
+test('a PR behind a failed entry gets no comment, since the queue tests it again without that entry', () => {
+  pullRequest('OPEN', RUN_SHA, 'UNMERGEABLE');
+  jobs([{ name: 'Check', conclusion: 'failure' }]);
+  const run = comment();
+  expect(run.passed).toBe(true);
+  expect(run.output).toContain('An entry ahead of PR #442 failed too');
+  expect(read('comment')).toBe('');
 });
 
 test('a PR the queue tests again on another commit, or that merged or closed, gets no comment', () => {

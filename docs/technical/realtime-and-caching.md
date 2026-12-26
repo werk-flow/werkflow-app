@@ -15,7 +15,7 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ### Add Realtime data
 
-1. Confirm the UI needs live updates a route refresh cannot serve.
+1. Confirm a route refresh falls short.
 2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
 3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
 
@@ -75,7 +75,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 
 ## Verify your work
 
-1. Run `bun run check:changed`, `bun run test:ui`, and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
+1. Run `bun run test:ui` and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
 2. Look at the change in the browser: the first frame after the click, the confirmed state, a failed write, and a second signed-in session.
 3. Record in the slice record whether a new reader may be cached across requests, with the reason.
 

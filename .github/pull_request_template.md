@@ -15,7 +15,7 @@ and how it stays expand-only (docs/technical/environments.md, "The migration rul
 
 ## Verification
 
-<!-- What you ran and what you observed: `bun run check:changed`, the focused tests or groups,
+<!-- What you ran and what you observed: the focused tests or groups, the draft's `Check`,
 a manual check. State what you could not check. "Tests pass" alone is not enough. -->
 
 ## Screenshots

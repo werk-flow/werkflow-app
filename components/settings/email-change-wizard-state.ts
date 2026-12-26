@@ -8,6 +8,9 @@ import {
   type EmailChangeWizardState,
 } from '@/lib/settings/email-change.types';
 
+/** The code field of whichever step is open; only one step shows at a time. */
+export const CODE_FIELD_ID = 'email-change-code';
+
 export const newEmailSchema = z.object({
   email: z.string().trim().email('Bitte gib eine gültige E-Mail-Adresse ein.'),
 });
@@ -69,7 +72,7 @@ const EMAIL_CHANGE_ERROR_MESSAGES: Readonly<
     'Der Code für die neue E-Mail-Adresse ist abgelaufen. Bitte fordere einen neuen Code an.',
   new_email_invalid_code: 'Der Code für die neue E-Mail-Adresse ist ungültig.',
   new_email_too_many_attempts:
-    'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte sende einen neuen Code.',
+    'Zu viele falsche Versuche für die neue E-Mail-Adresse. Bitte starte die Änderung erneut.',
   not_authenticated: 'Du bist nicht mehr angemeldet. Bitte lade die Seite neu.',
   no_active_email: 'Für dieses Konto ist aktuell keine bestätigte E-Mail-Adresse verfügbar.',
   completion_pending:
@@ -91,6 +94,21 @@ export function applyResultError(
 ): void {
   setState(result.state);
   setError(result.success ? null : translateActionError(result.error));
+}
+
+/** The answer to a typed code: a wrong code is the field's problem, any other failure the step's. */
+export function applyCodeResult(
+  result: EmailChangeActionResult,
+  setState: (state: EmailChangeWizardState) => void,
+  setError: (error: string | null) => void,
+  refuseCode: (error: string) => void,
+): void {
+  if (result.success || (result.error !== 'invalid_code' && result.error !== 'new_email_invalid_code')) {
+    applyResultError(result, setState, setError);
+    return;
+  }
+  setState(result.state);
+  refuseCode(translateActionError(result.error));
 }
 
 export type EmailChangeTimers = {

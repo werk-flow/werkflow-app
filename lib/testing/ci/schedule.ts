@@ -4,7 +4,6 @@
 import { z } from 'zod';
 import type { FullRunDecision } from './full-run';
 import { supersedingHead } from './superseded';
-import { ciBrowserStartWaitMs } from '../runner/group-schedule';
 import {
   addLocalDays,
   formatBerlinLocalDate,
@@ -27,21 +26,21 @@ export const CLOCK_WORK = {
    */
   release: { time: '03:30', weekdays: [0, 1, 2, 3, 4], lateMs: 13 * HOUR_MS },
   /**
-   * Every browser group once a day, just after the midnight start window, so it plans no hold
-   * (`ciBrowserHoldUntil`) and ends before the release decides on its commit. A head that already
+   * Every browser group once a day, just after the midnight start window, so no shard
+   * waits for it, and ends before the release decides on its commit. A head that already
    * has a full run skips it: an unchanged head gets no second full run for the new date alone (the
    * release keeps its own exact-commit gate). A skipped or missed night stays due until the next
    * slot, 23 to 25 hours later, and starts once main moves on (`scheduleDue` also defers it where
-   * it would plan a hold or meet a running full run).
+   * its shards would wait or it would meet a running full run).
    */
   nightly: { time: '00:15', weekdays: EVERY_DAY, lateMs: Number.POSITIVE_INFINITY },
 } as const satisfies Record<string, ClockWork>;
 export type ClockWorkName = keyof typeof CLOCK_WORK;
 
 /**
- * A missed nightly this close to its next slot waits for that slot: started now, it would plan a
- * midnight hold (`ciBrowserHoldUntil` holds from 22:25 Berlin), and the next slot runs the same
- * full run a few minutes later.
+ * A missed nightly this close to its next slot waits for that slot: started now, its
+ * shards would wait for the midnight start window (`ciBrowserStartWaitMs`), and the next slot runs
+ * the same full run a few minutes later.
  */
 const NIGHTLY_CATCH_UP_CUTOFF_MS = 2 * HOUR_MS;
 export const CLOCK_WORK_NAMES = ['release', 'nightly'] as const satisfies readonly ClockWorkName[];
@@ -89,23 +88,6 @@ export function clockSlot(
 }
 
 /**
- * When a run's held browser shards may start: the plan's `midnight_until` for a run whose plan holds
- * the `midnight` job that has not started yet. The runner starts that job, and the shards behind it,
- * at this time instead of a machine waiting for it (scripts/ci/job.ts midnight). A hold that ended
- * long ago is due only while the shards may start (`scheduleDue`).
- */
-export function heldUntil(plan: {
-  jobs: readonly string[];
-  outputs: Readonly<Record<string, string>>;
-}): Date | { unreadable: string } | undefined {
-  if (!plan.jobs.includes('midnight')) return undefined;
-  const until = new Date(plan.outputs.midnight_until ?? '');
-  return Number.isNaN(until.getTime())
-    ? { unreadable: 'the plan runs the midnight job but sets no readable midnight_until' }
-    : until;
-}
-
-/**
  * Whether a parsed release.yml has a `schedule` trigger, or why it cannot say: `scheduleDue`'s
  * `releaseOnCron`. scripts/ci/schedule.ts reads the file; the profiles' tests read the same answer.
  */
@@ -118,10 +100,7 @@ export function releaseOnCron(workflow: unknown): boolean | { unreadable: string
 }
 
 /** What the runner starts now. */
-type Start =
-  | { work: ClockWorkName; slot: string; reason: string }
-  | { work: 'full'; reason: string }
-  | { work: 'midnight'; run: string; reason: string };
+type Start = { work: ClockWorkName; slot: string; reason: string } | { work: 'full'; reason: string };
 
 export type ScheduleAnswer = {
   start: Start[];
@@ -129,13 +108,12 @@ export type ScheduleAnswer = {
   stop: { run: string; reason: string }[];
   /** What could not be decided; the runner reports it, and asks again. */
   unanswered: { work: string; reason: string }[];
-  /** The next time clock work or a held run falls due; ask again then at the latest. */
+  /** The next time clock work falls due; ask again then at the latest. */
   wakeAt: string;
 };
 
 /**
- * Everything due at `now`. A held run's shards are due once its hold ended and the midnight start
- * rule lets a Browser job start now (ciBrowserStartWaitMs). A due nightly waits while a full run runs, and a missed one waits for
+ * Everything due at `now`. A due nightly waits while a full run runs, and a missed one waits for
  * the next slot when that is near (`NIGHTLY_CATCH_UP_CUTOFF_MS`); it skips a head the full-run rule
  * says already has a full run. A nightly that starts now is main's full run too, so the full-run
  * rule starts no second one beside it. A pull request run stops only when its PR's head moved
@@ -154,8 +132,6 @@ export function scheduleDue(input: {
   releaseOnCron: boolean | { unreadable: string };
   /** Whether a full run runs now (`fullRunsInLedger`), or why the ledger cannot say; then the nightly starts. */
   fullRunning: boolean | { unreadable: string };
-  /** The runs that wait for their browser shards, with `heldUntil` of each one's plan. */
-  held: readonly { run: string; until: ReturnType<typeof heldUntil> }[];
   /** The pull request runs in progress: the ref that holds the PR's head, and the commit the run tests. */
   prRuns: readonly { run: string; headRef: string; testedHead: string }[];
   remoteHead: (ref: string) => string | undefined;
@@ -196,24 +172,6 @@ export function scheduleDue(input: {
     const answered = fullRun();
     if ('unreadable' in answered) answer.unanswered.push({ work: 'full', reason: answered.unreadable });
     else if (answered.run) answer.start.push({ work: 'full', reason: answered.reason });
-  }
-  for (const { run, until } of input.held) {
-    if (until === undefined) continue;
-    if (!(until instanceof Date))
-      answer.unanswered.push({ work: 'midnight', reason: `${run}: ${until.unreadable}` });
-    else if (until.getTime() > input.now.getTime()) wakes.push(until.getTime());
-    else {
-      // A hold asked about long after it ended, as in the next night's window: the shards that would
-      // follow now could reach a group inside it, so the run waits for the start rule's next start.
-      const waitMs = ciBrowserStartWaitMs(input.now);
-      if (waitMs) wakes.push(input.now.getTime() + waitMs);
-      else
-        answer.start.push({
-          work: 'midnight',
-          run,
-          reason: `The midnight start window closed at ${until.toISOString()}; its browser shards follow.`,
-        });
-    }
   }
   for (const { run, headRef, testedHead } of input.prRuns) {
     const newer = supersedingHead({ event: 'pr', headRef, testedHead, remoteHead: input.remoteHead });

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { submitOnEnter } from '@/components/ui/submit-on-enter';
 import { buildDateFromSegments } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 
@@ -129,31 +130,22 @@ function commitTypedYear({
 }
 
 /**
- * Enter submits like in a native text field: through the form's button, and not at all while that
- * button is disabled. A form with several submit buttons gets none of them picked for the person.
- * While a year is being typed, Enter only completes it, so nobody sends the year 20 unseen, not even
- * by holding the key. The calendar and its button keep their own Enter.
+ * Enter submits the form (`submitOnEnter`). While a year is being typed, Enter only completes it, so
+ * nobody sends the year 20 unseen, not even by holding the key. The calendar and its button keep their
+ * own Enter.
  */
-function submitDateSegments(e: React.KeyboardEvent, context: DateSegmentKeyContext): void {
+function submitDateSegments(e: React.KeyboardEvent<HTMLElement>, context: DateSegmentKeyContext): void {
   if (e.target !== e.currentTarget) return;
-  const form = e.currentTarget.closest('form');
-  if (!form) return;
-  e.preventDefault();
-  if (e.repeat) return;
   if (context.activeSegment === 'year' && context.inputBuffer) {
+    e.preventDefault();
     commitTypedYear(context);
     context.clearBuffer();
     return;
   }
-  const [button, otherChoice] = [...form.elements].filter(
-    (element) => element instanceof HTMLButtonElement && element.type === 'submit',
-  );
-  if (button instanceof HTMLButtonElement && !otherChoice && !button.matches(':disabled')) {
-    form.requestSubmit(button);
-  }
+  submitOnEnter(e);
 }
 
-function handleDateSegmentKeyDown(e: React.KeyboardEvent, context: DateSegmentKeyContext): void {
+function handleDateSegmentKeyDown(e: React.KeyboardEvent<HTMLElement>, context: DateSegmentKeyContext): void {
   const { disabled, activeSegment, inputBuffer } = context;
   const { applySegmentValue, advanceSegment, retreatSegment, clearBuffer } = context;
   if (disabled || !activeSegment) return;
@@ -319,7 +311,7 @@ function createDateSegmentKeyDown(context: Omit<DateSegmentKeyContext, 'advanceS
     context.clearBuffer,
   );
 
-  return (e: React.KeyboardEvent) =>
+  return (e: React.KeyboardEvent<HTMLElement>) =>
     handleDateSegmentKeyDown(e, { ...context, advanceSegment, retreatSegment });
 }
 

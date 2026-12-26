@@ -2,7 +2,7 @@
 // pushes (mirror-message.ts) and the mirror's workflow (ci/mirror/workflow.yml): a result counts only
 // as this run's own, Fast's two parts form one result only when together they hold the plan, old
 // branches go, and the workflow runs exactly the DAG's jobs on a push to `ci/**` with no secret.
-// check:changed scans ci/mirror/workflow.yml
+// check:changed scans ci/mirror/workflow.yml lib/**/*.test.{ts,tsx,mjs}
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -171,9 +171,13 @@ test('on the mirror a job takes every step and group but those that read outside
   const text = ['static:docs', 'static:coverage', 'step:text-tests'];
   expect(partGroups(text, 'tree')).toEqual(['static:coverage']);
   expect(partGroups(text, 'host')).toEqual(['static:docs', 'step:text-tests']);
-  const files = ['./lib/a.test.ts', './lib/testing/publication/shrink-only-lists.test.ts'];
+  const hosted = [
+    './lib/security/dependency-reasons.test.ts',
+    './lib/testing/publication/shrink-only-lists.test.ts',
+  ];
+  const files = ['./lib/a.test.ts', ...hosted];
   expect(partUnitFiles(files, 'tree')).toEqual(['./lib/a.test.ts']);
-  expect(partUnitFiles(files, 'host')).toEqual(['./lib/testing/publication/shrink-only-lists.test.ts']);
+  expect(partUnitFiles(files, 'host')).toEqual(hosted);
   expect(partUnitFiles(files, undefined)).toEqual(files);
   // A host file that moved runs no whole suite on the host: the host part fails.
   expect(() => partUnitFiles(['./lib/a.test.ts'], 'host')).toThrow(
@@ -181,6 +185,15 @@ test('on the mirror a job takes every step and group but those that read outside
   );
   expect(() => partOf('everything')).toThrow('CI_PART everything is no part');
   expect(() => partOf('host', 'sql')).toThrow('Only Fast has a host part');
+});
+
+test('a unit test that compares with the merge base runs in the host part, never on the parentless commit', () => {
+  const root = resolve(import.meta.dir, '../../..');
+  const readers = [...new Bun.Glob('lib/**/*.test.{ts,tsx,mjs}').scanSync(root)].filter((file) =>
+    /import \{[^}]*\bpublicationBase\b/.test(readFileSync(resolve(root, file), 'utf8')),
+  );
+  expect(readers.length).toBeGreaterThan(0);
+  expect(partUnitFiles(readers, 'tree')).toEqual([]);
 });
 
 test("a branch names the source commit, the run's key and the job or shard, so two runs of a commit never share one", () => {

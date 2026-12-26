@@ -9,7 +9,7 @@ import {
 } from '../support/performance-steps';
 import { calendarLayerCheckbox } from '../../golden/support/plantafel';
 import { showPlanningMonth } from '../../golden/support/steps/calendar';
-import { withdrawCorrectionButton } from '../../golden/support/steps/time-tracking';
+import { withdrawCorrectionButton } from '../../golden/support/steps/time-corrections';
 import { addClosureDayViaSettings, removeClosureDayViaSettings } from '../../golden/support/steps/personnel';
 import { expectCalendarChangeWithin } from '../support/calendar-live';
 import { ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';

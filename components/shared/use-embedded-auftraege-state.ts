@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 
+import { NextVisitsContext } from '@/components/auftraege/list/job-date';
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import {
   buildUnifiedList,
@@ -110,6 +111,7 @@ function useEmbeddedAuftraegeFilteredActive(
     visibleColumns,
   }: Omit<EmbeddedAuftraegeSectionsInput, 'rawParked' | 'rawArchived'>,
 ) {
+  const visits = useContext(NextVisitsContext);
   return useMemo(() => {
     const effectiveSortColumn = resolveAuftraegeSortColumn(activeSortCol, visibleColumns);
     let result = rawActive;
@@ -119,8 +121,8 @@ function useEmbeddedAuftraegeFilteredActive(
     if (activeSearch) {
       result = result.filter((e) => matchesSearch(e, activeSearch, clientMap));
     }
-    result = applyDropdownFilters(result, activeFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, activeSortDir, clientMap);
+    result = applyDropdownFilters(result, activeFilters, jobAssignmentMap, visits);
+    return sortUnifiedEntries(result, effectiveSortColumn, activeSortDir, clientMap, visits);
   }, [
     rawActive,
     activeStatusFilter,
@@ -131,6 +133,7 @@ function useEmbeddedAuftraegeFilteredActive(
     clientMap,
     jobAssignmentMap,
     visibleColumns,
+    visits,
   ]);
 }
 
@@ -146,6 +149,7 @@ function useEmbeddedAuftraegeFilteredSections(
     visibleColumns,
   }: EmbeddedAuftraegeSectionsInput,
 ) {
+  const visits = useContext(NextVisitsContext);
   const {
     parkplatzSearch,
     parkplatzFilters,
@@ -170,8 +174,8 @@ function useEmbeddedAuftraegeFilteredSections(
     if (parkplatzSearch) {
       result = result.filter((e) => matchesSearch(e, parkplatzSearch, clientMap));
     }
-    result = applyDropdownFilters(result, parkplatzFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, parkplatzSortDir, clientMap);
+    result = applyDropdownFilters(result, parkplatzFilters, jobAssignmentMap, visits);
+    return sortUnifiedEntries(result, effectiveSortColumn, parkplatzSortDir, clientMap, visits);
   }, [
     rawParked,
     parkplatzSearch,
@@ -181,6 +185,7 @@ function useEmbeddedAuftraegeFilteredSections(
     clientMap,
     jobAssignmentMap,
     visibleColumns,
+    visits,
   ]);
 
   const filteredArchived = useMemo(() => {
@@ -189,8 +194,8 @@ function useEmbeddedAuftraegeFilteredSections(
     if (archiveSearch) {
       result = result.filter((e) => matchesSearch(e, archiveSearch, clientMap));
     }
-    result = applyDropdownFilters(result, archiveFilters, jobAssignmentMap);
-    return sortUnifiedEntries(result, effectiveSortColumn, archiveSortDir, clientMap);
+    result = applyDropdownFilters(result, archiveFilters, jobAssignmentMap, visits);
+    return sortUnifiedEntries(result, effectiveSortColumn, archiveSortDir, clientMap, visits);
   }, [
     rawArchived,
     archiveSearch,
@@ -200,6 +205,7 @@ function useEmbeddedAuftraegeFilteredSections(
     clientMap,
     jobAssignmentMap,
     visibleColumns,
+    visits,
   ]);
 
   return { filteredActive, filteredParked, filteredArchived };

@@ -1,8 +1,10 @@
 import {
   JOB_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
-  getEffectiveProjectStatusFromCounts,
+  projectStatusByJobs,
   type Job,
+  type Project,
+  type ProjectStatusByJobs,
   type ProjectWithDetails,
 } from '@/lib/jobs/types';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
@@ -17,18 +19,32 @@ export function jobStatusPill(
     : { domain: 'job', state: job.status, children: `${JOB_STATUS_LABELS[job.status]} · Altbestand` };
 }
 
-/** What `StatusPill` shows for a project: its set work state, its set status, or the one its jobs give it. */
-export function projectStatusPill(
-  project: ProjectWithDetails,
-): StatusPillProps<'work' | 'project'> & { children: string } {
-  if (project.executionStateOverride) {
-    const state = project.executionStateOverride;
-    return { domain: 'work', state, children: WORK_EXECUTION_LABELS[state] };
+type ProjectStatusPill = StatusPillProps<'work' | 'project'> & { children: string };
+
+/**
+ * What `StatusPill` shows for a project: its set work state, its set status, or the one its jobs give it.
+ * `withOrigin` also says where a status without a work state comes from; `word` leaves that out.
+ */
+export function projectStatusPills(
+  project: Pick<Project, 'statusOverride' | 'executionStateOverride'>,
+  statusByJobs: ProjectStatusByJobs,
+): { word: ProjectStatusPill; withOrigin: ProjectStatusPill } {
+  const status = project.statusOverride ?? statusByJobs;
+  if (project.executionStateOverride || status === 'cancelled') {
+    const state = project.executionStateOverride ?? 'cancelled';
+    const word: ProjectStatusPill = { domain: 'work', state, children: WORK_EXECUTION_LABELS[state] };
+    return { word, withOrigin: word };
   }
-  const state = project.statusOverride ?? getEffectiveProjectStatusFromCounts(project);
-  return {
+  const word: ProjectStatusPill = {
     domain: 'project',
-    state,
-    children: `${PROJECT_STATUS_LABELS[state]} · ${project.statusOverride ? 'Altbestand' : 'automatisch'}`,
+    state: status,
+    children: PROJECT_STATUS_LABELS[status],
   };
+  const origin = project.statusOverride ? 'Altbestand' : 'automatisch';
+  return { word, withOrigin: { ...word, children: `${word.children} · ${origin}` } };
+}
+
+/** The pill of a project in a list, which knows the counts of its jobs. */
+export function projectStatusPill(project: ProjectWithDetails): ProjectStatusPill {
+  return projectStatusPills(project, projectStatusByJobs(project)).withOrigin;
 }

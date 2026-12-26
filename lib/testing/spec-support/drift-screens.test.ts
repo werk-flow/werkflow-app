@@ -3,15 +3,23 @@
 // whose size the registry fixes.
 // check:changed scans app/globals.css components/ui/*.tsx components/shared/*.tsx tests/ui-contracts/foundation*.tsx
 // check:changed scans app/(app)/**
+// check:changed scans app/(support)/**
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test } from 'bun:test';
 import convertedFiles from '../drift/converted-files.json' with { type: 'json' };
-import { routeFiles } from '../selection/surface-closure';
+import { withoutInnerGroups } from '../../conventions/route-groups';
 import { COMPANY_SCREENS } from '../../../tests/audit/support/company/screens';
 import { SIZED_PARTS } from '../drift/grundlagen';
 import { grundlagenGlyphs, registryProbeMarkup } from '../../../tests/audit/support/drift/registry-render';
 import { CONVERTED_SCREENS, SCREEN_TABLE, UNCONVERTED_SCREENS, mockupOf } from '../drift/screen-table';
+import { CONVERTED_FILES, CONVERTED_PAGES } from '../drift/converted';
+import { CODE_LAYOUTS } from '../drift/layouts';
+import { CONVERTED_FILES as LINTED_FILES } from '../../../eslint-rules/ui-rules.mjs';
+
+/** The route a page file under app/(app) or app/(support) draws. */
+const routeOf = (file: string): string =>
+  withoutInnerGroups(dirname(file).replace(/^app\/\((?:app|support)\)/, ''));
 
 const ids = COMPANY_SCREENS.map(({ id }) => id);
 
@@ -35,21 +43,29 @@ test('the unconverted list names company screens only', () => {
 
 test('rule 1 holds each converted screen, by files that exist, its page file among them', () => {
   const repositoryRoot = join(import.meta.dir, '../../..');
-  const listed: Readonly<Record<string, readonly string[]>> = convertedFiles;
+  const listed = CONVERTED_FILES;
   expect(Object.keys(listed).toSorted()).toEqual(CONVERTED_SCREENS.toSorted());
   expect(
     Object.values(listed)
       .flat()
       .filter((file) => !existsSync(join(repositoryRoot, file))),
   ).toEqual([]);
-  const pages = routeFiles(repositoryRoot);
   const pageless = COMPANY_SCREENS.filter(
     ({ id, route, dialog }) =>
       id in listed &&
       !dialog &&
-      !(pages.get(route) ?? []).some((file) => file.endsWith('/page.tsx') && listed[id]?.includes(file)),
+      !listed[id]?.some((file) => file.endsWith('/page.tsx') && routeOf(file) === route),
   ).map(({ id }) => id);
   expect(pageless).toEqual([]);
+  expect([...LINTED_FILES].toSorted()).toEqual([...new Set(Object.values(listed).flat())].toSorted());
+});
+
+test('each converted screen stands in one place, and a page file bears its first screen’s id', () => {
+  const paged = CONVERTED_PAGES.flatMap(({ screens }) => screens);
+  expect(paged.filter((id, index) => paged.indexOf(id) !== index)).toEqual([]);
+  expect(paged.filter((id) => id in convertedFiles || id in CODE_LAYOUTS)).toEqual([]);
+  // The name keeps two pull requests that convert different screens on different files.
+  expect(CONVERTED_PAGES.filter(({ file, screens }) => file !== `${screens[0]}.json`)).toEqual([]);
 });
 
 test('the Grundlagen reference renders each sized part, plain and in the field-worker density', () => {

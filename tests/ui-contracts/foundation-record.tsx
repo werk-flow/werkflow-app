@@ -1,7 +1,17 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
-import { Archive, Check, History, Phone, SquarePen } from 'lucide-react';
+import {
+  Archive,
+  ArrowRightLeft,
+  Check,
+  History,
+  Link2,
+  Navigation,
+  Phone,
+  SquarePen,
+  Upload,
+} from 'lucide-react';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -9,6 +19,8 @@ import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { holdWrite } from './held-write-boundary';
+import { FormBody } from '@/components/shared/form-body';
+import { Field } from '@/components/ui/field';
 import { RecordPage } from '@/components/shared/record-page';
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { RecordTitle } from '@/components/shared/record-title';
@@ -16,7 +28,11 @@ import { Example, Group } from './foundation-parts';
 
 export function FoundationRecord() {
   const [done, setDone] = useState(false);
-  const section = (title: string, content: string) => ({ title, state: { kind: 'ready', content } as const });
+  const [entry, setEntry] = useState('Anfrage erfasst');
+  const section = (title: string, content: ReactNode) => ({
+    title,
+    state: { kind: 'ready', content } as const,
+  });
   return (
     <Group title="Detailseite" note="Der nächste Schritt steht am Anfang. Der Verlauf steht am Ende.">
       <Example label="Titel beim Öffnen ohne Vorschau">
@@ -33,20 +49,106 @@ export function FoundationRecord() {
           badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} />,
           customer: 'Hausverwaltung Mitte',
           address: 'Musterweg 1, Berlin',
-          quick: [{ label: 'Anrufen', href: 'tel:+493023125000', icon: Phone }],
+          quick: [
+            { label: 'Anrufen', href: 'tel:+493023125000', icon: Phone },
+            { label: 'Route', href: '#route', icon: Navigation },
+          ],
           ...(!done && {
             next: {
               title: 'Rückruf bestätigen',
               action: { label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) },
+              secondary: [
+                { label: 'Umwandeln', icon: ArrowRightLeft, onClick: () => setEntry('Umgewandelt') },
+                { label: 'Zu Arbeit hinzufügen', icon: Link2, onClick: () => setEntry('Hinzugefügt') },
+              ],
             },
           }),
           facts: section('Kunde', 'Hausverwaltung Mitte'),
           main: section('Details', 'Bitte vor dem Termin anrufen.'),
-          side: { afterMain: section('Unterlagen', 'Wartungsbericht') },
-          history: section('Verlauf', done ? 'Rückruf bestätigt' : 'Anfrage erfasst'),
+          side: {
+            afterMain: section(
+              'Unterlagen',
+              <Button variant="outline" size="sm" onClick={() => setEntry('Wartungsbericht hochgeladen')}>
+                <Upload aria-hidden />
+                Hochladen
+              </Button>,
+            ),
+          },
+          history: section('Verlauf', done ? 'Rückruf bestätigt' : entry),
         }}
       />
     </Group>
+  );
+}
+
+const PHOTO =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="gray"/></svg>',
+  );
+
+/** A record outside the app shell: it names its area, reads itself again, and its step holds the form it works on. */
+export function StandaloneRecord() {
+  const [note, setNote] = useState('Rückruf am Vormittag');
+  const [saved, setSaved] = useState(note);
+  return (
+    <RecordPage
+      variant="standard"
+      eyebrow="Werkstatt"
+      back={{ label: 'Anfragen', href: '/anfragen' }}
+      fallback="Anfrage"
+      refresh="Anfrage aktualisieren"
+      state={{
+        kind: 'ready',
+        title: 'Heizkörper im Dachgeschoss bleiben kalt',
+        customer: 'Hausverwaltung Mitte',
+        next: {
+          title: 'Anfrage',
+          content: (
+            <>
+              <p>Bitte vor dem Termin anrufen.</p>
+              <FormBody
+                state={{
+                  kind: 'ready',
+                  sections: [
+                    {
+                      title: 'Bearbeitung',
+                      fields: (
+                        <Field density="form" label="Antwort" htmlFor="grundlagen-antwort">
+                          <Input value={note} onChange={(event) => setNote(event.target.value)} />
+                        </Field>
+                      ),
+                    },
+                  ],
+                  onSubmit: (event) => {
+                    event.preventDefault();
+                    setSaved(note);
+                  },
+                  submit: { label: 'Speichern', pending: false },
+                }}
+              />
+            </>
+          ),
+        },
+        main: [
+          { id: 'foto', image: { src: PHOTO, alt: 'Foto zur Anfrage' } },
+          {
+            id: 'eingang',
+            title: 'Eingang',
+            stacked: true,
+            state: {
+              kind: 'ready',
+              content: (
+                <>
+                  <p>Gemeldet von Anna Beispiel.</p>
+                  <p>Gespeicherte Antwort: {saved}</p>
+                </>
+              ),
+            },
+          },
+        ],
+      }}
+    />
   );
 }
 

@@ -4,7 +4,7 @@
 import { expect, test } from 'bun:test';
 import type { CiEvent } from './dag';
 import type { ReuseKey } from './reuse';
-import { jobShards, midnightNotice, plannedGroups, plannedWork, planRun } from './run-plan';
+import { jobShards, plannedGroups, plannedWork, planRun } from './run-plan';
 
 const TREE = 'a'.repeat(40);
 const SHARDS = [
@@ -20,7 +20,6 @@ const OUTPUTS = {
   full: 'false',
   full_reason: '',
   shards: JSON.stringify(SHARDS),
-  midnight_until: '',
   static: 'static:typecheck,static:docs,static:coverage',
   sql: 'sql:grants,sql:history,sql:triggers',
   selected_lint: 'static:lint',
@@ -60,13 +59,12 @@ test("every reuse key names the base the run's Plan diffed against", () => {
   expect(new Set(keys.map((key) => key.base))).toEqual(new Set(['e'.repeat(40)]));
 });
 
-test("a pull request's run plans no browser shard and no midnight wait, and says why", () => {
-  const pr = plan('pr', { outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' } });
+test("a pull request's run plans no browser shard, and says why", () => {
+  const pr = plan('pr');
   expect(pr.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'check']);
   expect(pr.shards).toEqual([]);
-  expect(pr.outputs).toMatchObject({ browser: 'false', shards: '[]', midnight_until: '' });
+  expect(pr.outputs).toMatchObject({ browser: 'false', shards: '[]' });
   expect(pr.skips.browser).toContain('owner decision D1');
-  expect(pr.skips.midnight).toContain('owner decision D1');
 });
 
 test('a PR defers component contracts to integration without changing the selected areas', () => {
@@ -89,35 +87,12 @@ test('a PR defers component contracts to integration without changing the select
   });
 });
 
-test('the integration, main and full runs run the selected shards and the midnight hold', () => {
+test('the integration, main and full runs run the selected shards', () => {
   for (const event of ['integration', 'main', 'full'] as const) {
-    const run = plan(event, { outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' } });
-    expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'midnight', 'browser', 'check']);
+    const run = plan(event);
+    expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check']);
     expect(run.shards).toEqual(SHARDS);
   }
-  const daytime = plan('integration');
-  expect(daytime.jobs).not.toContain('midnight');
-  expect(daytime.skips.midnight).toBe('No browser shard waits for the midnight start window.');
-});
-
-test('the midnight notice comes from the final plan: only while a browser shard left to run waits', () => {
-  const holding = { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' };
-  const waits = midnightNotice(plan('integration', { outputs: holding }), false);
-  expect(waits).toContain('the browser shards start at 2026-11-20T23:10:00.000Z');
-  expect(waits).not.toContain('proof run');
-  expect(midnightNotice(plan('integration', { outputs: holding }), true)).toContain('(proof run)');
-  const oneReused = plan('integration', {
-    outputs: holding,
-    reused: (key) => (key.job === 'browser' && key.shard === 1 ? 'https://ci.example/runs/4' : undefined),
-  });
-  expect(midnightNotice(oneReused, false)).toBe(waits);
-  const allReused = plan('integration', {
-    outputs: holding,
-    reused: (key) => (key.job === 'browser' ? 'https://ci.example/runs/4' : undefined),
-  });
-  expect(midnightNotice(allReused, false)).toBeUndefined();
-  expect(midnightNotice(plan('pr', { outputs: holding }), false)).toBeUndefined();
-  expect(midnightNotice(plan('integration'), false)).toBeUndefined();
 });
 
 test('an empty browser selection skips the shards with the reason', () => {
@@ -135,7 +110,6 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'component_shards',
     'full',
     'full_reason',
-    'midnight_until',
     'selected_components',
     'selected_devices',
     'selected_invoices',
@@ -148,17 +122,7 @@ test('a push to main whose tree an integration run passed runs no job and cites 
     'static',
     'text_only',
   ]);
-  for (const job of [
-    'lint',
-    'fast',
-    'sql',
-    'components',
-    'invoices',
-    'android',
-    'ios',
-    'midnight',
-    'browser',
-  ] as const)
+  for (const job of ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const)
     expect(pushed.skips[job]).toBe('The integration run https://ci.example/runs/7 passed this exact tree.');
   // An empty run URL names no run: the push runs its jobs.
   expect(plan('main', { passedTree: '' }).jobs).toContain('fast');
@@ -245,14 +209,12 @@ test('a reused job and a reused shard do not run; the key carries the steps and 
   ]);
 });
 
-test('every shard reused skips the browser job and its midnight hold', () => {
+test('every shard reused skips the browser job', () => {
   const run = plan('integration', {
-    outputs: { ...OUTPUTS, midnight_until: '2026-11-20T23:10:00.000Z' },
     reused: (key) => (key.job === 'browser' ? 'https://ci.example/runs/4' : undefined),
   });
   expect(run.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
   expect(run.skips.browser).toContain('shard 1 by https://ci.example/runs/4');
-  expect(run.outputs.midnight_until).toBe('');
 });
 
 test('a planner answer without a required key plans nothing, so no gate goes missing as an empty selection', () => {

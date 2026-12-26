@@ -3,15 +3,7 @@
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type ComponentType,
-  type ReactElement,
-} from 'react';
+import { createContext, memo, use, useLayoutEffect, useMemo, useRef, type ReactElement } from 'react';
 
 import { AreaNav, isCurrentArea, type AreaNavItem } from '@/components/shared/area-nav';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
@@ -26,13 +18,14 @@ type GroupedNav = {
   ariaLabel: string;
   groups: readonly { label: string; items: readonly GroupItem[] }[];
 };
-/** Opens the grouped list. `onDismiss` takes the chosen link's address, or null. */
-export type AreaPickerProps = GroupedNav & { onDismiss: (href: string | null) => void };
+/** The button that opens the grouped list, inside the settings frame. */
+export const AreaPickerContext = createContext<ReactElement | null>(null);
 /** The picker's box beside the strip. */
 export const AREA_PICKER_CLASS = '-my-1 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-md';
 
 // Only move the strip. A deep link, a late membership or a resize must never scroll the page.
-function keepInStrip(link: HTMLAnchorElement | null) {
+// `placed`: the strip stands where the person left it, so only a new width moves it.
+function keepInStrip(link: HTMLAnchorElement | null, placed: boolean) {
   const strip = link?.parentElement;
   if (!link || !strip) return;
   const reveal = () => {
@@ -41,59 +34,99 @@ function keepInStrip(link: HTMLAnchorElement | null) {
     if (left < bounds.left) strip.scrollLeft += left - bounds.left;
     else if (right > bounds.right) strip.scrollLeft += right - bounds.right;
   };
-  reveal();
-  const observer = new ResizeObserver(reveal);
+  if (!placed) reveal();
+  let width = strip.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (strip.clientWidth === width) return;
+    width = strip.clientWidth;
+    reveal();
+  });
   observer.observe(strip);
   return () => observer.disconnect();
 }
 
+// Outside the component: a page that draws its own frame brings its own navigation, so the one whose sheet
+// was used can be gone before the destination's title is there. Only one inside the frame is on the page at
+// a time; the organization switch's loading screen, outside it, leaves all of this alone.
+/** The link chosen in the sheet until its title has the focus; dropped once the person is somewhere else. */
+let destination: string | null = null;
+const mounted: { pathname: string | null; strip: HTMLElement | null; title: HTMLElement | null } = {
+  pathname: null,
+  strip: null,
+  title: null,
+};
+/** The strip's place and focus in the navigation that just left, for the one that replaces it in the same commit. */
+let leftStrip: { pathname: string; scroll: number; focused: boolean } | null = null;
+
+// The new route and the sheet's close can finish in either order. Focus
+// only once the destination is current and the closing layer has let go.
+export function focusDestination(href: string | null) {
+  // Off the settings, nothing is left to focus.
+  destination = mounted.pathname === null ? null : href;
+  if (!destination || destination !== mounted.pathname) return;
+  destination = null;
+  // Someone who already went on, such as into the search, keeps the focus.
+  if (document.activeElement !== document.body) return;
+  const page = mounted.strip?.closest('main');
+  const title = page?.querySelector<HTMLElement>('[data-area-title]') ?? page?.querySelector('h1');
+  if (!title) return;
+  mounted.title = title;
+  title.tabIndex = -1;
+  // The page keeps its scroll position across routes: focus also brings the new title into view.
+  title.focus();
+}
+
+/** The sheet closed without a choice. The button that opened it can be gone or on a page that is hidden by now. */
+export function focusPicker() {
+  const picker = mounted.strip?.nextElementSibling;
+  if (picker instanceof HTMLElement) picker.focus();
+}
+
 /**
  * The phone's link strip with a button that opens the grouped list. The column replaces both from lg up.
- * A loading screen takes no input: without `picker`, it shows the button's icon in the same place.
+ * Outside the settings frame it takes no input and shows the button's icon in the same place.
  */
-export function SettingsNav({
-  picker: Picker,
-  ...props
-}: GroupedNav & { picker?: ComponentType<AreaPickerProps> | undefined }): ReactElement {
+export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
   const pathname = usePathname();
   const strip = useRef<HTMLDivElement>(null);
-  // The new route and the sheet's close can finish in either order. Focus
-  // only once the destination is current and the closing layer has let go.
-  const destination = useRef<string | null>(null);
-  const current = useRef(pathname);
-  const focusDestination = useCallback((href: string | null) => {
-    destination.current = href;
-    if (!href || href !== current.current) return;
-    const page = strip.current?.closest('main');
-    const title = page?.querySelector<HTMLElement>('[data-area-title]') ?? page?.querySelector('h1');
-    if (!title) return;
-    destination.current = null;
-    title.tabIndex = -1;
-    // The page keeps its scroll position across routes: focus also brings the new title into view.
-    title.focus();
-  }, []);
+  const picker = use(AreaPickerContext);
+  const inFrame = picker !== null;
   useLayoutEffect(() => {
-    current.current = pathname;
-    focusDestination(destination.current);
-  }, [pathname, focusDestination]);
-  const { groups, ariaLabel } = props;
+    if (!inFrame) return;
+    mounted.pathname = pathname;
+    mounted.strip = strip.current;
+    focusDestination(destination === pathname ? destination : null);
+    const links = strip.current?.querySelector('a')?.parentElement;
+    return () => {
+      const focused = links?.contains(document.activeElement) ?? false;
+      leftStrip = links ? { pathname, scroll: links.scrollLeft, focused } : null;
+      mounted.pathname = null;
+      // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
+      if (mounted.title && document.activeElement === mounted.title) destination = pathname;
+      mounted.title = null;
+      queueMicrotask(() => {
+        if (mounted.pathname === null) destination = null;
+        leftStrip = null;
+      });
+    };
+  }, [pathname, inFrame]);
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // A role update can insert links before a current link that was already mounted.
-  useLayoutEffect(
-    () => keepInStrip(strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null),
-    [pathname, items],
-  );
+  useLayoutEffect(() => {
+    const link = strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null;
+    if (leftStrip && link?.parentElement) link.parentElement.scrollLeft = leftStrip.scroll;
+    if (leftStrip?.focused) link?.focus({ preventScroll: true });
+    return keepInStrip(link, leftStrip?.pathname === pathname);
+  }, [pathname, items]);
   return (
     // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
     // so the outer row keeps it below the page tools.
     <div className="flex min-h-11 items-end lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div ref={strip} className="min-w-0 flex-1">
+        <div ref={strip} className="min-w-0 flex-1" onClickCapture={() => (destination = null)}>
           <AreaNav items={items} ariaLabel={ariaLabel} />
         </div>
-        {Picker ? (
-          <Picker {...props} onDismiss={focusDestination} />
-        ) : (
+        {picker ?? (
           <span className={AREA_PICKER_CLASS}>
             <ChevronDown className="size-4" />
           </span>

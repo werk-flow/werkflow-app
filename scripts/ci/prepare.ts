@@ -169,7 +169,8 @@ function siblings(): void {
  * back is growth. A list that merge base lacks is new, as the gate counts it, so no commit grows it.
  * A commit that only shrinks a list, or edits its file elsewhere, needs no approval. GitHub's
  * records name each growing commit's PR (lib/testing/ci/list-growth-approval.ts); a growing commit
- * they do not bind keeps the gate strict, and an unreadable answer fails the step.
+ * they do not bind keeps the gate strict unless main has taken it since the checkout, and an
+ * unreadable answer fails the step.
  */
 async function approval(): Promise<void> {
   const event = process.env.CI_EVENT;
@@ -185,6 +186,7 @@ async function approval(): Promise<void> {
     listEntries,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
+    touchesList,
   } = await import('../../lib/testing/publication/shrink-only-lists');
   /** The labels the change from `base` to `head` needs: one per list it grows. */
   const neededLabels = (
@@ -217,7 +219,7 @@ async function approval(): Promise<void> {
         fail(`The files changed since ${base} cannot be read.`)
       ).split('\n'),
     );
-    const touched = SHRINK_ONLY_LISTS.filter((list) => changed.has(list.file));
+    const touched = SHRINK_ONLY_LISTS.filter((list) => touchesList(list, changed));
     return neededLabels(base, 'HEAD', touched, false);
   };
   let result: boolean;
@@ -260,8 +262,8 @@ async function approval(): Promise<void> {
           fail(`The files ${commit} changed cannot be read.`)
         ).split('\n'),
       );
-      if (!SHRINK_ONLY_LISTS.some((list) => changed.has(list.file))) return [];
-      const touched = held.filter((list) => changed.has(list.file));
+      if (!SHRINK_ONLY_LISTS.some((list) => touchesList(list, changed))) return [];
+      const touched = held.filter((list) => touchesList(list, changed));
       const needed = neededLabels(parent, commit, touched, true);
       if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
       return needed.size ? [{ commit, needed }] : [];
@@ -273,6 +275,12 @@ async function approval(): Promise<void> {
     for (const { commit, needed } of growing) {
       const binding = readCommitBinding(repository, commit, queue, api);
       if (binding && 'unreadable' in binding) fail(binding.unreadable);
+      if (!binding) {
+        // An entry that lands leaves the queue seconds before GitHub names its PR (run 51834175828).
+        // Main holds it by then, so measure again from there; the gate takes the same new base.
+        read('git', ['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+        if (mergeBase() !== base) return approval();
+      }
       const approved = binding !== undefined && [...needed].every((label) => binding.labels.includes(label));
       console.info(
         `${commit.slice(0, 9)} grows a shrink-only list: ${binding ? `#${binding.pr}, ${approved ? 'approved' : 'not approved'}` : 'no pull request binds it'}`,

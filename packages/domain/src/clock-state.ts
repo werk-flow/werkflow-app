@@ -60,13 +60,13 @@ export type LiveClockState = {
   currentSegmentId: string | null;
   currentActivity: TimeActivitySelection | null;
   /**
-   * The last non-break activity of the open session, so a break can resume
-   * the job it interrupted without asking again. Equals `currentActivity`
-   * while not on a break; null when the session has no such segment yet or
-   * nothing is running.
+   * The activity the next action goes on with: the running one, or on a break
+   * the last one before it, so resuming its job takes no question. It has no
+   * job when the person may not clock on it (`readClockJobs`). Null when the
+   * session has no such activity yet or nothing is running.
    */
   resumeActivity: TimeActivitySelection | null;
-  /** Job context of `resumeActivity`; equals `activeJobInfo` while not on a break. */
+  /** Job context of `resumeActivity`. */
   resumeJobInfo: ClockJobInfo | null;
   recoveryReason: string | null;
   legacyOpen: boolean;

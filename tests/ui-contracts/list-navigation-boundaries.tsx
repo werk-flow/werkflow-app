@@ -15,6 +15,7 @@ import { useDocumentLibraryNavigation } from '@/components/dokumente/use-documen
 import { DOCUMENT_LIBRARY_LINK_FILTERS } from '@/lib/documents/types';
 import { contractDocument } from './document-upload-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { InventoryResults } from '@/components/inventar/inventory-parts';
 import { useInventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 
@@ -42,6 +43,24 @@ function InventoryFilterControls(): React.JSX.Element {
           onReset={filters.resetItemFilters}
         />
       )}
+      <InventoryResults
+        totals={{
+          summary: {
+            totalItems: 10,
+            plannedItems: 9,
+            stockedItems: 9,
+            shortfallItems: 3,
+            lowStockItems: 1,
+            outOfStockItems: 0,
+            plannedQuantity: 145,
+            totalOnHand: 253,
+          },
+          places: 3,
+          onOpen: filters.openFigure,
+        }}
+        tabs={{ value: filters.tab, onChange: filters.changeTab }}
+        results={{ kind: 'ready', content: null }}
+      />
     </section>
   );
 }

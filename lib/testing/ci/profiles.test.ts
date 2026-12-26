@@ -189,7 +189,7 @@ const ciTrigger = z.enum(['pull_request', 'merge_group', 'push', 'workflow_dispa
 
 test("every trigger of ci.yml and of each workflow that calls it starts the fleet's run of the kind it runs", () => {
   const expression = readWorkflow('ci.yml').text('env', 'CI_EVENT');
-  expect(expression).toContain("inputs.midnight_proof_minutes) && 'full'");
+  expect(expression).toContain("github.event_name == 'workflow_dispatch') && 'full'");
   expect(expression).toContain("github.event_name == 'pull_request' && 'pr'");
   expect(expression).toContain("github.event_name == 'merge_group' && 'integration'");
   expect(expression).toEndWith("|| 'main' }}");
@@ -252,7 +252,6 @@ test('the release waits for a dispatch at 03:30 on weekdays: the ci-alert timer 
     fullRun: () => ({ run: false, reason: 'main has its full run.' }),
     releaseOnCron: onCron,
     fullRunning: false,
-    held: [],
     prRuns: [],
     remoteHead: () => undefined,
   });

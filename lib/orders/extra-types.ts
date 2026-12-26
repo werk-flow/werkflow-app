@@ -53,15 +53,7 @@ export const EXTRA_EVENT_LABELS: Readonly<Record<ExtraEventType, string>> = {
   declined: 'Abgelehnt',
 };
 
-export const EXTRA_AUTHORIZATION_CHANNEL_LABELS: Readonly<Record<ExtraAuthorizationChannel, string>> = {
-  verbal: 'Mündlich',
-  written_on_record: 'Schriftlich auf dem Nachweis',
-};
-
-export const EXTRA_PRICE_BASIS_LABELS: Readonly<Record<ExtraPriceBasis, string>> = {
-  time_and_material: 'Nach Aufwand',
-  agreed_price: 'Preis vereinbart',
-};
+export { EXTRA_AUTHORIZATION_CHANNEL_LABELS, EXTRA_PRICE_BASIS_LABELS } from '@werkflow/copy/work-artifacts';
 
 const personSchema = z
   .object({ firstName: z.string().nullable(), lastName: z.string().nullable(), email: z.string().nullable() })

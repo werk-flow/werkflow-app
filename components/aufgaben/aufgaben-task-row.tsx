@@ -8,6 +8,7 @@ import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
 import { formatOpenSince } from '@/lib/attention/task-sections';
 import { formatGermanDate, formatGermanDateRange, formatBerlinDateTime } from '@/lib/utils';
+import { AccountDeletionTaskRow } from './account-deletion-task-row';
 
 type AttentionApprovalTask = Extract<
   AttentionTask,
@@ -120,6 +121,9 @@ export function TaskRow({ task }: { task: AttentionTask }) {
     // The work's page holds the Nachträge with their steps.
     case 'order_extra_open':
       return <OrderExtraTaskRow task={task} />;
+    // The personnel record ends the membership.
+    case 'account_deletion_request':
+      return <AccountDeletionTaskRow task={task} />;
   }
 }
 

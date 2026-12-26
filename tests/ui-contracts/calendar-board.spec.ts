@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 import {
   boardCell,
   boardHighlight,
@@ -73,6 +74,119 @@ test('a confirmed drop offers Undo, which writes the inverse and reports its own
   await page.evaluate(() => window.calendarWriteContract.complete(1, 'reject'));
   await expectBanner(page, 'Rückgängig war nicht möglich');
   await expect(saving(page)).toHaveText('frei');
+});
+
+// Another person may change the visit while a card or a form shows it. Each write names the visit it was made
+// against, so the server can refuse it; `lib/planning/save-waits.test.ts` holds the comparison.
+test('a drop and its Undo name the visit they were made against', async ({ page }) => {
+  const stale = 'Der Termin wurde inzwischen geändert. Die aktuelle Ansicht wurde geladen.';
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-08'));
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0]?.input)).toMatchObject({
+    shown: { version: 3, employeeRecordIds: ['r1'] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+  await expect.poll(() => writeCount(page)).toBe(2);
+  // The save answered with version 4 and left the visit with the second person.
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    selectedEmployeeRecordIds: ['r1'],
+    shown: { version: 4, employeeRecordIds: ['r2'] },
+  });
+  const before = await reads();
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'failure', 'stale_occurrence'));
+  await expectBanner(page, stale);
+  await expect(boardRowCard(page, 'r2', TITLE)).toBeVisible();
+  await expect.poll(reads).toBeGreaterThan(before);
+});
+
+const ALEX_RECORD = '00000000-0000-4000-8000-000000000001';
+
+async function openEditForm(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Karten öffnen' }).click();
+  await page.evaluate((alex) => {
+    window.planningOptionContract.answer = [
+      { value: alex, label: 'Alex Test', description: undefined, userId: 'worker' },
+      {
+        value: '00000000-0000-4000-8000-000000000002',
+        label: 'Bea Zwei',
+        description: undefined,
+        userId: 'worker-2',
+      },
+    ];
+  }, ALEX_RECORD);
+  await card(page, TITLE).click();
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  return page.getByRole('dialog', { name: 'Geplanten Termin bearbeiten' });
+}
+
+test('a form refused because the visit changed keeps its input, and closing it brings the current visit without a live event', async ({
+  page,
+}) => {
+  const dialog = await openEditForm(page);
+  const duration = dialog.getByRole('textbox', { name: 'Dauer' });
+  await duration.fill('3');
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0]?.input)).toMatchObject({
+    estimatedDurationMinutes: 180,
+    shown: { version: 3, employeeRecordIds: [ALEX_RECORD] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
+  await expect(
+    dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
+  ).toBeVisible();
+  await expect(duration).toHaveValue('3');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await switchScheme(page, colorScheme);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settleTransitions(page);
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: test.info().outputPath(`stale-visit-${width}-${colorScheme}.png`) });
+    }
+  }
+  // No live event arrives here: closing the form closes the outdated card and reads the plan itself.
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  const before = await reads();
+  await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
+  await card(page, TITLE).click();
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(2);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    plannedTime: '11:00',
+    shown: { version: 5, employeeRecordIds: [ALEX_RECORD] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'success'));
+  await expectBanner(page, 'Termin wurde angepasst.');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the form cancels the visit it showed, and a refusal closes with a fresh calendar', async ({ page }) => {
+  const dialog = await openEditForm(page);
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  await dialog.getByRole('button', { name: 'Termin absagen' }).click();
+  await dialog.getByRole('textbox', { name: 'Begründung' }).fill('Kunde hat abgesagt');
+  await dialog.getByRole('button', { name: 'Status speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0])).toMatchObject({
+    kind: 'status',
+    input: { status: 'cancelled', shownVersion: 3 },
+  });
+  const before = await reads();
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
+  await expect(
+    dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
+  ).toBeVisible();
+  await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
 });
 
 test('a transport rejection restores the card and names the connection', async ({ page }) => {

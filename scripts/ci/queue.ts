@@ -17,10 +17,8 @@
 //                   `git fetch "$CI_QUEUE_REPOSITORY" "refs/ci-queue/runs/$CI_QUEUE_COMMIT"`.
 //                   The queue reads the run's results, and a pass needs the runner's exit 0 too.
 //                   It posts no `Check`: its commit exists only in the queue's clone, and the
-//                   queue's verdict reaches GitHub as `Queue`. Held browser shards start once: scripts/ci/run-commit.ts,
-//                   the repository's runner, starts its own run's held shards, and the scheduler never
-//                   names a run it holds. A hand-written runner waits for them and never starts them;
-//                   the orchestrator's `bun scripts/ci/schedule.ts due --run "$CI_RESULTS_DIR"` does.
+//                   queue's verdict reaches GitHub as `Queue`. A browser shard near midnight
+//                   waits in scripts/ci/run-commit.ts, the repository's runner.
 //                   Its jobs must not reach the queue's state, tokens or hooks: run-commit only
 //                   through an isolating executor (it refuses its process executor here), or the
 //                   Mac's own runner, which runs each job in a container of its own.

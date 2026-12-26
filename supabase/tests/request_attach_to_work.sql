@@ -401,6 +401,50 @@ $$;
 
 reset role;
 
+-- A request's file is the office's until the request joins work; then it
+-- follows that work's access rules. The employee is on job 51 only: photo 80
+-- came from request 40, which joined it; file 82's request joined project 60;
+-- file 83 hangs on request 43 alone.
+insert into public.documents (
+  id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by
+) values
+('32800000-0000-0000-0000-000000000083', '32800000-0000-0000-0000-000000000010',
+ '32800000-0000-0000-0000-000000000010/d83/anruf.jpg', 'anruf.jpg', 'anruf.jpg', 10,
+ '32800000-0000-0000-0000-000000000001');
+insert into public.document_links (organization_id, document_id, request_id, created_by) values
+('32800000-0000-0000-0000-000000000010', '32800000-0000-0000-0000-000000000083',
+ '32800000-0000-0000-0000-000000000043', '32800000-0000-0000-0000-000000000001');
+insert into public.job_assignments (organization_id, job_id, user_id, assigned_by) values
+('32800000-0000-0000-0000-000000000010', '32800000-0000-0000-0000-000000000051',
+ '32800000-0000-0000-0000-000000000003', '32800000-0000-0000-0000-000000000001');
+
+do $$
+declare
+  v_employee constant uuid := '32800000-0000-0000-0000-000000000003';
+  v_photo constant uuid := '32800000-0000-0000-0000-000000000080';
+begin
+  if app_private.can_access_document(v_photo, v_employee) is distinct from true then
+    raise exception 'the employee on the job cannot read the photo of the request that joined it';
+  end if;
+  if app_private.can_access_document('32800000-0000-0000-0000-000000000083', v_employee) is distinct from false then
+    raise exception 'an employee reads a file linked only to a request';
+  end if;
+  if app_private.can_access_document('32800000-0000-0000-0000-000000000082', v_employee) is distinct from false then
+    raise exception 'an employee reads a request''s file on work they are not assigned to';
+  end if;
+  update public.documents set category = 'offer' where id = v_photo;
+  if app_private.can_access_document(v_photo, v_employee) is distinct from false then
+    raise exception 'the employee on the job reads an offer that came with the request';
+  end if;
+  update public.documents set category = 'photo' where id = v_photo;
+  delete from public.job_assignments
+  where job_id = '32800000-0000-0000-0000-000000000051' and user_id = v_employee;
+  if app_private.can_access_document(v_photo, v_employee) is distinct from false then
+    raise exception 'the employee still reads the request''s photo after their assignment ended';
+  end if;
+end;
+$$;
+
 -- Work that took a request keeps that history: it is not deleted.
 select pg_temp.expect_refusal('deleting a job that took a request', $sql$
   delete from public.jobs where id = '32800000-0000-0000-0000-000000000051'

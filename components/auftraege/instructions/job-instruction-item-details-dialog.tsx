@@ -32,25 +32,26 @@ type InstructionEvidenceDraft = JobInstructionItemWithDetails['evidenceRequireme
 };
 
 export function InstructionItemDetailsDialog({
+  open,
+  onOpenChange,
   item,
   allItems,
-  onClose,
   onSaved,
 }: {
-  item: JobInstructionItemWithDetails | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: JobInstructionItemWithDetails;
   allItems: JobInstructionItemWithDetails[];
-  onClose: () => void;
   onSaved: (item: JobInstructionItemWithDetails) => void;
 }) {
-  const [itemKind, setItemKind] = useState(item?.itemKind ?? 'checklist');
-  const [requirementState, setRequirementState] = useState(item?.requirementState ?? 'required');
-  const [groupLabel, setGroupLabel] = useState(item?.groupLabel ?? '');
-  const [notes, setNotes] = useState(item?.notes ?? '');
-  const [predecessorIds, setPredecessorIds] = useState(item?.predecessors.map((entry) => entry.id) ?? []);
+  const [itemKind, setItemKind] = useState(item.itemKind);
+  const [requirementState, setRequirementState] = useState(item.requirementState);
+  const [groupLabel, setGroupLabel] = useState(item.groupLabel ?? '');
+  const [notes, setNotes] = useState(item.notes ?? '');
+  const [predecessorIds, setPredecessorIds] = useState(item.predecessors.map((entry) => entry.id));
   const [evidence, setEvidence] = useState(evidenceDraftsOf(item));
   const [error, setError] = useState<string | null>(null);
   const { run: runSaveDetails, isPending } = useServerAction(updateInstructionItemDetails);
-  if (!item) return null;
   const itemId = item.id;
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -75,7 +76,7 @@ export function InstructionItemDetailsDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isPending}>
+    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
       <DialogContent size="xl">
         <form onSubmit={save} className="contents">
           <DialogHeader>
@@ -104,7 +105,7 @@ export function InstructionItemDetailsDialog({
             <InstructionItemEvidenceFields evidence={evidence} setEvidence={setEvidence} />
             <ErrorText>{error}</ErrorText>
           </DialogBody>
-          <InstructionItemDetailsFooter onClose={onClose} isPending={isPending} />
+          <InstructionItemDetailsFooter onClose={() => onOpenChange(false)} isPending={isPending} />
         </form>
       </DialogContent>
     </Dialog>

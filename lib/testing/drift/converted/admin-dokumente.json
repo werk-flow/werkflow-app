@@ -1,0 +1,42 @@
+{
+  "screens": ["admin-dokumente"],
+  "files": [
+    "app/(app)/dokumente/page.tsx",
+    "app/(app)/dokumente/loading.tsx",
+    "components/dokumente/document-library-content.tsx",
+    "components/loading-states/dokumente-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "tabs", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tabs": ["button"],
+        "tools": ["input", "button"],
+        "primary": ["dropdown-menu-trigger"],
+        "results": ["list-row", "dropdown-menu-trigger"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["button"],
+        "tools": ["input"],
+        "primary": ["dropdown-menu-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tabs", "tools"], "filters", "results"],
+      "inside": { "header": ["primary"] },
+      "components": {
+        "tabs": ["button"],
+        "tools": ["input"],
+        "primary": ["dropdown-menu-trigger"],
+        "filters": ["popover-trigger"]
+      }
+    }
+  }
+}

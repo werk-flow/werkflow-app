@@ -1,7 +1,6 @@
 // The runner rules scripts/ci/run-commit.ts enforces before anything runs: the process executor for
 // local and test runs only, one orchestrator per run, a rerun that counts its attempt up, at most one
-// `main` run per commit, no Check for a queue run, and a scheduler that never names a run its
-// run-commit holds (scripts/ci/schedule.ts). The queue's hooks run through a stub isolating executor.
+// `main` run per commit, and no Check for a queue run. The queue's hooks run through a stub isolating executor.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -159,43 +158,6 @@ test("a second main run of a commit exits 3 only once the claiming run's start i
   expect(readdirSync(join(work, 'main-runs')).sort()).toEqual([head, `${head}.started`]);
 });
 
-test('the scheduler never names a held run its run-commit holds; that run starts its own held shards', () => {
-  const run = join(folder, 'held');
-  mkdirSync(run);
-  const plan = receipt({
-    event: 'integration',
-    plan: {
-      jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-      skips: {},
-      shards: [{ shard: 1, groups: 'golden:p1-01' }],
-      outputs: { midnight_until: '2026-11-20T23:30:00.000Z' },
-    },
-  });
-  writeFileSync(join(run, 'plan.json'), JSON.stringify(plan));
-  const due = (): unknown[] => {
-    const answer = spawnSync(
-      process.execPath,
-      [
-        '--preload',
-        join(repository, 'lib/testing/fixtures/fixed-clock.ts'),
-        join(repository, 'scripts/ci/schedule.ts'),
-        'due',
-        '--state',
-        join(folder, 'state.json'),
-        '--run',
-        run,
-      ],
-      { cwd: repository, encoding: 'utf8' },
-    );
-    const parsed: unknown = JSON.parse(answer.stdout.trim().split('\n').at(-1) ?? '{}');
-    const start = typeof parsed === 'object' && parsed !== null && 'start' in parsed ? parsed.start : [];
-    return Array.isArray(start) ? start.filter((entry) => JSON.stringify(entry).includes('"midnight"')) : [];
-  };
-  expect(due()).toHaveLength(1);
-  writeFileSync(join(run, RUN_COMMIT_LOCK), '');
-  expect(due()).toEqual([]);
-});
-
 test('the first run claims a main commit on this host; the same run claims it again, any other learns the owner', () => {
   const claims = join(folder, 'main-runs');
   expect(claimMainRun(claims, head, 'https://ci.example/runs/1')).toEqual({ claimed: true });
@@ -273,7 +235,6 @@ const EMPTY_OUTPUTS = {
   full: 'false',
   full_reason: '',
   shards: '[]',
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: '',

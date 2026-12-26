@@ -16,19 +16,7 @@ import { computeWeekLabel, getTodayIndex, getWeekBounds } from '@/lib/time-track
 
 const HALF_PAST_EIGHT = 510;
 const weekTargets = resolveDailyTargets(getBusinessWeekDates(), {
-  schedules: [
-    {
-      id: 'schedule-1',
-      organizationId: 'org-1',
-      employeeRecordId: 'record-1',
-      validFrom: '2020-01-01',
-      dayMinutes: Array<number>(7).fill(HALF_PAST_EIGHT),
-      note: null,
-      createdBy: null,
-      createdAt: '2020-01-01T00:00:00Z',
-      updatedAt: '2020-01-01T00:00:00Z',
-    },
-  ],
+  schedules: [{ validFrom: '2020-01-01', dayMinutes: Array<number>(7).fill(HALF_PAST_EIGHT) }],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
   employment: { entryDate: null, exitDate: null },

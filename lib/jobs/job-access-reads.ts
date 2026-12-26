@@ -1,9 +1,11 @@
 import 'server-only';
 
 import type { PostgrestError } from '@supabase/supabase-js';
+import { cache } from 'react';
 import { loggedRead, memoizeRequestRead } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
+type OrganizationJob = { id: string; project_id: string | null };
 type AccessRead<Row> = { data: Row | null; error: PostgrestError | null };
 
 // The two facts every job-scoped reader checks before it reads: the job
@@ -15,9 +17,33 @@ type AccessRead<Row> = { data: Row | null; error: PostgrestError | null };
 // reads fresh. A failed read is logged here; the caller maps it to its own
 // load failure, never to a refusal.
 
+// What this render's own job read established, keyed by the reader's arguments. React
+// keeps the maps for one render; outside a render every call gets new, empty ones.
+const establishedAccess = cache(() => ({
+  jobs: new Map<string, OrganizationJob>(),
+  assignments: new Map<string, { id: string }>(),
+}));
+
+/**
+ * Hands the rest of this render the job and the caller's assignment to it, both read from the
+ * database in this render: the job inside the organization, the assignment from its complete team.
+ */
+export function establishJobAccess(
+  organizationId: string,
+  userId: string,
+  job: OrganizationJob,
+  assignment: { id: string },
+): void {
+  const { jobs, assignments } = establishedAccess();
+  jobs.set(`${organizationId}/${job.id}`, { id: job.id, project_id: job.project_id });
+  assignments.set(`${organizationId}/${job.id}/${userId}`, { id: assignment.id });
+}
+
 export const readOrganizationJob = memoizeRequestRead(
-  (organizationId: string, jobId: string): Promise<AccessRead<{ id: string; project_id: string | null }>> =>
-    loggedRead(
+  async (organizationId: string, jobId: string): Promise<AccessRead<OrganizationJob>> => {
+    const established = establishedAccess().jobs.get(`${organizationId}/${jobId}`);
+    if (established) return { data: established, error: null };
+    return loggedRead(
       'readOrganizationJob: jobs read failed',
       createSupabaseAdminClient()
         .from('jobs')
@@ -25,12 +51,15 @@ export const readOrganizationJob = memoizeRequestRead(
         .eq('id', jobId)
         .eq('organization_id', organizationId)
         .maybeSingle(),
-    ),
+    );
+  },
 );
 
 export const readJobAssignmentOfUser = memoizeRequestRead(
-  (organizationId: string, jobId: string, userId: string): Promise<AccessRead<{ id: string }>> =>
-    loggedRead(
+  async (organizationId: string, jobId: string, userId: string): Promise<AccessRead<{ id: string }>> => {
+    const established = establishedAccess().assignments.get(`${organizationId}/${jobId}/${userId}`);
+    if (established) return { data: established, error: null };
+    return loggedRead(
       'readJobAssignmentOfUser: job_assignments read failed',
       createSupabaseAdminClient()
         .from('job_assignments')
@@ -39,5 +68,6 @@ export const readJobAssignmentOfUser = memoizeRequestRead(
         .eq('job_id', jobId)
         .eq('user_id', userId)
         .maybeSingle(),
-    ),
+    );
+  },
 );

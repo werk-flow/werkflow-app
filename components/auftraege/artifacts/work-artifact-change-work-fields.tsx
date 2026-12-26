@@ -4,7 +4,7 @@ import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Constants } from '@werkflow/database-types';
 import { EXTRA_AUTHORIZATION_CHANNEL_LABELS, EXTRA_PRICE_BASIS_LABELS } from '@/lib/orders/extra-types';
-import { AUTHORIZATION_STATE_LABELS } from './work-artifact-content';
+import { AUTHORIZATION_STATE_LABELS } from '@werkflow/copy/work-artifacts';
 import { DateField, TextField, type WorkArtifactContentFieldsProps } from './work-artifact-form-fields';
 
 export function WorkArtifactChangeWorkFields({

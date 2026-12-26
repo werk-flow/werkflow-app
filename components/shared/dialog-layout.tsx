@@ -22,7 +22,7 @@ type DialogState =
       form: EmbeddedFormState;
       cancel?: false;
       tabs?: ReactElement;
-      secondaryAction?: Pick<Action, 'label' | 'onClick'> & { variant?: 'ghost' };
+      secondaryAction?: Action & { variant?: 'ghost' };
     }
   | (Extract<RegionState, { kind: 'ready' }> & {
       action?: Action & { cancel?: boolean };

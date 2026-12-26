@@ -155,6 +155,13 @@ export function createActivitySelection(
     : { kind, allocationKind: 'unallocated', jobId: null };
 }
 
+/** The same activity without its job. */
+export function withoutJob(activity: TimeActivitySelection): TimeActivitySelection {
+  return activity.allocationKind === 'job'
+    ? { ...activity, allocationKind: 'unallocated', jobId: null }
+    : activity;
+}
+
 export function toTimeActivitySelection(segment: TimeSegmentFact): TimeActivitySelection {
   switch (segment.kind) {
     case 'work':

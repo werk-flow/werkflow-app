@@ -74,11 +74,10 @@ test('the inventory holds every job, every kind of run and every schedule once',
 
 test('every piece of work the conductor starts is an item of the inventory, fired by its clock', () => {
   // A new clock work in schedule.ts fails the type check here until it names its item.
-  const started: Record<ClockWorkName | 'full' | 'midnight', InventoryKey> = {
+  const started: Record<ClockWorkName | 'full', InventoryKey> = {
     release: 'schedule:release-candidate',
     nightly: 'schedule:nightly',
     full: 'schedule:main-full-run',
-    midnight: 'job:midnight',
   };
   for (const key of Object.values(started)) expect(INVENTORY_KEYS).toContain(key);
   // Each of the conductor's clocks fires exactly the item that names it.

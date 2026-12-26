@@ -369,8 +369,13 @@ test('the main and the destructive button consume the measured states', () => {
 });
 
 test('focus paints the opaque ring: a field its frame, a control and a surface an outline', () => {
-  expect(utility('focus-field')).toContain('border-color: var(--ring);');
-  expect(utility('focus-field')).toContain('box-shadow: inset 0 0 0 1px var(--ring);');
+  expect(utility('focus-field')).toContain('border-color: var(--field-edge, var(--ring));');
+  expect(utility('focus-field')).toContain('box-shadow: var(--field-focus, inset 0 0 0 1px var(--ring));');
+  // A refused field keeps its red edge and shows the opaque ring inside it.
+  expect(utility('focus-field')).toContain('--field-edge: var(--destructive);');
+  expect(utility('focus-field')).toContain(
+    '--field-focus: inset 0 0 0 1px var(--destructive), inset 0 0 0 3px var(--ring);',
+  );
   for (const [name, offset] of [
     ['focus-control', '2px'],
     ['focus-surface', '-2px'],

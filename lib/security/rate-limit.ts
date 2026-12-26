@@ -32,7 +32,9 @@ type RateLimit = { maxAttempts: number; windowSeconds: number };
  * - a wholesaler shop returns one basket per shop opening; one office network
  *   sends a few an hour (werk-flow/werkflow-planning#736);
  * - opening a shop hands out a return address and the shop login: a person
- *   ordering all day opens a shop a few times an hour.
+ *   ordering all day opens a shop a few times an hour;
+ * - a photo link opens a public page: an office with a hundred calls a day
+ *   gives each caller one and reminds some.
  */
 const RATE_LIMITS = {
   invite_send_per_organization: { maxAttempts: 100, windowSeconds: HOUR_SECONDS },
@@ -50,6 +52,7 @@ const RATE_LIMITS = {
   ai_turn_per_user_day: { maxAttempts: 400, windowSeconds: DAY_SECONDS },
   ids_basket_receive: { maxAttempts: 60, windowSeconds: 10 * 60 },
   ids_shop_open: { maxAttempts: 30, windowSeconds: HOUR_SECONDS },
+  photo_link_issue_per_organization: { maxAttempts: 500, windowSeconds: DAY_SECONDS },
 } as const satisfies Record<string, RateLimit>;
 
 type RateLimitAction = keyof typeof RATE_LIMITS;

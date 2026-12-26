@@ -23,7 +23,6 @@ export const CI_JOBS = [
   'invoices',
   'android',
   'ios',
-  'midnight',
   'browser',
   'check',
 ] as const;
@@ -64,7 +63,7 @@ export const PREPARE_STEPS = [
 export type PrepareStep = (typeof PREPARE_STEPS)[number];
 
 /** The tools CI pins: scripts/ci/prepare.ts refuses others, and the actions' versions and cache keys name the same. */
-export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.121.0' } as const;
+export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.122.1' } as const;
 
 type CiJobSpec = {
   /** The job's name in ci.yml; a browser shard's name adds its number. */
@@ -75,7 +74,7 @@ type CiJobSpec = {
   prepare: readonly PrepareStep[];
   /** Its whole time, setup included, as ci.yml's `timeout-minutes`; every runner ends it then. */
   timeoutMinutes: number;
-  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels, a PR's body, the held run's jobs. */
+  /** Whether it reads GitHub with the run's token (GH_TOKEN): the queue's runs, open PRs' migrations, labels, a PR's body. */
   githubToken: boolean;
   /**
    * Whether a passed result for an identical tree, group list and list-growth approval stands for
@@ -172,20 +171,11 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
     timeoutMinutes: 60,
     githubToken: false,
   },
-  midnight: {
-    name: 'Midnight wait',
-    needs: ['plan'],
-    events: AFTER_REVIEW,
-    reusable: false,
-    prepare: ['install'],
-    timeoutMinutes: 110,
-    githubToken: true,
-  },
   // A shard serves the fast job's build, so it needs that job instead of polling for it. A run whose
   // lint failed cannot land, so it starts no shard either.
   browser: {
     name: 'Browser',
-    needs: ['plan', 'lint', 'fast', 'midnight'],
+    needs: ['plan', 'lint', 'fast'],
     events: AFTER_REVIEW,
     reusable: true,
     prepare: ['install', 'stack-ports', 'stack', 'env', 'playwright', 'playwright-packages'],
@@ -194,7 +184,7 @@ export const CI_DAG: Readonly<Record<CiJob, CiJobSpec>> = {
   },
   check: {
     name: 'Check',
-    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'],
+    needs: ['plan', 'lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'],
     events: CI_EVENTS,
     reusable: false,
     prepare: ['install'],
@@ -229,9 +219,14 @@ const SPLIT_GROUP = 'unit:all';
 
 /**
  * The unit test files that read the repository's history or the run's list growth approval: the
- * shrink-only lists compare with the merge base with origin/main, which a parentless commit lacks. They run in Fast's host part; every other unit test file runs on the mirror.
+ * shrink-only lists and the reasons for new dependencies compare with the merge base with
+ * origin/main (`publicationBase`), which a parentless commit lacks. They run in Fast's host part;
+ * every other unit test file runs on the mirror. mirror.test.ts fails when one is missing here.
  */
-const HOST_UNIT_TESTS: readonly string[] = ['lib/testing/publication/shrink-only-lists.test.ts'];
+const HOST_UNIT_TESTS: readonly string[] = [
+  'lib/security/dependency-reasons.test.ts',
+  'lib/testing/publication/shrink-only-lists.test.ts',
+];
 
 /**
  * The part a runner gives (CI_PART), undefined for the whole job. Only Fast has a host part;

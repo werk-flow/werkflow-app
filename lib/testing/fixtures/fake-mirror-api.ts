@@ -2,9 +2,8 @@
 // mirror, for lib/testing/ci/mirror-executor.test.ts: it runs each pushed job as a scenario says. No
 // network.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { MirrorApi, MirrorJob, MirrorRun } from '../../../scripts/ci/mirror-api';
+import { buildStoredZip } from '../../format/csv-zip';
 import { CI_DAG, CI_JOBS } from '../ci/dag';
 import { MIRROR_WORKFLOW } from '../ci/mirror';
 import { type CiResult, resultFileName } from '../ci/results';
@@ -71,17 +70,12 @@ function branchHeadOf(remote: string, branch: string): string | undefined {
   return head.status === 0 ? head.stdout.trim() : undefined;
 }
 
-/** A zip archive of `files`, built in a new folder under `folder`. */
-function zipOf(folder: string, files: Record<string, string>): Uint8Array {
-  const zipFolder = mkdtempSync(join(folder, 'zip-'));
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(zipFolder, name), text);
-  execFileSync('zip', [
-    '-q',
-    '-j',
-    join(zipFolder, 'out.zip'),
-    ...Object.keys(files).map((name) => join(zipFolder, name)),
-  ]);
-  return new Uint8Array(readFileSync(join(zipFolder, 'out.zip')));
+/** A zip archive of `files`, built in memory: not every machine has the `zip` command. */
+function zipOf(files: Record<string, string>): Uint8Array {
+  const encoder = new TextEncoder();
+  return buildStoredZip(
+    Object.fromEntries(Object.entries(files).map(([name, text]) => [name, encoder.encode(text)])),
+  );
 }
 
 /** The branch half of the API: the bare repository as the mirror's refs and commits. */
@@ -139,11 +133,11 @@ function jobsOf(run: MirrorRun & { unit: Unit }, otherJobRan: boolean): MirrorJo
 /**
  * A fake of the mirror's API over the bare repository `place.remote`: a push starts a run of its
  * branch's job, which ends as `scenario` says, and its artifact holds `place.result` unless the
- * scenario gives another. Zip archives are built under `place.folder`.
+ * scenario gives another.
  */
 export function fakeMirror(
   scenario: Scenario,
-  place: { folder: string; remote: string; result: (unit: Unit) => CiResult },
+  place: { remote: string; result: (unit: Unit) => CiResult },
 ): Fake {
   const runs = new Map<string, MirrorRun & { unit: Unit }>();
   const fake = { cancelled: new Array<number>(), deleted: new Array<string>() };
@@ -196,7 +190,7 @@ export function fakeMirror(
       const files = scenario.files?.(run.unit, result) ?? {
         [resultFileName(run.unit.job, run.unit.shard)]: JSON.stringify(result),
       };
-      return zipOf(place.folder, files);
+      return zipOf(files);
     },
     async cancel(id) {
       if (scenario.cancelFails?.()) throw new Error('GitHub POST /actions/runs/cancel answered 500.');

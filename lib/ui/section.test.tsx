@@ -59,3 +59,19 @@ test('an action can say more than its label and shows that it runs', () => {
   expect(html).toContain('aria-label="Hinzufügen in Lager Nord"');
   expect(html).toContain('aria-busy="true"');
 });
+
+test('an outlined action stands out without the filled button’s color, and can wait', () => {
+  const action = { label: 'Schlussrechnung', icon: Plus, onClick: () => undefined, disabled: true };
+  const markup = (outline?: true) =>
+    renderToStaticMarkup(
+      <Section
+        {...heading}
+        action={{ ...action, ...(outline && { outline }) }}
+        state={{ kind: 'ready', content: null }}
+      />,
+    );
+  expect(markup(true)).toContain('disabled=""');
+  expect(markup(true)).not.toContain('bg-primary');
+  expect(markup(true)).toMatch(/<button[^>]*[ "]border[ "]/);
+  expect(markup()).not.toMatch(/<button[^>]*[ "]border[ "]/);
+});

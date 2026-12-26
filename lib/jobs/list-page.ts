@@ -97,36 +97,14 @@ export function jobListQuery(overrides: Partial<JobListQuery> = {}): JobListQuer
   };
 }
 
-const counts = {
-  jobCount: z.number().int().nonnegative(),
-  completedJobCount: z.number().int().nonnegative(),
-  inProgressJobCount: z.number().int().nonnegative(),
-  parkedJobCount: z.number().int().nonnegative(),
+/** A section's page as the browser gets it. A project's row takes its job counts from the project. */
+type JobListSectionPage = {
+  entries: { id: string; type: 'standalone-job' | 'project'; assignedUserIds: string[] }[];
+  total: number;
+  sectionTotal: number;
+  statusCounts: Record<JobListQuery['status'], number>;
 };
-const jobEntryPageSchema = z.object({
-  entries: z.array(
-    z.object({
-      id: uuidSchema,
-      type: z.enum(['standalone-job', 'project']),
-      ...counts,
-      assignedUserIds: z.array(uuidSchema),
-    }),
-  ),
-  total: z.number().int().nonnegative(),
-  sectionTotal: z.number().int().nonnegative(),
-  statusCounts: z.object({
-    alle: z.number(),
-    not_started: z.number(),
-    in_progress: z.number(),
-    interrupted: z.number(),
-  }),
-});
-export const jobListPagesSchema = z.object({
-  active: jobEntryPageSchema,
-  parked: jobEntryPageSchema,
-  archived: jobEntryPageSchema,
-});
-export type JobListPages = z.infer<typeof jobListPagesSchema>;
+export type JobListPages = Record<JobListSection, JobListSectionPage>;
 export type JobListQueries = Record<JobListSection, JobListQuery>;
 export type JobListPagination = { queries: JobListQueries; pages: JobListPages };
 

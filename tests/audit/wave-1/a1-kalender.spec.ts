@@ -25,7 +25,7 @@ import {
   planningWarningReason,
   planningWarningSave,
 } from '../../golden/support/steps/shared';
-import { createOwnManualTimeEntry } from '../../golden/support/steps/time-tracking';
+import { createOwnManualTimeEntry } from '../../golden/support/steps/time-entries';
 import {
   calendarConfirmation,
   calendarLayerToggle,

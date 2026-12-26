@@ -20,7 +20,10 @@ export type RecordAction = RecordLabel & {
   accessibleName?: string;
   preload?: () => void;
 } & (Command | { href: string; onClick?: never });
-export type StepAction = RecordAction | (RecordLabel & Busy & { form: string; href?: never });
+export type StepAction = (RecordAction | (RecordLabel & Busy & { form: string; href?: never })) & {
+  /** Not filled, on a page whose one filled button stands elsewhere. */
+  outline?: true;
+};
 export type RecordTools = {
   action?: RecordAction;
   menu?: readonly (RecordAction & { danger?: boolean })[];
@@ -63,6 +66,7 @@ function buttonProps(place: Place) {
 export function RecordButton({ item, place }: { item: StepAction; place: Place }) {
   const props = {
     ...buttonProps(place),
+    ...(item.outline && { variant: 'outline' as const }),
     ...('id' in item && { ...intent(item), 'aria-label': item.accessibleName }),
   } as const;
   if (item.href !== undefined)

@@ -30,7 +30,7 @@ import {
   setOwnSicknessEndDateViaDialog,
   setSicknessEvidenceViaMenu,
 } from './support/steps/sickness';
-import { clockOut } from './support/steps/time-tracking';
+import { clockOut } from './support/steps/time-clock';
 
 // P1-08 — Sickness / privacy-sensitive absence (@P1-08). A report is a FACT
 // (reported → corrected/ended → possibly cancelled), never an approval

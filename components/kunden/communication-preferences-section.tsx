@@ -14,6 +14,7 @@ import type {
   CommunicationPreferenceInput,
   CommunicationSettingsInput,
   CustomerRelationshipBundle,
+  RelationshipActionResult,
 } from '@/lib/customer-relationships/types';
 import type { ClientContact } from '@/lib/clients/types';
 import { CommunicationPreferenceDialog } from './communication-preference-dialog';
@@ -118,6 +119,26 @@ interface CommunicationPreferenceEditorsOptions {
   runTask: (task: () => Promise<void>) => Promise<void | null>;
 }
 
+/** What a new Kontaktpräferenz starts with. */
+const NEW_PREFERENCE: CommunicationPreferenceInput = {
+  channel: 'phone',
+  purpose: 'appointment_service',
+  state: 'unknown',
+};
+
+/**
+ * Without a success the database may hold the values already: the answer was lost on its way here, or
+ * between the database and the server, which then reports a failure. The next save says it is a repeat,
+ * so the same values leave no second history entry.
+ */
+function useRepeatMark() {
+  const [repeat, setRepeat] = useState(false);
+  function noteAnswer(result: RelationshipActionResult | null) {
+    setRepeat(!result?.success);
+  }
+  return { repeat, noteAnswer };
+}
+
 /** The drafts, errors and saves behind the two communication dialogs. */
 function useCommunicationPreferenceEditors({
   clientId,
@@ -132,19 +153,13 @@ function useCommunicationPreferenceEditors({
   const [settingsDraft, setSettingsDraft] = useState<CommunicationSettingsInput>({});
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
-  const [preferenceDraft, setPreferenceDraft] = useState<CommunicationPreferenceInput>({
-    channel: 'phone',
-    purpose: 'appointment_service',
-    state: 'unknown',
-  });
+  const settingsRepeat = useRepeatMark();
+  const preferenceRepeat = useRepeatMark();
+  const [preferenceDraft, setPreferenceDraft] = useState(NEW_PREFERENCE);
 
   function handlePreferenceOpenChange(open: boolean) {
     if (!open) {
-      setPreferenceDraft({
-        channel: 'phone',
-        purpose: 'appointment_service',
-        state: 'unknown',
-      });
+      setPreferenceDraft(NEW_PREFERENCE);
     }
     setPreferenceError(null);
     onPreferenceOpenChange(open);
@@ -158,7 +173,12 @@ function useCommunicationPreferenceEditors({
   function saveSettings() {
     setSettingsError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationSettings(clientId, settingsDraft).catch(() => null);
+      const result = await saveCustomerCommunicationSettings(
+        clientId,
+        settingsDraft,
+        settingsRepeat.repeat,
+      ).catch(() => null);
+      settingsRepeat.noteAnswer(result);
       if (!result?.success) {
         setSettingsError(
           result ? 'Die allgemeinen Kontaktvorgaben konnten nicht gespeichert werden.' : ANSWER_LOST,
@@ -174,9 +194,13 @@ function useCommunicationPreferenceEditors({
   function savePreference() {
     setPreferenceError(null);
     void runTask(async () => {
-      const result = await saveCustomerCommunicationPreference(clientId, preferenceDraft).catch(() => null);
+      const result = await saveCustomerCommunicationPreference(
+        clientId,
+        preferenceDraft,
+        preferenceRepeat.repeat,
+      ).catch(() => null);
+      preferenceRepeat.noteAnswer(result);
       if (!result?.success) {
-        // A repeat after a lost answer updates the same preference: the table holds one per target and channel.
         setPreferenceError(result ? 'Die Kontaktpräferenz konnte nicht gespeichert werden.' : ANSWER_LOST);
         return;
       }

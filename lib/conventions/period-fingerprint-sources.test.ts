@@ -19,6 +19,9 @@ const LEFT_OUT: Readonly<Record<string, string>> = {
   time_account_policy_credit_rules: 'never change after their policy version, which is known',
   time_account_policy_supplement_rules: 'never change after their policy version, which is known',
   time_account_policy_warning_rules: 'never change after their policy version, which is known',
+  time_periods: 'which close version is the last one; only a close or a reopen changes it',
+  time_period_close_versions: 'never change',
+  time_period_employee_results: 'never change after their calculation',
   time_correction_request_sources: 'never change after their correction, which is known',
 };
 

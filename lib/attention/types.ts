@@ -12,8 +12,8 @@ import type { CalendarDispatchState } from '@/lib/calendar/board';
 // Every kind that storage may key on stays in the CHECK constraints of
 // attention_read_states and attention_events (latest in migration
 // 20261201100004); a later slice extends this union plus the CHECK and never
-// adds parallel storage. The overdue job, due maintenance, KI approval and
-// visit review kinds take no marker or event, so the CHECK leaves them out
+// adds parallel storage. The overdue job, due maintenance, KI approval,
+// visit review and account deletion kinds take no marker or event, so the CHECK leaves them out
 // until one does.
 type AttentionSourceType =
   | 'time_session_approval'
@@ -43,7 +43,8 @@ type AttentionSourceType =
   | 'maintenance_due'
   | 'ki_approval'
   | 'order_extra_open'
-  | 'job_visit_review';
+  | 'job_visit_review'
+  | 'account_deletion_request';
 
 export type AttentionItemIdentity = {
   sourceType: AttentionSourceType;
@@ -331,6 +332,16 @@ export type AttentionTask =
       reportedAt: string;
       /** The Wartung workspace searched for the visit's plan, where the office records E11's outcome; null for other work. */
       maintenanceHref: string | null;
+    }
+  // A member asked for their account to be deleted. Only Admin gets it; the
+  // request is the identity. Its withdrawal, or the end of the person's access
+  // or membership, resolves it.
+  | {
+      sourceType: 'account_deletion_request';
+      sourceId: string;
+      userId: string;
+      personName: string;
+      requestedAt: string;
     };
 
 // Informational notices, deduplicated per source record: a domain state

@@ -9,7 +9,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { HeldBillingPosition } from './billing-step-lines';
-import { invoiceKindSchema, type InvoiceKind } from './types';
+import { invoiceKindSchema } from './types';
 
 // Which invoices hold a work's reviewed positions
 // (get_work_invoiced_billing_positions in
@@ -52,36 +52,19 @@ export async function readHeldBillingPositions(
   return held.data;
 }
 
-/** A position on an issued, uncancelled invoice. */
-type InvoicedBillingPosition = {
-  positionId: string;
-  invoiceId: string;
-  invoiceNumber: string;
-  kind: InvoiceKind;
-};
-
 /**
- * Per reviewed position of a job or project, the issued, uncancelled
- * invoices that bill it, with their number and kind: one invoice, or an
- * Abschlagsrechnung and the Schlussrechnung that deducts it. A position on none
- * is not listed. Admin and Büro only. E2a's review page may show it
- * (werk-flow/werkflow-planning#17); until it does, only the boundary test
- * calls it.
- * @internal
+ * Per reviewed position of a job or project, the invoices that hold it, drafts
+ * included and cancelled ones not: one invoice, or an Abschlagsrechnung and
+ * the Schlussrechnung that deducts it. A position on none is not listed.
+ * Admin and Büro only.
  */
 export async function readInvoicedBillingPositions(
   rawWork: BillingWork,
-): Promise<ActionResult<{ positions: InvoicedBillingPosition[] }>> {
+): Promise<ActionResult<{ positions: HeldBillingPosition[] }>> {
   const work = workLeadTargetSchema.safeParse(rawWork);
   if (!work.success) return { success: false, error: 'invalid_input' };
   const caller = await resolveManagerContext();
   if (!caller.success) return caller;
-  const held = await readHeldBillingPositions(caller.context.orgId, work.data);
-  if (!held) return { success: false, error: 'load_failed' };
-  return {
-    success: true,
-    positions: held.flatMap(({ status, invoiceNumber, ...position }) =>
-      status === 'ausgestellt' && invoiceNumber !== null ? [{ ...position, invoiceNumber }] : [],
-    ),
-  };
+  const positions = await readHeldBillingPositions(caller.context.orgId, work.data);
+  return positions ? { success: true, positions } : { success: false, error: 'load_failed' };
 }

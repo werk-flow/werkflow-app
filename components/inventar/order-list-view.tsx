@@ -2,8 +2,6 @@
 
 import type { ReactNode } from 'react';
 
-import { Plus } from 'lucide-react';
-
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -59,7 +57,7 @@ export function PurchaseOrderListView({
   onCreate: () => void;
   /** The create dialog's module is still downloading. */
   createPending: boolean;
-  /** „Im Shop bestellen“, beside „Bestellung anlegen“. */
+  /** „Im Shop bestellen“, beside the filters. */
   shopAction: ReactNode;
 }) {
   // A renamed job or project changes the „Für“ column; the orders themselves refresh with the page's signal.
@@ -68,25 +66,21 @@ export function PurchaseOrderListView({
   return (
     <div className="space-y-4">
       <IdsWaitingBasketList baskets={waitingBaskets} />
-      <OrderFilterBar
-        filter={filter}
-        suppliers={suppliers}
-        navigation={navigation}
-        onCreate={onCreate}
-        createPending={createPending}
-        shopAction={shopAction}
-      />
+      <OrderFilterBar filter={filter} suppliers={suppliers} navigation={navigation} shopAction={shopAction} />
       {orders.status === 'failed' ? (
         <RegionLoadError title="Die Bestellungen konnten nicht geladen werden" />
       ) : (
         <div className="space-y-4" aria-busy={navigation.busy} inert={navigation.busy}>
           {orders.rows.length === 0 ? (
-            <OrdersEmptyState
-              filtered={filtered}
-              navigation={navigation}
-              onCreate={onCreate}
-              createPending={createPending}
-            />
+            // Past the last page only the pager speaks: the list is not empty.
+            orders.total === 0 && (
+              <OrdersEmptyState
+                filtered={filtered}
+                navigation={navigation}
+                onCreate={onCreate}
+                createPending={createPending}
+              />
+            )
           ) : (
             <>
               <OrderCards rows={orders.rows} />
@@ -111,16 +105,11 @@ function OrderFilterBar({
   filter,
   suppliers,
   navigation,
-  onCreate,
-  createPending,
   shopAction,
 }: {
   filter: PurchaseOrderFilter;
   suppliers: ReadonlyArray<{ id: string; name: string }>;
   navigation: ReturnType<typeof useListNavigation>;
-  onCreate: () => void;
-  /** The create dialog's module is still downloading. */
-  createPending: boolean;
   shopAction: ReactNode;
 }) {
   return (
@@ -156,13 +145,7 @@ function OrderFilterBar({
           emptyMessage="Kein Großhändler gefunden"
         />
       </div>
-      <div className="col-span-2 ml-auto flex flex-wrap justify-end gap-2">
-        {shopAction}
-        <Button onClick={onCreate} pending={createPending}>
-          <Plus className="size-4" />
-          Bestellung anlegen
-        </Button>
-      </div>
+      <div className="col-span-2 ml-auto">{shopAction}</div>
     </div>
   );
 }

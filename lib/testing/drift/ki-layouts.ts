@@ -45,8 +45,6 @@ const startLoading = {
   1280: desktopRegions,
 } as const;
 const panel = { rows: ['header', 'conversation', 'composer'], docked: ['composer'] } as const;
-const memoryPage = { rows: ['header', 'fields', 'actions'] } as const;
-const memory = { pattern: 'form', 375: memoryPage, 1280: memoryPage } as const;
 
 /** The KI panel over the job, shared by the company capture and the component contract. */
 export const KI_PANEL_LAYOUT = {
@@ -71,7 +69,4 @@ export const KI_LAYOUTS = {
   'employee-ki-start-laedt': startLoading,
   'employee-ki-start-leer': startEmpty,
   'employee-ki-chat-laedt': chat,
-  'admin-ki-gedaechtnis': memory,
-  'buero-ki-gedaechtnis': memory,
-  'employee-ki-gedaechtnis': memory,
 } as const satisfies Record<string, Layout>;

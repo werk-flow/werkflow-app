@@ -154,7 +154,6 @@ const FLEET: CiProfile = {
     invoices: { executor: 'fleet', atOnce: 'all' },
     android: { executor: 'fleet', atOnce: 'all' },
     ios: { executor: 'fleet', atOnce: 'all' },
-    midnight: { executor: 'fleet', atOnce: 'all' },
     browser: { executor: 'fleet', atOnce: 'all' },
     check: { executor: 'fleet', atOnce: 1 },
   },
@@ -219,6 +218,7 @@ const FLEET: CiProfile = {
     'pr-screenshots': { executor: 'fleet', atOnce: 1 },
     'main-green-notice': { executor: 'fleet', atOnce: 1 },
     'merge-queue-notice': { executor: 'fleet', atOnce: 1 },
+    'merge-queue-cleanup': { executor: 'fleet', atOnce: 1 },
     'retarget-notice': { executor: 'fleet', atOnce: 1 },
   },
 };
@@ -246,7 +246,6 @@ const LOCAL: CiProfile = {
     invoices: { executor: 'local', atOnce: 1 },
     android: { executor: 'local', atOnce: 1 },
     ios: { executor: 'local', atOnce: 1 },
-    midnight: { executor: 'local', atOnce: 1 },
     browser: { executor: 'local', atOnce: 1 },
     check: { executor: 'local', atOnce: 1 },
   },
@@ -291,6 +290,7 @@ const LOCAL: CiProfile = {
     'pr-screenshots': { executor: 'local', atOnce: 1 },
     'main-green-notice': { executor: 'local', atOnce: 1 },
     'merge-queue-notice': { executor: 'local', atOnce: 1 },
+    'merge-queue-cleanup': { executor: 'local', atOnce: 1 },
     'retarget-notice': { executor: 'local', atOnce: 1 },
   },
 };

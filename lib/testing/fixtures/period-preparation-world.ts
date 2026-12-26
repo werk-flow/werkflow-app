@@ -319,9 +319,13 @@ const OWN_PROCESS_FLAG = 'PERIOD_WORLD_OWN_PROCESS';
  *
  * The period modules are server-only and read the calendar and absences through cached and server
  * readers; as in lib/planning/daily-targets-batching.test.ts, the stubs answer an empty calendar
- * and no absences, and the service-role client is the in-memory admin over the world.
+ * and no absences, and the service-role client is the in-memory admin over the world. With
+ * `absences: 'rows'` the real absence readers stay and find the rows the file seeds.
  */
-export function inOwnPeriodProcess(file: string): boolean {
+export function inOwnPeriodProcess(
+  file: string,
+  { absences = 'none' }: { absences?: 'none' | 'rows' } = {},
+): boolean {
   if (process.env[OWN_PROCESS_FLAG] !== '1') {
     test(`${basename(file)} holds in a bun test process of its own`, async () => {
       const { seed, numRuns } = fc.readConfigureGlobal();
@@ -353,6 +357,7 @@ export function inOwnPeriodProcess(file: string): boolean {
   mock.module('@/lib/data/cached', () => ({
     getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
   }));
+  if (absences === 'rows') return true;
   mock.module('@/lib/vacation/server', () => ({ loadApprovedVacationSpansByRecord: async () => new Map() }));
   mock.module('@/lib/sickness/server', () => ({ loadActiveSicknessSpansByRecord: async () => new Map() }));
   mock.module('@/lib/personnel/school-day-server', () => ({

@@ -1,7 +1,8 @@
-// check:changed scans {app,components,hooks,lib}/** proxy.ts
+// check:changed scans {app,components,hooks,lib,packages}/** proxy.ts
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { PRODUCT_ROOTS } from './product-source-root';
 import { listProductSources, repositoryRoot } from './product-sources';
 
 // Tier 2 for the business-date rule (AGENTS.md "4. Code quality and
@@ -46,10 +47,7 @@ function filesNamingDateCalls(): Set<string> {
       '-e',
       'new Date().toLocale',
       '--',
-      'app',
-      'components',
-      'hooks',
-      'lib',
+      ...PRODUCT_ROOTS,
       'proxy.ts',
     ],
     { cwd: repositoryRoot },

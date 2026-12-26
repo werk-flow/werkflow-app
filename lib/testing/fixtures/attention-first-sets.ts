@@ -35,6 +35,7 @@ export function emptyAttentionSets(isOffice: boolean): Row {
     ai_approvals: [],
     ai_memory_proposals: [],
     visit_reports: [],
+    account_deletion_requests: [],
     open_absences: { vacations: [], leaverWindows: [] },
     change_requests_wait: false,
     join_requests_wait: false,
@@ -112,7 +113,7 @@ function openAbsences(rows: (table: string) => Row[], today: string) {
 
 /**
  * `read_attention_first_sets` as migration 20271222120010 defines it, from the rows of one organization. The sets of
- * overdue jobs, due maintenance, Nachträge, visit reports, certifications and WerkFlow KI changes stay empty
+ * overdue jobs, due maintenance, Nachträge, visit reports, certifications, account deletions and WerkFlow KI changes stay empty
  * here: supabase/tests/hot_read_volume.sql measures what the function reads, attention_pending_sets.sql
  * proves its answer.
  */

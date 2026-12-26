@@ -1,5 +1,5 @@
 // The orchestrator starts clock work at its Berlin time on both sides of a clock change, catches a
-// missed slot up once, never holds a machine for the midnight window, and stops a superseded PR run.
+// missed slot up once, never starts a nightly into the midnight window, and stops a superseded PR run.
 import { expect, test } from 'bun:test';
 import { execFileSync, type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import {
@@ -13,8 +13,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ciBrowserHoldUntil } from '../runner/group-schedule';
-import { clockSlot, heldUntil, type ScheduleAnswer, scheduleDue, type ScheduleState } from './schedule';
+import { ciBrowserStartWaitMs } from '../runner/group-schedule';
+import { clockSlot, type ScheduleAnswer, scheduleDue, type ScheduleState } from './schedule';
 
 const repository = resolve(import.meta.dir, '../../..');
 const fixedClock = join(repository, 'lib/testing/fixtures/fixed-clock.ts');
@@ -28,7 +28,6 @@ function due(now: string, state: ScheduleState = {}, extra: Partial<Parameters<t
     fullRun: () => ({ run: false, reason: 'main has its full run.' }),
     releaseOnCron: false,
     fullRunning: false,
-    held: [],
     prRuns: [],
     remoteHead: () => undefined,
     ...extra,
@@ -111,14 +110,14 @@ test('missed nights coalesce into one nightly, due until it starts', () => {
   ).toEqual([]);
 });
 
-test("the nightly never plans a midnight hold: every day's slot is outside ciBrowserHoldUntil", () => {
+test("no shard of the nightly waits for midnight: every day's slot is outside ciBrowserStartWaitMs", () => {
   for (
     let day = Date.parse('2026-01-01T12:00:00Z');
     day < Date.parse('2028-01-01T12:00:00Z');
     day += 86_400_000
   ) {
     const { next } = clockSlot('nightly', new Date(day), undefined);
-    expect([next.toISOString(), ciBrowserHoldUntil(next)]).toEqual([next.toISOString(), undefined]);
+    expect([next.toISOString(), ciBrowserStartWaitMs(next)]).toEqual([next.toISOString(), 0]);
   }
 });
 
@@ -164,64 +163,6 @@ test('a full-run rule without an answer is unanswered, never a start', () => {
   ]);
 });
 
-test('held browser shards start when the midnight window closes, and the scheduler wakes for it', () => {
-  // A plan made at 23:00 Berlin holds its shards until 00:10 (ciBrowserHoldUntil).
-  const planned = at('2026-11-20T22:00:00Z');
-  const until = ciBrowserHoldUntil(planned);
-  expect(until?.toISOString()).toBe('2026-11-20T23:10:00.000Z');
-  const plan = {
-    jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-    outputs: { midnight_until: until?.toISOString() ?? '' },
-  };
-  const held = [{ run: 'run-1', until: heldUntil(plan) }];
-  const state = { release: '2026-11-20T02:30:00.000Z', nightly: '2026-11-19T23:15:00.000Z' };
-  const before = due(new Date(Date.parse('2026-11-20T23:10:00Z') - MINUTE).toISOString(), state, { held });
-  expect([before.start, before.wakeAt]).toEqual([[], '2026-11-20T23:10:00.000Z']);
-  expect(due('2026-11-20T23:10:00Z', state, { held }).start).toEqual([
-    {
-      work: 'midnight',
-      run: 'run-1',
-      reason: 'The midnight start window closed at 2026-11-20T23:10:00.000Z; its browser shards follow.',
-    },
-  ]);
-});
-
-test("a hold that ended a night ago is not due inside the next night's cutoff: the scheduler wakes at the rule's next start", () => {
-  // Held until 00:10 Berlin on 21 November, asked again at 23:41 Berlin that night.
-  const plan = {
-    jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-    outputs: { midnight_until: '2026-11-20T23:10:00.000Z' },
-  };
-  const held = [{ run: 'run-1', until: heldUntil(plan) }];
-  const state = { release: '2026-11-20T02:30:00.000Z', nightly: '2026-11-20T23:15:00.000Z' };
-  const late = due('2026-11-21T22:41:00Z', state, { held });
-  expect([late.start, late.wakeAt]).toEqual([[], '2026-11-21T23:10:00.000Z']);
-  // 22:54:50 Berlin is the latest start whose timeout and stop grace end before 23:40.
-  expect(due('2026-11-21T21:54:49Z', state, { held }).start.map((start) => start.work)).toEqual(['midnight']);
-  expect(due('2026-11-21T21:54:50Z', state, { held }).start).toEqual([]);
-  expect(due('2026-11-21T23:10:00Z', state, { held }).start.map((start) => start.work)).toEqual(['midnight']);
-});
-
-test('a run without a midnight job is never held, and one whose hold cannot be read is unanswered', () => {
-  expect(
-    heldUntil({ jobs: ['plan', 'fast', 'browser', 'check'], outputs: { midnight_until: '' } }),
-  ).toBeUndefined();
-  const unreadable = heldUntil({ jobs: ['midnight'], outputs: { midnight_until: '' } });
-  expect(unreadable).toEqual({
-    unreadable: 'the plan runs the midnight job but sets no readable midnight_until',
-  });
-  const answer = due(
-    '2026-11-22T09:00:00Z',
-    { nightly: '2026-11-21T23:15:00.000Z' },
-    {
-      held: [{ run: 'run-2', until: unreadable }],
-    },
-  );
-  expect(answer.unanswered).toEqual([
-    { work: 'midnight', reason: 'run-2: the plan runs the midnight job but sets no readable midnight_until' },
-  ]);
-});
-
 test('a pull request run stops only when its head moved on; the current head or no answer keeps it running', () => {
   const tested = 'a'.repeat(40);
   const ask = (heads: Record<string, string>) =>
@@ -240,7 +181,7 @@ test('a pull request run stops only when its head moved on; the current head or 
   expect(ask({})).toEqual([]);
 });
 
-test('the scheduler wakes at the next clock slot when nothing is held', () => {
+test('the scheduler wakes at the next clock slot', () => {
   // Saturday morning: the nightly at 00:15 Sunday comes before Monday's release.
   expect(due('2026-11-21T09:00:00Z', { nightly: '2026-11-20T23:15:00.000Z' }).wakeAt).toBe(
     '2026-11-21T23:15:00.000Z',
@@ -293,7 +234,7 @@ function schedulerFixture(folder: string): {
   };
 }
 
-test('the CLI answers from its state, the full-run rule, held runs and moved pull request heads', () => {
+test('the CLI answers from its state, the full-run rule and moved pull request heads', () => {
   const folder = mkdtempSync(join(tmpdir(), 'ci-schedule-'));
   try {
     const { root, run } = schedulerFixture(folder);
@@ -309,52 +250,15 @@ test('the CLI answers from its state, the full-run rule, held runs and moved pul
       release: '2100-01-01T00:00:00.000Z',
       nightly: '2100-01-01T00:00:00.000Z',
     });
-    const held = join(folder, 'held');
-    mkdirSync(held);
-    writeFileSync(
-      join(held, 'plan.json'),
-      JSON.stringify({
-        version: 1,
-        job: 'plan',
-        shard: null,
-        event: 'integration',
-        tree: 'a'.repeat(40),
-        commit: 'a'.repeat(40),
-        base: null,
-        status: 'passed',
-        groups: [],
-        planReason: 'Selection by diff',
-        reusedFrom: null,
-        listGrowthApproved: false,
-        producer: 'mac-standin',
-        runUrl: 'https://ci.example/runs/1',
-        startedAt: '2026-11-20T22:00:00.000Z',
-        completedAt: '2026-11-20T22:01:00.000Z',
-        plan: {
-          jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-          skips: {},
-          shards: [{ shard: 1, groups: 'golden:p1-24a' }],
-          outputs: { midnight_until: '2000-01-01T23:10:00.000Z' },
-        },
-      }),
-    );
     const tested = 'c'.repeat(40);
-    const answer = run('due', '--state', state, '--run', held, '--pr-run', `pr7,refs/pull/7/head,${tested}`);
+    const answer = run('due', '--state', state, '--pr-run', `pr7,refs/pull/7/head,${tested}`);
     expect(answer.status, answer.stderr).toBe(0);
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     expect(JSON.parse(answer.stdout)).toMatchObject({
-      start: [
-        { work: 'full', reason: 'A tooling change landed.' },
-        { work: 'midnight', run: held },
-      ],
+      start: [{ work: 'full', reason: 'A tooling change landed.' }],
       stop: [{ run: 'pr7', reason: `refs/pull/7/head moved on from ${tested} to ${head}.` }],
       unanswered: [],
     });
-    // A started midnight job is no longer due.
-    writeFileSync(join(held, 'midnight.json'), '{}');
-    expect(JSON.parse(run('due', '--state', state, '--run', held).stdout).start).toEqual([
-      { work: 'full', reason: 'A tooling change landed.' },
-    ]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -398,19 +302,16 @@ test('a missed nightly stays due until the next slot, through the 25-hour day of
   ]);
 });
 
-test('a missed nightly never starts where it would plan a midnight hold, and waits for the next slot instead', () => {
+test('a missed nightly never starts where its shards would wait for midnight, and waits for the next slot instead', () => {
   const missed = { release: '2026-01-01T02:30:00.000Z', nightly: '2026-01-01T23:15:00.000Z' };
   // The week of each clock change, every five minutes from 19:00 to 24:00 UTC: 20:00 or 21:00 to
-  // 01:00 or 02:00 Berlin, around every hold.
+  // 01:00 or 02:00 Berlin, around every wait.
   for (const from of ['2026-10-22T19:00:00Z', '2027-03-25T19:00:00Z'])
     for (let time = Date.parse(from); time < Date.parse(from) + 7 * 86_400_000; time += 5 * MINUTE) {
       const now = new Date(time);
       if (now.getUTCHours() < 19) continue;
       const starts = started(due(now.toISOString(), missed)).some((start) => start.startsWith('nightly'));
-      expect([now.toISOString(), starts ? ciBrowserHoldUntil(now) : undefined]).toEqual([
-        now.toISOString(),
-        undefined,
-      ]);
+      expect([now.toISOString(), starts ? ciBrowserStartWaitMs(now) : 0]).toEqual([now.toISOString(), 0]);
     }
   // 23:00 Berlin waits; 00:15 starts the next slot instead; 22:00 still catches up.
   expect(started(due('2026-11-21T22:00:00Z', missed))).toEqual([]);

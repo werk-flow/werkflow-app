@@ -89,10 +89,11 @@ type DialogProps = {
   /** The page's Nachträge: the action's render carries new ones, which settle the step. */
   extras: readonly OfficeOrderExtra[];
   step: OrderExtraDialogStep;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
-function useOrderExtraStep({ extra, extras, step, onClose }: DialogProps) {
+function useOrderExtraStep({ extra, extras, step, onOpenChange }: DialogProps) {
   const { showBanner } = useBanner();
   const settle = useSettleOnChange(extras);
   const attempt = usePayloadAttemptKey();
@@ -136,7 +137,7 @@ function useOrderExtraStep({ extra, extras, step, onClose }: DialogProps) {
       attempt.settle();
       // A view that did not settle already says so; success shows only for a settled view.
       if (await settle.confirmChange(since)) showBanner({ variant: 'success', message: DONE[step] });
-      onClose();
+      onOpenChange(false);
     });
   };
   const update = (patch: Partial<StepValues>) => setValues((current) => ({ ...current, ...patch }));
@@ -209,17 +210,11 @@ function OrderExtraFields({
  * customer owes. Each step is a new history entry; nothing earlier changes.
  */
 export function OrderExtraDialog(props: DialogProps) {
-  const { extra, step, onClose } = props;
+  const { extra, step, open, onOpenChange } = props;
   const form = useOrderExtraStep(props);
   const { submit, isPending, error } = form;
   return (
-    <Dialog
-      open
-      pending={isPending}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <Dialog open={open} pending={isPending} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={submit} className="contents" noValidate>
           <DialogHeader>
@@ -231,7 +226,7 @@ export function OrderExtraDialog(props: DialogProps) {
             <ErrorText>{error}</ErrorText>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => onOpenChange(false)}>
               Abbrechen
             </Button>
             <Button type="submit" pending={isPending}>
