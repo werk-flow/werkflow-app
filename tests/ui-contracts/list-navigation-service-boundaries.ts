@@ -22,6 +22,7 @@ const router = {
   replace(href: string): void {
     window.listNavigationContract.requests.push(href);
   },
+  prefetch(): void {},
 };
 declare global {
   interface Window {

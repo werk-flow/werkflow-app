@@ -16,6 +16,13 @@ export function formatEuroCents(cents: number): string {
   return `${cents < 0 ? '-' : ''}${euros},${rest} €`;
 }
 
+/** `1286509` → `12.865 €`: a figure on a screen, rounded to the nearest euro and half away from zero. */
+export function formatWholeEuros(cents: number): string {
+  if (!Number.isSafeInteger(cents)) throw new Error('document_amount_not_integer_cents');
+  const euros = Math.round(Math.abs(cents) / 100);
+  return `${cents < 0 && euros > 0 ? '-' : ''}${grouped(String(euros))} €`;
+}
+
 const QUANTITY = /^(-?)(\d+)(?:\.(\d{1,3}))?$/;
 
 /** `1234.500` → `1.234,5`; at most three decimals, as a quantity is stored. */
