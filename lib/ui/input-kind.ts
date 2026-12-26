@@ -23,6 +23,33 @@ export type InputKind = {
   bind: (props: InputProps, field: ProblemReport | null) => InputProps;
 };
 
+/** What waits for the press that is down to end, or `null` without one. A finger's tap sends the same events. */
+let waiting: (() => void)[] | null = null;
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('mousedown', () => (waiting ??= []), true);
+  // A press that turns into a drag ends without a `mouseup`.
+  for (const end of ['mouseup', 'dragend'])
+    document.addEventListener(
+      end,
+      () => {
+        const reports = waiting ?? [];
+        waiting = null;
+        for (const report of reports) report();
+      },
+      true,
+    );
+}
+
+/**
+ * Reports a problem, but never while a press is down. The press takes the focus at its start; a sentence
+ * appearing then would push the pressed button away, and the press would miss it.
+ */
+function reportAfterPress(report: () => void) {
+  if (waiting) waiting.push(report);
+  else report();
+}
+
 /** Writes a normalized value the way typing does, so `onChange` and form libraries see it. */
 function replaceTypedValue(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
@@ -52,9 +79,10 @@ export function inputKind(
         if (field?.controlError) field.setControlError(normalize(event.target.value).invalid ?? null);
       },
       onBlur: (event) => {
-        const normalized = normalize(event.target.value);
-        if (normalized.value !== event.target.value) replaceTypedValue(event.target, normalized.value);
-        field?.setControlError(normalized.invalid ?? null);
+        const input = event.target;
+        const { value } = normalize(input.value);
+        if (value !== input.value) replaceTypedValue(input, value);
+        if (field) reportAfterPress(() => field.setControlError(normalize(input.value).invalid ?? null));
         props.onBlur?.(event);
       },
     }),
