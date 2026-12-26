@@ -10,7 +10,6 @@ import {
   AdminAccountDeletionNote,
 } from '@/components/settings/account-deletion-parts';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
-import { MaintenanceLookaheadBody, VisibleColumnsBody } from '@/components/settings/jobs-projects-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import {
   DangerZoneFrame,
@@ -124,39 +123,6 @@ export function AccountSecuritySkeleton({
           </>
         )}
       </AccountDeletionFrame>
-    </>
-  );
-}
-
-export function JobsProjectsSettingsSkeleton({
-  organizationName,
-  canEdit,
-}: {
-  organizationName: string;
-  canEdit: boolean;
-}): ReactElement {
-  return (
-    <>
-      <Card>
-        <SettingsCardHeading {...SETTINGS_CARDS.jobColumns} />
-        <div>
-          <VisibleColumnsBody
-            organizationName={organizationName}
-            checkboxOf={() => <SettingsCheckboxSkeleton />}
-            submit={<ButtonSkeleton>Ansicht speichern</ButtonSkeleton>}
-          />
-        </div>
-      </Card>
-      {canEdit && (
-        <Card>
-          <SettingsCardHeading {...SETTINGS_CARDS.maintenanceLookahead} />
-          <div>
-            <MaintenanceLookaheadBody submit={<ButtonSkeleton>Wartungsvorlauf speichern</ButtonSkeleton>}>
-              <SettingsFieldSkeleton {...SETTINGS_FIELDS.maintenanceLookahead} />
-            </MaintenanceLookaheadBody>
-          </div>
-        </Card>
-      )}
     </>
   );
 }

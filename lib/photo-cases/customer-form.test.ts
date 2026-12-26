@@ -42,7 +42,11 @@ describe("a customer's entry as the Anfrage keeps it", () => {
     expect(request({ text: `${letters}🔥 und mehr` }).summary).toBe(`Etwas anderes: ${letters}🔥…`);
     const half = '🔥'.slice(0, 1);
     const entry = request({ text: half, street: half, city: half, phone: half });
-    expect(JSON.stringify(entry).toWellFormed()).toBe(JSON.stringify(entry));
+    // Field by field: `JSON.stringify` escapes a half sign and would hide it.
+    const { summary, details, address, phone } = entry;
+    expect([summary, details, address, phone].map((value) => value?.isWellFormed())).toEqual(
+      Array(4).fill(true),
+    );
     expect(entry.details).toBe('\ufffd');
   });
 

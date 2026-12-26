@@ -15,7 +15,10 @@ import {
 } from './entry-details-timeline';
 import type { EntryDetailsSnapshot } from './use-entry-details-session';
 
-/** The edit draft of the entry details dialog and the handlers that change it. */
+/**
+ * The times of the entry details dialog and the handlers that change them: the typed ones while
+ * somebody edits, else the recorded ones as last read.
+ */
 export type EntryDetailsDraft = {
   isEditing: boolean;
   setIsEditing: Dispatch<SetStateAction<boolean>>;
@@ -127,6 +130,40 @@ function useOpenedEntries(
   };
 }
 
+/**
+ * The times the dialog shows. The typed ones count only while somebody edits: a dialog that is only
+ * read follows every refresh of the recorded block.
+ */
+function useShownTimes(isEditing: boolean, typed: DraftTimes, snapshot: EntryDetailsSnapshot): DraftTimes {
+  const { clockInDate, clockOutDate, sessionBreaks, isAutomaticBreakMode } = snapshot;
+  const { blockReferenceDate, clockInTimestamp, clockOutTimestamp } = snapshot;
+  const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = typed;
+  return useMemo(() => {
+    const times = isEditing
+      ? { editedClockIn, editedClockOut, editedBreaks, editedBlockDate }
+      : {
+          editedClockIn: clockInDate,
+          editedClockOut: clockOutDate,
+          editedBreaks: isAutomaticBreakMode ? [] : buildEditableBreaks(sessionBreaks),
+          editedBlockDate: null,
+        };
+    return timesOnBlockDay(times, blockReferenceDate, clockInTimestamp, clockOutTimestamp);
+  }, [
+    isEditing,
+    editedClockIn,
+    editedClockOut,
+    editedBreaks,
+    editedBlockDate,
+    clockInDate,
+    clockOutDate,
+    isAutomaticBreakMode,
+    sessionBreaks,
+    blockReferenceDate,
+    clockInTimestamp,
+    clockOutTimestamp,
+  ]);
+}
+
 /** Gives the draft one new break between two times, once both stand. */
 function addBreakBetween(
   start: Date | null,
@@ -147,8 +184,7 @@ export function useEntryDetailsDraft({
   startInEditMode,
   snapshot,
 }: EntryDetailsDraftOptions): EntryDetailsDraft {
-  const { isAutomaticBreakMode, sessionBreaks, clockInTimestamp, clockOutTimestamp } = snapshot;
-  const { clockInDate, clockOutDate, hasCanonicalSegment, blockReferenceDate } = snapshot;
+  const { isAutomaticBreakMode, sessionBreaks, clockInDate, clockOutDate, hasCanonicalSegment } = snapshot;
   const [error, setError] = useState<string | null>(null);
   // The times as recorded, or as typed since. A new day of the block stands beside them and is never
   // worked into them: a date typed digit by digit passes through days that would change them for good.
@@ -181,23 +217,10 @@ export function useEntryDetailsDraft({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see the keyed-on-open note above
   }, [open]);
 
-  const blockTimes = useMemo(
-    () =>
-      timesOnBlockDay(
-        { editedClockIn, editedClockOut, editedBreaks, editedBlockDate },
-        blockReferenceDate,
-        clockInTimestamp,
-        clockOutTimestamp,
-      ),
-    [
-      editedClockIn,
-      editedClockOut,
-      editedBreaks,
-      editedBlockDate,
-      blockReferenceDate,
-      clockInTimestamp,
-      clockOutTimestamp,
-    ],
+  const blockTimes = useShownTimes(
+    isEditing,
+    { editedClockIn, editedClockOut, editedBreaks, editedBlockDate },
+    snapshot,
   );
 
   const restartDraft = (editing: boolean) => {

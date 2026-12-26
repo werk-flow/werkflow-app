@@ -105,8 +105,7 @@ world.tables.client_request_events = ['sent_by_customer', 'updated'].map((event_
   event_payload: {},
   created_at: followUp.dueAt,
   created_by: null,
-  client_requests: received,
-  'client_requests.client_id': ownClientId,
+  client_requests: { client_id: ownClientId, ...received },
 }));
 const bundle = await getCustomerRelationshipBundle(ownClientId);
 assert.ok(bundle.success);
