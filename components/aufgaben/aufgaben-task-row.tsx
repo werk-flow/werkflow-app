@@ -8,6 +8,7 @@ import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { CALENDAR_DISPATCH_STATE_LABELS } from '@/lib/calendar/board';
 import { formatOpenSince } from '@/lib/attention/task-sections';
 import { formatGermanDate, formatGermanDateRange, formatBerlinDateTime } from '@/lib/utils';
+import { VISIT_OUTCOME_LABELS } from '@werkflow/copy/visit-outcome';
 import { AccountDeletionTaskRow } from './account-deletion-task-row';
 
 type AttentionApprovalTask = Extract<
@@ -161,7 +162,7 @@ function JobPastLastVisitTaskRow({
 }
 
 function VisitReviewTaskRow({ task }: { task: Extract<AttentionTask, { sourceType: 'job_visit_review' }> }) {
-  const outcome = task.outcome === 'partial' ? 'Teilweise erledigt' : 'Nicht möglich';
+  const outcome = VISIT_OUTCOME_LABELS[task.outcome];
   const reported = `gemeldet von ${task.reporterName} am ${formatBerlinDateTime(task.reportedAt)}`;
   return (
     <TaskLink

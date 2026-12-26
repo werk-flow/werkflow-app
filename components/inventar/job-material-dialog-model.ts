@@ -1,8 +1,11 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
+import { openMaterialQuantity, proposedMaterialQuantity } from '@werkflow/domain/material-line';
 import type { InventoryLocation, InventoryPickerOption, JobMaterialLine } from '@/lib/inventory/types';
 import { formatInventoryQuantity, INVENTORY_ITEM_TYPE_LABELS } from '@/lib/inventory/types';
-import { parseDecimalInput } from '@/lib/ui/decimal';
+import { formatDecimalDe, parseDecimalInput } from '@/lib/ui/decimal';
 import { normalizeSearchText } from '@/lib/ui/search';
+
+export { openMaterialQuantity };
 
 export type MaterialDialogMode = 'plan' | 'take' | 'use' | 'return' | 'edit';
 
@@ -51,17 +54,6 @@ export function materialDialogCatalog({
 type ValidatedMaterialRow = { row: MaterialDialogRow; quantity: number };
 
 export const NO_LOCATION_VALUE = '__no_location__';
-
-// Quantities are stored with three fractional digits (numeric(12,3)); a
-// prefill must keep them, or a dialog would save a rounded quantity.
-function quantityToInput(quantity: number): string {
-  return Number.isInteger(quantity)
-    ? String(quantity)
-    : quantity.toLocaleString('de-DE', {
-        maximumFractionDigits: 3,
-        useGrouping: false,
-      });
-}
 
 const MODE_FAILURE_MESSAGES: Record<MaterialDialogMode, string> = {
   plan: 'Das Material konnte nicht geplant werden.',
@@ -165,31 +157,14 @@ export function getLocationOptions(
   return locations.map((location) => ({ id: location.id, label: location.name }));
 }
 
-/**
- * Taken and neither used nor returned yet: what a worker can still use or
- * return, in the stored thousandths, so 0.3 − 0.1 reads 0.2 and not just below.
- */
-export function openMaterialQuantity(
-  line: Pick<JobMaterialLine, 'takenQuantity' | 'usedQuantity' | 'returnedQuantity'>,
-): number {
-  const open = line.takenQuantity - line.usedQuantity - line.returnedQuantity;
-  return Math.max(0, Math.round(open * 1000) / 1000);
-}
-
 export function buildDialogRow(
   item: InventoryPickerOption,
   locations: InventoryLocation[],
   mode: MaterialDialogMode,
   line?: JobMaterialLine,
 ): MaterialDialogRow {
-  const remainingPlanned = line ? Math.max(0, line.plannedQuantity - line.takenQuantity) : 0;
-  const stillOpen = line ? openMaterialQuantity(line) : 0;
   const defaultQuantity =
-    mode === 'return' || mode === 'use'
-      ? stillOpen || 1
-      : mode === 'take'
-        ? remainingPlanned || 1
-        : line?.plannedQuantity || 1;
+    mode === 'plan' || mode === 'edit' ? line?.plannedQuantity || 1 : proposedMaterialQuantity(mode, line);
 
   return {
     key: line?.id ?? `${item.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -197,7 +172,7 @@ export function buildDialogRow(
     lineId: line?.id ?? null,
     itemId: item.id,
     locationId: getDefaultLocationId(item, locations, mode, line?.preferredLocationId),
-    quantity: quantityToInput(defaultQuantity),
+    quantity: formatDecimalDe(defaultQuantity, 3),
     notes: line?.notes ?? '',
     takenQuantity: line?.takenQuantity ?? 0,
     returnedQuantity: line?.returnedQuantity ?? 0,
@@ -277,7 +252,7 @@ export function addItemToDialogRows(
       row.itemId === item.id
         ? {
             ...row,
-            quantity: quantityToInput(parseDecimalInput(row.quantity) + 1),
+            quantity: formatDecimalDe(parseDecimalInput(row.quantity) + 1, 3),
           }
         : row,
     );
