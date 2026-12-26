@@ -313,3 +313,25 @@ test('the record opens with work on phones and keeps next first in the middle on
   expect(layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main']] } })).toEqual([]);
   expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
 });
+test('only comparisons place the original between checks and lines, with the form after it on phones', () => {
+  const record = {
+    pattern: 'record-page',
+    375: { rows: ['header', 'main', 'facts', 'original', 'side', 'history'], inside: { main: ['next'] } },
+    1280: { rows: ['header', ['facts', 'main'], 'original', 'side', 'history'] },
+    1920: { rows: ['header', ['facts', 'main', 'side'], 'original', 'history'] },
+  } as const;
+  expect(layoutProblems(readLayout(record))).toEqual([]);
+  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const;
+  const nested = { facts: form };
+  const misplaced = { ...record, 375: { ...record[375], nested } };
+  expect(layoutProblems(misplaced)).toContainEqual(expect.stringContaining('375 px: keep the original'));
+  expect(
+    layoutProblems({
+      ...record,
+      375: { rows: ['header', 'main', 'original', 'facts', 'side', 'history'], nested },
+    }),
+  ).toEqual([]);
+  expect(
+    layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main'], 'side', 'original'] } }),
+  ).toContainEqual(expect.stringContaining('1280 px: keep the original'));
+});

@@ -33,10 +33,27 @@ const DETAIL_COLUMN_LAYOUTS = {
 export type DetailColumnLayout = keyof typeof DETAIL_COLUMN_LAYOUTS;
 
 /** The `detail` size container and the column grid of a detail page or its skeleton. */
-export function DetailColumns({ layout, children }: { layout: DetailColumnLayout; children: ReactNode }) {
+export function DetailColumns({
+  layout,
+  children,
+  compare,
+}: {
+  compare?: boolean;
+  layout: DetailColumnLayout;
+  children: ReactNode;
+}) {
   return (
     <div className="@container/detail">
-      <div className={cn('grid grid-cols-1 wrap-anywhere', DETAIL_COLUMN_LAYOUTS[layout])}>{children}</div>
+      <div
+        className={cn(
+          'grid grid-cols-1 wrap-anywhere',
+          DETAIL_COLUMN_LAYOUTS[layout],
+          compare &&
+            '@4xl/detail:[&.record-standard]:grid-rows-[auto_auto_auto_1fr] @7xl/detail:[&.record-standard]:grid-rows-[auto_auto_1fr]',
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }

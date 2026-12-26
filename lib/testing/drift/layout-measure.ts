@@ -220,6 +220,18 @@ function openParts(): void {
     while (shared && !shared.contains(then)) shared = shared.parentElement;
     const a = shared && reach(first, shared);
     const b = shared && reach(then, shared);
+    // The pinned submit covers fields while they scroll. Compare the last field
+    // with the space the footer still occupies at the end of the form.
+    if (
+      a &&
+      b &&
+      then.matches('[data-pattern-region="facts"] form > [data-pattern-region="actions"]') &&
+      helpers.root.querySelector('[data-pattern-region="original"]') &&
+      getComputedStyle(then).position === 'sticky'
+    ) {
+      const form = then.parentElement;
+      if (form) b.top = Math.round(form.getBoundingClientRect().bottom - then.getBoundingClientRect().height);
+    }
     return a && b ? [a, b] : null;
   };
   helpers.partAt = (path) =>
@@ -277,13 +289,23 @@ function checkPart({ path, arrangement }: PartCheck): void {
         return element ? [{ region, element }] : [];
       }),
     );
+    // On a comparison the two outer tracks span subsequent rows of work.
+    const spanning =
+      name === 'record-page' && !parent && shown.has('original')
+        ? placed.find((row) => row.length > 1 && row.some(({ region }) => region === 'facts'))
+        : undefined;
     placed.forEach((row, index) =>
       row.forEach((entry, at) => {
         const earlier = placed.slice(0, index).flat();
         if (
           earlier.some((above) => {
             const edges = pair(above.element, entry.element);
-            return edges !== null && edges[1].top < edges[0].bottom;
+            if (!edges) return false;
+            if (spanning?.includes(above)) {
+              if (above.region === 'facts') return edges[1].left < edges[0].right;
+              if (above.region === 'side') return edges[1].right > edges[0].left;
+            }
+            return edges[1].top < edges[0].bottom;
           })
         )
           add(`${entry.region} starts above the end of the row before it in ${parent ?? 'the top'}`);

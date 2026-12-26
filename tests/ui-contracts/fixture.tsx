@@ -1,3 +1,4 @@
+import { ComparisonRecord } from './foundation-comparison';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -897,6 +898,8 @@ createRoot(root).render(
     <DriftFixture />
   ) : window.uiContractFixture === 'drift-layouts' ? (
     <DriftLayoutFixture />
+  ) : window.uiContractFixture === 'comparison' ? (
+    <ComparisonRecord />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'section' ? (
