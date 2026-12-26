@@ -50,7 +50,7 @@ async function seedAnsweredPhotos(
 }
 
 /**
- * What the office asked the customer of a sent case for two days ago, and the address of its link. `answer` is what
+ * What the office asked the customer of a case for two days ago, the day after it was sent, and the address of its link. `answer` is what
  * the customer sent the day after; `withdrawn` a request the office took back.
  */
 export async function seedFurtherRequest(
@@ -61,6 +61,13 @@ export async function seedFurtherRequest(
   const admin = createAdminClient();
   const asked = new Date(Date.now() - 2 * DAY_MS).toISOString();
   const later = new Date(Date.now() - DAY_MS).toISOString();
+  const sent = new Date(Date.now() - 3 * DAY_MS).toISOString();
+  await admin
+    .from('photo_cases')
+    .update({ link_opened_at: sent, received_at: sent })
+    .eq('organization_id', world.orgId)
+    .eq('id', caseId)
+    .throwOnError();
   const { data } = await admin
     .from('photo_case_rounds')
     .insert({

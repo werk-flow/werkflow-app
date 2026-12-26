@@ -210,6 +210,7 @@ function useMissing(
   const [attempted, setAttempted] = useState(false);
   const [opened] = useState(missing);
   const [seen, setSeen] = useState(missing);
+  // The refusal's code: its words, and whether the Anfrage has ended, follow from it.
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction((input: PhotoCaseLinkInput) =>
     answered(issuePhotoCaseLink(input)),
@@ -220,7 +221,8 @@ function useMissing(
   return {
     wanted,
     replacedWords: replacedWords(opened, replaced),
-    failure,
+    failure: failure && failureWords(failure),
+    refusedAsEnded: failure === 'photo_case_not_open',
     isPending,
     error: attempted ? invalid : undefined,
     change: (next: string) => {
@@ -242,7 +244,7 @@ function useMissing(
         request: { attemptKey, wanted, replaces: replaced?.id ?? null },
       });
       if (answer.success) return onIssued(answer.link);
-      setFailure(failureWords(answer.error));
+      setFailure(answer.error);
       if (ENDED_ATTEMPT.has(answer.error)) setAttemptKey(crypto.randomUUID());
     },
   };
@@ -266,7 +268,8 @@ export function AskCustomerDialog({
   onIssued: (link: IssuedPhotoLink) => void;
 }) {
   const form = useMissing(organizationId, caseId, missing, onIssued);
-  const ended = !askable && !form.isPending;
+  // The refusal alone is enough: the refresh that brings the ended Anfrage may fail.
+  const ended = (!askable || form.refusedAsEnded) && !form.isPending;
   return (
     <DialogLayout
       open

@@ -256,10 +256,13 @@ test('an Anfrage somebody else ended leaves the typed text in the dialog and off
   await pressed(page, 'Link erstellen').click();
   await expectHeldWrite(page, 'further-link');
   await answerHeldWrite(page, 'photo_case_not_open');
-  await show(page, 'converted');
-  await expect(dialog.getByRole('alert')).toContainText('Diese Anfrage ist nicht mehr offen.');
-  await expect(dialog).toContainText('Heizkörper');
-  await expect(pressed(page, 'Link erstellen')).toHaveCount(0);
+  // The refusal is enough, also when the refresh that follows it fails.
+  for (const read of ['failed', 'converted'] as const) {
+    await show(page, read);
+    await expect(dialog.getByRole('alert')).toContainText('Diese Anfrage ist nicht mehr offen.');
+    await expect(dialog).toContainText('Heizkörper');
+    await expect(pressed(page, 'Link erstellen')).toHaveCount(0);
+  }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
@@ -361,9 +364,9 @@ test('a further answer stands above the first sending, with what the office had 
 }) => {
   await open(page, 'answered', 375);
   const titles = await sectionTitles(page);
-  expect(titles.findIndex((title) => title.startsWith('Nachgereicht am 26.12.2026'))).toBeLessThan(
-    titles.indexOf('Anliegen'),
-  );
+  const later = titles.findIndex((title) => title.startsWith('Nachgereicht am 26.12.2026'));
+  expect(later).toBeGreaterThanOrEqual(0);
+  expect(later).toBeLessThan(titles.indexOf('Anliegen'));
   await expect(visibleText(page, 'Es klebt <i>unten</i>.')).toBeVisible();
   await expect(visibleText(page, 'Angefordert am 25.12.2026:')).toBeVisible();
   await expect(visibleText(page, 'Vom 25.12.2026')).toBeVisible();
