@@ -3,6 +3,7 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import type { Client } from '@/lib/jobs/types';
+import { repeatBrokenRead } from '@/lib/data/repeat-broken-read';
 import { readCauseHeaders } from '@/lib/realtime/read-cause';
 
 /** `aktiv` lists the active customers, `archiviert` only the archived ones. */
@@ -86,11 +87,15 @@ export async function fetchCustomerPage(
     search: input.search,
     view: input.view,
   });
-  const response = await fetch(`/api/customer-page?${query}`, {
-    cache: 'no-store',
-    headers: readCauseHeaders(signal),
+  const response = await repeatBrokenRead(
+    () =>
+      fetch(`/api/customer-page?${query}`, {
+        cache: 'no-store',
+        headers: readCauseHeaders(signal),
+        signal,
+      }),
     signal,
-  });
+  );
   if (!response.ok) throw new Error('customer_page_read_failed');
   const data = customerPageSchema.parse(await response.json());
   if (data.clients.some((client) => client.organizationId !== input.organizationId))
