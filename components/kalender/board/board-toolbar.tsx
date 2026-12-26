@@ -20,7 +20,7 @@ import { BOARD_FILTER_LABEL, BOARD_HORIZON_CLASS, BoardDensityLabel } from './bo
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-view-tabs';
+import { CalendarLayers, CalendarMemberFilter, layerClass } from '../calendar-filters';
 import type { CalendarMember } from '../members';
 
 type BoardToolbarProps = {

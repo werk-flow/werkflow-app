@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { CalendarLayers, CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
+import { CalendarLayers } from '@/components/kalender/calendar-filters';
+import { CalendarViewTabs } from '@/components/kalender/calendar-view-tabs';
 import type { CalendarView } from '@/components/kalender/calendar-container';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { Input } from '@/components/ui/input';
