@@ -10,7 +10,7 @@ import { SkeletonList, SkeletonTable, type SkeletonColumn } from '@/components/u
 export function SearchableListSkeleton({
   label,
   columns,
-  filters = ['filter'],
+  filters = ['status'],
 }: {
   /** What loads, for a screen reader: „Angebote werden geladen.“ */
   label: string;
