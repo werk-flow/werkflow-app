@@ -1,7 +1,14 @@
-import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import {
+  addLocalDays,
+  formatBerlinLocalDate,
+  getLocalDayEnd,
+  getLocalDayStart,
+} from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
+import { recordedActivityByDay } from '@/lib/time-accounts/calculation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import type { TimeActivityInterval } from '@/lib/time-accounts/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { applyApprovedTimeCorrections } from './projection';
 import type { RecordedTime } from './recorded-time';
@@ -102,9 +109,10 @@ export type PendingTime = {
  */
 function withPendingApproved({ corrections, recorded }: PendingTime): TimeCorrectionApplicationProjection[] {
   const applications = [...recorded.applications];
+  const replaced = new Set(applications.flatMap((application) => application.sources.map(({ id }) => id)));
   for (const { id, revision, sources } of corrections) {
-    const replaced = new Set(applications.flatMap((application) => application.sources.map(({ id }) => id)));
     if (sources.some((source) => replaced.has(source.id))) continue;
+    for (const source of sources) replaced.add(source.id);
     applications.push({
       applicationId: id,
       requestId: id,
@@ -116,6 +124,29 @@ function withPendingApproved({ corrections, recorded }: PendingTime): TimeCorrec
     });
   }
   return applications;
+}
+
+/**
+ * The work in the intervals, rounded as the Zeitkonto rounds it. The days between the first and the last
+ * day of an interval are whole minutes, so they are added at once: an older interval can span years.
+ */
+function workMinutes(intervals: readonly TimeActivityInterval[]): number {
+  let minutesBetween = 0;
+  const work = intervals.filter(({ activityKind }) => activityKind !== 'break');
+  const atEnds = work.flatMap((interval) => {
+    const firstDayEnd = getLocalDayEnd(new Date(interval.startedAt)).getTime() + 1;
+    const lastDayStart = getLocalDayStart(new Date(interval.endedAt)).getTime();
+    if (lastDayStart <= firstDayEnd) return [interval];
+    minutesBetween += (lastDayStart - firstDayEnd) / 60_000;
+    return [
+      { ...interval, endedAt: new Date(firstDayEnd).toISOString() },
+      { ...interval, startedAt: new Date(lastDayStart).toISOString() },
+    ].filter(({ startedAt, endedAt }) => Date.parse(startedAt) < Date.parse(endedAt));
+  });
+  return recordedActivityByDay(atEnds).reduce(
+    (total, { sourceMinutes }) => total + sourceMinutes,
+    minutesBetween,
+  );
 }
 
 /**
@@ -133,10 +164,7 @@ export function summarizePendingTime(pending: PendingTime): ProvisionalTimeSumma
     const counted = applyApprovedTimeCorrections(entries, applications, organizationId).filter(
       (entry) => entry.userId === userId,
     );
-    const milliseconds = buildLegacyIntervals(counted, '')
-      .filter(({ activityKind }) => activityKind !== 'break')
-      .reduce((total, { startedAt, endedAt }) => total + Date.parse(endedAt) - Date.parse(startedAt), 0);
-    return Math.round(milliseconds / 60_000);
+    return workMinutes(buildLegacyIntervals(counted, ''));
   };
   const submitted = new Set(submissions.flat().map(({ id }) => id));
   const runs = [

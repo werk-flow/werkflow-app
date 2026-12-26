@@ -20,6 +20,7 @@ import { hydrateCorrectionRequests, readCorrectionRequestList } from './request-
 import { readCorrectionSources } from './correction-sources';
 import { summarizePendingTime, type PendingTime, type ProvisionalTimeSummary } from './provisional-summary';
 import { readRecordedTimeWindow } from './recorded-time';
+import { keepEffectiveFacts, readRecordByUser } from './person-corrections';
 import { groupPendingEntries } from '@/lib/time-tracking/pending-sessions';
 import { toTimeEntry, type TimeEntry } from '@/lib/time-tracking/types';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
@@ -330,7 +331,7 @@ async function readPendingTime(
   const firstDay = getLocalDayStart(new Date(Math.min(...instants)));
   const lastDay = getLocalDayEnd(new Date(Math.max(...instants)));
   const admin = createSupabaseAdminClient();
-  const [sources, recorded] = await Promise.all([
+  const read = await Promise.all([
     readCorrectionSources(
       admin,
       organizationId,
@@ -344,9 +345,11 @@ async function readPendingTime(
       to: new Date(getLocalDayEnd(new Date(lastDay.getTime() + 1)).getTime() + 1).toISOString(),
       endRunningAt: new Date(),
     }),
-  ]);
-  if (!sources || !recorded) {
-    logError('getProvisionalTimeSummary: recorded time or sources read failed');
+    readRecordByUser(admin, organizationId, [userId]),
+  ]).catch(() => null);
+  const [sources, recorded, recordByUser] = read ?? [];
+  if (!sources || !recorded || !recordByUser) {
+    logError('getProvisionalTimeSummary: recorded time, sources or employee record read failed');
     return null;
   }
   return {
@@ -356,6 +359,9 @@ async function readPendingTime(
       revision,
       sources: sources.get(`${id}:${revision.revision}`) ?? [],
     })),
-    recorded,
+    recorded: {
+      entries: recorded.entries,
+      applications: keepEffectiveFacts(recorded.applications, recordByUser),
+    },
   };
 }

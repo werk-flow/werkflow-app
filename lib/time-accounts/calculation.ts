@@ -164,21 +164,18 @@ function supplementSecondsForDay(args: {
   );
 }
 
-function buildActivityBuckets(
-  policy: TimeAccountPolicy,
+type RecordedActivity = {
+  localDate: string;
+  context: TimeActivityContext;
+  sourceSeconds: number;
+  sourceIds: Set<string>;
+};
+
+/** The recorded time of each activity on each Berlin day, rounded to whole minutes once per activity and day. */
+export function recordedActivityByDay(
   intervals: readonly TimeActivityInterval[],
-  standbyRules: readonly StandbyRuleVersion[],
-  policyByDate?: ReadonlyMap<string, TimeAccountPolicy>,
-): RoundedTimeBucket[] {
-  const grouped = new Map<
-    string,
-    {
-      localDate: string;
-      context: TimeActivityContext;
-      sourceSeconds: number;
-      sourceIds: Set<string>;
-    }
-  >();
+): (RecordedActivity & { sourceMinutes: number })[] {
+  const grouped = new Map<string, RecordedActivity>();
 
   for (const interval of intervals) {
     const start = new Date(interval.startedAt);
@@ -209,7 +206,19 @@ function buildActivityBuckets(
     }
   }
 
-  return [...grouped.values()]
+  return [...grouped.values()].map((bucket) => ({
+    ...bucket,
+    sourceMinutes: roundSecondsToMinutes(bucket.sourceSeconds).minutes,
+  }));
+}
+
+function buildActivityBuckets(
+  policy: TimeAccountPolicy,
+  intervals: readonly TimeActivityInterval[],
+  standbyRules: readonly StandbyRuleVersion[],
+  policyByDate?: ReadonlyMap<string, TimeAccountPolicy>,
+): RoundedTimeBucket[] {
+  return recordedActivityByDay(intervals)
     .map((bucket) => {
       const percentage = resolveCreditPercentage(
         policyByDate?.get(bucket.localDate) ?? policy,
@@ -218,13 +227,12 @@ function buildActivityBuckets(
         bucket.localDate,
       );
       const creditedSeconds = (bucket.sourceSeconds * percentage) / 100;
-      const sourceRounded = roundSecondsToMinutes(bucket.sourceSeconds);
       const creditedRounded = roundSecondsToMinutes(creditedSeconds);
       return {
         ...bucket.context,
         localDate: bucket.localDate,
         sourceSeconds: bucket.sourceSeconds,
-        sourceMinutes: sourceRounded.minutes,
+        sourceMinutes: bucket.sourceMinutes,
         creditedSeconds,
         creditedMinutes: creditedRounded.minutes,
         roundingDeltaSeconds: creditedRounded.roundingDeltaSeconds,

@@ -37,12 +37,14 @@ test('„Vorgemerkte Zeit“ says what the approval changes', async () => {
       // Running time counts in the live clock, and in the week and the Zeitkonto once it has ended.
       'the work that still runs starts earlier': { ...by(30), week: 0, zeitkonto: 0 },
       'the work that still runs becomes a break': { ...by(-120), week: 0, zeitkonto: 0, clock: 0 },
+      'one of two trips with odd seconds is deleted': by(-30),
+      'one of two shifts with odd seconds is deleted': { ...by(-60), clock: 0 },
     },
     entries: {
-      'starts without an end on both sides of an accepted night': {
-        preview: 0,
-        submissionCount: 2,
-        days: ['2026-11-04', '2026-11-06'],
+      'a start by hand beside a correction of an earlier employee record': {
+        preview: 90,
+        submissionCount: 1,
+        days: ['2026-11-04'],
       },
       // The Zeitkonto counts older time over midnight.
       'the start of a night whose end is accepted': {

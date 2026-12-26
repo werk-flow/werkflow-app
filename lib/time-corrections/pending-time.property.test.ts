@@ -18,33 +18,81 @@ import {
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
 import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
-import { groupEntriesByDate } from '@/lib/time-tracking/helpers';
+import { calculateEmployeePeriod } from '@/lib/time-accounts/calculation';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import type { TimeAccountPolicy } from '@/lib/time-accounts/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
+import { readCorrectedSessions } from './corrected-sessions';
 import { entryCorrectionTarget, recordedTypeOf } from './entry-source';
 import { summarizePendingTime } from './provisional-summary';
 
-// docs/features/time-tracking.md, "Correction lifecycle": „Vorgemerkte Zeit“ is the change the week shows
+// docs/features/time-tracking.md, "Correction lifecycle": „Vorgemerkte Zeit“ is the change the Zeitkonto counts
 // once everything that waits is approved, for a correction of any part of a shift and for any entry by
 // hand (docs/technical/testing.md, "Property tests").
 
-/** The work of the week, counted by its own sessions. */
-const weekMinutes = (entries: readonly TimeEntry[]): number =>
-  Object.values(groupEntriesByDate([...entries]))
-    .flatMap(calculateWorkSessions)
-    .reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+const policy: TimeAccountPolicy = {
+  id: 'policy',
+  version: 1,
+  effectiveFrom: '2020-01-01',
+  vacationTreatment: 'paid',
+  sicknessTreatment: 'paid',
+  warningRules: [],
+  creditRules: (['work', 'callout', 'break'] as const).map((activityKind) => ({
+    activityKind,
+    percentage: 100,
+  })),
+  supplementRules: [],
+};
+
+/** The work a month's preparation stores: uncorrected sessions by their segments, all other time by its entries. */
+function zeitkontoMinutes(time: RecordedTime): number {
+  const { segments, entries: recorded, applications, now } = clockedOut(time);
+  const row = { created_at: '2025-01-01T00:00:00+00:00', updated_at: '2025-01-01T00:00:00+00:00' };
+  const to = new Date(now + 7 * 24 * 60 * MINUTE_MS);
+  const { entries, uncorrected } = readCorrectedSessions({
+    segments: segments.map((segment) => ({ row, segment })),
+    olderEntries: recorded.filter(({ sourceKind }) => sourceKind === 'legacy_entry'),
+    handOvers: [],
+    applications,
+    organizationId: 'org',
+    userByEmployee: new Map([['person-record', 'person']]),
+    window: { from: new Date(0), to, now: to },
+  });
+  const { activityBuckets } = calculateEmployeePeriod({
+    employeeRecordId: 'person-record',
+    periodStart: '2019-12-01',
+    periodEnd: '2026-01-31',
+    previousBalanceMinutes: 0,
+    policy,
+    standbyRules: [],
+    publicHolidayDates: new Set(),
+    dailyTargets: [],
+    accountEvents: [],
+    activityIntervals: [
+      ...uncorrected.map(({ segment }) => ({
+        sourceId: `segment:${segment.id}`,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt ?? '',
+        activityKind: segment.kind,
+        allocationKind: segment.allocationKind,
+      })),
+      ...buildLegacyIntervals(entries, 'person-record'),
+    ],
+  });
+  return activityBuckets
+    .filter(({ activityKind }) => activityKind !== 'break')
+    .reduce((sum, { sourceMinutes }) => sum + sourceMinutes, 0);
+}
 
 const shiftArbitrary = fc.record({
   gap: fc.integer({ min: 1, max: 120 }),
   older: fc.boolean(),
   startsWithBreak: fc.boolean(),
-  lengths: fc.array(fc.integer({ min: 1, max: 100 }), { minLength: 1, maxLength: 5 }),
+  /** In seconds: the clock stamps no whole minutes. */
+  lengths: fc.array(fc.integer({ min: 60, max: 6000 }), { minLength: 1, maxLength: 5 }),
 });
 
-/**
- * One to three shifts, the last one maybe still running. The week counts no older time over midnight
- * (werk-flow/werkflow-planning#1212), so only shifts of the clock are drawn there.
- */
+/** One to three shifts, also over midnight, the last one maybe still running. */
 const recordedArbitrary = fc
   .record({
     date: berlinDateArbitrary.filter((date) => date > '2020-01-01' && date < '2025-12-01'),
@@ -58,10 +106,10 @@ const recordedArbitrary = fc
       ...shifts.map(({ gap, older, startsWithBreak, lengths }, index) => {
         const from = at + gap * MINUTE_MS;
         at = from;
-        const isOlder = older && start <= 500 && index === 0;
+        const isOlder = older && index === 0;
         const isRunning = runs && !isOlder && index === shifts.length - 1;
-        const pieces = lengths.map((minutes, place): Piece => {
-          at += minutes * MINUTE_MS;
+        const pieces = lengths.map((seconds, place): Piece => {
+          at += seconds * 1000;
           return {
             kind: (place % 2 === 0) === startsWithBreak ? 'break' : 'work',
             until: isRunning && place === lengths.length - 1 ? null : at,
@@ -147,7 +195,7 @@ function preview(
   return summary.proposedMinutes - summary.beforeMinutes;
 }
 
-describe('„Vorgemerkte Zeit“ against the week', () => {
+describe('„Vorgemerkte Zeit“ against the Zeitkonto', () => {
   test('is what the approval of the waiting corrections changes', () => {
     fc.assert(
       fc.property(
@@ -166,8 +214,9 @@ describe('„Vorgemerkte Zeit“ against the week', () => {
             if (candidate) waiting.push(candidate);
           }
           fc.pre(waiting.length > 0);
-          const week = (read: RecordedTime) => weekMinutes(effectiveEntries(clockedOut(read)));
-          expect(preview(time, waiting)).toBe(week(approved(time, ...waiting)) - week(time));
+          expect(preview(time, waiting)).toBe(
+            zeitkontoMinutes(approved(time, ...waiting)) - zeitkontoMinutes(time),
+          );
         },
       ),
     );

@@ -2,15 +2,19 @@
 // over the real submission, approval and week. Prints as JSON for each case what the overview says and
 // what the approval of everything that waits then changes.
 import assert from 'node:assert/strict';
+import type { TimeTravelRoute } from '@werkflow/contracts/time-activity';
 import { ORGANIZATION_A } from './action-boundary-world';
 import {
+  adminId,
   approveTogether,
   as,
+  at,
   boundary,
   clock,
   correct,
   goTo,
   minutes,
+  newId,
   onTheWeb,
   readClock,
   recordEntry,
@@ -24,6 +28,14 @@ import {
 const { getProvisionalTimeSummary } = await import('@/lib/time-corrections/read-actions');
 
 type Part = [time: string, kind: Parameters<typeof clock>[2]];
+
+const trip = (travelRoute: TimeTravelRoute): Part[1] => ({
+  kind: 'travel',
+  allocationKind: 'unallocated',
+  jobId: null,
+  travelRoute,
+  travelRole: 'driver',
+});
 
 async function shift(end: string | null, ...parts: Part[]): Promise<void> {
   for (const [index, [time, kind]] of parts.entries()) await clock(time, index ? 'switch' : 'start', kind);
@@ -68,12 +80,13 @@ async function filed(play: () => Promise<void>, corrections: () => Submission[],
   assert.equal(await approveTogether(), 'approved');
   const after = await minutes();
   assert.equal((await summary()).count, 0);
+  // The week and the clock keep the seconds of an entry; only the Zeitkonto stores whole minutes.
   return {
     preview: waiting.proposedMinutes - waiting.beforeMinutes,
     count: waiting.count,
-    week: after.week.work - before.week.work,
+    week: Math.round(after.week.work - before.week.work),
     zeitkonto: after.zeitkonto.work - before.zeitkonto.work,
-    clock: (await readClock()).shows.presence - shown,
+    clock: Math.round((await readClock()).shows.presence - shown),
   };
 }
 
@@ -109,22 +122,83 @@ const corrections = {
     () => [change(0, 'reclassify', boundary('clock_in', '08:00', { activityKind: 'break' }))],
     '10:00',
   ),
+  // The Zeitkonto rounds each day on its own: 60 minutes on both, not 121 together.
+  'one of two shifts with odd seconds is deleted': await filed(
+    async () => {
+      await shift('09:00:20', ['08:00', 'work']);
+      await shift('33:00:20', ['32:00', 'work']);
+    },
+    () => [change(0, 'delete')],
+    '40:00',
+  ),
+  // It also rounds each kind of trip on its own: 30 minutes on both, not 61 together.
+  'one of two trips with odd seconds is deleted': await filed(
+    () =>
+      shift(
+        '15:30:20',
+        ['08:00', trip('company_to_site')],
+        ['08:30:20', 'work'],
+        ['15:00', trip('site_to_company')],
+      ),
+    () => [change(2, 'delete')],
+  ),
 };
 
-/** What the overview says of entries by hand that wait beside accepted time. */
+/** What the overview says of entries by hand that wait beside accepted time, and what the Zeitkonto counts. */
 async function byHand(play: () => Promise<void> | void) {
   startCase();
   await play();
-  goTo('60:00');
+  goTo('40:00');
   const { beforeMinutes, proposedMinutes, submissionCount, days } = await summary();
+  const before = (await minutes()).zeitkonto.work;
+  for (const entry of rowsOf('time_entries')) entry.status = 'approved';
+  assert.deepEqual([beforeMinutes, proposedMinutes], [before, (await minutes()).zeitkonto.work]);
   return { preview: proposedMinutes - beforeMinutes, submissionCount, days };
 }
 
+/** An approved correction of an earlier employee record of the person, who holds a new one now. */
+function correctOnFormerRecord(from: string, of: Submission['source']) {
+  const requestId = newId();
+  const common = { organization_id: ORGANIZATION_A, request_id: requestId, revision: 1 };
+  const snapshot = {
+    schemaVersion: 1,
+    facts: [
+      {
+        ...boundary('clock_in', from),
+        userId: workerId,
+        employeeRecordId: newId(),
+        jobId: null,
+        isManual: true,
+      },
+    ],
+  };
+  rowsOf('time_correction_applications').push({
+    ...common,
+    id: newId(),
+    applied_by: adminId,
+    applied_at: at('10:00'),
+    source_fingerprint: 'fingerprint',
+    before_snapshot: snapshot,
+    applied_snapshot: snapshot,
+  });
+  rowsOf('time_correction_request_sources').push({
+    ...common,
+    ordinal: 0,
+    source_kind: of?.kind,
+    source_version: 'version',
+    time_segment_id: null,
+    time_entry_id: of?.id,
+    correction_application_id: null,
+  });
+}
+
 const entries = {
-  'starts without an end on both sides of an accepted night': await byHand(async () => {
-    await shift('50:00', ['46:00', 'work']);
-    recordEntry('08:00', { type: 'clock_in', status: 'pending' });
-    recordEntry('56:00', { type: 'clock_in', status: 'pending' });
+  // The correction still replaces the start of 08:00, and its own start counts for nobody.
+  'a start by hand beside a correction of an earlier employee record': await byHand(() => {
+    recordEntry('08:00', { type: 'clock_in', status: 'approved' });
+    correctOnFormerRecord('07:00', { kind: 'legacy_entry', id: text(rowsOf('time_entries')[0]?.id) });
+    recordEntry('10:00', { type: 'clock_out', status: 'approved' });
+    recordEntry('08:30', { type: 'clock_in', status: 'pending' });
   }),
   'the start of a night whose end is accepted': await byHand(() => {
     recordEntry('22:00', { type: 'clock_in', status: 'pending' });

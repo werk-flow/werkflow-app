@@ -14,6 +14,7 @@ mock.module('@werkflow/domain/berlin', () => ({
   },
 }));
 const { summarizePendingTime } = await import('./provisional-summary');
+const { recordedActivityByDay } = await import('@/lib/time-accounts/calculation');
 
 const summaryOf = (
   corrections: readonly Waiting[],
@@ -180,14 +181,24 @@ describe('the pending corrections in sum', () => {
   test('take steps bounded by the stored facts, not by the days between them', () => {
     // A legacy interval from 02.01.2023 to 27.10.2026, removed by the correction.
     const legacy = snapshot(
-      fact('clock_in', '2023-01-02T07:00:00.000Z'),
-      fact('clock_out', '2026-10-27T15:00:00.000Z'),
+      fact('clock_in', '2023-01-02T07:00:20.000Z'),
+      fact('clock_out', '2026-10-27T15:00:20.000Z'),
     );
+    const zeitkonto = recordedActivityByDay([
+      {
+        sourceId: 'legacy',
+        startedAt: '2023-01-02T07:00:20.000Z',
+        endedAt: '2026-10-27T15:00:20.000Z',
+        activityKind: 'work',
+        allocationKind: 'unallocated',
+      },
+    ]).reduce((sum, { sourceMinutes }) => sum + sourceMinutes, 0);
     dayStepCount = 0;
     const summary = summaryOf([request(legacy, snapshot())], 'user');
     // At most one week's listing per stored fact.
     expect(dayStepCount).toBeLessThanOrEqual(legacy.facts.length * 8);
     expect(summary.days).toEqual([{ first: '2023-01-02', last: '2026-10-27' }]);
+    expect(summary.beforeMinutes).toBe(zeitkonto);
   });
 });
 
