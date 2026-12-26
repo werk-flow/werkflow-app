@@ -302,11 +302,13 @@ const BUILD_LOG_TOOLS = new Set(['list_deployment_events', 'get_deployment_build
 /** A deployment id, never a hostname: an alias can point at a production deployment. */
 const DEPLOYMENT_ID = /^dpl_[A-Za-z0-9]+$/;
 
-/** Filter before taking the newest 20 runs. Pushes update DEV but never build staging. */
-export const STAGING_DISPATCHES =
-  'repos/werk-flow/werkflow-app/actions/workflows/staging.yml/runs?event=workflow_dispatch&branch=main&per_page=20';
+const STAGING_PAGE_SIZE = 20;
+
+/** Filter before taking the first page. Pushes update DEV but never build staging. */
+export const STAGING_DISPATCHES = `repos/werk-flow/werkflow-app/actions/workflows/staging.yml/runs?event=workflow_dispatch&branch=main&per_page=${STAGING_PAGE_SIZE}`;
 
 const stagingDispatchesSchema = z.object({
+  total_count: z.number().int().nonnegative(),
   workflow_runs: z.array(
     z.object({
       path: z.literal('.github/workflows/staging.yml'),
@@ -320,7 +322,11 @@ const stagingDispatchesSchema = z.object({
 /** GitHub's REST run node ids for the batched annotation lookup. */
 export function stagingDispatchIds(answer: unknown): string[] | undefined {
   const parsed = stagingDispatchesSchema.safeParse(answer);
-  return parsed.success ? parsed.data.workflow_runs.map((run) => run.node_id) : undefined;
+  if (!parsed.success) return undefined;
+  const { total_count, workflow_runs } = parsed.data;
+  if (workflow_runs.length !== Math.min(total_count, STAGING_PAGE_SIZE)) return undefined;
+  const ids = workflow_runs.map((run) => run.node_id);
+  return new Set(ids).size === ids.length ? ids : undefined;
 }
 
 /** Read the Deploy staging annotations for those dispatches in one request. */

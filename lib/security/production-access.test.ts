@@ -13,6 +13,7 @@ import {
   productionMcpRefusal,
   stagingDeploymentJobs,
   stagingDeploymentLogged,
+  stagingDispatchIds,
   STAGING_SCRIPT_MARKS,
   stagingScriptsCurrent,
   supabaseProjectRefs,
@@ -278,20 +279,11 @@ const stagingAnswer = (
   },
 });
 
+const DEPLOY = { event: 'workflow_dispatch', branch: 'main', job: 'Deploy staging' };
 const RUNS = [
-  {
-    event: 'workflow_dispatch',
-    branch: 'main',
-    job: 'Deploy staging',
-    annotations: ['Staging deployment dpl_staged of abc.'],
-  },
-  {
-    event: 'workflow_dispatch',
-    branch: 'main',
-    job: 'Deploy staging',
-    annotations: ['The staging build dpl_red ended ERROR.'],
-  },
-  { event: 'workflow_dispatch', branch: 'main', job: 'Migrate DEV', annotations: ['dpl_migrate'] },
+  { ...DEPLOY, annotations: ['Staging deployment dpl_staged of abc.'] },
+  { ...DEPLOY, annotations: ['The staging build dpl_red ended ERROR.'] },
+  { ...DEPLOY, job: 'Migrate DEV', annotations: ['dpl_migrate'] },
 ];
 const STAGED = stagingAnswer(RUNS);
 const IDS = STAGED.data.nodes.map((run) => run.id);
@@ -312,10 +304,37 @@ const LOG = [
   '2026-12-21T08:52:11.3633222Z ##[error]The staging build dpl_red ended ERROR.',
 ].join('\r\n');
 
-test('the hook finds a staging dispatch behind 100 newer pushes to main', () => {
-  const { call } = stagingHook();
+const dispatchRow = (node_id: string) => ({
+  node_id,
+  event: 'workflow_dispatch',
+  head_branch: 'main',
+  path: '.github/workflows/staging.yml',
+});
+
+test('staging requires a complete first page of distinct dispatches', () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `WFR_${i}`);
+  const read = (total_count: unknown, rows: string[]) =>
+    stagingDispatchIds({ total_count, workflow_runs: rows.map(dispatchRow) });
+  expect(read(2, ['a'])).toBeUndefined();
+  expect(read(1, ['a', 'b'])).toBeUndefined();
+  expect(read(2, ['a', 'a'])).toBeUndefined();
+  expect(read(25, ids)).toEqual(ids);
+  expect(read(0, [])).toEqual([]);
+  for (const count of [undefined, -1, 25.5, '25']) expect(read(count, ids)).toBeUndefined();
+});
+
+test('the hook finds a staging dispatch behind 100 newer pushes to main and refuses a partial page', () => {
+  const { call, writePage, nodes } = stagingHook();
   const staging = call('dpl_red');
   expect(staging.exitCode, staging.output).toBe(0);
+  writePage(0, []);
+  const empty = call('dpl_red');
+  expect(empty.exitCode).toBe(2);
+  expect(empty.output).toContain('dpl_red is no staging build');
+  writePage(2, nodes.slice(1, 2));
+  const partial = call('dpl_red');
+  expect(partial.exitCode).toBe(2);
+  expect(partial.output).toContain("could not read staging's deployments");
 });
 
 test("only ids that the staging workflow's Deploy staging check runs annotated on main are candidates", () => {
@@ -325,7 +344,8 @@ test("only ids that the staging workflow's Deploy staging check runs annotated o
   for (const answer of [
     null,
     {},
-    { data: { nodes: [null] } },
+    { data: { nodes: [null, ...STAGED.data.nodes.slice(1)] } },
+    { data: { nodes: [...STAGED.data.nodes, ...STAGED.data.nodes] } },
     { errors: [{ message: 'rate limited' }] },
     { ...STAGED, errors: [{ message: 'partial response' }] },
     stagingAnswer(RUNS.slice(1)),
@@ -515,35 +535,29 @@ function stagingHook() {
   const bin = temporaryDirectory('staging-gh-');
   // A Deploy staging check run that no job of its run backs, and an annotation added to the real job's
   // check run, as another workflow's token could write them.
-  const injected = {
-    event: 'workflow_dispatch',
-    branch: 'main',
-    job: 'Deploy staging',
-    annotations: ['dpl_injected'],
-  };
+  const injected = { ...DEPLOY, annotations: ['dpl_injected'] };
   const appended = RUNS.map((run, index) =>
     index === 1 ? { ...run, annotations: [...run.annotations, 'dpl_appended'] } : run,
   );
-  const answer = stagingAnswer([...appended, injected]);
+  const others = Array.from({ length: 20 - appended.length - 1 }, () => ({ ...DEPLOY, annotations: [] }));
+  const { nodes } = stagingAnswer([...appended, injected, ...others]).data;
   const pushes = Array.from({ length: 100 }, (_, index) => ({
     databaseId: 300 + index,
     event: 'push',
     checkSuite: { branch: { name: 'main' }, checkRuns: { nodes: [] } },
   }));
-  const history = [...pushes, ...answer.data.nodes];
+  const history = [...pushes, ...nodes];
   const node = {
     resourcePath: '/werk-flow/werkflow-app/actions/workflows/staging.yml',
     runs: { nodes: history.slice(0, 20) },
   };
   writeFileSync(join(bin, 'unfiltered.json'), JSON.stringify({ data: { node } }));
-  const dispatches = answer.data.nodes.map(({ id }) => ({
-    node_id: id,
-    event: 'workflow_dispatch',
-    head_branch: 'main',
-    path: '.github/workflows/staging.yml',
-  }));
-  writeFileSync(join(bin, 'runs.json'), JSON.stringify({ workflow_runs: dispatches }));
-  writeFileSync(join(bin, 'answer.json'), JSON.stringify(answer));
+  const writePage = (total_count: number, page: typeof nodes, change: object = {}) => {
+    const workflow_runs = page.map(({ id }) => ({ ...dispatchRow(id), ...change }));
+    writeFileSync(join(bin, 'runs.json'), JSON.stringify({ total_count, workflow_runs }));
+    writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { nodes: page } }));
+  };
+  writePage(25, nodes);
   writeFileSync(join(bin, 'jobs.json'), JSON.stringify(JOBS));
   writeFileSync(join(bin, 'job.log'), LOG);
   // The job's scripts as read at its commit: main's own.
@@ -562,7 +576,7 @@ function stagingHook() {
       `    cat "${join(bin, 'runs.json')}" ;;`,
       '  "api graphql") case "$*" in',
       `    *"id=W_staging") cat "${join(bin, 'unfiltered.json')}" ;;`,
-      `    *"ids[]=WFR_100 -f ids[]=WFR_101 -f ids[]=WFR_102 -f ids[]=WFR_103") cat "${join(bin, 'answer.json')}" ;;`,
+      `    *"ids[]=WFR_101"|*"${nodes.map(({ id }) => `ids[]=${id}`).join(' -f ')}") cat "${join(bin, 'answer.json')}" ;;`,
       '    *) exit 3 ;;',
       '  esac ;;',
       `  "api repos/werk-flow/werkflow-app/actions/runs/"*) cat "${join(bin, 'jobs.json')}" ;;`,
@@ -591,11 +605,11 @@ function stagingHook() {
     });
     return { exitCode: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
   };
-  return { bin, call, scripts, writeScripts, dispatches };
+  return { bin, call, scripts, writeScripts, writePage, nodes };
 }
 
 test("the hook reads staging's deployments from GitHub and refuses a production deployment's build log", () => {
-  const { bin, call, scripts, writeScripts, dispatches } = stagingHook();
+  const { bin, call, scripts, writeScripts, writePage, nodes } = stagingHook();
   for (const id of ['dpl_production', 'dpl_injected', 'dpl_appended']) {
     const refused = call(id);
     expect(refused.exitCode, refused.output).toBe(2);
@@ -615,15 +629,12 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
     { head_branch: 'feature' },
     { node_id: null },
   ]) {
-    writeFileSync(
-      join(bin, 'runs.json'),
-      JSON.stringify({ workflow_runs: dispatches.map((run) => ({ ...run, ...change })) }),
-    );
+    writePage(nodes.length, nodes, change);
     const refused = call('dpl_red');
     expect(refused.exitCode).toBe(2);
     expect(refused.output).toContain("could not read staging's deployments");
   }
-  writeFileSync(join(bin, 'runs.json'), JSON.stringify({ workflow_runs: dispatches }));
+  writePage(nodes.length, nodes);
   writeFileSync(join(bin, 'jobs.json'), '{"message":"Bad credentials"}');
   const unconfirmed = call('dpl_red');
   expect(unconfirmed.exitCode, unconfirmed.output).toBe(2);
