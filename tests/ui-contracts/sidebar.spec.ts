@@ -548,6 +548,17 @@ test('unsaved entries and the scroll position survive a change between a page wi
   await expect(firstName).toHaveValue('Mara');
 });
 
+async function scrollBody(body: Locator, top: number) {
+  await body.evaluate(
+    (region, to) =>
+      new Promise((done) => {
+        region.addEventListener('scroll', done, { once: true });
+        region.scrollTo(0, to);
+      }),
+    top,
+  );
+}
+
 test('a settings page keeps its scroll position on every return, and another page starts at its top', async ({
   page,
 }) => {
@@ -562,19 +573,9 @@ test('a settings page keeps its scroll position on every return, and another pag
     await expect(title).toHaveText(heading);
     await expect(body, `${area} stands where the person left it`).toHaveJSProperty('scrollTop', top);
   };
-  const scrollTo = async (top: number) => {
-    await body.evaluate(
-      (region, to) =>
-        new Promise((done) => {
-          region.addEventListener('scroll', done, { once: true });
-          region.scrollTo(0, to);
-        }),
-      top,
-    );
-  };
-  await scrollTo(120);
+  await scrollBody(body, 120);
   await visit('Profil', 'Einstellungen', 0);
-  await scrollTo(200);
+  await scrollBody(body, 200);
   // The router sorts the hidden pages anew from the second return on.
   for (let round = 0; round < 3; round += 1) {
     await visit(JOBS, JOBS, 120);
@@ -584,29 +585,36 @@ test('a settings page keeps its scroll position on every return, and another pag
   await visit('Mitarbeiter', 'Einstellungen', 0);
 });
 
-test('a settings page that finishes loading stays where the person scrolled its loading screen', async ({
-  page,
-}) => {
-  await openSettings(page, 'admin', 1280, '/einstellungen/profil');
-  await page.setViewportSize({ width: 1280, height: 420 });
-  const main = page.getByRole('main');
-  const body = main.locator('[data-page-body]').filter({ visible: true });
-  await page
-    .getByRole('complementary', { name: 'Einstellungsbereiche' })
-    .getByRole('link', { name: JOBS })
-    .click();
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
-  await body.evaluate(
-    (region) =>
-      new Promise((done) => {
-        region.addEventListener('scroll', done, { once: true });
-        region.scrollTo(0, 90);
-      }),
-  );
-  await page.evaluate(() => window.sidebarSettingsLoaded?.());
-  await expect(main.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
-  await expect(body).toHaveJSProperty('scrollTop', 90);
-});
+for (const hidden of [false, true]) {
+  test(`a settings page that finishes loading ${hidden ? 'in the background' : 'in view'} stays where the person scrolled its loading screen`, async ({
+    page,
+  }) => {
+    await openSettings(page, 'admin', 1280, '/einstellungen/profil');
+    await page.setViewportSize({ width: 1280, height: 420 });
+    const main = page.getByRole('main');
+    const body = main.locator('[data-page-body]').filter({ visible: true });
+    await page
+      .getByRole('complementary', { name: 'Einstellungsbereiche' })
+      .getByRole('link', { name: JOBS })
+      .click();
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText(JOBS);
+    await scrollBody(body, 90);
+    if (hidden) {
+      await page.goBack();
+      await expect(main.getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+      await expect(body).toHaveJSProperty('scrollTop', 0);
+      // The retained page has replaced its loading screen behind Profil.
+      await expect(
+        main.getByRole('checkbox', { name: 'Auftragsnummer', includeHidden: true }),
+      ).toBeAttached();
+      await page.goForward();
+    } else {
+      await page.evaluate(() => window.sidebarSettingsLoaded?.());
+    }
+    await expect(main.getByRole('checkbox', { name: 'Auftragsnummer' })).toBeVisible();
+    await expect(body).toHaveJSProperty('scrollTop', 90);
+  });
+}
 
 test('the settings navigation keeps the focus on the same control when the page or its frame arrives', async ({
   page,
@@ -632,6 +640,7 @@ test('the settings navigation keeps the focus on the same control when the page 
   await page.goForward();
   await expect(title).toHaveText(JOBS);
   await expect(other).toBeFocused();
+  await expect.poll(() => visibleInStrip(other)).toBe(true);
 });
 
 test('the focus never goes to a settings page that is out of view', async ({ page }) => {

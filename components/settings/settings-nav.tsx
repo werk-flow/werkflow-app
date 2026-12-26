@@ -26,21 +26,26 @@ export const AREA_PICKER_CLASS = '-my-1 -mr-3 flex size-11 shrink-0 items-center
 
 // Only move the strip. A deep link, a late membership or a resize must never scroll the page.
 // `placed`: the strip stands where the person left it, so only a new width moves it.
-function keepInStrip(link: HTMLAnchorElement | null, placed: boolean) {
+function keepInStrip(link: HTMLAnchorElement | null, placed: boolean, restored: HTMLElement | null) {
   const strip = link?.parentElement;
   if (!link || !strip) return;
-  const reveal = () => {
-    const { left, right } = link.getBoundingClientRect();
+  const reveal = (target: HTMLElement) => {
+    const { left, right } = target.getBoundingClientRect();
     const bounds = strip.getBoundingClientRect();
     if (left < bounds.left) strip.scrollLeft += left - bounds.left;
     else if (right > bounds.right) strip.scrollLeft += right - bounds.right;
   };
-  if (!placed) reveal();
+  // If both links cannot fit, keep the restored keyboard focus in sight.
+  const position = (revealCurrent: boolean) => {
+    if (revealCurrent) reveal(link);
+    if (restored && restored === document.activeElement) reveal(restored);
+  };
+  position(!placed);
   let width = strip.clientWidth;
   const observer = new ResizeObserver(() => {
     if (strip.clientWidth === width) return;
     width = strip.clientWidth;
-    reveal();
+    position(true);
   });
   observer.observe(strip);
   return () => observer.disconnect();
@@ -131,10 +136,12 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
   useLayoutEffect(() => {
     const link = strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null;
     if (leftStrip && link?.parentElement) link.parentElement.scrollLeft = leftStrip.scroll;
-    if (leftStrip?.focused === PICKER) focusPicker();
-    else if (leftStrip?.focused)
-      (linkTo(strip.current, leftStrip.focused) ?? link)?.focus({ preventScroll: true });
-    return keepInStrip(link, leftStrip?.pathname === pathname);
+    const focused = leftStrip?.focused;
+    const target = typeof focused === 'string' ? (linkTo(strip.current, focused) ?? link) : null;
+    const restored = target === document.activeElement ? null : target;
+    if (focused === PICKER) focusPicker();
+    restored?.focus({ preventScroll: true });
+    return keepInStrip(link, leftStrip?.pathname === pathname, restored);
   }, [pathname, items]);
   return (
     // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
