@@ -1032,7 +1032,10 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <EntryHistory organizationId="contract-organization" />
+        <EntryHistory
+          organizationId="contract-organization"
+          showDirectEntryChanges={window.uiContractFixture === 'entry-history-buero'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'break-rule-week' ? (

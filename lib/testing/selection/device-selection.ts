@@ -1,4 +1,4 @@
-import { type CiJob, isDeviceJob } from '../ci/dag';
+import type { CiJob } from '../ci/dag';
 import { closure, isDocsFile } from './fast-tier';
 
 export const PHONE_FOLDER = 'apps/mobile';
@@ -11,7 +11,7 @@ export const deviceGraphRoots = (files: readonly string[]): string[] =>
   files.filter((file) => file.startsWith(APP) && /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
 
 /**
- * What the device jobs run besides the app: the two workflows that hold them, the job body and its
+ * What the Android job runs besides the app: the two workflows that hold it, the job body and its
  * environment steps, the install's linker and the patches of installed packages. No other script of
  * CI changes how the app is built.
  */
@@ -32,10 +32,9 @@ function packageFolders(graph: ReadonlyMap<string, readonly string[]>): string[]
 }
 
 /**
- * Why a landing builds the phone app and drives it on Android and iOS, or undefined when no change
- * reaches the app. Both platforms always run together. An unreadable diff selects them. The flows
- * talk to a stand-in server (apps/mobile/e2e/stand-in.ts), so no migration, generated type or route
- * handler reaches them: what both sides promise lies in the contracts package, which the app imports.
+ * Why a landing tests the app on Android, or undefined when no change reaches the app.
+ * An unreadable diff selects Android. The flows use a stand-in server (apps/mobile/e2e/stand-in.ts)
+ * and the shared contracts, so migrations, generated types and route handlers do not select Android.
  */
 export function deviceReason(input: {
   graph: ReadonlyMap<string, readonly string[]>;
@@ -56,8 +55,7 @@ export function deviceReason(input: {
   if (input.dependency) return `What the phone app installs changed (${input.dependency})`;
   const tooling = code.find(
     (file) =>
-      DEVICE_TOOLING.test(file) ||
-      (input.actionJobs[ACTION_FILE.exec(file)?.[1] ?? ''] ?? []).some(isDeviceJob),
+      DEVICE_TOOLING.test(file) || input.actionJobs[ACTION_FILE.exec(file)?.[1] ?? '']?.includes('android'),
   );
-  return tooling && `The device jobs or their toolchain changed (${tooling})`;
+  return tooling && `The Android job or its toolchain changed (${tooling})`;
 }

@@ -78,11 +78,14 @@ assert.deepEqual(world.rpcCalls, []);
 // the own request converts with the session's organization and actor.
 signInAs(world, 'buero');
 assert.deepEqual(await convert(foreignRequestId), { success: false, error: 'request_not_found' });
+assert.deepEqual(world.revalidations, []);
 assert.deepEqual(await convert(requestId), { success: true, offerId, offerNumber: 'ANG-2026-001' });
 assert.deepEqual(world.rpcCalls, [
   convertArgs(foreignRequestId, ORGANIZATION_A),
   convertArgs(requestId, ORGANIZATION_A),
 ]);
+// The open page shows the conversion with the action's answer and never waits for the live update.
+assert.deepEqual(world.revalidations, [`/anfragen/${requestId}`]);
 
 // A Büro member of the other organization reaches no request of this one.
 signInAs(world, 'buero', ORGANIZATION_B);

@@ -4,7 +4,7 @@ mock.module('server-only', () => ({}));
 const { workHandoverGatesOf } = await import('@/components/auftraege/handover/work-handover-gates');
 
 const OVERRIDEABLE = [
-  ['incompleteRequiredInstructions', 'Pflichtanweisungen offen'],
+  ['incompleteRequiredInstructions', 'Erforderliche Arbeitsschritte offen'],
   ['reopenedInstructionPredecessors', 'Vorgänger erneut offen'],
   ['incompleteInstructionEvidence', 'Pflichtnachweise fehlen'],
   ['openBlockers', 'Blocker offen'],

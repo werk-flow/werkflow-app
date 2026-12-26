@@ -18,6 +18,8 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { WorkBillingPartiesSection } from '../shared/work-billing-parties-loaders';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
+import { resolveChildState } from '@/lib/work-handover/project-state';
+import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
   type JobWithDetails,
   type JobInstructionItemWithDetails,
@@ -240,7 +242,9 @@ export function JobDetailMainColumn({
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
-      {isAdminOrManager && <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />}
+      {isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
+        <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
+      )}
 
       <JobDetailClientCard
         client={liveJob.client}
