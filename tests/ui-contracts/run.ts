@@ -802,7 +802,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
-              if (args.importer.endsWith('worker-start-sections.tsx'))
+              if (
+                args.importer.endsWith('worker-start-sections.tsx') ||
+                args.importer.endsWith('worker-start-current.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The pathname of the `(auth)` layout's landing wipe, moved by the spec.

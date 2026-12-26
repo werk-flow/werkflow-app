@@ -1,0 +1,68 @@
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import { ArrowUpRight, MapPin, Navigation, Phone } from 'lucide-react';
+import Link from 'next/link';
+
+import { statusMarkColor } from '@/components/auftraege/status-classes';
+import { cn } from '@/lib/utils';
+import { PreviewTitle } from '@/components/shared/section-title';
+import { StatusPill } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { currentVisitDetails, workerStartRow } from './worker-start-rows';
+
+export function WorkerStartCurrent({ assignment }: { assignment: FieldSyncTodayAssignment }) {
+  const { href, place } = workerStartRow(assignment);
+  const { window: scheduled, route, call } = currentVisitDetails(assignment);
+  return (
+    <section className="rounded-lg bg-panel p-4 text-action wrap-anywhere md:px-5 md:py-4.5">
+      <div
+        className={cn(
+          'mb-2 flex flex-wrap items-center gap-2 font-semibold',
+          statusMarkColor('clockActivitySentence', 'active'),
+        )}
+      >
+        <StatusPill domain="work" state="in_progress">
+          Läuft
+        </StatusPill>
+        <span className="tabular-nums">Jetzt{scheduled && ` · ${scheduled}`}</span>
+      </div>
+      <PreviewTitle>{assignment.title}</PreviewTitle>
+      {(assignment.requestedOutcome || assignment.customerName) && (
+        <p className="mt-0.5">
+          {[assignment.requestedOutcome, assignment.customerName].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {place && (
+        <p className="mt-0.5 flex items-center gap-1.5 text-muted-foreground">
+          <MapPin aria-hidden className="size-4 shrink-0" />
+          {place}
+        </p>
+      )}
+      {(route || call) && (
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          {route && (
+            <Button asChild variant="outline" className="flex-1">
+              <a href={route}>
+                <Navigation aria-hidden />
+                Route
+              </a>
+            </Button>
+          )}
+          {call && (
+            <Button asChild variant="outline" className="flex-1">
+              <a href={call}>
+                <Phone aria-hidden />
+                Anrufen
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+      <Button asChild size="touch" className="mt-3.5 max-md:w-full">
+        <Link href={href} prefetch={false}>
+          <ArrowUpRight aria-hidden />
+          Einsatz öffnen
+        </Link>
+      </Button>
+    </section>
+  );
+}

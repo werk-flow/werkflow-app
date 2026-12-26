@@ -1,9 +1,13 @@
 'use client';
 
-import { ChevronRight, ListTodo, WifiOff } from 'lucide-react';
+import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import { ChevronRight, ListChecks, WifiOff } from 'lucide-react';
 import Link from 'next/link';
-import { memo, type ReactElement, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
+import { DAY_TIME_TRACK, dayRowClass } from '@/components/shared/list-day';
+import { SectionTitle } from '@/components/shared/section-title';
+import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -11,11 +15,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { ReadFailure } from '@/hooks/use-client-read';
 import type { StoredToday } from '@/lib/field-sync/device/today-store';
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { formatBerlinTime } from '@/lib/utils';
+import { cn, formatBerlinTime } from '@/lib/utils';
 import type { WorkerStartClockView } from './worker-start-clock';
-import { workerStartRow, type WorkerStartRow } from './worker-start-rows';
-import { EinsaetzeSkeleton, START_ROW_CLASS } from './worker-start-skeleton';
-import { figureClass } from '@/components/ui/figure';
+import { workerStartRow, visitTime } from './worker-start-rows';
+import { CLOCK_LINK, EinsaetzeSkeleton, TASK_LINK } from './worker-start-skeleton';
 
 // The three parts of a field worker's start page, from what the page hands
 // them; worker-start-content.tsx reads the device, the clock and the counts.
@@ -25,36 +28,75 @@ import { figureClass } from '@/components/ui/figure';
 function StartSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className="space-y-3" aria-labelledby={id}>
-      <h2 id={id} className="text-sm font-semibold">
+      <SectionTitle as="h2" id={id} className="text-foreground">
         {title}
-      </h2>
+      </SectionTitle>
       {children}
     </section>
   );
 }
 
-function EinsatzRow({ row }: { row: WorkerStartRow }): ReactElement {
+function einsatzRow(assignment: FieldSyncTodayAssignment, current: boolean, now: number): ReactElement {
+  const { href, place, nextStep, instructionsDone } = workerStartRow(assignment);
+  const secondary = current ? 'text-foreground' : 'text-muted-foreground';
+  const upcoming = assignment.visits.every(
+    ({ startAt, endAt }) => startAt && endAt && Date.parse(startAt) > now,
+  );
   return (
-    <Button asChild variant="outline" className={START_ROW_CLASS}>
-      <Link href={row.href} prefetch={false} data-row-id={row.jobId}>
-        <div className="min-w-0 space-y-0.5">
-          <p className={figureClass('row')}>{row.time}</p>
-          <p className="text-sm">{row.title}</p>
-          {row.customer && <p className="truncate text-xs text-muted-foreground">{row.customer}</p>}
-          {row.place && <p className="text-xs wrap-anywhere text-muted-foreground">{row.place}</p>}
-          {row.nextStep ? (
-            <p className="text-xs">
-              <span className="text-muted-foreground">Als Nächstes:</span> {row.nextStep}
-            </p>
-          ) : (
-            row.instructionsDone && (
-              <p className="text-xs text-muted-foreground">Alle Arbeitsschritte erledigt</p>
-            )
-          )}
-        </div>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </Link>
-    </Button>
+    <li key={assignment.jobId} className={cn(!current && 'border-b last:border-b-0')}>
+      <div className="-mx-3">
+        <Button asChild size="choice" variant="ghost" className={dayRowClass(current)}>
+          <Link href={href} prefetch={false} data-row-id={assignment.jobId}>
+            <span className="shrink-0 text-action tabular-nums" style={DAY_TIME_TRACK}>
+              {assignment.visits.map((visit, index) => {
+                const { start, end } = visitTime(visit);
+                return (
+                  <span key={index} className="block">
+                    {start ? (
+                      <>
+                        {start}
+                        <span className="sr-only"> Uhr</span>
+                      </>
+                    ) : (
+                      'Ganztägig'
+                    )}
+                    {end && <span className={cn('block text-xs font-normal', secondary)}>bis {end}</span>}
+                  </span>
+                );
+              })}
+            </span>
+            <span className="min-w-0 flex-1 text-xs font-normal wrap-anywhere">
+              <span className="block truncate text-sm font-semibold" title={assignment.title}>
+                {assignment.title}
+              </span>
+              <span className={cn('block', secondary)}>
+                {assignment.customerName && <span>{assignment.customerName}</span>}
+                {assignment.customerName && place && ' · '}
+                {place && <span>{place}</span>}
+              </span>
+              {nextStep ? (
+                <span className="block">
+                  <span className={secondary}>Als Nächstes:</span> {nextStep}
+                </span>
+              ) : (
+                instructionsDone && <span className={secondary}>Alle Arbeitsschritte erledigt</span>
+              )}
+            </span>
+            {current ? (
+              <StatusPill domain="work" state="in_progress" washed>
+                Läuft
+              </StatusPill>
+            ) : (
+              upcoming && (
+                <StatusPill domain="planning" state="planned">
+                  Geplant
+                </StatusPill>
+              )
+            )}
+          </Link>
+        </Button>
+      </div>
+    </li>
   );
 }
 
@@ -68,8 +110,26 @@ function reloadAction(label: string): ReactElement {
 }
 
 /** The stored day: its Einsätze, or that nothing is planned. */
-function dayContent(stored: StoredToday): ReactElement {
+function Schedule({
+  stored,
+  current,
+}: {
+  stored: StoredToday;
+  current: FieldSyncTodayAssignment | null;
+}): ReactElement {
   const { assignments } = stored.snapshot;
+  // A planned label drops at its first start. No ticking clock or refresh of the snapshot.
+  const [now, setNow] = useState(Date.now);
+  const next = Math.min(
+    ...assignments
+      .flatMap(({ visits }) => visits.map(({ startAt }) => (startAt ? Date.parse(startAt) : Infinity)))
+      .filter((start) => start > now),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [next]);
   return assignments.length === 0 ? (
     <EmptyState
       title="Keine Einsätze heute"
@@ -77,17 +137,14 @@ function dayContent(stored: StoredToday): ReactElement {
       nextStep="Erwartest du einen Einsatz, frag im Büro nach."
     />
   ) : (
-    <ul className="space-y-3" aria-label="Deine Einsätze heute">
-      {assignments.map((assignment) => (
-        <li key={assignment.jobId}>
-          <EinsatzRow row={workerStartRow(assignment)} />
-        </li>
-      ))}
+    <ul aria-label="Deine Einsätze heute">
+      {assignments.map((assignment) => einsatzRow(assignment, assignment === current, now))}
     </ul>
   );
 }
 
 type EinsaetzeProps = {
+  current: FieldSyncTodayAssignment | null;
   stored: StoredToday | null;
   settled: boolean;
   /** A day this page showed has ended; only the next start of the app fetches the new one. */
@@ -148,14 +205,13 @@ export const WorkerStartEinsaetze = memo(function WorkerStartEinsaetze(props: Ei
       {failure && stored && (
         <SectionError title="Deine Einsätze von heute konnten nicht gelesen werden" failure={failure} />
       )}
-      {stored ? dayContent(stored) : noDayContent(props)}
+      {stored ? <Schedule stored={stored} current={props.current} /> : noDayContent(props)}
     </StartSection>
   );
 });
 
 /**
- * The clock's state and today's working time as plain elements: the one component that follows
- * the clock calls this, so a clock action renders that component alone.
+ * The clock's state and today's working time as plain elements.
  */
 export function clockLines(view: WorkerStartClockView): ReactElement {
   let status: ReactNode;
@@ -191,7 +247,7 @@ export function clockLines(view: WorkerStartClockView): ReactElement {
 export function WorkerStartClock({ children }: { children: ReactNode }): ReactElement {
   return (
     <StartSection id="worker-start-clock" title="Zeiterfassung">
-      <Button asChild variant="outline" className={START_ROW_CLASS}>
+      <Button asChild {...CLOCK_LINK}>
         <Link href="/zeiterfassung" prefetch={false} data-testid="worker-start-clock">
           {children}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -210,15 +266,15 @@ export function taskCount(count: number): ReactElement | null {
 export function WorkerStartTasks({ children }: { children: ReactNode }): ReactElement {
   return (
     <StartSection id="worker-start-tasks" title="Aufgaben">
-      <Button asChild variant="outline" className={START_ROW_CLASS}>
+      <Button asChild {...TASK_LINK}>
         <Link href="/aufgaben" prefetch={false} data-testid="worker-start-tasks">
           <span className="flex min-w-0 items-center gap-2 text-sm">
-            <ListTodo className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ListChecks className="size-4 shrink-0" aria-hidden="true" />
             Deine Aufgaben
           </span>
           <span className="flex shrink-0 items-center gap-2">
             {children}
-            <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            <ChevronRight className="size-4" aria-hidden="true" />
           </span>
         </Link>
       </Button>

@@ -4,6 +4,7 @@ import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 
 import { TodayRefreshOnStart } from '@/components/auftraege/work-pack/today-refresh-on-start';
 import { useClockState } from '@/components/clock-state-context';
+import { ListDay } from '@/components/shared/list-day';
 import { useOrganization } from '@/components/organization/organization-context';
 import { OnCallNowCard } from '@/components/on-call/on-call-now-card';
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
@@ -27,7 +28,7 @@ const SOURCES: WorkerStartSources = {
 /** A start page whose code cannot load (a chunk a deployment removed, a dropped connection). */
 function WorkerStartLoadError(): ReactElement {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl" style={{ gridColumn: '1 / -1' }}>
       <SectionError
         title="Deine Startseite konnte nicht geladen werden"
         onRetry={() => window.location.reload()}
@@ -60,12 +61,13 @@ const WorkerStartContent = lazy(loadWorkerStartContent);
  */
 export function WorkerStart(): ReactElement {
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <>
       <TodayRefreshOnStart />
-      <Suspense fallback={<WorkerStartSkeleton />}>
-        <WorkerStartContent sources={SOURCES} />
-      </Suspense>
-      <OnCallNowCard />
-    </div>
+      <ListDay onCall={<OnCallNowCard />}>
+        <Suspense fallback={<WorkerStartSkeleton />}>
+          <WorkerStartContent sources={SOURCES} />
+        </Suspense>
+      </ListDay>
+    </>
   );
 }

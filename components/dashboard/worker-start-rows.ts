@@ -1,44 +1,67 @@
-import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import type { FieldSyncToday, FieldSyncTodayAssignment } from '@werkflow/contracts/today';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import type { ClockStateContextValue } from '@/components/clock-state-context';
 import { jobDetailHref } from '@/lib/jobs/routes';
+import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { formatBerlinTime } from '@/lib/utils';
 
-// What the field worker's start page shows of one Einsatz of the phone's today
-// snapshot (packages/contracts/src/today.ts): when, for whom, where, and what
-// comes next. It reads the snapshot's fields only; the snapshot is E7's.
+export type StartClock = Pick<
+  ClockStateContextValue,
+  'state' | 'confirmed' | 'isReady' | 'statusError' | 'marker' | 'isPending'
+>;
 
-export type WorkerStartRow = {
-  jobId: string;
-  /** The field work pack of the job. */
-  href: string;
-  title: string;
-  /** When each visit starts, „08:00 Uhr“, or „Ganztägig“ without times; the work pack shows the window. */
-  time: string;
-  customer: string | null;
-  /** The site's address, else its name. */
-  place: string | null;
-  /** The first open instruction in the office's order; null without one. */
-  nextStep: string | null;
-  /** Every instruction is done; false for a job without instructions. */
-  instructionsDone: boolean;
-};
-
-function visitStart(visit: FieldSyncTodayAssignment['visits'][number]): string {
-  return visit.startAt ? `${formatBerlinTime(visit.startAt)} Uhr` : 'Ganztägig';
+/** Only the server's own clock state, never a local echo, can identify the current job. */
+export function currentAssignment(clock: StartClock, day: FieldSyncToday, today: string) {
+  const { state, confirmed } = clock;
+  if (
+    !clock.isReady ||
+    clock.statusError ||
+    clock.marker ||
+    clock.isPending ||
+    !state ||
+    state !== confirmed ||
+    state.organizationId !== day.organizationId ||
+    day.berlinDate !== today ||
+    formatBerlinLocalDate(state.fetchedAt) !== today ||
+    !state.isClockedIn ||
+    state.isOnBreak ||
+    state.status !== 'working' ||
+    state.currentActivity?.kind !== 'work' ||
+    state.currentActivity.jobId !== state.activeJobId
+  )
+    return null;
+  return day.assignments.find(({ jobId }) => jobId === state.activeJobId) ?? null;
 }
 
-export function workerStartRow(assignment: FieldSyncTodayAssignment): WorkerStartRow {
+export function visitTime({ startAt, endAt }: FieldSyncTodayAssignment['visits'][number]) {
+  return {
+    start: startAt ? formatBerlinTime(startAt) : null,
+    end: startAt && endAt ? formatBerlinTime(endAt) : null,
+  };
+}
+
+export function workerStartRow(assignment: FieldSyncTodayAssignment) {
   const { instructions, project } = assignment;
   return {
-    jobId: assignment.jobId,
     href: jobDetailHref(
       { id: assignment.jobId, jobNumber: assignment.jobNumber },
       project ? { id: project.projectNumber, projectNumber: project.projectNumber } : null,
     ),
-    title: assignment.title,
-    time: assignment.visits.map(visitStart).join(', '),
-    customer: assignment.customerName,
     place: assignment.siteAddress ?? assignment.siteName,
     nextStep: instructions.find((instruction) => !instruction.done)?.content ?? null,
     instructionsDone: instructions.length > 0 && instructions.every((instruction) => instruction.done),
+  };
+}
+
+export function currentVisitDetails(assignment: FieldSyncTodayAssignment) {
+  const phone = [assignment.contactPhone, assignment.customerPhone].find(
+    (value) => value && /\d/.test(value),
+  );
+  const only = assignment.visits.length === 1 && assignment.visits[0];
+  const time = only && visitTime(only);
+  return {
+    window: time && time.start && time.end ? `${time.start}–${time.end}` : null,
+    route: assignment.siteAddress?.trim() ? routeHref(assignment.siteAddress) : null,
+    call: phone ? phoneHref(phone) : null,
   };
 }
