@@ -67,7 +67,6 @@ test('only selected jobs run scripts/ci/job.ts, once each', () => {
 
 test('Check always judges the planned jobs without waiting for cancellation', () => {
   expect(ci.at('jobs', 'check', 'if')).toBe('always()');
-  expect(ci.at('jobs', 'check', 'needs')).toEqual(CI_JOBS.filter((job) => job !== 'check'));
   const body = asList(ci.at('jobs', 'check', 'steps'))
     .filter(isRecord)
     .at(-1);

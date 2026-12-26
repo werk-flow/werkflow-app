@@ -125,12 +125,17 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
   expect(body).toContain('`gh pr merge 442 --squash --auto`');
 });
 
-// Cleanup can cancel a run even after a component failed.
-test.each(['skipped', 'failure', 'success'])(
-  'a cancelled run comments only on a successful cancel step, got %s',
-  (conclusion) => {
+// Cleanup can cancel a run even after a component failed, and a stop job can be cancelled by its own request.
+test.each([
+  ['skipped', undefined],
+  ['failure', 'failure'],
+  ['success', 'success'],
+  ['cancelled', 'success'],
+])(
+  'a cancelled run comments only on a successful cancel step, got job %s and step %s',
+  (conclusion, step) => {
     pullRequest('OPEN');
-    const steps = conclusion === 'skipped' ? [] : [{ name: 'Cancel failed queue run', conclusion }];
+    const steps = step === undefined ? [] : [{ name: 'Cancel failed queue run', conclusion: step }];
     jobs([
       { name: 'Component contracts 4', conclusion: 'failure' },
       { name: 'stop-components', conclusion, steps },
@@ -138,7 +143,7 @@ test.each(['skipped', 'failure', 'success'])(
       { name: 'Check', conclusion: 'failure' },
     ]);
     expect(comment(undefined, 'cancelled').passed).toBe(true);
-    if (conclusion === 'success') expect(read('comment')).toContain('- `Component contracts 4`');
+    if (step === 'success') expect(read('comment')).toContain('- `Component contracts 4`');
     else expect(read('comment')).toBe('');
   },
 );
