@@ -19,7 +19,6 @@ import {
   type OpenItemPage,
 } from '@/lib/invoices/open-items';
 import { PaymentDialog } from './open-item-payment';
-import { OffsetDialog } from './open-item-offset';
 import { OpenItemRows } from './open-items-list';
 import {
   OpenItemFigureCells,
@@ -132,8 +131,7 @@ export function OpenItemsContent({
   query: OpenItemListQuery;
 }): ReactElement {
   useOpenItemsRefresh();
-  const [dialog, setDialog] = useState<{ item: OpenItem; offset: boolean } | null>(null);
-  const close = () => setDialog(null);
+  const [payment, setPayment] = useState<OpenItem | null>(null);
   const navigation = useListNavigation();
   // The controls keep the latest choice while its read is pending; the rows stay those of the read before.
   const [pending, setPending] = useState(query);
@@ -166,9 +164,7 @@ export function OpenItemsContent({
         results={
           otherSide
             ? { kind: 'loading', skeleton: <OpenItemRowsSkeleton side={shown.side} /> }
-            : resultsOf(page, query, change, (item) =>
-                setDialog({ item, offset: item.setOffInvoiceCount > 0 }),
-              )
+            : resultsOf(page, query, change, setPayment)
         }
         pagination={
           page &&
@@ -183,16 +179,7 @@ export function OpenItemsContent({
           )
         }
       />
-      {dialog &&
-        (dialog.offset ? (
-          <OffsetDialog
-            item={dialog.item}
-            onClose={close}
-            onRefund={() => setDialog({ ...dialog, offset: false })}
-          />
-        ) : (
-          <PaymentDialog item={dialog.item} onClose={close} />
-        ))}
+      {payment && <PaymentDialog item={payment} onClose={() => setPayment(null)} />}
     </>
   );
 }

@@ -29,51 +29,41 @@ const REST = [
 ] as const;
 type Rest = (typeof REST)[number]['value'];
 const missing = INVOICE_FAILURE_MESSAGES.invoice_not_found;
-const unavailable = 'Die Rechnung ist nicht mehr zur Zahlung freigegeben.';
-export const failures = {
+const failures = {
   invoice_not_found: missing,
   supplier_invoice_not_found: missing,
-  supplier_invoice_not_payable: unavailable,
-  supplier_invoice_not_approved: unavailable,
-  credit_note_not_approved: 'Die Gutschrift ist nicht mehr freigegeben.',
+  supplier_invoice_not_payable: 'Die Rechnung ist nicht mehr zur Zahlung freigegeben.',
   invoice_not_issued:
     'Auf diese Rechnung kannst du keine Zahlung erfassen, sie ist nicht ausgestellt oder storniert.',
   refund_exceeds_credit: 'Die Erstattung ist höher als das Guthaben.',
   payment_exceeds_claim: 'Der Betrag ist höher als das, was noch offen ist.',
-  set_off_exceeds_open: 'Der Betrag ist höher als das Guthaben oder der offene Rechnungsbetrag.',
-  set_off_not_found: 'Für diese Gutschrift ist keine passende Rechnung mehr offen.',
-  supplier_invoice_set_off: 'Die Gutschrift ist bereits verrechnet. Nimm die Verrechnung zuerst zurück.',
   open_amount_changed: 'Der offene Betrag hat sich geändert. Öffne den Posten erneut und prüfe den Betrag.',
   invalid_input:
     'Prüfe deine Eingaben. Du kannst höchstens den Rechnungsbetrag als Skonto oder Nachlass abziehen.',
-  supplier_mismatch: 'Rechnung und Gutschrift gehören zu verschiedenen Lieferanten.',
-  not_a_credit_note: 'Dieser Beleg ist keine Gutschrift.',
-  supplier_invoice_is_credit_note: 'Wähle eine Rechnung statt einer Gutschrift.',
 };
 
-export type PaymentProps = { item: OpenItem; onClose: () => void };
+type PaymentProps = { item: OpenItem; onClose: () => void };
 export function paymentTitle(item: OpenItem) {
   return item.creditCents > 0 ? 'Erstattung erfassen' : 'Zahlung erfassen';
 }
-export function documentLabel(item: OpenItem) {
+function documentLabel(item: OpenItem) {
   const name =
     'customerName' in item
       ? (item.recipientName ?? item.customerName)
       : (item.supplierName ?? 'Unbekannter Lieferant');
   return (item.number ?? 'Ohne Nummer') + ', ' + name;
 }
-export function amountText(cents: number) {
+function amountText(cents: number) {
   return formatEuroCents(cents).replace(' €', '');
 }
-export function amountOf(text: string) {
+function amountOf(text: string) {
   return parseEuroCents(AMOUNT_KIND.normalize(text).value, Number.MAX_SAFE_INTEGER);
 }
-export const amountError = 'Gib einen Betrag über 0 € ein.';
+const amountError = 'Gib einen Betrag über 0 € ein.';
 
-export function usePaymentSave(onClose: () => void) {
+function usePaymentSave(onClose: () => void) {
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
-  const [attempted, attempt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // One key per opening. A refusal rolls the claim back. After an uncertain answer even a changed
   // amount must not cause a second payment if the first press already succeeded.
@@ -96,7 +86,7 @@ export function usePaymentSave(onClose: () => void) {
       onClose();
     });
   }
-  return { save, attemptKey, attempted, attempt, error, pending: isPending };
+  return { save, attemptKey, error, pending: isPending };
 }
 
 function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null) {
@@ -134,7 +124,8 @@ function usePayment(props: PaymentProps) {
       reason: '',
     }),
   );
-  const { save, attemptKey, attempted, attempt, error, pending } = usePaymentSave(onClose);
+  const [attempted, attempt] = useState(false);
+  const { save, attemptKey, error, pending } = usePaymentSave(onClose);
   const amount = amountOf(draft.amount);
   const partial = Boolean(amount && amount < balance && !refund && item.owedCents > 0);
   const { kind, description: terms, rest } = restOf(item, amount ?? 0, draft.day, draft.choice);

@@ -6,7 +6,3 @@ alter function app_private.record_supplier_invoice_payment(uuid, uuid, uuid, uui
   set schema public;
 alter function app_private.record_payment_with_rest(uuid, uuid, uuid, uuid, uuid, bigint, date, bigint, text, text)
   set schema public;
-alter function app_private.list_set_off_invoices(uuid, uuid, uuid)
-  set schema public;
-alter function app_private.set_off_supplier_credit(uuid, uuid, uuid, uuid, uuid, bigint)
-  set schema public;

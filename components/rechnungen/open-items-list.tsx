@@ -175,9 +175,11 @@ function OpenItemTableRow({ row, onOpen }: { row: Row; onOpen: Open }) {
         {row.whole && <Note>von {row.whole}</Note>}
       </TableCell>
       <TableActionsCell className="text-right">
-        <Button size="sm" variant="outline" onClick={() => onOpen(row.item)}>
-          {row.item.setOffInvoiceCount > 0 ? 'Verrechnen' : paymentTitle(row.item)}
-        </Button>
+        {row.item.setOffInvoiceCount === 0 && (
+          <Button size="sm" variant="outline" onClick={() => onOpen(row.item)}>
+            {paymentTitle(row.item)}
+          </Button>
+        )}
       </TableActionsCell>
     </>
   );

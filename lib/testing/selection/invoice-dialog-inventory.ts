@@ -1,8 +1,5 @@
 import type { DialogInventoryEntry } from './dialog-inventory';
 export const INVOICE_DIALOG_INVENTORY = {
-  'components/rechnungen/open-item-offset.tsx#OffsetDialog|Gutschrift verrechnen': {
-    audits: [{ route: '/rechnungen/offene-posten', role: 'admin', opener: 'commercial.offset' }],
-  },
   'components/rechnungen/open-item-payment.tsx#PaymentDialog|{title}': {
     audits: [{ route: '/rechnungen/offene-posten', role: 'admin', opener: 'commercial.payment' }],
   },

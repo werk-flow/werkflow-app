@@ -129,12 +129,12 @@ test('a supplier row names the next deadline and the expected credit, and opens 
     'GS-30098Gutschrift',
     'Guthaben',
     '-214,20 €',
-    'Verrechnen',
+    '',
   ]);
 
   const rows = page.getByRole('row');
   await expect(rows.getByRole('link')).toHaveCount(0);
-  await expect(rows.getByRole('button')).toHaveCount(6);
+  await expect(rows.getByRole('button')).toHaveCount(5);
   await rowOf(page, 'NL-204377').click();
   await expect(rowOf(page, 'NL-204377')).not.toHaveCSS('cursor', 'pointer');
   expect(await request(page)).toBeUndefined();
@@ -366,7 +366,7 @@ for (const width of [375, 768, 1280])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     });
 
-test('phone rows offer no payment, refund or set-off button', async ({ page }) => {
+test('phone rows offer no payment or refund button', async ({ page }) => {
   await open(page, 375);
   for (const side of ['kunden', 'lieferanten']) {
     await commit(page, '/ui-contracts?bei=' + side);
@@ -429,28 +429,26 @@ for (const width of [768, 1280]) {
     await expect(dialog).toHaveCount(0);
   });
 
-  test(`set-off at ${width}: the first invoice is proposed, a refusal keeps the amount and a refund stays possible`, async ({
+  test(`supplier credit at ${width}: only a credit with no matching invoice offers a refund`, async ({
     page,
   }) => {
     await open(page, width);
     await commit(page, '/ui-contracts?bei=lieferanten');
-    await rowOf(page, 'GS-30098').getByRole('button', { name: 'Verrechnen' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Gutschrift verrechnen' });
-    await expect(dialog.getByRole('radio', { name: /NL-204377/ })).toBeChecked();
-    await expect(dialog.getByText('Danach sind noch 469,80 € auf der Rechnung offen.')).toBeVisible();
-    await expect(dialog.getByText('Gezahlt am')).toHaveCount(0);
-    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
-    await amount.fill('200,00');
-    await dialog.getByRole('button', { name: 'Verrechnen', exact: true }).click();
-    await expectHeldWrite(page, 'offset');
-    await answerHeldWrite(page, 'set_off_exceeds_open');
-    await expect(dialog.getByText(/höher als das Guthaben oder/)).toBeVisible();
-    await expect(amount).toHaveValue('200,00');
-    await dialog.getByRole('button', { name: 'Erstattung erfassen' }).click();
+    const credit = rowOf(page, 'GS-30098');
+    await expect(credit).toBeVisible();
+    await expect(credit.getByRole('button')).toHaveCount(0);
+    await change(page, {
+      suppliers: await page.evaluate(() =>
+        window.uiContractOpenItems.suppliers
+          .filter((row) => row.number === 'GS-30098')
+          .map((row) => ({ ...row, setOffInvoiceCount: 0 })),
+      ),
+    });
+    await credit.getByRole('button', { name: 'Erstattung erfassen' }).click();
     const refund = page.getByRole('dialog', { name: 'Erstattung erfassen' });
     await expect(refund.getByRole('textbox', { name: 'Betrag' })).toHaveValue('214,20');
     await refund.getByRole('button', { name: 'Erstattung erfassen' }).click();
-    await expectHeldWrite(page, 'offset', 'payment');
+    await expectHeldWrite(page, 'payment');
     expect((await calls(page)).at(-1)).toMatchObject({
       kind: 'refund',
       side: 'supplier',
@@ -474,32 +472,6 @@ test('supplier Skonto uses the day alone and a larger payment records no reducti
   await amount.press('Enter');
   await expectHeldWrite(page, 'payment');
   expect((await calls(page))[0]).toMatchObject({ kind: 'payment', side: 'supplier', amountCents: 215000 });
-  await answerHeldWrite(page, null);
-  await expect(dialog).toHaveCount(0);
-});
-
-test('with six invoices the office searches and the amount follows the smaller balance', async ({ page }) => {
-  await open(page);
-  await change(page, {
-    suppliers: await page.evaluate(() => {
-      const rows = window.uiContractOpenItems.suppliers;
-      const invoice = rows.find((item) => item.number === 'NL-204377');
-      if (!invoice) throw new Error('Missing invoice');
-      return [
-        ...rows,
-        ...[1, 2, 3, 4].map((n) => ({ ...invoice, id: String(n), number: 'NL-900' + n, openCents: 10000 })),
-      ];
-    }),
-  });
-  await commit(page, '/ui-contracts?bei=lieferanten');
-  await rowOf(page, 'GS-30098').getByRole('button').click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('combobox').click();
-  await page.getByRole('option', { name: /NL-9004/ }).click();
-  await expect(dialog.getByRole('textbox', { name: 'Betrag' })).toHaveValue('100,00');
-  await dialog.getByRole('button', { name: 'Verrechnen', exact: true }).click();
-  await expectHeldWrite(page, 'offset');
-  expect((await calls(page))[0]).toMatchObject({ invoiceId: '4', amountCents: 10000 });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
 });

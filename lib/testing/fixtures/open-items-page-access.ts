@@ -111,9 +111,7 @@ const query = { side: 'customer', overdueOnly: false, search: '', page: 1 } as c
 await assert.rejects(readOpenItemPage(CALLER_ID, ORGANIZATION_B, query), /open_item_page_read_failed/);
 await assert.rejects(readOpenItemFigures(CALLER_ID, ORGANIZATION_B), /open_item_figures_read_failed/);
 
-const { recordOpenItemPayment, setOffCredit, listSetOffInvoices } = await import(
-  '@/lib/invoices/open-item-actions'
-);
+const { recordOpenItemPayment } = await import('@/lib/invoices/open-item-actions');
 const payment = {
   invoiceId: ROW.id,
   side: 'customer',
@@ -122,12 +120,6 @@ const payment = {
   amountCents: 100,
   attemptKey: ORGANIZATION_A,
 } as const;
-const offset = {
-  creditNoteId: ROW.id,
-  invoiceId: ORGANIZATION_B,
-  amountCents: 100,
-  attemptKey: ORGANIZATION_A,
-};
 const writes = [
   ['record_invoice_payment', () => recordOpenItemPayment(payment)],
   [
@@ -138,25 +130,18 @@ const writes = [
     'record_payment_with_rest',
     () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
   ],
-  ['set_off_supplier_credit', () => setOffCredit(offset)],
-  [
-    'set_off_supplier_credit',
-    () => setOffCredit({ ...offset, invoiceId: ROW.id, creditNoteId: ORGANIZATION_B }),
-  ],
 ] as const;
 signInAs(world, 'employee');
 world.adminClientRequests = 0;
 for (const [, write] of writes) assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
-assert.deepEqual(await listSetOffInvoices(ROW.id), { success: false, error: 'not_authorized' });
 assert.equal(world.adminClientRequests, 0);
 
 for (const role of ['buero', 'admin'] as const) {
   signInAs(world, role);
-  world.rpc = ({ name, args }) => {
+  world.rpc = ({ args }) => {
     assert.equal(args.p_actor_id, CALLER_ID);
     assert.equal(args.p_organization_id, ORGANIZATION_A);
-    assert.ok([args.p_invoice_id, args.p_supplier_invoice_id, args.p_credit_note_id].includes(ROW.id));
-    if (name === 'list_set_off_invoices') return { data: [], error: null };
+    assert.equal(args.p_invoice_id ?? args.p_supplier_invoice_id, ROW.id);
     return {
       data: null,
       error: {
@@ -176,8 +161,6 @@ for (const role of ['buero', 'admin'] as const) {
     });
     assert.equal(world.rpcCalls.at(-1)?.name, name);
   }
-  assert.deepEqual(await listSetOffInvoices(ROW.id), { success: false, error: 'set_off_not_found' });
-  assert.equal(world.rpcCalls.at(-1)?.name, 'list_set_off_invoices');
 }
 
 assert.deepEqual(refreshed, []);

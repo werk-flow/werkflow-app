@@ -61,7 +61,7 @@ begin
 end $$;
 create function pg_temp.set_off(credit uuid, invoice uuid, cents bigint, key uuid default gen_random_uuid())
 returns uuid language sql as $$
-  select public.set_off_supplier_credit('13331000-0000-4000-8000-000000000002',
+  select app_private.set_off_supplier_credit('13331000-0000-4000-8000-000000000002',
     '13331000-0000-4000-8000-000000000010', key, credit, invoice, cents);
 $$;
 create function pg_temp.take_back(entry uuid, key uuid default gen_random_uuid()) returns uuid language sql as $$
@@ -214,15 +214,15 @@ begin
   perform pg_temp.decide(larger, 'approve');
 
   -- Each entry point refuses who may not, and another organization's document.
-  perform pg_temp.refused('an employee''s set-off', format($q$select public.set_off_supplier_credit(
+  perform pg_temp.refused('an employee''s set-off', format($q$select app_private.set_off_supplier_credit(
     '13331000-0000-4000-8000-000000000003', %L, gen_random_uuid(), %L, %L, 1)$q$, org, credit, invoice), 'not_authorized');
   perform pg_temp.refused('an employee''s step', format($q$select app_private.write_supplier_credit_set_off(
     '13331000-0000-4000-8000-000000000003', %L, gen_random_uuid(), %L, %L, 1)$q$, org, credit, invoice), 'not_authorized');
   perform pg_temp.refused('an employee''s way back', format($q$select app_private.reverse_supplier_credit_set_off(
     '13331000-0000-4000-8000-000000000003', %L, gen_random_uuid(), %L, 'x')$q$, org, entry), 'not_authorized');
-  perform pg_temp.refused('a foreign member', format($q$select public.set_off_supplier_credit(
+  perform pg_temp.refused('a foreign member', format($q$select app_private.set_off_supplier_credit(
     %L, %L, gen_random_uuid(), %L, %L, 1)$q$, foreign_admin, org, credit, invoice), 'not_authorized');
-  perform pg_temp.refused('foreign documents', format($q$select public.set_off_supplier_credit(
+  perform pg_temp.refused('foreign documents', format($q$select app_private.set_off_supplier_credit(
     %L, %L, gen_random_uuid(), %L, %L, 1)$q$, foreign_admin, foreign_org, credit, invoice), 'supplier_invoice_not_found');
   perform pg_temp.refused('a foreign set-off', format($q$select app_private.reverse_supplier_credit_set_off(
     %L, %L, gen_random_uuid(), %L, 'x')$q$, foreign_admin, foreign_org, entry), 'set_off_not_found');
