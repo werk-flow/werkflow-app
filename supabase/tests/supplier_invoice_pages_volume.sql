@@ -177,10 +177,10 @@ begin
     raise exception 'each choice must read the balances once and no version by itself: %', calls;
   end if;
 
-  if (select count(distinct r ->> 'id') || ' ' || min((page ->> 'total')::integer) from generate_series(1, 11) n
+  if (select concat_ws(' ', count(*), count(distinct r ->> 'id'), min((page ->> 'total')::integer)) from generate_series(1, 11) n
       cross join lateral app_private.list_orders_for_supplier_invoice(actor, org, '13281000-0000-4000-8000-100000005000', '',
         n, 100) page
-      cross join lateral jsonb_array_elements(page -> 'rows') r) is distinct from '1001 1001' then
+      cross join lateral jsonb_array_elements(page -> 'rows') r) is distinct from '1001 1001 1001' then
     raise exception 'eleven pages must hold all 1001 orders once';
   end if;
   if app_private.list_supplier_invoice_page(actor, org, 'credit_expected') @> '{"total":1,"credit_expected_count":1}'
