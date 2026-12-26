@@ -76,7 +76,7 @@ $$;
 -- The accountant's answers; `without` leaves out the accounts of one purpose and rate.
 create function pg_temp.map(expected integer, settings jsonb default '{}', without text default '') returns integer
 language sql as $$
-  select app_private.save_accounting_mapping('10670000-0000-4000-8000-000000000002',
+  select public.save_accounting_mapping('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', expected, gen_random_uuid(),
     jsonb_build_object('chart', 'SKR03', 'adviser_number', 1234567, 'client_number', 42, 'account_length', 4,
       'fiscal_year_start_month', 1, 'reversal_style', 'general_reversal',
@@ -697,7 +697,7 @@ declare
   call text;
 begin
   foreach call in array array[
-    $q$select app_private.save_accounting_mapping(%1$L, %2$L, 5, gen_random_uuid(), '{}', '[]')$q$,
+    $q$select public.save_accounting_mapping(%1$L, %2$L, 5, gen_random_uuid(), '{}', '[]')$q$,
     $q$select app_private.write_accounting_mapping(%1$L, %2$L, 5, '{}', '[]')$q$,
     $q$select app_private.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
     $q$select app_private.preview_accounting_export(%1$L, %2$L, '2026-01-01', '2026-01-31')$q$,
@@ -827,7 +827,7 @@ declare
   rejected record;
 begin
   perform set_config('enable_seqscan', 'off', true);
-  perform app_private.save_accounting_mapping('10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012',
+  perform public.save_accounting_mapping('10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012',
     0, gen_random_uuid(), '{"chart":"SKR04","adviser_number":1001,"client_number":1,"account_length":4,
       "fiscal_year_start_month":1,"reversal_style":"reversed_booking","customer_invoices_from":"2037-01-01",
       "customer_payments_from":"2037-01-01","supplier_invoices_from":"2037-01-01","supplier_payments_from":"2037-01-01"}',
