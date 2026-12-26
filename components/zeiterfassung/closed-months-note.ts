@@ -15,7 +15,7 @@ export function closedMonthsNote(
   reader: 'own' | 'office',
 ): string | null {
   if (closedMonths === null) {
-    return 'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
+    return 'Hinweis: Alles ist gespeichert. Ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
   }
   if (!closedMonths || closedMonths.length === 0) return null;
   const months = monthList.format(closedMonths.map((month) => formatBerlin(month, 'monthYear')));

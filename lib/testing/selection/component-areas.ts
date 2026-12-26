@@ -141,6 +141,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'sidebar',
       'streamed-content',
       'aufgaben',
+      'refused-phone-work',
       'task-section-anchor',
       'task-sections',
       'today-refresh',

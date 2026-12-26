@@ -147,6 +147,7 @@ import {
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
 import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
+import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
@@ -862,6 +863,8 @@ createRoot(root).render(
     <BannerProvider>
       <PackagesContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'customer-photos' ? (
+    <CustomerPhotosContractFixture />
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
@@ -1035,7 +1038,10 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <EntryHistory organizationId="contract-organization" />
+        <EntryHistory
+          organizationId="contract-organization"
+          showDirectEntryChanges={window.uiContractFixture === 'entry-history-buero'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'break-rule-week' ? (

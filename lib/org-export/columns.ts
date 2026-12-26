@@ -178,6 +178,7 @@ export const TABLE_FILES: Record<ExportTable, string> = {
   document_versions: 'Dokumente_Versionen',
   documents: 'Dokumente',
   employee_capabilities: 'Mitarbeiter_Qualifikationen',
+  employee_earlier_employments: 'Mitarbeiter_Frühere_Beschäftigungen',
   employee_record_events: 'Mitarbeiter_Ereignisse',
   employee_records: 'Mitarbeiter',
   employment_conditions: 'Mitarbeiter_Beschäftigungsbedingungen',

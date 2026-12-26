@@ -62,7 +62,7 @@ function prepared(item: Case, absences: Case['now']): number[] {
     warningRules: [],
   } as const;
   const { dailyTargets } = resolveEmployeeDailyTargets(
-    { id: 'record-1', entry_date: null, exit_date: null },
+    { id: 'record-1', entry_date: null, exit_date: null, employee_earlier_employments: [] },
     new Map([[date, policy]]),
     {
       sources: {

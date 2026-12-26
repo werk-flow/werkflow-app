@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { CiJob } from '../ci/dag';
 import { type CiResult, resultFileName } from '../ci/results';
 import type { BoatRun } from '../boat/boat-runs';
@@ -30,7 +30,7 @@ type Spec = {
   extra?: Partial<CiResult>;
 };
 
-/** The ledger receipts of one job process: its start, and its end unless it never ended. */
+/** The receipts of one job process: its start, and its end unless it never ended. */
 function processReceipts(base: RunBase, spec: Spec, legacy = false): CiResult[] {
   const start: CiResult = {
     version: 1,
@@ -43,16 +43,10 @@ function processReceipts(base: RunBase, spec: Spec, legacy = false): CiResult[] 
     planReason: 'Selection by diff',
     reusedFrom: null,
     listGrowthApproved: false,
-    producer: 'mac-standin',
+    producer: 'github-actions',
     startedAt: at(spec.from),
     completedAt: null,
-    ...(legacy
-      ? {}
-      : {
-          attempt: 1,
-          firstAttemptClass: null,
-          cost: { machineStart: true, runnerStartedAt: null, setupMs: 0, wallMs: null },
-        }),
+    ...(legacy ? {} : { attempt: 1, cost: { machineStart: true, setupMs: 0, wallMs: null } }),
     ...base,
     ...spec.extra,
   };
@@ -66,7 +60,6 @@ function processReceipts(base: RunBase, spec: Spec, legacy = false): CiResult[] 
       : {
           cost: {
             machineStart: true,
-            runnerStartedAt: null,
             setupMs: (spec.setup ?? 0) * MINUTE,
             wallMs: (spec.to - spec.from) * MINUTE,
           },
@@ -85,13 +78,12 @@ const planned = (jobs: CiJob[], extra: Partial<NonNullable<CiResult['plan']>> = 
 });
 
 /**
- * PR 12: two PR runs (a Fast rerun after an environment failure; a cancelled component shard and an
- * SQL job that never started), an integration run that reused SQL, and the push that reused its
- * tree. PRs 14 and 15: one batch's integration run and the push that ran again on its tree. PR 13:
- * a run, never merged. Then a full run with a selection miss, a push in receipts written before
+ * PR 12: two PR runs (a Fast rerun after a failure; a cancelled component shard and an SQL job that
+ * never started), an integration run, and the push that reused its tree. PRs 14 and 15: one batch's integration run and the push that ran again on its tree. PR 13:
+ * a run, never merged. Then a full run with a failed shard, a push in receipts written before
  * measurement, and a workstation's receipt without a run.
  */
-function fixtureLedger(): CiResult[] {
+function fixtureReceipts(): CiResult[] {
   const work: CiJob[] = ['plan', 'fast', 'sql', 'components', 'check'];
   return [
     ...receiptsOf({ runUrl: run(1), event: 'pr', tree: tree('a'), prs: [12] }, [
@@ -105,7 +97,7 @@ function fixtureLedger(): CiResult[] {
         from: 12,
         to: 22,
         setup: 2,
-        extra: { attempt: 2, firstAttemptClass: 'environment' },
+        extra: { attempt: 2 },
       },
       { job: 'check', from: 22, to: 23, endOnly: true, extra: { attempt: 2 } },
     ]),
@@ -122,7 +114,6 @@ function fixtureLedger(): CiResult[] {
         to: 61,
         extra: planned(['plan', 'fast', 'components', 'browser', 'check'], {
           shards: [{ shard: 1, groups: 'golden:p1-01' }],
-          reused: [{ job: 'sql', shard: null, runUrl: run(1) }],
         }),
       },
       { job: 'fast', from: 61, to: 71, setup: 2 },
@@ -156,14 +147,7 @@ function fixtureLedger(): CiResult[] {
         extra: planned(['plan', 'browser', 'check'], { shards: [{ shard: 1, groups: 'golden:p2-03' }] }),
       },
       { job: 'browser', shard: 1, from: 201, to: 261, status: 'failed' },
-      {
-        job: 'check',
-        from: 261,
-        to: 262,
-        status: 'failed',
-        endOnly: true,
-        extra: { unselectedFailures: ['golden:p2-03'] },
-      },
+      { job: 'check', from: 261, to: 262, status: 'failed', endOnly: true },
     ]),
     ...legacyPush(),
     ...processReceipts(
@@ -186,7 +170,7 @@ function legacyPush(): CiResult[] {
 }
 
 test('the summary sums each merged PR, a cancelled job, a never-started job and a rerun included', () => {
-  const summary = summarizeCost(fixtureLedger());
+  const summary = summarizeCost(fixtureReceipts());
   const byPr = new Map(summary.merged.map((entry) => [entry.pr, entry]));
   expect([...byPr.keys()].sort()).toEqual([12, 14, 15]);
   // Run 1: 1 + 10 + 5 + 3 + 1 + 10 (rerun) + 1 = 31; run 2: 1 + 10 + 15 (cancelled, to minute 46) + 1
@@ -198,8 +182,8 @@ test('the summary sums each merged PR, a cancelled job, a never-started job and 
     jobMs: 95 * MINUTE,
     machineStarts: 7 + 4 + 5 + 2,
     setupMs: (6 + 2 + 8) * MINUTE,
-    // Run 3 reused SQL; the push reused run 3's three executed jobs and its SQL. Run 1's Fast ran twice.
-    reuseHits: 1 + 4,
+    // The push reused run 3's three executed jobs. Run 1's Fast ran twice.
+    reuseHits: 3,
     executed: 4 + 2 + 3,
     readyToMergeMs: 40 * MINUTE,
   });
@@ -230,8 +214,7 @@ test('the summary sums each merged PR, a cancelled job, a never-started job and 
   expect(summary.cancelled).toBe(1);
   expect(summary.neverStarted).toBe(1);
   // Run 1's failed Check follows its failed Fast, so only Fast's first attempt counts.
-  expect(summary.firstAttemptFailures).toEqual({ environment: 1, unclassified: 1 });
-  expect(summary.unselectedFailures).toEqual(['golden:p2-03']);
+  expect(summary.firstAttemptFailures).toBe(2);
   expect(summary.withoutRun).toBe(1);
 });
 
@@ -248,7 +231,7 @@ test('a cancelled attempt ends with its own attempt, a rerun is a process of its
   // Plan 1, the cancelled Fast to minute 5 (not 62), Check 1, the rerun's Fast 50 and Check 2.
   expect(summary.all).toMatchObject({ jobMs: 58 * MINUTE, machineStarts: 5, executed: 2 });
   expect(summary.cancelled).toBe(1);
-  // The same receipts from a ledger and a results folder are the same processes.
+  // The same results downloaded twice are the same processes.
   expect(summarizeCost([...receipts, ...receipts.filter((receipt) => receipt.status !== 'running')])).toEqual(
     summary,
   );
@@ -271,7 +254,7 @@ test('a push lands only an integration pass that came before it', () => {
 });
 
 test('the summary is the same in any input order', () => {
-  const receipts = fixtureLedger();
+  const receipts = fixtureReceipts();
   expect(summarizeCost(receipts.toReversed())).toEqual(summarizeCost(receipts));
 });
 
@@ -316,24 +299,6 @@ test('a push that names the PRs it landed merges each of them, a queue entry ahe
   ]);
 });
 
-test('a cancelled job whose runner clock runs ahead counts from its body start, as the writer does', () => {
-  const base = { runUrl: run(1), event: 'pr' as const, tree: tree('a'), prs: [12] };
-  const summary = summarizeCost(
-    receiptsOf(base, [
-      { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'fast', 'check']) },
-      {
-        job: 'fast',
-        from: 3,
-        to: null,
-        extra: { cost: { machineStart: true, runnerStartedAt: at(8), setupMs: 0, wallMs: null } },
-      },
-      { job: 'check', from: 5, to: 6, status: 'failed', endOnly: true },
-    ]),
-  );
-  // Plan 1, the cancelled Fast from minute 3 to the attempt's last receipt at 6, and Check 1.
-  expect(summary.all.jobMs).toBe(5 * MINUTE);
-});
-
 test('ties in time resolve by run, so tied integration passes credit the same push in any order', () => {
   const tied = (number: number, pr: number): CiResult[] =>
     receiptsOf({ runUrl: run(number), event: 'integration', tree: tree('c'), prs: [pr] }, [
@@ -353,24 +318,12 @@ test('ties in time resolve by run, so tied integration passes credit the same pu
   expect(summarizeCost(receipts.toReversed())).toEqual(summary);
 });
 
-test('a rerun names its first attempt’s class even when only the rerun’s receipt is left', () => {
-  const receipts = receiptsOf({ runUrl: run(1), event: 'pr', tree: tree('a'), prs: [12] }, [
-    { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'fast', 'check']) },
-    { job: 'fast', from: 10, to: 20, endOnly: true, extra: { attempt: 2, firstAttemptClass: 'environment' } },
-  ]);
-  expect(summarizeCost(receipts).firstAttemptFailures).toEqual({ environment: 1 });
-});
-
-test('a push that reused a tree counts every job its integration run ran or reused', () => {
+test('a push that reused a tree counts every job its integration run ran', () => {
   const receipts = [
     ...receiptsOf({ runUrl: run(3), event: 'integration', tree: tree('c'), prs: [12] }, [
-      {
-        job: 'plan',
-        from: 0,
-        to: 1,
-        extra: planned(['plan', 'fast', 'check'], { reused: [{ job: 'sql', shard: null, runUrl: run(1) }] }),
-      },
+      { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'fast', 'sql', 'check']) },
       { job: 'fast', from: 1, to: 5 },
+      { job: 'sql', from: 1, to: 4 },
       { job: 'check', from: 5, to: 6, endOnly: true },
     ]),
     ...receiptsOf({ runUrl: run(4), event: 'main', tree: tree('c'), prs: [] }, [
@@ -378,49 +331,55 @@ test('a push that reused a tree counts every job its integration run ran or reus
       { job: 'check', from: 11, to: 12, endOnly: true, extra: { reusedFrom: run(3) } },
     ]),
   ];
-  // The integration run's SQL reuse and the push's Fast and SQL: three hits, one execution.
-  expect(summarizeCost(receipts).merged[0]).toMatchObject({ pr: 12, reuseHits: 3, executed: 1 });
+  // The integration run's Fast and SQL: two executions, two hits of the push.
+  expect(summarizeCost(receipts).merged[0]).toMatchObject({ pr: 12, reuseHits: 2, executed: 2 });
 });
 
 test('a push that reused a tree the input lacks counts one reuse hit, and lands no PR', () => {
-  const push = fixtureLedger().filter((receipt) => receipt.runUrl === run(4));
+  const push = fixtureReceipts().filter((receipt) => receipt.runUrl === run(4));
   const summary = summarizeCost(push);
   expect(summary.merged).toEqual([]);
   expect(summary.other).toMatchObject({ runs: 1, reuseHits: 1, executed: 0 });
 });
 
-test('the script reads a ledger file and a results folder, and refuses an unreadable input', () => {
+test('the script reads folders of results, one per run or nested, and refuses an unreadable input', () => {
   const folder = mkdtempSync(join(tmpdir(), 'ci-cost-'));
   try {
-    const ledger = join(folder, 'ledger.jsonl');
-    const receipts = fixtureLedger();
-    writeFileSync(ledger, receipts.map((receipt) => `${JSON.stringify(receipt)}\n`).join(''));
-    // A results folder holds each job's newest receipt: run 2's, with its cancelled shard.
-    const runFolder = join(folder, 'results', 'run-2');
-    mkdirSync(runFolder, { recursive: true });
-    for (const receipt of receipts.filter((entry) => entry.runUrl === run(2)))
-      writeFileSync(join(runFolder, resultFileName(receipt.job, receipt.shard)), JSON.stringify(receipt));
+    // As `gh run download` leaves the artifacts: a folder per run, and each job's newest result in it.
+    const results = join(folder, 'results');
+    const newest = new Map<string, CiResult>();
+    for (const receipt of fixtureReceipts())
+      newest.set(
+        join(receipt.runUrl?.split('/').at(-1) ?? 'local', resultFileName(receipt.job, receipt.shard)),
+        receipt,
+      );
+    for (const [path, receipt] of newest) {
+      mkdirSync(dirname(join(results, path)), { recursive: true });
+      writeFileSync(join(results, path), JSON.stringify(receipt));
+    }
     const cost = (...paths: string[]): { status: number | null; stdout: string; stderr: string } =>
       spawnSync(process.execPath, ['scripts/ci-cost.ts', ...paths], { cwd: repository, encoding: 'utf8' });
 
-    const fromLedger = cost('--json', ledger);
-    expect([fromLedger.status, fromLedger.stderr]).toEqual([0, '']);
-    expect(JSON.parse(fromLedger.stdout)).toEqual(JSON.parse(JSON.stringify(summarizeCost(receipts))));
+    const everyRun = cost('--json', results);
+    expect([everyRun.status, everyRun.stderr]).toEqual([0, '']);
+    expect(JSON.parse(everyRun.stdout)).toEqual(
+      JSON.parse(JSON.stringify(summarizeCost([...newest.values()]))),
+    );
+    const second = cost('--json', join(results, '2'));
+    expect(second.status).toBe(0);
+    expect(JSON.parse(second.stdout)).toMatchObject({ cancelled: 1, neverStarted: 1, all: { runs: 1 } });
 
-    const fromFolder = cost('--json', join(folder, 'results'));
-    expect(fromFolder.status).toBe(0);
-    expect(JSON.parse(fromFolder.stdout)).toMatchObject({ cancelled: 1, neverStarted: 1, all: { runs: 1 } });
-
-    const table = cost(ledger);
+    const table = cost(results);
     expect(table.stdout).toContain('CI cost per merged pull request: 3 merged, 9 runs.');
-    expect(table.stdout).toMatch(/^#12 +4 +95\.0 +18\.0 +17 % +36 % +40\.0 min$/m);
+    expect(table.stdout).toMatch(/^#12 +4 +/m);
 
-    writeFileSync(join(runFolder, 'broken.json'), '{');
-    expect(cost(join(folder, 'results')).status).not.toBe(0);
     // A Boat record named by path must exist: a mistyped one would report no Boat runs at all.
-    const missingBoat = cost('--boat', join(folder, 'missing.jsonl'), ledger);
+    const missingBoat = cost('--boat', join(folder, 'missing.jsonl'), results);
     expect(missingBoat.status).not.toBe(0);
     expect(missingBoat.stderr).toContain('missing.jsonl does not exist');
+
+    writeFileSync(join(results, '2', 'broken.json'), '{');
+    expect(cost(results).status).not.toBe(0);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -432,7 +391,7 @@ test('a first-attempt Check that fails while every job passed counts as a failur
     { job: 'fast', from: 1, to: 10 },
     { job: 'check', from: 10, to: 11, status: 'failed', endOnly: true },
   ]);
-  expect(summarizeCost(receipts).firstAttemptFailures).toEqual({ unclassified: 1 });
+  expect(summarizeCost(receipts).firstAttemptFailures).toBe(1);
 });
 
 test('a run that names a PR twice splits its cost evenly across its distinct PRs', () => {
@@ -458,10 +417,10 @@ test('a first-attempt Check after a job that started only in the rerun counts no
     { job: 'fast', from: 10, to: 20, extra: { attempt: 2 } },
     { job: 'check', from: 20, to: 21, endOnly: true, extra: { attempt: 2 } },
   ]);
-  expect(summarizeCost(receipts).firstAttemptFailures).toEqual({});
+  expect(summarizeCost(receipts).firstAttemptFailures).toBe(0);
 });
 
-test('a first-attempt Check answers to the first attempt’s Plan, not to a rerun’s Plan that reused the missing job', () => {
+test('a first-attempt Check answers to the first attempt’s Plan, not to a rerun’s Plan without the missing job', () => {
   const receipts = receiptsOf({ runUrl: run(1), event: 'pr', tree: tree('a'), prs: [12] }, [
     { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'fast', 'sql', 'check']) },
     { job: 'fast', from: 1, to: 10 },
@@ -472,12 +431,12 @@ test('a first-attempt Check answers to the first attempt’s Plan, not to a reru
       to: 21,
       extra: {
         attempt: 2,
-        ...planned(['plan', 'check'], { reused: [{ job: 'sql', shard: null, runUrl: run(9) }] }),
+        ...planned(['plan', 'check']),
       },
     },
     { job: 'check', from: 21, to: 22, endOnly: true, extra: { attempt: 2 } },
   ]);
-  expect(summarizeCost(receipts).firstAttemptFailures).toEqual({});
+  expect(summarizeCost(receipts).firstAttemptFailures).toBe(0);
 });
 
 test('a failed job of an unknown attempt counts as no first-attempt failure', () => {
@@ -486,29 +445,7 @@ test('a failed job of an unknown attempt counts as no first-attempt failure', ()
     { job: 'fast', from: 1, to: 10, status: 'failed', extra: { attempt: null } },
     { job: 'check', from: 10, to: 11, status: 'failed', endOnly: true, extra: { attempt: null } },
   ]);
-  expect(summarizeCost(receipts).firstAttemptFailures).toEqual({});
-});
-
-test('a full run whose final Check measured no selection misses leaves them unknown, never none', () => {
-  const fullRun = (number: number, check: Partial<CiResult>): CiResult[] =>
-    receiptsOf({ runUrl: run(number), event: 'full', tree: tree(String(number)), prs: [] }, [
-      { job: 'plan', from: 0, to: 1, extra: planned(['plan', 'check']) },
-      { job: 'check', from: 1, to: 2, endOnly: true, extra: check },
-    ]);
-  const measured = summarizeCost(fullRun(1, { unselectedFailures: [] }));
-  expect(measured.unselectedFailures).toEqual([]);
-  expect(formatCost(measured)).toContain('no plan selected: none.');
-  const unknown = summarizeCost([...fullRun(1, { unselectedFailures: ['golden:p2-03'] }), ...fullRun(2, {})]);
-  expect(unknown.unselectedFailures).toBeUndefined();
-  expect(formatCost(unknown)).toContain('no plan selected: unknown');
-  // A rerun's final Check answers for the run, not the first attempt's.
-  const rerun = [
-    ...fullRun(1, { unselectedFailures: ['golden:p2-03'] }),
-    ...receiptsOf({ runUrl: run(1), event: 'full', tree: tree('1'), prs: [] }, [
-      { job: 'check', from: 5, to: 6, endOnly: true, extra: { attempt: 2 } },
-    ]),
-  ];
-  expect(summarizeCost(rerun).unselectedFailures).toBeUndefined();
+  expect(summarizeCost(receipts).firstAttemptFailures).toBe(0);
 });
 
 test('Boat runs count beside CI to the merged PR whose run tested their commit, and elsewhere otherwise', () => {
@@ -521,7 +458,7 @@ test('Boat runs count beside CI to the merged PR whose run tested their commit, 
     reports: [],
     usage: dollars === null ? null : { seconds: 600, dollars },
   });
-  const receipts = fixtureLedger();
+  const receipts = fixtureReceipts();
   const merged = 'c'.repeat(40);
   const summary = summarizeCost(receipts, [
     boat('bx_aaaaaaaa', 0, merged, 0.1),

@@ -52,7 +52,7 @@ function deadline(row: Invoice, today: string) {
   };
 }
 
-function present(row: Invoice, today: string) {
+function incomingInvoiceRow(row: Invoice, today: string) {
   const amount =
     row.gross_cents === null
       ? null
@@ -87,7 +87,7 @@ function present(row: Invoice, today: string) {
 }
 
 export function IncomingRows({ page }: { page: IncomingPage }) {
-  const rows = page.rows.map((row) => present(row, page.today));
+  const rows = page.rows.map((row) => incomingInvoiceRow(row, page.today));
   return (
     <>
       <ListPageRows composed>

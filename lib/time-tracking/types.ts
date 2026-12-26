@@ -124,6 +124,11 @@ export type TimeEntry = {
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
   isProvisionalCorrection?: boolean | undefined;
+  /**
+   * Beside a corrected break (`withCorrectedBreaks`): the entries this one stands for, as their
+   * sources hold them. A further correction changes those. Absent when the entry is stored as it is.
+   */
+  recorded?: TimeEntry[] | undefined;
 };
 
 /**
@@ -179,10 +184,11 @@ export type BreakSession = {
 };
 
 /**
- * Input for adding a manual entry
+ * Input for adding a manual entry. A break is none: its end starts the work after it, so it needs
+ * that work's job, which `saveEntryBlock` gives it.
  */
 export type ManualEntryInput = {
-  entryType: TimeEntryType;
+  entryType: Extract<TimeEntryType, 'clock_in' | 'clock_out'>;
   timestamp: string; // ISO timestamp
 };
 
@@ -317,10 +323,7 @@ export type ValidationResult = { valid: true } | { valid: false; failure: TimeVa
 /** A time rule refusal as an action answers it: the code, with the instants it names beside it. */
 export type TimeValidationActionFailure = ActionFailure<TimeValidationCode> & TimeValidationFailure;
 
-/**
- * Roles that a manager can manage (roles below manager)
- */
-/** An entry's state in an audit event of an Admin's own change. */
+/** An entry's state before or after a direct change. */
 export type AuditedEntryState = {
   entryType: TimeEntryType;
   timestamp: string;
@@ -328,11 +331,14 @@ export type AuditedEntryState = {
   status: TimeEntryStatus;
 };
 
-/** An Admin's own direct edit or deletion of a time entry; a deletion has no after state. */
+/** A direct edit or deletion. Personnel names survive a member leaving. */
 export type TimeEntryAuditEvent = {
   id: string;
   entryId: string;
+  userId: string;
+  personName: string;
   actorId: string;
+  actorName: string;
   action: 'edit' | 'delete';
   createdAt: string;
   before: AuditedEntryState;

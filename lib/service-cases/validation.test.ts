@@ -23,6 +23,14 @@ describe('service case validation', () => {
     expect(serviceCaseCreateSchema.safeParse(directInput).success).toBe(true);
   });
 
+  test('accepts all 20,000 characters of request details and rejects one more', () => {
+    const originalDetails = 'ä'.repeat(20_000);
+    expect(serviceCaseCreateSchema.safeParse({ ...directInput, originalDetails }).success).toBe(true);
+    expect(
+      serviceCaseCreateSchema.safeParse({ ...directInput, originalDetails: originalDetails + 'x' }).success,
+    ).toBe(false);
+  });
+
   test('accepts request intake without copied customer fields', () => {
     expect(
       serviceCaseCreateSchema.safeParse({

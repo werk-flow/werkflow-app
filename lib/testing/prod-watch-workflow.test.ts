@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const watcher = readWorkflow('prod-watch.yml');
@@ -40,7 +40,7 @@ test('the token stays in the environment production and reaches only the pass', 
     GH_REPO: '${{ github.repository }}',
   });
   expect(watcher.step('watch', PASS).run).toBe('bun scripts/prod-watch.ts .prod-watch/state.json');
-  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'prod-watch.yml'), 'utf8');
+  const workflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'prod-watch.yml'), 'utf8');
   expect(workflow.match(/secrets\./g)).toHaveLength(1);
   // The repository's VERCEL_TOKEN deploys staging and promotes releases; the watcher never gets it.
   expect(workflow).not.toContain('secrets.VERCEL_TOKEN');

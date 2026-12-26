@@ -12,7 +12,7 @@ import type {
 } from '@/lib/jobs/types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { ERROR_MESSAGES, getJobInstructionErrorMessage } from './job-instruction-errors';
-import type { JobInstructionItemList } from './use-job-instruction-item-list';
+import type { JobInstructionItemList, RenderedInstructionItem } from './use-job-instruction-item-list';
 
 type JobInstructionRowActionsOptions = {
   owner: InstructionListOwner;
@@ -26,7 +26,7 @@ type JobInstructionRowActionsOptions = {
 function optimisticallyToggled(
   item: JobInstructionItemWithDetails,
   currentUserActor: JobInstructionActor | null,
-): JobInstructionItemWithDetails {
+): RenderedInstructionItem {
   const optimisticTimestamp = new Date().toISOString();
   return {
     ...item,
@@ -35,7 +35,22 @@ function optimisticallyToggled(
     lastStatusChangedBy: currentUserActor?.userId ?? item.lastStatusChangedBy,
     lastStatusChangedByProfile: currentUserActor ?? item.lastStatusChangedByProfile,
     updatedAt: optimisticTimestamp,
+    isTicking: true,
   };
+}
+
+/** The rows of now in the order before a refused move; a step added since stays at the end. */
+function inPreviousOrder(
+  currentItems: RenderedInstructionItem[],
+  previousItems: RenderedInstructionItem[],
+): RenderedInstructionItem[] {
+  const previousIds = new Set(previousItems.map((item) => item.id));
+  return [
+    ...previousItems.flatMap(({ id, sortOrder }) =>
+      currentItems.filter((item) => item.id === id).map((item) => ({ ...item, sortOrder })),
+    ),
+    ...currentItems.filter((item) => !previousIds.has(item.id)),
+  ];
 }
 
 function reorderInstructionItemsFor(owner: InstructionListOwner, itemIds: string[]) {
@@ -80,8 +95,8 @@ export function createJobInstructionRowActions({
     }
 
     replaceItem(item);
-    await syncItemsFromServer();
     showErrorBanner(errorMessage);
+    await syncItemsFromServer();
   }
 
   async function handleDeleteItem(item: JobInstructionItemWithDetails) {
@@ -109,7 +124,6 @@ export function createJobInstructionRowActions({
     const neighbourItem = items[nextIndex];
     if (!currentItem || !neighbourItem) return;
 
-    const previousItems = items;
     const nextItems = [...items];
     nextItems[currentIndex] = neighbourItem;
     nextItems[nextIndex] = currentItem;
@@ -128,9 +142,9 @@ export function createJobInstructionRowActions({
       errorMessage = ERROR_MESSAGES.reorder_failed;
     }
 
-    setItems(previousItems);
-    await syncItemsFromServer();
+    setItems((currentItems) => inPreviousOrder(currentItems, items));
     showErrorBanner(errorMessage);
+    await syncItemsFromServer();
   }
 
   const isReorderingDisabled = anyBusy || items.some((item) => item.isOptimistic);

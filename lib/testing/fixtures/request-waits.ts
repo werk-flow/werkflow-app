@@ -12,6 +12,8 @@ type Row = Record<string, unknown>;
 export type RequestWaits = {
   /** The requests of each wait, sorted: a table, `rpc/<function>`, or the name of a check. */
   rounds: string[][];
+  /** Top-level ordering requested from the database, independent of the fixture's table order. */
+  orders: Array<{ table: string; column: string; ascending: boolean }>;
   /**
    * Requests that lose their connection; `<name>#2` is only the second request of that name.
    * The calendar's reader throws then; the others answer an error.
@@ -50,9 +52,11 @@ export async function installRequestWaits(world: ActionWorld): Promise<RequestWa
   let memberships: Promise<void> | null = null;
   const waits: RequestWaits = {
     rounds: [],
+    orders: [],
     failing: new Set(),
     reset: () => {
       waits.rounds = [];
+      waits.orders = [];
       waits.failing.clear();
       identity = null;
       memberships = null;
@@ -62,6 +66,12 @@ export async function installRequestWaits(world: ActionWorld): Promise<RequestWa
   const wait = countRounds((names) => waits.rounds.push(names));
   const lost = { data: null, error: { code: '08006', message: 'connection failure' }, count: null };
   const counted = (name: string, query: ReturnType<ReturnType<typeof createInMemoryAdmin>['from']>) => {
+    const order = query.order.bind(query);
+    query.order = (column, options) => {
+      if (!options?.referencedTable)
+        waits.orders.push({ table: name, column, ascending: options?.ascending ?? true });
+      return order(column, options);
+    };
     const read = query.then.bind(query);
     query.then = (onFulfilled, onRejected) =>
       wait(name)
