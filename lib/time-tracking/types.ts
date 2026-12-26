@@ -29,14 +29,7 @@ export type TimeSegmentKind = 'work' | 'travel' | 'break' | 'standby' | 'callout
 
 export { TIME_ENTRY_STATUS_LABELS } from '@werkflow/copy/time-entries';
 
-export const TIME_ACTIVITY_LABELS = {
-  work: 'Arbeit',
-  travel: 'Fahrt',
-  break: 'Pause',
-  standby: 'Bereitschaft',
-  callout: 'Notdienst',
-  internal_activity: 'Intern',
-} as const satisfies Record<TimeSegmentKind, string>;
+export { TIME_ACTIVITY_LABELS } from '@werkflow/copy/clock-actions';
 
 export type TimeAllocationKind = 'job' | 'internal_activity' | 'unallocated' | 'none';
 
@@ -131,6 +124,11 @@ export type TimeEntry = {
   pendingCorrectionRequestId?: string | undefined;
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
   isProvisionalCorrection?: boolean | undefined;
+  /**
+   * Beside a corrected break (`withCorrectedBreaks`): the entries this one stands for, as their
+   * sources hold them. A further correction changes those. Absent when the entry is stored as it is.
+   */
+  recorded?: TimeEntry[] | undefined;
 };
 
 /**
@@ -186,10 +184,11 @@ export type BreakSession = {
 };
 
 /**
- * Input for adding a manual entry
+ * Input for adding a manual entry. A break is none: its end starts the work after it, so it needs
+ * that work's job, which `saveEntryBlock` gives it.
  */
 export type ManualEntryInput = {
-  entryType: TimeEntryType;
+  entryType: Extract<TimeEntryType, 'clock_in' | 'clock_out'>;
   timestamp: string; // ISO timestamp
 };
 

@@ -27,19 +27,37 @@ export type PhotoCaseCapabilities = {
   codeHash: string;
 };
 
+/** The stored form of a link's token. */
+export const hashPhotoLinkToken = (token: string): string => hexSha256(new TextEncoder().encode(token));
+
 /**
- * A fresh link token and code with their stored forms. The code is short enough to try out against a
- * leaked table, so its hash is keyed with the server's secret; the token is not.
+ * The stored form of a code. It is short enough to try out against a leaked table, so its hash is keyed
+ * with the server's secret; the token's is not.
  */
+const hashCode = (code: string): string =>
+  createHmac('sha256', getEmailOtpHashSecret()).update(`photo-case-code:v1:${code}`).digest('hex');
+
+/** A fresh link token and code with their stored forms. */
 export function newPhotoCaseCapabilities(): PhotoCaseCapabilities {
   const token = randomSigns(TOKEN_SIGNS, TOKEN_LENGTH);
   const code = randomSigns(CODE_SIGNS, CODE_LENGTH);
-  return {
-    token,
-    tokenHash: hexSha256(new TextEncoder().encode(token)),
-    code,
-    codeHash: createHmac('sha256', getEmailOtpHashSecret())
-      .update(`photo-case-code:v1:${code}`)
-      .digest('hex'),
-  };
+  return { token, tokenHash: hashPhotoLinkToken(token), code, codeHash: hashCode(code) };
+}
+
+/**
+ * A typed code's stored form and the link it yields. The link follows from the code and the page's attempt
+ * under the server's secret: a repeat after a lost answer names the same one, and nobody else can.
+ */
+export function redeemableCode(
+  typed: string,
+  attemptKey: string,
+): { codeHash: string; token: string; tokenHash: string } {
+  const code = typed.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const derived = createHmac('sha512', getEmailOtpHashSecret())
+    .update(`photo-case-code-link:v1:${code}:${attemptKey}`)
+    .digest();
+  const token = Array.from(derived.subarray(0, TOKEN_LENGTH), (byte) =>
+    TOKEN_SIGNS.charAt(byte % TOKEN_SIGNS.length),
+  ).join('');
+  return { codeHash: hashCode(code), token, tokenHash: hashPhotoLinkToken(token) };
 }

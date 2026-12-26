@@ -4,7 +4,7 @@
 // another test file. Import the action under test only after `installActionWorld`.
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { mock } from 'bun:test';
-import { AuthApiError } from '@supabase/supabase-js';
+import { AuthApiError, type AuthError } from '@supabase/supabase-js';
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { getAuftraegePreferencesFromJson } from '@/lib/jobs/auftraege-table-columns';
 import { getMembershipAccessMode, type PersonnelAccessState } from '@/lib/personnel/lifecycle';
@@ -45,6 +45,10 @@ export type ActionWorld = {
    * rejected. `null` is a token Auth gives no answer about: it is unavailable.
    */
   accessTokens: Record<string, string | null>;
+  /** Tokens Auth rejects for another reason than a wrong signature, each with Auth's error. */
+  rejectedTokens: Record<string, AuthError>;
+  /** The access token in the caller's session cookie. */
+  sessionToken: string | undefined;
   tables: InMemoryTables;
   /** A database function's answer; a promise that never settles is a call that hangs. */
   rpc: (call: RpcCall) => RpcOutcome | Promise<RpcOutcome>;
@@ -56,8 +60,12 @@ export type ActionWorld = {
   invokeFunction: (call: FunctionCall) => { error: FixtureError | null };
   functionCalls: FunctionCall[];
   /** The Auth admin deletion of a user; it runs the database's cascades and guards. */
-  deleteUser: (userId: string) => { error: FixtureError | null };
+  deleteUser: (userId: string, softly: boolean) => { error: FixtureError | null };
   deletedUserIds: string[];
+  /** The paths of the files in Storage, by bucket. */
+  files: Record<string, string[]>;
+  /** Storage answers every call with an error. */
+  storageFails: boolean;
   /** How often an action asked for the service-role client. */
   adminClientRequests: number;
   /** Table rows every read returned, summed: what a measured flow cost the database. */
@@ -66,6 +74,8 @@ export type ActionWorld = {
   revalidations: string[];
   /** Tables whose every read answers with a connection error instead of rows. */
   failingTables: Set<string>;
+  /** What a table's reads answer in place of its rows; a function that throws rejects the read. */
+  readAnswers: Map<string, () => Pick<Awaited<InMemoryQuery>, 'data' | 'error'>>;
   /**
    * Runs once, right before the next update or delete selects its rows, and is
    * then cleared: the concurrent change that lands between an action's read and its write.
@@ -149,15 +159,45 @@ function createAdminStandIn(
         if (userId === null)
           return { data: { user: null }, error: new AuthApiError('unavailable', 503, undefined) };
         return userId === undefined
-          ? { data: { user: null }, error: new AuthApiError('invalid JWT', 401, 'bad_jwt') }
+          ? {
+              data: { user: null },
+              error: world.rejectedTokens[token] ?? new AuthApiError('invalid JWT', 401, 'bad_jwt'),
+            }
           : { data: { user: { id: userId, email: 'caller@example.test' } }, error: null };
       },
       admin: {
-        deleteUser: async (userId: string) => {
+        deleteUser: async (userId: string, softly = false) => {
           world.deletedUserIds.push(userId);
-          return world.deleteUser(userId);
+          return world.deleteUser(userId, softly);
         },
       },
+    },
+    storage: { from: (bucket: string) => createBucketStandIn(world, bucket) },
+  };
+}
+
+/** One Storage bucket as its API answers: a listing holds 100 entries, and a subfolder has no id. */
+function createBucketStandIn(world: ActionWorld, bucket: string) {
+  const failure = { data: null, error: { message: 'storage unavailable' } };
+  return {
+    list: async (folder: string) => {
+      if (world.storageFails) return failure;
+      const names = (world.files[bucket] ?? [])
+        .filter((path) => path.startsWith(folder))
+        .map((path) => path.slice(folder.length));
+      const entries = new Map(
+        names.map((name) => {
+          const [entry = name, ...rest] = name.split('/');
+          return [entry, { name: entry, id: rest.length > 0 ? null : `${folder}${entry}` }];
+        }),
+      );
+      return { data: [...entries.values()].slice(0, 100), error: null };
+    },
+    remove: async (paths: string[]) => {
+      if (world.storageFails) return failure;
+      const files = world.files[bucket] ?? [];
+      world.files[bucket] = files.filter((path) => !paths.includes(path));
+      return { data: files.filter((path) => paths.includes(path)).map((name) => ({ name })), error: null };
     },
   };
 }
@@ -269,6 +309,7 @@ function mockCachedReads(world: ActionWorld): void {
     // Any tag name resolves to a string; `installActionWorld` replaces invalidation itself.
     CACHE_TAGS: new Proxy({}, { get: (_target, tag) => () => String(tag) }),
     getAuthenticatedUser: async () => caller(),
+    readSessionToken: async () => ({ token: world.sessionToken, error: null }),
     getUserWithMemberships: async () => {
       const user = caller();
       return user && { user, memberships: null };
@@ -326,6 +367,8 @@ function trackWorldRead(world: ActionWorld, table: string, query: InMemoryQuery)
     read((result) => {
       if (world.failingTables.has(table) || (withTeam && world.failingTables.has('job_assignments')))
         return { ...result, data: null, error: { code: '08006', message: 'connection failure' } };
+      const answer = world.readAnswers.get(table);
+      if (answer) return { ...result, ...answer() };
       const data = result.data;
       if (withTeam && data && typeof data === 'object' && 'id' in data && 'organization_id' in data) {
         const team = tableRows(world, 'job_assignments')
@@ -348,6 +391,8 @@ export function installActionWorld(
     prestartOrganizationIds: [],
     activeOrganizationCookie: null,
     accessTokens: {},
+    rejectedTokens: {},
+    sessionToken: undefined,
     tables,
     rpc: () => ({ data: null, error: null }),
     rpcCalls: [],
@@ -357,10 +402,13 @@ export function installActionWorld(
     functionCalls: [],
     deleteUser: () => ({ error: null }),
     deletedUserIds: [],
+    files: {},
+    storageFails: false,
     adminClientRequests: 0,
     rowsRead: 0,
     revalidations: [],
     failingTables: new Set(),
+    readAnswers: new Map(),
     beforeNextWrite: null,
   };
   const beforeWrite: BeforeWrite = (table) => {

@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { FileIcon, MaterialMarker } from '../../../../components/shared/record-rows';
 import { StatusPill, Badge } from '../../../../components/ui/badge';
 import { BUTTON_VARIANTS, Button } from '../../../../components/ui/button';
-import { Checkbox } from '../../../../components/ui/checkbox';
+import { Checkbox, ChecklistCheckbox } from '../../../../components/ui/checkbox';
 import { Field } from '../../../../components/ui/field';
 import { Input } from '../../../../components/ui/input';
 import { KindIcon } from '../../../../components/ui/kind-icon';
@@ -78,6 +78,7 @@ function Parts(): ReactElement {
       <LiveDot />
       <Checkbox aria-label="Probe" />
       <ListCheckbox aria-label="Probe" />
+      <ChecklistCheckbox aria-label="Probe" checked />
       <Input aria-label="Probe" />
       <Field density="form" label="Probe">
         <Input />

@@ -60,7 +60,7 @@ test('a failed read of the affected visits says the report is saved and retries'
 // A saved absence never changes a closed month. The dialog that saved it names those months, once per
 // save, until the person closes it; with nothing to say it closes as before.
 const UNCHECKED_MONTHS =
-  'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
+  'Hinweis: Alles ist gespeichert. Ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
 const OFFICE_NOTES = [
   [
     ['2026-06-01'],
@@ -184,6 +184,95 @@ for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAV
     }
     await expect(dialog).toHaveCount(0);
     expect(await page.evaluate(() => window.uiContractAbsence.saves)).toEqual([action]);
+  });
+}
+
+// A failed read of the approved vacation is not „no vacation“: the saved report says it was not checked.
+const VACATION_NOTES = [
+  {
+    reader: 'the office',
+    name: 'Krankmeldung erfassen',
+    saved: 'Die Krankmeldung ist gespeichert.',
+    done: 'Fertig',
+    notes: [
+      [
+        null,
+        'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte die Person, die Urlaub freigibt.',
+      ],
+      [
+        true,
+        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis er in der Zeiterfassung storniert wird.',
+      ],
+    ],
+  },
+  {
+    reader: 'the person',
+    name: 'Krank melden',
+    saved: 'Deine Krankmeldung ist gespeichert.',
+    done: 'Verstanden',
+    notes: [
+      [
+        null,
+        'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte im Büro nach.',
+      ],
+      [
+        true,
+        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit umgegangen wird.',
+      ],
+    ],
+  },
+] as const;
+
+for (const { reader, name, saved, done, notes } of VACATION_NOTES) {
+  test(`a report saved by ${reader} tells an unread vacation apart from none and from an overlap`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'sickness-sections');
+    const dialog = page.getByRole('dialog', { name });
+    const note = dialog.getByRole('status');
+    const save = async (vacationOverlap: boolean | null) => {
+      await page.evaluate((overlap) => {
+        window.uiContractAbsence.vacationOverlap = overlap;
+        window.uiContractAbsence.saves = [];
+      }, vacationOverlap);
+      await page.getByRole('button', { name, exact: true }).click();
+      await dialog.getByRole('button', { name, exact: true }).click();
+    };
+
+    for (const [vacationOverlap, sentence] of notes) {
+      await save(vacationOverlap);
+      await expect(note).toHaveText(sentence);
+      // The report is saved: no error, and no form that invites a second save.
+      await expect(dialog).toHaveAccessibleDescription(saved);
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await expect(dialog.locator('form')).toHaveCount(0);
+      await dialog.getByRole('button', { name: done }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await page.evaluate(() => window.uiContractAbsence.saves)).toHaveLength(1);
+    }
+
+    await save(false);
+    if (reader === 'the office') {
+      // The office's report stays open on the visits it affects.
+      await expect(dialog.getByRole('button', { name: done })).toBeFocused();
+      await expect(note).toHaveCount(0);
+    } else {
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+  test(`a report saved by ${reader} names both checks when neither could be read`, async ({ page }) => {
+    await openContractFixture(page, 'sickness-sections');
+    await page.evaluate(() => {
+      window.uiContractAbsence.vacationOverlap = null;
+      window.uiContractAbsence.closedMonths = null;
+    });
+    await page.getByRole('button', { name, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText([notes[0][1], UNCHECKED_MONTHS]);
+    await expect(dialog).toHaveAccessibleDescription(saved);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
   });
 }
 

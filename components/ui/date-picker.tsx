@@ -11,7 +11,7 @@ import { de } from 'react-day-picker/locale';
 
 import { cn } from '@/lib/utils';
 import { Calendar } from '@/components/ui/calendar';
-import { clickedSegment } from '@/components/ui/clicked-segment';
+import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
 import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useDatePickerSegments } from '@/components/ui/use-date-picker-segments';
@@ -33,11 +33,6 @@ interface DatePickerProps {
 }
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
-
-const segmentBaseClass =
-  'px-1 py-0.5 leading-5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
-const segmentActiveClass = 'bg-foreground text-background';
-const segmentInactiveClass = 'hover:bg-hover';
 
 function datePickerClassName(
   disabled: boolean,
@@ -119,26 +114,20 @@ function DatePickerSegments({
 }) {
   return (
     <>
-      <span
-        data-segment="day"
-        className={cn(segmentBaseClass, activeSegment === 'day' ? segmentActiveClass : segmentInactiveClass)}
-      >
+      <span data-segment="day" className={cn(segmentClassName(activeSegment === 'day'), 'px-1 tabular-nums')}>
         {displayDay}
       </span>
       <span className="text-muted-foreground select-none">.</span>
       <span
         data-segment="month"
-        className={cn(
-          segmentBaseClass,
-          activeSegment === 'month' ? segmentActiveClass : segmentInactiveClass,
-        )}
+        className={cn(segmentClassName(activeSegment === 'month'), 'px-1 tabular-nums')}
       >
         {displayMonth}
       </span>
       <span className="text-muted-foreground select-none">.</span>
       <span
         data-segment="year"
-        className={cn(segmentBaseClass, activeSegment === 'year' ? segmentActiveClass : segmentInactiveClass)}
+        className={cn(segmentClassName(activeSegment === 'year'), 'px-1 tabular-nums')}
       >
         {displayYear}
       </span>
