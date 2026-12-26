@@ -29,6 +29,8 @@ test('a goods receipt marks its invalid fields and focuses the first rendered on
   await place.click();
   await page.getByRole('option', { name: 'Hauptlager', exact: true }).click();
   await expect(place).not.toHaveAttribute('aria-invalid', 'true');
+  // The closed list gives the focus back one timer later, and would take it from the button.
+  await expect(place).toBeFocused();
   await submit.click();
 
   // The second line was edited first; focus still follows the rendered rows.
@@ -43,8 +45,11 @@ test('a refused receipt gives the focus back to the button that sent it', async 
   await openContractFixture(page, 'inventory-goods-receipt', { stylesheet: true });
   await page.getByRole('button', { name: 'Wareneingang öffnen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Wareneingang buchen' });
-  await dialog.getByRole('combobox', { name: 'Wohin geht die Ware?' }).click();
+  const place = dialog.getByRole('combobox', { name: 'Wohin geht die Ware?' });
+  await place.click();
   await page.getByRole('option', { name: 'Hauptlager', exact: true }).click();
+  // The closed list gives the focus back one timer later, and would take it from the button.
+  await expect(place).toBeFocused();
   const submit = dialog.getByRole('button', { name: 'Wareneingang buchen', exact: true });
 
   // The form reports its request to the dialog with `useReportPending`.
