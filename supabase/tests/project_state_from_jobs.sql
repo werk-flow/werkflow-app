@@ -39,9 +39,9 @@ do $$ begin
 end $$;
 
 -- A finished job from before the work states: only its old status says so.
-insert into public.jobs (id, organization_id, title, job_number, created_by, status) values
+insert into public.jobs (id, organization_id, title, job_number, created_by, status, execution_state) values
 ('12550000-0000-4000-8000-000000000050', '12550000-0000-4000-8000-000000000010',
- 'Altauftrag', 'PS-ALT', '12550000-0000-4000-8000-000000000001', 'fertig');
+ 'Altauftrag', 'PS-ALT', '12550000-0000-4000-8000-000000000001', 'fertig', null);
 
 -- A project with one job per given state and one planned line of its own. The
 -- line carries the project's id, so the helpers below find it.

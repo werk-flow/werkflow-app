@@ -9,18 +9,15 @@
 -- - work_template_target_not_incomplete is that refusal. The app has a sentence
 --   for this code; no function raised it.
 -- - work_state_changing answers while a job that decides the project's state is
---   being saved. The project is locked first, then its jobs through
---   app_private.try_hold_project_jobs. Applying writes none of them, so the
---   share lock is enough.
+--   being saved. The project is locked first, then its jobs, without waiting:
+--   other functions lock a job, then its project. Applying writes none of them,
+--   so the share lock is enough.
 -- - work_template_target_complete_or_missing stays for missing work and for work
 --   of another organization.
 --
 -- Expand-only: signature, grants and every other line stay, so the previous
 -- release works unchanged. supabase/tests/project_state_from_jobs.sql and
 -- project_state_from_jobs_concurrency.sql hold the rules.
-
--- The function runs with the caller's rights, which are those of service_role.
-grant execute on function app_private.try_hold_project_jobs(uuid, uuid, boolean) to service_role;
 
 create or replace function public.apply_work_template_unserialized(
   p_organization_id uuid,
@@ -135,9 +132,19 @@ begin
       raise exception 'work_template_target_complete_or_missing';
     end if;
     -- Without its own state the project follows its jobs, so they are held as well.
-    if not app_private.try_hold_project_jobs(p_organization_id, p_project_id) then
+    -- Not through try_hold_project_jobs: this function runs as service_role, which executes no such step.
+    begin
+      perform 1
+      from public.jobs job
+      join public.projects project on project.id = job.project_id
+      where job.project_id = p_project_id
+        and job.organization_id = p_organization_id
+        and project.execution_state_override is null
+      order by job.id
+      for share of job nowait;
+    exception when lock_not_available then
       raise exception 'work_state_changing';
-    end if;
+    end;
     target_state := app_private.resolve_project_execution_state(p_project_id);
   end if;
   if target_state in ('execution_complete', 'handed_over', 'cancelled') then
