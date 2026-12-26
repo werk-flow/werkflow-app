@@ -59,11 +59,7 @@ function useOfferFilters(
     () => (clientId && clientName ? [{ value: clientId, label: clientName }] : []),
     [clientId, clientName],
   );
-  const clients = useJobEntityOptions(
-    { kind: 'clients', purpose: 'filter' },
-    clientId ? [clientId] : [],
-    known,
-  );
+  const clients = useJobEntityOptions({ kind: 'clients' }, clientId ? [clientId] : [], known);
   const client =
     clientId &&
     (clientName ?? clients.options.find((option) => option.value === clientId)?.label ?? '1 Kunde');

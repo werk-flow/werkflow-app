@@ -15,7 +15,7 @@ import {
 } from '@/components/inventar/inventory-parts';
 import { InventoryTabSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
-import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { BUTTON_VARIANTS } from '@/components/ui/button';

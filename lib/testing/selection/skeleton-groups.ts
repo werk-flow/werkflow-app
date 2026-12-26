@@ -5,6 +5,7 @@
 export const SKELETON_AUDIT_DEFINITIONS: readonly (readonly [string, string, readonly string[]])[] = [
   ['layout:skeletons:work', 'layout/skeletons-work.spec.ts', ['*']],
   ['layout:skeletons:work-2', 'layout/skeletons-work-2.spec.ts', ['*']],
+  ['layout:skeletons:work-3', 'layout/skeletons-work-3.spec.ts', ['*']],
   ['layout:skeletons:job', 'layout/skeletons-job.spec.ts', ['*']],
   ['layout:skeletons:requests', 'layout/skeletons-requests.spec.ts', ['*']],
   ['layout:skeletons:requests-2', 'layout/skeletons-requests-2.spec.ts', ['*']],

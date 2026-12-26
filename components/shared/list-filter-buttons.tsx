@@ -1,8 +1,11 @@
 import { ChevronDown, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import type { ReactElement } from 'react';
+
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
-// What the filter buttons show, without the layers they open. A loading page draws its buttons from here:
-// every page of the office loads the loading pages' scripts, so none of them may bring a popover or a sheet.
+// The look of a list's filter buttons, and the same buttons while the page loads. A module of its own: a
+// loading view draws them without the popover and the sheet they open.
+
 export type FilterButton = {
   label: string;
   icon: LucideIcon;
@@ -10,11 +13,11 @@ export type FilterButton = {
   value: string | number;
 };
 
-export const trigger = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
+export const FILTER_SHEET_TRIGGER = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
 /** The label steps back behind its semibold value; a button that shows only a word keeps the button's weight. */
-export const valueTrigger = `${trigger} font-medium`;
+export const FILTER_TRIGGER = `${FILTER_SHEET_TRIGGER} font-medium`;
 
-export function FilterButtonWords({ label, icon: Icon, value }: FilterButton) {
+export function FilterWords({ label, icon: Icon, value }: FilterButton): ReactElement {
   return (
     <>
       <Icon />
@@ -24,8 +27,8 @@ export function FilterButtonWords({ label, icon: Icon, value }: FilterButton) {
   );
 }
 
-/** `count` is the number of filters that narrow the list. */
-export function FilterSheetButtonWords({ count }: { count: number }) {
+/** The phone's one button for every filter, with the number of active ones. */
+export function FilterSheetWords({ count }: { count: number }): ReactElement {
   return (
     <>
       <SlidersHorizontal />
@@ -34,18 +37,18 @@ export function FilterSheetButtonWords({ count }: { count: number }) {
   );
 }
 
-export function ListFiltersSkeleton({ filters }: { filters: readonly FilterButton[] }) {
-  return filters.map(({ label, icon, value }) => (
-    <ButtonSkeleton key={label} variant="outline" buttonClassName={valueTrigger}>
-      <FilterButtonWords label={label} icon={icon} value={value} />
+export function ListFiltersSkeleton({ filters }: { filters: readonly FilterButton[] }): ReactElement[] {
+  return filters.map((filter) => (
+    <ButtonSkeleton key={filter.label} variant="outline" buttonClassName={FILTER_TRIGGER}>
+      <FilterWords {...filter} />
     </ButtonSkeleton>
   ));
 }
 
-export function ListFilterSheetSkeleton({ count = 0 }: { count?: number }) {
+export function ListFilterSheetSkeleton({ count = 0 }: { count?: number }): ReactElement {
   return (
-    <ButtonSkeleton variant="outline" buttonClassName={trigger}>
-      <FilterSheetButtonWords count={count} />
+    <ButtonSkeleton variant="outline" buttonClassName={FILTER_SHEET_TRIGGER}>
+      <FilterSheetWords count={count} />
     </ButtonSkeleton>
   );
 }

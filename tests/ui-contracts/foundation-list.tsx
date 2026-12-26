@@ -9,7 +9,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPageSplit } from '@/components/shared/list-page-split';
@@ -180,7 +180,7 @@ function useFilters() {
       value: date?.toLocaleDateString('de-DE') ?? 'Alle',
       fields: (id: string) => (
         <Field label="Datum von" htmlFor={id}>
-          <DatePicker size="filter" id={id} value={date} onChange={setDate} />
+          <DatePicker size="list-filter" id={id} value={date} onChange={setDate} />
         </Field>
       ),
       ...(date && { clear: () => setDate(undefined) }),
@@ -407,6 +407,7 @@ function SplitExample({ initial }: { initial: SplitState }) {
                 },
               };
   const preview = loading ? inbox[0] : selected;
+  const areaFilter = { label: 'Bereich', value: area, icon: Layers };
   if (mode === 'failed')
     return (
       <ListPage title="Aufgaben">
@@ -443,12 +444,12 @@ function SplitExample({ initial }: { initial: SplitState }) {
         }
         filters={value === 'tasks' && filter}
         phoneFilter={
-          value === 'tasks' && (
-            <ListFilters
-              loading={loading}
-              filters={[{ label: 'Bereich', value: area, icon: Layers, fields: () => filter }]}
-            />
-          )
+          value === 'tasks' &&
+          (loading ? (
+            <ListFiltersSkeleton filters={[areaFilter]} />
+          ) : (
+            <ListFilters filters={[{ ...areaFilter, fields: () => filter }]} />
+          ))
         }
         results={results}
         detail={
@@ -579,8 +580,10 @@ function AreaExample({ loading = false, sheet = true }: { loading?: boolean; she
         refresh: 'Rechnungen aktualisieren',
         ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
       }}
-      {...(sheet && { phoneFilter: <ListFilterSheet filters={filters} loading={loading} /> })}
-      filters={<ListFilters filters={filters} loading={loading} />}
+      {...(sheet && {
+        phoneFilter: loading ? <ListFilterSheetSkeleton count={1} /> : <ListFilterSheet filters={filters} />,
+      })}
+      filters={loading ? <ListFiltersSkeleton filters={filters} /> : <ListFilters filters={filters} />}
       chips={<ListFilterChips filters={filters} />}
       results={loading ? { kind: 'loading', skeleton: results } : { kind: 'ready', content: results }}
     />
@@ -675,24 +678,9 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
           refresh: 'Aufgaben aktualisieren',
           ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
         }}
-        phoneFilter={
-          loading ? (
-            <ListFilterSheetSkeleton count={filters.filter((filter) => filter.clear).length} />
-          ) : (
-            <ListFilterSheet filters={filters} />
-          )
-        }
+        phoneFilter={loading ? <ListFilterSheetSkeleton /> : <ListFilterSheet filters={filters} />}
         filters={loading ? <ListFiltersSkeleton filters={filters} /> : <ListFilters filters={filters} />}
-        chips={
-          <ListFilterChips
-            filters={filters}
-            reset={
-              <Button variant="link" onClick={reset}>
-                Alle zurücksetzen
-              </Button>
-            }
-          />
-        }
+        chips={<ListFilterChips filters={filters} onReset={reset} />}
         {...(loading && { detail: <ListPreviewSkeleton /> })}
         {...(preview && {
           detail: (
