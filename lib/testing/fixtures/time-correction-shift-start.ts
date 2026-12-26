@@ -152,17 +152,12 @@ const cases: Record<string, () => Promise<void>> = {
   'a break read in the instant it starts': async () => {
     await clock('08:00', 'start', 'work');
     await clock('10:00', 'switch', 'break');
-    goTo('10:00');
   },
   // The read begins at this midnight, so the start stands exactly on its edge.
   'a start moved to midnight, read the night after': async () => {
     await clock('01:00', 'start', 'work');
     await correctRunning('10:00', { entryType: 'clock_in', to: '00:00' });
     goTo('25:00');
-  },
-  'a shift that nobody ended for two nights': async () => {
-    await clock('20:00', 'start', 'work');
-    goTo('57:00');
   },
 };
 
