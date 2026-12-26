@@ -11,10 +11,13 @@ import {
   at,
   boundary,
   clock,
+  factsOf,
   goTo,
   minutes,
   onThePhone,
   onTheWeb,
+  otherJobId,
+  rowsOf,
   startCase,
   weekEntries,
   type Submission,
@@ -45,26 +48,18 @@ async function nightWithBreak() {
 type Entry = readonly [type: TimeEntryType, time: string];
 type Source = Submission['source'];
 
-/** The answer to a new time for one entry of the week; `source` changes what the dialog names. */
-async function move(
-  play: () => Promise<void>,
-  [type, time]: Entry,
-  to: string,
-  source: (named: Source) => Source = (named) => named,
-  file = onTheWeb,
-) {
-  await play();
+/** The source that the dialog names for one entry of the week. */
+async function opened([type, time]: Entry): Promise<Source> {
   const entry = (await weekEntries()).find(
     ({ entryType, timestamp }) => entryType === type && Date.parse(timestamp) === Date.parse(at(time)),
   );
   assert.ok(entry, `the week lists no ${type} at ${time}`);
   as('employee');
-  const answer = await file({
-    kind: 'edit',
-    source: source(entryCorrectionTarget(entry)),
-    proposedFacts: [boundary(type, to)],
-  });
-  if (answer !== 'accepted') return answer;
+  return entryCorrectionTarget(entry);
+}
+
+/** Approves the waiting correction, and what the week and the Zeitkonto then count. */
+async function approved() {
   assert.equal(await approveLatest(), 'approved');
   const { week, zeitkonto } = await minutes();
   assert.deepEqual(zeitkonto, week);
@@ -74,11 +69,68 @@ async function move(
   };
 }
 
+/** The answer to a new time for one entry of the week; `source` changes what the dialog names. */
+async function move(
+  play: () => Promise<void>,
+  entry: Entry,
+  to: string,
+  source: (named: Source) => Source = (named) => named,
+  file = onTheWeb,
+) {
+  await play();
+  const proposedFacts = [boundary(entry[0], to)];
+  const answer = await file({ kind: 'edit', source: source(await opened(entry)), proposedFacts });
+  return answer === 'accepted' ? approved() : answer;
+}
+
+/** A new job or activity for the night, opened at one of its entries, whose time the dialog sends too. */
+async function change(
+  [type, time]: Entry,
+  kind: 'reallocate' | 'reclassify',
+  to: Parameters<typeof boundary>[2],
+) {
+  await night();
+  const proposedFacts = [boundary(type, time, to)];
+  assert.equal(await onTheWeb({ kind, source: await opened([type, time]), proposedFacts }), 'accepted');
+  const counted = await approved();
+  const activities = (await weekEntries()).map(({ activityKind, jobId }) =>
+    [activityKind, ...(jobId === otherJobId ? ['Bad'] : [])].join(' '),
+  );
+  return { ...counted, activities: [...new Set(activities)] };
+}
+
+/** A request that waits since before this rule: the server had stored 00:00 as the end of the night. */
+async function waitingSinceBefore() {
+  await night();
+  const proposedFacts = [boundary('clock_out', '24:00')];
+  const source = await opened(['clock_out', '24:00']);
+  assert.equal(await onTheWeb({ kind: 'edit', source, proposedFacts }), 'accepted');
+  const revision = rowsOf('time_correction_request_revisions').at(-1);
+  assert.ok(revision);
+  assert.ok(!JSON.stringify(rowsOf('time_correction_request_sources')).includes('originalTimestamp'));
+  const facts = factsOf(revision.proposed_snapshot).slice(0, 2);
+  revision.proposed_snapshot = { schemaVersion: 1, facts };
+  return approved();
+}
+
 /** What a page sends that was open before the server knew the opened entry's time. */
 const fromAnOldPage = (named: Source): Source => named && { kind: named.kind, id: named.id };
 const recordedElsewhere = (named: Source): Source => named && { ...named, originalTimestamp: at('24:15') };
 
 const cases = {
+  'another job from the end at 00:00': await change(['clock_out', '24:00'], 'reallocate', {
+    jobId: otherJobId,
+  }),
+  'another job from the start at 00:00': await change(['clock_in', '24:00'], 'reallocate', {
+    jobId: otherJobId,
+  }),
+  'another activity from the end at 00:00': await change(['clock_out', '24:00'], 'reclassify', {
+    activityKind: 'callout',
+  }),
+  'another activity from the start at 00:00': await change(['clock_in', '24:00'], 'reclassify', {
+    activityKind: 'callout',
+  }),
+  'a request that waited before this rule': await waitingSinceBefore(),
   'the end at 00:00 stays': await move(night, ['clock_out', '24:00'], '24:00'),
   'the start at 00:00 stays': await move(night, ['clock_in', '24:00'], '24:00'),
   'the end at 00:00 moves to 23:30': await move(night, ['clock_out', '24:00'], '23:30'),
