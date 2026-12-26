@@ -1,4 +1,4 @@
-// `@/lib/on-call/actions` for the Bereitschaft dialogs.
+// `@/lib/on-call/actions` for the Bereitschaft week and its dialogs.
 import type { ActionResult } from '@/lib/action-result';
 import { holdWrite } from './held-write-boundary';
 

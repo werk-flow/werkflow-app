@@ -422,10 +422,10 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
   const onCall = MAIN(page).getByText('Bereitschaft jetzt', { exact: true });
   await expect(onCall).toBeVisible();
   await expect(MAIN(page)).toContainText('Max Mustermann');
-  await expect(MAIN(page).getByRole('link', { name: /0711 9876543/ })).toHaveAttribute(
-    'href',
-    'tel:07119876543',
-  );
+  const phone = MAIN(page).getByRole('link', { name: /0711 9876543/ });
+  await expect(phone).toHaveAttribute('href', 'tel:07119876543');
+  // This page renders without the stylesheet: the registry's contract proves what the class paints.
+  await expect(phone).toHaveClass(/(^| )press-feedback( |$)/);
   await expect(MAIN(page).getByText('Deine nächste Bereitschaft')).toBeVisible();
   // Below today's Einsätze, the clock and the Aufgaben: the day comes first on a field worker's phone.
   const tasks = await MAIN(page).getByTestId('worker-start-tasks').boundingBox();

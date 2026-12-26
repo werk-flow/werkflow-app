@@ -3,10 +3,12 @@ import { History, Pencil, XCircle } from 'lucide-react';
 
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift } from '@/lib/on-call/types';
 import { phoneHref } from '@/lib/ui/contact-links';
+import { cn } from '@/lib/utils';
 import { PHASE_LABELS, shiftSpanParts } from './on-call-labels';
 import { ShiftRowFrame } from './on-call-week-frame';
 
@@ -57,7 +59,10 @@ export function ShiftRow({
               {member.name}
               {member.phone && (
                 <a
-                  className="ml-2 text-primary-text tabular-nums hover:underline"
+                  className={cn(
+                    'ml-2 rounded-sm text-primary-text tabular-nums hover:underline focus-control',
+                    PRESS_FEEDBACK_CLASS,
+                  )}
                   href={phoneHref(member.phone)}
                 >
                   {member.phone}

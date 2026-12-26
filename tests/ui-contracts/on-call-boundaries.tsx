@@ -81,6 +81,7 @@ declare global {
 function readWeek() {
   if (window.onCallWeekFails) return null;
   const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
+  heating.members = heating.members.map((member) => ({ ...member, phone: '0561 1234' }));
   if (window.onCallWeekExtended) {
     heating.version += 1;
     heating.endsAt = new Date(Date.parse(heating.endsAt) + 5 * 3_600_000).toISOString();
