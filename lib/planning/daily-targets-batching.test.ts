@@ -2,7 +2,9 @@ import { expect, mock, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@werkflow/database-types';
-import { ID_BATCH_SIZE } from '@/lib/supabase/query-batches';
+import { resolveDailyTarget, type DailyTarget } from '@/lib/personnel/targets';
+import { toWorkSchedule, type WorkScheduleRow } from '@/lib/personnel/schedule';
+import { ID_BATCH_SIZE, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
 // The board passes every employee record of the organization to this loader.
 // One `in()` per table put all ids into one query string and the gateway
@@ -34,18 +36,18 @@ mock.module('@/lib/personnel/school-day-server', () => ({
 
 const { loadDailyTargetsByRecord } = await import('./server');
 
-/** A real admin client over a PostgREST stand-in: each read answers the rows `answer` returns for its URL. */
-function adminAnswering(answer: (url: URL) => unknown[]): AdminClient {
+/** A real admin client over a PostgREST stand-in: each read answers the rows, or the response, `answer` returns for its URL. */
+function adminAnswering(answer: (url: URL) => unknown[] | Response): AdminClient {
   return createClient<Database>('http://127.0.0.1:54321', 'isolated-test-key', {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       fetch: Object.assign(
-        async (input: Parameters<typeof fetch>[0]) =>
-          Response.json(
-            answer(
-              new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url),
-            ),
-          ),
+        async (input: Parameters<typeof fetch>[0]) => {
+          const answered = answer(
+            new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url),
+          );
+          return answered instanceof Response ? answered : Response.json(answered);
+        },
         { preconnect: fetch.preconnect },
       ),
     },
@@ -175,7 +177,6 @@ test("daily targets end at each record's exit date", async () => {
 // membership rows and sent every team id in one query string.
 test('team expansion pages one large team and batches many team ids', async () => {
   const { expandPlanningTeamsForDates } = await import('./server');
-  const { ROW_PAGE_SIZE } = await import('@/lib/supabase/query-batches');
   const teamIds = Array.from({ length: 120 }, (_, index) => `team-${index}`);
   const memberships = Array.from({ length: 1_200 }, (_, index) => ({
     team_id: 'team-0',
@@ -205,4 +206,105 @@ test('team expansion pages one large team and batches many team ids', async () =
   expect(expanded?.get('2026-10-02')?.length).toBe(1_199);
   expect(batchSizes.every((size) => size <= ID_BATCH_SIZE)).toBe(true);
   expect(pageStarts).toContain(ROW_PAGE_SIZE);
+});
+
+/** One schedule version that works the same minutes on every weekday. */
+function scheduleVersion(recordId: string, validFrom: string, minutes: number): WorkScheduleRow {
+  return {
+    id: `${recordId}:${validFrom}`,
+    organization_id: 'org',
+    employee_record_id: recordId,
+    valid_from: validFrom,
+    monday_minutes: minutes,
+    tuesday_minutes: minutes,
+    wednesday_minutes: minutes,
+    thursday_minutes: minutes,
+    friday_minutes: minutes,
+    saturday_minutes: minutes,
+    sunday_minutes: minutes,
+    note: null,
+    created_by: null,
+    created_at: '2010-01-01T00:00:00Z',
+    updated_at: '2010-01-01T00:00:00Z',
+  };
+}
+
+/** Answers the schedule read from these versions as PostgREST does: filtered, by id, one page of at most the row limit. */
+function scheduleAdmin(versions: readonly WorkScheduleRow[], onPage: (offset: number) => Response | void) {
+  return adminAnswering((url) => {
+    if (!url.pathname.endsWith('/work_schedules')) return [];
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const answered = onPage(offset);
+    if (answered) return answered;
+    const wanted = new Set(inFilterIds(url).flat());
+    const starts = url.searchParams.getAll('valid_from').map((filter) => {
+      const [, operator, date = ''] = /^(lte|gte)\.(.+)$/.exec(filter) ?? [];
+      if (!operator) throw new Error(`The stand-in does not know the filter ${filter}`);
+      return (validFrom: string) => (operator === 'lte' ? validFrom <= date : validFrom >= date);
+    });
+    return versions
+      .filter(
+        (version) =>
+          wanted.has(version.employee_record_id) && starts.every((test) => test(version.valid_from)),
+      )
+      .toSorted((left, right) => left.id.localeCompare(right.id))
+      .slice(offset, offset + ROW_PAGE_SIZE);
+  });
+}
+
+// werk-flow/werkflow-planning#1309: the versions grow with the company's age, and one answer ends at the row limit.
+test('daily targets follow the version in force on each day, however many versions 100 people have', async () => {
+  const employees = Array.from({ length: 100 }, (_, index) => ({
+    id: `record-${String(index).padStart(3, '0')}`,
+    entry_date: null,
+    exit_date: null,
+  }));
+  const versions = employees.flatMap(({ id: recordId }, person) =>
+    // The first person has only a version that starts after both windows, so no version applies to them.
+    (person === 0
+      ? ['2027-01-01']
+      : [
+          ...Array.from({ length: 12 }, (_, year) => `${2010 + year}-03-01`),
+          // Inside the past window, on the first day of the current one, inside it, and after it.
+          '2015-06-10',
+          '2026-10-01',
+          '2026-10-06',
+          '2026-10-08',
+          '2027-01-01',
+        ]
+    ).map((validFrom, version) => scheduleVersion(recordId, validFrom, 60 + person + version * 10)),
+  );
+  const windows = {
+    past: ['2015-06-09', '2015-06-10', '2015-06-11'],
+    current: ['2026-10-01', '2026-10-05', '2026-10-06', '2026-10-07'],
+  };
+  const pages: number[] = [];
+  const admin = scheduleAdmin(versions, (offset) => void pages.push(offset));
+  for (const [name, dates] of Object.entries(windows)) {
+    const targets = await loadDailyTargetsByRecord({ admin, orgId: 'org', employees, dates });
+    // Resolved from every version a person has, the ones after the window included.
+    const expected = employees.flatMap((employee) =>
+      dates.map((dateIso): [string, DailyTarget] => [
+        `${employee.id}:${dateIso}`,
+        resolveDailyTarget({
+          dateIso,
+          schedules: versions.filter((row) => row.employee_record_id === employee.id).map(toWorkSchedule),
+          conditions: [],
+          calendar: { holidayRegion: null, holidayRegionHistory: [], closureDays: [] },
+          employment: { entryDate: null, exitDate: null },
+          absences: [],
+        }),
+      ]),
+    );
+    expect([...(targets?.targetByEmployeeDate ?? [])], name).toEqual(expected);
+  }
+  // The past window holds 693 versions and the current one 1,485.
+  expect(pages).toEqual([0, 0, ROW_PAGE_SIZE]);
+
+  const failingLater = scheduleAdmin(versions, (offset) =>
+    offset > 0 ? Response.json({ message: 'boom' }, { status: 400 }) : undefined,
+  );
+  expect(
+    await loadDailyTargetsByRecord({ admin: failingLater, orgId: 'org', employees, dates: windows.current }),
+  ).toBeNull();
 });

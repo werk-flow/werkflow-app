@@ -1,9 +1,7 @@
-'use client';
-
 import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
-import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { z } from '@/lib/zod';
-import { STORED_RECORD_VERSION } from '@werkflow/domain/time-outbox-record';
+import { z } from '@werkflow/contracts/zod';
+import type { LiveClockState } from './clock-state';
+import { STORED_RECORD_VERSION } from './time-outbox-record';
 
 // The stored formats of the time outbox (decision record 0010, the time
 // outbox's invariant 8): what a phone writes of a clock action and of the
@@ -12,8 +10,8 @@ import { STORED_RECORD_VERSION } from '@werkflow/domain/time-outbox-record';
 // on a phone for days. Reading ignores fields it does not know, so an added
 // field never makes a record unreadable. A change that removes or reinterprets
 // a field raises the record's `version` and adds a reader for the earlier one;
-// a record of a version this code does not know is a stop (kept-clock-actions.ts,
-// time-outbox-store.ts). The golden records in stored-records.test.ts pin it.
+// a record of a version this code does not know is a stop. The golden records in
+// lib/field-sync/device/stored-records.test.ts pin it.
 
 /** The record's version; one this code does not know fails the parse. */
 export const storedVersionSchema = z.literal(STORED_RECORD_VERSION);

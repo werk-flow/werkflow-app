@@ -273,11 +273,16 @@ function assessmentArgs(
   };
 }
 
-/** The code of a refused occurrence update: a newer version, an occurrence that already started, or another failure. */
+/** The code of a refused visit or series save: a visit changed meanwhile, one that already started, or another failure. */
 function occurrenceUpdateFailure(message: string): string {
   if (message.includes('stale_planning_occurrence')) return 'stale_occurrence';
   if (message.includes('started_planning_occurrence_immutable')) return 'started_occurrence';
   return 'update_failed';
+}
+
+/** The people a save read on its visit. The write must still find them: a team edit changes them without a new version. */
+function expectedPeople(rows: readonly { employee_record_id: string }[]) {
+  return { expectedEmployeeRecordIds: rows.map((row) => row.employee_record_id) };
 }
 
 export async function updatePlanningCalendarEntry(
@@ -349,7 +354,7 @@ export async function updatePlanningCalendarEntry(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
-      p_occurrence: edit.materialized,
+      p_occurrence: { ...edit.materialized, ...expectedPeople(currentAssignments) },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
     }),
@@ -395,6 +400,7 @@ async function resolveSeriesRescheduleAssignments(
 ): Promise<
   ActionResult<{
     people: ReturnType<typeof splitSourceAssignments>;
+    expected: ReturnType<typeof expectedPeople>;
     /** The selected people's records, when the edit selects them. */
     records: AssessedRecord[] | undefined;
   }>
@@ -417,6 +423,7 @@ async function resolveSeriesRescheduleAssignments(
     people: selection.selected
       ? { teamIds: [], directAssignments: selection.selected.assignments }
       : splitSourceAssignments(assignmentRows),
+    expected: expectedPeople(assignmentRows),
     records: selection.selected?.records,
   };
 }
@@ -505,6 +512,7 @@ export async function reschedulePlanningSeries(
       p_series: {
         ...plan.draft,
         generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
+        ...resolution.expected,
       },
       p_occurrences: occurrences,
       p_assignments: assignments,
@@ -513,7 +521,7 @@ export async function reschedulePlanningSeries(
   );
   if (error) {
     logError('Failed to reschedule planning series', error);
-    return { success: false as const, error: 'update_failed' };
+    return { success: false as const, error: occurrenceUpdateFailure(error.message) };
   }
   return { success: true as const, occurrenceIds: data ?? [] };
 }

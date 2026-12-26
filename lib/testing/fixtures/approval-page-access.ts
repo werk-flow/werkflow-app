@@ -4,10 +4,12 @@
 // pending entries and the correction review, the vacation requests) only for
 // their holders; a holder never sees or decides an own entry or request (four
 // eyes); a member who holds no approval sees no queue entry and is refused the
-// decision; a substitute approves inside the delegation and is refused once it
-// ended; a holder who lost the responsibility is refused although an open card
-// still shows the request; and a member of another organization reviews
-// nothing. The vacation queue tells the approver that another absence
+// decision; a substitute sees the delegated surface and approves inside the
+// delegation, and is refused once it ended; a failed read of the
+// responsibilities shows a load error, never a page without approvals; a
+// holder who lost the responsibility is refused although an open card still
+// shows the request; and a member of another organization reviews nothing.
+// The vacation queue tells the approver that another absence
 // overlaps, never which kind. Each refusal is checked against a holder who
 // reaches the database function for the same entry or request.
 import assert from 'node:assert/strict';
@@ -179,7 +181,7 @@ function roleDefaults(): void {
   world.tables.organization_responsibility_delegations = [];
 }
 
-/** Asserts the decision reached its database function once, or the refusal and no database call. */
+/** Asserts the decision wrote through its database function once, or the refusal and no write. */
 async function expectDecision(
   decide: () => Promise<unknown>,
   functionName: string,
@@ -187,15 +189,14 @@ async function expectDecision(
 ): Promise<void> {
   world.rpcCalls.length = 0;
   const result = await decide();
+  // A review of time also reads the days it would count on, beside the responsibility.
+  const written = world.rpcCalls.map(({ name }) => name).filter((name) => !name.startsWith('read_'));
   if (expected === 'decided') {
     assert.equal(field(result, 'success'), true, `the holder was refused: ${JSON.stringify(result)}`);
-    assert.deepEqual(
-      world.rpcCalls.map(({ name }) => name),
-      [functionName],
-    );
+    assert.deepEqual(written, [functionName]);
   } else {
     assert.deepEqual(result, { success: false, error: expected });
-    assert.equal(world.rpcCalls.length, 0, `${expected}: a refused decision reached the database`);
+    assert.deepEqual(written, [], `${expected}: a refused decision reached the database`);
   }
 }
 
@@ -238,6 +239,24 @@ actAs(adminId, 'admin');
 assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
 await review(bueroEntries, 'decided');
 
+// Whoever left the organization has no role in it: their entry waits, also for
+// the admin, and so does the rest of the selection.
+const memberships = world.tables.organization_members;
+world.tables.organization_members = memberships?.filter((row) => row.user_id !== employeeId) ?? [];
+await review(employeeEntries, 'target_not_found');
+await review([...bueroEntries, ...employeeEntries], 'target_not_found');
+assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+actAs(bueroId, 'buero');
+assert.deepEqual(await queuedTimeUsers(), []);
+
+// The role the person has now decides: Büro sees no entry of another Büro member.
+world.tables.organization_members =
+  memberships?.map((row) => (row.user_id === employeeId ? { ...row, role: 'buero' } : row)) ?? [];
+assert.deepEqual(await queuedTimeUsers(), []);
+actAs(adminId, 'admin');
+assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
+world.tables.organization_members = memberships ?? [];
+
 // Selected time approvers Admin and field worker (P1-05): the field worker
 // approves Büro's entry but never their own; Büro, no longer a holder, sees
 // nothing and is refused; the admin approves the field worker's entry.
@@ -271,15 +290,44 @@ const delegation = {
 };
 world.tables.organization_responsibility_delegations = [delegation];
 actAs(employeeId, 'employee');
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+// The page asks for the rights once: a later read that fails cannot hide the approvals.
+const { failingTables } = world;
+let delegationReads = 0;
+world.failingTables = new (class extends Set<string> {
+  override has(table: string): boolean {
+    return table === 'organization_responsibility_delegations' && ++delegationReads > 1;
+  }
+})();
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+assert.equal(delegationReads, 1);
+world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 await review(bueroEntries, 'decided');
+world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });
 world.tables.organization_responsibility_delegations = [{ ...delegation, revoked_from: today }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
 assert.deepEqual(await queuedTimeUsers(), []);
 world.tables.organization_responsibility_delegations = [
   { ...delegation, valid_from: '2026-10-01', valid_until: '2026-10-13' },
 ];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+
+// Rights that could not be read are no missing rights: the page says so.
+world.failingTables.add('organization_responsibility_delegations');
+const failedPage = await renderTree(() =>
+  ZeiterfassungPage({ searchParams: Promise.resolve({ tab: 'approvals' }) }),
+);
+world.failingTables.clear();
+assert.ok(
+  failedPage.some(
+    (element) => field(element, 'props', 'title') === 'Die Zeiterfassung konnte nicht geladen werden',
+  ),
+);
+assert.ok(!failedPage.some((element) => field(element, 'props', 'canApproveTime') !== undefined));
 
 // Leave approval by role default (P1-06): Büro's own request never reaches
 // Büro's queue and Büro cannot decide it; the admin decides it.

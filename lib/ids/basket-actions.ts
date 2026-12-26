@@ -39,6 +39,7 @@ const takeOverRefusal = writeRefusalFor(
     'basket_closed',
     'nothing_to_take_over',
     'work_cancelled',
+    'work_state_changing',
     'work_changed',
     'job_not_found',
     'project_not_found',

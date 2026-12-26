@@ -1,16 +1,11 @@
 import { addLocalDays, getLocalWeekday } from '@werkflow/domain/berlin';
+import { MIDDAY_UTC } from './runner/group-schedule';
 
 /** Check each date first two weeks ahead, then weekly and on its last three days. */
 const WINDOW_OFFSETS = [1, 2, 3, 7, 14];
 
 /** The run day that also takes browser groups to the month end and the year end. */
 const SUNDAY = 6;
-
-/**
- * A leg's clock start. 11:00 UTC is midday in Berlin all year, far from the runner's midnight start
- * window (lib/testing/runner/group-schedule.ts), so a browser group can start and finish on its date.
- */
-const MIDDAY_UTC = 'T11:00:00Z';
 
 /** 00:30 in Berlin on January 1 while UTC still shows December 31: the new year on one clock only. */
 const YEAR_TURN_UTC = 'T23:30:00Z';

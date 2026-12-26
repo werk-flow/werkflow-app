@@ -5,7 +5,7 @@ import { z } from '@/lib/zod';
 import { isOfflineClockAction } from '@werkflow/domain/time-outbox';
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
 import { captureTimeEvent } from './time-outbox';
-import { storedClockSchema, storedVersionSchema } from './stored-clock';
+import { storedClockSchema, storedVersionSchema } from '@werkflow/domain/stored-clock';
 import { KEPT_CLOCK_ACTION_PREFIX, UNSENT_MARK_PREFIX, clockCallLock } from './unsent-mark';
 
 // Takes the clock actions a page kept without signal (unsent-mark.ts) into the
