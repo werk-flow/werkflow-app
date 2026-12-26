@@ -1,15 +1,12 @@
 'use client';
 
-import { CountBadge } from '@/components/ui/badge';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { useHydrated } from '@/hooks/use-hydrated';
-import { cn } from '@/lib/utils';
-import { CALENDAR_ACTION_CLASS, CALENDAR_ACTIONS } from './calendar-parts';
 import { useCalendarDrag } from './drag-engine/drag-engine';
 
 interface ParkplatzButtonProps {
-  count: number;
+  count: number | null;
   isOpen: boolean;
   onToggle: () => void;
 }
@@ -26,34 +23,30 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     const hydrated = useHydrated();
     const buttonRef = useRef<HTMLButtonElement>(null);
     useImperativeHandle<HTMLButtonElement | null, HTMLButtonElement | null>(ref, () => buttonRef.current);
+    const available = count !== null;
     useEffect(() => {
       const element = buttonRef.current;
-      if (!element) return;
+      if (!element || !available) return;
       return registerDropZone({ zone: 'parkplatz', element });
-    }, [registerDropZone]);
+    }, [registerDropZone, available]);
 
     return (
       <Button
         ref={buttonRef}
-        variant={isOpen ? 'selected' : 'ghost'}
-        size="default"
-        className={cn('relative', CALENDAR_ACTION_CLASS)}
+        variant={isOpen ? 'selected' : 'link'}
+        size="sm"
+        className="px-0"
         onClick={onToggle}
         disabled={!hydrated}
         aria-label={
-          count > 0
+          available && count > 0
             ? `Parkplatz, ${count} ${count === 1 ? 'geparkter Auftrag' : 'geparkte Aufträge'}`
             : 'Parkplatz'
         }
         aria-pressed={isOpen}
         data-parkplatz-zone=""
       >
-        {CALENDAR_ACTIONS.parkplatz}
-        {count > 0 && (
-          <CountBadge tone="parked" className="absolute -right-1.5 -top-1.5 px-1">
-            {count}
-          </CountBadge>
-        )}
+        {count === null ? 'Parkplatz' : `${count} geparkt`}
       </Button>
     );
   },

@@ -6,12 +6,17 @@ import { cn } from '@/lib/utils';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
-import { createSessionFromCalendarBlock, timeBlockFocusKey } from '@/lib/time-tracking/calendar-blocks';
+import {
+  createSessionFromCalendarBlock,
+  timeBlockFocusKey,
+  type CalendarWorkBlock,
+} from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { InteractiveCalendarSession } from '@/lib/time-tracking/types';
 import type { CalendarSurfaceActions } from '../board/types';
 import type { DragSession } from '../drag-engine/drag-engine';
+import { buildEditableBreaks, getBlockWorkMinutes } from '../entry-details-timeline';
 import { CalendarCard } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
 import { figureClass } from '@/components/ui/figure';
@@ -68,12 +73,25 @@ function monthVisitCard(
   );
 }
 
+/** The block's working time as its details name it. */
+function blockWorkTime(
+  block: CalendarWorkBlock,
+  nowTick: number,
+  settings: OrganizationTimeTrackingSettings,
+): string {
+  const now = new Date(nowTick);
+  const { breaks = [] } = createSessionFromCalendarBlock(block, now, settings);
+  const blockEnd = block.end ? new Date(block.end) : now;
+  return formatDuration(getBlockWorkMinutes(new Date(block.start), blockEnd, buildEditableBreaks(breaks)));
+}
+
 /** A recorded block's line: opens the session and, for those who may manage it, drags to another day. */
 function monthBlockLine(
   {
     draggable,
     canManage,
     isAdminOrManager,
+    nowTick,
     organizationSettings,
     startDrag,
     onSessionClick,
@@ -87,6 +105,7 @@ function monthBlockLine(
   const what = isAdminOrManager ? item.name : 'Arbeitszeit';
   const time = `${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
   const label = `${what} ${time}`;
+  const workTime = blockWorkTime(item.block, nowTick, organizationSettings);
   return (
     <PlainButton
       type="button"
@@ -100,7 +119,7 @@ function monthBlockLine(
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
         draggable && canManage && !item.block.isOpen && 'cursor-grab active:cursor-grabbing',
       )}
-      aria-label={`${label}, ${formatDuration(item.endMinutes - item.startMinutes)}`}
+      aria-label={`${label}, ${workTime}`}
       onClick={() =>
         onSessionClick(createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings))
       }
@@ -124,7 +143,7 @@ function monthBlockLine(
       <span className="truncate">
         {what}{' '}
         <span className={figureClass('entry')}>
-          {time} · {formatDuration(item.endMinutes - item.startMinutes)}
+          {time} · {workTime}
         </span>
       </span>
     </PlainButton>

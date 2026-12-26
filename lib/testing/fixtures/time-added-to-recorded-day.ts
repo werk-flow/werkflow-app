@@ -291,6 +291,10 @@ const cases: Record<string, Case> = {
     await clock('24:00', 'end');
     return decide(await byHand('27:00', ['clock_in', '24:00'], ['clock_out', '26:00']), 'approved');
   },
+  'by hand from midnight, after an evening entered until midnight': async () => {
+    older(['clock_in', '20:00'], ['clock_out', '24:00']);
+    return decide(await byHand('27:00', ['clock_in', '24:00'], ['clock_out', '26:00']), 'approved');
+  },
   'by hand from midnight, after an evening corrected until midnight': async () => {
     await clock('20:00', 'start', 'work');
     await clock('23:00', 'end');
