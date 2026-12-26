@@ -32,7 +32,6 @@ const EXPECTED_DIVERGENT = new Set([
   'index_worker_ensure_user_search_indexes_exist',
 ]);
 
-// Staging defaults can differ in mail limits and Auth flags. Copy only reviewed fields.
 const SYNC_EXTRA = new Set([
   'rate_limit_email_sent',
   'index_worker_ensure_user_search_indexes_exist',
@@ -75,7 +74,9 @@ async function main(): Promise<number> {
 
   if (!process.argv.includes('--apply')) {
     if (unexpected.length > 0)
-      console.log(`${label} Read-only run. Apply copies production mail settings to staging.`);
+      console.log(
+        `${label} Read only. Apply copies production mail settings and selected Auth flags to staging.`,
+      );
     return unexpected.length === 0 ? 0 : 2;
   }
 
@@ -90,7 +91,7 @@ async function main(): Promise<number> {
   );
   const fields = Object.keys(patch);
   if (fields.length === 0) {
-    console.log(`${label} Nothing to apply: the mail fields already match PROD.`);
+    console.log(`${label} Selected staging settings already match production.`);
     return unexpected.length === 0 ? 0 : 2;
   }
   console.log(`${label} Patching ${fields.length} staging fields: ${fields.join(', ')}.`);
@@ -104,7 +105,7 @@ async function main(): Promise<number> {
     console.error(`${label} Still divergent after the PATCH: ${still.join(', ')}.`);
     return 1;
   }
-  console.log(`${label} Verified staging mail settings against production.`);
+  console.log(`${label} Verified the updated staging settings against production.`);
   // Apply copies only the allowed fields; any other difference keeps the run red, as a compare would.
   return compare(prod, after).length === 0 ? 0 : 2;
 }

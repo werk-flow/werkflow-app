@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       auth:
-        description: 'Auth settings: skip, compare production with staging, or apply production mail settings to staging'
+        description: 'Skip, compare Auth settings, or apply production mail settings and selected Auth flags to staging'
         type: choice
         default: skip
         options:
