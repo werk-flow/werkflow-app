@@ -6,6 +6,7 @@ import { RetryBanner } from '@/components/retry-banner';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
+import { VisitClock } from '@/components/visit-clock';
 import { VisitDetails, VisitGoal } from '@/components/visit-details';
 import { VisitHead } from '@/components/visit-head';
 import { DetailsSkeleton, HeadSkeleton } from '@/components/visit-skeleton';
@@ -21,6 +22,7 @@ import {
   REST_NOT_HERE,
   whenLine,
 } from '@/visit-messages';
+import { takesTime } from '@/visit-states';
 
 /** In place of a job that is no longer this person's: nothing of it, and the way back. */
 function NotYours() {
@@ -36,7 +38,7 @@ function NotYours() {
   );
 }
 
-/** One Einsatz: the work pack of its job, from the phone at once and then from the server. It only reads. */
+/** One Einsatz: the work pack of its job, from the phone at once and then from the server. Its one action is the clock. */
 function Visit({ jobId }: { jobId: string }) {
   const { pack, noAnswer, notStored } = usePack(jobId);
   const { day } = useDay();
@@ -81,6 +83,7 @@ function Visit({ jobId }: { jobId: string }) {
         <HeadSkeleton />
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
+      {pack && takesTime(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
       {pack ? (
         <VisitDetails pack={pack} offline={offline} />
       ) : !noAnswer ? (
