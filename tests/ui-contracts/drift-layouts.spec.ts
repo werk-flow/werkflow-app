@@ -1450,6 +1450,10 @@ test.describe('a list of an area, without tabs', () => {
       expect(filters.x).toBe(tools.x);
       expect(filters.y - tools.y - tools.height).toBe(above);
       expect(results.y - filters.y - filters.height).toBe(14);
+      await page.getByRole('button', { name: /^Status/ }).click();
+      await page.getByRole('radio', { name: 'Strittig' }).click();
+      const chip = await page.getByRole('button', { name: /entfernen$/ }).boundingBox();
+      expect((chip?.y ?? 0) - filters.y - filters.height).toBe(14);
     });
 
   test('a list with tabs keeps its filters in the row below its search', async ({ page }) => {

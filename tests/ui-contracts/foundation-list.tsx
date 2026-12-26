@@ -769,8 +769,6 @@ export function FoundationList() {
       />
       <ListExample key={initial} initial={initial} />
       <ListExample initial="loading" />
-      <AreaExample />
-      <AreaExample loading />
     </Group>
   );
 }

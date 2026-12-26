@@ -14,7 +14,7 @@ type Filter = {
   value: string | number;
   fields: (id: string) => ReactNode;
   clear?: () => void;
-  /** The list opens with this value, and it already hides rows: the phone's button counts it, no chip shows it. */
+  /** The list opens with this value, and it already hides rows. The phone's button counts it; only `clear` adds a chip. */
   opensNarrowed?: boolean;
 };
 
