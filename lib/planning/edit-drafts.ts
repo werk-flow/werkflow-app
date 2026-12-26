@@ -1,4 +1,5 @@
 import type { ActionFailure } from '@/lib/action-result';
+import { daysBetween } from '@/lib/calendar/job-changes';
 import {
   addLocalDays,
   addLocalMonthsClamped,
@@ -53,18 +54,33 @@ function seriesDraftFromRow(series: SeriesRow): PlanningSeriesDraft {
   };
 }
 
-/** The occurrences six more months of the series segment add after `generatedThroughLocal`. */
+function currentVisitStartLocal(visit: Pick<OccurrenceRow, 'start_at' | 'start_date'>): string {
+  return visit.start_at ? formatBerlinLocalDateTime(visit.start_at) : `${visit.start_date}T00:00`;
+}
+
+/** The horizon and segment boundaries are identities. Generate six months in planned dates,
+ * then undo the move for each new key. A series has at most one slot per local day. */
 export function seriesExtensionOccurrences(
   series: SeriesRow,
   generatedThroughLocal: string,
+  source: Pick<OccurrenceRow, 'original_start_local' | 'start_at' | 'start_date'>,
 ): MaterializedOccurrence[] {
-  const horizon = addLocalMonthsClamped(generatedThroughLocal.slice(0, 10), 6);
-  return materializeSeries(seriesDraftFromRow(series), horizon).filter(
-    (occurrence) =>
-      occurrence.originalStartLocal > generatedThroughLocal &&
-      occurrence.originalStartLocal >= series.segment_start_local &&
-      (!series.segment_end_before_local || occurrence.originalStartLocal < series.segment_end_before_local),
-  );
+  const identity = source.original_start_local;
+  if (!identity) throw new Error('Missing series visit identity');
+  const dayShift = daysBetween(identity.slice(0, 10), currentVisitStartLocal(source).slice(0, 10));
+  const lastDate = addLocalDays(generatedThroughLocal.slice(0, 10), dayShift);
+  const horizon = addLocalMonthsClamped(lastDate, 6);
+  const additions = [];
+  for (const slot of materializeSeries(seriesDraftFromRow(series), horizon)) {
+    const date = slot.originalStartLocal.slice(0, 10);
+    if (date <= lastDate) continue;
+    const originalStartLocal = addLocalDays(date, -dayShift) + identity.slice(10, 16);
+    if (originalStartLocal < series.segment_start_local.slice(0, 16)) continue;
+    if (series.segment_end_before_local && originalStartLocal >= series.segment_end_before_local.slice(0, 16))
+      break;
+    additions.push({ ...slot, originalStartLocal });
+  }
+  return additions;
 }
 
 /** The occurrence an edit moves or resizes, or the failure code of an unusable edit. */
@@ -131,6 +147,7 @@ function buildRescheduledSeriesDraft(input: {
   selected: RescheduleSelectedOccurrence;
   request: ParsedPlanningCalendarInput;
   startsAtLocal: string;
+  dayShift: number;
   remainingOccurrenceCount: number | null;
 }): PlanningSeriesDraft {
   const { series, selected, startsAtLocal, remainingOccurrenceCount } = input;
@@ -140,15 +157,13 @@ function buildRescheduledSeriesDraft(input: {
       : null;
   const existingDurationDays =
     selected.start_date && selected.end_date_exclusive
-      ? Math.round(
-          (new Date(`${selected.end_date_exclusive}T00:00:00Z`).getTime() -
-            new Date(`${selected.start_date}T00:00:00Z`).getTime()) /
-            86_400_000,
-        )
+      ? daysBetween(selected.start_date, selected.end_date_exclusive)
       : null;
   return {
     ...seriesDraftFromRow(series),
     startsAtLocal,
+    weekdays: series.weekdays?.map((day) => (day + (input.dayShift % 7) + 7) % 7) ?? null,
+    monthDay: series.month_day === null ? null : Number(startsAtLocal.slice(8, 10)),
     durationMinutes:
       series.time_kind === 'timed'
         ? (input.request.estimatedDurationMinutes ?? existingDurationMinutes ?? series.duration_minutes)
@@ -191,53 +206,51 @@ export function planSeriesReschedule(input: {
       ? new Date(visit.start_at).getTime() <= input.now
       : !visit.start_date || visit.start_date <= input.today;
   if (started(selected)) return { success: false, error: 'started_occurrence' };
-  const mutable = lineageOccurrences.filter((occurrence) => {
-    if (!occurrence.original_start_local || occurrence.is_exception) return false;
-    if (input.scope === 'future' && occurrence.original_start_local < input.selectedOriginalStartLocal) {
-      return false;
-    }
-    return !started(occurrence);
-  });
-  const selectedCurrentLocal = selected.start_at
-    ? formatBerlinLocalDateTime(selected.start_at)
-    : `${selected.start_date}T00:00`;
+  const first = lineageOccurrences.findIndex(
+    (visit) =>
+      !visit.is_exception &&
+      !started(visit) &&
+      visit.original_start_local &&
+      (input.scope === 'series' || visit.original_start_local >= input.selectedOriginalStartLocal),
+  );
+  const boundary = lineageOccurrences[first];
+  if (!boundary) return { success: false, error: 'no_mutable_occurrences' };
+  const selectedCurrentLocal = currentVisitStartLocal(selected);
   const requestedDate = request.plannedDate ?? selectedCurrentLocal.slice(0, 10);
   const requestedTime =
     selected.time_kind === 'timed' ? (request.plannedTime ?? selectedCurrentLocal.slice(11, 16)) : '00:00';
-  const dayShift = Math.round(
-    (new Date(`${requestedDate}T00:00:00Z`).getTime() -
-      new Date(`${selectedCurrentLocal.slice(0, 10)}T00:00:00Z`).getTime()) /
-      86_400_000,
-  );
-  const boundaryOriginal = mutable[0]?.original_start_local;
-  if (!boundaryOriginal) {
-    return { success: false as const, error: 'no_mutable_occurrences' };
-  }
-  const positionsBeforeBoundary = lineageOccurrences.filter(
-    (occurrence) => occurrence.original_start_local && occurrence.original_start_local < boundaryOriginal,
-  ).length;
-  const remainingOccurrenceCount = series.occurrence_count
-    ? Math.max(mutable.length, series.occurrence_count - positionsBeforeBoundary)
-    : null;
-  const startsAtLocal = `${addLocalDays(boundaryOriginal.slice(0, 10), dayShift)}T${requestedTime}`;
+  const dayShift = daysBetween(selectedCurrentLocal.slice(0, 10), requestedDate);
+  const startsAtLocal = `${addLocalDays(currentVisitStartLocal(boundary).slice(0, 10), dayShift)}T${requestedTime}`;
+  // Assign dates before dropping exceptions. Each exception still consumes a recurrence slot.
+  const positions = lineageOccurrences.slice(first);
+  // A split already deducted the positions in the preceding segments.
+  const used = lineageOccurrences
+    .slice(0, first)
+    .filter(
+      (visit) => visit.original_start_local && visit.original_start_local >= series.segment_start_local,
+    ).length;
   const draft = buildRescheduledSeriesDraft({
     series,
     selected,
     request,
     startsAtLocal,
-    remainingOccurrenceCount,
+    dayShift,
+    remainingOccurrenceCount: series.occurrence_count
+      ? Math.max(positions.length, series.occurrence_count - used)
+      : null,
   });
   const horizon = addLocalMonthsClamped(startsAtLocal.slice(0, 10), 18);
-  const generated = materializeSeries(draft, horizon).slice(0, mutable.length);
-  if (generated.length !== mutable.length) {
-    return { success: false as const, error: 'invalid_recurrence' };
+  const slots = materializeSeries(draft, horizon);
+  const targets = [];
+  const generated = [];
+  for (const [index, visit] of positions.entries()) {
+    const slot = slots[index];
+    if (!slot) return { success: false, error: 'invalid_recurrence' };
+    if (visit.is_exception || started(visit)) continue;
+    targets.push(visit);
+    generated.push(slot);
   }
-  return {
-    success: true,
-    targets: mutable,
-    draft,
-    generated,
-  };
+  return { success: true, targets, draft, generated };
 }
 
 /** Assess the moved dates, but write each crew under the visit's original identity. */

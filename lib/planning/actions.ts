@@ -186,7 +186,7 @@ export async function extendPlanningSeriesHorizon(
   const source = await loadSeriesExtensionSource(admin, auth.context.orgId, seriesId);
   if (!source.success) return source;
   const { series, generatedThroughLocal, sourceOccurrence } = source;
-  const occurrences = seriesExtensionOccurrences(series, generatedThroughLocal);
+  const occurrences = seriesExtensionOccurrences(series, generatedThroughLocal, sourceOccurrence);
   const [first, ...rest] = occurrences;
   if (!first) return { success: true, occurrenceIds: [] };
   const assignments = visitAssignments(sourceOccurrence.assignments);
@@ -485,7 +485,8 @@ export async function reschedulePlanningSeries(
       p_scope: parsedScope.data,
       p_series: {
         ...plan.draft,
-        generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
+        // A trailing exception occupies its slot even though this save does not write it.
+        generatedThroughLocal: source.lineageOccurrences.at(-1)?.original_start_local ?? null,
         ...source.expected,
       },
       p_occurrences: occurrences,

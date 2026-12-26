@@ -23,12 +23,14 @@ type RescheduleSelection = Pick<
   | 'end_date_exclusive'
   | 'version'
 >;
-type VisitWithCrew = Pick<OccurrenceRow, 'id' | 'version'> & { assignments: SourceAssignmentRow[] };
+type VisitWithCrew = Pick<
+  OccurrenceRow,
+  'id' | 'version' | 'original_start_local' | 'start_at' | 'start_date'
+> & { assignments: SourceAssignmentRow[] };
 const CREW =
   'assignments:planning_occurrence_assignments!planning_occurrence_assignments_occurrence_id_fkey(employee_record_id, team_source_id)';
 
-export type LineageOccurrence = VisitWithCrew &
-  Pick<OccurrenceRow, 'original_start_local' | 'start_at' | 'start_date' | 'is_exception'>;
+export type LineageOccurrence = VisitWithCrew & Pick<OccurrenceRow, 'is_exception'>;
 
 /** The series a horizon extension continues, and its latest regular occurrence, whose assignments it copies. */
 export async function loadSeriesExtensionSource(
@@ -54,7 +56,7 @@ export async function loadSeriesExtensionSource(
 
   const { data: sourceOccurrence, error: sourceError } = await admin
     .from('planning_occurrences')
-    .select(`id, version, ${CREW}`)
+    .select(`id, version, original_start_local, start_at, start_date, ${CREW}`)
     .eq('organization_id', orgId)
     .eq('series_id', series.id)
     .eq('is_exception', false)
