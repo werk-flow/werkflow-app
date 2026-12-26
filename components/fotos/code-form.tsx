@@ -50,6 +50,7 @@ export function CodeForm({ redeem }: { redeem: CustomerActions['redeem'] }) {
       <Field
         density="form"
         label="Code"
+        required
         htmlFor={CODE_FIELD}
         // The sentence that says what is wrong stands directly under the field.
         description={fieldError ? undefined : '8 Zeichen, so wie Ihr Betrieb sie Ihnen durchgegeben hat.'}
