@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 
-import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { SkeletonRows } from '@/components/ui/skeleton-table';
@@ -18,13 +18,12 @@ export function OffersContentSkeleton() {
   const filters = [OFFER_FILTERS.status, OFFER_FILTERS.client].map((filter) => ({
     ...filter,
     value: UNFILTERED,
-    fields: () => null,
   }));
   return (
     <ListContentFrame
       search={{ ...OFFER_LIST.search, loading: true }}
-      phoneFilter={<ListFilterSheet filters={filters} loading />}
-      filters={<ListFilters filters={filters} loading />}
+      phoneFilter={<ListFilterSheetSkeleton />}
+      filters={<ListFiltersSkeleton filters={filters} />}
       results={{
         kind: 'loading',
         skeleton: (
