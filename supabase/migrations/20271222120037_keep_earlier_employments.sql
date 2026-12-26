@@ -10,7 +10,8 @@
 -- 2. set_personnel_employment_transition writes the row when a return begins after
 --    the exit, and a reactivation then sets the entry date to the return day, as a
 --    planned return does. A return on or before the exit date keeps the entry date and
---    only clears the exit date. Withdrawing a planned return deletes the row again. Each
+--    only clears the exit date. Withdrawing a planned return deletes the row again. An
+--    exit and a return delete the rows that begin inside the employment they close. Each
 --    step's history entry also names the entry and exit date from before it. The rest
 --    of the function is 20271204110013_count_the_other_holders_after_the_wait.sql.
 -- 3. prepare_time_period and its base function count a month's people with both. The
@@ -103,6 +104,7 @@ declare
   has_begun boolean;
   returns_after_exit boolean;
   keeps_entry boolean;
+  closed_on date;
 begin
   -- The actor's role first: a replay answers only an Admin too.
   if not app_private.p1_24_is_admin(p_organization_id, p_actor_id) then raise exception 'forbidden'; end if;
@@ -263,14 +265,20 @@ begin
     and has_begun and coalesce(restored_exit < p_effective_on, false);
   keeps_entry := p_transition_kind in ('plan_start', 'start')
     and has_begun and coalesce(restored_exit >= p_effective_on, false);
-  if returns_after_exit then
-    -- A row that begins inside the closed employment holds its dates from before the
-    -- office corrected them.
+  closed_on := case
+    when returns_after_exit then restored_exit
+    when p_transition_kind = 'exit' then p_effective_on
+  end;
+  if closed_on is not null then
+    -- A row that begins inside the employment this step closes holds its dates from
+    -- before the office corrected them, or comes from a return recorded by mistake.
     delete from public.employee_earlier_employments earlier
     where earlier.employee_record_id = p_employee_record_id
       and earlier.organization_id = p_organization_id
       and coalesce(earlier.first_day, '-infinity')
-        between coalesce(restored_entry, '-infinity') and restored_exit;
+        between coalesce(restored_entry, '-infinity') and closed_on;
+  end if;
+  if returns_after_exit then
     -- The conflict is a first day corrected to a later one: that row begins before.
     insert into public.employee_earlier_employments(
       organization_id, employee_record_id, first_day, last_day

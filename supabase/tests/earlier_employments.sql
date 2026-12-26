@@ -149,6 +149,38 @@ begin
     perform pg_temp.assert_employment(v_record, '2026-07-06..- | ' || v_case.expected, 'corrected to ' || v_case.name);
   end loop;
 
+  -- An exit corrected, or a return taken back, without another return: the record alone holds the days.
+  for v_case in
+    select * from (values ('2026-05-15'::date), ('2026-05-31'), ('2026-06-20')) item(last_day)
+  loop
+    v_record := pg_temp.person('No return follows', '2015-01-01', '2017-12-31');
+    perform pg_temp.step(v_record, 'reactivate', '2020-01-01');
+    perform pg_temp.step(v_record, 'exit', '2026-05-31');
+    perform pg_temp.step(v_record, 'reactivate', today);
+    update public.employee_records set entry_date = '2020-01-01' where id = v_record;
+    perform pg_temp.step(v_record, 'exit', v_case.last_day);
+    perform pg_temp.assert_employment(v_record, format('2020-01-01..%s | 2015-01-01..2017-12-31', v_case.last_day),
+      'an exit recorded again without a return');
+    perform pg_temp.step(v_record, 'reverse', today);
+    perform pg_temp.assert_employment(v_record, '2020-01-01..- | 2015-01-01..2017-12-31',
+      'an exit recorded again and taken back');
+  end loop;
+
+  -- The exit after a real return leaves the first employment alone. Someone who has left again
+  -- has it corrected by typing both dates.
+  v_record := pg_temp.person('Left again', '2020-01-01', '2026-05-31');
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.step(v_record, 'exit', '2026-07-31');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..2026-07-31 | 2020-01-01..2026-05-31', 'a second exit');
+  perform pg_temp.step(v_record, 'reverse', today);
+  perform pg_temp.assert_employment(v_record, '2026-07-06..- | 2020-01-01..2026-05-31', 'a second exit taken back');
+  perform pg_temp.step(v_record, 'exit', '2026-07-31');
+  update public.employee_records set entry_date = '2020-01-01', exit_date = '2026-05-15' where id = v_record;
+  perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
+  perform pg_temp.step(v_record, 'exit', '2026-07-31');
+  perform pg_temp.assert_employment(v_record, '2026-07-06..2026-07-31 | 2020-01-01..2026-05-15',
+    'the first exit corrected after the second');
+
   -- A planned exit after a return, withdrawn, leaves the earlier employment alone.
   v_record := pg_temp.person('Exit planned after a return', '2020-01-01', '2026-05-31');
   perform pg_temp.step(v_record, 'reactivate', '2026-07-06');
