@@ -215,23 +215,23 @@ function openParts(): void {
     }
     return null;
   };
+  const body = helpers.root.querySelector('[data-pattern-region="original"]')?.closest('[data-page-body]');
   helpers.pair = (first, then) => {
     let shared = first.parentElement;
     while (shared && !shared.contains(then)) shared = shared.parentElement;
     if (!shared) return null;
-    // At the end of the form even the last field must clear the pinned submit.
+    // Measure the comparison before the header or facts pin. Only the submit
+    // needs the end of the form, where even the last field must clear it.
     const facts =
-      then.matches('form > [data-pattern-region="actions"]') &&
-      getComputedStyle(then).position === 'sticky' &&
-      helpers.root.querySelector('[data-pattern-region="original"]')
+      body && then.matches('form > [data-pattern-region="actions"]')
         ? then.closest('[data-pattern-region="facts"]')
         : null;
-    const scroll =
-      facts && (getComputedStyle(facts).overflowY === 'auto' ? facts : facts.closest('[data-page-body]'));
+    const scroll = facts && getComputedStyle(facts).overflowY === 'auto' ? facts : body;
     const start = scroll?.scrollTop;
     try {
-      if (scroll)
+      if (scroll && facts)
         scroll.scrollTop += shared.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom;
+      else if (scroll && start) scroll.scrollTop = 0;
       const a = reach(first, shared);
       const b = reach(then, shared);
       return a && b ? [a, b] : null;

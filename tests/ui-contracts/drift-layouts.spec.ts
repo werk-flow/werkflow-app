@@ -1413,16 +1413,11 @@ for (const width of [375, 1280, 1920] as const) {
   for (const mode of ['read', 'form'] as const) {
     test(`comparison keeps the original in place in ${mode} mode at ${width} px`, async ({ page }) => {
       await openComparison(page, width, mode);
+      const onPhone = mode === 'read' ? ['facts', 'original'] : ['original', 'facts'];
       const arrangement: Arrangement<string> = {
         rows:
           width === 375
-            ? [
-                'header',
-                'main',
-                ...(mode === 'read' ? ['facts', 'original'] : ['original', 'facts']),
-                'side',
-                'history',
-              ]
+            ? ['header', 'main', ...onPhone, 'side', 'history']
             : width === 1280
               ? ['header', ['facts', 'main'], 'original', 'side', 'history']
               : ['header', ['facts', 'main', 'side'], 'original', 'history'],
@@ -1434,13 +1429,13 @@ for (const width of [375, 1280, 1920] as const) {
           layoutFindings(page, { pattern: 'record-page', arrangement, selected: false }),
         );
       expect(await findings()).toEqual([]);
+      const body = page.getByRole('main').locator('[data-page-body]');
+      await body.evaluate((node) => (node.scrollTop = 400));
+      expect(await findings()).toEqual([]);
+      expect(await body.evaluate((node) => node.scrollTop)).toBe(400);
       if (mode === 'form') {
-        const scroll = page
-          .getByRole('main')
-          .locator(width === 375 ? '[data-page-body]' : '[data-pattern-region="facts"]');
-        await scroll.evaluate((node) => {
-          node.scrollTop = 100;
-        });
+        const scroll = width === 375 ? body : page.getByRole('region', { name: 'Angaben' });
+        await scroll.evaluate((node) => (node.scrollTop = 100));
         const overlap = await page.addStyleTag({
           content: 'form > [data-pattern-region="actions"] { transform: translateY(-96px); }',
         });
