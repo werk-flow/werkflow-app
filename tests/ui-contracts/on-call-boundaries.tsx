@@ -73,6 +73,7 @@ export function OnCallDialogsHost(): React.JSX.Element {
 declare global {
   interface Window {
     onCallWeekFails?: boolean;
+    onCallWeekEmpty?: boolean;
   }
 }
 
@@ -83,7 +84,7 @@ export function OnCallWeekHost() {
     const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
     return {
       monday: '2026-11-09',
-      shifts: [heating, closed],
+      shifts: window.onCallWeekEmpty ? [] : [heating, closed],
       running: [heating, plumbing],
       people: PEOPLE,
     };

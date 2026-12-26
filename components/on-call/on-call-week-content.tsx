@@ -89,7 +89,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
           jump={<OnCallWeekSwitch monday={week.monday} handover={handover} />}
           search={{
             label: 'Suchen',
-            placeholder: 'Suchen',
+            placeholder: 'Name oder Bereich …',
             value: search,
             onChange: (value) => {
               setSearch(value);
@@ -97,11 +97,13 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
             },
           }}
           count={
-            <span role="status" aria-label="Eintragsanzahl" className="text-xs tabular-nums">
-              {count === 1 ? '1 Schicht' : `${count} Schichten`}
-            </span>
+            count > 0 ? (
+              <span role="status" aria-label="Eintragsanzahl" className="text-xs tabular-nums">
+                {count === 1 ? '1 Schicht' : `${count} Schichten`}
+              </span>
+            ) : null
           }
-          results={weekResults(count, shifts, now, setDialog, () => setSearch(''))}
+          results={weekResults(count, shifts, selected, now, setDialog, () => setSearch(''))}
           // A portaled row menu escapes inert. Dismiss it when a refresh fails.
           resetKey={stale ? 'stale' : 'current'}
           {...(history &&
@@ -135,6 +137,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
 function weekResults(
   count: number,
   shifts: OnCallShift[],
+  selected: OnCallShift | null | undefined,
   now: number,
   onOpen: (action: OpenDialog) => void,
   reset: () => void,
@@ -167,7 +170,7 @@ function weekResults(
     content: (
       <div className="divide-y">
         {shifts.map((shift) => (
-          <ShiftRow key={shift.id} shift={shift} now={now} onOpen={onOpen} />
+          <ShiftRow key={shift.id} shift={shift} selected={selected === shift} now={now} onOpen={onOpen} />
         ))}
       </div>
     ),

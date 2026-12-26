@@ -298,6 +298,7 @@ test('the on-call week searches only its members and areas, keeps its count and 
   await openWeek(page, 375);
   const search = page.getByRole('textbox', { name: 'Suchen' });
   await expect(search).toBeVisible();
+  await expect(search).toHaveAttribute('placeholder', 'Name oder Bereich …');
   await search.fill(' kaya ');
   await expect(page.getByRole('main').getByText('Heizung', { exact: true })).toBeVisible();
   await expect(page.getByRole('main').getByText('Klima', { exact: true })).toHaveCount(0);
@@ -346,28 +347,50 @@ test('only an open on-call shift offers direct editing, with end and history in 
   await expect(page.getByRole('dialog', { name: 'Verlauf der Bereitschaft' })).toBeVisible();
 });
 
-test('wide on-call history opens beside the week and returns focus to the same row', async ({ page }) => {
+test('an empty on-call week explains the gap once and keeps off-week handover available', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.onCallWeekEmpty = true;
+  });
+  await openWeek(page, 375);
+  const main = page.getByRole('main');
+  await expect(main.getByText('Noch keine Bereitschaft in dieser Woche')).toBeVisible();
+  await expect(main.getByRole('status', { name: 'Eintragsanzahl' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Übergeben', exact: true })).toBeEnabled();
+});
+
+test('wide on-call history marks only the current row and returns focus to either opener', async ({
+  page,
+}) => {
   await openWeek(page, 1920);
-  const trigger = page
-    .getByRole('main')
-    .locator('[data-row-id]')
-    .filter({ hasText: 'Klima' })
-    .getByRole('button', { name: 'Aktionen öffnen' });
+  const rows = page.getByRole('main').locator('[data-row-id]');
+  const closed = rows.filter({ hasText: 'Klima' });
+  const running = rows.filter({ hasText: 'Heizung' });
+  const trigger = closed.getByRole('button', { name: 'Verlauf' });
+  await expect(closed.getByRole('button')).toHaveText(['Verlauf']);
   await trigger.press('Enter');
-  await page.getByRole('menuitem', { name: 'Verlauf' }).press('Enter');
   const pane = page.getByRole('complementary');
   await expect(pane).toContainText('Verlauf der Bereitschaft');
   await expect(pane).toContainText('Unbekannt');
   await expect(pane).toContainText('Jonas Weber');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(closed).toHaveAttribute('aria-current', 'true');
+  await expect(running).not.toHaveAttribute('aria-current', 'true');
   const close = pane.getByRole('button', { name: 'Schließen' });
   await expect(close).toBeFocused();
   await close.press('Enter');
   await expect(trigger).toBeFocused();
+  await expect(closed).not.toHaveAttribute('aria-current', 'true');
   await expect(pane).toHaveCount(0);
+  const menu = running.getByRole('button', { name: 'Aktionen öffnen' });
+  await menu.press('Enter');
+  await page.getByRole('menuitem', { name: 'Verlauf' }).press('Enter');
+  await expect(running).toHaveAttribute('aria-current', 'true');
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(menu).toBeFocused();
   await trigger.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Verlauf']);
-  await page.getByRole('menuitem', { name: 'Verlauf' }).click();
   await expect(pane).toBeVisible();
   await page.getByRole('textbox', { name: 'Suchen' }).fill('Klima');
   await expect(pane).toHaveCount(0);

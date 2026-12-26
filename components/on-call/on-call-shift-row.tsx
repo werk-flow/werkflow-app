@@ -3,7 +3,7 @@ import { History, Pencil, XCircle } from 'lucide-react';
 
 import { Badge, StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift } from '@/lib/on-call/types';
 import { phoneHref } from '@/lib/ui/contact-links';
@@ -17,10 +17,12 @@ export type ShiftAction =
 
 export function ShiftRow({
   shift,
+  selected,
   now,
   onOpen,
 }: {
   shift: OnCallShift;
+  selected: boolean;
   now: number;
   onOpen: (dialog: ShiftAction) => void;
 }): ReactElement {
@@ -30,6 +32,7 @@ export function ShiftRow({
   return (
     <ShiftRowFrame
       id={shift.id}
+      selected={selected}
       span={
         <p className="tabular-nums">
           <span className="inline-block">{start} –</span> <span className="inline-block">{end}</span>
@@ -69,41 +72,51 @@ export function ShiftRow({
           <p className="whitespace-pre-line text-muted-foreground">{shift.handoverNote}</p>
         )
       }
-      actions={
-        <>
-          {open && (
-            <Button variant="outline" size="sm" onClick={() => onOpen({ kind: 'change', shift })}>
-              <Pencil aria-hidden="true" />
-              Ändern
-            </Button>
-          )}
-          <RowActionsMenu actions={shiftMenu(shift, open ? phase : null, onOpen)} />
-        </>
-      }
+      actions={<ShiftActions shift={shift} phase={open ? phase : null} onOpen={onOpen} />}
     />
   );
 }
 
-function shiftMenu(
-  shift: OnCallShift,
-  phase: 'running' | 'planned' | null,
-  onOpen: (action: ShiftAction) => void,
-): RowActionMenuItem[] {
-  const actions: RowActionMenuItem[] = [];
-  if (phase)
-    actions.push({
-      label: phase === 'running' ? 'Jetzt beenden' : 'Absagen',
-      icon: <XCircle aria-hidden="true" />,
-      onSelect: () => onOpen({ kind: 'end', shift }),
-    });
-  actions.push({
-    label: 'Verlauf',
-    icon: <History aria-hidden="true" />,
-    onSelect: () => {
-      // RowActionsMenu focuses its trigger before dispatching the selection.
-      const opener = document.activeElement;
-      onOpen({ kind: 'history', shift, opener: opener instanceof HTMLElement ? opener : null });
-    },
-  });
-  return actions;
+function ShiftActions({
+  shift,
+  phase,
+  onOpen,
+}: {
+  shift: OnCallShift;
+  phase: 'running' | 'planned' | null;
+  onOpen: (action: ShiftAction) => void;
+}) {
+  function history(opener: Element | null) {
+    onOpen({ kind: 'history', shift, opener: opener instanceof HTMLElement ? opener : null });
+  }
+  if (!phase)
+    return (
+      <Button variant="ghost" size="sm" onClick={(event) => history(event.currentTarget)}>
+        <History aria-hidden="true" />
+        Verlauf
+      </Button>
+    );
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => onOpen({ kind: 'change', shift })}>
+        <Pencil aria-hidden="true" />
+        Ändern
+      </Button>
+      <RowActionsMenu
+        actions={[
+          {
+            label: phase === 'running' ? 'Jetzt beenden' : 'Absagen',
+            icon: <XCircle aria-hidden="true" />,
+            onSelect: () => onOpen({ kind: 'end', shift }),
+          },
+          {
+            label: 'Verlauf',
+            icon: <History aria-hidden="true" />,
+            // RowActionsMenu focuses its trigger before dispatching the selection.
+            onSelect: () => history(document.activeElement),
+          },
+        ]}
+      />
+    </>
+  );
 }

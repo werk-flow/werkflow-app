@@ -6,6 +6,7 @@ import { ListWithPhoneAction } from '@/components/shared/list-selection';
 import { ListSubpageFrame } from '@/components/shared/list-subpage';
 import { Button } from '@/components/ui/button';
 import { ListRow } from '@/components/ui/list-row';
+import { cn } from '@/lib/utils';
 
 const phoneInset = 'calc(var(--spacing) * -4)';
 
@@ -58,6 +59,7 @@ export function OnCallWeekFrame({
 
 export function ShiftRowFrame({
   id,
+  selected,
   span,
   badges,
   members,
@@ -65,6 +67,7 @@ export function ShiftRowFrame({
   actions,
 }: {
   id?: string;
+  selected?: boolean;
   span: ReactNode;
   badges: ReactNode;
   members: ReactNode;
@@ -76,7 +79,8 @@ export function ShiftRowFrame({
       variant="result"
       rowId={id}
       skeleton={!id}
-      className="flex flex-col gap-3 text-sm wrap-anywhere md:flex-row md:px-3"
+      aria-current={selected || undefined}
+      className={cn('flex flex-col gap-3 text-sm wrap-anywhere md:flex-row md:px-3', selected && 'bg-accent')}
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
