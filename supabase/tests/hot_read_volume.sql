@@ -8,6 +8,8 @@
 -- own statistics counters (pg_stat_get_xact_*) give the rows a read touched per table: heap rows
 -- sequential scans read plus index entries index scans returned.
 -- - The history may add touched rows only to a read that history_reads below names.
+-- - A read of recorded time or by one key needs statistics that know both companies, so it has its own block
+--   below. There the plans may differ, and a read may touch twice the small company's rows plus ten.
 -- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
 --   list, the handover candidates, the Dokumente list and the clock's job picker turn it off themselves,
 --   so they run with it on.
@@ -628,7 +630,8 @@ prepare hot_job_by_number(uuid,text) as select * from public.jobs where organiza
 do $$ declare
   -- Each read: its statement, where %1$s is the company's number, and the plans it runs with. The week runs with
   -- its dates only: without them the planner expects a third of all rows before the week's end and a third after
-  -- its start, so two indexes cost about the same. A connection keeps planning it with the dates, which is cheaper.
+  -- its start, so two indexes cost about the same. After five years of history a connection still plans it with
+  -- the dates, which is cheaper.
   reads constant jsonb := jsonb_build_object(
     'clock-day', jsonb_build_array('{force_custom_plan,force_generic_plan}', $q$execute hot_clock_day(pg_temp.org(%1$s),
       pg_temp.id('person',%1$s,1),'2026-10-07T22:00:00Z','2026-10-09T21:59:59.999Z',1000)$q$),
