@@ -553,9 +553,10 @@
         {
           "file": "tests/ui-contracts/entry-details.spec.ts",
           "kind": "browser",
-          "description": "Component contract: the office deletes an employee's entry from the entry details dialog; while the write is held the dialog stays open with its buttons locked and no banner, and the change-request answer closes it with the request banner and one calendar re-read",
+          "description": "Component contract: the office deletes an employee's entry from the entry details dialog; while the write is held the dialog stays open with its buttons locked and no banner, and the accepted answer closes it with the deletion banner and one calendar re-read; a refusal stays in the confirmation with its reason and says that nothing changed",
           "titles": [
-            "a deletion answered with a change request closes the dialog with the request banner"
+            "a deletion closes the dialog with its banner once the server has confirmed it",
+            "a refused deletion names the reason in the confirmation and says that nothing changed"
           ]
         }
       ],

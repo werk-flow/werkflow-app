@@ -97,7 +97,7 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         30,
       ),
       'the same without a break': missesEnd(['approved', 'rejected'], 60, 0),
-      'the resumed block deleted in the calendar': missesEnd('deleted', 180, 30),
+      'the resumed block deleted in the calendar': counted('deleted', 180, 30),
       'an older start left open the day before': missesEnd(null, 60, 0),
       'a faulty day': missesEnd(null, 180, 30),
       'a faulty day, its later work ends later': missesEnd('approved', 210, 30),

@@ -149,10 +149,11 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
     },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    kind: 'destructive',
-    reason: 'Cancellation confirmation has no editable data and must remain explicit.',
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      kind: 'destructive',
+      reason: 'Cancellation confirmation has no editable data and must remain explicit.',
+    },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     kind: 'multiple-actions',
     reason: 'Deletion remains an explicit command; non-delete correction forms are enforced separately.',

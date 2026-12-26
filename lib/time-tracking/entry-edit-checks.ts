@@ -6,23 +6,13 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { readStampedDays, type StampedDay } from '@/lib/time-corrections/added-overlap-read';
 import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
-import type { z } from '@/lib/zod';
 import { getDayBounds } from './action-access';
-import type { updateEntryInputSchema } from './action-schemas';
 import { entryBusinessDate } from './closed-period-dates';
-import { brokenDayRule, keptEntries } from './entry-block-rules';
-import {
-  toTimeEntries,
-  toTimeEntry,
-  type TimeEntry,
-  type TimeEntryRow,
-  type TimeValidationActionFailure,
-} from './types';
+import { toTimeEntries, type TimeEntry, type TimeEntryRow } from './types';
 
-// The checks updateEntry (entry-write-actions.ts) runs on an authorized edit
-// before it writes: the day rules on the entry's day, and the organization of
-// a named job. The block save reads the days and checks a job here too. The
-// action authorizes the caller first.
+// What the checks of a direct change (entry-block-checks.ts) read: the days it
+// touches, and whether a named job is the organization's. The action authorizes
+// the caller first.
 
 type Person = { organizationId: string; userId: string };
 
@@ -106,28 +96,4 @@ export async function refuseForeignJob(
   );
   if (error) return { success: false, error: 'load_failed' };
   return job ? null : { success: false, error: 'job_not_found' };
-}
-
-/** The day rule or the job an edit of one entry's type or job breaks, or null when it may be written. */
-export async function refuseEntryEdit(
-  admin: AdminClient,
-  row: TimeEntryRow,
-  fields: z.infer<typeof updateEntryInputSchema>['fields'],
-): Promise<TimeValidationActionFailure | ActionFailure | null> {
-  const person = { organizationId: row.organization_id, userId: row.user_id };
-  const entry = toTimeEntry(row);
-  const edit = { changes: [{ id: entry.id, ...fields }], removedIds: [] };
-  const days = await readTouchedDays(admin, person, [entry, ...keptEntries([entry], edit)]);
-  if (!days) return { success: false, error: 'fetch_failed' };
-  const { dates, recorded, entered } = days;
-  if (entered.isReplaced(entry.id)) return { success: false, error: 'stale_version' };
-  const stored = keptEntries(recorded, edit);
-  const rule = brokenDayRule(edit, dates, {
-    recorded: entered.counted(recorded),
-    kept: entered.counted(stored),
-    stored,
-  });
-  if (rule) return { success: false, ...rule };
-
-  return fields.jobId ? refuseForeignJob(admin, person.organizationId, fields.jobId) : null;
 }
