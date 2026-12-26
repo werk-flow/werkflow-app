@@ -72,10 +72,12 @@ Object.assign(request, caller);
 assert.ok((await promote(request.id)).success);
 assert.deepEqual(world.rpcCalls, [promotion]);
 
-// The first press landed and its answer was lost. The retry reaches the first result, whoever is saved now.
+// The first press landed and its answer was lost. The retry reaches the first result, whoever is saved now,
+// also when the name is gone: the database function knows the retry by its key.
 Object.assign(request, {
   client_id: '70000000-0000-4000-8000-000000000001',
+  caller_name: null,
   caller_phone: '0301234568',
 });
 assert.ok((await promote(request.id)).success);
-assert.deepEqual(world.rpcCalls, [promotion, promotion]);
+assert.deepEqual(world.rpcCalls, [promotion, { ...promotion, args: { ...promotion.args, p_name: '' } }]);
