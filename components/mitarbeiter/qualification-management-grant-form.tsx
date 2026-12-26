@@ -56,8 +56,7 @@ export function QualificationManagementGrantForm({
       id="qualification-grant"
       title="Eintrag zuordnen"
       description="„Bestätigt“ ist eine interne Prüfung und keine rechtliche Aussage. Nachweise werden in diesem Schritt nur als Status geführt."
-      // The page's own action is the filled one.
-      primary={false}
+      primary
       state={{
         kind: 'ready',
         sections: [

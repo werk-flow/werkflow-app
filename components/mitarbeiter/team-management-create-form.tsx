@@ -19,8 +19,7 @@ export function TeamManagementCreateForm({ management }: TeamManagementCreateFor
       id="team-create"
       title="Team anlegen"
       description="Teams gruppieren Mitarbeiter für die Planung. Sie ändern keine Berechtigungen."
-      // The page's own action is the filled one.
-      primary={false}
+      primary
       state={{
         kind: 'ready',
         sections: [

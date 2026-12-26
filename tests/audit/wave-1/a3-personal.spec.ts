@@ -156,7 +156,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
 
     await adminPage.goto('/mitarbeiter');
     try {
-      await createPersonnelRecordButton(adminPage).click();
+      await (await createPersonnelRecordButton(adminPage)).click();
       try {
         await waitForRouteIntercept(intercepted);
       } catch (error) {
@@ -299,7 +299,7 @@ test.describe('Wave 1 Audit A3 Personal @AUDIT-W1-A3', () => {
     }
 
     await adminPage.goto('/mitarbeiter');
-    await createPersonnelRecordButton(adminPage).click();
+    await (await createPersonnelRecordButton(adminPage)).click();
     const duplicateDialog = adminPage.getByRole('dialog');
     await personnelField(duplicateDialog, 'lastName').fill(`Dora Doppel-A3-${world.runId}`);
     const duplicateNumberInput = personnelField(duplicateDialog, 'number');

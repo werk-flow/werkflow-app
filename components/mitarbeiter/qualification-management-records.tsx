@@ -1,6 +1,6 @@
 'use client';
 
-import { Award } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import { Section } from '@/components/shared/section';
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
@@ -25,6 +25,8 @@ type QualificationManagementCapability = QualificationWorkspace['capabilities'][
 type QualificationManagementEmployee = QualificationWorkspace['employees'][number];
 
 type QualificationManagementRecordListProps = {
+  matches: (definition: QualificationManagementCapability, name: string) => boolean;
+  miss: React.ReactNode;
   recordList: QualificationManagementRecordListState;
   definitionById: Map<string, QualificationManagementCapability>;
   employeeById: Map<string, QualificationManagementEmployee>;
@@ -38,6 +40,8 @@ type QualificationManagementRecordListProps = {
 
 export function QualificationManagementRecordList({
   recordList,
+  matches,
+  miss,
   definitionById,
   employeeById,
   form,
@@ -49,8 +53,12 @@ export function QualificationManagementRecordList({
   const entries = recordList.items.flatMap(({ item: record, isOptimistic }) => {
     const definition = definitionById.get(record.capabilityId);
     const employee = employeeById.get(record.employeeRecordId);
-    return definition && employee ? [{ record, isOptimistic, definition, employee }] : [];
+    return definition && employee && (isOptimistic || matches(definition, employee.displayName))
+      ? [{ record, isOptimistic, definition, employee }]
+      : [];
   });
+  if (!entries.length && miss)
+    return <Section title="Aktuelle Einträge" state={{ kind: 'ready', content: miss }} />;
   return (
     <Section
       title="Aktuelle Einträge"
@@ -124,7 +132,7 @@ function QualificationManagementRecordRow({
       data-testid="employee-capability-row"
       data-employee-name={employee.displayName}
       data-capability-name={definition.name}
-      icon={Award}
+      icon={Briefcase}
       title={
         <>
           <p className="flex items-center gap-2 text-sm font-semibold">

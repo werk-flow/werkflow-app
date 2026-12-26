@@ -30,7 +30,7 @@ export type Invite = {
 
 const PENDING_LABEL = 'Einladung wird gesendet';
 
-const STATUS_LABELS = {
+export const INVITE_STATUS_LABELS = {
   pending: 'Ausstehend',
   accepted: 'Akzeptiert',
   expired: 'Abgelaufen',
@@ -48,7 +48,7 @@ const INVITATION_COLUMNS: readonly SkeletonColumn[] = [
 ];
 
 /** Reads the clock, so a row resolves it once for its pill and its menu. */
-function displayStatusFor(invite: Invite): Invite['status'] {
+export function displayStatusFor(invite: Invite): Invite['status'] {
   const isExpired = invite.status === 'pending' && new Date(invite.expires_at) < new Date();
   return isExpired ? 'expired' : invite.status;
 }
@@ -71,7 +71,7 @@ const mailAddress = (email: string) => {
 };
 const statusPill = (state: Invite['status']) => (
   <StatusPill domain="invitation" state={state}>
-    {STATUS_LABELS[state]}
+    {INVITE_STATUS_LABELS[state]}
   </StatusPill>
 );
 
@@ -163,17 +163,21 @@ function PendingInviteTableRow({ invite }: { invite: Invite }) {
 interface InvitationsTableProps {
   /** Server invites plus the optimistic rows of invites just sent. */
   rows: OptimisticListItem<Invite>[];
+  filter?: (invite: Invite) => boolean;
+  miss?: React.ReactNode;
 }
 
 // No loading prop on purpose: the list never turns into a skeleton over data
 // it already has (feedback canon).
-export function InvitationsTable({ rows }: InvitationsTableProps) {
+export function InvitationsTable({ rows: all, filter, miss }: InvitationsTableProps) {
   // Row actions mark only their row; after the server confirms, the row stays
   // marked until the refreshed list lands. `rows` changes identity with the
   // server list (and with the optimistic overlay, which a cancel or delete
   // never touches), so it serves as the settle key.
   const { run: runBusy, isBusy } = useBusyIds();
-  const waitForChange = useSettleOnChange(rows);
+  const waitForChange = useSettleOnChange(all);
+  const rows = filter ? all.filter(({ item, isOptimistic }) => isOptimistic || filter(item)) : all;
+  if (!rows.length && miss) return miss;
   const rowBusy = (inviteId: string): RowBusy => ({
     isBusy: isBusy(inviteId),
     run: (task) => runBusy(inviteId, task),

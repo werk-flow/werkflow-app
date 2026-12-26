@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
-import { Card } from '@/components/ui/card';
+import { Section } from '@/components/shared/section';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
@@ -57,6 +57,7 @@ function JoinRequestRow({ request, isBusy, decide }: JoinRequestRowProps) {
         </Button>
         <Button
           size="sm"
+          variant="outline"
           disabled={isBusy}
           onClick={() => void decide(request, true)}
           aria-label={`${request.name} freigeben`}
@@ -113,26 +114,27 @@ export function JoinRequestsSection({ requests }: { requests: PendingJoinRequest
     });
 
   return (
-    <section id="beitrittsanfragen" aria-labelledby="beitrittsanfragen-heading" className="mb-4 space-y-2">
-      <div className="space-y-1 px-1">
-        <h2 id="beitrittsanfragen-heading" className="text-sm font-semibold">
-          Beitrittsanfragen ({list.items.length})
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Diese Personen haben euren Organisationscode eingegeben. Wenn du sie freigibst, kommen sie als
-          Handwerker/in dazu.
-        </p>
-      </div>
-      <Card className="gap-0 divide-y py-0">
-        {list.items.map(({ item: request }) => (
-          <JoinRequestRow
-            key={request.id}
-            request={request}
-            isBusy={busy.isBusy(request.id)}
-            decide={decide}
-          />
-        ))}
-      </Card>
-    </section>
+    <div id="beitrittsanfragen">
+      <Section
+        title="Beitrittsanfragen"
+        count={list.items.length}
+        note="Diese Personen haben euren Organisationscode eingegeben. Wenn du sie freigibst, kommen sie als Handwerker/in dazu."
+        state={{
+          kind: 'ready',
+          content: (
+            <div className="divide-y">
+              {list.items.map(({ item: request }) => (
+                <JoinRequestRow
+                  key={request.id}
+                  request={request}
+                  isBusy={busy.isBusy(request.id)}
+                  decide={decide}
+                />
+              ))}
+            </div>
+          ),
+        }}
+      />
+    </div>
   );
 }

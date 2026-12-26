@@ -3,7 +3,7 @@
 import { StatusPill } from '@/components/ui/badge';
 import { HIDDEN_STATUS_HINT, type StatusVisibility } from './member-status-visibility';
 
-const PRESENCE_LABELS = {
+export const PRESENCE_LABELS = {
   working: 'Arbeitet',
   working_pending: 'Arbeitet (ausstehend)',
   on_break: 'Macht Pause',

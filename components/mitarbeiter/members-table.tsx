@@ -39,6 +39,7 @@ type RoleChangeHandler = (
 
 interface MembersTableProps {
   members: OrgMember[];
+  rows?: MemberRow[];
   currentUserId: string;
   currentUserRole: OrgRole;
   onRoleChange: RoleChangeHandler;
@@ -63,7 +64,7 @@ interface MembersTableProps {
 }
 
 /** What one member's row shows; the table and the phone list place the same parts. */
-function memberRow(
+export function memberRow(
   member: OrgMember,
   {
     currentUserId,
@@ -99,6 +100,7 @@ function memberRow(
     joinedAt: member.joined_at,
     href: `/mitarbeiter/${id}`,
     isBusy,
+    status: visibility === 'visible' && !awaitsStatus ? (status?.status ?? 'clocked_out') : undefined,
     presence: awaitsStatus ? (
       STATUS_SKELETON
     ) : (
@@ -219,7 +221,7 @@ export function MembersTable(props: MembersTableProps) {
   }
 
   const showActions = canDoOfficeWork(currentUserRole);
-  const rows = members.map((member) => memberRow(member, props));
+  const rows = props.rows ?? members.map((member) => memberRow(member, props));
   return (
     <>
       <div className="divide-y md:hidden">
