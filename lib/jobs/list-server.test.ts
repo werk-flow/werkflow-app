@@ -53,6 +53,7 @@ async function runFixture(): Promise<void> {
     completedJobCount: 0,
     inProgressJobCount: 0,
     parkedJobCount: 0,
+    cancelledJobCount: 0,
     assignedUserIds: [],
   });
   const section = (entries: ReturnType<ReturnType<typeof entry>>[]) => ({
@@ -64,9 +65,17 @@ async function runFixture(): Promise<void> {
   const pages = {
     active: section([
       ...Object.values(jobs).map(entry('standalone-job')),
-      ...Object.values(projects).map(entry('project')),
+      { ...entry('project')(projects.named), jobCount: 3, completedJobCount: 2, cancelledJobCount: 1 },
     ]),
-    parked: section([]),
+    parked: section([
+      {
+        ...entry('project')(projects.foreignCustomer),
+        jobCount: 3,
+        completedJobCount: 1,
+        parkedJobCount: 3,
+        cancelledJobCount: 1,
+      },
+    ]),
     archived: section([]),
   };
 
@@ -134,6 +143,28 @@ async function runFixture(): Promise<void> {
     assert.deepEqual(
       page.projects.map((project) => project.id),
       [projects.named, projects.foreignCustomer],
+    );
+    // The page read counts the cancelled job among the completed and the parked ones; the list counts it once.
+    assert.deepEqual(
+      page.projects.map((project) => [
+        project.jobCount,
+        project.completedJobCount,
+        project.parkedJobCount,
+        project.cancelledJobCount,
+      ]),
+      [
+        [3, 1, 0, 1],
+        [3, 0, 2, 1],
+      ],
+    );
+    // The browser gets the counts with the project alone, not once more with every entry of the page.
+    assert.deepEqual(
+      Object.values(page.pagination.pages).flatMap((shown) => shown.entries),
+      [
+        ...Object.values(jobs).map((jobId) => ({ id: jobId, type: 'standalone-job', assignedUserIds: [] })),
+        { id: projects.named, type: 'project', assignedUserIds: [] },
+        { id: projects.foreignCustomer, type: 'project', assignedUserIds: [] },
+      ],
     );
     assert.deepEqual(page.clientMap, { [customers.own]: 'Kunde 1', [customers.projectOwn]: 'Kunde 2' });
     assert.deepEqual(page.jobAssignmentMap, { [jobs.named]: [callerId] });
