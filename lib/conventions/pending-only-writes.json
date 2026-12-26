@@ -140,7 +140,7 @@
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-apply-work-template.ts::applyWorkTemplate": {
-    "pending": "inline",
+    "pending": "dialog",
     "reason": "baseline"
   },
   "components/arbeitsvorlagen/use-work-template-editor-options.ts::upsertInventoryItem": {
