@@ -51,6 +51,7 @@ export const COLUMN_LABELS: Record<LabeledColumn, string> = {
   alternative_to: 'Alternative zu Position',
   amount_cents: 'Betrag (Cent)',
   anfahrt_discount_tenths: 'Rabatt Anfahrt (Zehntelprozent)',
+  answers: 'Antworten',
   application_id: 'Anwendung-ID',
   applied_access_notes: 'Zugangsnotizen übernommen',
   applied_at: 'Angewendet am',
