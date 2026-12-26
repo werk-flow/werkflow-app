@@ -232,7 +232,10 @@ if (ownProcess)
           };
           const { work, rest, blocked } = await prepareLiveTime({ ...approved, older: entries });
           expect({ work, rest }).toEqual(weekSeconds(approved, DAYS));
-          expect(blocked).toEqual(weekMissesEnd(approved, DAYS) ? ['missing_clock'] : []);
+          expect(blocked).toEqual([
+            ...(weekMissesEnd(approved, DAYS) ? ['missing_clock'] : []),
+            ...(breaks.includes('pending') ? ['pending_time'] : []),
+          ]);
         }),
       );
     });
