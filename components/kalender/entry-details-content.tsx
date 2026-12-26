@@ -9,6 +9,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CHANGES_BY_CORRECTION_ONLY } from '@/lib/time-tracking/validation-messages';
 import { EntryDetailsBreakCard } from './entry-details-break-card';
 import { EntryDetailsClockEntryCard } from './entry-details-clock-entry-card';
 import { EntryDetailsSummary } from './entry-details-summary';
@@ -159,7 +160,7 @@ function EntryDetailsNotices({
           <p className="text-xs text-muted-foreground">
             {hasCanonicalSegment
               ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
-              : 'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.'}
+              : CHANGES_BY_CORRECTION_ONLY}
           </p>
         </div>
       )}

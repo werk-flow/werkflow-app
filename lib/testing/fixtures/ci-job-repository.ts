@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { type CiResult, resultFileName } from '../ci/results';
 
 /** This checkout, whose job.ts the fixtures copy. */
-const repository = resolve(import.meta.dir, '../../..');
+export const repository = resolve(import.meta.dir, '../../..');
 export const RUN_URL = 'https://ci.example/runs/2';
 
 /**

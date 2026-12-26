@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { EmployeeInventoryContent } from '@/components/inventar/employee-inventory-content';
-import { EmployeeInventoryFrame } from '@/components/inventar/inventory-parts';
+import {
+  EmployeeInventoryContent,
+  EmployeeInventoryFrame,
+} from '@/components/inventar/employee-inventory-content';
 import { InventoryMovementsView } from '@/components/inventar/inventory-movements-view';
+import { PurchaseOrderListView } from '@/components/inventar/order-list-view';
 import type { InventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { InventarPageSkeleton } from '@/components/loading-states/inventar-page-skeleton';
 import type { InventoryLocation } from '@/lib/inventory/types';
@@ -30,6 +33,9 @@ const location: InventoryLocation = {
 function contractFilters(search: string): InventoryFilters {
   const noop = () => undefined;
   return {
+    tab: 'movements',
+    changeTab: noop,
+    openFigure: noop,
     search,
     typeFilter: 'all',
     stockFilter: 'all',
@@ -154,12 +160,40 @@ function EmptyHistory({ filtered }: { filtered: boolean }): React.JSX.Element {
   );
 }
 
+/** Page 2 of a history and of orders that hold one record each. */
+function PastTheLastPage(): React.JSX.Element {
+  return (
+    <section aria-label="Hinter der letzten Seite" className="p-4">
+      <InventoryMovementsView
+        history={{ status: 'loaded', entries: [], total: 1, hasAny: true, people: [] }}
+        filters={contractFilters('')}
+        locations={[location]}
+        page={2}
+        busy={false}
+        onPageChange={() => undefined}
+      />
+      <PurchaseOrderListView
+        orders={{ status: 'loaded', rows: [], total: 1 }}
+        waitingBaskets={{ status: 'loaded', baskets: [] }}
+        filter={{ orderState: 'all', supplier: 'all' }}
+        suppliers={[]}
+        page={2}
+        navigation={{ busy: false, navigate: () => undefined }}
+        onCreate={() => undefined}
+        createPending={false}
+        shopAction={null}
+      />
+    </section>
+  );
+}
+
 export function InventoryMovementsContractFixture(): React.JSX.Element {
   return (
     <main className="space-y-4">
       <h1 className="px-4 pt-4">Komponentenverträge</h1>
       <EmptyHistory filtered={false} />
       <EmptyHistory filtered />
+      <PastTheLastPage />
     </main>
   );
 }

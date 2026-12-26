@@ -6,17 +6,17 @@ import { usePathname } from 'next/navigation';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SettingsPlaceholder } from '@/components/settings/settings-placeholder';
 import { SettingsShell } from '@/components/settings/settings-shell';
-import { getSettingsRoute, type SettingsSectionSlug } from '@/lib/settings/sections';
+import { getSettingsHref, getSettingsRoute, type SettingsSectionSlug } from '@/lib/settings/sections';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
+import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
-  JobsProjectsSettingsSkeleton,
   OrganizationExportSkeleton,
   OrganizationSettingsSkeleton,
   WholesalerSettingsSkeleton,
@@ -113,7 +113,6 @@ const BILLING_SECTION = (
 
 /** What the app shell already knows while a section loads. */
 type KnownBeforeLoad = {
-  organizationName: string;
   canEdit: boolean;
   email: string | undefined;
 };
@@ -157,9 +156,7 @@ const SECTION_SKELETONS = {
       </SettingsCardSkeleton>
     </>
   ),
-  'auftraege-projekte': ({ organizationName, canEdit }) => (
-    <JobsProjectsSettingsSkeleton organizationName={organizationName} canEdit={canEdit} />
-  ),
+  'auftraege-projekte': () => <JobPreferencesSkeleton />,
   kunden: () => PLACEHOLDER,
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,
@@ -199,15 +196,13 @@ const SECTION_SKELETONS = {
 export function SettingsSectionSkeleton({ slug }: { slug: SettingsSectionSlug }): ReactElement {
   const { activeOrg } = useOrganization();
   const { profile } = useUserProfile();
-  return (
-    <div className="space-y-6">
-      {SECTION_SKELETONS[slug]({
-        organizationName: activeOrg?.name ?? 'der aktiven Organisation',
-        canEdit: activeOrg !== null && canAdminister(activeOrg.role),
-        email: profile?.email,
-      })}
-    </div>
-  );
+  const content = SECTION_SKELETONS[slug]({
+    canEdit: activeOrg !== null && canAdminister(activeOrg.role),
+    email: profile?.email,
+  });
+  // A section with its own frame brings its own distances.
+  if (getSettingsRoute(getSettingsHref(slug)).ownsFrame) return content;
+  return <div className="space-y-6">{content}</div>;
 }
 
 /** The section skeleton of the current route, for boundaries that sit above the subpage (layout guard, org switch). */

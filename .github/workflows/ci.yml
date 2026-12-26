@@ -199,7 +199,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
-      fail-fast: false
+      # As the browser shards below.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.component_shards || '[]') }}
     steps:
@@ -318,7 +319,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      # A failed shard already takes its PR out of the merge queue, and the entries behind it wait
+      # for this run to end, so it cancels the other shards. Every other run finds every failure.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       # Only the queue's run, a push to main and a full run start shards, every shard at once: the
       # queue and the release wait on them.
       max-parallel: 10
