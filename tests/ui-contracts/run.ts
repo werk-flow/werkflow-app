@@ -500,6 +500,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
+            builder.onResolve(
+              { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (!/\/(?:open-items|incoming)-[^/]+\.tsx$/.test(args.importer)) return;
+                if (args.path === 'next/navigation')
+                  return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+                return {
+                  path: join(
+                    import.meta.dir,
+                    args.path === 'next/link' ? 'day-view-link-boundary.tsx' : 'open-items-boundaries.tsx',
+                  ),
+                };
+              },
+            );
             // The service-case evidence link and its dialog module write through these actions.
             builder.onResolve(
               { filter: /^@\/lib\/(service-cases|customer-relationships)\/actions$/ },

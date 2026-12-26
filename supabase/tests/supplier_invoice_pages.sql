@@ -62,7 +62,7 @@ create function pg_temp.values_of(number text, hundreds integer, changed jsonb d
 $$;
 create function pg_temp.page(state text default null, search text default '', page integer default 1,
   size integer default 50, today date default '2026-03-10') returns jsonb language sql as $$
-  select app_private.list_supplier_invoice_page('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
+  select public.list_supplier_invoice_page('13280000-0000-4000-8000-000000000002', '13280000-0000-4000-8000-000000000010',
     state, search, page, size, today);
 $$;
 -- The page's rows by number, or by file name where nobody gave a number.
@@ -398,18 +398,18 @@ declare
   invoice constant uuid := (pg_temp.page() -> 'rows' -> 0 ->> 'id')::uuid;
   actor uuid;
 begin
-  if app_private.list_supplier_invoice_page(admin, org, p_today => '2026-03-10') is distinct from pg_temp.page()
+  if public.list_supplier_invoice_page(admin, org, p_today => '2026-03-10') is distinct from pg_temp.page()
     or app_private.get_supplier_invoice(admin, org, invoice, '2026-03-10') is distinct from pg_temp.detail(invoice) then
     raise exception 'Admin and Büro must read the same';
   end if;
   foreach actor in array array['13280000-0000-4000-8000-000000000003'::uuid, other_admin] loop
-    perform pg_temp.refused('the list', format('select app_private.list_supplier_invoice_page(%L, %L)', actor, org), 'not_authorized');
+    perform pg_temp.refused('the list', format('select public.list_supplier_invoice_page(%L, %L)', actor, org), 'not_authorized');
     perform pg_temp.refused('an invoice', format('select app_private.get_supplier_invoice(%L, %L, %L)', actor, org, invoice),
       'not_authorized');
   end loop;
   perform pg_temp.refused('an invoice of another organization',
     format('select app_private.get_supplier_invoice(%L, %L, %L)', other_admin, other_org, invoice), 'supplier_invoice_not_found');
-  if app_private.list_supplier_invoice_page(other_admin, other_org) -> 'has_any' is distinct from 'false'::jsonb then
+  if public.list_supplier_invoice_page(other_admin, other_org) -> 'has_any' is distinct from 'false'::jsonb then
     raise exception 'another organization must read no invoice';
   end if;
 end $$;
@@ -419,7 +419,7 @@ do $$
 declare
   reader regprocedure;
 begin
-  foreach reader in array array['app_private.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
+  foreach reader in array array['public.list_supplier_invoice_page(uuid, uuid, text, text, integer, integer, date)',
     'app_private.get_supplier_invoice(uuid, uuid, uuid, date)']::regprocedure[] loop
     if not has_function_privilege('service_role', reader, 'execute')
       or exists (select 1 from pg_proc, aclexplode(proacl) grants where oid = reader and grants.grantee = 0)

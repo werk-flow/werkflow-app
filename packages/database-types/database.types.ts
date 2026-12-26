@@ -10686,6 +10686,33 @@ export type Database = {
           },
         ];
       };
+      open_item_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "open_item_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_change_lines: {
         Row: {
           acceptance_id: string;
@@ -25348,6 +25375,14 @@ export type Database = {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_open_item_figures: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_order_extra_rate_inputs: {
         Args: { p_extra_id: string; p_organization_id: string };
         Returns: Json;
@@ -26178,6 +26213,19 @@ export type Database = {
         };
         Returns: Json;
       };
+      list_open_item_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_overdue_only?: boolean;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_side: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       list_open_maintenance_visit_findings: {
         Args: { p_equipment_ids: string[]; p_organization_id: string };
         Returns: {
@@ -26342,6 +26390,18 @@ export type Database = {
           submitted_by_name: string;
           version: number;
         }[];
+      };
+      list_supplier_invoice_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_state?: string;
+          p_today?: string;
+        };
+        Returns: Json;
       };
       list_time_correction_history_page: {
         Args: {

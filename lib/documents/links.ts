@@ -150,6 +150,7 @@ export async function writeDocumentLinks(
         'document_not_found',
         'document_is_invoice_original',
         'document_is_offer_original',
+        'document_is_supplier_invoice',
         'link_not_found',
         'not_authorized',
       ],

@@ -20,10 +20,7 @@ type DialogAudit = {
   tabs?: readonly string[];
 };
 
-/**
- * Why a dialog cannot be opened in the audit world. A dialog that opens only after a server warning or
- * with special data is opened with that data; it is never skipped for being hard to reach.
- */
+/** Seed any data a dialog needs, including a server warning, before considering a skip. */
 type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
   | 'outside-inventoried-pages'
@@ -81,6 +78,9 @@ export const DIALOG_INVENTORY = {
   },
   'components/angebote/offer-conversion-dialog.tsx#OfferConversionDialog|In Arbeit übernehmen': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
+  },
+  'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
+    audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],
   },
   'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
     audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
