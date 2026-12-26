@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { APP_HEADERS } from '@werkflow/contracts/app-headers';
 import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { UPDATE_REQUIRED } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import type { Auth, RefreshResult } from '../session/auth';
 import {
@@ -12,6 +14,7 @@ import {
   scriptedAuth,
   settled,
   signedOut,
+  THIS_APP,
   meOf,
   tokensOf,
 } from '../session/fixtures';
@@ -24,6 +27,8 @@ type Sent = {
   url: string;
   token: string | null;
   organization: string | null;
+  /** How the app named itself. */
+  app: (string | null)[];
   redirect: string | undefined;
 };
 const verdict = (status: number, code: string) =>
@@ -53,6 +58,7 @@ async function annaWith(
         url: String(input),
         token: headers.get('authorization'),
         organization: headers.get('x-werkflow-organization'),
+        app: Object.values(APP_HEADERS).map((name) => headers.get(name)),
         redirect: init?.redirect,
         signal: init?.signal,
       };
@@ -61,7 +67,14 @@ async function annaWith(
     },
     { preconnect: () => undefined },
   );
-  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  const heard = { offline: 0 };
+  const client = createFieldSyncClient({
+    session,
+    app: THIS_APP,
+    backendUrl: 'https://server.example.test',
+    send,
+    onOffline: () => (heard.offline += 1),
+  });
   await session.signIn('anna@example.test', 'x');
   /** The app after a restart of the same phone. */
   const restarted = async () => {
@@ -70,10 +83,15 @@ async function annaWith(
     await again.restore();
     return {
       session: again,
-      client: createFieldSyncClient({ session: again, backendUrl: 'https://server.example.test', send }),
+      client: createFieldSyncClient({
+        session: again,
+        app: THIS_APP,
+        backendUrl: 'https://server.example.test',
+        send,
+      }),
     };
   };
-  return { phone, session, client, sent, calls, send, restarted };
+  return { phone, session, client, sent, calls, send, restarted, heard };
 }
 const me = ({ token }: Sent) => Response.json(meOf(personOf(token)));
 const BOTH = [ORGANIZATION, OTHER_ORGANIZATION];
@@ -252,6 +270,7 @@ describe('the way to the server', () => {
             return access;
           },
         },
+        app: THIS_APP,
         backendUrl: 'https://server.example.test',
         send,
       });
@@ -289,6 +308,42 @@ describe('the way to the server', () => {
     expect(always.calls.filter((call) => call.startsWith('refresh')).length).toBe(1);
   });
 
+  test('a token that cannot be renewed without signal counts as no signal too', async () => {
+    const { client, sent, heard } = await annaWith(me, {
+      signIn: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna', 0) }),
+      refresh: async () => ({ kind: 'offline' }),
+    });
+    await client.checkAccess();
+    expect([sent.length, heard.offline]).toEqual([0, 1]);
+
+    const refused = await annaWith(() => verdict(401, 'unauthenticated'), {
+      refresh: async () => ({ kind: 'offline' }),
+    });
+    await refused.client.checkAccess();
+    expect([refused.sent.length, refused.heard.offline]).toEqual([1, 1]);
+  });
+
+  test('a request that waits for the open app does not count as no signal, one that finds no server does', async () => {
+    let fails = false;
+    const { session, client, sent, heard } = await annaWith((request) => {
+      if (fails) throw new TypeError('Network request failed');
+      return me(request);
+    });
+    await client.checkAccess();
+    const binding = session.binding();
+    if (!binding) throw new Error('No session.');
+    const ask = () =>
+      client.request(binding, { path: '/api/field-sync/v1/operations', onlyOpen: true }, z.unknown());
+    session.setForeground(false);
+    expect(await ask()).toEqual({ kind: 'offline' });
+    expect([sent.length, heard.offline]).toEqual([1, 0]);
+
+    session.setForeground(true);
+    fails = true;
+    expect(await ask()).toEqual({ kind: 'offline' });
+    expect([sent.length, heard.offline]).toEqual([2, 1]);
+  });
+
   test('no signal, a fault or an answer that is not the server’s keeps the session and says so', async () => {
     const page = (status: number) => new Response('<html>Anmelden</html>', { status });
     for (const [answer, check] of [
@@ -323,7 +378,7 @@ describe('the way to the server', () => {
     const server = Bun.serve({ port: 0, fetch: () => Response.redirect(target.url.href, 302) });
     try {
       const { session } = await annaWith(me);
-      const client = createFieldSyncClient({ session, backendUrl: server.url.href });
+      const client = createFieldSyncClient({ session, app: THIS_APP, backendUrl: server.url.href });
       await client.checkAccess();
       expect(session.state()).toEqual({ status: 'signedIn', check: 'failed' });
       expect(elsewhere).toEqual([]);
@@ -566,5 +621,233 @@ describe('the choice of an organization', () => {
     held.resolve(Response.json(meOf(ANNA, OTHER_ORGANIZATION)));
     expect(await earlier).toBe('replaced');
     expect(session.binding()).toEqual(before);
+  });
+});
+
+const tooOld = () => Response.json(UPDATE_REQUIRED, { status: 426 });
+const noSignal = () => Promise.reject(new TypeError('Network request failed'));
+
+describe('the version of the app', () => {
+  test('every request names platform, version and build: the check, the repeated one, an operation and a choice', async () => {
+    const { session, client, sent } = await annaWith(
+      (request, count) => (count === 1 ? verdict(401, 'unauthenticated') : me(request)),
+      { refresh: async () => ({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') }) },
+    );
+    await client.checkAccess();
+    await client.request(bindingOf(session), operation, z.unknown());
+    await client.chooseOrganization(OTHER_ORGANIZATION);
+    expect(sent.length).toBeGreaterThanOrEqual(4);
+    for (const { app } of sent) expect(app).toEqual(['ios', '1.4.0', '27']);
+  });
+
+  test('update_required blocks the app from any answer, and the session stays on the phone', async () => {
+    for (const from of [FIELD_SYNC_ME_PATH, FIELD_SYNC_OPERATIONS_PATH]) {
+      const { session, client, phone } = await annaWith((request) =>
+        request.url.endsWith(from) ? tooOld() : me(request),
+      );
+      await client.checkAccess();
+      if (from !== FIELD_SYNC_ME_PATH)
+        expect(await client.request(bindingOf(session), operation, results)).toEqual({
+          kind: 'refused',
+          status: 426,
+          verdict: UPDATE_REQUIRED,
+        });
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+      expect(phone.file).not.toBeNull();
+    }
+  });
+
+  test('only the server’s whole verdict blocks: another 426 is a fault', async () => {
+    for (const answer of [
+      () => new Response('<html>Upgrade Required</html>', { status: 426 }),
+      () => Response.json({ outcome: 'rejected', code: 'update_required' }, { status: 426 }),
+      () => Response.json(UPDATE_REQUIRED, { status: 503 }),
+    ]) {
+      const { session, client } = await annaWith(answer);
+      await client.checkAccess();
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'failed' });
+    }
+  });
+
+  test('while blocked only the check goes out; no answer keeps the block, and the server’s yes ends it', async () => {
+    let answer: (sent: Sent) => Response | Promise<Response> = tooOld;
+    const { session, client, sent } = await annaWith((request) => answer(request));
+    await client.checkAccess();
+    const asked = sent.length;
+    expect(await client.request(bindingOf(session), operation, results)).toEqual({ kind: 'failed' });
+    expect(sent.length).toBe(asked);
+    for (const none of [noSignal, () => verdict(503, 'unavailable')]) {
+      answer = none;
+      await client.checkAccess();
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    }
+    answer = me;
+    await client.checkAccess();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    answer = noSignal;
+    await client.checkAccess();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'offline' });
+  });
+
+  test('the next person meets the block too, also when the signal goes right after their sign-in', async () => {
+    for (const next of [tooOld, noSignal]) {
+      let answer: () => Response | Promise<Response> = tooOld;
+      const { session, client } = await annaWith(() => answer());
+      await client.checkAccess();
+      session.signOutHere();
+      await settled();
+      const shown: string[] = [];
+      session.subscribe(() => shown.push(JSON.stringify(session.state())));
+      answer = next;
+      await session.signIn('ben@example.test', 'x');
+      await client.checkAccess();
+      expect(session.binding()?.userId).toBe(BEN);
+      expect(new Set(shown)).toEqual(
+        new Set(['entering', 'outdated'].map((check) => JSON.stringify({ status: 'signedIn', check }))),
+      );
+    }
+  });
+
+  test('a start does not remember the block: without signal the app opens, and the server blocks it again', async () => {
+    let answer: () => Response | Promise<Response> = tooOld;
+    const { client, restarted } = await annaWith(() => answer());
+    await client.checkAccess();
+    const next = await restarted();
+    expect(next.session.state()).toEqual({ status: 'signedIn', check: 'restored' });
+    answer = noSignal;
+    await next.client.checkAccess();
+    expect(next.session.state()).toEqual({ status: 'signedIn', check: 'offline' });
+    answer = tooOld;
+    await next.client.checkAccess();
+    expect(next.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+  });
+
+  test('a request the block overtakes is not repeated with the renewed token', async () => {
+    const renewal = Promise.withResolvers<RefreshResult>();
+    let outdated = false;
+    const { session, client, sent } = await annaWith(
+      (request) => {
+        if (request.url.endsWith(FIELD_SYNC_ME_PATH)) return outdated ? tooOld() : me(request);
+        return request.token === 'Bearer access-anna'
+          ? verdict(401, 'unauthenticated')
+          : Response.json({ results: [] });
+      },
+      { refresh: () => renewal.promise },
+    );
+    await client.checkAccess();
+    const posted = client.request(bindingOf(session), operation, results);
+    await settled();
+    outdated = true;
+    await client.checkAccess();
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+    expect(await posted).toEqual({ kind: 'failed' });
+    expect(sent.filter(({ url }) => url.endsWith(FIELD_SYNC_OPERATIONS_PATH))).toHaveLength(1);
+  });
+
+  test('a yes to the request repeated with a renewed token opens the app when the refusal came before it', async () => {
+    for (const asks of ['check', 'choice'] as const) {
+      const renewal = Promise.withResolvers<RefreshResult>();
+      let expired = false;
+      const { session, client } = await annaWith(
+        (request) => {
+          if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return tooOld();
+          return expired && request.token === 'Bearer access-anna'
+            ? verdict(401, 'unauthenticated')
+            : Response.json(meOf(ANNA, request.organization ?? ORGANIZATION));
+        },
+        { refresh: () => renewal.promise },
+      );
+      await client.checkAccess();
+      const binding = bindingOf(session);
+      expired = true;
+      const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.request(binding, operation, results);
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna-new') });
+      await asked;
+      expect([asks, session.state()]).toEqual([asks, { status: 'signedIn', check: 'confirmed' }]);
+    }
+  });
+
+  test('a yes the server gave before its newer refusal opens nothing, and the next one does', async () => {
+    for (const asks of ['check', 'choice'] as const) {
+      const late = Promise.withResolvers<Response>();
+      let hangs = false;
+      const { session, client } = await annaWith((request) => {
+        if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return tooOld();
+        return hangs ? late.promise : me(request);
+      });
+      await client.checkAccess();
+      const binding = bindingOf(session);
+      hangs = true;
+      const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      await client.request(binding, operation, results);
+      late.resolve(Response.json(meOf(ANNA, asks === 'check' ? ORGANIZATION : OTHER_ORGANIZATION)));
+      await asked;
+      expect([asks, session.state()]).toEqual([asks, { status: 'signedIn', check: 'outdated' }]);
+      expect(session.binding()).toEqual(binding);
+      hangs = false;
+      await client.checkAccess();
+      expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    }
+  });
+
+  test('a yes that is still on its way through the app when the refusal arrives opens nothing either', async () => {
+    for (const asks of ['check', 'choice'] as const)
+      for (let turns = 0; turns < 24; turns += 1) {
+        const yes = Promise.withResolvers<Response>();
+        const no = Promise.withResolvers<Response>();
+        let hangs = false;
+        const { session, client } = await annaWith((request) => {
+          if (request.url.endsWith(FIELD_SYNC_OPERATIONS_PATH)) return no.promise;
+          return hangs ? yes.promise : me(request);
+        });
+        await client.checkAccess();
+        hangs = true;
+        const asked = asks === 'check' ? client.checkAccess() : client.chooseOrganization(OTHER_ORGANIZATION);
+        const posted = client.request(bindingOf(session), operation, results);
+        await settled();
+        const checks: string[] = [];
+        session.subscribe(() => {
+          const now = session.state();
+          if (now.status === 'signedIn') checks.push(now.check);
+        });
+        yes.resolve(Response.json(meOf(ANNA, asks === 'check' ? ORGANIZATION : OTHER_ORGANIZATION)));
+        for (let turn = 0; turn < turns; turn += 1) await null;
+        no.resolve(tooOld());
+        await Promise.all([asked, posted]);
+        const refusedAt = checks.indexOf('outdated');
+        const reopened = refusedAt >= 0 && checks.slice(refusedAt).includes('confirmed');
+        expect({ asks, turns, reopened }).toEqual({ asks, turns, reopened: false });
+      }
+  });
+
+  test('the return of the network asks again after a check that still hangs on the old connection', async () => {
+    let answer: (sent: Sent) => Response | Promise<Response> = tooOld;
+    const { session, client, sent } = await annaWith((request) => answer(request));
+    await client.checkAccess();
+    const old = Promise.withResolvers<Response>();
+    answer = () => old.promise;
+    const before = sent.length;
+    const hanging = client.checkAccess();
+    await settled();
+    // Two returns ask once more, not twice.
+    const returns = [client.networkReturned(), client.networkReturned()];
+    answer = me;
+    old.reject(new TypeError('Network request failed'));
+    await Promise.all([hanging, ...returns]);
+    expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
+    expect(sent.length - before).toBe(2);
+  });
+
+  test('the return of the network asks once where no check runs, or where the running one gets its answer', async () => {
+    const { client, sent } = await annaWith(me);
+    await client.networkReturned();
+    expect(sent).toHaveLength(1);
+    await Promise.all([client.checkAccess(), client.networkReturned()]);
+    expect(sent).toHaveLength(2);
   });
 });
