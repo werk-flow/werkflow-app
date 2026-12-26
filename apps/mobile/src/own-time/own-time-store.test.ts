@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import type { createFieldSyncClient } from '../api/field-sync-client';
 import {
   ANNA,
@@ -12,8 +12,11 @@ import {
 } from '../session/fixtures';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
-import { ownTimeAnswer } from './fixtures';
+import { entryOf, ownTimeAnswer } from './fixtures';
 import { createOwnTime } from './own-time-store';
+
+beforeEach(() => void setSystemTime(new Date(ownTimeAnswer().confirmedAt)));
+afterEach(() => void setSystemTime());
 
 type Request = ReturnType<typeof createFieldSyncClient>['request'];
 type Reply = 'offline' | 'failed' | object;
@@ -21,7 +24,7 @@ type Reply = 'offline' | 'failed' | object;
 /** The app of Anna or Ben, whose server answers own time with `reply`. */
 function app() {
   const server: {
-    reply: (userId: string) => Reply | Promise<Reply>;
+    reply: (userId: string, path: string) => Reply | Promise<Reply>;
     asked: number;
     access: 'confirmed' | 'offline';
   } = { reply: (userId) => ownTimeAnswer({ userId }), asked: 0, access: 'confirmed' };
@@ -32,9 +35,9 @@ function app() {
     }),
   });
   const session = createSession({ store: createSessionStore(memoryVault().vault), auth });
-  const request: Request = async (binding, _, schema) => {
+  const request: Request = async (binding, { path }, schema) => {
     server.asked += 1;
-    const reply = await server.reply(binding.userId);
+    const reply = await server.reply(binding.userId, path);
     if (!session.isLive(binding)) return { kind: 'ended' };
     return typeof reply === 'string' ? { kind: reply } : { kind: 'ok', value: schema.parse(reply) };
   };
@@ -101,6 +104,23 @@ test('without an answer it says why, keeps what it showed, and the next answer e
   server.reply = () => ownTimeAnswer({ entries: [] });
   await ownTime.reload();
   expect(shown()).toEqual([0, null]);
+});
+
+test('when the phone has already crossed Berlin midnight, history still includes the server’s first day', async () => {
+  setSystemTime(new Date('2026-12-23T23:30:00Z'));
+  const { server, ownTime, signIn } = app();
+  await signIn('anna');
+  server.reply = (_, path) => {
+    const params = new URL(path, 'https://phone.example.test').searchParams;
+    const from = params.get('from') ?? '';
+    const to = params.get('to') ?? '';
+    const entries = from <= '2026-11-23' ? [entryOf('first', 'clock_in', '2026-11-23T07:00:00Z')] : [];
+    return ownTimeAnswer({ from, to, entries, confirmedAt: '2026-12-23T22:30:00Z' });
+  };
+  await ownTime.reload();
+  const { time } = ownTime.state();
+  expect(time?.days.map(({ date }) => date)).toEqual(['2026-11-23']);
+  expect([time?.from, time?.to, server.asked]).toEqual(['2026-11-23', '2027-01-06', 2]);
 });
 
 test('a pull asks once for the person and once for own time, and ends with the answer', async () => {

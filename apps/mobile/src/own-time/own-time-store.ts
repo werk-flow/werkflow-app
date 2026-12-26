@@ -46,9 +46,13 @@ export function createOwnTime({
     const binding = session.binding();
     if (!binding || session.isOutdated()) return;
     const load = (latest += 1);
-    const answer = await readOwnTime(client.request, binding, ownTimeRange(getBusinessTodayIso()));
-    if (load !== latest || !session.isLive(binding) || session.isOutdated() || answer.kind === 'ended')
-      return;
+    const current = () => load === latest && session.isLive(binding) && !session.isOutdated();
+    const today = getBusinessTodayIso();
+    let answer = await readOwnTime(client.request, binding, ownTimeRange(today));
+    // At midnight the phone and server can be on different days. Ask once for the server's window.
+    if (answer.kind === 'ok' && answer.value.today !== today && current())
+      answer = await readOwnTime(client.request, binding, ownTimeRange(answer.value.today));
+    if (!current() || answer.kind === 'ended') return;
     if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null });
     else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
   }
