@@ -371,7 +371,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
               },
               (args) => {
-                if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
+                if (/\/(app-shell|phone-tab-bar|request-list-rows)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );

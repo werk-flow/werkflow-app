@@ -345,16 +345,20 @@ export function contractRequest(
 // The first open request's promised callback had passed when the page was
 // read; the second one's passes at noon, with no database event.
 const REQUESTS = [
-  contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
-    dueAt: '2026-10-01T10:00:00.000Z',
-    overdue: true,
-  }),
+  {
+    ...contractRequest('contract-request-open', 'Heizung fällt aus', 'offen', {
+      dueAt: '2026-10-01T10:00:00.000Z',
+      overdue: true,
+    }),
+    assigneeName: 'Erika Musterfrau',
+  },
   contractRequest('contract-request-due', 'Wartung bestätigen', 'offen', {
     dueAt: '2026-10-01T12:00:00.000Z',
     overdue: false,
   }),
   contractRequest('contract-request-closed', 'Rückruf zur Abrechnung', 'geschlossen'),
 ];
+const NEWER_REQUEST = contractRequest('contract-request-newer', 'Therme tropft', 'offen');
 const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['status'][]> = {
   aktiv: ['offen', 'in_klaerung'],
   umgewandelt: ['umgewandelt'],
@@ -362,20 +366,31 @@ const STATUSES_BY_FILTER: Record<RequestStatusFilter, readonly ClientRequest['st
   alle: ['offen', 'in_klaerung', 'umgewandelt', 'geschlossen'],
 };
 
-/** The server page for the committed URL: status scope and search apply before the list renders. */
+/** The server page for the committed URL: status scope and search apply before the list renders. `neu` is a refresh after another manager's request, `ohne` one after a request left the list, `fehler` one that failed. */
 function RequestListHost(): React.JSX.Element {
   const searchParams = useSearchParams();
   const query = parseRequestListQuery(Object.fromEntries(searchParams.entries()));
   const search = query.search.toLocaleLowerCase('de');
-  const entries = REQUESTS.filter(
+  const entries = [...(searchParams.has('neu') ? [NEWER_REQUEST] : []), ...REQUESTS].filter(
     (entry) =>
+      !searchParams.getAll('ohne').includes(entry.request.id) &&
       STATUSES_BY_FILTER[query.status].includes(entry.request.status) &&
       entry.request.summary.toLocaleLowerCase('de').includes(search),
   );
   const due = REQUESTS[1];
   return (
     <>
-      <AnfragenContent entries={entries} total={entries.length} hasAnyRequest query={query} />
+      {searchParams.has('fehler') ? (
+        <AnfragenContent activeOrgId="contract-organization" query={query} failed />
+      ) : (
+        <AnfragenContent
+          activeOrgId="contract-organization"
+          query={query}
+          entries={entries}
+          total={entries.length}
+          hasAnyRequest
+        />
+      )}
       {due && (
         <section aria-label="Anfragedetails">
           <RequestFactsCard
