@@ -1,5 +1,5 @@
 {
-  "source": "The median of the browser and component shards of the 5 newest full runs in a CI runner's ledger (2026-12-22 to 2026-12-24): https://github.com/werk-flow/werkflow-app/actions/runs/51014075433, https://github.com/werk-flow/werkflow-app/actions/runs/51106950110, https://github.com/werk-flow/werkflow-app/actions/runs/51290201513, https://github.com/werk-flow/werkflow-app/actions/runs/51362248188, https://github.com/werk-flow/werkflow-app/actions/runs/51548699317.",
+  "source": "The median of the browser and component shards of the 5 newest full runs in a CI runner's ledger (2026-12-22 to 2026-12-24): https://github.com/werk-flow/werkflow-app/actions/runs/51014075433, https://github.com/werk-flow/werkflow-app/actions/runs/51106950110, https://github.com/werk-flow/werkflow-app/actions/runs/51290201513, https://github.com/werk-flow/werkflow-app/actions/runs/51362248188, https://github.com/werk-flow/werkflow-app/actions/runs/51548699317. The component areas: the median of the 91 passed queue runs with every area from 2026-12-25 12:00 to 2026-12-26 02:15 UTC; `design` and `shell` share the former `shell` group's 844 s by their specs' times in https://github.com/werk-flow/werkflow-app/actions/runs/51826149895.",
   "defaultSeconds": 111,
   "groups": {
     "audit:lab:field": 108,
@@ -150,14 +150,15 @@
     "golden:p1-23": 19,
     "golden:p1-24": 19,
     "golden:p1-24a": 34,
-    "ui:contracts:calendar": 126,
-    "ui:contracts:customers": 78,
-    "ui:contracts:inventory": 335,
-    "ui:contracts:organization": 257,
-    "ui:contracts:report-redraw": 47,
-    "ui:contracts:reports": 60,
-    "ui:contracts:shell": 545,
-    "ui:contracts:time": 192,
-    "ui:contracts:work": 206
+    "ui:contracts:calendar": 111,
+    "ui:contracts:customers": 117,
+    "ui:contracts:design": 400,
+    "ui:contracts:inventory": 340,
+    "ui:contracts:organization": 279,
+    "ui:contracts:report-redraw": 15,
+    "ui:contracts:reports": 64,
+    "ui:contracts:shell": 460,
+    "ui:contracts:time": 304,
+    "ui:contracts:work": 295
   }
 }

@@ -6,9 +6,10 @@ import { JobInstructionItemsCard } from '@/components/auftraege/instructions/job
 import { BannerProvider } from '@/components/ui/banner';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
+import { FeedbackContractFixture } from './feedback-boundaries';
 import type { Job, JobInstructionItemWithDetails, ProjectWithDetails } from '@/lib/jobs/types';
 
-export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration';
+export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
 
 declare global {
   interface Window {
@@ -138,8 +139,21 @@ function AuftraegePage(): React.JSX.Element {
   );
 }
 
+function RequestListPage(): React.JSX.Element {
+  useEffect(() => {
+    document.title = 'Anfragen sind bedienbar';
+  }, []);
+  return <FeedbackContractFixture name="request-list" />;
+}
+
 /** Server-renders the page and hydrates it, so the boundary hydrates at offscreen priority as in the app. */
 export function mountHydrationFixture(root: HTMLElement, name: HydrationFixtureName): void {
+  if (name === 'request-list-hydration') {
+    // The server's frame stays until the spec has measured it.
+    root.innerHTML = renderToString(<RequestListPage />);
+    window.hydrationContract = { change: () => void hydrateRoot(root, <RequestListPage />) };
+    return;
+  }
   const page = name === 'instruction-hydration' ? <InstructionPage /> : <AuftraegePage />;
   root.innerHTML = renderToString(page);
   hydrateRoot(root, page);

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
@@ -30,7 +31,12 @@ import {
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { ExtraOfferButton } from './extra-offer-button';
-import { OrderExtraDialog, type OrderExtraDialogStep } from './order-extra-dialog';
+import type { OrderExtraDialogStep } from './order-extra-dialog';
+
+// Only the office takes these steps (`lab.field.cold-start`).
+const lazyOrderExtraDialog = lazyDialog(() =>
+  import('./order-extra-dialog').then((mod) => mod.OrderExtraDialog),
+);
 
 /**
  * „Nachträge“ of a job or project for Admin and Büro: each Regie- oder
@@ -95,6 +101,8 @@ export function WorkExtrasSection({
                     size="sm"
                     disabled={!hydrated}
                     onClick={() => setOpen({ extra, step })}
+                    onPointerEnter={lazyOrderExtraDialog.preload}
+                    onFocus={lazyOrderExtraDialog.preload}
                   >
                     {STEP_LABELS[step]}
                   </Button>
@@ -107,7 +115,13 @@ export function WorkExtrasSection({
         ))
       )}
       {open && (
-        <OrderExtraDialog extra={open.extra} extras={extras} step={open.step} onClose={() => setOpen(null)} />
+        <lazyOrderExtraDialog.Dialog
+          open
+          onOpenChange={(next) => !next && setOpen(null)}
+          extra={open.extra}
+          extras={extras}
+          step={open.step}
+        />
       )}
     </section>
   );

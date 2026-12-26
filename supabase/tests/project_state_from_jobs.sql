@@ -1,10 +1,12 @@
 -- A project without its own state follows its jobs in every function that
 -- decides by its state (werk-flow/werkflow-planning#1255): a change by hand,
--- parking, work that waits for the project, a material reservation and a
--- purchase order. A project with its own state and one without jobs keep their
--- behaviour. project_state_from_jobs_concurrency.sql holds the writers against a
--- job that changes at the same moment, and work_handover_project_state.sql holds
--- the rule itself, app_private.resolve_project_execution_state.
+-- parking, work that waits for the project, a material reservation, a purchase
+-- order and a work template (werk-flow/werkflow-planning#1326), which also reads
+-- a job's own state. A project with its own state and one without jobs keep
+-- their behaviour. project_state_from_jobs_concurrency.sql holds the writers
+-- against a job that changes at the same moment, and
+-- work_handover_project_state.sql holds the rule itself,
+-- app_private.resolve_project_execution_state.
 begin;
 
 insert into auth.users (
@@ -35,6 +37,11 @@ do $$ begin
     '12550000-0000-4000-8000-000000000001', '12550000-0000-4000-8000-000000000020',
     '12550000-0000-4000-8000-000000000030', 'initial_count', 1000);
 end $$;
+
+-- A finished job from before the work states: only its old status says so.
+insert into public.jobs (id, organization_id, title, job_number, created_by, status, execution_state) values
+('12550000-0000-4000-8000-000000000050', '12550000-0000-4000-8000-000000000010',
+ 'Altauftrag', 'PS-ALT', '12550000-0000-4000-8000-000000000001', 'fertig', null);
 
 -- A project with one job per given state and one planned line of its own. The
 -- line carries the project's id, so the helpers below find it.
@@ -100,6 +107,25 @@ language sql as $$
       'itemId', '12550000-0000-4000-8000-000000000020', 'quantity', 2, 'unitText', 'Stück', 'unit', 'piece')));
 $$;
 
+-- A published template with one instruction; answers its version.
+create function pg_temp.make_template(p_org uuid, p_actor uuid, p_target text) returns uuid
+language plpgsql as $$
+declare
+  v_template constant uuid := public.create_work_template(p_org, p_target, 'Heizungswartung', p_actor);
+begin
+  perform public.save_work_template_draft(p_org, v_template, p_actor, 'Heizungswartung', null,
+    jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'item_kind', 'task',
+      'content', 'Anlage prüfen', 'requirement_state', 'required', 'sort_order', 0)));
+  return public.publish_work_template(p_org, v_template, p_actor);
+end;
+$$;
+
+create function pg_temp.apply_template(p_org uuid, p_actor uuid, p_version uuid, p_job uuid, p_project uuid)
+returns void language sql as $$
+  select public.apply_work_template(p_org, p_version, p_actor, gen_random_uuid()::text,
+    p_job_id => p_job, p_project_id => p_project);
+$$;
+
 -- The refusal of one statement, or null when it went through.
 create function pg_temp.refusal(p_statement text) returns text language plpgsql as $$
 begin
@@ -123,6 +149,7 @@ grant execute on function
   pg_temp.make_project(text, text, text), pg_temp.change_state(uuid, uuid, uuid, text),
   pg_temp.park(uuid, uuid, uuid), pg_temp.start_job(uuid, uuid, uuid),
   pg_temp.reserve(uuid, uuid, uuid, numeric), pg_temp.place_order(uuid, uuid, uuid, uuid),
+  pg_temp.make_template(uuid, uuid, text), pg_temp.apply_template(uuid, uuid, uuid, uuid, uuid),
   pg_temp.refusal(text), pg_temp.expect(text, text, text)
 to service_role;
 set local role service_role;
@@ -310,14 +337,74 @@ begin
 end;
 $$;
 
+-- Work that is complete, handed over or cancelled takes no work template.
+do $$
+declare
+  v_org constant uuid := '12550000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '12550000-0000-4000-8000-000000000001';
+  v_project_version constant uuid := pg_temp.make_template(v_org, v_admin, 'project');
+  v_job_version constant uuid := pg_temp.make_template(v_org, v_admin, 'job');
+  v_case record;
+  v_project uuid;
+  v_job uuid;
+begin
+  for v_case in select * from (values
+    -- The jobs decide.
+    ('an old finished status beside a running job', null, 'abgeschlossen', '{in_progress}', true),
+    ('every job cancelled', null, null, '{cancelled,cancelled}', false),
+    ('one job complete, one cancelled', null, null, '{execution_complete,cancelled}', false),
+    ('every job complete', null, null, '{execution_complete,handed_over}', false),
+    ('one job cancelled, one open', null, null, '{cancelled,not_started}', true),
+    -- Its own state decides, whatever the jobs say.
+    ('own state running, every job complete', 'in_progress', 'in_bearbeitung', '{execution_complete}', true),
+    ('own state complete, one job running', 'execution_complete', 'abgeschlossen', '{in_progress}', false),
+    ('own state handed over', 'handed_over', 'abgeschlossen', '{handed_over}', false),
+    ('own state cancelled, one job open', 'cancelled', null, '{not_started}', false),
+    -- Without jobs the old status decides.
+    ('no jobs', null, null, '{}', true),
+    ('no jobs, old status running', null, 'in_bearbeitung', '{}', true),
+    ('no jobs, old status finished', null, 'abgeschlossen', '{}', false)
+  ) cases(label, own_state, old_status, job_states, is_open) loop
+    v_project := pg_temp.make_project(v_case.own_state, v_case.old_status, v_case.job_states);
+    perform pg_temp.expect('a template with ' || v_case.label,
+      pg_temp.refusal(format('select pg_temp.apply_template(%L, %L, %L, null, %L)',
+        v_org, v_admin, v_project_version, v_project)),
+      case when not v_case.is_open then 'work_template_target_not_incomplete' end);
+    if exists (select 1 from public.job_instruction_items where project_id = v_project)
+      is distinct from v_case.is_open
+    then raise exception 'a template with %: the stored instruction does not match the answer', v_case.label; end if;
+  end loop;
+
+  for v_case in select * from (values
+    ('not_started', true), ('in_progress', true), ('interrupted', true),
+    ('execution_complete', false), ('handed_over', false), ('cancelled', false)
+  ) cases(state, is_open) loop
+    v_project := pg_temp.make_project(null, null, format('{%s}', v_case.state));
+    select id into v_job from public.jobs where project_id = v_project;
+    perform pg_temp.expect('a template on a job in ' || v_case.state,
+      pg_temp.refusal(format('select pg_temp.apply_template(%L, %L, %L, %L, null)',
+        v_org, v_admin, v_job_version, v_job)),
+      case when not v_case.is_open then 'work_template_target_not_incomplete' end);
+    if exists (select 1 from public.job_instruction_items where job_id = v_job) is distinct from v_case.is_open
+    then raise exception 'a template on a job in %: the stored instruction does not match the answer', v_case.state; end if;
+  end loop;
+  perform pg_temp.expect('a template on a job with an old finished status',
+    pg_temp.refusal(format('select pg_temp.apply_template(%L, %L, %L, %L, null)',
+      v_org, v_admin, v_job_version, '12550000-0000-4000-8000-000000000050')),
+    'work_template_target_not_incomplete');
+end;
+$$;
+
 -- Another organization reaches none of it, neither with its own id nor with the owner's.
 do $$
 declare
   v_org constant uuid := '12550000-0000-4000-8000-000000000010';
+  v_admin constant uuid := '12550000-0000-4000-8000-000000000001';
   v_foreign_org constant uuid := '12550000-0000-4000-8000-000000000011';
   v_outsider constant uuid := '12550000-0000-4000-8000-000000000002';
   v_foreign_supplier constant uuid := '12550000-0000-4000-8000-000000000061';
   v_project constant uuid := pg_temp.make_project(null, null, '{in_progress}');
+  v_job constant uuid := (select id from public.jobs where project_id = v_project);
 begin
   perform pg_temp.expect('foreign change', pg_temp.refusal(format(
     'select pg_temp.change_state(%L, %L, %L, %L)', v_foreign_org, v_outsider, v_project, 'interrupted')),
@@ -334,6 +421,20 @@ begin
   perform pg_temp.expect('foreign order', pg_temp.refusal(format(
     'select pg_temp.place_order(%L, %L, %L, %L)', v_foreign_org, v_outsider, v_foreign_supplier, v_project)),
     'project_not_found');
+  perform pg_temp.expect('foreign template on the project', pg_temp.refusal(format(
+    'select pg_temp.apply_template(%L, %L, %L, null, %L)', v_foreign_org, v_outsider,
+    pg_temp.make_template(v_foreign_org, v_outsider, 'project'), v_project)),
+    'work_template_target_complete_or_missing');
+  perform pg_temp.expect('foreign template on the job', pg_temp.refusal(format(
+    'select pg_temp.apply_template(%L, %L, %L, %L, null)', v_foreign_org, v_outsider,
+    pg_temp.make_template(v_foreign_org, v_outsider, 'job'), v_job)),
+    'work_template_target_complete_or_missing');
+  perform pg_temp.expect('outsider template', pg_temp.refusal(format(
+    'select pg_temp.apply_template(%L, %L, %L, null, %L)', v_org, v_outsider,
+    pg_temp.make_template(v_org, v_admin, 'project'), v_project)),
+    'work_template_not_authorized');
+  if exists (select 1 from public.job_instruction_items where project_id = v_project or job_id = v_job)
+  then raise exception 'a foreign template reached the work'; end if;
   if exists (select 1 from public.projects where id = v_project
       and (execution_state_override is not null or status_override is not null))
   then raise exception 'a foreign call changed the project'; end if;

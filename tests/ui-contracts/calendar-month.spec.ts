@@ -53,7 +53,7 @@ test('a date drop moves the visit optimistically and a refusal restores it', asy
   });
   await expect(saving(page)).toHaveText('aktiv');
   await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
-  await expectBanner(page, 'gerade von jemand anderem geändert');
+  await expectBanner(page, 'Der Termin wurde inzwischen geändert. Die aktuelle Ansicht wurde geladen.');
   await expect(
     monthDay(page, '2026-06-15').locator('[data-calendar-card]').filter({ hasText: 'Monatsauftrag' }),
   ).toBeVisible();
@@ -99,6 +99,10 @@ test('a failed second move restores the last confirmed position', async ({ page 
   await dragPointer(page, card(page, 'Monatsauftrag'), monthCell(page, '2026-06-18'));
   await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
   await expect.poll(() => writeCount(page)).toBe(2);
+  // The queued move names the version the first one was saved as, or the user's own save would refuse it.
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    shown: { version: 4 },
+  });
   await page.evaluate(() => window.calendarWriteContract.complete(1, 'failure'));
   await expect(saving(page)).toHaveText('frei');
   await expect(
