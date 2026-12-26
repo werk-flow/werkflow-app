@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
+import { OfferReasonButton } from '@/components/angebote/offer-decision-reason';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
 import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
 import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-start';
@@ -173,10 +174,17 @@ export function OffersContractFixture(): React.JSX.Element {
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Neues Angebot</Button>
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
-        {accepted && <ConvertOfferButton offer={{ ...OFFER, version }} converted={converted} />}
+        {accepted && (
+          <>
+            <ConvertOfferButton offer={{ ...OFFER, version }} converted={converted} />
+            <OfferReasonButton offer={{ ...OFFER, version, status: 'angenommen' }} step="annahme" />
+          </>
+        )}
         {sent ? (
           <>
             <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} startable={!movedOn} />
+            <OfferReasonButton offer={{ ...OFFER, status, version }} step="abgelehnt" />
+            <OfferReasonButton offer={{ ...OFFER, status, version }} step="zurueckgezogen" />
             <AcceptOfferButton
               offer={{ ...OFFER, status, version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}

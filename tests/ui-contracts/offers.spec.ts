@@ -1155,6 +1155,50 @@ test('an Annahme reuses one upload and attempt through an unknown outcome and a 
 // The conversion is sent against the version the dialog opened on. When the page then shows the
 // work, the trigger goes, but the dialog stays until the conversion has settled, and its banner
 // names the article Position it planned as no material.
+for (const [trigger, title, outcome] of [
+  ['Ablehnung erfassen', 'Ablehnung erfassen', 'abgelehnt'],
+  ['Zurückziehen', 'Angebot zurückziehen', 'zurueckgezogen'],
+  ['Annahme zurücknehmen', 'Annahme zurücknehmen', null],
+] as const) {
+  test(`${title} keeps its reason through a lost answer and a refusal`, async ({ page }) => {
+    await page.addInitScript((accepted) => {
+      window.uiContractOfferSent = !accepted;
+      window.uiContractOfferRevised = !accepted;
+      window.uiContractOfferAccepted = accepted;
+    }, outcome === null);
+    await openContractFixture(page, 'offers', { stylesheet: true });
+    await page.getByRole('button', { name: trigger, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    const submit = dialog.getByRole('button', { name: title, exact: true });
+    if (outcome) await expect(dialog.getByText(/Der Entwurf der nächsten Revision/)).toBeVisible();
+    else await expect(dialog.getByText(/Sie bleibt im Verlauf/)).toBeVisible();
+    await submit.click();
+    await expect(reason).toBeFocused();
+    await reason.fill('Leistungsumfang geändert');
+    const kind = outcome ? 'close-offer' : 'withdraw-acceptance';
+    await submit.click();
+    await expectHeldWrite(page, kind);
+    await page.keyboard.press('Escape');
+    await expect(reason).toBeDisabled();
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(reason).toHaveValue('Leistungsumfang geändert');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await submit.click();
+    await expectHeldWrite(page, kind, kind);
+    const [first, retry] = await page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
+    expect(first).toMatchObject({
+      expectedVersion: 1,
+      reason: 'Leistungsumfang geändert',
+      ...(outcome && { outcome }),
+    });
+    expect(retry).toEqual(first);
+    await answerHeldWrite(page, 'offer_changed');
+    await expect(dialog.getByRole('alert')).toContainText('Jemand hat das Angebot gerade geändert.');
+    await expect(reason).toHaveValue('Leistungsumfang geändert');
+  });
+}
+
 test('a conversion keeps its dialog until the page shows the work, then names the material it did not plan', async ({
   page,
 }) => {

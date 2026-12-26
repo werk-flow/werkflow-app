@@ -2,18 +2,9 @@
 
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -120,8 +111,7 @@ function useReasonStep(offer: DecidableOffer, step: keyof typeof STEPS, onClose:
   // decision onto a state the office did not see; a changed offer refuses it.
   const [expectedVersion] = useState(offer.version);
   const reasonError = reason.trim() ? undefined : 'Gib einen Grund an.';
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField({ 'offer-decision-reason': reasonError })) return;
     void run(async () => {
@@ -160,48 +150,42 @@ function OfferReasonDialog({
   onClose: () => void;
 }) {
   const { reason, setReason, reasonError, error, isPending, submit } = useReasonStep(offer, step, onClose);
+  const fields = (
+    <>
+      {offer.status === 'entwurf' && (
+        <OfferDraftClosingNote>
+          Der Entwurf der nächsten Revision wird damit geschlossen, und seine Änderungen werden nicht
+          gesendet.
+        </OfferDraftClosingNote>
+      )}
+      <Field density="form" label="Grund" htmlFor="offer-decision-reason" required error={reasonError}>
+        <Textarea
+          id="offer-decision-reason"
+          value={reason}
+          maxLength={2000}
+          disabled={isPending}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </Field>
+    </>
+  );
   return (
-    <Dialog
+    <DialogLayout
       open
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      onOpenChange={(open) => !open && onClose()}
+      title={STEPS[step].title}
+      description={STEPS[step].description}
+      size="md"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: STEPS[step].title, pending: isPending },
+          error,
+          sections: [{ fields }],
+        },
       }}
-      pending={isPending}
-    >
-      <DialogContent size="md">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>{STEPS[step].title}</DialogTitle>
-            <DialogDescription>{STEPS[step].description}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-2">
-            {offer.status === 'entwurf' && (
-              <OfferDraftClosingNote>
-                Der Entwurf der nächsten Revision wird damit geschlossen, und seine Änderungen werden nicht
-                gesendet.
-              </OfferDraftClosingNote>
-            )}
-            <Field label="Grund" htmlFor="offer-decision-reason" required error={reasonError}>
-              <Textarea
-                id="offer-decision-reason"
-                value={reason}
-                maxLength={2000}
-                disabled={isPending}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            </Field>
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
-              {STEPS[step].title}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }
