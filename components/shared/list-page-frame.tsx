@@ -1,6 +1,6 @@
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
-import { AreaNav } from '@/components/shared/area-nav';
+import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { ListWithPhoneAction } from '@/components/shared/list-selection';
@@ -101,8 +101,8 @@ export function ListPageFrame({
 }: {
   icon: ReactElement;
   title: string;
-  /** The links of the list's area, from the one list that all pages of the area share. */
-  nav?: ComponentProps<typeof AreaNav>;
+  /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
+  nav?: ReactElement<ComponentProps<typeof AreaNav>>;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
   /** A different count or emphasis on a phone. */
@@ -128,7 +128,7 @@ export function ListPageFrame({
       <PageHeader
         pattern="list-page"
         title={title}
-        nav={nav && <AreaNav {...nav} />}
+        nav={nav}
         subtitle={
           (summary !== undefined || phoneSummary !== undefined || phoneRefresh || menu) && (
             <div className="flex min-w-0 items-center justify-between gap-2">

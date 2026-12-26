@@ -1,6 +1,7 @@
 import { CalendarDays, Check, CircleDashed, Layers, MapPin, Users } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import Link from './day-view-link-boundary';
+import { AreaNav } from '@/components/shared/area-nav';
 import { useListPreview } from '@/components/shared/list-preview';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { FigureMarker } from '@/components/ui/figure-marker';
@@ -565,7 +566,7 @@ function AreaExample({ loading = false, sheet = true }: { loading?: boolean; she
   const primary = { label: 'Rechnung hochladen', docked: true };
   const page = {
     title: 'Rechnungen',
-    nav: { items: AREA_LINKS, ariaLabel: 'Rechnungsbereiche' },
+    nav: <AreaNav items={AREA_LINKS} ariaLabel="Rechnungsbereiche" />,
     summary: loading ? null : '2 zu prüfen, 1 strittig',
     phoneRefresh: { label: 'Rechnungen aktualisieren' },
   };

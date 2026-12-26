@@ -113,7 +113,7 @@ test('a summary can keep the unfiltered context and exact matching range above a
   const html = renderToStaticMarkup(
     <ListPage
       title="Aufgaben"
-      nav={{ items: [{ href: '/aufgaben', label: 'Bereich', exact: true }], ariaLabel: 'Bereiche' }}
+      nav={<nav>Bereich</nav>}
       summary={
         <>
           60 Aufgaben · <ListRange total={7} />
