@@ -1,6 +1,7 @@
--- The list of incoming invoices past the 1,000 rows one answer of the API holds (werk-flow/werkflow-planning#1328):
--- its pages hold every invoice once, and the hint of a duplicate costs a row the same, however many invoices
--- the supplier has. Counted with the transaction's own function counters, so no clock and no plan decides.
+-- Incoming invoices past the 1,000 rows one answer of the API holds (werk-flow/werkflow-planning#1328): the pages of
+-- the list hold every invoice once, and one assigned supplier is proposed to every waiting invoice of its seller.
+-- The hint of a duplicate and a proposal cost the same, however many invoices the supplier has. Counted with the
+-- transaction's own function counters, so no clock and no plan decides.
 begin;
 set local track_functions = 'all';
 
@@ -18,15 +19,16 @@ values ('13281000-0000-4000-8000-000000000100', '13281000-0000-4000-8000-0000000
 
 -- Invoices `first` to `last` of one supplier, all registered at the same moment and due on one of seven days, as
 -- the registration leaves them.
-create function pg_temp.fill(first integer, last integer) returns void language plpgsql as $$
+create function pg_temp.fill(first integer, last integer, supplier uuid default '13281000-0000-4000-8000-000000000020',
+  vat_id text default null) returns void language plpgsql as $$
 begin
   insert into public.supplier_invoices (id, organization_id, original_document_id, content_hash, created_by, created_at)
   select ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid, '13281000-0000-4000-8000-000000000010',
     '13281000-0000-4000-8000-000000000100', lpad(to_hex(n), 64, '0'), '13281000-0000-4000-8000-000000000001', '2026-02-02'
   from generate_series(first, last) n;
   insert into public.supplier_invoice_revisions (organization_id, supplier_invoice_id, version, value_source, kind,
-    supplier_id, invoice_number, issue_date, due_date, gross_cents, created_by)
-  select i.organization_id, i.id, 1, 'typed', 'invoice', '13281000-0000-4000-8000-000000000020', 'R ' || n, '2026-02-02',
+    supplier_id, seller_vat_id, invoice_number, issue_date, due_date, gross_cents, created_by)
+  select i.organization_id, i.id, 1, 'typed', 'invoice', supplier, vat_id, 'R ' || n, '2026-02-02',
     date '2026-04-01' + n % 7, n, i.created_by
   from generate_series(first, last) n
   join public.supplier_invoices i on i.id = ('13281000-0000-4000-8000-1' || lpad(n::text, 11, '0'))::uuid;
@@ -80,6 +82,32 @@ begin
   if listed is distinct from (select array_agg(r.supplier_invoice_id order by r.due_date, r.supplier_invoice_id)
     from public.supplier_invoice_revisions r where r.organization_id = '13281000-0000-4000-8000-000000000010') then
     raise exception 'eleven pages must hold all 1050 invoices once, by due day: % rows', cardinality(listed);
+  end if;
+end $$;
+
+do $$
+declare
+  org constant uuid := '13281000-0000-4000-8000-000000000010';
+  counted constant oid := 'app_private.current_supplier_invoice_revision(uuid, uuid)'::regprocedure;
+  earlier bigint;
+  versions bigint;
+  proposed bigint;
+begin
+  perform pg_temp.fill(2000, 3001, null, 'DE999000637');
+  earlier := coalesce(pg_stat_get_xact_function_calls(counted), 0);
+  perform app_private.review_supplier_invoice('13281000-0000-4000-8000-000000000001', org,
+    '13281000-0000-4000-8000-100000002000', 1, gen_random_uuid(), 'typed',
+    '{"kind":"invoice","invoice_number":"R 2000","seller_vat_id":"DE999000637","supplier_name":"Rohrhandel Muster"}');
+  versions := coalesce(pg_stat_get_xact_function_calls(counted), 0) - earlier;
+  select count(*) into proposed from public.supplier_invoice_revisions r
+  where r.organization_id = org and r.version = 2 and r.supplier_proposed
+    and r.supplier_id = '13281000-0000-4000-8000-000000000020';
+  if proposed is distinct from 1001::bigint then
+    raise exception 'every waiting invoice of the seller must get the proposal: %', proposed;
+  end if;
+  -- The organization has 2052 invoices. A proposal that read the supplier's others would add a thousand each.
+  if versions > 10 * 2052 then
+    raise exception 'a proposal must not cost more the more invoices the supplier has: % versions read', versions;
   end if;
 end $$;
 

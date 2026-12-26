@@ -185,7 +185,7 @@ const wasBreak = ({ entryType, activitySelection, correctionApplicationId }: Tim
  * starts where it ends. So the time before it gets an end of its own (`addedEnd`), and so does the corrected
  * time. Where the shift or the day starts or ends with the break, one entry stands for both boundaries.
  */
-function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
+export function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
   const result: TimeEntry[] = [];
   let open: TimeEntry | null = null;
   // The end of a corrected break where its shift or day ends too, or where a break follows.

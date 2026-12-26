@@ -79,6 +79,10 @@ The app signs in at Supabase Auth itself and owns its session (`apps/mobile/src/
 - **What does not:** no network, a 5xx, a redirect, a page that is not the contract's answer, an answer about another person. The app says so under the header and offers „Erneut versuchen“.
 - **The gate** in `src/app/_layout.tsx` mounts no screen without a session, so no link and no back button leads past it.
 
+### The store
+
+[The phone's store](phone-store.md) keeps today's visits in an encrypted database.
+
 ### Make a development build
 
 A development build is a debug build with Expo's development client that loads its JavaScript from Metro.
@@ -86,17 +90,17 @@ A development build is a debug build with Expo's development client that loads i
 - **Android**, on Linux or macOS with the Android SDK, JDK 17 and an emulator, which needs hardware virtualization (`/dev/kvm` on Linux): `bun run mobile:android`. It runs `expo prebuild`, builds with Gradle inside the workspace lock, installs the app and starts Metro.
 - **iOS**, on macOS with Xcode: `bun run mobile:ios`. A simulator build needs no signing and no Apple account; a build for your own iPhone signs with a free Apple ID in Xcode.
 - `bun run mobile:start` serves JavaScript to a development build that is already installed. Start it with the `APP_VARIANT` the build has.
-- A build keeps the variant it was generated with. After you change `APP_VARIANT`, `scripts/mobile-run.ts` refuses the build and names the clean prebuild that fixes it.
+- After you change `APP_VARIANT`, `scripts/mobile-run.ts` refuses the earlier build and names the needed prebuild.
 
 netcup has no `/dev/kvm` and is no Mac, so it runs neither emulator. There, run `mobile:typecheck`, `mobile:test` and lint, and prove a device change on GitHub's runners.
 
 ### Run the app on a device
 
-`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `test` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device, starts the stand-in server and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android once with the three buttons and once with the gesture line. It needs no Expo, Google or Apple account and no secret: the emulator build carries the template's public debug key, and the simulator build is signed without an account, which the Keychain requires.
+`bun apps/mobile/e2e/run.ts <android|ios>` is the body of both device jobs, and works on your machine. It builds the `test` app as a Release build with its JavaScript inside, checks its permissions, installs it on a device, starts the stand-in server and runs the Maestro flows in `apps/mobile/e2e/flows/`, on Android with three buttons and again with gestures. At the end it proves [the store](phone-store.md#verify-your-work) encrypted. It needs no account or secret: the emulator build carries the template's public debug key, and the simulator build is signed without one, which the Keychain requires.
 
 - **One flow.** `bun apps/mobile/e2e/run.ts <android|ios> --no-build apps/mobile/e2e/flows/<flow>.yaml` runs it on the app you built last. Run `bun apps/mobile/e2e/tools.ts maestro` once before, which installs the pinned Maestro; it needs Java 17.
 - **The device.** An attached Android device or emulator, or a booted simulator, is used as it is. Otherwise Android boots the pinned emulator (`bun apps/mobile/e2e/tools.ts emulator`, x64 Linux with `/dev/kvm`) and iOS the first iPhone of the newest runtime. The pinned emulator counts a touch as a long press only after 1.5 s, so a tap that a slow start holds for less stays a tap; on your own device Android's setting holds. It also runs offline, so no update of Google's disturbs a flow; your own device keeps its network. A device the job started gets one check before the first flow (`apps/mobile/e2e/steps/keyboard-ready.yaml`): it types into the email field until the text stands there, because a new phone's keyboard drops letters while it sets itself up.
-- **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth and the read of the person (`/me`). Each made-up person gets one answer, such as `gesperrt@example.com` a `forbidden`. Its answers pass the schemas of `@werkflow/contracts`, and `apps/mobile/src/stand-in.test.ts` runs the app's session against it without a device. To use the test app by hand, start it with `bun apps/mobile/e2e/stand-in.ts` and, on Android, run `adb reverse tcp:4698 tcp:4698`.
+- **The stand-in server** (`apps/mobile/e2e/stand-in.ts`) plays Supabase Auth and the reads `/me` and `/today`. Each made-up person gets one answer, such as `gesperrt@example.com` a `forbidden`. Its answers pass the schemas of `@werkflow/contracts`, and `apps/mobile/src/stand-in.test.ts` runs the app's session against it without a device. To use the test app by hand, start it with `bun apps/mobile/e2e/stand-in.ts` and, on Android, run `adb reverse tcp:4698 tcp:4698`.
 - **A flow** finds screens by `testID` and controls by accessibility label, never by position or colour.
 - **Add a flow (Tier 2).** Name its file and each screen it needs in a row of `apps/mobile/e2e/field-flows.ts`, and tag the file with that row's id only. Every flow file and every screen of the app needs a row. On Android and on iOS the file asserts something visible, and one of the row's files asserts each screen, outside the shared steps. `lib/conventions/field-flows.test.ts` names what is missing.
 - **Permissions (Tier 2).** The job fails when the built app asks for an Android permission or holds an iOS usage description that `apps/mobile/e2e/permissions.ts` does not name with a reason, and when the list names one the app lost.

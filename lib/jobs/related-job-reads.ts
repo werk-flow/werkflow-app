@@ -7,6 +7,7 @@ import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { readNextVisits, type NextJobVisit } from './next-visits';
 import {
+  countProjectJobs,
   toClient,
   toJob,
   toProject,
@@ -175,10 +176,7 @@ export async function readJobsOfClient(
     return {
       ...toProject(project),
       client: project.client_id ? (clientLookup.get(project.client_id) ?? null) : null,
-      jobCount: children.length,
-      completedJobCount: children.filter((job) => job.status === 'fertig').length,
-      inProgressJobCount: children.filter((job) => job.status === 'in_bearbeitung').length,
-      parkedJobCount: children.filter((job) => job.status === 'geparkt').length,
+      ...countJobRows(children),
     };
   });
   const jobAssignmentMap: Record<string, string[]> = {};
@@ -194,40 +192,24 @@ export async function readJobsOfClient(
   };
 }
 
-type ProjectJobCounts = { total: number; completed: number; inProgress: number; parked: number };
+function countJobRows(rows: Pick<JobRow, 'status' | 'execution_state'>[]) {
+  return countProjectJobs(rows.map((row) => ({ status: row.status, executionState: row.execution_state })));
+}
 
 /** The member's projects with their job counts by status and their customer. */
 function memberProjects(
   projectRows: ProjectRow[],
-  projectJobs: Pick<JobRow, 'id' | 'project_id' | 'status'>[],
+  projectJobs: Pick<JobRow, 'project_id' | 'status' | 'execution_state'>[],
   clientRows: ClientRow[],
 ): ProjectWithDetails[] {
-  const jobsByProject = new Map<string, ProjectJobCounts>();
-  for (const projectJob of projectJobs) {
-    if (!projectJob.project_id) continue;
-    const entry = jobsByProject.get(projectJob.project_id) ?? {
-      total: 0,
-      completed: 0,
-      inProgress: 0,
-      parked: 0,
-    };
-    entry.total++;
-    if (projectJob.status === 'fertig') entry.completed++;
-    if (projectJob.status === 'in_bearbeitung') entry.inProgress++;
-    if (projectJob.status === 'geparkt') entry.parked++;
-    jobsByProject.set(projectJob.project_id, entry);
-  }
   const clientLookup = new Map(clientRows.map((client) => [client.id, client]));
+  const jobsByProject = Map.groupBy(projectJobs, (job) => job.project_id);
   return projectRows.map((row) => {
-    const counts = jobsByProject.get(row.id) ?? { total: 0, completed: 0, inProgress: 0, parked: 0 };
     const client = row.client_id ? clientLookup.get(row.client_id) : undefined;
     return {
       ...toProject(row),
       client: client ? toClient(client) : null,
-      jobCount: counts.total,
-      completedJobCount: counts.completed,
-      inProgressJobCount: counts.inProgress,
-      parkedJobCount: counts.parked,
+      ...countJobRows(jobsByProject.get(row.id) ?? []),
     };
   });
 }
@@ -259,7 +241,7 @@ async function readMemberJobRelations(
         (from, to) =>
           admin
             .from('jobs')
-            .select('id, project_id, status')
+            .select('id, project_id, status, execution_state')
             .eq('organization_id', orgId)
             .in('project_id', [...batch])
             .order('id')

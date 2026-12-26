@@ -32,13 +32,15 @@ import {
   permissionProblems,
 } from './permissions.ts';
 import { ELSEWHERE_PORT, STAND_IN_PORT } from './stand-in.ts';
+import { androidStoredFiles, iosStoredFiles, storedFileProblems } from './stored-file.ts';
 import { MAESTRO } from './tools.ts';
 
 // A device job's body (docs/technical/architecture.md, "Run the app on a device"): builds the app
-// once as a Release build with its JavaScript inside, checks its permissions, installs it and runs
-// the Maestro flows against the stand-in server of this machine. No step signs with a secret or uses an account.
+// once as a Release build with its JavaScript inside, checks its permissions, installs it, runs the
+// Maestro flows against the stand-in server of this machine and proves that what the app stored is
+// encrypted. No step signs with a secret or uses an account.
 // Usage: bun apps/mobile/e2e/run.ts <android|ios> [--no-build] [<flow file>]
-// --no-build runs the flows on the build of an earlier call.
+// --no-build runs the flows on the build of an earlier call. One flow alone leaves the stored file unread.
 const [platform, ...rest] = process.argv.slice(2);
 const build = !rest.includes('--no-build');
 const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');
@@ -279,7 +281,11 @@ try {
     console.info(`[mobile] keyboard: ready after typing ${typed.length} time(s)`);
   };
   const folder = join(import.meta.dir, 'flows');
-  const flows = readdirSync(folder).map((name) => join(folder, name));
+  // The last flow leaves its day on the phone, and the file proof below reads it.
+  const last = 'today-offline.yaml';
+  const flows = [...readdirSync(folder).filter((name) => name !== last), last].map((name) =>
+    join(folder, name),
+  );
   const runFlows = (name: string): Promise<void> => maestro(name, flow ? [resolve(flow)] : flows);
   if (platform === 'ios') await runFlows('flows');
   else {
@@ -289,6 +295,13 @@ try {
       await setButtonBar(id, bar);
       await runFlows(`flows-${bar}`);
     }
+  }
+  if (!flow) {
+    const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
+    for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
+    const plain = storedFileProblems(files);
+    if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);
+    console.info('[mobile] the stored day is encrypted');
   }
 } catch (error) {
   // Before the cleanup, which changes the device. The error itself names the command that failed.

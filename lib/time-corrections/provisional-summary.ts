@@ -1,7 +1,14 @@
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { snapshotSegments } from './snapshot-segments';
 import { correctionDayOwner } from './timeline-validation';
-import type { TimeCorrectionFact, TimeCorrectionRequest, TimeCorrectionSnapshot } from './types';
+import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { withCorrectedBreaks } from './projection';
+import {
+  correctionFactToEntry,
+  type TimeCorrectionFact,
+  type TimeCorrectionRequest,
+  type TimeCorrectionSnapshot,
+} from './types';
 
 /** Consecutive Berlin days (`YYYY-MM-DD`), both ends inclusive. */
 type ChangedDayRun = { first: string; last: string };
@@ -39,14 +46,27 @@ function subjectFacts(snapshot: TimeCorrectionSnapshot, subjectUserId: string): 
     .sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 }
 
+/** The facts read as approved, the way the Zeitkonto would count them. */
+const AS_APPROVED = {
+  applicationId: 'provisional',
+  appliedAt: '1970-01-01T00:00:00.000Z',
+  appliedBy: '',
+  sourceFingerprint: '',
+};
+
+/**
+ * The facts' minutes without breaks, in the intervals the Zeitkonto reads them as. A corrected break
+ * counts as what it became.
+ */
 function ownerMinutes(facts: readonly TimeCorrectionFact[]): number {
-  return snapshotSegments(facts).reduce(
-    (minutes, { activityKind, startedAt, endedAt }) =>
-      activityKind === 'break' || endedAt === null
-        ? minutes
-        : minutes + Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
-    0,
-  );
+  const entries = facts.map((fact) => correctionFactToEntry(fact, AS_APPROVED)).sort(compareTimeEntries);
+  return buildLegacyIntervals(withCorrectedBreaks(entries), '')
+    .filter(({ activityKind }) => activityKind !== 'break')
+    .reduce(
+      (total, { startedAt, endedAt }) =>
+        total + Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000),
+      0,
+    );
 }
 
 /**
@@ -83,8 +103,8 @@ function changedDays(runs: readonly ChangedDayRun[]): (string | ChangedDayRun)[]
   return [...listed, ...longRuns].sort((left, right) => firstDay(left).localeCompare(firstDay(right)));
 }
 
-/** One clock fact of a pending manual submission. */
-export type PendingSubmissionFact = Pick<TimeCorrectionFact, 'entryType' | 'timestamp'>;
+/** One clock fact of a pending manual submission or of the accepted day it changes. */
+export type PendingSubmissionFact = Pick<TimeCorrectionFact, 'entryType' | 'timestamp' | 'activityKind'>;
 
 /** Clock facts as one timeline in time order, without a person: the caller reads one person's facts only. */
 function asTimeline(facts: readonly PendingSubmissionFact[]): TimeCorrectionFact[] {
@@ -96,7 +116,6 @@ function asTimeline(facts: readonly PendingSubmissionFact[]): TimeCorrectionFact
       employeeRecordId: '',
       userId: '',
       jobId: null,
-      activityKind: null,
       isManual: true,
     }));
 }
