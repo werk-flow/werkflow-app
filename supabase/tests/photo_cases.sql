@@ -61,14 +61,15 @@ declare
 begin
   foreach v_role in array array['anon', 'authenticated'] loop
     foreach v_table in array array['public.automation_releases', 'public.photo_cases', 'public.photo_case_tokens',
-      'public.photo_case_files'] loop
+      'public.photo_case_files', 'app_private.photo_case_removals'] loop
       if has_table_privilege(v_role, v_table, 'SELECT,INSERT,UPDATE,DELETE') then
         raise exception '% holds a privilege on the whole of %', v_role, v_table;
       end if;
     end loop;
     if has_any_column_privilege(v_role, 'public.automation_releases', 'SELECT')
       or has_any_column_privilege(v_role, 'public.photo_case_tokens', 'SELECT')
-      or has_any_column_privilege(v_role, 'public.photo_case_files', 'SELECT') then
+      or has_any_column_privilege(v_role, 'public.photo_case_files', 'SELECT')
+      or has_any_column_privilege(v_role, 'app_private.photo_case_removals', 'SELECT') then
       raise exception '% reads a release, a token or a photo', v_role;
     end if;
     foreach v_function in array array[
@@ -104,7 +105,8 @@ begin
     raise exception 'a signed-in session reads more of a photo case than its change notice';
   end if;
   if exists (select 1 from pg_class where oid in ('public.automation_releases'::regclass, 'public.photo_cases'::regclass,
-      'public.photo_case_tokens'::regclass, 'public.photo_case_files'::regclass) and not relrowsecurity) then
+      'public.photo_case_tokens'::regclass, 'public.photo_case_files'::regclass,
+      'app_private.photo_case_removals'::regclass) and not relrowsecurity) then
     raise exception 'a photo case table runs without RLS';
   end if;
 end;
@@ -388,6 +390,15 @@ begin
 end;
 $$;
 
+-- Even a valid document id must belong to this case's organization.
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
+values ('12770000-0000-4000-8000-000000000090', '12760000-0000-4000-8000-000000000011',
+  '12760000-0000-4000-8000-000000000011/fremd.jpg', 'Fremd.jpg', 'Fremd.jpg', 1000, '12760000-0000-4000-8000-000000000004');
+select pg_temp.expect_refusal('a photo linked to another organization''s document', $sql$
+  update public.photo_case_files set storage_path = null, document_id = '12770000-0000-4000-8000-000000000090'
+  where organization_id = '12760000-0000-4000-8000-000000000010' and case_id = (pg_temp.customer_case()).id
+    and id = '12770000-0000-4000-8000-000000000001'$sql$, '23503');
+
 -- A new photo takes the place of the earlier one, and a removed one goes; both files wait for the purge. The last
 -- removal also takes back that photos came.
 delete from public.storage_purge_queue where organization_id = '12760000-0000-4000-8000-000000000010';
@@ -397,6 +408,11 @@ begin
   if pg_temp.photos() is distinct from '{"heizung typenschild": "3"}'::jsonb
     or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000001')) then
     raise exception 'a new photo did not take the place of the earlier one: %', pg_temp.photos();
+  end if;
+  perform pg_temp.expect_refusal('a late repeat of a replaced photo',
+    $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'typenschild')$sql$, 'photo_missing');
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "3"}'::jsonb then
+    raise exception 'a late repeat brought back the replaced photo: %', pg_temp.photos();
   end if;
   for v_press in 1..2 loop
     perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
@@ -409,6 +425,21 @@ begin
   perform pg_temp.store_photo('12770000-0000-4000-8000-000000000004', 'geraet');
   perform pg_temp.store_photo('12770000-0000-4000-8000-000000000005', 'typenschild');
   perform pg_temp.store_photo('12770000-0000-4000-8000-000000000006', 'raum', 'bad');
+end;
+$$;
+
+-- Removal wins even before registration, also when the finish uses another link of the same case.
+select pg_temp.reserve_photo('12770000-0000-4000-8000-000000000009');
+select public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('from-code'),
+  '12770000-0000-4000-8000-000000000009');
+select pg_temp.expect_refusal('a late registration after removal',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000009', 'geraet')$sql$, 'photo_missing');
+do $$
+begin
+  if not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000009'))
+    or pg_temp.photos() ->> 'heizung geraet' is distinct from '4' then
+    raise exception 'a late registration displaced the current photo or lost the purge of the removed copy';
+  end if;
 end;
 $$;
 
@@ -587,6 +618,7 @@ $$;
 do $$
 declare
   v_case public.photo_cases := pg_temp.customer_case();
+  v_name text;
 begin
   if (select jsonb_agg(jsonb_build_array(document.storage_path, document.uploaded_by, document.metadata = jsonb_build_object('photoCaseId', v_case.id, 'documentId', document.id), document.category,
         link.request_id, event.actor_id, event.event_payload ->> 'source') order by document.storage_path)
@@ -599,12 +631,24 @@ begin
         order by photo) from unnest(array['4', '5']) as photo) then
     raise exception 'the sent photos are not documents of the Anfrage';
   end if;
-  if (select array_agg(document.display_name) from public.documents document
-      where document.organization_id = '12760000-0000-4000-8000-000000000010'
-        and document.display_name not like 'Typenschild zu ANF-%.jpg') is not null
-    or exists (select 1 from public.photo_case_files file where file.organization_id = '12760000-0000-4000-8000-000000000010'
+  -- Both photos ask for the same name. The first already holds it in the library when the second arrives.
+  select 'Typenschild zu ' || request.request_number into strict v_name from public.client_requests request
+  where request.organization_id = v_case.organization_id and request.id = v_case.request_id;
+  if (select array_agg(document.display_name order by document.storage_path) from public.documents document
+      where document.organization_id = v_case.organization_id)
+      is distinct from array[v_name || '.jpg', v_name || ' (1).jpg']
+    or exists (select 1 from public.documents document
+      join public.document_audit_events event on event.document_id = document.id and event.organization_id = document.organization_id
+      where document.organization_id = v_case.organization_id and (
+        document.display_name not like 'Typenschild zu ANF-%.jpg'
+        or document.original_file_name is distinct from document.display_name
+        or event.event_payload ->> 'displayName' is distinct from document.display_name
+      )) then
+    raise exception 'a taken photo name is not numbered consistently in the library, download and history';
+  end if;
+  if exists (select 1 from public.photo_case_files file where file.organization_id = v_case.organization_id
       and file.case_id = v_case.id and (file.storage_path is not null or file.document_id is null)) then
-    raise exception 'a sent photo has no name for the office, or the case still owns its file';
+    raise exception 'the case still owns a sent photo';
   end if;
   if pg_temp.photos() is distinct from '{"heizung geraet": "4", "heizung typenschild": "5"}'::jsonb
     or v_case.photos_at is distinct from now()
