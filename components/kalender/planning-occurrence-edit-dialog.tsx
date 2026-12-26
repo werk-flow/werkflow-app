@@ -331,6 +331,7 @@ export function PlanningOccurrenceEditDialog({
           <PlanningOccurrenceEditFooter
             isSeries={Boolean(job.seriesId)}
             submitting={submitting}
+            shownWarnings={conflicts.length > 0 ? review.fingerprint : null}
             statusIntent={statusIntent}
             onStatusIntentChange={setStatusIntent}
             onReasonChange={setReason}
@@ -347,6 +348,8 @@ export function PlanningOccurrenceEditDialog({
 interface PlanningOccurrenceEditFooterProps {
   isSeries: boolean;
   submitting: boolean;
+  /** The fingerprint of the shown warnings, which the submit confirms; null without warnings. */
+  shownWarnings: string | null;
   statusIntent: PlanningStatusIntent | null;
   onStatusIntentChange: (statusIntent: PlanningStatusIntent | null) => void;
   onReasonChange: (reason: string) => void;
@@ -359,6 +362,7 @@ interface PlanningOccurrenceEditFooterProps {
 function PlanningOccurrenceEditFooter({
   isSeries,
   submitting,
+  shownWarnings,
   statusIntent,
   onStatusIntentChange,
   onReasonChange,
@@ -399,7 +403,7 @@ function PlanningOccurrenceEditFooter({
       <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
         Schließen
       </Button>
-      <Button pending={submitting} type="submit" disabled={submitting}>
+      <Button pending={submitting} type="submit" value={shownWarnings ?? undefined} disabled={submitting}>
         {submitting ? 'Wird geprüft …' : statusIntent ? 'Status speichern' : 'Änderung speichern'}
       </Button>
     </DialogFooter>

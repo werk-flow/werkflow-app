@@ -84,9 +84,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/supabase\/client$/ }, (args) => {
               if (
                 args.importer.endsWith('auth-url-boundaries.tsx') ||
-                args.importer.endsWith('reset-password-form.tsx')
+                args.importer.endsWith('reset-password-form.tsx') ||
+                args.importer.endsWith('otp-form.tsx')
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
+            });
+            builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
+              if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
+                return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
             });
             builder.onResolve({ filter: /^@\/lib\/billing-parties\/actions$/ }, () => ({
               path: join(import.meta.dir, 'billing-parties-service-boundaries.ts'),
@@ -220,10 +225,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/vacation\/actions$/ }, () => ({
               path: join(import.meta.dir, 'approval-service-boundaries.ts'),
             }));
-            builder.onResolve({ filter: /^@\/lib\/sickness\/actions$/ }, (args) => {
-              if (args.importer.endsWith('use-sickness-report-record-form.ts'))
-                return { path: join(import.meta.dir, 'absence-service-boundaries.ts') };
-            });
+            builder.onResolve({ filter: /^@\/lib\/sickness\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'absence-service-boundaries.ts'),
+            }));
             // The CSV import dialog's repeat check, preview and booking answer through its contract's stand-ins.
             builder.onResolve({ filter: /^@\/lib\/inventory\/import-actions$/ }, () => ({
               path: join(import.meta.dir, 'inventory-import-boundaries.tsx'),
@@ -256,6 +260,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('inventar-page-skeleton.tsx'))
                 return { path: join(import.meta.dir, 'inventory-movements-boundaries.tsx') };
             });
+            // The office's /inventar takes each read from its contract and writes nothing there.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:hooks\/use-realtime-router-refresh|lib\/inventory\/(?:catalog-|order-)?actions)$/,
+              },
+              (args) => {
+                if (
+                  /components\/inventar\/(?:inventory-content|order-list-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'inventory-office-boundaries.ts') };
+              },
+            );
             // The basket takeover and its OMD lookup answer through their contract's stand-ins: a line refusal, a
             // router whose refresh reads the fixture's next basket, and inert realtime.
             builder.onResolve(
@@ -351,7 +370,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
               },
               (args) => {
-                if (/components\/sidebar\/(app-shell|phone-tab-bar)\.tsx$/.test(args.importer))
+                if (/\/(app-shell|phone-tab-bar|request-list-rows)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );
@@ -443,11 +462,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
-            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|next\/navigation|\.\/equipment-carry-over)$/,
               },
               (args) => {
                 if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
@@ -471,6 +490,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   args.importer.endsWith('lib/field-sync/device/draft-sync.ts')
                 )
                   return { path: join(import.meta.dir, 'device-draft-boundaries.ts') };
+              },
+            );
+            // „Automationen“ asks for links and deletes through held stand-ins, and no server render follows them.
+            builder.onResolve(
+              { filter: /^@\/(?:lib\/photo-cases\/actions|hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (args.importer.includes('/components/automationen/'))
+                  return { path: join(import.meta.dir, 'automations-service-boundaries.ts') };
               },
             );
             // The customer decision's signature upload records the file instead of storing it.
@@ -559,17 +586,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               (args) => {
                 if (
                   /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
-                  args.importer.endsWith('use-maintenance-billing.ts')
+                  /\/(?:use-maintenance-billing|use-client-option)\.ts$/.test(args.importer)
                 )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
-            // A due item's actions and a contract's follow-up wait at the write gate.
+            // A due item's actions, a contract's follow-up, a new plan and a new contract wait at the write gate.
             builder.onResolve(
               { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
               (args) => {
                 if (
                   args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  /(?:use-maintenance-(?:coverage|plan)-form\.ts|maintenance-plan-contract-dialog\.tsx)$/.test(
+                    args.importer,
+                  ) ||
                   args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
                 )
                   return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };

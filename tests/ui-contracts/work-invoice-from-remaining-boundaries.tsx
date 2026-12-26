@@ -20,7 +20,12 @@ export function WorkInvoiceFromRemainingContractFixture(): React.JSX.Element {
           <InvoiceFromWorkButton
             work={{ targetType: 'job', targetId: '95600000-0000-4000-8000-000000000201' }}
           />
-          <InvoiceFromStepButton stepId="95600000-0000-4000-8000-000000000402" disabled={false} />
+          <InvoiceFromStepButton
+            stepId="95600000-0000-4000-8000-000000000402"
+            kinds={['rechnung']}
+            invoices={[]}
+            disabled={false}
+          />
         </div>
       </Activity>
     </main>

@@ -1,5 +1,6 @@
 'use client';
 
+import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useState } from 'react';
 import { Palmtree } from 'lucide-react';
@@ -24,7 +25,11 @@ import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
 import { DAILY_TARGET_LIVE_TABLES } from '@/lib/personnel/targets';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { useVacationApprovalDecisions, type VacationReasonDialogState } from './use-vacation-approvals';
+import {
+  useVacationApprovalDecisions,
+  type DecidedVacation,
+  type VacationReasonDialogState,
+} from './use-vacation-approvals';
 import { VacationApprovalApprovedList, VacationApprovalPendingCard } from './vacation-approvals-cards';
 import { AbsenceAffectedVisits } from '@/components/kalender/absence-affected-visits';
 import { Card, CardContent } from '@/components/ui/card';
@@ -85,22 +90,22 @@ function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mod
  * decision dialog must never be unmounted by a background refresh that
  * empties the lists (the user would lose their in-progress reason mid-typing
  * and the pending server action), an action error must stay readable so the
- * user understands why a card vanished, and an approval's affected visits stay
- * until the approver closes them.
+ * user understands why a card vanished, and a decision's affected visits and
+ * closed months stay until the approver closes them.
  */
 function sectionIsIdle(state: {
   pending: readonly ApproverVacationRequest[];
   approved: readonly ApproverVacationRequest[];
   actionError: string | null;
   reasonDialog: VacationReasonDialogState;
-  approvedHere: readonly ApproverVacationRequest[];
+  decidedHere: readonly DecidedVacation[];
 }): boolean {
   return (
     state.pending.length === 0 &&
     state.approved.length === 0 &&
     !state.actionError &&
     state.reasonDialog.mode === 'closed' &&
-    state.approvedHere.length === 0
+    state.decidedHere.length === 0
   );
 }
 
@@ -143,8 +148,8 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
     setDialogError,
     handleApprove,
     handleReasonSubmit,
-    approvedHere,
-    dismissApproved,
+    decidedHere,
+    dismissDecided,
   } = useVacationApprovalDecisions({ view, busy, pendingList, approvedList, plansWork });
 
   if (isLoading) {
@@ -156,7 +161,7 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
     return <SectionError title="Die Urlaubsanträge konnten nicht geladen werden" onRetry={view.replace} />;
   }
 
-  if (sectionIsIdle({ pending, approved, actionError, reasonDialog, approvedHere })) return null;
+  if (sectionIsIdle({ pending, approved, actionError, reasonDialog, decidedHere })) return null;
 
   return (
     <div className="space-y-3">
@@ -167,7 +172,7 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
 
       <ErrorText className="px-1">{actionError}</ErrorText>
 
-      <ApprovedVacationEffects approvedHere={approvedHere} onClose={dismissApproved} />
+      <DecidedVacationEffects decidedHere={decidedHere} onClose={dismissDecided} />
 
       <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
         {pending.map((item) => (
@@ -201,21 +206,26 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
   );
 }
 
-/** The visits each vacation approved here affects, until the approver closes them. */
-function ApprovedVacationEffects({
-  approvedHere,
+/** What each decision made here affects: an approval's visits, and closed months that miss it. */
+function DecidedVacationEffects({
+  decidedHere,
   onClose,
 }: {
-  approvedHere: readonly ApproverVacationRequest[];
+  decidedHere: readonly DecidedVacation[];
   onClose: (requestId: string) => void;
 }) {
-  return approvedHere.map((item) => {
+  return decidedHere.map(({ item, decision, closedNote }) => {
     const { id, employeeRecordId, startDate, endDate } = item.request;
     return (
-      <Card key={id} className="py-0" data-approved-vacation-effects={id}>
+      <Card key={id} className="py-0" data-decided-vacation-effects={id}>
         <CardContent className="space-y-3 p-4">
-          <p className="font-medium">Urlaub von {item.personName} genehmigt</p>
-          <AbsenceAffectedVisits absence={{ employeeRecordId, startDate, endDate }} />
+          <p className="font-medium">
+            Urlaub von {item.personName} {decision === 'approved' ? 'genehmigt' : 'storniert'}
+          </p>
+          {closedNote && <SavedAbsenceNote>{closedNote}</SavedAbsenceNote>}
+          {decision === 'approved' && (
+            <AbsenceAffectedVisits absence={{ employeeRecordId, startDate, endDate }} />
+          )}
           <div className="flex justify-end">
             <Button variant="outline" size="sm" onClick={() => onClose(id)}>
               Schließen

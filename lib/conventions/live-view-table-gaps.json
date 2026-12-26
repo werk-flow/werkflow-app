@@ -962,7 +962,6 @@
     "profiles"
   ],
   "app/(app)/zeiterfassung/perioden/page.tsx": [
-    "employee_records",
     "organization_members",
     "organization_responsibility_assignments",
     "organization_responsibility_configurations",

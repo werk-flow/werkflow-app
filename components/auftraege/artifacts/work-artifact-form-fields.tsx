@@ -6,7 +6,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { toLocalDateString } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import type { WorkArtifactFieldState } from './use-work-artifact-editor';
 import type { WorkArtifactContentDraft } from './work-artifact-content';
 
@@ -64,13 +64,10 @@ export function DateField({
   required?: boolean;
   error?: string | undefined;
 }) {
-  const date = value
-    ? new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)))
-    : undefined;
   return (
     <Field label={label} htmlFor={id} required={required} error={error}>
       <DatePicker
-        value={date}
+        value={parseIsoLocalDate(value ?? '')}
         onChange={(next) => onChange(next ? toLocalDateString(next) : '')}
         ariaLabel={label}
       />
