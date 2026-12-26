@@ -1612,8 +1612,7 @@ declare
 begin
   select prosrc into strict body from pg_proc
   where oid = 'public.extend_planning_series_materialization(uuid, uuid, uuid, timestamp without time zone, jsonb, jsonb, jsonb, text, jsonb, text, text)'::regprocedure;
-  if split_part(body, 'for no key update', 1) !~ 'from public\.planning_series[^;]*$'
-     or split_part(split_part(body, 'for update', 1), 'for no key update', 2) !~ 'into v_source\s+from public\.planning_occurrences[^;]*$'
+  if body !~ 'into v_series[^;/-]*for no key update;.*into v_source[^;/-]*for update;'
   then raise exception 'extension must lock the series with NO KEY UPDATE before its source visit'; end if;
 end;
 $$;
