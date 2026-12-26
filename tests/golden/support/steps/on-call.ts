@@ -4,13 +4,13 @@ import { confirmed } from './shared';
 // Copy and structure of Bereitschaft (components/on-call/).
 
 const ON_CALL_COPY = {
+  change: 'Ändern',
   plan: 'Bereitschaft planen',
   handOver: 'Übergeben',
   rowActions: 'Aktionen öffnen',
 } as const;
 
 const ON_CALL_ROW_ACTIONS = {
-  change: 'Ändern',
   end: 'Jetzt beenden',
   history: 'Verlauf',
 } as const;
@@ -28,10 +28,10 @@ export function onCallHeaderButton(page: Page, action: 'plan' | 'handOver'): Loc
   return page.getByRole('main').getByRole('button', { name: ON_CALL_COPY[action], exact: true });
 }
 
-/** The action menu button of the shift row. */
-export function onCallRowActions(page: Page, shiftId: string): Locator {
+/** Edit and the menu have separate triggers on a shift. */
+export function onCallRowButton(page: Page, shiftId: string, action: 'change' | 'rowActions'): Locator {
   return confirmed(page.locator(`[data-row-id="${shiftId}"]`).filter({ visible: true })).getByRole('button', {
-    name: ON_CALL_COPY.rowActions,
+    name: ON_CALL_COPY[action],
     exact: true,
   });
 }

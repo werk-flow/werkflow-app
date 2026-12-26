@@ -1,6 +1,8 @@
 // The Bereitschaft dialogs over isolated actions: every save waits in the write gate, and the refusal
 // `lost_answer` stands for an answer that never arrives.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { OnCallWeekContent } from '@/components/on-call/on-call-week-content';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { OnCallHandoverDialog } from '@/components/on-call/on-call-handover-dialog';
 import { OnCallHistoryDialog } from '@/components/on-call/on-call-history-dialog';
 import { OnCallShiftDialog } from '@/components/on-call/on-call-shift-dialog';
@@ -66,4 +68,31 @@ export function OnCallDialogsHost(): React.JSX.Element {
       {open === 'Verlauf' && shift && <OnCallHistoryDialog {...shared} shift={shift} />}
     </>
   );
+}
+
+declare global {
+  interface Window {
+    onCallWeekFails?: boolean;
+  }
+}
+
+export function OnCallWeekHost() {
+  const [week] = useState(() => {
+    const heating = runningShift('contract-mehmet', 'Mehmet Kaya', 'Heizung', 24);
+    const plumbing = runningShift('contract-jonas', 'Jonas Weber', 'Sanitär', 48);
+    const closed = { ...plumbing, id: 'closed', label: 'Klima', cancelledAt: plumbing.startsAt };
+    return {
+      monday: '2026-11-09',
+      shifts: [heating, closed],
+      running: [heating, plumbing],
+      people: PEOPLE,
+    };
+  });
+  const [failed, setFailed] = useState(window.onCallWeekFails);
+  useEffect(() => {
+    const refresh = () => setFailed(window.onCallWeekFails);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
+  return <OnCallWeekContent organizationId="contract-organization" week={failed ? null : week} />;
 }

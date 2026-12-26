@@ -1,92 +1,126 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { ArrowLeftRight, History, Pencil, XCircle } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
-import { ListSubpageFrame } from '@/components/shared/list-subpage';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
-import { Badge, StatusPill } from '@/components/ui/badge';
-import { ListRowActions } from '@/components/ui/row-actions';
+import { RegionLoadError } from '@/components/shared/region-load-error';
+import type { RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
-import { describeFailure } from '@werkflow/copy/action-messages';
 import { endOnCallShift } from '@/lib/on-call/actions';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift, OnCallWeekView } from '@/lib/on-call/types';
-import { phoneHref } from '@/lib/ui/contact-links';
+import { filterByQuery } from '@/lib/ui/search';
+import { describeFailure } from '@werkflow/copy/action-messages';
 
 import { OnCallHandoverDialog } from './on-call-handover-dialog';
-import { OnCallHistoryDialog } from './on-call-history-dialog';
-import { ON_CALL_FAILURE_MESSAGES, PHASE_LABELS, shiftSpanLabel } from './on-call-labels';
+import { OnCallHistoryPane, OnCallHistoryDialog } from './on-call-history-dialog';
+import { ON_CALL_FAILURE_MESSAGES, memberNames } from './on-call-labels';
 import { OnCallShiftDialog } from './on-call-shift-dialog';
+import { ShiftRow, type ShiftAction } from './on-call-shift-row';
+import { OnCallWeekFrame } from './on-call-week-frame';
 import { OnCallWeekSwitch } from './on-call-week-switch';
 
-type OpenDialog =
-  | { kind: 'plan' }
-  | { kind: 'change'; shift: OnCallShift }
-  | { kind: 'end'; shift: OnCallShift }
-  | { kind: 'history'; shift: OnCallShift }
-  | { kind: 'handover' };
+type OpenDialog = ShiftAction | { kind: 'plan' } | { kind: 'handover' };
 
-/** The office's week of Bereitschaft: plan, change, end, hand over, and each shift's history. */
+type WeekProps = { organizationId: string; week: OnCallWeekView };
+
+/** The route keys this boundary by organization and requested week. A failed refresh keeps open forms. */
 export function OnCallWeekContent({
   organizationId,
   week,
 }: {
   organizationId: string;
-  week: OnCallWeekView;
-}): ReactElement {
+  week: OnCallWeekView | null;
+}) {
+  const [last, keep] = useState(week);
+  if (week && week !== last) keep(week);
+  const shown = week ?? last;
+  if (!shown)
+    return (
+      <OnCallWeekFrame>
+        <RegionLoadError title="Die Bereitschaft konnte nicht geladen werden" />
+      </OnCallWeekFrame>
+    );
+  return <WeekView organizationId={organizationId} week={shown} stale={!week} />;
+}
+
+function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean }) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [search, setSearch] = useState('');
   const settle = useSettleOnChange(week);
   const now = useWallClockTick(60_000);
-  const close = () => setDialog(null);
-  // The clock, not the read, decides what runs: a shift that starts while the page is open can be handed over.
+  const { refresh, isPending } = useRouterRefresh();
+  const wide = useMediaQuery('(min-width: 96rem)');
   const running = runningShifts(week, now);
-
+  const handover = running.length > 0 && (
+    <Button variant="outline" disabled={stale} onClick={() => setDialog({ kind: 'handover' })}>
+      <ArrowLeftRight aria-hidden="true" />
+      Übergeben
+    </Button>
+  );
+  const shifts = filterByQuery(
+    week.shifts,
+    search,
+    (shift) => `${shift.label ?? ''} ${memberNames(shift.members)}`,
+  );
+  const plan = () => setDialog({ kind: 'plan' });
+  const close = () => setDialog(null);
+  const history = dialog?.kind === 'history' && wide ? dialog : null;
+  const selected =
+    history &&
+    shifts.find((shift) => shift.id === history.shift.id && shift.version === history.shift.version);
+  if (history && (stale || !selected)) close();
+  const count = week.shifts.length;
   return (
-    <ListSubpageFrame
-      copy={SERVICE_SUBPAGES.onCall}
-      button={(label) => (
-        <div className="flex flex-wrap gap-2">
-          {running.length > 0 && (
-            <Button variant="outline" onClick={() => setDialog({ kind: 'handover' })}>
-              <ArrowLeftRight aria-hidden="true" />
-              Übergeben
-            </Button>
-          )}
-          <Button onClick={() => setDialog({ kind: 'plan' })}>{label}</Button>
-        </div>
-      )}
-    >
+    <OnCallWeekFrame onPlan={stale ? undefined : plan} handover={handover}>
       <LiveRouteRefresh tables={['on_call_shifts', 'profiles', 'employee_records']} />
-      <OnCallWeekSwitch monday={week.monday} />
-      {week.shifts.length === 0 ? (
-        <EmptyState
-          title="Noch keine Bereitschaft in dieser Woche"
-          reason="Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt."
-          action={
-            <Button variant="outline" onClick={() => setDialog({ kind: 'plan' })}>
-              Erste Bereitschaft planen
-            </Button>
+      <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
+        <ListContentFrame
+          jump={<OnCallWeekSwitch monday={week.monday} handover={handover} />}
+          search={{
+            label: 'Suchen',
+            placeholder: 'Suchen',
+            value: search,
+            onChange: (value) => {
+              setSearch(value);
+              if (history) close();
+            },
+          }}
+          count={
+            <span role="status" aria-label="Eintragsanzahl" className="text-xs tabular-nums">
+              {count === 1 ? '1 Schicht' : `${count} Schichten`}
+            </span>
           }
+          results={weekResults(count, shifts, now, setDialog, () => setSearch(''))}
+          // A portaled row menu escapes inert. Dismiss it when a refresh fails.
+          resetKey={stale ? 'stale' : 'current'}
+          {...(history &&
+            selected && {
+              detail: (
+                <OnCallHistoryPane
+                  shift={selected}
+                  people={week.people}
+                  onClose={() => {
+                    history.opener?.focus();
+                    close();
+                  }}
+                />
+              ),
+            })}
         />
-      ) : (
-        <div className="divide-y rounded-lg border">
-          {week.shifts.map((shift) => (
-            <ShiftRow key={shift.id} shift={shift} now={now} onOpen={setDialog} />
-          ))}
-        </div>
-      )}
+      </StaleRegion>
       <WeekDialogs
-        dialog={dialog}
+        dialog={history ? null : dialog}
         organizationId={organizationId}
         week={week}
         settle={settle}
@@ -94,82 +128,56 @@ export function OnCallWeekContent({
         running={running}
         onClose={close}
       />
-    </ListSubpageFrame>
+    </OnCallWeekFrame>
   );
+}
+
+function weekResults(
+  count: number,
+  shifts: OnCallShift[],
+  now: number,
+  onOpen: (action: OpenDialog) => void,
+  reset: () => void,
+): RegionState {
+  if (count === 0)
+    return {
+      kind: 'empty',
+      empty: {
+        title: 'Noch keine Bereitschaft in dieser Woche',
+        reason: 'Für diese Woche ist niemand außerhalb der Arbeitszeit eingeteilt.',
+        action: (
+          <Button variant="outline" onClick={() => onOpen({ kind: 'plan' })}>
+            Erste Bereitschaft planen
+          </Button>
+        ),
+      },
+    };
+  if (!shifts.length)
+    return {
+      kind: 'empty',
+      empty: {
+        title: 'Keine Bereitschaft gefunden',
+        reason: 'In dieser Woche passt kein Name oder Bereich zu deiner Suche.',
+        resetLabel: 'Suche zurücksetzen',
+        onReset: reset,
+      },
+    };
+  return {
+    kind: 'ready',
+    content: (
+      <div className="divide-y">
+        {shifts.map((shift) => (
+          <ShiftRow key={shift.id} shift={shift} now={now} onOpen={onOpen} />
+        ))}
+      </div>
+    ),
+  };
 }
 
 /** The loaded shifts that run at `now`, each once. */
 function runningShifts(week: OnCallWeekView, now: number): OnCallShift[] {
   const byId = new Map([...week.running, ...week.shifts].map((shift) => [shift.id, shift]));
   return [...byId.values()].filter((shift) => shiftPhase(shift, new Date(now)) === 'running');
-}
-
-function ShiftRow({
-  shift,
-  now,
-  onOpen,
-}: {
-  shift: OnCallShift;
-  now: number;
-  onOpen: (dialog: OpenDialog) => void;
-}): ReactElement {
-  const phase = shiftPhase(shift, new Date(now));
-  const open = phase === 'planned' || phase === 'running';
-  const actions: RowActionMenuItem[] = [
-    ...(open
-      ? [
-          {
-            label: 'Ändern',
-            icon: <Pencil aria-hidden="true" />,
-            onSelect: () => onOpen({ kind: 'change', shift }),
-          },
-          {
-            label: phase === 'running' ? 'Jetzt beenden' : 'Absagen',
-            icon: <XCircle aria-hidden="true" />,
-            onSelect: () => onOpen({ kind: 'end', shift }),
-          },
-        ]
-      : []),
-    {
-      label: 'Verlauf',
-      icon: <History aria-hidden="true" />,
-      onSelect: () => onOpen({ kind: 'history', shift }),
-    },
-  ];
-  return (
-    <ListRow variant="plain" rowId={shift.id} className="flex items-start gap-3">
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-medium tabular-nums">{shiftSpanLabel(shift)}</p>
-          <StatusPill domain="onCallShift" state={phase}>
-            {PHASE_LABELS[phase]}
-          </StatusPill>
-          {shift.label && <Badge variant="outline">{shift.label}</Badge>}
-        </div>
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {shift.members.map((member) => (
-            <li key={member.employeeRecordId}>
-              {member.name}
-              {member.phone && (
-                <a
-                  className="ml-2 text-primary-text tabular-nums hover:underline"
-                  href={phoneHref(member.phone)}
-                >
-                  {member.phone}
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-        {shift.handoverNote && (
-          <p className="whitespace-pre-line text-sm text-muted-foreground">{shift.handoverNote}</p>
-        )}
-      </div>
-      <ListRowActions>
-        <RowActionsMenu actions={actions} />
-      </ListRowActions>
-    </ListRow>
-  );
 }
 
 function WeekDialogs({

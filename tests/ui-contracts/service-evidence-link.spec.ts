@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Linking a service-case evidence version lists the chosen version in the
@@ -285,6 +286,124 @@ async function openOnCallDialogs(page: Page, options?: { stylesheet: true }): Pr
 
 /** The arguments of the last save the dialog sent. */
 const lastSave = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
+async function openWeek(page: Page, width = 1280) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
+  await openContractFixture(page, 'on-call-week', { stylesheet: true });
+}
+
+test('the on-call week searches only its members and areas, keeps its count and hands over even hidden shifts', async ({
+  page,
+}) => {
+  await openWeek(page, 375);
+  const search = page.getByRole('textbox', { name: 'Suchen' });
+  await expect(search).toBeVisible();
+  await search.fill(' kaya ');
+  await expect(page.getByRole('main').getByText('Heizung', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Klima', { exact: true })).toHaveCount(0);
+  await search.fill('KLI');
+  await expect(page.getByRole('main').getByText('Jonas Weber')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Mehmet Kaya')).toHaveCount(0);
+  await search.fill('Sanitär');
+  await expect(page.getByRole('main').getByText('Keine Bereitschaft gefunden')).toBeVisible();
+  await expect(page.getByRole('main').getByText('2 Schichten')).toBeVisible();
+  await page.getByRole('button', { name: 'Übergeben', exact: true }).click();
+  const handover = page.getByRole('dialog', { name: 'Bereitschaft übergeben' });
+  await handover.getByRole('combobox', { name: 'Laufende Bereitschaft' }).click();
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('option', { name: /Kaya/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Weber/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Suche zurücksetzen' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('main').getByText('Klima', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nächste Woche' })).toHaveAttribute(
+    'href',
+    '/service/bereitschaft?woche=2026-11-16',
+  );
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+});
+
+test('only an open on-call shift offers direct editing, with end and history in the menu', async ({
+  page,
+}) => {
+  await openWeek(page);
+  const edit = page.getByRole('button', { name: 'Ändern', exact: true });
+  await expect(edit).toHaveCount(1);
+  await edit.click();
+  await expect(page.getByRole('dialog', { name: 'Bereitschaft ändern' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
+  await page
+    .getByRole('main')
+    .locator('[data-row-id]')
+    .filter({ hasText: 'Heizung' })
+    .getByRole('button', { name: 'Aktionen öffnen' })
+    .click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Jetzt beenden', 'Verlauf']);
+  await page.getByRole('menuitem', { name: 'Verlauf' }).click();
+  await expect(page.getByRole('dialog', { name: 'Verlauf der Bereitschaft' })).toBeVisible();
+});
+
+test('wide on-call history opens beside the week and returns focus to the same row', async ({ page }) => {
+  await openWeek(page, 1920);
+  const trigger = page
+    .getByRole('main')
+    .locator('[data-row-id]')
+    .filter({ hasText: 'Klima' })
+    .getByRole('button', { name: 'Aktionen öffnen' });
+  await trigger.press('Enter');
+  await page.getByRole('menuitem', { name: 'Verlauf' }).press('Enter');
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('Verlauf der Bereitschaft');
+  await expect(pane).toContainText('Unbekannt');
+  await expect(pane).toContainText('Jonas Weber');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const close = pane.getByRole('button', { name: 'Schließen' });
+  await expect(close).toBeFocused();
+  await close.press('Enter');
+  await expect(trigger).toBeFocused();
+  await expect(pane).toHaveCount(0);
+  await trigger.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Verlauf']);
+  await page.getByRole('menuitem', { name: 'Verlauf' }).click();
+  await expect(pane).toBeVisible();
+  await page.getByRole('textbox', { name: 'Suchen' }).fill('Klima');
+  await expect(pane).toHaveCount(0);
+});
+
+test('the failed on-call week offers retry before commands, and a failed refresh keeps the last rows inert', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.onCallWeekFails = true;
+  });
+  await openWeek(page);
+  await expect(page.getByRole('alert')).toContainText('Die Bereitschaft konnte nicht geladen werden');
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  const plan = page.getByRole('button', { name: 'Bereitschaft planen', exact: true });
+  await expect(plan).toBeDisabled();
+  await page.evaluate(() => {
+    window.onCallWeekFails = false;
+  });
+  await retry.click();
+  await expect(plan).toBeEnabled();
+  await page.evaluate((event) => {
+    window.onCallWeekFails = true;
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole('main').getByText('Mehmet Kaya')).toBeVisible();
+  await expect(plan).toBeDisabled();
+  const edit = page.getByRole('button', { name: 'Ändern', exact: true });
+  expect(await edit.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  await page.evaluate(() => {
+    window.onCallWeekFails = false;
+  });
+  await retry.click();
+  await expect(plan).toBeEnabled();
+});
 
 test('a Bereitschaft names its missing people first, asks about an overlap once per time and area, and keeps the draft', async ({
   page,
