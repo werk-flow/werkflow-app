@@ -83,6 +83,7 @@ test('a break start during a break leaves the entry details one break, from the 
       breakEnd?.id,
     ]),
   ).toEqual([['pause', 'resume']]);
+  expect(block.segments.map(({ type }) => type)).toEqual(['work', 'break', 'work']);
 });
 
 test('work shorter than a minute before a break does not name the block', () => {
@@ -93,6 +94,16 @@ test('work shorter than a minute before a break does not name the block', () => 
   ]);
   if (!block) throw new Error('The day keeps its block.');
   expect(shownActivityKind(block, getCalendarBlockDisplaySegments(block, NOW))).toBe('break');
+});
+
+test('a block whose work and break are each shorter than a minute is named by its work', () => {
+  const [block] = calculateCalendarWorkBlocks([
+    entry('in', 'clock_in', '2026-09-17T06:16:00.000Z'),
+    entry('pause', 'break_start', '2026-09-17T06:16:40.000Z'),
+    entry('out', 'clock_out', '2026-09-17T06:17:20.000Z'),
+  ]);
+  if (!block) throw new Error('The day keeps its block.');
+  expect(shownActivityKind(block, getCalendarBlockDisplaySegments(block, NOW))).toBe('work');
 });
 
 test('a live shift on a job that ends in a break keeps its clock-out in its block', () => {

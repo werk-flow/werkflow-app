@@ -26,7 +26,7 @@ import {
 } from './calendar-blocks';
 import { clockDayTotals } from './clock-day-totals';
 import { memberLiveDay, memberStatusOf } from './member-day';
-import type { OrganizationTimeTrackingSettings } from './settings';
+import { getDefaultTimeTrackingSettings, type OrganizationTimeTrackingSettings } from './settings';
 import { buildWeeklyTimeData } from './weekly';
 
 // docs/features/time-tracking.md, "Time accounts": the calendar's blocks, the clock's day bar and
@@ -230,6 +230,17 @@ describe('Time changed to a break', () => {
         },
       ),
     );
+  });
+
+  test('leaves the office’s status clocked out once it has ended, also at a break start without work', () => {
+    setSystemTime(new Date(at(11 * 60)));
+    const facts = factsOf([
+      ['clock_in', 8, 'onBreak'],
+      ['clock_out', 9],
+      ['break_start', 10],
+    ]);
+    const settings = getDefaultTimeTrackingSettings('org');
+    expect(memberStatusOf(approvedEntriesOf(facts), settings, dayOf(facts)).status).toBe('clocked_out');
   });
 
   test('is presence under the automatic break, and the calendar shows the break the week deducts', () => {
