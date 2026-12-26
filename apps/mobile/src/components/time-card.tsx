@@ -1,7 +1,8 @@
 import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { chainLabel, chainStatus, CLOCK_LOADING, MARKER_LABELS } from '@/clock-messages';
+import { chainPill, CLOCK_LOADING, MARKER_LABELS } from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { withJobNames } from '@/clock/job-names';
 import { CLOCK_SYMBOLS, ClockNotices, ClockReview } from '@/components/clock-parts';
@@ -10,11 +11,11 @@ import { ButtonRow } from '@/components/ui/button';
 import { Figure } from '@/components/ui/figure';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
-import { CHAIN_PILLS, UnsentTimePanel } from '@/components/unsent-time-panel';
+import { CHAIN_PILLS } from '@/components/unsent-time-panel';
 import { useNow } from '@/components/use-now';
 import { activityLine, END_FAILED, endQuestion, jobLine, NO_TOTAL, TOTAL } from '@/heute-messages';
 import { cardActions, cardFigure, type CardAction } from '@/heute/time-card';
-import { actOnClock, endTime, useClock, useDay, useUnsentTime } from '@/session/phone-session';
+import { actOnClock, endTime, useClock, useDay, useUnsentTime, watchClock } from '@/session/phone-session';
 
 /** Today's total, counting on each second while the time runs. */
 function Total({ clock }: { clock: LiveClockState }) {
@@ -24,10 +25,13 @@ function Total({ clock }: { clock: LiveClockState }) {
 
 /** Why the shown time is not the server's answer yet, in a word: the marker of the sheet, or its panel's pill. */
 function Marker() {
-  const { device, marker } = useClock().shown;
-  if (device?.status === 'stopped')
-    return <StatusPill state={CHAIN_PILLS[chainStatus(device)]} label={chainLabel(device, false)} />;
-  return marker && <StatusPill state={marker} label={MARKER_LABELS[marker]} />;
+  const { shown } = useClock();
+  const { view } = useUnsentTime();
+  if (view) {
+    const { state, label } = chainPill(view, shown, false);
+    return <StatusPill state={CHAIN_PILLS[state]} label={label} />;
+  }
+  return shown.marker && <StatusPill state={shown.marker} label={MARKER_LABELS[shown.marker]} />;
 }
 
 /** What runs since when, today's total and what it counts for. Without a clock yet, the shape of it. */
@@ -79,12 +83,13 @@ export function TimeCard() {
   const router = useRouter();
   const { shown, ready, failed } = useClock();
   const { day } = useDay();
-  const holdsUnsent = useUnsentTime().view !== null;
+  const { view } = useUnsentTime();
+  useEffect(watchClock, []);
   const clock = shown.state && withJobNames(shown.state, day);
 
   /** Behind a stopped time a tap waits. The sheet says so, and it would stay open for the same tap. */
   const settle = async <Answer,>(tap: Promise<Answer>): Promise<Answer> => {
-    const stopped = shown.device?.status === 'stopped';
+    const stopped = view?.status === 'stopped';
     const answer = await tap;
     if (stopped) router.navigate('/uhr');
     return answer;
@@ -116,10 +121,7 @@ export function TimeCard() {
           )}
         </View>
       )}
-      <ClockNotices settle={settle}>
-        {/* The unsent times themselves are on the sheet. That the store cannot name them belongs here too. */}
-        {!holdsUnsent && <UnsentTimePanel />}
-      </ClockNotices>
+      <ClockNotices settle={settle} />
       {clock && needsReview(clock) && <ClockReview />}
     </View>
   );

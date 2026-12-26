@@ -36,7 +36,8 @@ esac
 `;
 
 // The stack's commands. `docker ps` prints $STUB/containers (empty: no stack runs); `supabase start`
-// writes $STUB/started-containers there, as the CLI's containers would appear.
+// writes $STUB/started-containers there, as the CLI's containers would appear, or fails with the text of
+// $STUB/start.fail. Each line of $STUB/held is one answer of `ss`: a connection that holds a stack port.
 const STACK_STUBS: Record<string, string> = {
   docker: `#!/usr/bin/env bash
 echo "docker $*" >> "$STUB/calls"
@@ -49,8 +50,10 @@ esac
   supabase: `#!/usr/bin/env bash
 echo "supabase $*" >> "$STUB/calls"
 case "$1" in
-  --version) echo 2.116.0 ;;
-  start) cp "$STUB/started-containers" "$STUB/containers" ;;
+  --version) echo 2.122.1 ;;
+  start)
+    if test -e "$STUB/start.fail"; then cat "$STUB/start.fail" >&2; exit 1; fi
+    cp "$STUB/started-containers" "$STUB/containers" ;;
   stop) : > "$STUB/containers" ;;
   status) printf '%s\\n' 'API_URL="http://127.0.0.1:54321"' 'PUBLISHABLE_KEY="publishable"' 'SECRET_KEY="secret"' \\
     'S3_PROTOCOL_ACCESS_KEY_ID="access"' 'S3_PROTOCOL_ACCESS_KEY_SECRET="access-secret"' 'STORAGE_S3_URL="http://127.0.0.1:54321/storage/v1/s3"' ;;
@@ -58,6 +61,13 @@ esac
 `,
   sudo: `#!/usr/bin/env bash
 echo "sudo $*" >> "$STUB/calls"
+if test "$4" = ss && test -s "$STUB/held"; then
+  head -n 1 "$STUB/held"
+  sed -i.done 1d "$STUB/held"
+fi
+`,
+  sleep: `#!/usr/bin/env bash
+echo "sleep $*" >> "$STUB/calls"
 `,
   curl: `#!/usr/bin/env bash
 echo '204 0.01s'
@@ -221,6 +231,27 @@ test('a queue entry that landed during the run binds through the PR GitHub merge
   // A PR GitHub merged as another commit is no binding.
   writeFileSync(join(stub, `pulls-${ahead}.json`), JSON.stringify(merged('0'.repeat(40))));
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+});
+
+// Merge-queue run 51834175828: #1379, approved, landed two seconds before the step of #1239 behind it.
+test('the replay of run 51834175828: an entry that landed before GitHub names its PR counts as main, not as growth', () => {
+  const queue = onMain();
+  const landed = ratchetCommit('#1379 grows the list (#1379)', { 'lib/b.ts': 1 });
+  git('init', '--quiet', '--bare', join(stub, 'origin.git'));
+  git('remote', 'add', 'origin', join(stub, 'origin.git'));
+  git('push', '--quiet', '--no-verify', 'origin', `${landed}:refs/heads/main`);
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  mergeQueue([{ commit: commit('#1239 grows nothing (#1239)'), pr: 1239, approved: false }]);
+  expect(tipGrowth()).toHaveLength(1);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([]);
+
+  // Growth above the landed entry still needs its own approval.
+  git('update-ref', 'refs/remotes/origin/main', `${landed}^`);
+  const grown = ratchetCommit('#1240 grows the list (#1240)', { 'lib/b.ts': 1, 'lib/c.ts': 1 });
+  mergeQueue([{ commit: grown, pr: 1240, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  expect(tipGrowth()).toEqual([`type assertion ratchet (${RATCHET}) gained "lib/c.ts"`]);
 });
 
 test("a commit subject naming an approved PR is no proof: only GitHub's records bind a commit to its PR", () => {
@@ -409,6 +440,25 @@ test('an unapproved PR that restores a list main holds keeps the gate strict, th
   expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
 });
 
+test('a queued PR that takes a page file away needs the approval, as for a list in one file', () => {
+  const queue = onMain();
+  const drift = join(repository, 'lib/testing/drift');
+  const page = 'lib/testing/drift/converted/admin-kunden.json';
+  mkdirSync(join(drift, 'converted'), { recursive: true });
+  writeFileSync(join(drift, 'converted-files.json'), '{}');
+  writeFileSync(join(repository, page), JSON.stringify({ screens: ['admin-kunden'], files: ['a.tsx'] }));
+  git('add', 'lib');
+  git('commit', '--quiet', '--no-verify', '--message', 'Main');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('rm', '--quiet', page);
+  git('commit', '--quiet', '--no-verify', '--message', 'Removes a page file (#12)');
+  const removed = git('rev-parse', 'HEAD');
+  mergeQueue([{ commit: removed, pr: 12, approved: false }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=false\n');
+  mergeQueue([{ commit: removed, pr: 12, approved: true }]);
+  expect(approval(queue)).toBe('SHRINK_ONLY_GROWTH_APPROVED=true\n');
+});
+
 test("a merge commit in the queue's range fails the step: it brings in commits no queue entry names", () => {
   const queue = onMain();
   git('switch', '--quiet', '--create', 'side');
@@ -539,6 +589,31 @@ test("a stack that already runs fails the step unless the host serves CI alone, 
   const calls = read('calls');
   expect(calls.indexOf('supabase stop --no-backup')).toBeLessThan(calls.indexOf('supabase start'));
   expect(read('env')).toContain('CI_STACK_STARTED=1\n');
+});
+
+test('the stack waits for a port a closed connection still holds, then starts once', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  const closed = 'TIME-WAIT 0 0 127.0.0.1:54322 127.0.0.1:40000\n';
+  writeFileSync(join(stub, 'held'), closed.repeat(2));
+  const started = prepare('stack', {});
+  expect(started.output).toContain('Holds a port of the stack: TIME-WAIT 127.0.0.1:54322 no process');
+  expect(started.passed).toBe(true);
+  const calls = read('calls');
+  expect(calls.match(/^sleep 1$/gm)).toHaveLength(2);
+  expect(calls.lastIndexOf('sleep 1')).toBeLessThan(calls.indexOf('supabase start'));
+  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
+});
+
+test('a migration that fails ends the step at the first start, with its own error', () => {
+  writeFileSync(join(stub, 'started-containers'), LOOPBACK);
+  writeFileSync(join(stub, 'start.fail'), 'ERROR: relation "missing" does not exist (SQLSTATE 42P01)\n');
+  const started = prepare('stack', {});
+  expect(started.passed).toBe(false);
+  expect(started.output).toContain('SQLSTATE 42P01');
+  const calls = read('calls');
+  expect(calls.match(/^supabase start/gm)).toHaveLength(1);
+  expect(calls).not.toContain('sleep');
+  expect(existsSync(join(repository, '.env.local-stack-backup'))).toBe(false);
 });
 
 test('a stack port published beyond loopback fails the start', () => {

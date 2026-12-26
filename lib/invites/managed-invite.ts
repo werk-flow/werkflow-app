@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
+import { loggedRead } from '@/lib/data/read-request-cache';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 
@@ -20,13 +21,17 @@ export async function requireManagedInvite(
   if (!isManagerOrAbove) return { success: false, error: 'not_authorized' };
 
   const admin = createSupabaseAdminClient();
-  const { data: invite, error: inviteError } = await admin
-    .from('organization_invites')
-    .select('id, status')
-    .eq('id', inviteId)
-    .eq('organization_id', orgId)
-    .single();
-  if (inviteError || !invite) return { success: false, error: 'invite_not_found' };
+  const { data: invite, error } = await loggedRead(
+    'requireManagedInvite: invite read failed',
+    admin
+      .from('organization_invites')
+      .select('id, status')
+      .eq('id', inviteId)
+      .eq('organization_id', orgId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  if (!invite) return { success: false, error: 'invite_not_found' };
 
   return { success: true, invite: { admin, orgId, inviteId, status: invite.status } };
 }

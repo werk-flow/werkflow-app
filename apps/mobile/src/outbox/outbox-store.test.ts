@@ -3,7 +3,7 @@ import { createDayStore } from '../store/day-store';
 import { createDeviceStore, type DatabaseParts } from '../store/device-store';
 import { failureOf, keptOf } from '../store/fixtures';
 import { ANNA } from '../session/fixtures';
-import { anna, annaElsewhere, app, ben, BREAK, newPhone, quiet } from './fixtures';
+import { accepted, anna, annaElsewhere, app, ben, BREAK, clock, newPhone, quiet } from './fixtures';
 import { createOutboxStore } from './outbox-store';
 
 const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
@@ -66,15 +66,47 @@ test('a record of a newer app version stops what was tapped after it, and is nei
   expect(rows().slice(0, 2)).toEqual(before);
 });
 
-test('a clock of a newer app version is an unknown one, and the events are still sent', async () => {
-  const { phone, server, store, signIn, press, outbox } = app();
+test('behind a record of a newer app version nothing leaves, also what was tapped before it', async () => {
+  const { phone, server, signIn, press, outbox } = app();
   server.reply = () => 'cut';
   await signIn('anna');
-  await outbox.save(press('end'));
+  const taps = [press('switch', BREAK), press('switch', BREAK), press('end')];
+  for (const tap of taps) await outbox.save(tap);
   await quiet();
-  sqliteOf(phone).run("UPDATE time_clocks SET record = json_set(record, '$.version', 2)");
-  const { outbox: kept, next } = await store.read(anna);
-  expect([kept.clock, next?.operationId]).toEqual([null, kept.events[0]?.operationId]);
+  const setVersion = (version: number) =>
+    sqliteOf(phone)
+      .query("UPDATE time_events SET record = json_set(record, '$.version', ?) WHERE operation_id = ?")
+      .run(version, taps[1]?.operationId ?? '');
+  setVersion(2);
+  server.sent.length = 0;
+  server.reply = (_, count) => accepted(3 + count);
+  await outbox.send();
+  expect(server.sent).toEqual([]);
+  // The app was updated.
+  setVersion(1);
+  await outbox.send();
+  expect(server.sent.map(({ operationId, payload }) => [operationId, payload.expectedVersion])).toEqual(
+    taps.map(({ operationId }, index) => [operationId, 3 + index]),
+  );
+  for (const { payload } of server.sent) expect(payload.expectedSessionId).toBe(clock.state.sessionId);
+});
+
+test('a clock of a newer app version stays as it is, and a tap behind it is kept and not sent', async () => {
+  const { phone, server, signIn, press, outbox, operationsOf } = app();
+  await signIn('anna');
+  await outbox.save(press('switch', BREAK));
+  await quiet();
+  const sqlite = sqliteOf(phone);
+  sqlite.run("UPDATE time_clocks SET record = json_set(record, '$.version', 2)");
+  const clocks = () => sqlite.query('SELECT * FROM time_clocks').all();
+  const before = clocks();
+  server.sent.length = 0;
+  const tap = press('end');
+  expect(await outbox.save(tap)).toBe('on_device');
+  await quiet();
+  expect(clocks()).toEqual(before);
+  expect(await operationsOf()).toEqual([tap.operationId]);
+  expect(server.sent).toEqual([]);
 });
 
 test('the end of a session wipes the day and never the unsent time', async () => {
@@ -102,6 +134,7 @@ test('a read gets the rows of its person in its organization, and nobody else’
     expect(await store.read(other)).toEqual({
       outbox: { clock: null, events: [] },
       unreadable: [],
+      readable: true,
       next: undefined,
     });
 });

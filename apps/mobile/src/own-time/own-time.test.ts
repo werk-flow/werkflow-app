@@ -5,7 +5,7 @@ import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures
 import { entryOf, ownTimeAnswer } from './fixtures';
 import { correctableEdges, correctionTarget, ownTimeRange, readOwnTime, reviewOf } from './own-time';
 
-const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1 };
+const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1, signIn: 1 };
 const FAILED: Answer<never> = { kind: 'failed' };
 /** Reads own time from a server that answers `body`. */
 const read = (body: unknown) =>

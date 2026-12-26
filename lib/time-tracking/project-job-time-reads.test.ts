@@ -34,3 +34,7 @@ test('a job read keeps the jobless break and clock-out after its clock-in, as co
 test("the job and project time lists count no correction fact of a person's removed employee record", async () => {
   await runFixture('job-read-removed-record');
 });
+
+test('a job counts the work of an added day beside its break as the week does, and nothing of another job', async () => {
+  await runFixture('job-time-after-added-day');
+});

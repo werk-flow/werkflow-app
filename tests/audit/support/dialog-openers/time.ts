@@ -6,6 +6,7 @@ import { rpcArgs } from '../../../../lib/supabase/rpc-args';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import {
   getEmployeeRecordStateByUser,
+  openRemainingP123Accounts,
   seedOpenOnboardingRequirement,
 } from '../../../golden/support/db/personnel';
 import { createAdminClient } from '../../../golden/support/db/shared';
@@ -44,25 +45,37 @@ import {
   reportSicknessButton,
 } from '../../../golden/support/steps/sickness';
 import {
+  chooseActivityDialog,
+  clockSheetMoreActivities,
+} from '../../../golden/support/steps/time-activities';
+import {
+  clockInJobPicker,
+  clockInLauncher,
+  clockSheetJobAction,
+  clockStartSheet,
+} from '../../../golden/support/steps/time-clock';
+import {
+  openingDateDialog,
+  timeAccountAdjustmentDialog,
+  timeAccountCorrectionButton,
+} from '../../../golden/support/steps/time-accounts';
+import { timeAccountSettings } from '../../../golden/support/steps/time-area';
+import {
   addMissedTimeButton,
+  TIME_CORRECTION_COPY,
+  timeCorrectionDialog,
+} from '../../../golden/support/steps/time-corrections';
+import {
   approveAllTimeEntriesButton,
   approveAllTimeEntriesConfirmation,
   withdrawOwnSubmissionButtons,
   withdrawSubmissionConfirmation,
-  chooseActivityDialog,
-  clockInJobPicker,
-  clockInLauncher,
-  clockSheetJobAction,
-  clockSheetMoreActivities,
-  clockStartSheet,
   manualEntryDialog,
   manualEntryHeaderButton,
   openTimeApprovals,
-  TIME_CORRECTION_COPY,
-  timeCorrectionDialog,
   timeHistoryPanel,
   timeHistoryTab,
-} from '../../../golden/support/steps/time-tracking';
+} from '../../../golden/support/steps/time-entries';
 import {
   rejectVacationButton,
   requestVacationButton,
@@ -182,6 +195,24 @@ async function seedEmployeeApprovals({ world, businessDate }: SurfaceContext): P
   );
 }
 
+/** A correction in the row of the employee's time account; opens every missing account first. */
+async function timeAccountCorrection(
+  { page, world, businessDate }: SurfaceContext,
+  correction: Parameters<typeof timeAccountCorrectionButton>[2],
+): Promise<Locator> {
+  await surfaceFixture(world, 'time.accounts', async () => {
+    await openRemainingP123Accounts({
+      organizationId: world.orgId,
+      actorUserId: world.users.admin.id,
+      openedOn: businessDate,
+    });
+    return businessDate;
+  });
+  await page.reload();
+  await hydratedAndSettled(page);
+  return enabled(timeAccountCorrectionButton(timeAccountSettings(page), employeeName(world), correction));
+}
+
 /** The employee's own active sickness report, ahead of the business date; returns its range text. */
 async function ownSicknessRange({ page, world, businessDate }: SurfaceContext): Promise<string> {
   const report = { startDate: addLocalDays(businessDate, 40), endDate: addLocalDays(businessDate, 41) };
@@ -268,6 +299,14 @@ export const TIME_OPENERS = {
       return approveAllTimeEntriesButton(context.page);
     },
     layer: approveAllTimeEntriesConfirmation,
+  },
+  'time.account-adjustment': {
+    trigger: (context) => timeAccountCorrection(context, 'correctAccount'),
+    layer: timeAccountAdjustmentDialog,
+  },
+  'time.account-opening-date': {
+    trigger: (context) => timeAccountCorrection(context, 'correctOpeningDate'),
+    layer: openingDateDialog,
   },
   'time.vacation-reason': {
     trigger: async (context) => {

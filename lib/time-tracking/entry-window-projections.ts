@@ -4,6 +4,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { loadApprovedCorrectionProjection } from '@/lib/time-corrections/approved-projection';
 import { keepEffectiveFacts } from '@/lib/time-corrections/person-corrections';
+import { correctionsReadFrom } from '@/lib/time-corrections/projection';
 import {
   readProvisionalTimeCorrectionProjection,
   type ProvisionalTimeCorrectionProjection,
@@ -51,7 +52,7 @@ export async function readWindowProjections(
     getCanonicalTimeEntries({ organizationId, from, to: input.readTo, userId: effectiveUserId }),
     loadApprovedCorrectionProjection(admin, {
       organizationId,
-      from,
+      from: correctionsReadFrom(from),
       to: input.readTo,
       ...(effectiveUserId ? { userIds: [effectiveUserId] } : {}),
     }),

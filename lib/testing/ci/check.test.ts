@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { checkRun, parseScheduler, planIdentityOf, runPlanOf } from './check';
 import { type CiJob, DEVICE_STEPS } from './dag';
-import type { CiResult, RunPlan } from './results';
+import { type CiResult, parseResult, type RunPlan } from './results';
 import { jobShards, plannedGroups } from './run-plan';
 
 const TREE = 'a'.repeat(40);
@@ -36,7 +36,6 @@ const EMPTY_OUTPUTS = {
   full: 'false',
   full_reason: '',
   shards: '[]',
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: '',
@@ -47,14 +46,14 @@ const EMPTY_OUTPUTS = {
   component_shards: '[]',
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const RUN_PLAN: RunPlan = {
-  jobs: ['plan', 'fast', 'sql', 'components', 'browser', 'check'],
+  jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check'],
   skips: {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
     ios: 'The plan selects no device job.',
-    midnight: 'No browser shard waits for the midnight start window.',
   },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
@@ -95,6 +94,7 @@ const passed = (job: CiJob, shard: number | null = null): CiResult =>
   });
 const passing = [
   passed('fast'),
+  passed('lint'),
   passed('sql'),
   passed('components', 1),
   passed('components', 2),
@@ -105,35 +105,8 @@ const passing = [
 test('every planned job passed and every skip has its reason: Check passes', () => {
   const verdict = checkRun({ run: RUN, plan, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(true);
-  expect(verdict.lines).toContain('midnight: skipped. No browser shard waits for the midnight start window.');
+  expect(verdict.lines).toContain('invoices: skipped. The plan selects no e-invoice check.');
   expect(verdict.lines).toContain('browser 2: passed');
-});
-
-test('Check reports the cost explanation from its passed Plan', () => {
-  const notice = 'Planned integration cost 153.38 job-minutes (limit 118.35). Explained by the planner.';
-  const explained = result('plan', {
-    plan: { ...RUN_PLAN, outputs: { ...RUN_PLAN.outputs, ci_cost_notice: JSON.stringify([notice]) } },
-  });
-  const verdict = checkRun({
-    run: RUN,
-    plan: explained,
-    results: boundTo(explained, passing),
-    scheduler: undefined,
-  });
-  expect(verdict.passed).toBe(true);
-  expect(verdict.lines.filter((line) => line === notice)).toEqual([notice]);
-});
-
-test('Check shows the denial only from the failed Plan of this run and attempt', () => {
-  const denial =
-    'Planned integration cost 153.38 job-minutes (limit 118.35).\nLargest selected groups: audit:visual';
-  const scheduler = parseScheduler('{"plan":{"result":"failure"}}');
-  const run = { ...RUN, runUrl: 'https://ci.example/this-run' };
-  const denied = result('plan', { status: 'failed', attempt: 2, costDenial: denial, runUrl: run.runUrl });
-  const check = (plan: CiResult) => checkRun({ run, plan, results: [], scheduler, attempt: 2 });
-  expect(check(denied)).toEqual({ passed: false, lines: ['FAILED plan: the job ended failure', denial] });
-  for (const stale of [{ attempt: 1 }, { runUrl: 'https://ci.example/other' }, { tree: 'b'.repeat(40) }])
-    expect(check({ ...denied, ...stale }).lines).toEqual(['FAILED plan: the job ended failure']);
 });
 
 test('a missing job result fails Check, a missing shard included', () => {
@@ -145,7 +118,7 @@ test('a missing job result fails Check, a missing shard included', () => {
   });
   expect(missingSql.passed).toBe(false);
   expect(missingSql.lines).toContain('FAILED sql: no result');
-  const missingShard = checkRun({ run: RUN, plan, results: passing.slice(0, 5), scheduler: undefined });
+  const missingShard = checkRun({ run: RUN, plan, results: passing.slice(0, -1), scheduler: undefined });
   expect(missingShard.lines).toContain('FAILED browser 2: no result');
 });
 
@@ -182,7 +155,7 @@ test('an unexplained skip fails Check: a planned job the scheduler skipped, or a
   const silent = result('plan', { plan: { ...RUN_PLAN, skips: {} } });
   const verdict = checkRun({ run: RUN, plan: silent, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(false);
-  expect(verdict.lines).toContain('FAILED midnight: skipped without a reason in the plan');
+  expect(verdict.lines).toContain('FAILED invoices: skipped without a reason in the plan');
 });
 
 test("a missing or failed plan, an unreadable result and another tree's result fail Check", () => {
@@ -255,7 +228,7 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (['fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'] as const).map(
+        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const).map(
           (job) => [job, 'Tree passed.'],
         ),
       ),
@@ -392,6 +365,15 @@ test('a job takes a plan only of its own run and event, completed, passed and wi
   expect(runPlanOf(workstation, { ...ciPlan, runUrl: null, producer: null })).toHaveProperty('plan');
 });
 
+test('the orchestrator takes the plan of a commit from before the midnight job ended, with the identity its jobs name', () => {
+  const plan: RunPlan = { ...RUN_PLAN, skips: { ...RUN_PLAN.skips, midnight: 'No browser shard waits.' } };
+  const older = parseResult(JSON.stringify({ ...ciPlan, plan }));
+  expect(runPlanOf(CI_RUN, older ?? { unreadable: 'no valid result' })).toHaveProperty(
+    'identity',
+    planIdentityOf(ciPlan, plan),
+  );
+});
+
 test('Check refuses a stale plan of the same tree from another run', () => {
   const stale = { ...ciPlan, runUrl: 'https://ci.example/runs/1' };
   const results = boundTo(
@@ -452,7 +434,7 @@ test('a result of another Plan of the run fails Check, whatever differs, and so 
 test("a rerun of failed jobs keeps its Plan, so Check passes on the first attempt's results beside the rerun's", () => {
   const first = result('plan', { plan: RUN_PLAN, attempt: 1 });
   const results = boundTo(first, [
-    ...passing.slice(0, 5).map((entry) => ({ ...entry, attempt: 1 })),
+    ...passing.slice(0, -1).map((entry) => ({ ...entry, attempt: 1 })),
     { ...passed('browser', 2), attempt: 2 },
   ]);
   expect(checkRun({ run: RUN, plan: first, results, scheduler: undefined }).passed).toBe(true);

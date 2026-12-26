@@ -49,7 +49,7 @@ export function RequestEquipmentField({
   }
 
   return (
-    <Field label="Anlage" htmlFor={`${idPrefix}-equipment`}>
+    <Field density="form" label="Anlage" htmlFor={`${idPrefix}-equipment`}>
       <SearchableSelect
         options={options}
         value={value}

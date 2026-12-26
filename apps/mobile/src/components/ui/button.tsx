@@ -38,8 +38,8 @@ type ButtonProps = {
   spoken?: string;
   symbol?: SymbolName;
   variant?: keyof typeof VARIANTS;
-  /** Where the lines of a label that wraps stand. */
-  align?: 'left' | 'right';
+  /** Where the lines of a label that wraps stand: in the middle of a button, and at the left of a link or a row's action. */
+  align?: 'left' | 'center' | 'right';
   busy?: boolean;
   onPress: () => void;
 };
@@ -50,7 +50,7 @@ export function Button({
   spoken = label,
   symbol,
   variant = 'primary',
-  align = 'left',
+  align = variant === 'link' || variant === 'quiet' ? 'left' : 'center',
   busy = false,
   onPress,
 }: ButtonProps) {

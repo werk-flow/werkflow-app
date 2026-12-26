@@ -1,6 +1,19 @@
-import { CircleDashed, ListChecks, ListTodo } from 'lucide-react';
+import {
+  CircleDashed,
+  Clock,
+  CreditCard,
+  House,
+  ListChecks,
+  ListTodo,
+  Receipt,
+  Shield,
+  Truck,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
+import { FileIcon, MaterialMarker, type FileKind, type MaterialState } from '@/components/shared/record-rows';
 import { FailureIcon, KindIcon, type KindName } from '@/components/ui/kind-icon';
 import { LiveDot } from '@/components/ui/live-dot';
 import { Marker, type MarkerName } from '@/components/ui/marker';
@@ -17,6 +30,12 @@ const MARKERS: Readonly<Record<MarkerName, { word: string; means: string }>> = {
   proposal: { word: 'Vorschlag', means: 'Von WerkFlow KI, noch von niemandem bestätigt.' },
   fulfilled: { word: 'Erfüllt', means: 'Eine Bedingung, die stimmt.' },
   review: { word: 'Prüfen', means: 'Eine Bedingung, die sich jemand ansehen muss.' },
+};
+
+/** Where a record's material is (shared/record-rows). */
+const MATERIAL: Readonly<Record<MaterialState, { word: string; means: string }>> = {
+  reserved: { word: 'Reserviert', means: 'Material im Lager' },
+  ordered: { word: 'Bestellt bei Beispiel GmbH', means: 'Wartet auf Material' },
 };
 
 /** A marker outside the list names its family. */
@@ -39,6 +58,23 @@ const KINDS: Readonly<Record<KindName, string>> = {
   organization: 'Organisation',
 };
 
+const FILES: Readonly<Record<FileKind, string>> = {
+  offer: 'Angebot',
+  photo: 'Foto',
+  document: 'Dokument',
+};
+
+/** Areas of the settings navigation (lib/settings/sections.ts); the others' symbols stand elsewhere on this page. */
+const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
+  Profil: User,
+  'Konto & Sicherheit': Shield,
+  'Abonnement & Abrechnung': CreditCard,
+  Start: House,
+  Rechnungen: Receipt,
+  Großhändler: Truck,
+  Zeiterfassung: Clock,
+};
+
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
   const result: Key[] = [];
   for (const key in record) result.push(key);
@@ -47,14 +83,24 @@ const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[]
 
 /** Every marker of the list with its word, for lib/ui/status-families.test.tsx. */
 export function markerSamples(): { word: string; means: string; mark: ReactElement }[] {
-  return keys(MARKERS).map((name) => ({
-    ...MARKERS[name],
-    mark: (
-      <Marker key={name} name={name}>
-        {MARKERS[name].word}
-      </Marker>
-    ),
-  }));
+  return [
+    ...keys(MATERIAL).map((name) => ({
+      ...MATERIAL[name],
+      mark: (
+        <MaterialMarker key={name} name={name}>
+          {MATERIAL[name].word}
+        </MaterialMarker>
+      ),
+    })),
+    ...keys(MARKERS).map((name) => ({
+      ...MARKERS[name],
+      mark: (
+        <Marker key={name} name={name}>
+          {MARKERS[name].word}
+        </Marker>
+      ),
+    })),
+  ];
 }
 
 export function MarkerBlock(): ReactNode {
@@ -63,11 +109,12 @@ export function MarkerBlock(): ReactNode {
       title="Marker, Art-Symbole und Live-Punkt"
       purpose="Ein Marker nennt eine Ausnahme an einem Eintrag, der seinen Zustand behält. Ein Art-Symbol sagt, was ein Eintrag ist. Der Live-Punkt sagt, dass gerade jemand arbeitet."
     >
-      <Columns width={320}>
+      <Columns width={224}>
         {markerSamples().map(({ word, means, mark }) => (
-          <Group key={word} title={word} note={means}>
+          <div key={word} className="grid gap-1">
             <Row>{mark}</Row>
-          </Group>
+            <p className="text-xs text-muted-foreground">{means}</p>
+          </div>
         ))}
       </Columns>
       <Group
@@ -101,6 +148,16 @@ export function MarkerBlock(): ReactNode {
       </Columns>
       <Group title="Art-Symbole" note="Grau, denn eine Art ist kein Zustand.">
         <Row>
+          <Example label="Ausgewählt">
+            <div className="rounded-md bg-accent p-2">
+              <KindIcon kind="job" selected />
+            </div>
+          </Example>
+          {keys(FILES).map((kind) => (
+            <Example key={kind} label={FILES[kind]}>
+              <FileIcon kind={kind} />
+            </Example>
+          ))}
           {keys(KINDS).map((kind) => (
             <Example key={kind} label={KINDS[kind]}>
               <KindIcon kind={kind} />
@@ -123,6 +180,15 @@ export function MarkerBlock(): ReactNode {
           <Example label="Offener Schritt">
             <CircleDashed className="size-4 text-muted-foreground" aria-hidden="true" />
           </Example>
+        </Row>
+      </Group>
+      <Group title="Einstellungen" note="Vor dem Namen eines Bereichs in der Navigation der Einstellungen.">
+        <Row>
+          {Object.entries(SETTINGS_AREAS).map(([area, Icon]) => (
+            <Example key={area} label={area}>
+              <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+            </Example>
+          ))}
         </Row>
       </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">

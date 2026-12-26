@@ -6,20 +6,11 @@ import {
   ClientSelectWithCreate,
   type ClientSelectItem,
 } from '@/components/auftraege/shared/client-select-with-create';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
-import { SectionError } from '@/components/ui/section-error';
 import { Field } from '@/components/ui/field';
+import { SectionError } from '@/components/ui/section-error';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { setWorkBillingParties } from '@/lib/billing-parties/actions';
@@ -50,21 +41,6 @@ const REREAD_FAILED =
 const CLIENT_FIELD_ID = 'billing-parties-client';
 const RECIPIENT_FIELD_ID = 'billing-parties-recipient';
 
-/** The two customers the dialog edits, prefilled with the current version. */
-type FormProps = {
-  kind: BillingWorkKind;
-  workId: string;
-  current: ResolvedBillingVersion | null;
-  /** The work's Einsatzort, whose recorded Rechnungsempfänger is one click away. */
-  siteId: string | null;
-  /** The dialog's save task: the dialog stays open while a save runs. */
-  task: ReturnType<typeof usePendingTask>;
-  /** The reread after a refusal; the dialog owns it, so its retry keeps the dialog open too. */
-  reread: Reread;
-  onClose: () => void;
-  onSaved: () => Promise<void>;
-};
-
 /** Where the reread after a refused save stands: none yet, running, or done. */
 type RereadPhase = 'none' | 'reading' | 'done';
 
@@ -87,7 +63,7 @@ function useRereadAfterRefusal(onReread: () => Promise<void>, stale: boolean) {
     retryRef,
     /** A save over a failed reread would send the outdated version: point to the retry instead. */
     pointToRetry: () => retryRef.current?.focus(),
-    /** A new save, or a closed dialog, starts without the previous refusal's outcome. */
+    /** A new save starts without the previous refusal's outcome. */
     reset: () => setPhase('none'),
     afterRefusal: async (): Promise<void> => {
       setPhase('reading');
@@ -99,11 +75,8 @@ function useRereadAfterRefusal(onReread: () => Promise<void>, stale: boolean) {
 
 type Reread = ReturnType<typeof useRereadAfterRefusal>;
 
-/**
- * The save's outcome under the pickers: the reread's state after a refusal,
- * which says the pair is current only once the reread landed, else the error.
- */
-function SaveOutcome({ reread, error }: { reread: Reread; error: string | null }) {
+/** The reread's state after a refused save: running, or failed with its retry. */
+function RereadFeedback({ reread }: { reread: Reread }) {
   if (reread.failed)
     return (
       <SectionError
@@ -113,22 +86,19 @@ function SaveOutcome({ reread, error }: { reread: Reread; error: string | null }
         retryRef={reread.retryRef}
       />
     );
-  if (reread.reading)
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {REREAD_PENDING}
-      </p>
-    );
-  return <ErrorText>{reread.landed ? REREAD_LANDED : error}</ErrorText>;
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      {REREAD_PENDING}
+    </p>
+  );
 }
 
-function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }: FormProps) {
-  const { showBanner } = useBanner();
+/** The two chosen customers with their field errors, and the version they were chosen from. */
+function useChosenParties(current: ResolvedBillingVersion | null, rereadLanded: boolean) {
   const [client, setClient] = useState<ClientSelectItem | null>(current ? current.auftraggeber : null);
   const [recipient, setRecipient] = useState<ClientSelectItem | null>(current ? current.recipient : null);
   const [clientError, setClientError] = useState<string | null>(null);
   const [recipientError, setRecipientError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   // The choice belongs to the version the form saw. A newer version replaces
   // it only after a save was refused for it and the reread after that refusal
   // landed, with the notice saying why; a failed reread keeps the choice. A
@@ -137,7 +107,7 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
   const shownVersion = current?.version ?? 0;
   const [formVersion, setFormVersion] = useState(shownVersion);
   const [adoptNewer, setAdoptNewer] = useState(false);
-  if (adoptNewer && reread.landed && formVersion !== shownVersion) {
+  if (adoptNewer && rereadLanded && formVersion !== shownVersion) {
     setAdoptNewer(false);
     setFormVersion(shownVersion);
     setClient(current ? current.auftraggeber : null);
@@ -146,8 +116,45 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
     setRecipientError(null);
   }
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  return {
+    client,
+    recipient,
+    clientError,
+    recipientError,
+    formVersion,
+    adoptAfterReread: () => setAdoptNewer(true),
+    setErrors: (nextClientError: string | undefined, nextRecipientError: string | undefined) => {
+      setClientError(nextClientError ?? null);
+      setRecipientError(nextRecipientError ?? null);
+    },
+    chooseClient: (next: ClientSelectItem | null) => {
+      setClient(next);
+      setClientError(null);
+    },
+    chooseRecipient: (next: ClientSelectItem | null) => {
+      setRecipient(next);
+      setRecipientError(null);
+    },
+  };
+}
+
+function useBillingPartiesForm({
+  kind,
+  workId,
+  current,
+  onOpenChange,
+  onSaved,
+  onReread,
+  stale,
+}: WorkBillingPartiesFormProps) {
+  const { showBanner } = useBanner();
+  const task = usePendingTask();
+  const reread = useRereadAfterRefusal(onReread, stale);
+  const parties = useChosenParties(current, reread.landed);
+  const { client, recipient, formVersion } = parties;
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
     // The submit stays enabled; over a failed reread it sends nothing and
     // points to „Erneut versuchen“, whose error stays.
     if (reread.failed) {
@@ -158,8 +165,7 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
     reread.reset();
     const nextClientError = client ? undefined : 'Bitte wähle den Auftraggeber.';
     const nextRecipientError = recipient ? undefined : 'Bitte wähle den Rechnungsempfänger.';
-    setClientError(nextClientError ?? null);
-    setRecipientError(nextRecipientError ?? null);
+    parties.setErrors(nextClientError, nextRecipientError);
     if (
       focusFirstInvalidField({ [CLIENT_FIELD_ID]: nextClientError, [RECIPIENT_FIELD_ID]: nextRecipientError })
     )
@@ -173,7 +179,7 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
         expectedVersion: formVersion,
       }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
       if (!result.success && REREAD_ON.has(result.error)) {
-        setAdoptNewer(true);
+        parties.adoptAfterReread();
         await reread.afterRefusal();
         return;
       }
@@ -188,26 +194,18 @@ function useBillingPartiesForm({ kind, workId, current, task, reread, onSaved }:
         return;
       }
       await onSaved();
+      onOpenChange(false);
       showBanner({ variant: 'success', message: 'Auftraggeber und Rechnungsempfänger gespeichert.' });
     });
   };
 
   return {
     reread,
-    client,
-    recipient,
-    clientError,
-    recipientError,
+    // A running retry may replace the pair the user kept, so it holds the dialog and its pickers like a save.
+    isPending: task.isPending || reread.retry.isPending,
+    parties,
     error,
     submit,
-    chooseClient: (next: ClientSelectItem | null) => {
-      setClient(next);
-      setClientError(null);
-    },
-    chooseRecipient: (next: ClientSelectItem | null) => {
-      setRecipient(next);
-      setRecipientError(null);
-    },
   };
 }
 
@@ -227,108 +225,89 @@ export type WorkBillingPartiesDialogProps = {
   stale: boolean;
 };
 
+type WorkBillingPartiesFormProps = Omit<WorkBillingPartiesDialogProps, 'open'>;
+
 /**
  * Chooses who commissioned the work and who receives its invoice. Saving
  * copies the recipient's name and address onto the work; the previous choice
  * stays in its history.
  */
-export function WorkBillingPartiesDialog({
-  open,
-  onOpenChange,
-  kind,
-  workId,
-  current,
-  siteId,
-  onSaved,
-  onReread,
-  stale,
-}: WorkBillingPartiesDialogProps) {
-  const task = usePendingTask();
-  const reread = useRereadAfterRefusal(onReread, stale);
-  const changeOpen = (next: boolean) => {
-    if (!next) reread.reset();
-    onOpenChange(next);
-  };
-  const onClose = () => changeOpen(false);
-  return (
-    // A running retry may replace the pair the user kept, so it holds the dialog open like a save.
-    <Dialog open={open} pending={task.isPending || reread.retry.isPending} onOpenChange={changeOpen}>
-      {open && (
-        <WorkBillingPartiesForm
-          kind={kind}
-          workId={workId}
-          current={current}
-          siteId={siteId}
-          task={task}
-          reread={reread}
-          onClose={onClose}
-          onSaved={async () => {
-            await onSaved();
-            onClose();
-          }}
-        />
-      )}
-    </Dialog>
-  );
+export function WorkBillingPartiesDialog({ open, ...props }: WorkBillingPartiesDialogProps) {
+  return open ? <WorkBillingPartiesForm {...props} /> : null;
 }
 
-function WorkBillingPartiesForm(props: FormProps) {
-  const { onClose } = props;
+/** One opening: the pair starts from the current version, without an earlier refusal. */
+function WorkBillingPartiesForm(props: WorkBillingPartiesFormProps) {
   const form = useBillingPartiesForm(props);
-  // A running retry may replace the pair, so the pickers wait for it too.
-  const isPending = props.task.isPending || form.reread.retry.isPending;
+  const { isPending, parties } = form;
   return (
-    <DialogContent size="md">
-      <form onSubmit={form.submit} noValidate>
-        <DialogHeader>
-          <DialogTitle>Auftraggeber und Rechnungsempfänger</DialogTitle>
-          <DialogDescription>
-            Name und Anschrift des Rechnungsempfängers werden beim Speichern übernommen. Spätere Änderungen am
-            Kunden ändern sie hier nicht.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-4 py-1">
-          <Field label="Auftraggeber" htmlFor={CLIENT_FIELD_ID} required error={form.clientError}>
-            <ClientSelectWithCreate
-              id={CLIENT_FIELD_ID}
-              value={form.client?.id ?? ''}
-              selectedClient={form.client}
-              onValueChange={(_value, next) => form.chooseClient(next)}
-              disabled={isPending}
-            />
-          </Field>
-          <Field
-            label="Rechnungsempfänger"
-            htmlFor={RECIPIENT_FIELD_ID}
-            required
-            error={form.recipientError}
-            description="Zum Beispiel die Hausverwaltung, wenn sie die Rechnung bekommt."
-          >
-            <ClientSelectWithCreate
-              id={RECIPIENT_FIELD_ID}
-              value={form.recipient?.id ?? ''}
-              selectedClient={form.recipient}
-              onValueChange={(_value, next) => form.chooseRecipient(next)}
-              disabled={isPending}
-            />
-          </Field>
-          <SiteRecipientChoice
-            siteId={props.siteId}
-            chosenId={form.recipient?.id ?? null}
-            onChoose={form.chooseRecipient}
-            disabled={isPending}
-          />
-          <SaveOutcome reread={form.reread} error={form.error} />
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-            Abbrechen
-          </Button>
-          <Button type="submit" pending={isPending}>
-            Speichern
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
+    <DialogLayout
+      open
+      onOpenChange={props.onOpenChange}
+      size="form"
+      showDescriptionOnPhone
+      title="Auftraggeber und Rechnungsempfänger"
+      description="Name und Anschrift des Rechnungsempfängers werden beim Speichern übernommen. Spätere Änderungen am Kunden ändern sie hier nicht."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: () => void form.submit(),
+          submit: { label: 'Speichern', pending: isPending },
+          feedback: (form.reread.failed || form.reread.reading) && <RereadFeedback reread={form.reread} />,
+          // The pair counts as current only once the reread landed.
+          error: form.reread.landed ? REREAD_LANDED : form.error,
+          sections: [
+            {
+              fields: (
+                <FormPair>
+                  <Field
+                    density="form"
+                    label="Auftraggeber"
+                    htmlFor={CLIENT_FIELD_ID}
+                    required
+                    error={parties.clientError}
+                  >
+                    <ClientSelectWithCreate
+                      showIcon
+                      id={CLIENT_FIELD_ID}
+                      value={parties.client?.id ?? ''}
+                      selectedClient={parties.client}
+                      onValueChange={(_value, next) => parties.chooseClient(next)}
+                      disabled={isPending}
+                    />
+                  </Field>
+                  <div className="min-w-0 space-y-3">
+                    <Field
+                      density="form"
+                      label="Rechnungsempfänger"
+                      htmlFor={RECIPIENT_FIELD_ID}
+                      required
+                      error={parties.recipientError}
+                      description="Zum Beispiel die Hausverwaltung, wenn sie die Rechnung bekommt."
+                    >
+                      <ClientSelectWithCreate
+                        showIcon
+                        id={RECIPIENT_FIELD_ID}
+                        value={parties.recipient?.id ?? ''}
+                        selectedClient={parties.recipient}
+                        onValueChange={(_value, next) => parties.chooseRecipient(next)}
+                        disabled={isPending}
+                      />
+                    </Field>
+                    <SiteRecipientChoice
+                      siteId={props.siteId}
+                      chosenId={parties.recipient?.id ?? null}
+                      onChoose={parties.chooseRecipient}
+                      disabled={isPending}
+                    />
+                  </div>
+                </FormPair>
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }

@@ -1,6 +1,8 @@
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { specifiedFiles } from '../../conventions/module-specifier';
 import { UNKNOWN_IMPORT_DEPENDENCY, sourceImportGraph } from '../evidence/group-evidence';
+import { changedDependencyInputs } from '../publication/dependency-audit';
 import { UNIT_TEST, scannerTestsFor } from './convention-test-inputs';
 import { namesFileOutsideLib } from './repository-listing-guard';
 import { errorCode } from './error-code';
@@ -32,14 +34,22 @@ const SPAWNED_FIXTURE = /fixtures\/([\w.-]+\.tsx?)['"`]/g;
 /** A fixture path a test builds from parts, such as `fixtures/${name}.ts` or `'fixtures', fileName`. */
 const FIXTURE_FOLDER = /testing\/fixtures(?:\/\$\{|['"`])/;
 const FIXTURE_DIRECTORY = 'lib/testing/fixtures/';
+/** The module a `mock.module` call replaces: a specifier, or a path resolved from a folder. */
+const MOCKED_MODULE = /\bmock\.module\(\s*(resolve\([\w.]+,\s*)?['"]([^'"\n]+)['"]/g;
+
+/** A file whose tests are found through the import graph: a workspace package's file or a test fixture. */
+export const isFollowedByImport = (file: string): boolean =>
+  WORKSPACE_PACKAGE_FILE.test(file) || file.startsWith(FIXTURE_DIRECTORY);
 
 export type ChangedCheckPlan = {
   formatted: string[];
   linted: string[];
+  /** Whether the change answers for the advisories of its dependency tree. */
+  auditsDependencies: boolean;
   /**
    * Changed tests, tests beside changed modules, tests that declare a scan of changed files or name
-   * one by path outside lib/, and tests that reach a changed workspace package file, in the
-   * runner's sorted order.
+   * one by path outside lib/, tests that replace one with `mock.module`, and tests that reach a
+   * changed workspace package file or test fixture, in the runner's sorted order.
    */
   unitTests: string[];
 };
@@ -100,17 +110,19 @@ function importersOf(graph: ReadonlyMap<string, readonly string[]>, files: reado
   return reached;
 }
 
-/** The unit tests that reach one of the changed workspace package files, by import or through a spawned fixture. */
+/** The unit tests that reach a changed workspace package file or test fixture, by import or through a spawned fixture. */
 function unitTestsReaching(
   changed: readonly string[],
   unitTestSources: ReadonlyMap<string, string>,
   graph: ReadonlyMap<string, readonly string[]>,
 ): string[] {
-  const packageFiles = changed.filter((file) => WORKSPACE_PACKAGE_FILE.test(file));
-  if (packageFiles.length === 0) return [];
+  const followed = changed.filter(isFollowedByImport);
+  if (followed.length === 0) return [];
   // An import of a changed package that the graph cannot follow to a file may reach any of its files.
   const manifests = new Set(
-    packageFiles.map((file) => file.split('/').slice(0, 2).join('/') + '/package.json'),
+    followed
+      .filter((file) => WORKSPACE_PACKAGE_FILE.test(file))
+      .map((file) => file.split('/').slice(0, 2).join('/') + '/package.json'),
   );
   const unfollowed = [...graph]
     .filter(
@@ -118,15 +130,40 @@ function unitTestsReaching(
         imports.includes(UNKNOWN_IMPORT_DEPENDENCY) && imports.some((file) => manifests.has(file)),
     )
     .map(([file]) => file);
-  const reached = importersOf(graph, [...packageFiles, ...unfollowed]);
-  const fixtures = fixtureFiles(graph.keys());
-  return [...unitTestSources]
+  const reached = importersOf(graph, [...followed, ...unfollowed]);
+  // A deleted or renamed fixture is in no graph, but a test may still start it by its old name.
+  return unitTestsRunning(reached, unitTestSources, fixtureFiles(new Set([...graph.keys(), ...followed])));
+}
+
+/** The unit tests among `files`, and those that spawn a fixture among them. */
+function unitTestsRunning(
+  files: ReadonlySet<string>,
+  sources: ReadonlyMap<string, string>,
+  fixtures: readonly string[],
+): string[] {
+  return [...sources]
     .filter(
       ([test, source]) =>
         UNIT_TEST.test(test) &&
-        (reached.has(test) || spawnedFixtures(source, fixtures).some((file) => reached.has(file))),
+        (files.has(test) || spawnedFixtures(source, fixtures).some((file) => files.has(file))),
     )
     .map(([test]) => test);
+}
+
+/**
+ * The unit tests that replace a changed file with `mock.module`, themselves or in a fixture they
+ * spawn: the replacement can lack an export the change adds.
+ */
+function unitTestsMocking(changed: readonly string[], sources: ReadonlyMap<string, string>): string[] {
+  const mocking = new Set<string>();
+  for (const [file, source] of sources) {
+    // `resolve(root, 'lib/x.ts')` starts at the repository root, as `@/lib/x.ts` does.
+    const specifiers = [...source.matchAll(MOCKED_MODULE)].map(([, resolved, path = '']) =>
+      resolved && !path.startsWith('.') ? `@/${path}` : path,
+    );
+    if (specifiedFiles(file, specifiers).some((path) => changed.includes(path))) mocking.add(file);
+  }
+  return unitTestsRunning(mocking, sources, fixtureFiles(sources.keys()));
 }
 
 /** Only regular files can be read as test sources or passed to a check. */
@@ -158,7 +195,10 @@ export function changedCheckPlan(
   selectionSources: ReadonlyMap<string, string> = new Map(),
   importGraph: ReadonlyMap<string, readonly string[]> = new Map(),
 ): ChangedCheckPlan {
-  const unitTests = new Set<string>(unitTestsReaching(changed, selectionSources, importGraph));
+  const unitTests = new Set<string>([
+    ...unitTestsReaching(changed, selectionSources, importGraph),
+    ...unitTestsMocking(changed, selectionSources),
+  ]);
   for (const file of changed) {
     if (UNIT_TEST.test(file)) {
       if (exists(file)) unitTests.add(file);
@@ -180,6 +220,7 @@ export function changedCheckPlan(
   return {
     formatted: present.filter((file) => FORMATTED.test(file)),
     linted: present.filter((file) => LINTED.test(file)),
+    auditsDependencies: changedDependencyInputs(changed).length > 0,
     unitTests: [...unitTests].map((file) => `./${file}`).sort(),
   };
 }

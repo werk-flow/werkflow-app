@@ -34,12 +34,8 @@ import {
   type ChargingBasisKind,
   type OrderChannel,
 } from '@/lib/orders/charging-basis';
-import {
-  parseSkontoTierForms,
-  skontoTierForms,
-  type SkontoTier,
-  type SkontoTierForm,
-} from '@/lib/offers/skonto-tiers';
+import { parseSkontoTierForms, skontoTierForms, type SkontoTierForm } from '@/lib/offers/skonto-tier-form';
+import type { SkontoTier } from '@/lib/offers/skonto-tiers';
 import { recordWorkChargingBasis } from '@/lib/orders/charging-basis-actions';
 import { parseEuroCents } from '@/lib/price-catalog/money';
 import type { WorkLeadTarget } from '@/lib/projects/work-lead-types';
@@ -192,15 +188,18 @@ function useRecordChargingBasis(
  * version stays as it is; a change records the next one with its reason.
  */
 export function WorkChargingBasisDialog({
+  open,
+  onOpenChange,
   target,
   newest,
-  onClose,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   target: WorkLeadTarget;
   /** The newest recorded version, 0 and no tiers for none. */
   newest: { version: number; skontoTiers: readonly SkontoTier[] };
-  onClose: () => void;
 }) {
+  const onClose = () => onOpenChange(false);
   const { form, update, errors, error, isPending, submit, isChange } = useRecordChargingBasis(
     target,
     newest,
@@ -208,13 +207,7 @@ export function WorkChargingBasisDialog({
   );
   const title = isChange ? 'Abrechnungsgrundlage ändern' : 'Abrechnungsgrundlage erfassen';
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      pending={isPending}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange} pending={isPending}>
       <DialogContent size="lg">
         <form onSubmit={submit} className="contents" noValidate>
           <DialogHeader>

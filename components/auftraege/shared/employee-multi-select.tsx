@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Users } from 'lucide-react';
+import { Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -25,6 +25,7 @@ interface EmployeeMultiSelectProps {
   onTeamExpansionPendingChange?: (pending: boolean) => void;
   /** Why a member cannot be planned on the date, shown under their name. */
   memberNotes?: ReadonlyMap<string, string> | undefined;
+  icon?: LucideIcon;
   disabled?: boolean;
 }
 
@@ -41,6 +42,7 @@ export function EmployeeMultiSelect({
   onTeamApplied,
   onTeamExpansionPendingChange,
   memberNotes,
+  icon,
   disabled = false,
 }: EmployeeMultiSelectProps) {
   const { showBanner } = useBanner();
@@ -68,6 +70,7 @@ export function EmployeeMultiSelect({
     <div className="space-y-2">
       {teams.length > 0 && (
         <EmployeeTeamShortcuts
+          showIcon={!icon}
           teams={teams}
           pendingTeamId={pendingTeamId}
           setPendingTeamId={setPendingTeamId}
@@ -81,6 +84,7 @@ export function EmployeeMultiSelect({
         />
       )}
       <SearchableMultiSelect
+        icon={icon}
         options={options}
         selectedIds={selectedIds}
         onSelectionChange={(ids) => {
@@ -100,6 +104,7 @@ export function EmployeeMultiSelect({
 }
 
 type EmployeeTeamShortcutsProps = {
+  showIcon: boolean;
   teams: Array<{ id: string; name: string }>;
   pendingTeamId: string | null;
   setPendingTeamId: (teamId: string | null) => void;
@@ -113,6 +118,7 @@ type EmployeeTeamShortcutsProps = {
 };
 
 function EmployeeTeamShortcuts({
+  showIcon,
   teams,
   pendingTeamId,
   setPendingTeamId,
@@ -131,7 +137,7 @@ function EmployeeTeamShortcuts({
       aria-label="Team für die Zuweisung übernehmen"
     >
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Users className="size-3.5" />
+        {showIcon && <Users className="size-3.5" />}
         Team übernehmen:
       </span>
       {teams.map((team) => (

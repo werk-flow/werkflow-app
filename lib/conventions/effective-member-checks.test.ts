@@ -46,6 +46,8 @@ const MEMBER_READ_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the prestart predicate: a person whose access has not started acts only on their own items (lib/org/self-service-context.ts)',
   'app_private.work_handover_actor_can_review(uuid, uuid)':
     "the actor's read asks the predicate; the delegator's read is checked by app_private.employee_record_has_effective_access on the delegator's employee record, which the scan cannot match to the row",
+  'public.save_time_entry_block(uuid, uuid, uuid, bigint, jsonb, jsonb, jsonb, uuid[])':
+    "the actor's role asks the predicate; the person's role is read only to refuse, and a suspended person keeps the role that decides who may change their time",
 };
 
 // Qualified, or bare under an older function's `search_path = public`, with its alias.

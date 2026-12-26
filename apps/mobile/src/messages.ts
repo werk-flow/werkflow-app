@@ -53,14 +53,17 @@ export const NO_DAY: Record<NoAnswer, string> = {
   failed: 'Deine Einsätze von heute konnten noch nicht auf dein Gerät geladen werden.',
 };
 /** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
-export const STORE_UNREADABLE =
-  'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden. Mit „Löschen und neu anfangen“ löschst du es endgültig.';
+const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
+/** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
+const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
+export const STORE_UNREADABLE = `${NOT_READABLE} ${TIME_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
 
-// Unsent time. „Noch nicht übertragen“, the buttons, the sentence after a send that left something and the one
-// before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx, components/auth/unsent-work-landing-notice.tsx).
-// The rest is new (werk-flow/werkflow-planning#700): on the phone, unsent time stays with its person instead of
-// being discarded.
+// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
+// the sentence before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
+// components/auth/unsent-work-landing-notice.tsx), „Endgültig löschen“ is from components/clock-unsent-events.tsx and
+// „Erneut versuchen“ from app/offline/retry-button.tsx. The rest is new (werk-flow/werkflow-planning#700), also the
+// „Trotzdem …“ buttons: on the phone, unsent time stays with its person instead of being discarded.
 export const CANCEL = 'Abbrechen';
 export const DELETE_FOR_GOOD = 'Endgültig löschen';
 const UNSENT_TIME_WAITS =
@@ -73,9 +76,9 @@ export const LEAVE_ANYWAY: Record<LeavingWay, string> = {
   changeOrganization: 'Trotzdem wechseln',
 };
 const SENT_LATER: Record<LeavingWay, string> = {
-  signOut: 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.',
-  handOver: 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.',
-  changeOrganization: 'Sie werden erst gesendet, wenn du wieder in dieser Organisation arbeitest.',
+  signOut: 'wenn du dich hier wieder anmeldest',
+  handOver: 'wenn du dich hier wieder anmeldest',
+  changeOrganization: 'wenn du wieder in dieser Organisation arbeitest',
 };
 
 /** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
@@ -117,21 +120,23 @@ export function leavingWords(
   way: LeavingWay,
   { counts, stopped, outdated, tried }: LeavingQuestion,
 ): LeavingWords {
-  const title = 'Noch nicht übertragen';
+  const unknown = 'Vielleicht nicht alles übertragen';
+  if (counts === 'unreadable')
+    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, propose: null };
   if (!counts)
     return {
-      title,
+      title: unknown,
       message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
       propose: 'Erneut versuchen',
     };
+  const title = 'Noch nicht übertragen';
+  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
   if (outdated)
     return {
       title,
-      // New words, the last sentence.
-      message: stopped ? TIME_STOPPED : `${NOT_AT_OFFICE} ${SENT_LATER[way]} Aktualisiere vorher die App.`,
+      message: stopped ? TIME_STOPPED : `${waiting} Aktualisiere vorher die App.`,
       propose: null,
     };
-  if (stopped) return { title, message: `${TIME_STOPPED} Öffne die Uhr, um sie zu klären.`, propose: null };
   if (counts.here === 0)
     return {
       title,
@@ -139,10 +144,24 @@ export function leavingWords(
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
       propose: null,
     };
-  const waiting = tried
-    ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
-    : NOT_AT_OFFICE;
-  return { title, message: `${waiting} ${SENT_LATER[way]}`, propose: 'Jetzt senden' };
+  // Those stay behind also when everything of this organization goes out.
+  const elsewhere =
+    counts.elsewhere > 0
+      ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
+      : '';
+  if (stopped)
+    return {
+      title,
+      message: `${TIME_STOPPED} Öffne die Uhr, um sie zu klären.${elsewhere}`,
+      propose: null,
+    };
+  return {
+    title,
+    message: tried
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      : `${waiting}${elsewhere}`,
+    propose: 'Jetzt senden',
+  };
 }
 
 // The screen of an app the server no longer answers. New words (werk-flow/werkflow-planning#701): the web updates itself.

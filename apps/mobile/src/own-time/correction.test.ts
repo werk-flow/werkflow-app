@@ -39,7 +39,7 @@ test('in the repeated autumn hour a time keeps the side of the recorded one', ()
   }
 });
 
-const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1 };
+const binding = { userId: ANNA, organizationId: ORGANIZATION, generation: 1, signIn: 1 };
 const OPERATION = 'e0000000-0000-4000-8000-000000000001';
 type Reply = { outcome: string; code: string; operationId?: string } | 'offline' | 'failed' | 'ended';
 /** Sends a correction to a server that answers `reply`. */

@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { useRouter } from 'next/navigation';
 import { z } from '@/lib/zod';
 
+import { StandaloneActions, StandaloneFields } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -94,21 +95,24 @@ export function ForgotPasswordForm({
 
   return (
     <Form {...form}>
-      <form className="grid gap-4" method="post" onSubmit={handleSubmit}>
-        <ErrorText>{serverErrorMessage}</ErrorText>
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field, fieldState }) => (
-            <Field label="E-Mail" required error={fieldState.error?.message}>
-              <Input {...field} type="email" autoComplete="email" placeholder="beispiel@firma.de" />
-            </Field>
-          )}
-        />
-
-        <Button className="w-full" disabled={isSubmitting} type="submit">
-          {isSubmitting ? 'Wird gesendet…' : 'Link senden'}
-        </Button>
+      <form method="post" onSubmit={handleSubmit}>
+        <StandaloneFields>
+          <ErrorText>{serverErrorMessage}</ErrorText>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field, fieldState }) => (
+              <Field density="form" label="E-Mail" required error={fieldState.error?.message}>
+                <Input {...field} type="email" autoComplete="email" placeholder="beispiel@firma.de" />
+              </Field>
+            )}
+          />
+        </StandaloneFields>
+        <StandaloneActions>
+          <Button size="form-submit" disabled={isSubmitting} aria-busy={isSubmitting} type="submit">
+            {isSubmitting ? 'Wird gesendet…' : 'Link senden'}
+          </Button>
+        </StandaloneActions>
       </form>
     </Form>
   );

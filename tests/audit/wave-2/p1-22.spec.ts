@@ -15,7 +15,7 @@ import {
   TIME_CORRECTION_COPY,
   timeCorrectionCard,
   timeCorrectionStatus,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-corrections';
 
 // Golden P1-22 owns the employee submission and the single approval. This audit
 // keeps the clarification round trip, the Büro role variant and the batch
@@ -39,7 +39,7 @@ test.describe('P1-22 correction review audit @AUDIT-W2-P1-22 @AUDIT-W2', () => {
   }) => {
     const reason = `Korrektur mit Rückfrage ${world.runId}`;
     const [requestId] = await prepareSubmittedCorrections(world, [
-      { date: ownedBerlinDateAtOffset('p1-22', 115), reason },
+      { date: ownedBerlinDateAtOffset('p1-22', -14), reason },
     ]);
     const clarificationRequestId = expectDefined(requestId, 'the prepared correction');
 
@@ -78,7 +78,7 @@ test.describe('P1-22 correction review audit @AUDIT-W2-P1-22 @AUDIT-W2', () => {
   }) => {
     const reason = `Direkte Büro-Korrektur ${world.runId}`;
     await submitMissedTime(bueroPage, {
-      date: ownedBerlinDateAtOffset('p1-22', 116),
+      date: ownedBerlinDateAtOffset('p1-22', -13),
       reason,
       personName: `${world.users.employee.firstName} ${world.users.employee.lastName}`,
     });
@@ -89,7 +89,7 @@ test.describe('P1-22 correction review audit @AUDIT-W2-P1-22 @AUDIT-W2', () => {
     ).toMatchObject({ status: 'approved', requested_by: world.users.buero.id });
 
     const selfReason = `Eigene Büro-Korrektur ${world.runId}`;
-    await submitMissedTime(bueroPage, { date: ownedBerlinDateAtOffset('p1-22', 119), reason: selfReason });
+    await submitMissedTime(bueroPage, { date: ownedBerlinDateAtOffset('p1-22', -10), reason: selfReason });
     await expect(visibleText(bueroPage, TIME_CORRECTION_COPY.submittedForReview)).toBeVisible();
     const selfRequestId = await requestIdForReason(world.orgId, selfReason);
     expect(
@@ -103,8 +103,8 @@ test.describe('P1-22 correction review audit @AUDIT-W2-P1-22 @AUDIT-W2', () => {
 
   test('reviews two selected corrections in one batch', async ({ adminPage, world }) => {
     const requests = [
-      { date: ownedBerlinDateAtOffset('p1-22', 117), reason: `Batch A ${world.runId}` },
-      { date: ownedBerlinDateAtOffset('p1-22', 118), reason: `Batch B ${world.runId}` },
+      { date: ownedBerlinDateAtOffset('p1-22', -12), reason: `Batch A ${world.runId}` },
+      { date: ownedBerlinDateAtOffset('p1-22', -11), reason: `Batch B ${world.runId}` },
     ];
     const batchIds = await prepareSubmittedCorrections(world, requests);
 

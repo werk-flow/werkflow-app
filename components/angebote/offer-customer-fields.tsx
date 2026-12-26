@@ -61,8 +61,15 @@ export function OfferCustomerFields({
         error={errors[OFFER_TITLE_FIELD]}
         disabled={disabled}
       />
-      <Field label="Kunde" htmlFor={OFFER_CLIENT_FIELD} required error={errors[OFFER_CLIENT_FIELD]}>
+      <Field
+        density="form"
+        label="Kunde"
+        htmlFor={OFFER_CLIENT_FIELD}
+        required
+        error={errors[OFFER_CLIENT_FIELD]}
+      >
         <ClientSelectWithCreate
+          showIcon
           id={OFFER_CLIENT_FIELD}
           value={form.client?.id ?? ''}
           selectedClient={form.client}
@@ -78,6 +85,8 @@ export function OfferCustomerFields({
       </Field>
       {form.client && (
         <SiteContactFields
+          density="form"
+          pairs
           clientId={form.client.id}
           siteId={form.siteId}
           contactId={form.contactId}
@@ -103,7 +112,7 @@ export function OfferTitleField({
   disabled: boolean;
 }) {
   return (
-    <Field label="Titel" htmlFor={OFFER_TITLE_FIELD} required error={error}>
+    <Field density="form" label="Titel" htmlFor={OFFER_TITLE_FIELD} required error={error}>
       <Input
         value={value}
         onChange={(event) => onChange(event.target.value)}

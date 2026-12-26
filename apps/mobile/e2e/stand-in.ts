@@ -270,6 +270,15 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
 
   const standIn = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
+    const started = performance.now();
+    // A request without a line never reached this server.
+    response.once('close', () => {
+      const answer = response.writableFinished ? response.statusCode : 'no answer';
+      const took = Math.round(performance.now() - started);
+      console.info(
+        `[stand-in] ${new Date().toISOString()} ${request.method} ${pathname}: ${answer}, ${took} ms`,
+      );
+    });
     const answered = async (): Promise<void> => {
       if (FIELD_SYNC_PATHS.includes(pathname)) return answer(pathname, request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();

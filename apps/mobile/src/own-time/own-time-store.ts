@@ -51,12 +51,13 @@ export function createOwnTime({
     for (const listener of listeners) listener();
   }
 
+  /** Asks nothing while the app is too old: the server would refuse it, and that is no failure of this read. */
   async function load(): Promise<void> {
     const binding = session.binding();
-    if (!binding) return;
+    if (!binding || session.isOutdated()) return;
     const load = (latest += 1);
     const answer = await readOwnTime(client.request, binding, ownTimeRange(getBusinessTodayIso()));
-    if (load !== latest || !session.isLive(binding) || answer.kind === 'ended') return;
+    if (load !== latest || !session.isLive(binding) || session.isOutdated() || answer.kind === 'ended') return;
     if (answer.kind === 'ok') set({ time: answer.value, noAnswer: null, filed: null });
     else set({ noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
   }

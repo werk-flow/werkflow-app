@@ -15,7 +15,14 @@ export type WorkBlocker = Database['public']['Tables']['work_blockers']['Row'];
 export type WorkDependency = Database['public']['Tables']['work_dependencies']['Row'] & {
   is_satisfied: boolean;
 };
-type WorkExecutionEvent = Database['public']['Tables']['work_execution_events']['Row'];
+// The snapshot includes the stored JSON values. SQL NOT NULL still allows JSON null.
+type WorkExecutionEvent = Omit<
+  Database['public']['Tables']['work_execution_events']['Row'],
+  'gate_snapshot' | 'event_payload'
+> & {
+  gate_snapshot: Json;
+  event_payload: Json;
+};
 type WorkArtifactFact = {
   artifactId: string;
   version: number;
@@ -111,7 +118,6 @@ export type WorkLifecycleSnapshot = {
   readinessLoadFailed: boolean;
   ownOwnerId: string | null;
   ownerOptions: WorkEntityOption[];
-  predecessorOptions: Record<'job' | 'project' | 'instruction' | 'declared', WorkEntityOption[]>;
 };
 
 export const WORK_EXECUTION_LABELS: Record<WorkExecutionState, string> = {
@@ -238,12 +244,7 @@ export function getWorkNextAction(
 
 type DatabaseWorkLifecycleSnapshot = Omit<
   WorkLifecycleSnapshot,
-  | 'ownerOptions'
-  | 'ownOwnerId'
-  | 'predecessorOptions'
-  | 'readiness'
-  | 'readinessLoadFailed'
-  | 'resolvedBlockers'
+  'ownerOptions' | 'ownOwnerId' | 'readiness' | 'readinessLoadFailed' | 'resolvedBlockers'
 >;
 
 const jsonSchema: z.ZodType<Json> = z.lazy(() =>

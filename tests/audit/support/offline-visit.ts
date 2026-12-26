@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { formatBerlinLocalDate, getLocalDayStart } from '@werkflow/domain/berlin';
 import { createAdminClient } from '../../golden/support/db/shared';
 import { getJobIdByNumber, seedDeclaredWorkDependency } from '../../golden/support/db/work';
-import { clockInLauncher, runningClockLauncher } from '../../golden/support/steps/time-tracking';
+import { clockInLauncher, runningClockLauncher } from '../../golden/support/steps/time-clock';
 import type { TestUser, TestWorld } from '../../golden/support/world';
 import { todayJobNumber } from './offline-today';
 import { unsentSection } from './time-outbox';

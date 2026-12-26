@@ -283,16 +283,13 @@ const CASES = {
       assertReadAsCaller('list_job_entries_page');
       assert.deepEqual(named.output, { type: 'json', value: { auftraege: [], gesamt: 0 } });
       const searched = await call('auftraege_finden', { suche: 'Heizung' });
-      assert.equal(
-        shows(searched.output, 'Heizung Keller tauschen'),
-        true,
-        'the office finds all of its work',
-      );
+      assert.equal(shows(searched.output, 'Heizung Keller tauschen'), true, 'the office finds all its work');
       assert.equal(
         shows(searched.output, 'Fremdfirma'),
         false,
         "another organization's job must stay hidden",
       );
+      assert.equal(shows(searched.output, 'Müller Haustechnik'), true, 'found work names its customer');
       assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftraege_finden_ok']);
     },
     // An employee finds only assigned work: the list reads with the caller's id as no manager.
@@ -357,6 +354,8 @@ const CASES = {
         { type: 'json', value: { status: 'refused' } },
         "a coworker's job must be refused",
       );
+      const missing = await call('auftrag_lesen', { nummer: 'A-999' });
+      assert.deepEqual(missing.output, coworkers.output, 'a missing number answers like a refused one');
       assert.deepEqual(toolCallOutcomes(world), ['tool_call_auftrag_lesen_refused']);
     },
     suspendedMember: () => suspendedMember('auftrag_lesen', { nummer: 'A-1' }),

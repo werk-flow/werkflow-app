@@ -12,7 +12,8 @@
     "./greeting": "./src/greeting.ts",
     "./recent-time-label": "./src/recent-time-label.ts",
     "./time-account": "./src/time-account.ts",
-    "./time-entries": "./src/time-entries.ts"
+    "./time-entries": "./src/time-entries.ts",
+    "./work-artifacts": "./src/work-artifacts.ts"
   },
   "dependencies": {
     "@werkflow/contracts": "workspace:*",

@@ -25,6 +25,13 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
   },
   { sourceType: 'organization_join_request', sourceId: 'join-1', personName: 'Jo Neu', email: null },
   {
+    sourceType: 'account_deletion_request',
+    sourceId: 'deletion-1',
+    userId: 'user-1',
+    personName: 'Max Muster',
+    requestedAt: '2026-11-10T08:00:00Z',
+  },
+  {
     sourceType: 'maintenance_due',
     sourceId: 'maintenance-1',
     equipmentLabel: 'Gasbrennwertkessel',
@@ -219,6 +226,7 @@ describe('groupAttentionTasks', () => {
       'dueMaintenance',
       'request',
       'joinRequest',
+      'accountDeletion',
       'siteAccess',
       'dispatchAcknowledgement',
       'dispatchChallenge',
@@ -246,15 +254,16 @@ describe('groupAttentionTasks', () => {
 });
 
 describe('groupOfficeStartTasks', () => {
-  test('the office start shows every Aufgaben section in its order but the time and vacation approvals', () => {
+  test('the office start shows every Aufgaben section in its order but the time and vacation approvals and account deletions', () => {
     const keys = groupOfficeStartTasks(TASK_OF_EVERY_KIND).map((section) => section.key);
     expect(keys).toEqual(
       groupAttentionTasks(TASK_OF_EVERY_KIND)
         .map((section) => section.key)
-        .filter((key) => key !== 'time' && key !== 'vacation'),
+        .filter((key) => key !== 'time' && key !== 'vacation' && key !== 'accountDeletion'),
     );
     expect(keys).not.toContain('time');
     expect(keys).not.toContain('vacation');
+    expect(keys).not.toContain('accountDeletion');
   });
 
   test('each section opens Aufgaben at its own place', () => {

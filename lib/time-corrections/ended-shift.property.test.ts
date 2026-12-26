@@ -6,6 +6,7 @@ import {
   approved,
   boundary,
   candidateFor,
+  clockedOut,
   effectiveEntries,
   liveShift,
   olderShift,
@@ -16,8 +17,11 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
-import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
+import { AFTER_ALL, MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { openFactOf, runningActivity } from '@/lib/time-corrections/projection';
+import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
@@ -32,8 +36,8 @@ const dayOf = ({ entryType, timestamp }: Pick<TimeEntry, 'entryType' | 'timestam
   oracleBerlinDate(Date.parse(timestamp) - (entryType === 'clock_out' || entryType === 'break_end' ? 1 : 0));
 
 /** The entries of each person and day, in the order they count. */
-const daysOf = (time: RecordedTime): TimeEntry[][] => [
-  ...Map.groupBy(effectiveEntries(time), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
+const daysOf = (time: RecordedTime, tookAwayEnd?: ReadonlySet<string>): TimeEntry[][] => [
+  ...Map.groupBy(effectiveEntries(time, tookAwayEnd), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
 ];
 
 /** Pieces of a shift that adjoin each other: work first, then break and work in turn. */
@@ -203,6 +207,27 @@ function correct(time: RecordedTime, draws: readonly Draw[], batch: boolean): Re
 const drawsArbitrary = (kinds?: readonly Draw['kind'][]) =>
   fc.array(drawArbitrary(kinds), { minLength: 1, maxLength: 4 });
 
+type Minutes = { work: number; rest: number };
+
+/** What the week counts for a day. */
+function weekMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
+    sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+  return { work: minutes(calculateWorkSessions(day)), rest: minutes(calculateBreakSessions(day)) };
+}
+
+/** What the Zeitkonto counts for a day of time from before live capture. */
+function accountMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (onBreak: boolean) =>
+    buildLegacyIntervals(day, 'person-record')
+      .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
+      .reduce(
+        (sum, { startedAt, endedAt }) => sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+        0,
+      );
+  return { work: minutes(false), rest: minutes(true) };
+}
+
 describe('Accepted corrections of ended shifts', () => {
   test('leave every day of every person with the end of its last shift, and every shift with its own', () => {
     fc.assert(
@@ -225,22 +250,63 @@ describe('Accepted corrections of ended shifts', () => {
         drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
         fc.boolean(),
         (time, draws, batch) => {
-          for (const day of daysOf(correct(time, draws, batch))) {
-            const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
-              sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
-            const account = (onBreak: boolean) =>
-              buildLegacyIntervals(day, 'person-record')
-                .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
-                .reduce(
-                  (sum, { startedAt, endedAt }) =>
-                    sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
-                  0,
-                );
-            expect({
-              work: minutes(calculateWorkSessions(day)),
-              rest: minutes(calculateBreakSessions(day)),
-            }).toEqual({ work: account(false), rest: account(true) });
-          }
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+});
+
+/** Older shifts of which some lost their clock-out, so that a later clock-in follows open time. */
+const forgottenEndsArbitrary = fc
+  .tuple(endedTimeArbitrary('older'), fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }))
+  .map(([time, forgotten]) => {
+    const ends = time.entries.filter(({ entryType }) => entryType === 'clock_out');
+    const lost = new Set(ends.filter((_, index) => forgotten[index]));
+    return { ...time, entries: time.entries.filter((entry) => !lost.has(entry)) };
+  });
+
+/** The clock-ins of a day that follow time without its end, one that goes on after a break aside. */
+const startsInOpenTime = (day: readonly TimeEntry[]): number =>
+  day.filter((entry, index) => {
+    const previous = day[index - 1];
+    if (entry.entryType !== 'clock_in' || !previous || previous.entryType === 'clock_out') return false;
+    const distance = Date.parse(entry.timestamp) - Date.parse(previous.timestamp);
+    return previous.entryType !== 'break_end' || distance >= MINUTE_MS;
+  }).length;
+
+describe('Accepted corrections of days that miss an end', () => {
+  test('count the same in the week and the Zeitkonto, or a missing end blocks the month', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          for (const day of daysOf(correct(time, draws, batch)))
+            if (!hasUnclosedLegacySequence(day, AFTER_ALL))
+              expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+
+  test('never add a clock-in inside open time to a day', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['add', 'add', 'edit', 'delete']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          const keyOf = (day: readonly TimeEntry[]) =>
+            day
+              .slice(0, 1)
+              .map((entry) => `${entry.userId} ${dayOf(entry)}`)
+              .join();
+          const before = new Map(daysOf(time).map((day) => [keyOf(day), startsInOpenTime(day)]));
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(startsInOpenTime(day)).toBeLessThanOrEqual(before.get(keyOf(day)) ?? 0);
         },
       ),
     );
@@ -269,9 +335,9 @@ const runningTimeArbitrary = fc
   });
 
 /** How many shifts lack their end, by day. It takes every clock-in for the start of a shift. */
-const openShifts = (time: RecordedTime) => {
+const openShifts = (days: readonly TimeEntry[][]) => {
   const open = new Map<string, number>();
-  for (const day of daysOf(time))
+  for (const day of days)
     for (const entry of day) {
       const change = entry.entryType === 'clock_in' ? 1 : entry.entryType === 'clock_out' ? -1 : 0;
       open.set(dayOf(entry), (open.get(dayOf(entry)) ?? 0) + change);
@@ -287,23 +353,150 @@ const startsAtBreakEnd = (time: RecordedTime) =>
     day.some(({ entryType }, index) => entryType === 'clock_in' && day[index - 1]?.entryType === 'break_end'),
   );
 
+/** Whether the person is still in the activity the clock runs for: at work, or on a break. */
+const runsOn = (time: RecordedTime) => {
+  const running = time.segments.find(({ endedAt }) => endedAt === null);
+  const last = effectiveEntries(time).findLast(({ userId }) => userId === 'person');
+  return (
+    last !== undefined &&
+    last.entryType !== 'clock_out' &&
+    (last.entryType === 'break_start') === (running?.kind === 'break')
+  );
+};
+
 describe('One correction beside a shift that still runs', () => {
-  test('is refused only when a day would hold no valid order or one more open shift', () => {
+  // Read as if the clock ended now: what its end would break is refused before the end.
+  test('is refused only when a day would hold no valid order or one more open shift, or the shift no longer ran', () => {
     fc.assert(
       fc.property(runningTimeArbitrary, drawsArbitrary(), drawArbitrary(), (recorded, earlier, draw) => {
         const time = correct(recorded, earlier, false);
         const candidate = draftCandidate(time, draw);
         if (!candidate) return;
-        const after = approved(time, candidate);
+        // Time that is still to come lies outside of this rule.
+        const factsOf = ({ snapshot }: RecordedTime['applications'][number]) => snapshot.facts;
+        const corrected = [...time.applications, candidate.application].flatMap(factsOf);
+        if (corrected.some(({ timestamp }) => Date.parse(timestamp) >= time.now)) return;
+        const [recordedNow, after] = [clockedOut(time), approved(clockedOut(time), candidate)];
         // Time added right at a break's end reads as that shift going on, which the count takes for two.
         if (startsAtBreakEnd(time) || (draw.kind === 'add' && startsAtBreakEnd(after))) return;
         // An edit past another boundary or midnight changes which shift is open, which no count tells.
         if (draw.kind === 'edit' && !isDeepStrictEqual(orderOf(time), orderOf(after))) return;
-        const inOrder = daysOf(after).every((day) => validateDayEntrySequence(day).valid);
-        const before = openShifts(time);
-        const noneReopened = [...openShifts(after)].every(([day, open]) => open <= (before.get(day) ?? 0));
-        expect(refusalOf(time, candidate) === null).toBe(inOrder && noneReopened);
+        const knewItsEnd = candidate.before.length > 0 && !openFactOf(candidate.before);
+        const daysAfter = daysOf(after, new Set(knewItsEnd ? [candidate.application.applicationId] : []));
+        const inOrder = daysAfter.every((day) => validateDayEntrySequence(day).valid);
+        const before = openShifts(daysOf(recordedNow));
+        const noneReopened = [...openShifts(daysAfter)].every(
+          ([day, open]) => open <= (before.get(day) ?? 0),
+        );
+        expect(refusalOf(time, candidate) === null).toBe(
+          inOrder && noneReopened && runsOn(approved(time, candidate)),
+        );
       }),
     );
+  });
+});
+
+/** One new start of the activity that runs, or its change to a callout. */
+type StartChange = { kind: 'edit' | 'reclassify'; minutes: number };
+
+/** Files the changes one after the other, each on what the one before left; null when one is refused. */
+function changeStart(time: RecordedTime, activity: TimeSegmentFact, changes: readonly StartChange[]) {
+  const first = time.segments.find(({ sessionId }) => sessionId === activity.sessionId);
+  const startsWith =
+    activity.kind === 'break' ? 'break_start' : first?.id === activity.id ? 'clock_in' : 'break_end';
+  return changes.reduce<RecordedTime | null>((current, { kind, minutes }) => {
+    const latest = current?.applications.at(-1);
+    const candidate =
+      current &&
+      candidateFor(current, {
+        kind,
+        source: latest ? appliedFact(latest.applicationId, 0) : activity.id,
+        proposed: [
+          boundary(startsWith, Date.parse(activity.startedAt) + minutes * MINUTE_MS, {
+            activityKind: 'callout',
+          }),
+        ],
+      });
+    return candidate && !refusalOf(current, candidate) ? approved(current, candidate) : null;
+  }, time);
+}
+
+describe('A correction of the activity that runs', () => {
+  test('counts the same whether it is approved before the clock-out or after it', () => {
+    fc.assert(
+      fc.property(
+        runningTimeArbitrary,
+        fc.array(fc.integer({ min: -90, max: 90 }), { minLength: 1, maxLength: 3 }),
+        fc.boolean(),
+        // The clock may run on over midnight before it stops.
+        fc.integer({ min: 1, max: 600 }),
+        (running, starts, reclassified, runsFor) => {
+          const activity = running.segments.find(({ endedAt }) => endedAt === null);
+          if (!activity) throw new Error('The last activity runs.');
+          const changes = starts.map(
+            (minutes, index): StartChange => ({
+              kind: reclassified && index === 0 ? 'reclassify' : 'edit',
+              minutes,
+            }),
+          );
+          const during = changeStart(running, activity, changes);
+          if (!during || Date.parse(activity.startedAt) + Math.max(...starts) * MINUTE_MS >= running.now)
+            return;
+          const now = running.now + runsFor * MINUTE_MS;
+          const after = changeStart(clockedOut({ ...running, now }), activity, changes);
+          const counted = (time: RecordedTime | null) =>
+            time &&
+            effectiveEntries(time).map(({ entryType, timestamp, activityKind }) => [
+              entryType,
+              timestamp,
+              activityKind,
+            ]);
+          expect(counted(clockedOut({ ...during, now }))).toEqual(counted(after));
+        },
+      ),
+    );
+  });
+
+  test('leaves the running clock counting from the start the last correction gave it', () => {
+    fc.assert(
+      fc.property(
+        runningTimeArbitrary,
+        fc.array(fc.integer({ min: -90, max: 90 }), { minLength: 1, maxLength: 3 }),
+        (running, starts) => {
+          const activity = running.segments.find(({ endedAt }) => endedAt === null);
+          if (!activity) throw new Error('The last activity runs.');
+          const changes = starts.map((minutes): StartChange => ({ kind: 'edit', minutes }));
+          const corrected = changeStart(running, activity, changes);
+          if (!corrected) return;
+          const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
+          expect(runningActivity(corrected.segments, corrected.applications)?.startedAt).toBe(
+            new Date(last).toISOString(),
+          );
+        },
+      ),
+    );
+  });
+
+  test('is not taken for the activity before it, whose correction left its end open', () => {
+    const start = berlinMidnightMs('2026-11-04') + 8 * 60 * MINUTE_MS;
+    const [until, now] = [start + 60 * MINUTE_MS, start + 120 * MINUTE_MS];
+    const working = liveShift('running', start, [{ kind: 'work', until: null }], until);
+    const activity = working.segments[0];
+    const corrected = activity && changeStart(working, activity, [{ kind: 'edit', minutes: -30 }]);
+    if (!corrected) throw new Error('The submission takes the correction.');
+    const { segments } = liveShift(
+      'running',
+      start,
+      [
+        { kind: 'work', until },
+        { kind: 'work', until: null },
+      ],
+      now,
+    );
+    const removed = candidateFor({ ...corrected, segments, now }, { kind: 'delete', source: 'running-1' });
+    if (!removed) throw new Error('The deletion names the running activity.');
+    // A deletion of running work, as it could be approved before the rule against it.
+    const { applications } = approved({ ...corrected, segments, now }, removed);
+    expect(runningActivity(segments, applications)).toBeNull();
   });
 });

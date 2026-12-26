@@ -55,6 +55,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   prepare_time_period_p1_23_base: 'prepare_time_period',
   publish_personnel_onboarding_template_base: 'publish_personnel_onboarding_template',
   record_work_artifact_action_p1_17_inner: 'record_work_artifact_action',
+  read_absence_changes_after_close: 'read_changes_after_close',
   release_work_handover_p1_17_inner: 'release_work_handover',
   reopen_time_period_p1_23_base: 'reopen_time_period',
   return_work_handover_for_correction_p1_17_inner: 'return_work_handover_for_correction',
@@ -78,6 +79,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   reserve_ai_run: 'start_ai_turn',
   start_ai_turn: 'start_ai_turn_with_files',
   start_ai_turn_with_files: 'start_ai_turn_declining_cards',
+  // The first sets of Aufgaben, read in one call.
+  list_handover_candidate_projects: 'read_attention_first_sets',
+  list_pending_dispatch_recipients: 'read_attention_first_sets',
+  read_office_attention_sets: 'read_attention_first_sets',
   // The weekly numbers, one function per rule so a later start page reuses them.
   berlin_day_end_or_now: 'count_overdue_items_at',
   count_berlin_workdays: 'count_overdue_items_at',
@@ -103,6 +108,8 @@ const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
     'the deployed production build creates organizations through it; create_organization_from_subscription replaced it (werk-flow/werkflow-planning#248), so drop it in the first migration after the next production release',
   import_inventory_row:
     'the deployed production build books CSV rows through it; drop it in the first migration after the release that ships book_inventory_import (werk-flow/werkflow-planning#371)',
+  ensure_inventory_defaults:
+    'the deployed production build calls it when Inventar opens; the trigger organizations_seed_inventory_defaults creates the categories (werk-flow/werkflow-planning#1219), so drop it in the first migration after the next production release',
   list_maintenance_workspace_page:
     'the deployed production build pages the Wartung workspace through it; read_maintenance_workspace_page replaced it, so drop it in the first migration after the next production release',
   list_open_request_attention:

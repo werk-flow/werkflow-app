@@ -2,55 +2,50 @@
 
 import { useState, type ReactElement } from 'react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogBody,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
 import { setInstalledEquipmentWorkLink } from '@/lib/installed-equipment/actions';
+import { equipmentActionForm, useChoiceRefusal } from './equipment-action-form';
 import type { EquipmentActionDialogProps } from './use-equipment-detail-actions';
 
 type WorkTargetType = 'job' | 'project';
 
-/** Links the chosen work, unless a link is running or no work is chosen. */
+/** Links the chosen work, unless no work is chosen. */
 function submitWorkLink({
   actions,
   workTargetType,
   workTargetId,
   workTargetError,
+  watchChoice,
   onLinked,
 }: {
   actions: EquipmentActionDialogProps['actions'];
   workTargetType: WorkTargetType;
   workTargetId: string;
   workTargetError: string | undefined;
+  watchChoice: ReturnType<typeof useChoiceRefusal>['watchChoice'];
   onLinked: () => void;
 }): void {
-  const { busy, item, perform, rejectInvalid } = actions;
-  if (busy.isBusy('work-link')) return;
+  const { item, perform, rejectInvalid } = actions;
   if (rejectInvalid('work-link', { 'equipment-work-target': workTargetError })) return;
   perform(
     'work-link',
     () =>
-      setInstalledEquipmentWorkLink({
-        equipmentId: item.id,
-        expectedVersion: item.version,
-        jobId: workTargetType === 'job' ? workTargetId : null,
-        projectId: workTargetType === 'project' ? workTargetId : null,
-        linked: true,
-        reason: 'Arbeitsbezug hinzugefügt',
-        idempotencyKey: crypto.randomUUID(),
-      }),
+      watchChoice(
+        setInstalledEquipmentWorkLink({
+          equipmentId: item.id,
+          expectedVersion: item.version,
+          jobId: workTargetType === 'job' ? workTargetId : null,
+          projectId: workTargetType === 'project' ? workTargetId : null,
+          linked: true,
+          reason: 'Arbeitsbezug hinzugefügt',
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ),
     onLinked,
   );
 }
@@ -63,7 +58,7 @@ function WorkTargetTypeField({
   onChange: (value: WorkTargetType) => void;
 }): ReactElement {
   return (
-    <Field label="Art" htmlFor="equipment-work-type">
+    <Field density="form" label="Art" htmlFor="equipment-work-type">
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger>
           <SelectValue />
@@ -92,6 +87,7 @@ function WorkTargetField({
 }): ReactElement {
   return (
     <Field
+      density="form"
       label={workTargetType === 'job' ? 'Auftrag' : 'Projekt'}
       htmlFor="equipment-work-target"
       required
@@ -148,39 +144,25 @@ export function EquipmentWorkLinkDialog({
   onOpenChange,
   actions,
 }: EquipmentActionDialogProps): ReactElement {
-  const { busy, item, attempted, errorFor } = actions;
+  const { item, attempted, errorFor } = actions;
   const { workTargetType, setWorkTargetType, workTargetId, setWorkTargetId, workSearch, workTargetError } =
     useWorkLinkTarget(item);
+  const { choiceError, formError, watchChoice } = useChoiceRefusal(workTargetId, errorFor('work-link'));
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={busy.isBusy('work-link')}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Arbeit verknüpfen</DialogTitle>
-          <DialogDescription>
-            Nur Arbeit desselben Kunden und Einsatzorts kann verknüpft werden. Zugewiesene Mitarbeiter sehen
-            danach die kompakte Anlagenprojektion im Auftrag.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            submitWorkLink({
-              actions,
-              workTargetType,
-              workTargetId,
-              workTargetError,
-              onLinked: () => {
-                setWorkTargetId('');
-                onOpenChange(false);
-              },
-            });
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
-        >
-          <DialogBody>
-            <div className="space-y-4">
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Arbeit verknüpfen"
+      size="form"
+      description="Nur Arbeit desselben Kunden und Einsatzorts kann verknüpft werden. Zugewiesene Mitarbeiter sehen danach die kompakte Anlagenprojektion im Auftrag."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: equipmentActionForm({
+          actions,
+          scope: 'work-link',
+          fields: (
+            <FormPair>
               <WorkTargetTypeField
                 value={workTargetType}
                 onChange={(value) => {
@@ -193,26 +175,27 @@ export function EquipmentWorkLinkDialog({
                 workTargetId={workTargetId}
                 onChange={setWorkTargetId}
                 workSearch={workSearch}
-                error={attempted === 'work-link' ? workTargetError : undefined}
+                error={(attempted === 'work-link' ? workTargetError : undefined) ?? choiceError}
               />
-            </div>
-            <ErrorText>{errorFor('work-link')}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={busy.isBusy('work-link')}
-            >
-              Abbrechen
-            </Button>
-            <Button pending={busy.isBusy('work-link')} type="submit" disabled={busy.isBusy('work-link')}>
-              Verknüpfen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </FormPair>
+          ),
+          focusField: 'equipment-work-target',
+          submitLabel: 'Verknüpfen',
+          error: formError,
+          onSubmit: () =>
+            submitWorkLink({
+              actions,
+              workTargetType,
+              workTargetId,
+              workTargetError,
+              watchChoice,
+              onLinked: () => {
+                setWorkTargetId('');
+                onOpenChange(false);
+              },
+            }),
+        }),
+      }}
+    />
   );
 }

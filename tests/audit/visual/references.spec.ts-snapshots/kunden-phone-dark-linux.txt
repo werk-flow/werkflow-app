@@ -1,24 +1,25 @@
 Kunden
-Kunde hinzufügen
-Hinzufügen
-Aktive Kunden
 4
 Kunden
+Aktive Kunden
+Archivierte
 Bäckerei Sommer GmbH
 Gewerblich
+Marktplatz 3, 71634 Ludwigsburg
 —
 Familie Hoffmann
 Privat
+Lindenstraße 4, 71032 Böblingen
 —
 Praxis Dr. Wolf
 Gewerblich
+Königstraße 28, 70173 Stuttgart
 —
 Wohnungsbaugenossenschaft Neckartal eG
 Gewerblich
+Uferweg 12, 70190 Stuttgart
 —
-1–4
-von
-4
+Kunde hinzufügen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

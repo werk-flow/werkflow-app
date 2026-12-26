@@ -8,6 +8,9 @@ import { cn } from '@/lib/utils';
 // flush against the sidebar with unreachable overflow. These three parts are
 // the only page container. The raw class strings are lint-banned elsewhere.
 
+/** Two columns share 880 px, as in the form dialog. Keep the width out of the global stylesheet. */
+export const AREA_COLUMN = { maxWidth: 'calc(var(--spacing) * 220)' };
+
 const MAX_WIDTH_CLASS = {
   content: 'max-w-4xl',
   wide: 'max-w-6xl',
@@ -18,18 +21,28 @@ export type PageBodyMaxWidth = keyof typeof MAX_WIDTH_CLASS;
 export function PageShell({
   className,
   pattern,
+  rail,
   children,
 }: {
+  /** An area keeps its navigation beside the whole page, outside its scroll region. */
+  rail?: ReactNode;
   pattern?: 'list-page' | 'chat-page' | 'record-page' | 'form';
   className?: string;
   children: ReactNode;
 }) {
-  return (
+  const page = (
     <div
       {...(pattern ? { 'data-pattern': pattern } : {})}
       className={cn('flex h-full min-w-0 flex-col overflow-hidden', className)}
     >
       {children}
+    </div>
+  );
+  if (!rail) return page;
+  return (
+    <div className="flex h-full min-w-0 overflow-hidden">
+      {rail}
+      <div className="min-w-0 flex-1">{page}</div>
     </div>
   );
 }
@@ -49,12 +62,17 @@ export function PageShell({
 export function PageBody({
   className,
   maxWidth,
+  passThrough,
   children,
 }: {
+  /** The child draws its own page: this body has no box and only keeps the child's place, and so its state. */
+  passThrough?: boolean;
   className?: string;
   maxWidth?: PageBodyMaxWidth;
   children: ReactNode;
 }) {
+  // The same element as below, so React keeps the child when the option changes.
+  if (passThrough) return <div className="contents">{children}</div>;
   return (
     <div
       data-page-body=""

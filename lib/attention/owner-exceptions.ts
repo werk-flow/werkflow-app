@@ -49,6 +49,8 @@ function isOwnerException(task: AttentionTask, businessDate: string): boolean {
     case 'time_correction_approval':
     case 'vacation_request_approval':
     case 'dispatch_challenge_open':
+    // Only Admin decides about an account.
+    case 'account_deletion_request':
       return true;
     case 'client_request_callback_overdue':
       return isCallbackPastThreshold(task.callbackDueAt, businessDate);

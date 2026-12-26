@@ -1,7 +1,7 @@
 import { STOPPED_REASONS, type StoppedStatus } from '@werkflow/copy/field-sync';
 import { describeActivity, TIME_ACTIVITY_LABELS, type ClockPickerMode } from '@werkflow/copy/clock-actions';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import type { ClockMarker } from '@werkflow/domain/shown-clock-rule';
+import type { ClockMarker, ShownClock } from '@werkflow/domain/shown-clock-rule';
 import { BERLIN_TIME_ZONE } from '@werkflow/domain/berlin';
 import {
   chainIsOnlyNotes,
@@ -28,8 +28,9 @@ export function clockButtonLabel(clock: LiveClockState | null): string {
   return clock.isClockedIn ? 'Laufende Zeiterfassung öffnen' : 'Zeiterfassung starten';
 }
 /** The sheet's title and the line under it: what runs since when, or what to do. */
-export function clockHeading(clock: LiveClockState | null): { title: string; description: string } {
-  if (!clock?.isClockedIn)
+export function clockHeading(clock: LiveClockState | null): { title: string; description: string | null } {
+  if (!clock) return { title: 'Zeiterfassung', description: null };
+  if (!clock.isClockedIn)
     return {
       title: 'Zeiterfassung starten',
       description: 'Wähle, womit du startest. Alles Weitere lässt sich jederzeit wechseln.',
@@ -55,6 +56,9 @@ export const MARKER_LABELS: Record<NonNullable<ClockMarker>, string> = {
   sending: 'Wird übertragen',
   offline: 'Ohne Netz',
 };
+/** What the pill beside the clock says; null where the panel of the unsent time `view` says it. */
+export const pillOf = ({ marker }: ShownClock, view: ClockDeviceView | null): ClockMarker =>
+  view ? null : marker;
 export const CLOCK_LOADING = 'Zeitstatus wird geladen…';
 export const CLOCK_FAILED = 'Der Zeitstatus konnte nicht sicher geladen werden.';
 /** New words: the tap waits in the open app, and its time stays the one of the tap. */
@@ -85,10 +89,10 @@ export const WRONG_CLOCK: Record<NonNullable<ClockState['wrongClock']>, string> 
 };
 
 type ChainStatus = 'pending' | StoppedStatus;
-/** What the whole chain waits for: its first event's state. */
+/** What the whole chain waits for: its first event's state. A held one waits behind the clock's own record. */
 export function chainStatus(view: ClockDeviceView): ChainStatus {
-  const status = view.events[0]?.status;
-  return status === undefined || status === 'held' ? 'pending' : status;
+  const status = view.events[0]?.status ?? 'pending';
+  return status === 'held' ? 'unreadable' : status;
 }
 const CHAIN_LABELS: Record<ChainStatus, string> = {
   pending: 'Wartet auf Netz',
@@ -98,10 +102,17 @@ const CHAIN_LABELS: Record<ChainStatus, string> = {
   unreadable: 'Nicht lesbar',
 };
 
-/** The chain's state in a word. New word: what waits in an app that is too old waits for the update. */
-export function chainLabel(view: ClockDeviceView, outdated: boolean): string {
-  const status = chainStatus(view);
-  return status === 'pending' && outdated ? 'Wartet auf Update' : CHAIN_LABELS[status];
+/** What the panel's pill says: the chain's state, and with signal that a pending one is on its way (decision 0010). */
+export function chainPill(
+  view: ClockDeviceView,
+  { marker }: ShownClock,
+  outdated: boolean,
+): { state: ChainStatus | 'sending'; label: string } {
+  const state = chainStatus(view);
+  if (state === 'pending' && outdated) return { state, label: 'Wartet auf Update' };
+  return state === 'pending' && marker === 'sending'
+    ? { state: marker, label: MARKER_LABELS[marker] }
+    : { state, label: CHAIN_LABELS[state] };
 }
 
 /** What happens next with the unsent time, or why it stopped. */
@@ -114,10 +125,12 @@ export function chainReason(view: ClockDeviceView, outdated: boolean): string {
     return 'Deine Zeiten sind auf diesem Gerät gespeichert und werden gesendet, sobald es Netz hat.';
   // New words: the web can reload itself and set the record aside, the phone updates the app. Behind a
   // record in front of notes nothing is sent once it is gone: the notes are settled next.
+  if (view.events[0]?.status === 'held')
+    return 'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version. Deine Zeiten bleiben gespeichert. Aktualisiere die App, damit es weitergeht.';
   if (status === 'unreadable')
     return chainIsOnlyNotes(view)
       ? 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere die App. Bleibt die Zeit stehen, lösche sie hier. Danach siehst du, was du mit den übrigen Zeiten tun kannst.'
-      : 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue Zeiten warten dahinter. Aktualisiere die App.';
+      : 'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle anderen Zeiten warten dahinter. Aktualisiere die App.';
   // New words: on the phone every tap waits behind the notes, not only one without signal.
   if (chainIsOnlyNotes(view))
     return 'Die Uhr deines Geräts ging beim Senden falsch, deshalb werden die Zeiten unten nicht mehr gesendet. Stelle die Uhr auf automatisch. Neue Zeiten werden erst wieder erfasst, wenn du die Zeiten unten gelöscht hast.';
@@ -148,13 +161,11 @@ export function chainSteps(
   view: ClockDeviceView,
   confirmed: LiveClockState | null,
 ): { intro: string; steps: string[] } | null {
-  if (chainStatus(view) === 'pending') return null;
+  // What this version cannot read is settled first, and an update may still send the times behind it.
+  if (['pending', 'unreadable'].includes(chainStatus(view))) return null;
   const onlyNotes = chainIsOnlyNotes(view);
   if (chainSessionRuns(view, confirmed)) return { intro: OPEN_SESSION, steps: openSessionSteps(onlyNotes) };
-  // A record in front that this version cannot read is settled first.
-  return onlyNotes && chainStatus(view) === 'correction'
-    ? { intro: 'So gehst du vor:', steps: NOTE_STEPS }
-    : null;
+  return onlyNotes ? { intro: 'So gehst du vor:', steps: NOTE_STEPS } : null;
 }
 
 export function eventLabel(event: UnsentTimeEvent): string {

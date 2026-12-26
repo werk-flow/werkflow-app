@@ -1,47 +1,22 @@
-import { timeActivitySelectionSchema } from '@werkflow/contracts/activity-selection-schema';
+import { ownClockSchema } from '@werkflow/contracts/own-clock';
 import { z } from '@werkflow/contracts/zod';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
 import type { Binding } from '@/session/session';
 
-// The one place that knows the answer of `GET /api/field-sync/v1/clock`. Once its contract
-// (`@werkflow/contracts/own-clock`, werk-flow/werkflow-planning#1204) is on `main`, its schema replaces
-// `clockSchema`. As every reader of the app it drops a field it does not know (store/day-schema.ts).
+// The one place that knows the answer of `GET /api/field-sync/v1/clock`. As every reader of the app it
+// drops a field it does not know (store/day-schema.ts).
 
 const PATH = '/api/field-sync/v1/clock';
-const job = z.object({ id: z.string(), title: z.string() }).nullable();
+const { shape } = ownClockSchema;
+const job = z.object(shape.currentJob.unwrap().shape).nullable();
 const breakPolicy = z.object({
-  breakMode: z.enum(['manual', 'automatic']),
-  autoBreakThresholdMinutes: z.number(),
-  autoBreakDurationMinutes: z.number(),
-  secondStep: z.object({ thresholdMinutes: z.number(), durationMinutes: z.number() }).nullable(),
+  ...shape.breakPolicy.shape,
+  secondStep: z.object(shape.breakPolicy.shape.secondStep.unwrap().shape).nullable(),
 });
-const clockSchema = z.object({
-  confirmedAt: z.string(),
-  userId: z.string(),
-  organizationId: z.string(),
-  status: z.enum(['clocked_out', 'working', 'on_break']),
-  captureModel: z.enum(['canonical', 'legacy', 'none']),
-  sessionId: z.string().nullable(),
-  sessionVersion: z.number().nullable(),
-  currentSegmentId: z.string().nullable(),
-  recoveryReason: z.string().nullable(),
-  clockInTime: z.string().nullable(),
-  statusStartedAt: z.string().nullable(),
-  currentActivity: timeActivitySelectionSchema.nullable(),
-  currentJob: job,
-  resumeActivity: timeActivitySelectionSchema.nullable(),
-  resumeJob: job,
-  todayMinutes: z.number(),
-  workMinutes: z.number(),
-  breakMinutes: z.number(),
-  trackedBreakMinutes: z.number(),
-  standbyMinutes: z.number(),
-  uncountedStandbyMinutes: z.number(),
-  standbyCountsAsWorkingTime: z.boolean(),
-  breakPolicy,
-  dayBreakPolicy: breakPolicy.nullable(),
-});
+const clockSchema = z
+  .object({ ...shape, currentJob: job, resumeJob: job, breakPolicy, dayBreakPolicy: breakPolicy.nullable() })
+  .omit({ version: true, berlinDate: true });
 
 /** The answer names a job by its id and title alone. */
 const jobInfo = (named: z.infer<typeof job>): ClockJobInfo | null =>

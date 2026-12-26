@@ -2,7 +2,7 @@
 // pushes (mirror-message.ts) and the mirror's workflow (ci/mirror/workflow.yml): a result counts only
 // as this run's own, Fast's two parts form one result only when together they hold the plan, old
 // branches go, and the workflow runs exactly the DAG's jobs on a push to `ci/**` with no secret.
-// check:changed scans ci/mirror/workflow.yml
+// check:changed scans ci/mirror/workflow.yml lib/**/*.test.{ts,tsx,mjs}
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -89,7 +89,7 @@ test("a mirror result counts only when it names this run's job, attempt, source 
   for (const [change, named] of forged) expect(foreignResult(own(change), expected), named).toContain(named);
 });
 
-const FAST_PLANNED = ['static:lint', 'static:docs', 'static:migration-order', 'unit:all', 'step:build'];
+const FAST_PLANNED = ['static:typecheck', 'static:docs', 'static:migration-order', 'unit:all', 'step:build'];
 const fastPart = (groups: string[], overrides: Partial<CiResult> = {}): CiResult =>
   own({
     job: 'fast',
@@ -109,7 +109,7 @@ test("Fast's two parts form one result in the plan's order; the unit group, run 
   );
   if ('problem' in joined) throw new Error(joined.problem);
   expect(joined.groups.map((group) => [group.id, group.durationMs])).toEqual([
-    ['static:lint', 1],
+    ['static:typecheck', 1],
     ['static:docs', 1],
     ['static:migration-order', 1],
     ['unit:all', 2],
@@ -155,7 +155,7 @@ test("Fast's parts must each hold exactly their own groups, so swapped or missin
   expect(join(tree, fastPart(['static:docs']))).toHaveProperty('problem');
   expect(join(host, tree)).toHaveProperty('problem');
   expect(
-    join(fastPart(['static:lint', 'unit:all']), fastPart([...HOST_GROUPS, 'unit:all', 'step:build'])),
+    join(fastPart(['static:typecheck', 'unit:all']), fastPart([...HOST_GROUPS, 'unit:all', 'step:build'])),
   ).toHaveProperty('problem');
 });
 
@@ -165,11 +165,19 @@ test('on the mirror a job takes every step and group but those that read outside
   expect(partSteps('fast', undefined)).toEqual([...CI_DAG.fast.prepare]);
   for (const job of CI_JOBS.filter((name) => name !== 'fast'))
     expect(partSteps(job, 'tree'), job).toEqual([...CI_DAG[job].prepare]);
-  expect(partGroups(FAST_PLANNED, 'tree')).toEqual(['static:lint', 'unit:all', 'step:build']);
+  expect(partGroups(FAST_PLANNED, 'tree')).toEqual(['static:typecheck', 'unit:all', 'step:build']);
   expect(partGroups(FAST_PLANNED, 'host')).toEqual(['static:docs', 'static:migration-order', 'unit:all']);
-  const files = ['./lib/a.test.ts', './lib/testing/publication/shrink-only-lists.test.ts'];
+  // The text tests diff against the base, which only the host holds.
+  const text = ['static:docs', 'static:coverage', 'step:text-tests'];
+  expect(partGroups(text, 'tree')).toEqual(['static:coverage']);
+  expect(partGroups(text, 'host')).toEqual(['static:docs', 'step:text-tests']);
+  const hosted = [
+    './lib/security/dependency-reasons.test.ts',
+    './lib/testing/publication/shrink-only-lists.test.ts',
+  ];
+  const files = ['./lib/a.test.ts', ...hosted];
   expect(partUnitFiles(files, 'tree')).toEqual(['./lib/a.test.ts']);
-  expect(partUnitFiles(files, 'host')).toEqual(['./lib/testing/publication/shrink-only-lists.test.ts']);
+  expect(partUnitFiles(files, 'host')).toEqual(hosted);
   expect(partUnitFiles(files, undefined)).toEqual(files);
   // A host file that moved runs no whole suite on the host: the host part fails.
   expect(() => partUnitFiles(['./lib/a.test.ts'], 'host')).toThrow(
@@ -177,6 +185,15 @@ test('on the mirror a job takes every step and group but those that read outside
   );
   expect(() => partOf('everything')).toThrow('CI_PART everything is no part');
   expect(() => partOf('host', 'sql')).toThrow('Only Fast has a host part');
+});
+
+test('a unit test that compares with the merge base runs in the host part, never on the parentless commit', () => {
+  const root = resolve(import.meta.dir, '../../..');
+  const readers = [...new Bun.Glob('lib/**/*.test.{ts,tsx,mjs}').scanSync(root)].filter((file) =>
+    /import \{[^}]*\bpublicationBase\b/.test(readFileSync(resolve(root, file), 'utf8')),
+  );
+  expect(readers.length).toBeGreaterThan(0);
+  expect(partUnitFiles(readers, 'tree')).toEqual([]);
 });
 
 test("a branch names the source commit, the run's key and the job or shard, so two runs of a commit never share one", () => {

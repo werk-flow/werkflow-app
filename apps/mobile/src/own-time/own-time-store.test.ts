@@ -49,7 +49,7 @@ function app() {
     if (!binding) throw new Error('Nobody is signed in.');
     return binding;
   };
-  const checked = async (answer: 'confirmed' | 'offline' | 'failed'): Promise<void> => {
+  const checked = async (answer: 'confirmed' | 'offline' | 'failed' | 'outdated'): Promise<void> => {
     const binding = bindingOf();
     session.checked(binding, answer === 'confirmed' ? meOf(binding.userId) : answer);
     await settled();
@@ -153,6 +153,29 @@ test('a sign-out, another person and another organization leave nothing of it, a
     await settled();
     expect(ownTime.state().time, change).toBeNull();
   }
+});
+
+test('an app that is too old asks for nothing, keeps what it showed and says neither „kein Netz“ nor a failure', async () => {
+  const { server, session, ownTime, bindingOf, checked, signIn } = app();
+  await signIn('anna');
+  const shown = () => [ownTime.state().time?.days.length, ownTime.state().noAnswer];
+  // The server's refusal of this very read is what tells the app.
+  ownTime.show();
+  await settled();
+  server.reply = () => {
+    session.checked(bindingOf(), 'outdated');
+    return 'failed';
+  };
+  await ownTime.reload();
+  expect([server.asked, ...shown()]).toEqual([2, 2, null]);
+  await ownTime.reload();
+  ownTime.show();
+  await checked('outdated');
+  expect([server.asked, ...shown()]).toEqual([2, 2, null]);
+  // The first confirmed check after the block asks again.
+  server.reply = () => ownTimeAnswer({ entries: [] });
+  await checked('confirmed');
+  expect([server.asked, ...shown()]).toEqual([3, 0, null]);
 });
 
 const OPERATION = 'e0000000-0000-4000-8000-000000000001';

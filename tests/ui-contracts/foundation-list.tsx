@@ -3,20 +3,18 @@ import { useLayoutEffect, useState } from 'react';
 import Link from './day-view-link-boundary';
 import { useListPreview } from '@/components/shared/list-preview';
 import { KindIcon } from '@/components/ui/kind-icon';
-import { FigureMarker } from '@/components/ui/marker';
+import { FigureMarker } from '@/components/ui/figure-marker';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPage, ListPageContent, ListPageRows, ListPageSplit } from '@/components/shared/list-page';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { ListPageSplit } from '@/components/shared/list-page-split';
+import { ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { ListPreviewSkeleton, ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ListRange } from '@/components/shared/list-pagination';
-import {
-  ListPreview,
-  ListPreviewRow,
-  ListPreviewSkeleton,
-  ListResultRow,
-} from '@/components/shared/list-rows';
+import { ListPreview, ListPreviewRow, ListResultRow } from '@/components/shared/list-rows';
 import { InitialsStack } from '@/components/ui/avatar';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -102,22 +100,23 @@ function Results({
   return (
     <>
       <ListPageRows composed>
-        {ordered.map((task) => (
-          <ListResultRow
-            loading={loading}
-            key={task.number}
-            title={task.title}
-            subtitle={task.customer}
-            status={status}
-            link={{ href: '/aufgaben' }}
-            meta={
+        {ordered.map((task) => {
+          const row = {
+            subtitle: task.customer,
+            status,
+            link: { href: '/aufgaben' },
+            meta: (
               <>
                 {task.number} · Heute {progress} {team}
               </>
-            }
-            actions={action(task)}
-          />
-        ))}
+            ),
+          };
+          return loading ? (
+            <ListResultSkeleton key={task.number} {...row} actions />
+          ) : (
+            <ListResultRow key={task.number} {...row} title={task.title} actions={action(task)} />
+          );
+        })}
       </ListPageRows>
       <div className="hidden md:block">
         <Table list style={{ tableLayout: 'fixed' }}>
@@ -217,6 +216,7 @@ declare global {
   interface Window {
     uiContractListState?: SplitState;
     showListResults?: () => void;
+    showListTasks?: (kinds: readonly string[]) => void;
   }
 }
 
@@ -244,6 +244,13 @@ const inbox = [
     href: '/anfragen',
   },
 ] as const;
+const arrival = {
+  title: 'Therme ausgefallen',
+  kind: 'Notfall',
+  area: 'Verkauf',
+  icon: 'organization',
+  href: '/anfragen/neu',
+} as const;
 
 function Notice({ loading }: { loading: boolean }) {
   const row = (
@@ -266,7 +273,7 @@ function TaskPreview({
   task,
   loading,
 }: {
-  task: Omit<(typeof inbox)[number], 'title'> & { title: string };
+  task: Omit<(typeof inbox)[number] | typeof arrival, 'title'> & { title: string };
   loading: boolean;
 }) {
   const label = task.icon === 'vacation' ? 'Zur Zeiterfassung' : 'Öffnen';
@@ -314,18 +321,21 @@ function TaskPreview({
 
 function SplitExample({ initial }: { initial: SplitState }) {
   const [mode, setMode] = useState(initial);
+  const [kinds, setKinds] = useState<readonly string[]>(inbox.map((task) => task.kind));
   useLayoutEffect(() => {
     window.showListResults = () => setMode('ready');
+    window.showListTasks = setKinds;
     return () => {
       delete window.showListResults;
+      delete window.showListTasks;
     };
   }, []);
   const [tab, setTab] = useState('tasks');
   const [area, setArea] = useState('Alle');
   const loading = mode === 'loading';
-  const tasks = mode === 'empty' ? [] : inbox;
+  const tasks = mode === 'empty' ? [] : [arrival, ...inbox].filter((task) => kinds.includes(task.kind));
   const rows = tasks.filter((task) => area === 'Alle' || task.area === area);
-  const { selected, desktop, rowProps } = useListPreview(rows, (task) => task.href);
+  const { selected, desktop, rowProps } = useListPreview(rows, (task) => task.href, `${tab} ${area}`);
   const items = [
     { value: 'tasks', label: 'Zu erledigen', count: tasks.length },
     { value: 'notes', label: 'Benachrichtigungen', short: 'Mitteilungen', count: 1 },
@@ -490,8 +500,9 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
       finish={(task) => setDone(done.includes(task) ? done.filter((item) => item !== task) : [...done, task])}
     />
   );
+  const Frame = loading ? ListPageSkeleton : ListPage;
   return (
-    <ListPage
+    <Frame
       title="Aufgaben"
       phoneRefresh={{ label: 'Aufgaben aktualisieren' }}
       summary={
@@ -597,7 +608,7 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
                   }
         }
       />
-    </ListPage>
+    </Frame>
   );
 }
 

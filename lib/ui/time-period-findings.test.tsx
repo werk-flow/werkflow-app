@@ -71,7 +71,13 @@ const FINDINGS: Finding[] = [
 function render(viewer: { isAdmin: boolean; isOffice: boolean }): string {
   return renderToStaticMarkup(
     <BannerProvider>
-      <TimePeriodFindings periodId={PERIOD_ID} findings={FINDINGS} liveSessions={[]} viewer={viewer} />
+      <TimePeriodFindings
+        periodId={PERIOD_ID}
+        findings={FINDINGS}
+        liveSessions={[]}
+        monthDifferences={[]}
+        viewer={viewer}
+      />
     </BannerProvider>,
   );
 }
@@ -143,6 +149,7 @@ describe('period findings', () => {
             startedAt: '2026-09-30T06:00:00.000Z',
             status: 'open' as const,
           }))}
+          monthDifferences={undefined}
           viewer={{ isAdmin: true, isOffice: true }}
         />
       </BannerProvider>,
@@ -160,6 +167,166 @@ describe('period findings', () => {
     const reasonId = `period-finding-reason-${FINDINGS[6]?.id}`;
     expect(unallocated).toMatch(new RegExp(`<label[^>]*for="${reasonId}"[^>]*>.*Begründung`));
     expect(unallocated).toContain(`id="${reasonId}"`);
+  });
+});
+
+describe('recorded time that only Admin and Büro correct in the history', () => {
+  const kindCard = (kind: Finding['kind'], label: string, isOffice: boolean) =>
+    card(
+      renderToStaticMarkup(
+        <BannerProvider>
+          <TimePeriodFindings
+            periodId={PERIOD_ID}
+            findings={[finding(0, kind, 'close_blocked')]}
+            liveSessions={[]}
+            monthDifferences={undefined}
+            viewer={{ isAdmin: false, isOffice }}
+          />
+        </BannerProvider>,
+      ),
+      label,
+    );
+
+  test.each([
+    ['missing_clock', 'Fehlende Buchung'],
+    ['overlap', 'Überlappende Zeiten'],
+  ] as const)(
+    '%s links Büro to the history and tells an approver without an office role who fixes it',
+    (kind, label) => {
+      const office = kindCard(kind, label, true);
+      expect(office).toContain('href="/zeiterfassung?tab=history"');
+      expect(office).not.toContain('Nur Admin und Büro');
+      const approver = kindCard(kind, label, false);
+      expect(approver).toContain('Nur Admin und Büro');
+      expect(approver).not.toContain('href=');
+    },
+  );
+});
+
+describe('changes a closed month misses', () => {
+  const TITLE = 'Angaben weichen vom Abschluss ab';
+  const DIFFERENCES: NonNullable<TimePeriodDetail['monthDifferences']> = [1, 0].map((index) => ({
+    employeeRecordId: PEOPLE[index]?.id ?? '',
+    employeeName: PEOPLE[index]?.name ?? '',
+    causes: [
+      {
+        cause: 'absence',
+        ranges: [
+          { start: '2026-09-10', end: '2026-09-10' },
+          { start: '2026-09-14', end: '2026-09-15' },
+        ],
+      },
+      { cause: 'schedule', ranges: [{ start: '2026-09-01', end: '2026-09-30' }] },
+      { cause: 'employment', ranges: [{ start: '2026-09-28', end: '2026-09-30' }] },
+    ],
+  }));
+  const closed = (
+    monthDifferences: TimePeriodDetail['monthDifferences'],
+    isAdmin: boolean,
+    findings: Finding[] = [],
+  ) =>
+    renderToStaticMarkup(
+      <BannerProvider>
+        <TimePeriodFindings
+          periodId={PERIOD_ID}
+          findings={findings}
+          liveSessions={[]}
+          monthDifferences={monthDifferences}
+          viewer={{ isAdmin, isOffice: true }}
+        />
+      </BannerProvider>,
+    );
+
+  test('one card names each person with what changed on which days, before the other findings', () => {
+    const markup = closed(DIFFERENCES, true, FINDINGS);
+    const absences = card(markup, TITLE);
+    expect(absences).toContain('2 Personen');
+    for (const { employeeName } of DIFFERENCES) expect(absences).toContain(employeeName);
+    const text = absences.replaceAll(/<[^>]+>/g, '');
+    expect(text).toContain('Abwesenheit: 10.09.2026, 14.09.2026 – 15.09.2026');
+    expect(text).toContain('Wochenplan: 01.09.2026 – 30.09.2026');
+    expect(text).toContain('Ein- oder Austritt: 28.09.2026 – 30.09.2026');
+    // A line breaks between two spans, never inside one.
+    expect(absences).toContain('</span>, <span class="whitespace-nowrap">14.09.2026 – 15.09.2026</span>');
+    expect(markup.indexOf(`aria-label="${TITLE}"`)).toBeLessThan(
+      markup.indexOf('aria-label="Arbeitszeitregel fehlt"'),
+    );
+    expect(closed(DIFFERENCES, true)).not.toContain('Keine Prüfhinweise');
+  });
+
+  test('an Admin reads how to reopen the month, Büro whom to ask', () => {
+    const admin = card(closed(DIFFERENCES, true), TITLE);
+    const office = card(closed(DIFFERENCES, false), TITLE);
+    expect(admin).toContain('Öffne dann diesen Monat wieder und bereite ihn für den Abschluss neu vor.');
+    expect(admin).not.toContain('Bitte einen Admin');
+    expect(office).toContain('Bitte einen Admin, den Monat wieder zu öffnen.');
+    expect(office).not.toContain('Öffne dann diesen Monat wieder');
+    // Closing takes the time approval, which neither role has by itself.
+    for (const text of [admin, office]) expect(text).not.toContain('schließe');
+  });
+
+  test('without a difference, or for a viewer who is not told, there is no card', () => {
+    for (const differences of [[], undefined]) {
+      const markup = closed(differences, false);
+      expect(markup).not.toContain(TITLE);
+      expect(markup).toContain('Keine Prüfhinweise.');
+    }
+  });
+});
+
+describe('people outside the period by their entry and exit date', () => {
+  const recorded = {
+    count: 1,
+    minutes: 75,
+    entries: [
+      {
+        date: '2026-09-07',
+        startedAt: '2026-09-07T06:00:00.000Z',
+        endedAt: '2026-09-07T07:15:00.000Z',
+        activityKind: 'work',
+        minutes: 75,
+      },
+    ],
+  };
+  const cards = (viewer: { isAdmin: boolean; isOffice: boolean }) => {
+    const markup = renderToStaticMarkup(
+      <BannerProvider>
+        <TimePeriodFindings
+          periodId={PERIOD_ID}
+          findings={[
+            finding(0, 'time_outside_employment', 'close_blocked', recorded),
+            finding(1, 'left_since_close', 'approval_required'),
+          ]}
+          liveSessions={[]}
+          monthDifferences={undefined}
+          viewer={viewer}
+        />
+      </BannerProvider>,
+    );
+    return {
+      time: card(markup, 'Zeit außerhalb der Beschäftigung'),
+      left: card(markup, 'Nicht mehr in diesem Monat'),
+    };
+  };
+
+  test('the recorded time shows its day and hours, and Büro reaches the personnel record from both', () => {
+    const { time, left } = cards({ isAdmin: false, isOffice: true });
+    expect(time).toContain('Mo., 07.09.2026 · 08:00–09:15 · Arbeit · 1 Std. 15 Min.');
+    expect(time).toContain(`href="/mitarbeiter/${PEOPLE[0]?.id}"`);
+    expect(left).toContain(`href="/mitarbeiter/${PEOPLE[1]?.id}"`);
+    expect(left).toContain(`aria-label="Personalakte öffnen: ${PEOPLE[1]?.name}"`);
+    expect(left).toContain('Begründung');
+    expect(time).not.toContain('Begründung');
+  });
+
+  test('an approver without an office role decides without a link to the personnel record', () => {
+    const { time, left } = cards({ isAdmin: false, isOffice: false });
+    expect(time).toContain('Mo., 07.09.2026 · 08:00–09:15');
+    expect(left).toContain('Begründung');
+    for (const group of [time, left]) expect(group).not.toContain('href=');
+    // Only Admin and Büro change the dates or another person's time; the approver decides who leaves.
+    expect(time).toContain('Nur Admin und Büro');
+    expect(left).not.toContain('Nur Admin und Büro');
   });
 });
 

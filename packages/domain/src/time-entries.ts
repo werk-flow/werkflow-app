@@ -4,14 +4,17 @@ import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berli
 // The rules of a recorded entry, in a package so that the phone app can read them too: which entries count, their order and
 // the Berlin day each belongs to.
 
-type RecordedEntryType = 'clock_in' | 'clock_out' | 'break_start' | 'break_end';
+/** The entry types the time_entries.entry_type check constraint allows. */
+export const TIME_ENTRY_TYPES = ['clock_in', 'clock_out', 'break_start', 'break_end'] as const;
+export type TimeEntryType = (typeof TIME_ENTRY_TYPES)[number];
+/** The database's `time_entry_status`; lib/time-tracking/recorded-entry-enums.test.ts holds them equal. */
 export type RecordedEntryStatus = 'approved' | 'pending' | 'rejected' | 'pending_delete';
 
 /** What the rules read of an entry; the web's `TimeEntry` carries more. */
 export type RecordedTimeEntry = {
   id: string;
   userId: string;
-  entryType: RecordedEntryType;
+  entryType: TimeEntryType;
   timestamp: string;
   jobId: string | null;
   status: RecordedEntryStatus;
@@ -24,6 +27,8 @@ type EffectiveEntryOptions = {
   referenceDate?: Date;
   sameLocalDayOnly?: boolean;
 };
+
+const MINUTE_MS = 60_000;
 
 const boundaryOrder = { break_end: 0, clock_out: 1, clock_in: 2, break_start: 3 };
 
@@ -40,7 +45,7 @@ export function compareTimeEntries(
 }
 
 /** Whether the entry counts as time: neither a rejected one nor one whose deletion waits for approval. */
-function countsAsTime({ status }: Pick<RecordedTimeEntry, 'status'>): boolean {
+export function countsAsTime({ status }: Pick<RecordedTimeEntry, 'status'>): boolean {
   return status !== 'rejected' && status !== 'pending_delete';
 }
 
@@ -75,21 +80,37 @@ export function getEffectiveTimeEntries<Entry extends RecordedTimeEntry>(
   );
 }
 
+/**
+ * Whether the time an entry starts or continues is a break: a clock-in or break end that carries the
+ * activity "break". Corrections store such time without a break start.
+ */
+export function goesOnAsBreak(entry: Pick<RecordedTimeEntry, 'entryType' | 'activityKind'>): boolean {
+  return (
+    entry.activityKind === 'break' && (entry.entryType === 'clock_in' || entry.entryType === 'break_end')
+  );
+}
+
+/**
+ * Whether a clock-in goes on with the work a break end resumed, instead of starting new time: it
+ * lies at the break end or less than a minute after it, also across midnight. The former clock wrote
+ * it a millisecond after the break end. Any later clock-in leaves the work before it without an end.
+ */
+export function resumesAtBreakEnd(
+  previous: Pick<RecordedTimeEntry, 'entryType' | 'timestamp'> | null | undefined,
+  entry: Pick<RecordedTimeEntry, 'entryType' | 'timestamp'>,
+): boolean {
+  if (previous?.entryType !== 'break_end' || entry.entryType !== 'clock_in') return false;
+  const distance = Date.parse(entry.timestamp) - Date.parse(previous.timestamp);
+  return distance >= 0 && distance < MINUTE_MS;
+}
+
+/** Whether the break end at the index hands over to the clock-in after it (`resumesAtBreakEnd`). */
 export function isBreakEndFollowedByClockIn(
   entries: readonly Pick<RecordedTimeEntry, 'entryType' | 'timestamp'>[],
   index: number,
 ): boolean {
-  const entry = entries[index];
-  const nextEntry = entries[index + 1];
-
-  if (!entry || entry.entryType !== 'break_end' || !nextEntry) {
-    return false;
-  }
-
-  return (
-    nextEntry.entryType === 'clock_in' &&
-    isSameLocalDay(new Date(entry.timestamp), new Date(nextEntry.timestamp))
-  );
+  const next = entries[index + 1];
+  return next !== undefined && resumesAtBreakEnd(entries[index], next);
 }
 
 /**

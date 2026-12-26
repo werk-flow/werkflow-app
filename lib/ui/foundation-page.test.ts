@@ -1,6 +1,7 @@
-// check:changed scans {components/{ui,shared},tests/ui-contracts}/**
+// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css
 // Rule test: the living Grundlagen page (tests/ui-contracts/foundation-page.tsx) shows every registry component.
 import { describe, expect, test } from 'bun:test';
+import { registryProbeMarkup, grundlagenGlyphs } from '../../tests/audit/support/drift/registry-render';
 import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,6 +24,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/dialog-loading-shell': 'it is an empty Dialog while its content downloads',
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
   'shared/embedded-auftraege-section': 'it is a feature section built from the parts the page shows',
+  'shared/form-pair': 'the page shows it through form-body',
   'shared/lazy-dialog': `${DRAWS_NOTHING} it downloads a dialog`,
   'shared/list-selection': 'ListPage uses it to swap the phone action with BulkBar in the selection example',
   'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
@@ -71,6 +73,17 @@ describe('the living Grundlagen page', () => {
       missing: [],
       staleExceptions: [],
     });
+  });
+
+  test('the record signs are in the measured registry and its Lucide list', () => {
+    const markup = registryProbeMarkup();
+    const glyphs = grundlagenGlyphs();
+    expect(markup).toMatch(/data-slot="kind-icon" class="[^"]*glyph-job[^"]*bg-background/);
+    expect(markup).toMatch(/data-slot="kind-icon" class="[^"]*glyph-job[^"]*bg-muted/);
+    for (const name of ['receipt-text', 'image', 'file-text', 'warehouse', 'truck']) {
+      expect(markup).toContain(`lucide-${name}`);
+      expect(glyphs).toContain(`lucide-${name}`);
+    }
   });
 
   test('a new component, and an exception that no longer holds, fail', () => {

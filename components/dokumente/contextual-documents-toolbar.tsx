@@ -46,18 +46,38 @@ export function ContextualDocumentsToolbar({
         <Upload className="size-4" />
         Hochladen
       </Button>
-      <input
-        ref={fileInputRef}
-        type="file"
-        data-testid="document-upload-input"
-        multiple
-        className="hidden"
-        onChange={(event) => {
-          onFilesSelected(event.target.files);
-          // The same files chosen again, after a dialog that failed to download, still open it.
-          event.target.value = '';
-        }}
-      />
+      <DocumentFileInput inputRef={fileInputRef} onFilesSelected={onFilesSelected} />
     </>
+  );
+}
+
+/**
+ * The unseen file control behind an upload button. `camera` opens the phone's camera at once for one
+ * photo; a computer without one offers its image files. Leaving either without a choice changes nothing.
+ */
+export function DocumentFileInput({
+  camera = false,
+  inputRef,
+  onFilesSelected,
+}: {
+  camera?: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onFilesSelected: (files: FileList | null) => void;
+}): ReactElement {
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      accept={camera ? 'image/*' : undefined}
+      capture={camera ? 'environment' : undefined}
+      multiple={!camera}
+      data-testid={camera ? 'job-photo-input' : 'document-upload-input'}
+      className="hidden"
+      onChange={(event) => {
+        onFilesSelected(event.target.files);
+        // The same files chosen again, after a dialog that failed to download, still open it.
+        event.target.value = '';
+      }}
+    />
   );
 }

@@ -31,8 +31,9 @@ export function timeWriteFailure(label: string, error: unknown, fallback: string
 }
 
 /**
- * The refusals of review_time_entries and delete_time_entries
- * (migration 20261003110000): each message is an action failure code.
+ * The refusals of the functions that write time entries (review_time_entries,
+ * delete_time_entries, save_time_entry_block): each message is an action
+ * failure code.
  */
 const TIME_ENTRY_BATCH_REFUSALS: ReadonlySet<string> = new Set([
   'invalid_input',
@@ -43,6 +44,8 @@ const TIME_ENTRY_BATCH_REFUSALS: ReadonlySet<string> = new Set([
   'self_approval_not_allowed',
   'not_responsible',
   'not_authorized',
+  'stale_version',
+  'job_not_found',
 ]);
 
 /** The action failure of a refused or failed review_time_entries or delete_time_entries call. */

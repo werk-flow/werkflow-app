@@ -35,6 +35,7 @@ mock.module('@/lib/planning/creation', () => ({
 const {
   createMaintenanceCoverage,
   createMaintenancePlan,
+  createMaintenanceVisit,
   reviseMaintenancePlan,
   scheduleMaintenanceVisit,
   transitionMaintenancePlan,
@@ -181,3 +182,52 @@ assert.deepEqual(
   [scheduled.args.p_maintenance_due_work_id, scheduled.args.p_expected_version, scheduled.args.p_occurrence],
   [dueWorkId, 2, occurrence],
 );
+
+// A visit whose context cannot be read creates nothing and logs which read failed.
+const visitInput = {
+  dueWorkIds: [dueWorkId],
+  expectedVersions: [1],
+  reason: 'Wartung fällig',
+  idempotencyKey,
+};
+const inOrganization = { organization_id: ORGANIZATION_A };
+world.tables.maintenance_due_work = [
+  { ...inOrganization, id: dueWorkId, maintenance_plan_id: planId, maintenance_plan_revision_id: planId },
+];
+world.tables.maintenance_plans = [
+  { ...inOrganization, id: planId, plan_number: 'WP-1', client_id: jobId, site_id: jobId },
+];
+world.tables.maintenance_plan_revisions = [
+  { ...inOrganization, id: planId, template_version_id: planId, planned_duration_minutes: 90 },
+];
+world.tables.maintenance_due_work_events = [];
+world.tables.jobs = [{ ...inOrganization, id: jobId, job_number: 'A-1' }];
+const logged: unknown[][] = [];
+console.error = (...line: unknown[]) => {
+  logged.push(line);
+};
+async function assertLoggedFailure(table: string, label: string): Promise<void> {
+  logged.length = 0;
+  world.failingTables.add(table);
+  assert.deepEqual(await createMaintenanceVisit(visitInput), {
+    success: false,
+    error: 'maintenance_visit_context_failed',
+  });
+  world.failingTables.clear();
+  assert.deepEqual(logged, [[`createMaintenanceVisit: ${label} read failed`, { code: '08006' }]], table);
+}
+world.rpcCalls.length = 0;
+await assertLoggedFailure('maintenance_due_work_events', 'earlier request');
+await assertLoggedFailure('maintenance_due_work', 'due work');
+await assertLoggedFailure('maintenance_plans', 'plan and revision');
+await assertLoggedFailure('maintenance_plan_revisions', 'plan and revision');
+world.tables.maintenance_due_work_events.push({
+  ...inOrganization,
+  idempotency_key: idempotencyKey,
+  request_operation: `due_visit_link:${dueWorkId}`,
+  maintenance_due_work_id: dueWorkId,
+  request_payload: { jobId },
+});
+await assertLoggedFailure('jobs', 'earlier job');
+assert.deepEqual(await createMaintenanceVisit(visitInput), { success: true, jobNumber: 'A-1' });
+assert.equal(world.rpcCalls.length, 0, 'a failed read and a replay create no job');

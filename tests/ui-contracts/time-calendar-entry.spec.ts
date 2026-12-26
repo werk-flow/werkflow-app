@@ -38,15 +38,18 @@ async function typeInto(page: Page, group: Locator, keys: readonly string[]): Pr
   for (const key of keys) await page.keyboard.press(key);
 }
 
-/** Presses „Speichern“, accepts each write and answers the instant each entry was given. */
-async function save(page: Page, dialog: Locator, writes: number): Promise<Record<string, string>> {
+/** Presses „Speichern“, accepts the one save of the block and answers the instant each changed entry was given. */
+async function save(page: Page, dialog: Locator, writes: 0 | 1 = 1): Promise<Record<string, string>> {
   await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
-  for (let count = 1; count <= writes; count += 1) {
-    await expectHeldWrite(page, 'update-entry', ...Array<string>(count - 1).fill('update-entry'));
+  if (writes) {
+    await expectHeldWrite(page, 'save-entry-block');
+    // Only the server's answer closes the dialog.
+    await expect(dialog).toBeVisible();
     await answerHeldWrite(page, null);
   }
-  // The saved dialog stays open and leaves its edit form.
-  await expect(dialog.getByRole('button', { name: 'Bearbeiten', exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Arbeitszeit wurde gespeichert.');
+  await expect(page.getByRole('button', { name: 'Eintrag öffnen', exact: true })).toBeFocused();
   return page.evaluate(() => Object.fromEntries(window.uiContractEntryTimes));
 }
 
@@ -96,7 +99,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         const dialog = await editBlock(page, block);
         await expectShown(dialog, day, EARLY_TIMES);
         await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
-        expect(await save(page, dialog, 1)).toEqual({ clock_out: changed });
+        expect(await save(page, dialog)).toEqual({ clock_out: changed });
       });
     }
 
@@ -145,7 +148,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         const dialog = await editBlock(page, block);
         await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), dayKeys);
         await expectShown(dialog, day, EARLY_TIMES);
-        expect(await save(page, dialog, 4)).toEqual(written);
+        expect(await save(page, dialog)).toEqual(written);
       });
     }
 
@@ -155,7 +158,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
         await expect(field(dialog, 'Pausenbeginn')).toHaveText('02:20');
         // Over 01:20, which exists only as summer time.
         await typeInto(page, field(dialog, 'Pausenbeginn'), ['ArrowDown', 'ArrowUp', 'ArrowRight', '3', '0']);
-        expect(await save(page, dialog, 1)).toEqual({ break_start: at0230 });
+        expect(await save(page, dialog)).toEqual({ break_start: at0230 });
       });
 
       test(`02:20 in the ${hour} repeated hour typed again or moved away and back is not written`, async ({
@@ -191,7 +194,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       await typeInto(page, day, ['ArrowUp']);
       await expectShown(dialog, '25.10.2026', ['00:30', '02:30', '04:00', '07:00']);
       // Recorded in winter time, typed on a day of summer time: still the second 02:30.
-      expect(await save(page, dialog, 1)).toEqual({ break_start: '2026-10-25T01:30:00.000Z' });
+      expect(await save(page, dialog)).toEqual({ break_start: '2026-10-25T01:30:00.000Z' });
     });
 
     test('an hour typed over the skipped one is the hour typed, and the skipped hour shows as stored', async ({
@@ -210,7 +213,7 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       await expect(end).toHaveText('03:30');
       await typeInto(page, end, ['2', '1']);
       await expect(end).toHaveText('21:30');
-      expect(await save(page, dialog, 1)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
+      expect(await save(page, dialog)).toEqual({ clock_out: '2026-03-29T19:30:00.000Z' });
     });
 
     test('a year typed halfway changes nothing until it is complete', async ({ page }) => {
@@ -259,3 +262,227 @@ test('a block another person moves while its edit form is open keeps the day and
   await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   await expectShown(dialog, '17.07.2026', ['00:15', '05:50', '06:20', '15:10']);
 });
+
+test('a save refused because another person changed the block keeps the typed times, and the reopened block saves', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, SUMMER_BLOCK);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  const changed = {
+    ...SUMMER_BLOCK,
+    clock_in: '2026-07-14T22:15:00.000Z',
+    version: '2026-10-02T08:00:00.123456Z',
+  };
+  await readBlock(page, changed);
+
+  const saveButton = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  const attempts: Array<Parameters<typeof expectHeldWrite>> = [
+    [page, 'save-entry-block'],
+    [page, 'save-entry-block', 'save-entry-block'],
+  ];
+  for (const attempt of attempts) {
+    await saveButton.click();
+    await expectHeldWrite(...attempt);
+    await answerHeldWrite(page, null);
+    await expect(dialog.getByRole('alert')).toContainText(
+      'Dieser Eintrag wurde gerade von jemand anderem geändert.',
+    );
+    await expectShown(dialog, '15.07.2026', ['00:45', '05:50', '06:20', '15:45']);
+  }
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expectShown(dialog, '15.07.2026', ['00:15', '05:50', '06:20', '15:10']);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block', 'save-entry-block', 'save-entry-block');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([
+    ['clock_out', '2026-07-15T13:45:00.000Z'],
+  ]);
+});
+
+test('a failed save keeps the dialog open with the typed times', async ({ page }) => {
+  const dialog = await editBlock(page, SUMMER_BLOCK);
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['ArrowRight', '4', '5']);
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(dialog.getByRole('alert')).toContainText('Die Änderung konnte nicht gespeichert werden.');
+  await expectShown(dialog, '15.07.2026', ['00:45', '05:50', '06:20', '15:45']);
+});
+
+// 07:15 to 16:00 in Berlin.
+const DAY: RecordedWorkBlock = {
+  clock_in: '2026-01-14T06:15:00.000Z',
+  clock_out: '2026-01-14T15:00:00.000Z',
+};
+const NOON_BREAK = { break_start: '2026-01-14T11:00:00.000Z', break_end: '2026-01-14T11:30:00.000Z' };
+
+/** The dialog's line under its title and „Arbeitszeit gesamt“ name this one time. */
+async function expectWorkTime(dialog: Locator, workTime: string): Promise<void> {
+  await expect(dialog).toHaveAccessibleDescription(`Arbeitszeit: ${workTime}`);
+  await expect(dialog.getByText('Arbeitszeit gesamt', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(workTime, { exact: true })).toBeVisible();
+}
+
+for (const { name, block, span, workTime } of [
+  { name: 'without a break', block: DAY, span: '07:15–16:00', workTime: '8 Std. 45 Min.' },
+  {
+    name: 'with a recorded break',
+    block: { ...DAY, ...NOON_BREAK },
+    span: '07:15–16:00',
+    workTime: '8 Std. 15 Min.',
+  },
+  {
+    name: 'with an automatic break',
+    block: { ...DAY, automaticBreak: true },
+    span: '07:15–16:00',
+    workTime: '8 Std. 15 Min.',
+  },
+  {
+    // 285:20 of work, the break, then 0:40 of work.
+    name: 'with less than a minute of work after its break',
+    block: {
+      clock_in: '2026-01-14T06:15:00.000Z',
+      break_start: '2026-01-14T11:00:20.000Z',
+      break_end: '2026-01-14T11:30:20.000Z',
+      clock_out: '2026-01-14T11:31:00.000Z',
+    },
+    span: '07:15–12:31',
+    workTime: '4 Std. 46 Min.',
+  },
+  {
+    name: 'that ends with a break before another job',
+    block: { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' },
+    span: '07:15–12:30',
+    workTime: '4 Std. 45 Min.',
+  },
+  {
+    name: 'clocked out during its break',
+    block: { ...DAY, break_start: NOON_BREAK.break_start },
+    span: '07:15–16:00',
+    workTime: '4 Std. 45 Min.',
+  },
+]) {
+  test(`a block ${name} has one working time in the month view and in its details`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, block);
+    await page.getByRole('button', { name: `Arbeitszeit ${span}, ${workTime}`, exact: true }).click();
+    await expectWorkTime(page.getByRole('dialog', { name: 'Eintrag Details', exact: true }), workTime);
+  });
+}
+
+for (const { name, before, after, rows, workTimes } of [
+  {
+    name: 'end',
+    before: DAY,
+    after: { ...DAY, clock_out: '2026-01-14T16:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 16:00', 'Mi., 14.01.2026, 17:00'],
+    workTimes: ['8 Std. 45 Min.', '9 Std. 45 Min.'],
+  },
+  {
+    name: 'recorded break',
+    before: { ...DAY, ...NOON_BREAK },
+    after: { ...DAY, ...NOON_BREAK, break_end: '2026-01-14T12:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 12:30', 'Mi., 14.01.2026, 13:00'],
+    workTimes: ['8 Std. 15 Min.', '7 Std. 45 Min.'],
+  },
+  {
+    // The shorter day stays below the rule's threshold, so its break goes.
+    name: 'end with an automatic break',
+    before: { ...DAY, automaticBreak: true },
+    after: { ...DAY, automaticBreak: true, clock_out: '2026-01-14T11:00:00.000Z' },
+    rows: ['Mi., 14.01.2026, 16:00', 'Mi., 14.01.2026, 12:00'],
+    workTimes: ['8 Std. 15 Min.', '4 Std. 45 Min.'],
+  },
+] satisfies ReadonlyArray<{
+  name: string;
+  before: RecordedWorkBlock;
+  after: RecordedWorkBlock;
+  rows: [string, string];
+  workTimes: [string, string];
+}>) {
+  test(`an open dialog that is only read follows another person's change of the ${name}`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, before);
+    await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+    await expect(dialog.getByText(rows[0], { exact: true })).toBeVisible();
+    await expectWorkTime(dialog, workTimes[0]);
+    await readBlock(page, after);
+    await expect(dialog.getByText(rows[1], { exact: true })).toBeVisible();
+    await expect(dialog.getByText(rows[0], { exact: true })).toHaveCount(0);
+    await expectWorkTime(dialog, workTimes[1]);
+  });
+}
+
+test("a typed end and its working time stay when another person's change arrives", async ({ page }) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK });
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '7']);
+  await readBlock(page, { clock_in: DAY.clock_in, clock_out: '2026-01-14T13:00:00.000Z' });
+  await expectShown(dialog, '14.01.2026', ['07:15', '12:00', '12:30', '17:00']);
+  await expectWorkTime(dialog, '9 Std. 15 Min.');
+  // Without the edit the dialog shows the block as it is recorded now.
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expectWorkTime(dialog, '6 Std. 45 Min.');
+});
+
+test('the working time follows the times while somebody edits them', async ({ page }) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK });
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '7']);
+  await expectWorkTime(dialog, '9 Std. 15 Min.');
+  await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
+  await expectWorkTime(dialog, '9 Std.');
+  // A break after the typed end lies outside the block and takes nothing off.
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '1']);
+  await expectWorkTime(dialog, '3 Std. 45 Min.');
+  await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await expectWorkTime(dialog, '8 Std. 15 Min.');
+});
+
+test('an end typed below the threshold takes the automatic break out of the working time', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, { ...DAY, automaticBreak: true });
+  await expectWorkTime(dialog, '8 Std. 15 Min.');
+  await typeInto(page, field(dialog, 'Arbeitsende'), ['1', '2']);
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+test('a block that ends with its break keeps its working time when the break ends later or the day changes', async ({
+  page,
+}) => {
+  const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' });
+  await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+  await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
+  await expect(field(dialog, 'Datum des Arbeitsblocks')).toHaveText('15.01.2026');
+  await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+for (const { name, breakStart, workTime } of [
+  { name: 'running block', breakStart: undefined, workTime: '3 Std. 45 Min.' },
+  { name: 'running break', breakStart: '2026-12-15T09:30:00.000Z', workTime: '3 Std. 15 Min.' },
+]) {
+  test(`a ${name} counts until now in the month view and in its details`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'));
+    await openContractFixture(page, 'entry-details');
+    await readBlock(page, {
+      clock_in: '2026-12-15T06:15:00.000Z',
+      ...(breakStart ? { break_start: breakStart } : {}),
+    });
+    await page.getByRole('button', { name: `Arbeitszeit 07:15–jetzt, ${workTime}`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+    await expect(dialog).toHaveAccessibleDescription('Aktive Sitzung');
+    await expect(dialog.getByText(workTime, { exact: true })).toBeVisible();
+  });
+}

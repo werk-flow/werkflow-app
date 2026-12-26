@@ -123,12 +123,61 @@ async function runFixture(): Promise<void> {
 
   const noEquipment = emptyStateFor({ total: 0, hasAnyEquipment: false }, {});
   assert.equal(noEquipment.onReset, undefined, 'an organization without equipment gets no reset');
+
+  // The maintenance plan's equipment region: a site that could not be read, or has nothing to choose.
+  const { MaintenancePlanEquipmentFieldset } = await import(
+    '@/components/service/maintenance-plan-form-sections'
+  );
+  const { EMPTY_MAINTENANCE_PLAN_FORM } = await import('@/components/service/maintenance-plan-form-state');
+  const planRegion = (
+    site: { isActive: boolean } | undefined,
+    isRevision: boolean,
+    refusal: string | undefined,
+    read: 'failed' | 'retrying' | 'loading' = 'failed',
+  ): string =>
+    renderToStaticMarkup(
+      createElement(BannerProvider, {
+        children: createElement(MaintenancePlanEquipmentFieldset, {
+          site: site && { id: 'site-1', name: 'Heizraum', address: '', equipment: [], ...site },
+          clientOption: {
+            client: null,
+            loading: !site && read !== 'failed',
+            loadFailure:
+              site || read === 'loading'
+                ? null
+                : {
+                    message: 'Anlagen nicht geladen.',
+                    retry: () => undefined,
+                    retrying: read === 'retrying',
+                  },
+          },
+          form: { ...EMPTY_MAINTENANCE_PLAN_FORM, siteId: 'site-1' },
+          setForm: () => undefined,
+          fieldErrors: refusal ? { equipmentIds: refusal } : {},
+          isRevision,
+        }),
+      }),
+    );
+  for (const read of ['failed', 'retrying', 'loading'] as const) {
+    const unread = planRegion(undefined, true, 'Diese Anlage gehört nicht zum Einsatzort.', read);
+    assert.match(unread, /id="maintenance-equipment"/, `${read}: a refused save can focus the region`);
+    assert.match(unread, /Diese Anlage gehört nicht zum Einsatzort\./, `${read}: the refusal stays`);
+    if (read === 'failed') assert.match(unread, /Erneut versuchen/, 'the failed read offers its retry');
+    if (read === 'loading') assert.match(unread, /Anlagen werden geladen/);
+  }
+  assert.match(planRegion({ isActive: true }, true, undefined), /erfasst\. Erfasse zuerst eine Anlage\./);
+  assert.match(planRegion({ isActive: true }, false, undefined), /Wähle einen anderen Einsatzort oder/);
+  assert.match(
+    planRegion({ isActive: false }, true, undefined),
+    /Stelle zuerst den Einsatzort wieder her/,
+    'a deactivated site takes no new equipment before it is restored',
+  );
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {
   await runFixture();
 } else {
-  test('the Anlagen empty state offers archived equipment only when nothing active exists, and its reset keeps the archive view', async () => {
+  test('the Anlagen empty state offers archived equipment only when nothing active exists, its reset keeps the archive view, and a plan without equipment names its way out', async () => {
     const child = Bun.spawn([process.execPath, import.meta.path], {
       cwd: `${import.meta.dir}/../..`,
       env: { ...process.env, [FIXTURE_FLAG]: '1' },

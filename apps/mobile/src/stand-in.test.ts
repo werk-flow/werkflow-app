@@ -162,7 +162,14 @@ test('a correction is filed once, shows as open from then on, and is refused whi
   expect(await send(first, 'Früher los.')).toBe('closed_period');
   await network(false);
   expect(await send(first, 'Früher los.')).toBe('offline');
+  // The first of these the server refuses, and the second one never leaves the phone.
+  await network(true, '&outdated=true');
+  expect(await send(first, 'Früher los.')).toBe('failed');
   await network(true);
+  expect(session.isOutdated()).toBe(true);
+  expect(await send(first, 'Früher los.')).toBe('failed');
+  await client.checkAccess();
+  expect((await endOf('Heizung warten')).review).toBeNull();
   expect(await send(first, 'Früher los.')).toBe('filed');
   expect(await send(first, 'Früher los.')).toBe('filed');
   expect(await send(first, 'Später los.')).toBe('earlier_stands');

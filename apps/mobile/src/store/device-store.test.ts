@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { z } from '@werkflow/contracts/zod';
 import { createDeviceStore, type Database, type DatabaseParts } from './device-store';
-import { failureOf, memoryDatabase } from './fixtures';
+import { DAMAGES, failureOf, memoryDatabase } from './fixtures';
 
 type Phone = ReturnType<typeof memoryDatabase>['phone'];
 const NOTE = "INSERT INTO notes (text) VALUES ('kept')";
@@ -25,6 +26,20 @@ test('a database without SQLCipher is refused before anything is written, and no
   expect(await failureOf(store.replace())).toEqual(refused('unencrypted'));
   expect(phone.file?.sqlite.query('SELECT name FROM sqlite_master').all()).toEqual([]);
   expect(phone.connections).toBe(0);
+});
+
+test('a build without SQLCipher never calls an encrypted store unreadable, and deletes nothing of it', async () => {
+  const { phone, parts } = await phoneWithNote();
+  phone.cipher = false;
+  const before = { key: phone.key, file: phone.file };
+  const store = createDeviceStore(parts, FIRST);
+  const wipe = store.wipe((database) => database.exec('DELETE FROM notes'));
+  for (const work of [store.use(notes), wipe, store.replace()])
+    expect(await failureOf(work)).toEqual(refused('unencrypted'));
+  expect(phone.key).toBe(before.key);
+  expect(phone.file).toBe(before.file);
+  phone.cipher = true;
+  expect(await createDeviceStore(parts, FIRST).use(notes)).toEqual({ count: 1 });
 });
 
 describe('a store nobody can read', () => {
@@ -70,6 +85,59 @@ describe('a store nobody can read', () => {
     await later.replace();
     expect(await later.use(notes)).toEqual({ count: 0 });
   });
+});
+
+describe('a file that is damaged behind its first page', () => {
+  /** Reads as the day's store does. */
+  const read = async (database: Database): Promise<void> => {
+    const row = z
+      .object({ snapshot: z.string() })
+      .parse(await database.first('SELECT text AS snapshot FROM notes'));
+    JSON.parse(row.snapshot);
+  };
+  for (const damage of DAMAGES)
+    test(`${damage}: it opens, the first read says unreadable, and a tap starts a new one`, async () => {
+      const { phone, parts } = await phoneWithNote();
+      if (phone.file) phone.file.damage = damage;
+      const store = createDeviceStore(parts, FIRST);
+      const { connections } = phone;
+      for (let time = 0; time < 2; time += 1)
+        expect(await failureOf(store.use(read))).toEqual(refused('unreadable'));
+      expect(phone.connections).toBe(connections);
+      expect(phone.file).not.toBeNull();
+      // Also after a restart, when nothing has read a damaged page yet.
+      await createDeviceStore(parts, FIRST).replace();
+      expect(await createDeviceStore(parts, FIRST).use(notes)).toEqual({ count: 0 });
+    });
+
+  test('a failure that says nothing about the file keeps the connection and its own words', async () => {
+    const { phone, parts } = await phoneWithNote();
+    const store = createDeviceStore(parts, FIRST);
+    const missing = await failureOf(store.use((database) => database.first('SELECT * FROM missing')));
+    expect(missing).toEqual(expect.objectContaining({ message: 'no such table: missing' }));
+    expect(await store.use(notes)).toEqual({ count: 1 });
+    expect(phone.connections).toBe(2);
+  });
+});
+
+test('a wipe leaves a store it cannot read as it is, with its key, and makes none', async () => {
+  const wipe = (parts: DatabaseParts) =>
+    createDeviceStore(parts, FIRST).wipe((database) => database.exec('DELETE FROM notes'));
+  for (const spoil of [
+    (phone: Phone) => phone.file && (phone.file.damage = DAMAGES[1]),
+    (phone: Phone) => (phone.key = 'ab'.repeat(32)),
+    (phone: Phone) => (phone.key = null),
+  ]) {
+    const { phone, parts } = await phoneWithNote();
+    spoil(phone);
+    const before = { key: phone.key, file: phone.file };
+    await wipe(parts);
+    expect(phone.key).toBe(before.key);
+    expect(phone.file).toBe(before.file);
+  }
+  const empty = memoryDatabase();
+  await wipe(empty.parts);
+  expect([empty.phone.key, empty.phone.file]).toEqual([null, null]);
 });
 
 test('a locked key store or a busy file passes: not unreadable, nothing replaced, and the next try opens', async () => {

@@ -1,7 +1,8 @@
 import { Linking, StyleSheet, View } from 'react-native';
-import { OPEN_ON_WEB, TAP_NOT_SAVED } from '@/clock-messages';
+import { OPEN_ON_WEB, STORAGE_FAILED, TAP_NOT_SAVED } from '@/clock-messages';
 import { Facts } from '@/components/facts';
 import { LegalLinks } from '@/components/legal-links';
+import { questionsBefore } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { useSignOut } from '@/components/sign-out';
 import { StandaloneScreen } from '@/components/standalone-screen';
@@ -13,7 +14,14 @@ import { openTimeOnWeb } from '@/components/web-pages';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { RECORD_ON_WEB, TIME_KEPT, UPDATE_APP, UPDATE_HELP, UPDATE_REASON, UPDATE_TITLE } from '@/messages';
 import { RUNNING_APP } from '@/running-app';
-import { saveTapAgain, useClock, useUnsentTime, useUnsentTimeWaits } from '@/session/phone-session';
+import {
+  retryClock,
+  saveTapAgain,
+  signOutHere,
+  useClock,
+  useUnsentTime,
+  useUnsentTimeWaits,
+} from '@/session/phone-session';
 import { APP_VARIANTS } from '@/variant';
 
 const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platform];
@@ -38,7 +46,7 @@ function NothingUnsent() {
 export function UpdateScreen() {
   const { view, failed } = useUnsentTime();
   const { unsaved, wrongClock } = useClock();
-  const { busy, signOut } = useSignOut('signOut');
+  const { busy, run } = useSignOut(() => signOutHere(questionsBefore('signOut')));
   return (
     <StandaloneScreen testID="screen-aktualisieren">
       <View style={styles.page}>
@@ -61,8 +69,9 @@ export function UpdateScreen() {
           />
         )}
         <UnsentTimePanel outdated />
+        {failed && <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} />}
         {!view && !failed && <NothingUnsent />}
-        <Button variant="danger" label="Abmelden" busy={busy} onPress={signOut} />
+        <Button variant="danger" label="Abmelden" busy={busy} onPress={() => void run()} />
       </View>
       <LegalLinks />
     </StandaloneScreen>

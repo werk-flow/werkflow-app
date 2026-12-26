@@ -1,8 +1,161 @@
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { toTimeActivitySelection, type TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { getLocalDayStart } from '@werkflow/domain/berlin';
 
-import { correctionFactToEntry, type TimeCorrectionApplicationProjection } from './types';
+import { snapshotSegments } from './snapshot-segments';
+import {
+  correctionFactToEntry,
+  type TimeCorrectionApplicationProjection,
+  type TimeCorrectionFact,
+} from './types';
+
+type LiveBoundary = Pick<TimeEntry, 'entryType' | 'timestamp' | 'userId' | 'correctionApplicationId'> & {
+  activityKind?: TimeCorrectionFact['activityKind'] | undefined;
+};
+
+type ApplicationsById = ReadonlyMap<string, TimeCorrectionApplicationProjection>;
+
+/** The live segments a correction replaces, itself or through the earlier corrections it corrects. */
+export function replacedSegmentIds(
+  application: TimeCorrectionApplicationProjection,
+  applicationById: ApplicationsById,
+): string[] {
+  return application.sources.flatMap(({ kind, id }) => {
+    if (kind === 'canonical_segment') return [id];
+    const earlier = kind === 'correction_application' ? applicationById.get(id) : undefined;
+    return earlier ? replacedSegmentIds(earlier, applicationById) : [];
+  });
+}
+
+/**
+ * The last fact of a correction that leaves its time open. Null when it ends with a clock-out, and
+ * for a correction without facts: a deletion leaves nothing open.
+ */
+export function openFactOf(facts: readonly TimeCorrectionFact[]): TimeCorrectionFact | null {
+  const last = facts
+    .toSorted((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp))
+    .at(-1);
+  return last && last.entryType !== 'clock_out' ? last : null;
+}
+
+/**
+ * Whether a live entry ends its segment or carries it on over a Berlin midnight, and is not its start.
+ * One that an earlier correction kept does, whatever activity that correction gave it.
+ */
+function goesOnAfterStart(live: LiveBoundary): boolean {
+  const { entryType, timestamp, activityKind } = live;
+  if (live.correctionApplicationId || entryType === 'clock_out') return true;
+  if (entryType === 'break_end') return activityKind === 'break';
+  return Date.parse(timestamp) === getLocalDayStart(new Date(timestamp)).getTime();
+}
+
+/**
+ * A boundary that live capture recorded of a corrected segment, as a fact of the correction that left
+ * its time open at `open`; null when the correction hides it. A correction of time that still runs
+ * cannot know the end, so it hides nothing after its last time. The fact counts for the correction's
+ * person, activity and job, and has an id of its own, so that a next correction can name it.
+ */
+export function recordedAfterOpenFact(
+  open: TimeCorrectionFact,
+  segmentId: string,
+  live: LiveBoundary,
+): TimeCorrectionFact | null {
+  const { entryType, timestamp } = live;
+  return live.userId === open.userId &&
+    Date.parse(timestamp) > Date.parse(open.timestamp) &&
+    goesOnAfterStart(live)
+    ? { ...open, factId: `live:${segmentId}:${timestamp}:${entryType}`, entryType, timestamp }
+    : null;
+}
+
+/**
+ * From when a view that starts at `viewStart` reads the approved corrections: the start of the Berlin
+ * day before, since time corrected before midnight goes on after it, with its new activity.
+ */
+export function correctionsReadFrom(viewStart: string): string {
+  return getLocalDayStart(new Date(Date.parse(viewStart) - 1)).toISOString();
+}
+
+/** What the clock shows of the activity that runs. */
+type RunningActivity = {
+  startedAt: string;
+  /** Null for a correction stored without the details of its activities. */
+  selection: TimeActivitySelection | null;
+  /** The last activity before it that is no break; null when `segments` hold none or it lacks its details. */
+  before: TimeActivitySelection | null;
+};
+
+type RunningPart = Pick<TimeSegmentFact, 'kind' | 'startedAt' | 'endedAt'> &
+  Pick<RunningActivity, 'selection'>;
+
+/**
+ * The activity that runs in a shift with the corrections applied. It starts with the time that its
+ * correction left open, from the evening before when that goes on at midnight. `segments` are the
+ * shift's live ones that the day's read holds. Null when nothing runs: the clock still counts work
+ * whose deletion was approved while it ran.
+ */
+export function runningActivity(
+  segments: readonly TimeSegmentFact[],
+  applications: readonly TimeCorrectionApplicationProjection[],
+): RunningActivity | null {
+  const correctedIds = new Set(applications.flatMap(({ sources }) => sources.map(({ id }) => id)));
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
+  const parts = segments
+    .filter(({ id }) => !correctedIds.has(id))
+    .map(
+      (segment): RunningPart => ({
+        kind: segment.kind,
+        startedAt: segment.startedAt,
+        endedAt: segment.endedAt,
+        selection: toTimeActivitySelection(segment),
+      }),
+    );
+  for (const application of applications.filter(({ applicationId }) => !correctedIds.has(applicationId))) {
+    const replaced = replacedSegmentIds(application, applicationById);
+    const last = segments.findLast(({ id }) => replaced.includes(id));
+    if (!last) continue;
+    const { facts } = application.snapshot;
+    for (const part of snapshotSegments(facts)) {
+      // Two drives that meet at midnight are one part: the later one's details go on.
+      const end = part.endedAt === null ? Infinity : Date.parse(part.endedAt);
+      const activity = facts.findLast(({ timestamp }) => Date.parse(timestamp) < end)?.activity;
+      parts.push({
+        kind: part.activityKind,
+        startedAt: part.startedAt,
+        // Time that a correction left open runs to the end recorded since.
+        endedAt: part.endedAt ?? last.endedAt,
+        selection: activity?.kind === part.activityKind ? activity : null,
+      });
+    }
+  }
+  parts.sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt));
+  const index = parts.findLastIndex(({ endedAt }) => endedAt === null);
+  const running = parts[index];
+  if (!running) return null;
+  const before = parts.slice(0, index).findLast(({ kind }) => kind !== 'break');
+  return { startedAt: running.startedAt, selection: running.selection, before: before?.selection ?? null };
+}
+
+/** What `recordedAfterOpenFact` keeps for one correction. A deletion has no fact and hides everything. */
+function recordedAfterCorrection(
+  application: TimeCorrectionApplicationProjection,
+  entries: readonly TimeEntry[],
+  applicationById: ApplicationsById,
+): TimeEntry[] {
+  const open = openFactOf(application.snapshot.facts);
+  if (!open) return [];
+  const segmentIds = new Set(replacedSegmentIds(application, applicationById));
+  const correctedIds = new Set(application.sources.map(({ id }) => id));
+  return entries.flatMap((entry) => {
+    const { canonicalSegmentId: segmentId, correctionApplicationId = '' } = entry;
+    if (!segmentId || !(segmentIds.has(segmentId) || correctedIds.has(correctionApplicationId))) return [];
+    const fact = recordedAfterOpenFact(open, segmentId, entry);
+    return fact ? [{ ...correctionFactToEntry(fact, application), canonicalSegmentId: segmentId }] : [];
+  });
+}
 
 function isSuppressed(
   entry: TimeEntry,
@@ -17,10 +170,16 @@ function isSuppressed(
   );
 }
 
+/**
+ * The entries with the corrections applied: each correction replaces its sources by its own facts,
+ * and what live capture recorded after an open one stays (`recordedAfterCorrection`).
+ */
 export function applyApprovedTimeCorrections(
   entries: readonly TimeEntry[],
   applications: readonly TimeCorrectionApplicationProjection[],
   organizationId: string,
+  /** Corrections that took away an end they knew: the end does not come back. */
+  tookAwayEnd: ReadonlySet<string> = new Set(),
 ): TimeEntry[] {
   const suppressedLegacyIds = new Set<string>();
   const suppressedSegmentIds = new Set<string>();
@@ -36,13 +195,16 @@ export function applyApprovedTimeCorrections(
     }
   }
 
+  const applicationById = new Map(applications.map((entry) => [entry.applicationId, entry]));
   const correctedEntries = applications.flatMap((application) =>
     suppressedApplicationIds.has(application.applicationId)
       ? []
-      : application.snapshot.facts.map((fact) => ({
-          ...correctionFactToEntry(fact, application),
-          organizationId,
-        })),
+      : [
+          ...application.snapshot.facts.map((fact) => correctionFactToEntry(fact, application)),
+          ...(tookAwayEnd.has(application.applicationId)
+            ? []
+            : recordedAfterCorrection(application, entries, applicationById)),
+        ].map((entry) => ({ ...entry, organizationId })),
   );
 
   return [

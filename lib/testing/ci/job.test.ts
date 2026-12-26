@@ -16,9 +16,9 @@ import {
   runJob,
   writePlan,
 } from '../fixtures/ci-job-repository';
+import { CI_JOBS } from './dag';
 import { type CiResult, readLedger, readResult, resultFileName, type RunPlan } from './results';
 import { plannedWork } from './run-plan';
-import { UNIT_TEST_TIMEOUT_MS } from '../../../scripts/unit-test-timeout';
 
 const ledgerOf = (path: string): CiResult[] => {
   const receipts = readLedger(path);
@@ -46,34 +46,6 @@ test("a CI runner's Plan start in a changed checkout reaches the ledger without 
       producer: null,
       runUrl: RUN_URL,
     });
-  });
-});
-
-test("Plan records a cost denial and Check prints it from the current attempt's receipt", () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    const results = join(folder, 'run');
-    const denial =
-      'Planned integration cost 153.38 job-minutes (limit 118.35).\nLargest selected groups: audit:visual';
-    const env = {
-      CI_EVENT: 'pr',
-      CI_RESULTS_DIR: results,
-      CI_PRODUCER: 'mac-standin',
-      CI_RUN_URL: RUN_URL,
-      CI_RUN_ATTEMPT: '2',
-      CI_BASE_SHA: 'HEAD',
-    };
-    expect(runJob(root, 'plan', { ...env, PLAN_OUTPUT: `ci_cost_denial=${JSON.stringify(denial)}\n` })).toBe(
-      1,
-    );
-    expect(readResult(join(results, 'plan.json'))).toMatchObject({ status: 'failed', costDenial: denial });
-    const check = spawnSync(process.execPath, ['scripts/ci/job.ts', 'check'], {
-      cwd: root,
-      env: { NODE_ENV: 'test', PATH: process.env.PATH, ...env, CI_NEEDS: '{"plan":{"result":"failure"}}' },
-      encoding: 'utf8',
-    });
-    expect(check.status).toBe(1);
-    expect(check.stdout).toContain(denial);
   });
 });
 
@@ -265,6 +237,10 @@ const FIXTURE_OUTPUTS = {
   component_shards: '[{"shard":1,"groups":"ui:contracts:work"}]',
 };
 
+/** The skips of a plan that runs only Plan and Check. */
+const everyJobSkipped = (reason: string): RunPlan['skips'] =>
+  Object.fromEntries(CI_JOBS.filter((job) => job !== 'plan' && job !== 'check').map((job) => [job, reason]));
+
 /** An integration run of the fixture's tree in the ledger: its Plan start, its passed Plan on `base` with `work`, and its passed Check. */
 function integrationPass(root: string, ledger: string, base: string, work: readonly string[]): string {
   const integration = 'https://ci.example/runs/1';
@@ -279,7 +255,7 @@ function integrationPass(root: string, ledger: string, base: string, work: reado
     runUrl: integration,
     base,
     plan: {
-      jobs: ['plan', 'fast', 'sql', 'components', 'check'],
+      jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'check'],
       skips: {},
       shards: [],
       outputs: FIXTURE_OUTPUTS,
@@ -392,7 +368,14 @@ test('a push runs its jobs when the integration pass of its tree diffed against 
       integrationPass(root, ledger, base, required);
       const plan = pushPlan(root, join(folder, `run-${index}`), ledger, 'HEAD');
       expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-      expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'check']);
+      expect('plan' in plan && plan.plan?.jobs).toEqual([
+        'plan',
+        'lint',
+        'fast',
+        'sql',
+        'components',
+        'check',
+      ]);
     }
   });
 });
@@ -405,7 +388,7 @@ const plannerLines = (outputs: Record<string, string>): string =>
 
 /**
  * An integration run of the fixture, `https://ci.example/runs/1`, whose attempt 1 planned against
- * `base` (only Fast, unless `plan` says otherwise), and whose planner selects only Fast.
+ * `base` (only Fast, unless `plan` says otherwise), and whose planner selects only Lint and Fast.
  */
 function integrationAttempt(root: string, folder: string, base: string, plan?: RunPlan) {
   const run = join(folder, 'run');
@@ -423,6 +406,7 @@ function integrationAttempt(root: string, folder: string, base: string, plan?: R
     PLAN_OUTPUT: plannerLines({
       ...EMPTY_OUTPUTS,
       static: 'static:migration-order',
+      selected_lint: 'static:lint',
       selected_static: 'static:migration-order',
     }),
   };
@@ -442,8 +426,10 @@ test("an attempt that plans again never passes Check on an earlier Plan's result
     expect(runJob(root, 'plan', { ...second, CI_BASE_SHA: baseB })).toBe(0);
     expect(readResult(join(integration.CI_RESULTS_DIR, resultFileName('plan', null)))).toMatchObject({
       base: baseB,
-      plan: { jobs: ['plan', 'fast', 'check'] },
+      plan: { jobs: ['plan', 'lint', 'fast', 'check'] },
     });
+    // Lint passes under the new Plan, so only Fast's earlier result can fail Check.
+    expect(runJob(root, 'lint', second)).toBe(0);
     expect(runJob(root, 'check', second)).toBe(1);
   });
 });
@@ -455,11 +441,11 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
     const integration = integrationAttempt(root, folder, head, {
       jobs: ['plan', 'fast', 'components', 'check'],
       skips: {
+        lint: 'None.',
         sql: 'None.',
         invoices: 'None.',
         android: 'None.',
         ios: 'None.',
-        midnight: 'None.',
         browser: 'None.',
       },
       shards: [],
@@ -497,7 +483,7 @@ test('a ledger that rejects appends and reads leaves Plan passed, with the full 
     expect(code).toBe(0);
     const plan = readResult(join(run, resultFileName('plan', null)));
     expect(plan).toMatchObject({ status: 'passed', reusedFrom: null });
-    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'fast', 'sql', 'components', 'check']);
+    expect('plan' in plan && plan.plan?.jobs).toEqual(['plan', 'lint', 'fast', 'sql', 'components', 'check']);
   });
 });
 
@@ -511,16 +497,7 @@ test("off GitHub, Check fails without a scheduler report when this run's Plan is
     // A rerun of the same run: its Plan fails (no CI_BASE_SHA) over the plan an earlier attempt passed.
     const rerun = join(folder, 'rerun');
     const reason = 'The integration run https://ci.example/runs/1 passed this exact tree.';
-    const skips = {
-      fast: reason,
-      sql: reason,
-      components: reason,
-      invoices: reason,
-      android: reason,
-      ios: reason,
-      midnight: reason,
-      browser: reason,
-    };
+    const skips = everyJobSkipped(reason);
     writePlan(root, rerun, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
     // The earlier attempt's plan alone passes Check, so only the rerun's failed Plan can fail it.
     expect(runJob(root, 'check', { ...variables, CI_RESULTS_DIR: rerun })).toBe(0);
@@ -564,8 +541,7 @@ test("a pull request's Check needs the comparison of a converted screen, and the
     const check = (event: 'pr' | 'integration', body: string): number | null => {
       writeFileSync(pull, JSON.stringify({ body }));
       const run = join(folder, event);
-      const jobs = ['fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'];
-      const skips = Object.fromEntries(jobs.map((job) => [job, 'nothing selected']));
+      const skips = everyJobSkipped('nothing selected');
       writePlan(root, run, {
         event,
         base,
@@ -622,16 +598,7 @@ test("Check's start reaches the ledger before its end, so a cancelled Check stil
     const run = join(folder, 'run');
     const ledger = join(folder, 'ledger.jsonl');
     const reason = 'The integration run https://ci.example/runs/1 passed this exact tree.';
-    const skips = {
-      fast: reason,
-      sql: reason,
-      components: reason,
-      invoices: reason,
-      android: reason,
-      ios: reason,
-      midnight: reason,
-      browser: reason,
-    };
+    const skips = everyJobSkipped(reason);
     writePlan(root, run, { plan: { jobs: ['plan', 'check'], skips, shards: [], outputs: EMPTY_OUTPUTS } });
     const code = runJob(root, 'check', {
       CI_EVENT: 'integration',
@@ -703,92 +670,84 @@ test("a full run's Check records the failed groups no landed plan selected, and 
   });
 });
 
-test('off GitHub Actions the midnight job never sleeps: started before its hold ends it fails at once, after it passes', () => {
-  inFolder((folder) => {
-    const root = fixture(folder);
-    for (const [name, until, passes] of [
-      ['early', '2100-01-01T00:10:00.000Z', false],
-      ['due', '2000-01-01T23:10:00.000Z', true],
-    ] as const) {
-      const run = join(folder, name);
+/** The midday after the 23:40 a proof acts on: the fixed clock reads noon of 26 November. */
+const MOVED = ['set 2026-11-27T11:00:00.000Z', 'restore'];
+test.each([
+  ['a GitHub-hosted runner moves the clock first and restores it', 'github-hosted', '', MOVED],
+  ['a clock that did not move is restored too', 'github-hosted', 'set', MOVED],
+  // A Mac or a workstation has a clock others use.
+  ['any other runner keeps its clock', 'self-hosted', '', []],
+] as const)(
+  "a failed shard near midnight: %s, and the result's times are real",
+  (_case, runner, refusedAction, expected) => {
+    inFolder((folder) => {
+      const root = fixture(folder);
+      // Stands in for the script that moves the kernel clock: this machine's clock never moves.
+      mkdirSync(join(root, '.github/scripts'), { recursive: true });
+      const calls = join(folder, 'calls');
+      writeFileSync(calls, '');
+      writeFileSync(
+        join(root, '.github/scripts/shift-clock.sh'),
+        `echo "$*" >> ${calls}\ntest "$1" != "$REFUSED_ACTION"\n`,
+      );
+      git(root, 'add', '--all');
+      git(root, 'commit', '--quiet', '--message', 'stub');
+      const run = join(folder, 'run');
       writePlan(root, run, {
         plan: {
-          jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
+          jobs: ['plan', 'browser', 'check'],
           skips: {},
           shards: [{ shard: 1, groups: 'golden:p1-24a' }],
-          outputs: { ...EMPTY_OUTPUTS, midnight_until: until },
+          outputs: EMPTY_OUTPUTS,
         },
       });
-      // A job that slept for its hold would outlast the test's timeout.
       const code = runJob(
         root,
-        'midnight',
+        'browser',
         {
           CI_EVENT: 'integration',
           CI_RESULTS_DIR: run,
-          CI_PRODUCER: 'mac-standin',
+          CI_PRODUCER: 'github-actions',
           CI_RUN_URL: RUN_URL,
-          GITHUB_ACTIONS: '',
+          CI_SHARD: '1',
+          // No build to serve, so the shard fails before it starts a server.
+          CI_BUILD_TAR: join(folder, 'missing.tar'),
+          CI_MIDNIGHT_PROOF: 'true',
+          RUNNER_ENVIRONMENT: runner,
+          REFUSED_ACTION: refusedAction,
         },
         { fixedClock: true },
       );
-      const midnight = readResult(join(run, resultFileName('midnight', null)));
-      expect([name, code, 'status' in midnight && midnight.status]).toEqual([
-        name,
-        passes ? 0 : 1,
-        passes ? 'passed' : 'failed',
-      ]);
-    }
-  });
-});
+      expect(readFileSync(calls, 'utf8').split('\n').filter(Boolean)).toEqual([...expected]);
+      expect(code).toBe(1);
+      expect(readResult(join(run, resultFileName('browser', 1)))).toMatchObject({
+        status: 'failed',
+        startedAt: '2026-11-26T11:00:00.000Z',
+        completedAt: '2026-11-26T11:00:00.000Z',
+      });
+    });
+  },
+);
 
-test("on GitHub Actions the midnight job ends its hold at once when the run's Fast failed", () => {
+test.each([
+  ['main', 1],
+  ['production', 1],
+  ['proof-branch', 0],
+] as const)('a midnight proof on %s: its Plan ends %i, and one that ships never plans', (branch, ends) => {
   inFolder((folder) => {
     const root = fixture(folder);
     const run = join(folder, 'run');
-    writePlan(root, run, {
-      plan: {
-        jobs: ['plan', 'fast', 'midnight', 'browser', 'check'],
-        skips: {},
-        shards: [{ shard: 1, groups: 'golden:p1-24a' }],
-        outputs: { ...EMPTY_OUTPUTS, midnight_until: '2100-01-01T00:10:00.000Z' },
-      },
+    const code = runJob(root, 'plan', {
+      CI_EVENT: 'full',
+      CI_FULL_REASON: 'Midnight proof run',
+      CI_RESULTS_DIR: run,
+      CI_PRODUCER: 'github-actions',
+      CI_RUN_URL: RUN_URL,
+      CI_BASE_SHA: git(root, 'rev-parse', 'HEAD'),
+      CI_MIDNIGHT_PROOF: 'true',
+      GITHUB_REF_NAME: branch,
     });
-    // The Actions API through a stub gh: the run attempt's jobs, with Fast failed.
-    const stub = join(folder, 'bin');
-    mkdirSync(stub);
-    writeFileSync(join(stub, 'gh'), '#!/bin/sh\necho "$*" >> "$STUB/gh.calls"\ncat "$STUB/jobs.json"\n');
-    chmodSync(join(stub, 'gh'), 0o755);
-    writeFileSync(
-      join(stub, 'jobs.json'),
-      JSON.stringify([{ jobs: [{ name: 'Fast', status: 'completed', conclusion: 'failure' }] }]),
-    );
-    // A hold that ignored the failed Fast would sleep until 2100; the unit hang guard ends it instead.
-    const job = spawnSync(process.execPath, ['scripts/ci/job.ts', 'midnight'], {
-      cwd: root,
-      encoding: 'utf8',
-      timeout: UNIT_TEST_TIMEOUT_MS,
-      env: {
-        NODE_ENV: 'test',
-        PATH: `${stub}:${process.env.PATH}`,
-        HOME: process.env.HOME,
-        STUB: stub,
-        CI_EVENT: 'integration',
-        CI_RESULTS_DIR: run,
-        CI_PRODUCER: 'github-actions',
-        CI_RUN_URL: RUN_URL,
-        GITHUB_ACTIONS: 'true',
-        GITHUB_REPOSITORY: 'o/r',
-        GITHUB_RUN_ID: '7',
-        GITHUB_RUN_ATTEMPT: '1',
-      },
-    });
-    expect(job.signal, 'the hold slept instead of ending on the failed Fast').toBeNull();
-    const midnight = readResult(join(run, resultFileName('midnight', null)));
-    expect([job.status, 'status' in midnight && midnight.status]).toEqual([0, 'passed']);
-    expect(job.stdout).toContain('Fast ended failure, so no browser shard of this run can start.');
-    expect(readFileSync(join(stub, 'gh.calls'), 'utf8')).toBe(
-      'api --paginate --slurp repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100\n',
-    );
+    const plan = readResult(join(run, 'plan.json'));
+    expect([code, 'plan' in plan && plan.plan !== undefined]).toEqual([ends, ends === 0]);
   });
 });

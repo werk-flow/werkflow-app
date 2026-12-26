@@ -23,8 +23,10 @@ const GLYPH_ROUND = cn(ROUND, 'glyph before:size-4');
  * The round sign in front of an item that names its kind: grey, because a kind is no state. A `StatusPill`
  * or a `Marker` beside it carries the state.
  */
-export function KindIcon(props: { kind: KindName } | { action: LucideIcon }): React.ReactNode {
-  // A next step repeats the glyph of its action.
+export function KindIcon(
+  props: { kind: KindName; selected?: boolean } | { action: LucideIcon },
+): React.ReactNode {
+  // A next step repeats the glyph of its action. A record's file brings its own (shared/record-rows).
   if ('action' in props)
     return (
       <span data-slot="kind-icon" className={cn(ROUND, 'bg-muted text-foreground')}>
@@ -32,7 +34,16 @@ export function KindIcon(props: { kind: KindName } | { action: LucideIcon }): Re
       </span>
     );
   return (
-    <span data-slot="kind-icon" className={cn(GLYPH_ROUND, 'bg-muted text-foreground', KINDS[props.kind])} />
+    <span
+      data-slot="kind-icon"
+      // In a selected row, whose fill is the accent, the round stands on the page's ground.
+      className={cn(
+        GLYPH_ROUND,
+        KINDS[props.kind],
+        'text-foreground',
+        props.selected ? 'bg-background' : 'bg-muted',
+      )}
+    />
   );
 }
 

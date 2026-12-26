@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { DialogLoadingShell } from '@/components/shared/dialog-loading-shell';
 import { useBanner } from '@/components/ui/banner';
 
@@ -16,6 +16,8 @@ const LOAD_FAILED_MESSAGE =
 export type LazyDialog<P extends DialogOpenProps> = {
   /** Starts the download on the opener's intent (hover, focus, press, an opened menu). */
   preload: () => void;
+  /** The download itself, for a step that needs the dialog to go on; a failed one rejects. */
+  load: () => Promise<unknown>;
   /** Shows a shell while open until the module arrives, then keeps the dialog mounted. */
   Dialog: (props: P) => ReactNode;
   /** True while an open dialog waits for its download. */
@@ -87,6 +89,12 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
     const current = useLoadState();
     const { showBanner } = useBanner();
     const { open, onOpenChange } = props;
+    // Only opening runs the effect. A caller's new `onOpenChange` on a later render must not:
+    // it would close a dialog that opened from this one and still waits for its download.
+    const closeOpen = useEffectEvent(() => onOpenChange(false));
+    const reportFailure = useEffectEvent(() =>
+      showBanner({ variant: 'error', message: LOAD_FAILED_MESSAGE }),
+    );
 
     useEffect(() => {
       if (!open) return;
@@ -96,7 +104,7 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       let waiting = true;
       const close = (): void => {
         waiting = false;
-        onOpenChange(false);
+        closeOpen();
       };
       closeWaitingOpen = close;
       start().then(
@@ -106,15 +114,15 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
         () => {
           if (closeWaitingOpen === close) closeWaitingOpen = null;
           if (!waiting) return;
-          onOpenChange(false);
-          showBanner({ variant: 'error', message: LOAD_FAILED_MESSAGE });
+          closeOpen();
+          reportFailure();
         },
       );
       return () => {
         waiting = false;
         if (closeWaitingOpen === close) closeWaitingOpen = null;
       };
-    }, [open, onOpenChange, showBanner]);
+    }, [open]);
 
     if (current.status !== 'loaded')
       return open ? <DialogLoadingShell open={open} onOpenChange={onOpenChange} /> : null;
@@ -137,6 +145,7 @@ export function lazyDialog<P extends DialogOpenProps>(load: () => Promise<Compon
       // eslint-disable-next-line no-restricted-syntax -- an intent download that fails costs nothing yet: the open that needs the dialog retries it and reports the failure
       start().catch(() => undefined);
     },
+    load: start,
     Dialog,
     useWaiting,
   };
