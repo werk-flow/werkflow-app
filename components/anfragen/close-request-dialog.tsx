@@ -3,16 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,7 +30,7 @@ interface CloseRequestDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Fires after the server confirmed; the page marks itself until refreshed props land. */
-  onSaved?: () => void;
+  onSaved: () => void;
 }
 
 interface CloseRequestFieldsProps {
@@ -60,7 +51,7 @@ function CloseRequestFields({
 }: CloseRequestFieldsProps) {
   return (
     <>
-      <Field label="Grund" htmlFor="close-reason" required>
+      <Field density="form" label="Grund" htmlFor="close-reason" required>
         <Select
           value={reason}
           onValueChange={(value) => {
@@ -81,7 +72,7 @@ function CloseRequestFields({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Notiz" htmlFor="close-note">
+      <Field density="form" label="Notiz" htmlFor="close-note">
         <Textarea
           placeholder="Optionale Ergänzung, z. B. was stattdessen vereinbart wurde…"
           value={note}
@@ -125,7 +116,7 @@ export function CloseRequestDialog({ requestId, open, onOpenChange, onSaved }: C
         return;
       }
       handleOpenChange(false);
-      onSaved?.();
+      onSaved();
       showBanner({ variant: 'success', message: 'Anfrage wurde geschlossen.' });
       router.refresh();
     } catch {
@@ -134,40 +125,34 @@ export function CloseRequestDialog({ requestId, open, onOpenChange, onSaved }: C
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isLoading}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Anfrage ohne Auftrag schließen</DialogTitle>
-          <DialogDescription>
-            Die Anfrage bleibt mit ihrer Historie erhalten und kann bei Bedarf wieder geöffnet werden.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
-            <CloseRequestFields
-              reason={reason}
-              onReasonChange={setReason}
-              note={note}
-              onNoteChange={setNote}
-              disabled={isLoading}
-            />
-            <ErrorText>{error}</ErrorText>
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-              disabled={isLoading}
-            >
-              Abbrechen
-            </Button>
-            <Button pending={isLoading} type="submit" disabled={isLoading}>
-              Anfrage schließen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={handleOpenChange}
+      size="md"
+      title="Anfrage ohne Auftrag schließen"
+      description="Die Anfrage bleibt mit ihrer Historie erhalten und kann bei Bedarf wieder geöffnet werden."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: (event) => void handleSubmit(event),
+          submit: { label: 'Anfrage schließen', pending: isLoading },
+          error,
+          sections: [
+            {
+              fields: (
+                <CloseRequestFields
+                  reason={reason}
+                  onReasonChange={setReason}
+                  note={note}
+                  onNoteChange={setNote}
+                  disabled={isLoading}
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }

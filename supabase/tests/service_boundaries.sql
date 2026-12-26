@@ -151,6 +151,9 @@ declare
   v_case public.service_cases%rowtype;
   v_repeat public.service_cases%rowtype;
   v_converted public.service_cases%rowtype;
+  v_summary constant text := repeat('Ö', 300) || repeat('x', 1700);
+  -- Each character takes six bytes in the event's JSON text.
+  v_details constant text := repeat(chr(31), 20000);
   v_update jsonb := jsonb_build_object(
     'summary', 'Heizung ausgefallen SQL', 'urgency', 'notfall', 'status', 'visit_required',
     'chargeContext', 'suspected_warranty', 'accessInstructions', 'Zugang über den Hof',
@@ -225,7 +228,7 @@ begin
   ) values (
     '18000000-0000-0000-0000-000000000057', '18000000-0000-0000-0000-000000000010',
     '18000000-0000-0000-0000-000000000020', '18000000-0000-0000-0000-000000000021',
-    '18000000-0000-0000-0000-000000000001', 'Heizung kalt SQL', 'Kalte Heizkörper seit dem Morgen.',
+    '18000000-0000-0000-0000-000000000001', v_summary, v_details,
     'hoch', 'ANF-SQL-19'
   );
   v_converted := public.create_service_case(
@@ -234,15 +237,39 @@ begin
       'chargeContext', 'unknown', 'equipmentIds', '[]'::jsonb),
     '18000000-0000-0000-0000-000000000001', '18000000-0000-0000-0000-000000000059'
   );
+  if v_converted.original_details is distinct from v_details then
+    raise exception 'service case conversion did not preserve all 20000 characters of request details';
+  end if;
+  if v_converted.original_statement is distinct from v_summary
+    or v_converted.summary is distinct from repeat('Ö', 300) then
+    raise exception 'service case conversion must keep the full request statement and use its first 300 characters as the summary';
+  end if;
   if v_converted.intake_type is distinct from 'request'
     or v_converted.source_request_id is distinct from '18000000-0000-0000-0000-000000000057'
-    or v_converted.original_statement is distinct from 'Heizung kalt SQL'
-    or v_converted.original_details is distinct from 'Kalte Heizkörper seit dem Morgen.'
     or v_converted.urgency is distinct from 'hoch'
     or (select status from public.client_requests where id = '18000000-0000-0000-0000-000000000057') is distinct from 'umgewandelt'
     or exists (select 1 from public.service_case_equipment_links where service_case_id = v_converted.id) then
     raise exception 'request conversion did not keep the request wording, urgency and empty equipment scope';
   end if;
+
+  perform public.update_service_case(
+    v_converted.organization_id, v_converted.id, v_converted.version,
+    jsonb_build_object(
+      'summary', v_converted.summary, 'status', 'resolved', 'urgency', 'hoch', 'chargeContext', 'unknown',
+      'accessInstructions', repeat(chr(31), 3000), 'triageNote', repeat(chr(31), 5000),
+      'resolutionNote', repeat(chr(31), 5000), 'equipmentIds', '[]'::jsonb
+    ), 'Fall geprüft', '18000000-0000-0000-0000-000000000001', '18000000-0000-0000-0000-00000000005c'
+  );
+  if not exists (
+    select 1 from public.service_case_events
+    where service_case_id = v_converted.id and request_operation = 'update'
+      and before_snapshot->>'original_details' = v_details
+      and after_snapshot->>'original_details' = v_details
+      and after_snapshot->>'triage_note' = repeat(chr(31), 5000)
+  ) then
+    raise exception 'triage of a converted service case must retain full request details in both snapshots';
+  end if;
+
   begin
     perform public.create_service_case(
       '18000000-0000-0000-0000-000000000010', '18000000-0000-0000-0000-00000000005a',
