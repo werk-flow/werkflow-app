@@ -9,6 +9,7 @@ import { createNewEmailStepHandlers } from '@/components/settings/email-change-n
 import {
   deriveEmailChangeTimers,
   countdownEnd,
+  CODE_FIELD_ID,
   newEmailSchema,
   type CompletionState,
   type EmailChangeTimers,
@@ -16,6 +17,7 @@ import {
 } from '@/components/settings/email-change-wizard-state';
 import { useBanner } from '@/components/ui/banner';
 import { useUserProfile } from '@/components/user/user-profile-context';
+import { useCodeFailure } from '@/hooks/use-code-failure';
 import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import {
@@ -30,6 +32,7 @@ export type EmailChangeWizard = {
   wizardState: EmailChangeWizardState;
   completionState: CompletionState | null;
   formError: string | null;
+  codeError: string | null;
   currentOtpCode: string;
   setCurrentOtpCode: (value: string) => void;
   newEmailOtpCode: string;
@@ -126,7 +129,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const [wizardState, setWizardState] = useState(initialState);
   const [completionState, setCompletionState] = useState<CompletionState | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  const { codeError, formError, refuseCode, clearCodeError, setFormError } = useCodeFailure(CODE_FIELD_ID);
   const [currentOtpCode, setCurrentOtpCode] = useState('');
   const [newEmailOtpCode, setNewEmailOtpCode] = useState('');
   const tasks = useEmailChangeTasks();
@@ -159,6 +162,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     showBanner,
     setWizardState,
     setFormError,
+    refuseCode,
     setCompletionState,
     setCurrentOtpCode,
     setNewEmailOtpCode,
@@ -169,10 +173,17 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     wizardState,
     completionState,
     formError,
+    codeError,
     currentOtpCode,
-    setCurrentOtpCode,
+    setCurrentOtpCode: (value) => {
+      setCurrentOtpCode(value);
+      clearCodeError();
+    },
     newEmailOtpCode,
-    setNewEmailOtpCode,
+    setNewEmailOtpCode: (value) => {
+      setNewEmailOtpCode(value);
+      clearCodeError();
+    },
     isStarting: tasks.isStarting,
     isCurrentOtpSubmitting: tasks.isCurrentOtpSubmitting,
     isCurrentOtpResending: tasks.isCurrentOtpResending,

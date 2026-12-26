@@ -8,6 +8,9 @@ import {
   type EmailChangeWizardState,
 } from '@/lib/settings/email-change.types';
 
+/** The code field of whichever step is open; only one step shows at a time. */
+export const CODE_FIELD_ID = 'email-change-code';
+
 export const newEmailSchema = z.object({
   email: z.string().trim().email('Bitte gib eine gültige E-Mail-Adresse ein.'),
 });
@@ -91,6 +94,18 @@ export function applyResultError(
 ): void {
   setState(result.state);
   setError(result.success ? null : translateActionError(result.error));
+}
+
+/** The answer to a typed code: a wrong code is the field's problem, any other failure the step's. */
+export function applyCodeResult(
+  result: EmailChangeActionResult,
+  setState: (state: EmailChangeWizardState) => void,
+  setError: (error: string | null) => void,
+  refuseCode: (error: string) => void,
+): void {
+  applyResultError(result, setState, setError);
+  if (!result.success && (result.error === 'invalid_code' || result.error === 'new_email_invalid_code'))
+    refuseCode(translateActionError(result.error));
 }
 
 export type EmailChangeTimers = {
