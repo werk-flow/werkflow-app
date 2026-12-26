@@ -197,6 +197,9 @@ test('the message about a match leaves the page with the caller it speaks of', a
   await expect(page.getByRole('main')).toContainText('Bernd Beispiel');
   await expect(create).toBeVisible();
   await expect(message).toHaveCount(0);
+  await refreshRequest(page, 'known-caller');
+  await expect(page.getByRole('main')).toContainText('Ines Imhof');
+  await expect(message).toHaveCount(0);
 });
 
 test('a second press for a caller who changed meanwhile creates nothing and shows the new caller', async ({
