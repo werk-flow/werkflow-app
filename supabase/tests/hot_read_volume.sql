@@ -23,12 +23,12 @@ begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
 lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
-  public.personnel_documents, public.time_entries, public.planning_occurrences,
+  public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
   public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_requests, public.time_correction_applications, public.time_correction_application_spans,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.job_visit_reports, public.account_deletion_requests in share row exclusive mode;
+  public.job_visit_reports in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
