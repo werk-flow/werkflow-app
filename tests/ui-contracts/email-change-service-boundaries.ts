@@ -5,15 +5,17 @@ type EmailChangeActions = typeof import('@/lib/settings/email-change-actions');
 
 /** An email change that waits for the code of the current or of the new address. */
 export function emailChangeState(step: 'verify_current' | 'verify_new'): EmailChangeWizardState {
+  const sentAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   return {
     step,
     currentEmail: 'alt@example.test',
     newEmail: step === 'verify_new' ? 'neu@example.test' : null,
-    currentOtpExpiresAt: null,
-    currentOtpResendAvailableAt: null,
+    currentOtpExpiresAt: expiresAt,
+    currentOtpResendAvailableAt: sentAt,
     currentEmailVerifiedExpiresAt: null,
-    newEmailOtpExpiresAt: null,
-    newEmailResendAvailableAt: null,
+    newEmailOtpExpiresAt: expiresAt,
+    newEmailResendAvailableAt: sentAt,
   };
 }
 
