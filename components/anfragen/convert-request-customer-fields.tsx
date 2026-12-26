@@ -1,6 +1,9 @@
 'use client';
 
-import { ClientSelectWithCreate } from '@/components/auftraege/shared/client-select-with-create';
+import {
+  ClientSelectWithCreate,
+  useDraftClient,
+} from '@/components/auftraege/shared/client-select-with-create';
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -34,6 +37,20 @@ export function ConvertRequestCustomerFields({
   form,
 }: ConvertRequestCustomerFieldsProps) {
   const { target, isLoading: disabled } = form;
+  const draft = useDraftClient(requestClient ?? undefined, (nextClientId) => {
+    form.setClientId(nextClientId);
+    form.setSiteId('');
+    form.setContactId('');
+  });
+  // Each target opens a new picker, which reads the customer's name again. Until then it shows the name
+  // the dialog knows, the chosen or the request's customer, and never the bare id.
+  const namedClient =
+    form.clientId === ''
+      ? null
+      : ([draft.selectedClient, requestClient].find((client) => client?.id === form.clientId) ?? {
+          id: form.clientId,
+          name: 'Ausgewählter Kunde',
+        });
   const customer = (
     <Field
       density="form"
@@ -45,13 +62,9 @@ export function ConvertRequestCustomerFields({
     >
       <ClientSelectWithCreate
         showIcon
-        selectedClient={requestClient}
+        selectedClient={namedClient}
         value={form.clientId}
-        onValueChange={(nextClientId) => {
-          form.setClientId(nextClientId);
-          form.setSiteId('');
-          form.setContactId('');
-        }}
+        onValueChange={draft.onValueChange}
         // An offer is for the request's customer; the request names it.
         disabled={disabled || target === 'offer'}
       />

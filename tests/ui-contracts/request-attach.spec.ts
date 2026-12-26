@@ -124,6 +124,54 @@ test('a conversion retried after a lost answer and two refreshes sends the same 
   ).toBeVisible();
 });
 
+// Each target opens a new customer picker, whose list is read again.
+test('the conversion names its customer on every target, while the list loads and after it failed', async ({
+  page,
+}) => {
+  await openMatchedRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const customer = dialog.getByRole('combobox', { name: 'Kunde' });
+  await expect(customer).toHaveText('Familie Imhof');
+  await customer.click();
+  await page.evaluate(() => {
+    window.optionContract.requests.forEach((_, index) =>
+      window.optionContract.resolve(index, [
+        { value: 'contract-client', label: 'Familie Imhof' },
+        { value: 'contract-other-client', label: 'Hausverwaltung Lindenhof' },
+      ]),
+    );
+  });
+  await page.getByRole('option', { name: 'Hausverwaltung Lindenhof' }).click();
+  await expect(customer).toHaveText('Hausverwaltung Lindenhof');
+
+  await dialog.getByRole('tab', { name: 'Projekt' }).click();
+  await expect(dialog.getByLabel('Projektnummer')).toBeVisible();
+  await expect(customer).toHaveText('Hausverwaltung Lindenhof');
+  await page.evaluate(() => {
+    window.optionContract.requests.forEach((_, index) => window.optionContract.fail(index));
+  });
+  await expect(customer).toHaveText('Hausverwaltung Lindenhof');
+
+  // An offer goes to the request's own customer, and the choice for work ends there.
+  await dialog.getByRole('tab', { name: 'Angebot' }).click();
+  await expect(customer).toHaveText('Familie Imhof');
+});
+
+test('a conversion without customer and number leads to the customer, the first field shown', async ({
+  page,
+}) => {
+  await openRequest(page);
+  await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Auftragsnummer')).toHaveValue('A-2026-0101');
+  await dialog.getByLabel('Auftragsnummer').fill('');
+  await dialog.getByLabel('Titel').fill('');
+  await dialog.getByRole('button', { name: 'In Auftrag umwandeln' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Kunde' })).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
 test('the message of a failed conversion goes when the office picks another target', async ({ page }) => {
   await openMatchedRequest(page);
   await page.getByRole('button', { name: 'Umwandeln', exact: true }).click();
