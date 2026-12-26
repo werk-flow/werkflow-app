@@ -33,7 +33,7 @@ function monthEnd(world: MidnightFixture, start: string, end: string, closed: '0
   last.timestamp = end;
   tables.time_entries = [first, last, ...others];
   const entries = [first, last].map((row) => ({ id: String(row.id), version: String(row.updated_at) }));
-  return { entries, others, startId: String(first.id), endId: String(last.id) };
+  return { entries, others, period, startId: String(first.id), endId: String(last.id) };
 }
 
 /** A midnight end belongs to July for both deletion and the old and new sides of a save. */
@@ -84,7 +84,7 @@ export async function checkMidnightBlock(world: MidnightFixture): Promise<void> 
 
 async function checkFinalBreak(world: MidnightFixture): Promise<void> {
   const { tables, save } = world;
-  const { entries } = monthEnd(world, evening, midnight, '08');
+  const { entries, period } = monthEnd(world, evening, midnight, '08');
   tables.time_periods = [];
   const finalBreak = { start: '2026-07-31T21:30:00.000Z', end: midnight };
   const unchanged = structuredClone(tables.time_entries);
@@ -96,7 +96,7 @@ async function checkFinalBreak(world: MidnightFixture): Promise<void> {
     assert.deepEqual(result, { success: false, error });
     assert.deepEqual(tables.time_entries, unchanged);
   }
-  monthEnd(world, evening, midnight, '08');
+  tables.time_periods = [period];
   assert.deepEqual(await save({ entries, addedBreaks: [finalBreak] }), { success: true });
   assert.equal(tables.time_entries?.find((row) => row.entry_type === 'break_end')?.timestamp, midnight);
 
