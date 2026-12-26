@@ -13517,18 +13517,18 @@ export type Database = {
             referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "photo_case_files_document_id_fkey";
-            columns: ["document_id"];
-            isOneToOne: true;
+            foreignKeyName: "photo_case_files_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
             referencedRelation: "documents";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
-            foreignKeyName: "photo_case_files_document_id_fkey";
-            columns: ["document_id"];
-            isOneToOne: true;
+            foreignKeyName: "photo_case_files_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
             referencedRelation: "ordinary_documents";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "organization_id"];
           },
           {
             foreignKeyName: "photo_case_files_organization_id_fkey";

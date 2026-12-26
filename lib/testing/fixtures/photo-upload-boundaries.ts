@@ -99,6 +99,13 @@ assert.deepEqual((await call('ticket', { token: OWN, id: PHOTO.id, sizeBytes: 12
   uploadUrl: null,
 });
 stored = false;
+// A photo replaced between the lookup and reservation must not yield a free upload.
+world.tables.photo_case_files = [{ organization_id: ORGANIZATION_A, case_id: OWN_CASE, id: PHOTO.id }];
+assert.deepEqual(await call('ticket', { token: OWN, id: PHOTO.id, sizeBytes: 1234 }), {
+  status: 409,
+  body: { error: 'photo_missing' },
+});
+world.tables.photo_case_files = [];
 // Before the upload arrived there is nothing to finish.
 assert.deepEqual(await finish(), { status: 409, body: { error: 'photo_missing' } });
 
@@ -127,6 +134,13 @@ for (const [name, status] of [
   assert.deepEqual(await call('entfernen', { token: OWN, id: PHOTO.id }), refused);
   bucket.delete(OWN_KEY);
 }
+// The removal won the case lock after the clean copy was written. Both keys stay for the ticket's purge.
+refusal = 'photo_missing';
+assert.deepEqual(await finish(), { status: 409, body: { error: 'photo_missing' } });
+assert.equal(registered().length, 1);
+assert.deepEqual(writes, [`put ${OWN_KEY}`]);
+bucket.delete(OWN_KEY);
+
 // A removal names the photo inside the link's own case and organization only.
 refusal = null;
 assert.deepEqual(await call('entfernen', { token: OTHER, id: PHOTO.id }), {

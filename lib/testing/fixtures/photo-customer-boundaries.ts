@@ -33,6 +33,7 @@ const ENTRY = {
 
 const CASE = '12771000-0000-4000-8000-0000000000c1';
 const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
+const STORED_ID = '12771000-0000-4000-8000-000000000012';
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -44,6 +45,10 @@ const world = installActionWorld({
   ],
   // Organization B has no release: it never had one, or it ended.
   automation_releases: [{ organization_id: ORGANIZATION_A }],
+  photo_case_files: [
+    { organization_id: ORGANIZATION_A, case_id: CASE, id: STORED_ID },
+    { organization_id: ORGANIZATION_A, case_id: '12771000-0000-4000-8000-0000000000c2', id: PHOTO.id },
+  ],
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
     organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
@@ -68,7 +73,8 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : invalid;
   }
-  if (args.p_link_hash === hash(TOKENS.valid)) return { data: false, error: null };
+  if (args.p_link_hash === hash(TOKENS.valid))
+    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_ID, error: null };
   if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
   return invalid;
 };
@@ -181,7 +187,25 @@ for (const [step, action, error] of [
   assert.deepEqual(await call(step, BODIES[step]), { status: 429, body: { error } }, `${step}: ${action}`);
   assert.deepEqual(storeCalls(), []);
 }
+// The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
+const recovery = { ...BODIES['foto-ticket'], id: STORED_ID };
+limits.refused = 'photo_upload_per_link';
+assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
+assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
+  'photo_page_per_ip',
+  'photo_page_per_link',
+  'photo_page_per_organization',
+]);
+assert.deepEqual(await call('foto-ticket', BODIES['foto-ticket']), {
+  status: 429,
+  body: { error: 'too_many_photos_for_link' },
+});
+assert.deepEqual(await call('foto-ticket', { ...recovery, token: TOKENS.closing }), REFUSED);
 limits.refused = '';
+world.failingTables.add('photo_case_files');
+assert.deepEqual(await call('foto-ticket', recovery), { status: 503, body: { error: 'unavailable' } });
+assert.deepEqual(storeCalls(), []);
+world.failingTables.delete('photo_case_files');
 limits.unavailable = true;
 for (const step of STEPS) {
   assert.deepEqual(await call(step, BODIES[step]), { status: 503, body: { error: 'unavailable' } });

@@ -15,8 +15,18 @@ const ticketSchema = photoSchema.extend({ sizeBytes: z.number().int().positive()
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, ticketSchema, async (admin, link, { id, sizeBytes }) => {
     if (sizeBytes > PHOTO_MAX_BYTES) return refuseCustomer('photo_too_large');
-    const limited = await overPhotoLimit(link);
-    if (limited) return limited;
+    const { data: existing, error: readError } = await admin
+      .from('photo_case_files')
+      .select('id')
+      .eq('organization_id', link.organizationId)
+      .eq('case_id', link.caseId)
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) return refuseCall(readError, 'photoTicketRoute: photo read failed');
+    if (!existing) {
+      const limited = await overPhotoLimit(link);
+      if (limited) return limited;
+    }
     const { path, upload } = photoKeys(link, id);
     const { data: stored, error } = await admin.rpc('reserve_photo_case_file', {
       p_organization_id: link.organizationId,
@@ -26,6 +36,8 @@ export async function POST(request: Request): Promise<Response> {
     });
     if (error) return refuseCall(error, 'photoTicketRoute: reserve_photo_case_file failed');
     if (stored) return answerCustomer({ uploadUrl: null });
+    // The photo disappeared before the case lock. No upload allowance was taken for this request.
+    if (existing) return refuseCustomer('photo_missing');
     return answerCustomer({ uploadUrl: await signPhotoUpload(link, id, sizeBytes) });
   });
 }
