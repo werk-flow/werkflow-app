@@ -4,7 +4,6 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
 import { useEffect, useState } from 'react';
-import { ManualEntryDialog } from '@/components/manual-entry-dialog';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -26,6 +25,7 @@ import { EquipmentDetailContent } from '@/components/service/equipment-detail-co
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
@@ -51,6 +51,7 @@ import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blo
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
+import { CLOCK_USER_ID } from './clock-state-fixture';
 import { clientRelationContractId } from './client-relation-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -578,7 +579,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'manual-entry':
       return (
         <RealtimeProvider>
-          <ManualEntryDialog />
+          <ManualEntryButton currentUserId={CLOCK_USER_ID} />
         </RealtimeProvider>
       );
     case 'material-plan':

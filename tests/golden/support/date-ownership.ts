@@ -57,7 +57,8 @@ const AUDIT_DATE_WINDOWS = {
   'p1-18': [{ from: 95, to: 99 }],
   'p1-20': [{ from: 105, to: 109 }],
   'p1-21': [{ from: 110, to: 114 }],
-  'p1-22': [{ from: 115, to: 119 }],
+  // Corrections of recorded time, which never lies in the future.
+  'p1-22': [{ from: -14, to: -10 }],
   'p1-23': [{ from: 120, to: 124 }],
   'p1-24': [{ from: 125, to: 129 }],
   'performance-calendar-live': [

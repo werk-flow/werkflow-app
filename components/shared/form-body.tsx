@@ -41,6 +41,8 @@ type SingleSubmit = Submit & {
   disabled?: boolean;
   variant?: 'destructive';
   pendingLabel?: string;
+  /** What this submit confirms, when a request can replace it under the same label (`useFocusAfterPending`). */
+  value?: string;
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
   blockedReason?: string;
   choices?: never;
@@ -194,6 +196,7 @@ function FormActions({
         <Button
           type="submit"
           variant={submit.variant}
+          value={submit.value}
           // The footer becomes a row at sm, but form actions still stack until md.
           className={
             secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
@@ -442,5 +445,25 @@ export function FormGroupBody({ primary, ...group }: FormGroupProps & { primary:
     </form>
   ) : (
     <div aria-busy={loading || undefined}>{content}</div>
+  );
+}
+
+/** A small action inside a field's helper text, on a line of its own: a finger's height on the phone. */
+export function FormTextAction({
+  onClick,
+  disabled,
+  children,
+}: Pick<ComponentProps<'button'>, 'onClick' | 'disabled' | 'children'>) {
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="flex px-0 text-xs"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </Button>
   );
 }

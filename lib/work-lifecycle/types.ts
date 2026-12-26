@@ -118,7 +118,6 @@ export type WorkLifecycleSnapshot = {
   readinessLoadFailed: boolean;
   ownOwnerId: string | null;
   ownerOptions: WorkEntityOption[];
-  predecessorOptions: Record<'job' | 'project' | 'instruction' | 'declared', WorkEntityOption[]>;
 };
 
 export const WORK_EXECUTION_LABELS: Record<WorkExecutionState, string> = {
@@ -245,12 +244,7 @@ export function getWorkNextAction(
 
 type DatabaseWorkLifecycleSnapshot = Omit<
   WorkLifecycleSnapshot,
-  | 'ownerOptions'
-  | 'ownOwnerId'
-  | 'predecessorOptions'
-  | 'readiness'
-  | 'readinessLoadFailed'
-  | 'resolvedBlockers'
+  'ownerOptions' | 'ownOwnerId' | 'readiness' | 'readinessLoadFailed' | 'resolvedBlockers'
 >;
 
 const jsonSchema: z.ZodType<Json> = z.lazy(() =>
