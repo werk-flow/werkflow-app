@@ -37,6 +37,7 @@ const policy: TimeAccountPolicy = {
   vacationTreatment: 'paid',
   sicknessTreatment: 'paid',
   warningRules: [],
+  nightWindow: null,
   creditRules: (['work', 'callout', 'break'] as const).map((activityKind) => ({
     activityKind,
     percentage: 100,
