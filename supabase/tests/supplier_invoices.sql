@@ -575,7 +575,7 @@ do $$
 declare
   client text;
   register constant regprocedure :=
-    'public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text)';
+    'public.register_supplier_invoice(uuid, uuid, uuid, uuid, text, text, text, jsonb, uuid[], text, jsonb)';
 begin
   if not has_function_privilege('service_role', register, 'execute')
     or has_function_privilege('anon', register, 'execute')

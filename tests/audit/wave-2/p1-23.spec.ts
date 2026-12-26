@@ -23,6 +23,8 @@ import {
   rejectTimeAccountAdjustment,
   requestTimeAccountAdjustment,
   TIME_ACCOUNT_COPY,
+  timeAccountAdjustmentDialog,
+  timeAccountCorrectionButton,
 } from '../../golden/support/steps/time-accounts';
 import { timeAccountSettings } from '../../golden/support/steps/time-area';
 import {
@@ -89,8 +91,10 @@ test.describe('P1-23 time-account audit @AUDIT-W2-P1-23 @AUDIT-W2', () => {
     await test.step('Büro requests an adjustment and the admin rejects it', async () => {
       await bueroPage.goto('/zeiterfassung/einstellungen');
       const bueroSettings = timeAccountSettings(bueroPage);
-      await expect(visibleText(bueroSettings, TIME_ACCOUNT_COPY.bueroMayRequest)).toBeVisible();
-      await requestTimeAccountAdjustment(bueroSettings, employeeName, {
+      await timeAccountCorrectionButton(bueroSettings, employeeName, 'correctAccount').click();
+      const dialog = timeAccountAdjustmentDialog(bueroPage);
+      await expect(visibleText(dialog, TIME_ACCOUNT_COPY.bueroMayRequest)).toBeVisible();
+      await requestTimeAccountAdjustment(dialog, employeeName, {
         hours: '+0:45',
         reason: 'Audit: nicht übernehmen',
         effectiveDate: ownedBerlinDateAtOffset('p1-23', 120),

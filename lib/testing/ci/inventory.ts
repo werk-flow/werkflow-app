@@ -155,7 +155,7 @@ export const SCHEDULES = {
     trigger: {
       on: 'event',
       event: 'pull-request-closed',
-      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', branches: ['main'], types: ['closed'] },
+      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', types: ['closed'] },
     },
   },
   'main-green-notice': {

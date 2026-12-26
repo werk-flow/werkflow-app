@@ -5,8 +5,9 @@ import { logError } from '@/lib/logging';
 import { copyStorageObject, discardStorageObjects } from '@/lib/storage/r2';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
+import { isConfirmedWriteRefusal } from '@/lib/supabase/write-refusal';
 import type { ActionResult } from '@/lib/action-result';
-import type { AuthorizedDocumentContext } from './access';
+import { getFolderById, type AuthorizedDocumentContext } from './access';
 import { getCopyDisplayName } from './names';
 import { buildDocumentStoragePath } from './storage-path';
 import type { DocumentFolderRow, DocumentRow } from './types';
@@ -71,7 +72,7 @@ function planFolderCopies({
   rootName: string;
   targetParentFolderId: string | null | undefined;
   orderedSourceFolders: DocumentFolderRow[];
-}): { folders: PlannedFolder[]; folderIdMap: Map<string, string> } | null {
+}): { rootFolderId: string; folders: PlannedFolder[]; folderIdMap: Map<string, string> } | null {
   const rootFolderId = randomUUID();
   const folderIdMap = new Map([[sourceFolder.id, rootFolderId]]);
   const folders: PlannedFolder[] = [
@@ -90,7 +91,7 @@ function planFolderCopies({
     folderIdMap.set(sourceChildFolder.id, folderId);
     folders.push({ id: folderId, parentFolderId, name: getCopyDisplayName(sourceChildFolder.name) });
   }
-  return { folders, folderIdMap };
+  return { rootFolderId, folders, folderIdMap };
 }
 
 /** Each source document with its planned copy in the new folders; null when its folder has no planned copy. */
@@ -151,7 +152,8 @@ async function copyPlannedObjects(
  * parent. The copy is planned here: ids, names and storage paths. Every
  * object is copied first; then copy_document_folder writes the folders, the
  * documents and their audit events in one transaction. A refused copy writes
- * no row and discards the copied objects.
+ * no row and discards the copied objects. After an unknown outcome they stay,
+ * and a copy that was saved is the result.
  */
 export async function copyFolderTree({
   context,
@@ -219,8 +221,18 @@ export async function copyFolderTree({
     }),
   );
   if (error || !rootFolder) {
-    await discardStorageObjects({ organizationId: context.orgId, paths: copiedPaths });
-    return documentWriteFailure('Failed to copy document folder', error, ['folder_not_found'], 'copy_failed');
+    const failure = documentWriteFailure(
+      'Failed to copy document folder',
+      error,
+      ['folder_not_found'],
+      'copy_failed',
+    );
+    if (isConfirmedWriteRefusal(error)) {
+      await discardStorageObjects({ organizationId: context.orgId, paths: copiedPaths });
+      return failure;
+    }
+    const saved = await getFolderById(context.admin, context.orgId, folderPlan.rootFolderId);
+    return saved.success ? { success: true, rootFolder: saved.folder } : failure;
   }
   return { success: true, rootFolder };
 }

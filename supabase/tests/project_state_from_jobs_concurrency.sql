@@ -2,10 +2,11 @@
 -- (werk-flow/werkflow-planning#1255). The project has no own state, so its jobs
 -- decide:
 -- 1. Its last open job is being cancelled: a change by hand, parking, a
---    reservation and a purchase order are each refused at once.
--- 2. A row that only refers to a job is being added: the reservation and the
---    order go through at once. Parking writes the job too, so it is refused at
---    once instead of waiting for that row.
+--    reservation, a purchase order and a work template
+--    (werk-flow/werkflow-planning#1326) are each refused at once.
+-- 2. A row that only refers to a job is being added: the reservation, the order
+--    and the template go through at once. Parking writes the job too, so it is
+--    refused at once instead of waiting for that row.
 -- 3. The clock holds the responsible person and goes on to a job: parking waits
 --    for the person and holds no job meanwhile.
 --
@@ -45,7 +46,10 @@ $cleanup$);
 select dblink_exec('state_setup', statement) from state_cleanup;
 
 select dblink_exec('state_setup', $setup$
-do $$ begin
+do $$
+declare
+  v_template uuid;
+begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('12551000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000',
@@ -77,6 +81,14 @@ do $$ begin
   perform public.record_inventory_movement('12551000-0000-4000-8000-000000000010',
     '12551000-0000-4000-8000-000000000001', '12551000-0000-4000-8000-000000000020',
     '12551000-0000-4000-8000-000000000030', 'initial_count', 100);
+  v_template := public.create_work_template('12551000-0000-4000-8000-000000000010', 'project',
+    'Heizungswartung', '12551000-0000-4000-8000-000000000001');
+  perform public.save_work_template_draft('12551000-0000-4000-8000-000000000010', v_template,
+    '12551000-0000-4000-8000-000000000001', 'Heizungswartung', null,
+    '[{"id":"12551000-0000-4000-8000-000000000081","item_kind":"task","content":"Anlage prüfen",
+      "requirement_state":"required","sort_order":0}]');
+  perform public.publish_work_template('12551000-0000-4000-8000-000000000010', v_template,
+    '12551000-0000-4000-8000-000000000001');
 end $$;
 $setup$);
 
@@ -108,6 +120,13 @@ create function pg_temp.call_statement(p_call text) returns text language sql as
         '12551000-0000-4000-8000-000000000060', null, '12551000-0000-4000-8000-000000000040', null,
         'bestellt', null, null, '[{"itemId":"12551000-0000-4000-8000-000000000020","quantity":2,
           "unitText":"Stück","unit":"piece"}]')::text
+    $call$
+    when 'template' then $call$
+      select public.apply_work_template('12551000-0000-4000-8000-000000000010',
+        (select current_published_version_id from public.work_templates
+          where organization_id = '12551000-0000-4000-8000-000000000010'),
+        '12551000-0000-4000-8000-000000000001', 'project-state-race',
+        p_project_id => '12551000-0000-4000-8000-000000000040')::text
     $call$
   end;
 $$;
@@ -156,7 +175,8 @@ begin
   $cancel$) as cancelled(state text);
   for v_case in select * from (values
     ('change by hand', 'work_transition_stale_version'), ('parking', 'work_transition_stale_version'),
-    ('reservation', 'work_state_changing'), ('order', 'work_state_changing')
+    ('reservation', 'work_state_changing'), ('order', 'work_state_changing'),
+    ('template', 'work_state_changing')
   ) cases(call, refusal) loop
     v_end := pg_temp.end_of_call(v_case.call);
     if strpos(v_end, v_case.refusal) = 0 then
@@ -177,7 +197,7 @@ begin
   if strpos(v_end, 'work_transition_stale_version') = 0 then
     raise exception 'the parking beside a new row that refers to a job ended with %', v_end;
   end if;
-  foreach v_call in array array['reservation', 'order'] loop
+  foreach v_call in array array['reservation', 'order', 'template'] loop
     v_end := pg_temp.end_of_call(v_call);
     if v_end is distinct from 'OK' then
       raise exception 'the % beside a new row that refers to a job was refused: %', v_call, v_end;
