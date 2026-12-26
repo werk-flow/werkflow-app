@@ -18,7 +18,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
   calculateProjectProgress,
   calculateTrafficLight,
-  getEffectiveProjectStatus,
+  countProjectJobs,
+  projectStatusByJobs,
   type Project,
   type Client,
   type Job,
@@ -236,7 +237,7 @@ function useLiveDerivedStatus(
   return useMemo(
     () =>
       serverStatus ?? {
-        status: getEffectiveProjectStatus(liveProject, liveJobs),
+        statusByJobs: projectStatusByJobs(countProjectJobs(liveJobs)),
         progress: calculateProjectProgress(liveJobs),
         trafficLight: calculateTrafficLight(liveProject, liveJobs),
       },

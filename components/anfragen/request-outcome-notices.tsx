@@ -1,63 +1,39 @@
-import Link from 'next/link';
-import { CircleCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { TextLink } from '@/components/ui/text-link';
-
+import { REQUEST_CLOSE_REASON_LABELS } from '@/lib/requests/types';
 import { formatBerlinDateTime as formatDateTime } from '@/lib/utils';
-import { REQUEST_CLOSE_REASON_LABELS, type ClientRequest } from '@/lib/requests/types';
 import type { RequestDetailData } from './request-detail-content';
 
-interface RequestOutcomeNoticesProps {
-  request: ClientRequest;
-  convertedLink: RequestDetailData['convertedLink'];
-  attachedLink: RequestDetailData['attachedLink'];
-}
-
-/** How the request ended: the record it was converted into, the work it joined, or the close reason. */
-export function RequestOutcomeNotices({ request, convertedLink, attachedLink }: RequestOutcomeNoticesProps) {
-  return (
-    <>
-      {attachedLink && (
-        <div className="flex items-center gap-2 rounded-lg border bg-card p-4">
-          <CircleCheck className="size-5 shrink-0 text-success-text" />
-          <p className="text-sm">
-            Diese Anfrage wurde zu bestehender Arbeit hinzugefügt:{' '}
-            <TextLink href={attachedLink.href} className="font-medium">
-              {attachedLink.label}
-            </TextLink>
-          </p>
-        </div>
-      )}
-
-      {convertedLink && (
-        <div className="flex items-center gap-2 rounded-lg border bg-card p-4">
-          <CircleCheck className="size-5 shrink-0 text-success-text" />
-          <p className="text-sm">
-            Diese Anfrage wurde umgewandelt:{' '}
-            {convertedLink.href ? (
-              <Link
-                href={convertedLink.href}
-                className="font-medium text-primary-text underline-offset-4 hover:underline"
-              >
-                {convertedLink.label}
-              </Link>
-            ) : (
-              <span className="font-medium">{convertedLink.label}</span>
-            )}
-          </p>
-        </div>
-      )}
-
-      {request.status === 'geschlossen' && request.closedReason && (
-        <div className="rounded-lg border bg-card p-4">
-          <p className="text-sm">
-            <span className="font-medium">Ohne Auftrag geschlossen:</span>{' '}
-            {REQUEST_CLOSE_REASON_LABELS[request.closedReason]}
-            {request.closedAt ? ` (${formatDateTime(request.closedAt)})` : ''}
-          </p>
-          {request.closedNote && <p className="mt-1 text-sm text-muted-foreground">{request.closedNote}</p>}
-        </div>
-      )}
-    </>
-  );
+/** How the request ended: the work it joined, the record it was converted into, or the close reason. */
+export function requestOutcome({
+  request,
+  attachedLink,
+  convertedLink,
+}: RequestDetailData): { title: string; detail: ReactNode } | undefined {
+  if (attachedLink)
+    return {
+      title: 'Diese Anfrage wurde zu bestehender Arbeit hinzugefügt',
+      detail: <TextLink href={attachedLink.href}>{attachedLink.label}</TextLink>,
+    };
+  if (convertedLink)
+    return {
+      title: 'Diese Anfrage wurde umgewandelt',
+      detail: convertedLink.href ? (
+        <TextLink href={convertedLink.href}>{convertedLink.label}</TextLink>
+      ) : (
+        convertedLink.label
+      ),
+    };
+  if (request.status !== 'geschlossen' || !request.closedReason) return undefined;
+  return {
+    title: 'Ohne Auftrag geschlossen',
+    detail: (
+      <>
+        {REQUEST_CLOSE_REASON_LABELS[request.closedReason]}
+        {request.closedAt ? ` (${formatDateTime(request.closedAt)})` : ''}
+        {request.closedNote && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{request.closedNote}</p>}
+      </>
+    ),
+  };
 }

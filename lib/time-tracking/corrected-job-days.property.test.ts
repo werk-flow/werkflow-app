@@ -44,7 +44,8 @@ import { prepareLiveTime, seedLiveTimePeriod } from '@/lib/testing/fixtures/live
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
-import { intervalMinutes, jobActivityIntervals } from './activity-intervals';
+import { intervalMinutes } from '@werkflow/domain/activity-intervals';
+import { jobActivityIntervals } from './activity-intervals';
 import { personDayKey } from './closed-period-dates';
 import { readCorrectedJobDays } from './corrected-job-days';
 import type { TimeEntry } from './types';
@@ -117,7 +118,10 @@ async function billedMinutes(time: LiveTime, now = NOW): Promise<Array<[number, 
 
 /** The job's minutes on its time card, and how many of its sessions there miss their end. */
 function cardTime(entries: TimeEntry[]) {
-  const sessions = calculateWorkSessions(entries).filter(({ clockIn }) => clockIn !== null);
+  // As the card keeps the job's sessions; the start that superseded one without its end names no job.
+  const sessions = calculateWorkSessions(entries).filter(
+    ({ clockIn, jobId }) => clockIn !== null && jobId !== null,
+  );
   return {
     minutes: sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
     withoutEnd: sessions.filter(({ clockOut }) => clockOut === null).length,

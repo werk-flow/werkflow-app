@@ -1,14 +1,10 @@
 import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
-import { DetailPageHeader } from '@/components/shared/detail-page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { EmptyState } from '@/components/ui/empty-state';
-import { TextLink } from '@/components/ui/text-link';
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionResult } from '@/lib/action-result';
+import { withStepInvoices, type HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview } from '@/lib/orders/billing-types';
-import { BillingReviewContent } from './billing-review-content';
+import { KeptBillingReview } from './kept-billing-review';
 
 // The review is not there for this caller: a bad route value, a missing work,
 // a role below Büro, or no session or organization.
@@ -21,42 +17,19 @@ const REVIEW_ABSENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * „Abrechnung prüfen“ of a job or project: the review, its steps alone once
- * its project's order superseded its Abrechnungsgrundlage, the note for work
- * with neither an order nor an Abrechnungsgrundlage, or the failed read.
+ * „Abrechnung prüfen“ of a job or project. A refresh that fails renders the same content without a
+ * review, so the loaded page and what the office typed stay; a lost right leaves the page.
  */
 export function BillingReviewPage({
   result,
+  invoiced,
 }: {
-  result: { success: true; review: BillingReview } | ActionFailure;
+  result: ActionResult<{ review: BillingReview }>;
+  invoiced: ActionResult<{ positions: HeldBillingPosition[] }>;
 }): ReactElement {
-  if (!result.success) {
-    if (REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
-    return <RegionLoadError title="Die Abrechnung konnte nicht geladen werden" />;
-  }
-  const { review } = result;
-  return (
-    <PageShell>
-      <DetailPageHeader
-        breadcrumbs={[
-          { label: 'Aufträge', href: '/auftraege' },
-          { label: review.work.number || review.work.title, href: review.work.href },
-          { label: 'Abrechnung prüfen' },
-        ]}
-        title={review.work.title}
-        subtitle={review.work.number ? `Abrechnung prüfen · ${review.work.number}` : 'Abrechnung prüfen'}
-      />
-      <PageBody maxWidth="wide">
-        {review.orders.length || review.chargingBasis || review.steps.length || review.projectOrdered ? (
-          <BillingReviewContent review={review} />
-        ) : (
-          <EmptyState
-            title="Noch kein Auftragsumfang"
-            reason="Abgerechnet wird, was aus einem angenommenen Angebot übernommen oder als Abrechnungsgrundlage erfasst ist. Für diese Arbeit gibt es beides noch nicht."
-            action={<TextLink href={review.work.href}>Zurück zur Arbeit</TextLink>}
-          />
-        )}
-      </PageBody>
-    </PageShell>
-  );
+  if (!result.success && REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
+  // Without its invoices a step would offer a draft the server refuses, so both reads count as one.
+  const review =
+    result.success && invoiced.success ? withStepInvoices(result.review, invoiced.positions) : null;
+  return <KeptBillingReview review={review} />;
 }

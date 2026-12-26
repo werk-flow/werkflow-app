@@ -386,7 +386,7 @@ describe('the day on „Heute“', () => {
     expect(running.day.state()).toMatchObject({ day: null, noAnswer: 'offline' });
   });
 
-  test("an unreadable store says so beside the server's day, and a tap starts a new one that keeps it", async () => {
+  test("an unreadable store says so beside the server's day, and a tap starts a new one that keeps it, also without signal", async () => {
     const first = app();
     await first.signIn('anna');
     file(first).key = null;
@@ -394,8 +394,9 @@ describe('the day on „Heute“', () => {
     await again.session.restore();
     await again.checked('confirmed');
     expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'unreadable' });
+    again.server.reply = () => 'offline';
     await again.day.startNewStore();
-    expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'ok' });
+    expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'ok', noAnswer: 'offline' });
     expect(await again.store.read(anna)).toEqual(todayOf(ANNA));
   });
 

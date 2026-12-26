@@ -3,13 +3,17 @@
 import { readPlanningOptionContract } from './planning-option-service-boundaries';
 import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
-import { getWorkLifecycleSnapshot } from './lifecycle-boundaries';
+import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
 import { readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
-import { readAffectedVisitsContract } from './absence-service-boundaries';
+import {
+  readAffectedVisitsContract,
+  readOwnSicknessContract,
+  readRecordSicknessContract,
+} from './absence-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
 import {
   readSignatureViewContract,
@@ -18,6 +22,7 @@ import {
 } from './work-artifact-boundaries';
 import { readDraftJobAccessContract } from './device-draft-boundaries';
 import { readRequestWorkTargetsContract } from './request-attach-boundaries';
+import { readRequestFormContract } from './request-record-boundaries';
 import {
   readBreakRuleWeekEntries,
   readBreakRuleWeekPolicy,
@@ -39,9 +44,14 @@ import { readEquipmentContract } from './equipment-actions-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'parking-responsible-options')
+    return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };
+  if (kind === 'closed-time-periods') return { success: true, periods: [] };
+  if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();
+  if (window.uiContractFixture === 'request-record') return readRequestFormContract(kind);
   if (kind === 'client-relations' && window.uiContractSavedRelations) {
     if (window.uiContractHoldRelations)
       await new Promise<void>((resolve) => {
@@ -59,15 +69,18 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
         plannedDate: window.uiContractKiPlannedDate ?? null,
       },
     };
-  if (kind === 'job-details' && window.uiContractSavedRelations)
+  if (kind === 'job-details' && (window.uiContractSavedRelations || window.uiContractWarnings))
     return { success: true, job: { assignments: [] }, visits: { total: 0, upcomingTotal: 0, upcoming: [] } };
   if (kind === 'planning-options') return readPlanningOptionContract(input, signal);
   if (kind === 'entity-options') return readEntityOptionContract(input);
+  if (kind === 'next-job-number') return { success: true, jobNumber: 'AUF-2026-156' };
+  if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
+  if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')
     return readApprovalContract(kind);
   if (
@@ -77,6 +90,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   )
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
+  // The contract asks for a single day.
+  if (kind === 'vacation-days-preview') return { success: true, totalDays: 1 };
   if (kind === 'job-material-lines') return readMaterialLinesContract();
   if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
@@ -85,6 +100,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'supplier-catalog-search') return readSupplierCatalogContract();
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
+  if (kind === 'own-sickness-reports') return readOwnSicknessContract();
+  if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   // No contract waits for an own correction or submission.
   if (kind === 'provisional-time-summary')

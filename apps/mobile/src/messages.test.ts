@@ -7,12 +7,29 @@ test('the question about unsent time offers „Jetzt senden“ only where a send
     leavingWords('signOut', { counts: { here, elsewhere }, stopped, tried });
   expect(words(1, 0).propose).toBe('Jetzt senden');
   expect(words(1, 0).message).toEndWith('Sie werden erst gesendet, wenn du dich hier wieder anmeldest.');
-  expect(words(1, 0, false, true).message).toStartWith('Noch nicht alles ist übertragen.');
+  expect(words(1, 0, false, true).message).toBe(
+    'Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, wenn du dich hier wieder anmeldest.',
+  );
   expect(words(2, 0, true).propose).toBeNull();
   expect(words(0, 1).propose).toBeNull();
   expect(leavingWords('signOut', { counts: null, stopped: false, tried: false }).propose).toBe(
     'Erneut versuchen',
   );
+});
+
+test('the question names the time of another organization, whatever else it says', () => {
+  const words = (elsewhere: number, stopped: boolean, tried: boolean) =>
+    leavingWords('handOver', { counts: { here: 1, elsewhere }, stopped, tried }).message;
+  for (const [stopped, tried] of [
+    [false, false],
+    [false, true],
+    [true, false],
+  ] as const) {
+    expect(words(1, stopped, tried)).toBe(
+      `${words(0, stopped, tried)} Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.`,
+    );
+    expect(words(0, stopped, tried)).not.toContain('andere Organisation');
+  }
 });
 
 test('the question says that something waits only when the phone counted it', () => {

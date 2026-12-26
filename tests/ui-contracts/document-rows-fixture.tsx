@@ -4,7 +4,10 @@ import {
   type DocumentLibraryRowActions,
 } from '@/components/dokumente/document-library-mobile-list';
 import { DocumentLibraryTable } from '@/components/dokumente/document-library-table';
+import type { DocumentRowActions } from '@/components/dokumente/document-row-actions';
+import { DocumentWorkContextView } from '@/components/dokumente/document-work-context-view';
 import type { DocumentFolder, DocumentLink, OrganizationDocument } from '@/lib/documents/types';
+import type { Job } from '@/lib/jobs/types';
 import { contractDocument } from './document-upload-boundaries';
 
 const folder: DocumentFolder = {
@@ -78,6 +81,22 @@ const documents: OrganizationDocument[] = [
 
 const EMPTY = { trash: false, inFolder: false, onReset: null, onUpload: () => undefined };
 
+const ignore = () => undefined;
+
+function documentActions(onOpen: (name: string) => void): DocumentRowActions {
+  return {
+    onOpenDocument: (item) => onOpen(item.displayName),
+    onDetailsDocument: ignore,
+    onRenameDocument: ignore,
+    onLinkDocument: ignore,
+    onMoveDocument: ignore,
+    onCopyDocument: ignore,
+    onDeleteDocument: ignore,
+    onRestoreDocument: ignore,
+    onPermanentDeleteDocument: ignore,
+  };
+}
+
 /** The library's table and phone rows on a real selection; the output names what a row opened. */
 export function DocumentRowsFixture(): ReactElement {
   const [folderIds, setFolderIds] = useState(new Set<string>());
@@ -88,22 +107,13 @@ export function DocumentRowsFixture(): ReactElement {
     if (!next.delete(id)) next.add(id);
     return next;
   };
-  const ignore = () => undefined;
   const rowActions: DocumentLibraryRowActions = {
+    ...documentActions(setOpened),
     onOpenFolder: (item) => setOpened(item.name),
     onRenameFolder: ignore,
     onMoveFolder: ignore,
     onCopyFolder: ignore,
     onDeleteFolder: ignore,
-    onOpenDocument: (item) => setOpened(item.displayName),
-    onDetailsDocument: ignore,
-    onRenameDocument: ignore,
-    onLinkDocument: ignore,
-    onMoveDocument: ignore,
-    onCopyDocument: ignore,
-    onDeleteDocument: ignore,
-    onRestoreDocument: ignore,
-    onPermanentDeleteDocument: ignore,
   };
   const shared = {
     folders: [folder],
@@ -148,6 +158,112 @@ export function DocumentRowsFixture(): ReactElement {
         canDropSelectionIntoFolder={() => true}
       />
       <DocumentLibraryMobileList {...shared} rowActions={rowActions} isItemBusy={() => false} />
+    </main>
+  );
+}
+
+const CREATED = {
+  organizationId: 'contract-organization',
+  createdBy: 'contract-user',
+  createdAt: '2026-11-02T08:00:00.000Z',
+  updatedAt: '2026-11-02T08:00:00.000Z',
+};
+const UNPLANNED = { clientId: null, description: null, siteId: null, contactId: null, executionVersion: 1 };
+
+function linkedJob(id: string, projectId: string | null): Job {
+  return {
+    ...CREATED,
+    ...UNPLANNED,
+    id,
+    projectId,
+    jobNumber: `A-${id}`,
+    title: id,
+    status: 'nicht_bearbeitet',
+    executionState: null,
+    priority: 'mittel',
+    plannedDate: null,
+    plannedTime: null,
+    estimatedDurationMinutes: null,
+    plannedWorkingMinutes: null,
+    actualCompletionDate: null,
+    location: null,
+  };
+}
+
+function linkedDocument(
+  name: string,
+  ...targets: Partial<Pick<DocumentLink, 'jobId' | 'projectId' | 'clientId' | 'employeeId'>>[]
+): OrganizationDocument {
+  return {
+    ...contractDocument(name, name),
+    links: targets.map((target, index) => ({
+      ...customerLink,
+      id: `${name}-${index}`,
+      documentId: name,
+      clientId: null,
+      ...target,
+    })),
+  };
+}
+
+const LINKED = {
+  documents: [
+    linkedDocument('Pass.pdf', { employeeId: 'employee' }),
+    linkedDocument('Bericht.pdf', { jobId: 'Wartung' }, { clientId: 'client' }),
+    linkedDocument(`Strangschema ${'Haus 3 bis 7 '.repeat(12)}.pdf`, { jobId: 'Rohbau' }),
+    linkedDocument('Projektplan.pdf', { projectId: 'project' }),
+  ],
+  jobs: [linkedJob('Wartung', null), linkedJob('Rohbau', 'project')],
+  projects: [
+    {
+      ...CREATED,
+      ...UNPLANNED,
+      id: 'project',
+      name: `Neubau ${'Wohnanlage Sonnenhang '.repeat(6)}`,
+      projectNumber: 'P-1',
+      statusOverride: null,
+      executionStateOverride: null,
+      executionOverrideReason: null,
+      plannedStartDate: null,
+      plannedEndDate: null,
+      client: null,
+      jobCount: 1,
+      completedJobCount: 0,
+      inProgressJobCount: 0,
+      parkedJobCount: 0,
+    },
+  ],
+  clients: [
+    {
+      ...CREATED,
+      id: 'client',
+      name: 'Familie Sommer',
+      clientType: 'privat' as const,
+      customerNumber: null,
+      invoiceEmail: null,
+      invoiceDelivery: 'email' as const,
+      email: null,
+      phone: null,
+      address: null,
+      notes: null,
+    },
+  ],
+  employees: [{ userId: 'employee', name: 'Lea Roth', email: null }],
+};
+
+/** The library's files under the records they are linked to; the output names what a row opened. */
+export function DocumentWorkContextFixture(): ReactElement {
+  const [opened, setOpened] = useState('nichts');
+  return (
+    <main className="px-4 sm:px-6">
+      <h1>Komponentenverträge</h1>
+      <output aria-label="Geöffnet">{opened}</output>
+      <DocumentWorkContextView
+        {...LINKED}
+        onResetFilters={null}
+        isItemPending={() => false}
+        rowActions={documentActions(setOpened)}
+      />
     </main>
   );
 }

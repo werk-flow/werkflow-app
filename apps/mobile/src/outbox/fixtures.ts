@@ -100,14 +100,15 @@ export function app(phone = newPhone()) {
     asked: 0,
     clocksRead: 0,
   };
-  const { auth } = scriptedAuth({
+  const answers: Parameters<typeof scriptedAuth>[0] = {
     signIn: async (email) => ({
       kind: 'session',
       tokens: email.startsWith('ben') ? tokensOf(BEN, 'ben') : tokensOf(ANNA, 'anna'),
     }),
     // Only a test that lets hours pass renews a token, and it does so without signal.
     refresh: async () => ({ kind: 'offline' }),
-  });
+  };
+  const { auth } = scriptedAuth(answers);
   const device = createDeviceStore(phone.database.parts);
   const store = createOutboxStore(device);
   const session = createSession({
@@ -200,6 +201,7 @@ export function app(phone = newPhone()) {
   return {
     phone,
     server,
+    answers,
     device,
     store,
     session,

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -16,16 +16,17 @@ import {
   type PeriodFindingFix,
   type PeriodFindingGroup,
   personFixHref,
+  personLinkLabel,
   readFindingDates,
-  readUnallocatedTime,
+  readRecordedTime,
 } from '@/lib/time-accounts/period-finding-groups';
 import { FINDING_DECISION_LABELS, FINDING_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import type { OpenPeriodSession, TimePeriodDetail } from '@/lib/time-accounts/queries';
-import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { formatBerlin, formatGermanDate, formatGermanDateRange } from '@/lib/utils';
 import { TimePeriodFindingDecisionForm } from './time-period-finding-decision-form';
 
 type PeriodFinding = TimePeriodDetail['findings'][number];
-type AbsenceDifferences = NonNullable<TimePeriodDetail['absenceDifferences']>;
+type MonthDifferences = NonNullable<TimePeriodDetail['monthDifferences']>;
 
 function FindingIcon({ severity }: { severity: string }) {
   if (severity === 'close_blocked')
@@ -75,7 +76,7 @@ function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: Findin
         <Badge variant="outline">{FINDING_FIXER_LABELS[fix.fixedBy]}</Badge>
       ) : null}
       <span>{fix.instruction}</span>
-      {canFix && fix.target !== 'person' ? (
+      {canFix && 'href' in fix.target ? (
         <Button asChild variant="outline" size="sm">
           <Link href={fix.target.href}>{fix.target.label}</Link>
         </Button>
@@ -84,10 +85,10 @@ function FindingFixLine({ fix, viewer }: { fix: PeriodFindingFix; viewer: Findin
   );
 }
 
-/** The day, time, activity and minutes of each entry „Zeit ohne Zuordnung“ asks to approve. */
-function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
-  const unallocated = readUnallocatedTime(finding.explanation);
-  if (!unallocated)
+/** The day, time, activity and minutes of each entry the finding is about. */
+function RecordedTimeEntries({ finding }: { finding: PeriodFinding }) {
+  const recorded = readRecordedTime(finding.explanation);
+  if (!recorded)
     return (
       <p className="text-sm text-muted-foreground">
         Bereite den Monat neu vor, um Tag und Dauer der Zeiten zu sehen.
@@ -96,11 +97,11 @@ function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
   return (
     <div className="space-y-1 text-sm">
       <p className="text-muted-foreground">
-        {unallocated.entries.length === 1 ? '1 Zeit' : `${unallocated.entries.length} Zeiten`} ·{' '}
-        {formatDuration(unallocated.minutes)}
+        {recorded.entries.length === 1 ? '1 Zeit' : `${recorded.entries.length} Zeiten`} ·{' '}
+        {formatDuration(recorded.minutes)}
       </p>
       <ul className="space-y-0.5 tabular-nums">
-        {unallocated.entries.map((entry) => (
+        {recorded.entries.map((entry) => (
           <li key={`${entry.startedAt}:${entry.endedAt}:${entry.activityKind}`}>
             {formatBerlin(entry.date, 'weekdayDate')} · {formatBerlin(entry.startedAt, 'time')}–
             {formatBerlin(entry.endedAt, 'time')} · {activityLabel(entry.activityKind)} ·{' '}
@@ -114,7 +115,8 @@ function UnallocatedTimeEntries({ finding }: { finding: PeriodFinding }) {
 
 /** The facts behind one person's finding that a decision needs. */
 function FindingDetail({ finding }: { finding: PeriodFinding }) {
-  if (finding.kind === 'unallocated_time') return <UnallocatedTimeEntries finding={finding} />;
+  if (finding.kind === 'unallocated_time' || finding.kind === 'time_outside_employment')
+    return <RecordedTimeEntries finding={finding} />;
   if (isSessionFinding(finding)) {
     const startedAt = finding.explanation.startedAt;
     return typeof startedAt === 'string' ? (
@@ -144,7 +146,8 @@ function needsPersonRows(
   viewer: FindingViewer,
 ) {
   if (group.severity === 'approval_required') return true;
-  if (fix?.target === 'person' && canFixFinding(fix, viewer)) return true;
+  if (group.kind === 'time_outside_employment') return true;
+  if (personLinkLabel(fix, viewer)) return true;
   if (group.findings.some(isSessionFinding)) return true;
   return group.findings.some(
     (finding) => finding.kind !== 'missing_policy' && readFindingDates(finding.explanation) !== null,
@@ -163,10 +166,7 @@ function PersonFindingRow({
   viewer: FindingViewer;
 }) {
   const name = finding.employeeName ?? 'Organisation';
-  const personLink =
-    fix?.target === 'person' && finding.employeeRecordId && canFixFinding(fix, viewer)
-      ? personFixHref(finding.employeeRecordId)
-      : null;
+  const linkLabel = personLinkLabel(fix, viewer);
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 space-y-1 wrap-anywhere">
@@ -181,10 +181,10 @@ function PersonFindingRow({
         </p>
         <FindingDetail finding={finding} />
       </div>
-      {personLink ? (
+      {linkLabel && finding.employeeRecordId ? (
         <Button asChild variant="outline" size="sm">
-          <Link href={personLink} aria-label={`Arbeitszeitmodell öffnen: ${name}`}>
-            Arbeitszeitmodell öffnen
+          <Link href={personFixHref(finding.employeeRecordId)} aria-label={`${linkLabel}: ${name}`}>
+            {linkLabel}
           </Link>
         </Button>
       ) : null}
@@ -234,17 +234,23 @@ function FindingCard({
   );
 }
 
-/** The absences that changed after the month was closed. The month counts them once an Admin reopens it. */
-function AbsenceDifferencesCard({
+const DIFFERENCE_LABELS: Readonly<Record<MonthDifferences[number]['causes'][number]['cause'], string>> = {
+  absence: 'Abwesenheit',
+  schedule: 'Wochenplan',
+  employment: 'Ein- oder Austritt',
+};
+
+/** What changed after the month was closed. The month counts it once an Admin reopens it. */
+function MonthDifferencesCard({
   differences,
   viewer,
 }: {
-  differences: AbsenceDifferences;
+  differences: MonthDifferences;
   viewer: FindingViewer;
 }): ReactElement {
   return (
     <FindingCard
-      label="Abwesenheit weicht vom Abschluss ab"
+      label="Angaben weichen vom Abschluss ab"
       severity="approval_required"
       people={differences}
       summary="Der Monat ist noch mit dem alten Stand dieser Tage abgeschlossen."
@@ -257,10 +263,20 @@ function AbsenceDifferencesCard({
       }
     >
       <ul className="divide-y border-t pt-3">
-        {differences.map(({ employeeRecordId, employeeName, dates }) => (
+        {differences.map(({ employeeRecordId, employeeName, causes }) => (
           <li key={employeeRecordId} className="space-y-1 py-3 wrap-anywhere first:pt-0 last:pb-0">
             <p className="font-medium">{employeeName}</p>
-            <p className="text-sm text-muted-foreground">{dates.map(formatGermanDate).join(', ')}</p>
+            {causes.map(({ cause, ranges }) => (
+              <p key={cause} className="text-sm text-muted-foreground">
+                {DIFFERENCE_LABELS[cause]}:{' '}
+                {ranges.map(({ start, end }, index) => (
+                  <Fragment key={start}>
+                    {index > 0 && ', '}
+                    <span className="whitespace-nowrap">{formatGermanDateRange(start, end)}</span>
+                  </Fragment>
+                ))}
+              </p>
+            ))}
           </li>
         ))}
       </ul>
@@ -316,14 +332,14 @@ function FindingGroupCard({
 }
 
 /**
- * The period's Prüfhinweise: the absences a closed month misses first, then one
+ * The period's Prüfhinweise: what a closed month misses first, then one
  * card per kind with the people it affects, what fixes it and where.
  */
 export function TimePeriodFindings({
   periodId,
   findings,
   liveSessions,
-  absenceDifferences,
+  monthDifferences,
   viewer,
 }: {
   periodId: string;
@@ -331,18 +347,18 @@ export function TimePeriodFindings({
   /** Running sessions the calculation has no finding for yet (the page filters them). */
   liveSessions: readonly OpenPeriodSession[];
   /** Absent for a viewer who is neither Admin nor Büro. */
-  absenceDifferences: TimePeriodDetail['absenceDifferences'];
+  monthDifferences: TimePeriodDetail['monthDifferences'];
   viewer: FindingViewer;
 }): ReactElement {
   const groups = groupPeriodFindings([...findings, ...liveSessions.map(liveSessionFinding)]);
-  const hasDifferences = absenceDifferences !== undefined && absenceDifferences.length > 0;
+  const hasDifferences = monthDifferences !== undefined && monthDifferences.length > 0;
   return (
     <section className="space-y-3" aria-labelledby="time-period-findings-title">
       <h3 id="time-period-findings-title" className="font-semibold">
         Prüfhinweise
       </h3>
       <div className="space-y-2">
-        {hasDifferences ? <AbsenceDifferencesCard differences={absenceDifferences} viewer={viewer} /> : null}
+        {hasDifferences ? <MonthDifferencesCard differences={monthDifferences} viewer={viewer} /> : null}
         {groups.length === 0 && !hasDifferences ? (
           <EmptyState
             size="compact"

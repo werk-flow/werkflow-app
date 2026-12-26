@@ -1,6 +1,6 @@
 // Actual personnel lifecycle writes, uploads and template actions over the
 // in-memory database: an employee manages no lifecycle and uploads only their
-// own health evidence, Büro neither changes access or employment nor exports
+// own health evidence, as Büro may for its own, Büro neither changes access or employment nor exports
 // or publishes, and an Admin of organization A reaches no employee record,
 // plan, template, requirement or document of organization B. A refused call
 // signs no storage URL, calls no write function and changes no row.
@@ -113,9 +113,9 @@ mock.module('@/lib/storage/r2', () => ({
   discardStorageObjects: async ({ paths }: { paths: string[] }) => {
     storageCalls.push(`discard:${paths.join(',')}`);
   },
-  // Like the adapter, each promotion copies to a key of its own beside the ticket's path.
-  promoteUploadedObject: async ({ path }: { path: string }) => {
-    storageCalls.push(`promote:${path}`);
+  // Like the adapter, each call copies to a key of its own beside the ticket's path.
+  copyStagedUpload: async ({ path }: { path: string }) => {
+    storageCalls.push(`copy:${path}`);
     const nameStart = path.lastIndexOf('/') + 1;
     const copyPath = `${path.slice(0, nameStart)}copy-${storageCalls.length}-${path.slice(nameStart)}`;
     return { exists: true, sizeBytes: 100, contentType: 'application/pdf', path: copyPath };
@@ -272,6 +272,35 @@ assert.deepEqual(await publishTemplate(ownTemplateId), notAuthorized);
 assert.deepEqual(await ticket(colleagueRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await cleanup(colleagueRecordId, 'admin_restricted'), notAuthorized);
 assert.deepEqual(await finalize(colleagueRecordId, 'health_evidence'), notAuthorized);
+assert.deepEqual(await ticket(colleagueRecordId, 'health_evidence'), notAuthorized);
+// Their own Admin-only file is no exception.
+assert.deepEqual(await ticket(ownRecordId, 'admin_restricted'), notAuthorized);
+assert.deepEqual(await cleanup(ownRecordId, 'admin_restricted'), notAuthorized);
+assert.deepEqual(await finalize(ownRecordId, 'admin_restricted'), notAuthorized);
+
+// A failed read of the record is no refusal and no permission, also when only the first read fails.
+const loadFailed = { success: false, error: 'load_failed' };
+async function whileFirstRecordReadFails(read: () => Promise<unknown>): Promise<unknown> {
+  const { failingTables } = world;
+  let failed = false;
+  world.failingTables = new Set(failingTables);
+  world.failingTables.has = (table) => {
+    if (table !== 'employee_records' || failed) return failingTables.has(table);
+    failed = true;
+    return true;
+  };
+  const result = await read();
+  world.failingTables = failingTables;
+  assert.ok(failed, 'the action read no record');
+  return result;
+}
+assert.deepEqual(
+  await whileFirstRecordReadFails(() => ticket(colleagueRecordId, 'personnel_standard')),
+  loadFailed,
+);
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
+signInAs(world, 'employee');
+assert.deepEqual(await whileFirstRecordReadFails(() => ticket(ownRecordId, 'health_evidence')), loadFailed);
 
 // An Admin of organization A reaches no record, plan or document of organization B.
 signInAs(world, 'admin');
@@ -339,8 +368,8 @@ assert.deepEqual(storageCalls, []);
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
 
 // An Admin's upload: the first finalize copies the staged upload to a key of
-// its own and registers that key, and a replay of the finalized upload touches
-// no storage. A cleanup whose read was
+// its own and registers that key, and a replay of the finalized upload copies
+// nothing. A cleanup whose read was
 // taken before the finalize committed removes only the staging key, never the
 // registered copy. A cleanup of an unregistered upload removes its staging key.
 signInAs(world, 'admin');
@@ -409,13 +438,46 @@ assert.ok(
 );
 assert.deepEqual(storageCalls, [
   `upload:${registered.path}`,
-  `promote:${registered.path}`,
+  `copy:${registered.path}`,
+  // The commit, the late cleanup and the replay each remove only the staging key.
+  `discard:${stagingOf(registered.path)}`,
+  `discard:${stagingOf(registered.path)}`,
   `discard:${stagingOf(registered.path)}`,
   `upload:${abandoned.path}`,
   `discard:${stagingOf(abandoned.path)}`,
 ]);
 
-// A refused registration removes the finalize's own copy; an unknown outcome keeps it.
+// A person uploads their own health evidence whatever their role.
+for (const role of ['employee', 'buero', 'admin'] as const) {
+  signInAs(world, role);
+  const issued = await ticket(ownRecordId, 'health_evidence');
+  assert.ok(issued.success, `${role}: ${JSON.stringify(issued)}`);
+  const { documentId, cleanupToken } = issued.data;
+  world.rpc = (call) =>
+    call.name === 'finalize_personnel_document_metadata'
+      ? { data: documentId, error: null }
+      : rpcBeforeUploads(call);
+  const own = {
+    ...upload,
+    employeeRecordId: ownRecordId,
+    accessClass: 'health_evidence' as const,
+    documentId,
+    cleanupToken,
+  };
+  assert.deepEqual(
+    await finalizePersonnelDocumentUpload({
+      ...own,
+      documentType: 'Gesundheitsnachweis',
+      evidenceState: 'valid',
+      validUntil: null,
+    }),
+    { success: true, data: { documentId } },
+    role,
+  );
+}
+signInAs(world, 'admin');
+
+// A refused registration removes the finalize's own copy and the staged upload; an unknown outcome keeps both.
 for (const [error, kept] of [
   [{ code: 'P0001', message: 'operation_id_conflict' }, false],
   [{ code: '', message: 'TypeError: fetch failed' }, true],
@@ -435,7 +497,7 @@ for (const [error, kept] of [
   const copyPath = String(world.rpcCalls.at(-1)?.args.p_storage_path);
   assert.deepEqual(
     storageCalls,
-    [`promote:${refused.path}`, ...(kept ? [] : [`discard:${copyPath}`])],
+    [`copy:${refused.path}`, ...(kept ? [] : [`discard:${copyPath},${stagingOf(refused.path)}`])],
     error.message,
   );
 }

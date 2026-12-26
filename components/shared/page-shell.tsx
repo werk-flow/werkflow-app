@@ -62,12 +62,17 @@ export function PageShell({
 export function PageBody({
   className,
   maxWidth,
+  passThrough,
   children,
 }: {
+  /** The child draws its own page: this body has no box and only keeps the child's place, and so its state. */
+  passThrough?: boolean;
   className?: string;
   maxWidth?: PageBodyMaxWidth;
   children: ReactNode;
 }) {
+  // The same element as below, so React keeps the child when the option changes.
+  if (passThrough) return <div className="contents">{children}</div>;
   return (
     <div
       data-page-body=""

@@ -21,7 +21,7 @@ import {
 } from '../../lib/testing/ci/full-run';
 import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
-import { heldShardsUnreachable } from '../../lib/testing/ci/midnight-hold';
+import { isMidnightProof, onShardClock, shardClock } from '../../lib/testing/ci/midnight-clock';
 import {
   CI_EVENTS,
   CI_JOBS,
@@ -41,14 +41,7 @@ import {
   type RunPlan,
 } from '../../lib/testing/ci/results';
 import { ledgerAfterStart, passedTree, reusableReceipt } from '../../lib/testing/ci/reuse';
-import {
-  isStep,
-  jobShards,
-  midnightNotice,
-  plannedGroups,
-  plannedWork,
-  planRun,
-} from '../../lib/testing/ci/run-plan';
+import { isStep, jobShards, plannedGroups, plannedWork, planRun } from '../../lib/testing/ci/run-plan';
 import { lsRemoteCommit, supersedingHead } from '../../lib/testing/ci/superseded';
 import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
 import { workspaceAppOrigin, workspacePorts } from '../../lib/testing/runner/app-port';
@@ -58,9 +51,7 @@ import { repository, run, step, verify } from './run';
 
 // One CI job's body, the same on GitHub Actions (.github/workflows/ci.yml) and on any other runner
 // (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts holds the jobs, their needs and events.
-// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|ios|midnight|browser|check>
-// `midnight` waits for the plan's hold only on GitHub Actions. Any other runner starts it when
-// `bun scripts/ci/schedule.ts due` names its run, and a start before the hold ends fails.
+// Usage: bun scripts/ci/job.ts <plan|lint|fast|sql|components|invoices|android|ios|browser|check>
 // The job exits 0 when it passed. It reads plain environment variables only:
 //   CI_EVENT        pr | integration | main | full (lib/testing/ci/dag.ts). Required.
 //   CI_RESULTS_DIR  The run's results directory. Required. Each job writes <job>.json there
@@ -107,13 +98,13 @@ import { repository, run, step, verify } from './run';
 //                   Fast's tree part runs every group but HOST_GROUPS, the unit group without the
 //                   host's files. `host`: Fast only, on the orchestrator's host: HOST_GROUPS and the
 //                   unit group's host files, without the build. Unset: the whole job.
-//   MIDNIGHT_PROOF_MINUTES       plan: passed on to scripts/ci-plan.ts; names the wait a proof run.
+//   CI_MIDNIGHT_PROOF  `true`: every browser shard acts as if it started inside the midnight start
+//                   window (lib/testing/ci/midnight-clock.ts). Plan refuses it on a branch that ships.
 // Measurement inputs (lib/testing/ci/measurement.ts). An unreadable input warns for measurement.
 // Reuse also reads the attempt: an unreadable one reuses nothing:
 //   CI_PRS          The pull requests the run serves: numbers separated by commas (a PR run's one, an
 //                   integration batch's, a push's landed PRs when the runner knows them), or GitHub's
-//                   merge-queue ref. An unexplained expensive plan uses this to verify its PRs, and
-//                   check to read the body of a PR that converts a screen.
+//                   merge-queue ref. check uses this to read the body of a PR that converts a screen.
 //   CI_RUN_ATTEMPT  The run's attempt, 1 for the first (also when unset); a rerun counts up.
 //   CI_FIRST_ATTEMPT_CLASS  On a rerun: the class the job's failed first attempt was given
 //                   (docs/technical/testing.md, "Failures").
@@ -342,15 +333,10 @@ function commitOf(revision: string | undefined): string | undefined {
 }
 
 async function plan(): Promise<boolean> {
+  // Refuses a proof on a branch that ships before anything is planned.
+  isMidnightProof(environment);
   // The ledger only saves work: when it fails, Plan plans the full work of its event and reuses nothing.
   const { ledger, planned: selection } = await planLedger(plannerOutputs);
-  if (selection.ci_cost_denial) {
-    const reason: unknown = JSON.parse(selection.ci_cost_denial);
-    if (typeof reason !== 'string' || !reason) throw new Error('Plan returned an unreadable CI cost denial.');
-    result.costDenial = reason;
-    console.error(reason);
-    return false;
-  }
   if ('unreadable' in ledger)
     console.info(`::warning title=Ledger::${ledger.unreadable}, so no result is reused.`);
   // A push reuses a passed run only for the same landing: the same tree, base commit and required work.
@@ -385,13 +371,6 @@ async function plan(): Promise<boolean> {
   for (const [skipped, reason] of Object.entries(planned.skips))
     console.info(`[ci] ${skipped}: skipped. ${reason}`);
   console.info(`[ci] ${ci.event} run of tree ${result.tree} runs ${planned.jobs.join(', ')}.`);
-  // From the final plan: no notice when reuse left no browser shard to wait.
-  const notice = midnightNotice(planned, Boolean(environment.MIDNIGHT_PROOF_MINUTES));
-  if (notice) {
-    console.info(`::notice title=Midnight wait::${notice}`);
-    // Plan ends before the wait starts, so its summary is on the run page during the wait.
-    if (environment.GITHUB_STEP_SUMMARY) appendFileSync(environment.GITHUB_STEP_SUMMARY, `${notice}\n`);
-  }
   const outputs = { ...planned.outputs, jobs: JSON.stringify(planned.jobs), reused: reusedTree ?? '' };
   if (environment.GITHUB_OUTPUT)
     appendFileSync(
@@ -423,6 +402,13 @@ function recordVerify(verified: Awaited<ReturnType<typeof verify>>): void {
 
 /** The planned verification groups of this job, without its steps. */
 const verificationGroups = (): string[] => result.groups.map((group) => group.id).filter((id) => !isStep(id));
+
+/**
+ * A browser or component shard of the merge queue's run ends at its first failed group: the PR leaves
+ * the queue either way, and the entries behind it wait for this run (ci.yml's fail-fast ends the
+ * other shards). Every other run finds every failure.
+ */
+const stopAtFailure = ci.event === 'integration' ? ['--stop-at-failure'] : [];
 
 /** The commands of the one production build, which a browser shard serves. */
 const buildCommands = [
@@ -484,7 +470,7 @@ async function sql(): Promise<boolean> {
 }
 
 async function components(): Promise<boolean> {
-  recordVerify(await verify(verificationGroups(), []));
+  recordVerify(await verify(verificationGroups(), stopAtFailure));
   return everyGroupPassed();
 }
 
@@ -505,43 +491,6 @@ async function invoices(): Promise<boolean> {
 async function device(job: DeviceJob): Promise<boolean> {
   record([await step(DEVICE_STEPS[job], [[process.execPath, ['apps/mobile/e2e/run.ts', job]]])]);
   return everyGroupPassed();
-}
-
-/** Why this GitHub Actions run's browser shards can no longer start, or undefined to keep holding. */
-function shardsUnreachableOnActions(): string | undefined {
-  const { GITHUB_REPOSITORY: repositoryName, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: attempt } = environment;
-  if (!repositoryName || !id || !attempt) return undefined;
-  return heldShardsUnreachable({ repository: repositoryName, id, attempt }, (args) => {
-    // A hung read would stop the minute's tick; a timeout ends it with no status, which holds.
-    const answer = spawnSync('gh', args, { encoding: 'utf8', timeout: 30_000 });
-    if (answer.status === 0) return answer.stdout;
-    console.info("The run's jobs could not be read, so the hold continues.");
-    return undefined;
-  });
-}
-
-async function midnight(): Promise<boolean> {
-  const until = Date.parse(runPlan().outputs.midnight_until ?? '');
-  if (Number.isNaN(until))
-    throw new Error('The plan sets no midnight hold, so this job has nothing to wait for.');
-  // Only GitHub Actions cannot start a job later, so only there does a runner wait. Any other runner
-  // starts this job when `bun scripts/ci/schedule.ts due` names it, and an early start fails.
-  if (environment.GITHUB_ACTIONS !== 'true' && Date.now() < until) {
-    console.error(
-      `::error title=Midnight wait::This job started before the hold ends at ${new Date(until).toISOString()}. Start it when bun scripts/ci/schedule.ts due names its run; no runner waits for the clock.`,
-    );
-    return false;
-  }
-  for (let left = until - Date.now(); left > 0; left = until - Date.now()) {
-    const unreachable = shardsUnreachableOnActions();
-    if (unreachable) {
-      console.info(`::notice title=Midnight wait::${unreachable} The hold ends now, so Check reports.`);
-      return true;
-    }
-    console.info(`Waiting for the midnight start window: ${Math.ceil(left / 60_000)} min left.`);
-    await Bun.sleep(Math.min(left, 60_000));
-  }
-  return true;
 }
 
 /**
@@ -591,7 +540,22 @@ function startTestServer(log: string, port: number): { ready: Promise<boolean>; 
   return { ready: ready(), stop };
 }
 
+/** A shard near midnight runs on a later clock; its reports and server log then carry that clock's times. */
 async function browser(): Promise<boolean> {
+  const now = new Date();
+  const clock = shardClock(environment, now);
+  if (clock)
+    console.info(
+      `::notice title=Shard clock::This shard could reach Berlin midnight, so it runs on the clock of ${clock.toISOString()} from ${now.toISOString()} on. Its reports and server log show that clock.`,
+    );
+  return onShardClock(
+    clock,
+    async (...args) => (await run('bash', ['.github/scripts/shift-clock.sh', ...args])).code === 0,
+    browserShard,
+  );
+}
+
+async function browserShard(): Promise<boolean> {
   const started = Date.now();
   // A shard serves Fast's build when the runner hands it over in the same workspace path, which the
   // build receipt and the site origin bind. Without it, the shard builds in its own checkout.
@@ -610,7 +574,8 @@ async function browser(): Promise<boolean> {
     // One worker: the stack, the server and a second browser outran a shared runner's four cores.
     // Untimed: a shared runner's load makes wall clock noise, so a wall-clock group of a full run
     // proves its steps and judges no timing. No other group's verdict changes.
-    if (ready) recordVerify(await verify(verificationGroups(), ['--jobs', '1', '--untimed']));
+    if (ready)
+      recordVerify(await verify(verificationGroups(), ['--jobs', '1', '--untimed', ...stopAtFailure]));
   } finally {
     stopped = await (server?.stop() ?? Promise.resolve()).then(
       () => true,
@@ -677,7 +642,6 @@ function check(): boolean {
     plan,
     results,
     scheduler: parseScheduler(environment.CI_NEEDS),
-    attempt: measured.attempt,
   });
   for (const line of verdict.lines) console.info(line);
   if (!('unreadable' in plan)) {
@@ -714,7 +678,6 @@ const bodies: Record<CiJob, () => Promise<boolean> | boolean> = {
   invoices,
   android: () => device('android'),
   ios: () => device('ios'),
-  midnight,
   browser,
   check,
 };
