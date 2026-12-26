@@ -58,3 +58,11 @@ export const documentRegisterPayloadSchema = z.strictObject({
   uploaderId: idSchema,
   fileName: z.string().trim().min(1).max(255),
 });
+
+/**
+ * POST /api/field-sync/v1/uploads/discard-signature for a registered signature.
+ * accepted removes it, replayed confirms the earlier discard, and version_conflict
+ * means the signature is in use. Stop on office_changed too (filing or retention).
+ * Never discard while a decision's outcome is unknown.
+ */
+export const discardSignatureRequestSchema = z.strictObject({ documentId: idSchema });

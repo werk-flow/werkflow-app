@@ -187,6 +187,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, selected by the X-WerkFlow-Organization hint only among them; the shared upload core checks the job in that organization and a field worker's assignment; a document id registered or staged by another person gets no ticket; the key comes from the organization, the id and the caller, never from input; validated body with image content types, private no-store responses",
     mustCall: ['resolveFieldSyncContext', 'jobPhotoUploadTicketRequestSchema', 'reserveJobPhotoUpload'],
   },
+  'app/api/field-sync/v1/uploads/discard-signature/route.ts': {
+    authorization:
+      "Verified bearer or same-origin JSON cookie session and current membership. Checks access to the reservation's job. Only the caller's unused phone signature in this organization can be discarded. A repeat requires that caller's deletion event. Private no-store responses.",
+    mustCall: ['resolveFieldSyncContext', 'discardSignatureRequestSchema', 'discardPhoneSignature'],
+  },
   'app/api/field-sync/v1/uploads/[documentId]/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects the organization; reads only the caller's own upload of the id, from storage under the caller's key and the upload's audit event in that organization; another person's registered or staged id answers forbidden; private no-store responses",
