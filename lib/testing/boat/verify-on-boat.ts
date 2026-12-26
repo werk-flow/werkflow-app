@@ -27,6 +27,7 @@ import {
   readMigrationDrift,
   readsSharedStack,
 } from '../local-stack/migration-drift';
+import { typeCheckRefusedHere } from '../runner/heavy-slot';
 import { withWorkspaceTestLock } from '../runner/workspace-test-lock';
 import { pruneRunArchive } from '../runs/run-retention';
 import { type BoatClient, BoatError, boatClient } from './boat-api';
@@ -72,6 +73,8 @@ const WALL_CLOCK_GROUP = /^audit:performance/;
  * 20 min on netcup on 2026-12-20, past its watchdog, and 6 min on Boat.
  */
 const CHEAP_HERE = /^(?:sql:|static:(?!lint$))/;
+/** The static group that type-checks the whole repository, which a small machine refuses (typeCheckRefusal). */
+export const TYPE_CHECK_GROUP = 'static:typecheck';
 /**
  * Untracked files that may hold a credential or a local setting never leave the workstation: every
  * dotfile (`.env.*`, `.npmrc`, `.netrc`, `.git-credentials`, `.pgpass`), keys and certificates, and
@@ -150,8 +153,9 @@ export function wallClockGroup(plan: string): string | undefined {
  * Why a printed plan costs less here than on Boat: it runs no group, or only cheap groups of which
  * at most one is not a SQL group. Undefined when Boat may run it.
  */
-export function cheapPlanReason(plan: string): string | undefined {
+export function cheapPlanReason(plan: string, refusesTypeCheck = false): string | undefined {
   const runs = plannedRuns(plan);
+  if (refusesTypeCheck && runs.includes(TYPE_CHECK_GROUP)) return undefined;
   if (!runs.every((id) => CHEAP_HERE.test(id))) return undefined;
   const others = runs.filter((id) => !id.startsWith('sql:'));
   if (others.length > 1) return undefined;
@@ -169,8 +173,9 @@ export function cheapPlanReason(plan: string): string | undefined {
 export function cheapLocalReason(
   plan: string,
   readDrift: () => MigrationDrift | undefined,
+  refusesTypeCheck = false,
 ): string | undefined {
-  const cheap = cheapPlanReason(plan);
+  const cheap = cheapPlanReason(plan, refusesTypeCheck);
   if (!cheap || !readsSharedStack(plannedRuns(plan))) return cheap;
   const drift = driftLine(readDrift());
   if (!drift) return cheap;
@@ -221,7 +226,11 @@ function planReason(repository: string, args: readonly string[]): Planned {
   if (refused) return { refused };
   const measured = args.includes('--untimed') ? undefined : wallClockGroup(plan.stdout);
   if (measured) return `the plan runs ${measured}, which measures this machine's wall clock.`;
-  const local = cheapLocalReason(plan.stdout, () => readMigrationDrift(repository));
+  const local = cheapLocalReason(
+    plan.stdout,
+    () => readMigrationDrift(repository),
+    typeCheckRefusedHere() !== undefined,
+  );
   if (local) return local;
   // The recorded times this code was committed with, as the CI plan reads them.
   return runLife(plan.stdout, groupSecondsOf(readGroupDurations(resolve(import.meta.dir, '../../..'))));

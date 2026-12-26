@@ -102,9 +102,9 @@ import {
   checkBackendHealth,
   type BackendHealth,
 } from '../lib/testing/runner/backend-health';
-import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
+import { acquireHeavySlot, typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
-import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
+import { heldBackHere, TYPE_CHECK_GROUP, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import {
   lacksTreeMigrations,
   localDriftNotice,
@@ -117,10 +117,13 @@ import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync'
 // A local run holds one of the machine's heavy slots until it exits
 // (lib/testing/runner/heavy-slot.ts); a plan takes neither.
 let boatUnavailable: string | undefined;
+let typeCheckRefused: string | undefined;
 if (process.argv[2] === 'run') {
   const boat = await verifyOnBoat(process.argv.slice(3), resolve(import.meta.dir, '..'));
   if (typeof boat === 'number') process.exit(boat);
   boatUnavailable = boat?.unavailable;
+  // Asked before the slot, inside which every command passes.
+  typeCheckRefused = typeCheckRefusedHere();
   await acquireHeavySlot('test:verify');
 }
 
@@ -708,6 +711,7 @@ async function main(): Promise<void> {
             // A browser group may run again once anything in the tree changed since its failure; the cheap groups compare their own inputs.
             const blocked =
               (heldBack.has(entry.group.id) ? heldBackReason : undefined) ??
+              (entry.group.id === TYPE_CHECK_GROUP ? typeCheckRefused : undefined) ??
               globalBlock ??
               (entry.tier > 0 ? changedTestsFirstBlock(failedFirstTier) : undefined) ??
               (entry.group.kind === 'static'

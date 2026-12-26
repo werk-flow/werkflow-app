@@ -80,10 +80,13 @@ type MachineRoom = Omit<WatchAnswer, 'watching'> & {
 };
 /** The 15-minute load and the logical cores: the kernel numbers the load watch reads. */
 export type MachineLoad = { readonly load: number; readonly cores: number };
-/** A machine without a running watch has no room to read: `unwatched` says why and `fix` how to install it. */
+/**
+ * A machine without a running watch has no room to read: `unwatched` says why and `fix` how to install it.
+ * The agents' limit is no measurement, so a watch whose timer stopped still names it.
+ */
 export type RoomReading =
   | { readonly room: MachineRoom }
-  | { readonly unwatched: string; readonly fix: string };
+  | { readonly unwatched: string; readonly fix: string; readonly agentLimit?: number | undefined };
 export type Admission = {
   readonly admitted: boolean;
   /** False when the start is admitted without the room it costs: on an unwatched machine, or as the only heavy command. */
@@ -218,7 +221,11 @@ export function readMachineRoom(
     };
   }
   if (!room.watching)
-    return { unwatched: 'the load watch has the script but its timer wrote no sample in 5 minutes', fix };
+    return {
+      unwatched: 'the load watch has the script but its timer wrote no sample in 5 minutes',
+      fix,
+      agentLimit: room.agentLimit,
+    };
   const perCore = normalLoadPerCore(script);
   const { load, cores } = measureLoad();
   const { available, floor, agentLimit, blocked, alerted } = room;
@@ -340,16 +347,19 @@ export function smallLintFits(reading: RoomReading, heavy: readonly HeavyCommand
   return blocked === null && available - kept >= floor + SMALL_LINT_COST;
 }
 
+/** The share of the agents' limit that stays theirs beside a heavy command, as the watch's normal floor is of RAM. */
+const AGENT_RESERVE = 0.1;
+
 /**
  * Why this machine starts no whole-repository type check, or undefined. Where the limit of all agent work
- * never holds a heavy command above the floor, "the only heavy command runs without measured room" is no
+ * never holds a heavy command beside the agents, "the only heavy command runs without measured room" is no
  * exception but every start. In the PC's four overloads of 2026-12-25 and 26 the largest program was such a
  * type check, 4.9 to 5.4 of the 9.6 GiB the agents share there (werk-flow/werkflow-app#1681).
  */
 export function typeCheckRefusal(reading: RoomReading): string | undefined {
-  if (!('room' in reading)) return undefined;
-  const { agentLimit, floor } = reading.room;
-  if (agentLimit === undefined || agentLimit >= floor + START_COST.heavy) return undefined;
+  // Never the reading's floor: that one belongs to the machine's memory when it is the tighter of the two.
+  const { agentLimit } = 'room' in reading ? reading.room : reading;
+  if (agentLimit === undefined || agentLimit * (1 - AGENT_RESERVE) >= START_COST.heavy) return undefined;
   return `Refused: this machine runs no type check of the whole repository. All agent work here shares ${gib(agentLimit)} GiB, and the check takes about 5 of them. Push the draft: its \`Check\` runs it. Here, run the focused tests and \`bun run lint <files>\`.`;
 }
 

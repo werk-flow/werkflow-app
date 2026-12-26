@@ -327,8 +327,17 @@ test("a type check of the whole repository is refused where the agents' limit ne
   expect(limited(2.53, 25.3)).toBeUndefined();
   // Its floor while the alert is open.
   expect(limited(5.06, 25.3)).toBeUndefined();
+  // A floor of the machine's own memory, raised on 32 GiB, says nothing about the agents' limit.
+  expect(limited(6.4, 12.5)).toBeUndefined();
   expect(limited(1.8)).toBeUndefined();
   expect(typeCheckRefusal(UNWATCHED)).toBeUndefined();
+  // The limit holds while the watch's timer is stopped.
+  const stopped = watchAnswering(
+    0,
+    `{"available": 1, "floor": 2, "agentLimit": ${9.6 * GIB}, "blocked": null, "alerted": false, "watching": false}`,
+  );
+  expect(stopped).toHaveProperty('unwatched');
+  expect(typeCheckRefusal(stopped)).toContain('Push the draft');
 });
 
 function readRoom(answer: string) {
