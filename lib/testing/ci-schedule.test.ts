@@ -6,7 +6,6 @@ import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
 import { FULL_RUN_SLOTS } from './ci/full-run';
 import { CLOCK_WORK } from './ci/schedule';
-import { ciBrowserHoldUntil } from './runner/group-schedule';
 import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { readWorkflow, workflowsFolder } from './ci-workflow';
 
@@ -94,10 +93,9 @@ test("the nightly's critical path fits before the next release throughout its di
     const release = resolveBerlinWallTime(`${nextDay}T${RELEASE_DECIDES}`)?.instant;
     if (!start || !release) throw new Error('The nightly and release need Berlin start times.');
     for (let minute = 0; minute <= window + catchUpMinutes; minute++) {
-      const planEnds = new Date(start.getTime() + minute * 60_000 + decideAndPlan);
-      const holdEnds = ciBrowserHoldUntil(planEnds)?.getTime() ?? planEnds.getTime();
-      const browserEnds = Math.max(planEnds.getTime() + fast, holdEnds) + browser;
-      expect(browserEnds + check).toBeLessThan(release.getTime());
+      const dispatched = start.getTime() + minute * 60_000;
+      // No shard waits for midnight: it moves its runner's clock (lib/testing/ci/midnight-clock.ts).
+      expect(dispatched + decideAndPlan + fast + browser + check).toBeLessThan(release.getTime());
     }
   }
 });

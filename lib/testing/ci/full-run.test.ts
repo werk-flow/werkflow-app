@@ -232,7 +232,6 @@ test('a full-run failure counts as unselected unless CI selected its group on a 
       { shard: 1, groups: 'golden:gg-00,golden:p1-21' },
       { shard: 2, groups: 'audit:layout:job' },
     ]),
-    midnight_until: '',
     static: 'static:typecheck',
     sql: 'sql:grants',
     selected_lint: 'static:lint',
