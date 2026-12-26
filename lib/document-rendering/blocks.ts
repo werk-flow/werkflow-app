@@ -59,7 +59,7 @@ export async function blockFlow(
       keepWithNext: false,
       photo: true,
       draw(page, top, box) {
-        drawRule(page, box.left, box.right, top + 6);
+        if (top > box.top) drawRule(page, box.left, box.right, top + 6);
         page.drawImage(image, {
           x: (box.left + box.right - fit.width) / 2,
           y: PAGE_HEIGHT - top - 14 - fit.height,

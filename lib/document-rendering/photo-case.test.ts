@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { getDocumentProxy } from 'unpdf';
+import { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 import { readPages, stationeryPng } from '@/lib/testing/fixtures/rendered-pages';
 import * as picture from '@/lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MAX_BYTES } from '@/lib/photo-cases/customer-motifs';
@@ -46,6 +46,7 @@ const render = async (data: Parameters<typeof photoCaseDocument>[1], load = sour
   renderBusinessDocument(await photoCaseDocument('Erika', data, letter, load));
 
 async function pages(bytes: Uint8Array) {
+  const { OPS } = await getResolvedPDFJS();
   const pdf = await getDocumentProxy(bytes.slice());
   const result = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -64,7 +65,8 @@ async function pages(bytes: Uint8Array) {
       expect(Number(scale[0]) / Number(scale[3])).toBeCloseTo(Number(image[1]) / Number(image[2]));
     }
     expect(images.length).toBeLessThanOrEqual(2);
-    result.push({ text: items.map((item) => item.str).join(' '), images });
+    const rules = ops.fnArray.filter((op) => op === OPS.constructPath).length;
+    result.push({ text: items.map((item) => item.str).join(' '), images, rules });
   }
   return result;
 }
@@ -160,7 +162,8 @@ test('after the first photo that exceeds the budget no bytes load, even for a sm
     })),
   );
   expect(reads).toBe(8);
-  expect(sheets.length).toBeGreaterThan(1);
+  expect(sheets[1]?.images).toHaveLength(2);
+  expect(sheets[1]?.rules).toBe(2); // One below the page head and one between the photos.
   for (const sheet of sheets.slice(1)) {
     expect(sheet.text).toContain('Anfrage ANF-7 · Abgeschickt am 25.12.2026');
     expect(sheet.text).not.toContain('Erika');

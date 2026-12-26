@@ -281,8 +281,8 @@ export async function readOfficeCase(
   membership: Pick<ActionContext, 'role' | 'orgId'>,
   caseId: string,
   destination: Destination,
-): Promise<PhotoCaseDetail | 'forbidden' | null> {
-  if (!canDoOfficeWork(membership.role)) return 'forbidden';
+): Promise<PhotoCaseDetail | null> {
+  if (!canDoOfficeWork(membership.role)) return null;
   if (!uuidSchema.safeParse(caseId).success || !(await isAutomationReleasedFor(membership.orgId)))
     return null;
   const organizationId = membership.orgId;

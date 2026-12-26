@@ -180,11 +180,8 @@ mock.module('@/lib/storage/r2', () => ({
   },
 }));
 const { readOfficeCase } = await import('@/lib/photo-cases/case-page-server');
-async function readPhotoCaseDetail(orgId: string, caseId: string) {
-  const data = await readOfficeCase({ orgId, role: 'buero' }, caseId, 'page');
-  assert.ok(data !== 'forbidden');
-  return data;
-}
+const readPhotoCaseDetail = (orgId: string, caseId: string) =>
+  readOfficeCase({ orgId, role: 'buero' }, caseId, 'page');
 const { readPhotoCasePage } = await import('@/lib/photo-cases/list-page-server');
 signInAs(world, 'buero');
 

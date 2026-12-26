@@ -22,7 +22,7 @@ export async function GET(
       if (!auth.success) return unknownCase();
       const { context } = auth;
       const data = await readOfficeCase(context, (await params).caseId, 'pdf');
-      if (!data || data === 'forbidden' || !data.sent) return unknownCase();
+      if (!data?.sent) return unknownCase();
       const admin = createSupabaseAdminClient();
       const memberships = await getCachedMemberships(context.userId);
       const organization = memberships.find((m) => m.orgId === context.orgId);
