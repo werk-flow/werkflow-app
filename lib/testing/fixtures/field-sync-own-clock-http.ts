@@ -245,7 +245,7 @@ assert.deepEqual([onBreak.status, onBreak.currentJob], ['on_break', null]);
 assert.deepEqual(onBreak.currentActivity, { kind: 'break', allocationKind: 'none' });
 assert.deepEqual([onBreak.resumeActivity, onBreak.resumeJob], [workOnJob, jobLabel]);
 
-// The office approved an earlier start of the running time: the activity counts from it, the shift's start stays as recorded.
+// The office approved an earlier start of the running time: the activity and the shift count from it.
 holds(sessionRow(session, caller, [running]));
 const uncorrected = await readClock();
 assert.deepEqual([uncorrected.clockInTime, uncorrected.statusStartedAt], [at('10:00'), at('10:00')]);
@@ -283,7 +283,7 @@ world.tables.time_correction_request_sources = [
   },
 ];
 const corrected = await readClock();
-assert.deepEqual([corrected.clockInTime, corrected.statusStartedAt], [at('10:00'), at('09:30')]);
+assert.deepEqual([corrected.clockInTime, corrected.statusStartedAt], [at('09:30'), at('09:30')]);
 assert.deepEqual([corrected.sessionId, corrected.currentSegmentId], [session, secondPart]);
 assert.notEqual(corrected.version, uncorrected.version, 'the correction answers a new version');
 
