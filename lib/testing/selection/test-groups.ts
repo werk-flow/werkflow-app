@@ -61,15 +61,12 @@ function declaredTiming(files: readonly string[]): GroupTimingRequirements {
   const requireReadiness = files.some((file) => readinessSources[file] !== undefined);
   const requiredScenarios = scenariosForFiles(files).map((scenario) => scenario.id);
   const requiredLabSteps = labStepsForFiles(files).map((step) => step.id);
-  // Both keep the checkout's KI organization for the whole run. A neighbour's first KI test replaces it.
-  const ki = files.some((file) => /audit\/visual\/(acceptance-company|references)\.spec\.ts$/.test(file));
   return {
     requireFreshness,
     requireReadiness,
     requiredScenarios,
     requiredLabSteps,
-    exclusive:
-      requireFreshness || requireReadiness || ki || requiredScenarios.length + requiredLabSteps.length > 0,
+    exclusive: requireFreshness || requireReadiness || requiredScenarios.length + requiredLabSteps.length > 0,
   };
 }
 
@@ -161,6 +158,7 @@ export const TEST_SCOPE_PREFIXES: Readonly<Record<string, readonly string[]>> = 
     'components/clock-fab.tsx',
     'components/clock-state-context.ts',
     'components/clock-state-provider.tsx',
+    'components/manual-entry-copy.ts',
     'components/manual-entry-dialog.tsx',
     'components/manual-entry-form-content.tsx',
     'components/time-activity-dialog.tsx',
@@ -358,11 +356,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['p1-13', ['p1_13_work_templates.sql'], ['work', 'inventory', 'personnel']],
   ['work-execution', sql.WORK_EXECUTION_SQL_FILES, ['work', 'time', 'documents', 'inventory']],
   ['p1-21', ['p1_21_time_segments.sql', 'clock_job_row_lock.sql'], ['time', 'personnel', 'work']],
-  [
-    'p1-22',
-    ['p1_22_time_corrections.sql', 'open_session_past_day_addition.sql', 'late_chain_replacement.sql'],
-    ['time', 'personnel', 'work'],
-  ],
+  ['p1-22', sql.TIME_CORRECTION_SQL_FILES, ['time', 'personnel', 'work']],
   ['time-correction-claim', ['time_correction_request_claim.sql'], ['time', 'personnel', 'work']],
   ['field-sync-refusals', ['field_sync_refusals.sql'], ['time', 'personnel', 'work', 'inventory']],
   ['a1-time-history', ['a1_time_history.sql', 'correction_signal_lock_order.sql'], ['time', 'personnel']],
@@ -379,7 +373,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql'], ['personnel', 'attention']],
+  ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
@@ -399,6 +393,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     ['customers', 'work', 'service', 'commercial'],
   ],
   ['request-attach-to-work', ['request_attach_to_work.sql'], ['customers', 'work', 'service', 'documents']],
+  ['photo-cases', ['photo_cases.sql'], ['customers']],
   ['client-duplicates', ['client_duplicates.sql'], ['customers']],
   ['client-archive-history', ['client_archive_history.sql'], ['customers']],
   ['client-site-roles', ['client_site_roles.sql'], ['customers', 'service']],
@@ -422,21 +417,18 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['equipment-replacement', sql.EQUIPMENT_REPLACEMENT_SQL_FILES, ['service']],
   ['maintenance-visit-next-actions', sql.MAINTENANCE_VISIT_SQL_FILES, sql.MAINTENANCE_VISIT_SQL_SCOPES],
   ['inventory-ledger', sql.INVENTORY_LEDGER_SQL_FILES, ['inventory']],
-  [
-    'leistung-prices',
-    ['leistung_prices.sql', 'client_price_conditions.sql', 'offer_packages.sql', 'offer_text_blocks.sql'],
-    ['commercial', 'customers'],
-  ],
+  ['leistung-prices', sql.LEISTUNG_PRICE_SQL_FILES, ['commercial', 'customers']],
   ['offers', sql.OFFER_SQL_FILES, ['commercial', 'customers']],
   ['invoice-drafts', sql.INVOICE_DRAFT_SQL_FILES, ['commercial', 'customers']],
   ['invoice-issue', sql.INVOICE_ISSUE_SQL_FILES, ['commercial', 'documents']],
-  ['invoice-payments', ['invoice_payments.sql', 'invoice_payments_concurrency.sql'], ['commercial']],
+  ['invoice-payments', sql.INVOICE_PAYMENT_SQL_FILES, ['commercial']],
+  ['accounting-exports', sql.ACCOUNTING_EXPORT_SQL_FILES, ['commercial', 'customers', 'inventory']],
   ['supplier-invoices', sql.SUPPLIER_INVOICE_SQL_FILES, ['commercial', 'documents', 'inventory']],
   ['document-deliveries', ['document_deliveries.sql'], ['commercial', 'documents']],
   ['invoice-cancel', sql.INVOICE_CANCEL_SQL_FILES, ['commercial', 'documents']],
-  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time']],
+  ['closed-period-writes', sql.CLOSED_PERIOD_SQL_FILES, ['time', 'personnel']],
   ['entry-change-request-decisions', ['entry_change_request_decisions.sql'], ['time']],
-  ['own-time-entry-changes', ['own_time_entry_changes.sql', 'pending_entry_withdrawals.sql'], ['time']],
+  ['own-time-entry-changes', sql.TIME_ENTRY_CHANGE_SQL_FILES, ['time']],
   ['manual-entry-job-assignment', ['manual_entry_job_assignment.sql'], ['time', 'work']],
   [
     'document-writes',
@@ -445,6 +437,8 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'document_retention.sql',
       'document_origin.sql',
       'document_registration_after_deletion.sql',
+      'document_names.sql',
+      'document_names_concurrency.sql',
     ],
     ['documents', 'work'],
   ],
@@ -485,6 +479,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
     'list-pagination',
     [
       'operational_list_pages.sql',
+      'project_state_in_lists.sql',
       'inventory_pagination.sql',
       'service_list_pages.sql',
       'maintenance_list_pages.sql',
@@ -502,6 +497,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'client_read_boundaries.sql',
       'equipment_field_documents.sql',
       'equipment_signal_concurrency.sql',
+      'field_contact_signals.sql',
       'email_change_boundaries.sql',
     ],
     ['*'],
@@ -617,7 +613,7 @@ export function getTestGroups(repositoryRoot: string): TestGroup[] {
   return groups;
 }
 
-/** Static gates run in every plan; each runs its package script. */
+/** Static gates run in every plan, `dependencies` only with changed inputs; each runs its package script. */
 export function staticGates(): (TestGroup & { script: string })[] {
   const gate = (id: string, files: readonly string[], script: string): TestGroup & { script: string } => ({
     id: `static:${id}`,
@@ -719,6 +715,7 @@ export function getGroupTimingRequirements(
     exclusive: group.timing.exclusive || requireFreshness || requireReadiness || requiredScenarios.length > 0,
   };
 }
+
 const SCENARIO_HELPERS = new Set(['expectUsableWithin', 'expectScenarioLiveWithin']);
 
 function readSourceTiming(

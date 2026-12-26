@@ -1,11 +1,13 @@
-import type { createClock } from '@/clock/clock';
+import { PATIENCE_MS, type createClock } from '@/clock/clock';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
+import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
-import type { AppSession } from '@/session/session';
+import type { AppSession, Binding } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
 
-/** What the question names: how much waits here and in the person's other organizations; null when the phone cannot say. */
+/** What the question names: how much waits here and in the person's other organizations; `unreadable` when nobody can read the store any more, null when it did not answer. */
 export type LeavingQuestion = {
-  counts: UnsentCounts | null;
+  counts: UnsentCounts | 'unreadable' | null;
   /** Whether a send can still help. The server has refused an event that is stopped. */
   stopped: boolean;
   /** The server no longer answers this version of the app, so nothing goes out before the update. */
@@ -27,31 +29,20 @@ export type UnsavedQuestion = { canSave: boolean };
 type UnsavedChoice = 'save' | 'leave' | 'stay';
 
 export type LeavingQuestions = {
-  /** Asked first, when the session ends while the clock still runs. */
+  /** Asked before the session ends while the clock still runs. */
   askRunning: (question: RunningQuestion) => Promise<RunningChoice>;
-  /** Asked next, when the phone's store did not take the last tap. */
+  /** Asked before the last one, when the phone's store did not take the last tap. */
   askUnsaved: (question: UnsavedQuestion) => Promise<UnsavedChoice>;
   ask: (question: LeavingQuestion) => Promise<LeavingChoice>;
 };
-/** `person` ends the session in each of the person's organizations, `organization` only leaves the one they are in. */
+/** `person` ends the session in each of the person's organizations, `organization` only leaves the one they are in, for `to`. */
 type Leaving = { leave: () => void } & (
   | ({ scope: 'person' } & LeavingQuestions)
-  | ({ scope: 'organization' } & Omit<LeavingQuestions, 'askRunning'>)
+  | ({ scope: 'organization'; to: string } & Omit<LeavingQuestions, 'askRunning'>)
 );
 
-/** How long the person's tap waits for the phone's store before the question opens without its answer. */
-const STORE_WAIT_MS = 3000;
 /** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
 const SEND_WAIT_MS = 15_000;
-
-/** The result of `work`, or a failure after `limitMs`. */
-function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('It took too long.')), limitMs);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
 
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
@@ -60,92 +51,167 @@ function inTime<T>(work: Promise<T>, limitMs: number): Promise<T> {
 export function createLeaving({
   session,
   store,
+  checkAccess,
   send,
   clock,
 }: {
   session: AppSession;
   store: OutboxStore;
+  checkAccess: () => Promise<void>;
   send: () => Promise<void>;
-  clock: Pick<ReturnType<typeof createClock>, 'state' | 'running' | 'act' | 'saveAgain'>;
+  clock: Pick<
+    ReturnType<typeof createClock>,
+    'state' | 'running' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
+  >;
 }) {
-  let running: Promise<boolean> | null = null;
-  // The session may end by itself while the store or the person answers, and the next person's is not this
-  // one to end. The server naming the organization, or changing it, ends nothing here.
-  const isStill = (userId: string): boolean => session.binding()?.userId === userId;
+  let taps = 0;
 
-  /** Offers to end the running clock. Answers whether the person still wants to leave. */
-  async function endClock(askRunning: LeavingQuestions['askRunning'], userId: string): Promise<boolean> {
+  /** Nothing goes out before the server has named the organization, so that is asked first. */
+  async function sendNow(): Promise<void> {
+    if (session.binding()?.organizationId === null) await checkAccess();
+    await send();
+  }
+
+  /**
+   * Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. The person can go
+   * back during a send and tap something else: the newest tap wins, also one on the organization they are in.
+   * That covers taps that still ask. A change they have confirmed is with the server and may still land.
+   */
+  return async function leaveAfterAsking(leaving: Leaving): Promise<boolean> {
+    const { scope, ask, askUnsaved } = leaving;
+    taps += 1;
+    const tap = taps;
+    // A new wish to leave takes back what the person gave up for an earlier one the server has not confirmed.
+    clock.giveUp(null, null);
+    const signIn = session.binding()?.signIn;
+    // The session may end by itself during each wait, and the next one is not this tap's to end, not even the
+    // same person's. The server naming the organization, or changing it, ends nothing here.
+    const isWanted = (): boolean => tap === taps && session.binding()?.signIn === signIn;
+    const isThere = (): boolean =>
+      leaving.scope === 'organization' && leaving.to === session.binding()?.organizationId;
+    let givenUp: ClockTap | null = null;
+    /** Whether only the open app holds a tap that this person has not given up. They can make one during each wait. */
+    const holdsTap = (): boolean => {
+      const { unsaved } = clock.state();
+      return unsaved !== null && unsaved !== givenUp;
+    };
+    /** Offers to save that tap. Answers whether the person still wants to leave. */
+    async function saveTap(): Promise<boolean> {
+      const { unsaved, wrongClock } = clock.state();
+      const choice = await askUnsaved({ canSave: wrongClock !== 'refused' });
+      if (!isWanted() || choice === 'stay') return false;
+      if (choice === 'leave') givenUp = unsaved;
+      // With signal the tap is then with the server, and the next question need not name it.
+      else if (await clock.saveAgain()) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+      return true;
+    }
+    /** Whose clock the person lets run on. */
+    let runsOn: Binding | null = null;
+    /** Whether an end has just failed. */
     let failed = false;
-    for (let clocked = clock.running(); clocked; clocked = clock.running()) {
-      const choice = await askRunning({ canEnd: clocked === 'can_end', failed });
-      if (choice === 'stay' || !isStill(userId)) return false;
-      if (choice === 'leave') return true;
-      // An end that did not reach the phone's store waits in the clock with its time.
-      const saved = await clock.saveAgain();
+    /** Whether a clock runs that this sign-out has not asked about. A saved tap can start one. */
+    const holdsClock = (): boolean =>
+      leaving.scope === 'person' && clock.running() !== null && !(runsOn && session.isLive(runsOn));
+    /** Whose clock this sign-out has waited for. */
+    let readFor: Binding | null = null;
+    /** Whether „no clock“ may only mean that nobody has read it yet, as right after a change of organization. */
+    const mayStillRun = (): boolean =>
+      leaving.scope === 'person' && clock.running() === null && !(readFor && session.isLive(readFor));
+    async function waitFor(read: Promise<void>, binding: Binding): Promise<void> {
+      await inTime(read, PATIENCE_MS).catch(() => undefined);
+      // The server may have named the organization meanwhile. That was the wait for its clock too.
+      const now = session.binding();
+      readFor = now?.generation === binding.generation ? now : binding;
+    }
+    /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
+    async function endClock(binding: Binding): Promise<boolean> {
+      if (leaving.scope !== 'person') return true;
+      const choice = await leaving.askRunning({ canEnd: clock.running() === 'can_end', failed });
+      if (!isWanted() || choice === 'stay') return false;
+      if (choice === 'leave') {
+        runsOn = binding;
+        failed = false;
+        return true;
+      }
+      // A change of organization behind the question leaves the clock they wanted to end out of reach, so they
+      // stay signed in.
+      const isHere = (): boolean => isWanted() && session.isLive(binding);
+      // A clock takes no end before it is read. A new check that fails would refuse one the phone can store, so
+      // it is asked for only where the last one, or the read, brought no clock.
+      const now = session.state();
+      const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
+      if (isHere()) await waitFor(isRead ? clock.settled() : clock.retry(), binding);
+      // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
+      const saved = isHere() && holdsTap() && (await clock.saveAgain());
+      if (!isHere()) return false;
       failed = clock.running() !== null && !(await clock.act(null)) && !saved;
       // With signal the end is then with the server, and the next question need not name it.
-      if (!failed) await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
-      if (!isStill(userId)) return false;
+      if (!failed) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+      // The server refused it. The read behind that knows whether another device has ended the clock.
+      if (!failed && clock.running() === 'cannot_end') await waitFor(clock.settled(), binding);
+      return true;
     }
-    return true;
-  }
-
-  /** Offers to save the tap that only the open app holds. Answers whether the person still wants to leave. */
-  async function saveTap(askUnsaved: LeavingQuestions['askUnsaved'], userId: string): Promise<boolean> {
-    for (let now = clock.state(); now.unsaved; now = clock.state()) {
-      const choice = await askUnsaved({ canSave: now.wrongClock !== 'refused' });
-      if (choice === 'stay' || !isStill(userId)) return false;
-      if (choice === 'leave') return true;
-      // With signal the tap is then with the server, and the next question need not name it.
-      if (await clock.saveAgain()) await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
-      if (!isStill(userId)) return false;
+    function leave(): true {
+      clock.giveUp(givenUp, leaving.scope === 'organization' ? leaving.to : null);
+      leaving.leave();
+      return true;
     }
-    return true;
-  }
-
-  /** Runs `leave` once nothing waits or the person goes anyway, and answers whether it ran. */
-  async function run(leaving: Leaving): Promise<boolean> {
-    const { scope, ask, leave } = leaving;
-    const leaver = session.binding()?.userId;
-    if (!leaver) return false;
-    if (leaving.scope === 'person' && !(await endClock(leaving.askRunning, leaver))) return false;
-    if (!(await saveTap(leaving.askUnsaved, leaver))) return false;
     let tried = false;
     for (;;) {
       const binding = session.binding();
-      if (!binding) return false;
+      if (!binding || !isWanted()) return false;
+      if (mayStillRun()) {
+        // Asks once more: another device may have started one while this app stood open or in the background.
+        await waitFor(clock.retry(), binding);
+        continue;
+      }
+      // A change of organization can land during each wait. The other organization's clock has its own question.
+      const mustAskFirst = (): boolean => !session.isLive(binding) || holdsClock() || holdsTap();
+      if (!isThere() && (holdsClock() || holdsTap())) {
+        if (session.visit() === null) await session.opened(isWanted);
+        else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
+        continue;
+      }
       const { userId, organizationId } = binding;
-      // Before the server named an organization the person could not tap the clock in this session.
+      if (isThere()) return leave();
       const owner = { userId, organizationId: organizationId ?? '' };
-      let counts: UnsentCounts | null = null;
+      let counts: LeavingQuestion['counts'] = null;
       let stopped = false;
       try {
         const [{ here, elsewhere }, { next }] = await inTime(
           Promise.all([store.count(owner), store.read(owner)]),
           STORE_WAIT_MS,
         );
-        counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-        stopped = here > 0 && (!next || next.verdict !== null);
+        // Until the server has named the organization, nobody knows which of the person's time is another's.
+        if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
+        else {
+          counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
+          stopped = here > 0 && (!next || next.verdict !== null);
+        }
       } catch (error) {
-        // Nobody can read what such a store holds, so there is nothing to send and nothing to ask.
-        if (error instanceof StoreRefusedError) counts = { here: 0, elsewhere: 0 };
+        // Unsent time may lie in a store nobody can read.
+        if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
       }
-      if (!isStill(userId)) return false;
-      if (counts && counts.here + counts.elsewhere === 0) {
-        leave();
-        return true;
+      if (!isWanted()) return false;
+      if (mustAskFirst()) continue;
+      if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) return leave();
+      if (session.visit() === null) {
+        // Android never shows a dialog that opens in the background, and it never answers. What waits may be
+        // sent by the return, so it is counted again. One gap stays: Android knows a moment before JavaScript
+        // that the person has left. A dialog that opens in that moment is lost, and its button stays busy until
+        // the screen is left. Signing out from another screen still works.
+        await session.opened(isWanted);
+        continue;
       }
-      void send();
+      void sendNow();
       const choice = await ask({ counts, stopped, outdated: session.isOutdated(), tried });
-      if (choice === 'stay' || !isStill(userId)) return false;
+      if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
-        leave();
-        return true;
+        if (mustAskFirst()) continue;
+        return leave();
       }
-      await inTime(send(), SEND_WAIT_MS).catch(() => undefined);
+      await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       tried = true;
     }
-  }
-  /** A second tap while a question runs waits for that one. */
-  return (leaving: Leaving): Promise<boolean> => (running ??= run(leaving).finally(() => (running = null)));
+  };
 }

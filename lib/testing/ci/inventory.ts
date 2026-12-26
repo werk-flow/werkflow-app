@@ -13,7 +13,7 @@ import { CI_EVENTS, CI_JOBS, type CiEvent, type CiJob } from './dag';
  * The job that runs each kind of test group: the fast tier's selection (fast-tier.ts) and the
  * browser plan (ci-plan.ts) fill these jobs. A kind CI never runs names why instead.
  */
-export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
+const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outside: string }>> = {
   static: 'fast',
   unit: 'fast',
   sql: 'sql',
@@ -25,6 +25,10 @@ export const GROUP_KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | { outsi
       'The cloud canary runs against DEV with its credentials, a local release check (docs/technical/testing.md, "CI").',
   },
 };
+
+/** The job that runs a test group: Lint has its own, every other group goes by its kind. */
+export const groupJob = (group: Pick<TestGroup, 'id' | 'kind'>): CiJob | { outside: string } =>
+  group.id === 'static:lint' ? 'lint' : GROUP_KIND_JOBS[group.kind];
 
 /** One `on.schedule` entry of a workflow, as written there: GitHub's clock. */
 type WorkflowCron = { workflow: string; cron: string; timezone?: typeof BERLIN_TIME_ZONE };
@@ -89,6 +93,11 @@ export const SCHEDULES = {
     sources: ['nightly.yml#mobile'],
     trigger: { on: 'time', dispatch: true },
   },
+  'dependency-advisories': {
+    runs: "The advisory audit of main's lockfile (scripts/check-dependency-security.ts), with an alert of its own.",
+    sources: ['nightly.yml#dependencies', 'date-lookahead.yml#dependencies'],
+    trigger: { on: 'time', dispatch: true },
+  },
   'main-full-run': {
     runs: "A full run of main's head when untested changes landed (fullRunDue).",
     sources: [
@@ -111,7 +120,7 @@ export const SCHEDULES = {
     trigger: { on: 'time', dispatch: true },
   },
   'health-ci-queue': {
-    runs: "The week's p90 wait of CI jobs for a machine, against its ceiling (.github/scripts/ci-queue.sh).",
+    runs: "The week's p90 wait of CI jobs for a machine, median time of Fast and longest browser shard, against their ceilings (.github/scripts/ci-queue.sh).",
     sources: ['health.yml#ci-queue'],
     trigger: { on: 'time', workflow: { workflow: 'health.yml', cron: '0 5 * * 1' } },
   },
@@ -121,14 +130,14 @@ export const SCHEDULES = {
     trigger: { on: 'time', workflow: { workflow: 'health.yml', cron: '0 5 * * 1' } },
   },
   'release-candidate': {
-    runs: "The release's gate: a green full run on the exact commit it ships, its own when none is found.",
-    sources: ['lib/testing/ci/schedule.ts', 'release.yml#candidate', 'release.yml#full'],
+    runs: "The release's gate: a green full run on the exact commit it ships, its own when none is found, and a fresh advisory audit of it.",
+    sources: ['lib/testing/ci/schedule.ts', 'release.yml#candidate', 'release.yml#full', 'release.yml#audit'],
     // release.yml has no cron: a dispatch at the conductor's `release` clock, 03:30 on weekdays,
     // starts it. On GitHub Actions the ci-alert timer dispatches it (profiles.ts).
     trigger: { on: 'time', conductor: 'release' },
   },
   'list-growth': {
-    runs: 'Reruns Check from Fast for a growth label or from Plan for `approved: ci cost`.',
+    runs: 'Reruns Fast, and with it Check, when the owner adds or removes a growth label.',
     sources: ['list-growth.yml#rerun'],
     trigger: {
       on: 'event',
@@ -146,7 +155,7 @@ export const SCHEDULES = {
     trigger: {
       on: 'event',
       event: 'pull-request-closed',
-      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', branches: ['main'], types: ['closed'] },
+      github: { workflow: 'pr-screenshots.yml', on: 'pull_request', types: ['closed'] },
     },
   },
   'main-green-notice': {
@@ -176,6 +185,21 @@ export const SCHEDULES = {
         workflows: ['CI'],
         branches: ['gh-readonly-queue/**'],
         types: ['completed'],
+      },
+    },
+  },
+  'merge-queue-cleanup': {
+    runs: "Cancels the queue's runs whose build the queue dropped.",
+    sources: ['merge-queue-cleanup.yml#cleanup'],
+    trigger: {
+      on: 'event',
+      event: 'queue-run-requested',
+      github: {
+        workflow: 'merge-queue-cleanup.yml',
+        on: 'workflow_run',
+        workflows: ['CI'],
+        branches: ['gh-readonly-queue/**'],
+        types: ['requested'],
       },
     },
   },
@@ -246,6 +270,8 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'rollback.yml#alert': "Reports the rollback's failure.",
   'rulesets.yml#watch': 'Reads the live GitHub rulesets, a setting outside the code: no check of a commit.',
   'nightly.yml#proof': "Proves the nightly's alert path.",
+  'dependency-advisories.yml#audit': 'The body of the `dependencies` jobs that call it.',
+  'dependency-advisories.yml#alert': "Reports that audit's failure.",
   'mobile.yml#android': 'The body of nightly.yml#mobile, which calls it.',
   'mobile.yml#ios': 'The body of nightly.yml#mobile, which calls it.',
   'native-fingerprint.yml#scope': 'Names the pull requests that owe a fingerprint: information, not a check.',
@@ -255,6 +281,8 @@ export const OUTSIDE_INVENTORY: Readonly<Record<string, string>> = {
   'mustang-cache.yml#seed': "Keeps Mustang's pinned jar in main's Actions cache: no check.",
   'staging.yml#migrate': 'Migrates DEV after a merge.',
   'staging.yml#deploy': 'Deploys staging after a merge.',
+  'staging.yml#security': "Checks DEV's live schema after its migration: DEV's state, not a commit's.",
+  'staging.yml#alert': "Reports the staging run's failure.",
   'production-alert.yml#alert': "Writes ci-alert's release and Boat key alerts as github-actions.",
   'prod-inspect.yml#inspect': "Reads PROD's structure with a read-only token, which only main may hold.",
   'prod-inspect.yml#auth': "Reads PROD's auth settings and copies mailer fields to DEV, when dispatched.",

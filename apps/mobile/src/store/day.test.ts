@@ -219,6 +219,31 @@ describe('the day on „Heute“', () => {
     expect(rows(file(running))).toEqual([]);
   });
 
+  test('a day that ends while the app is open says that the new one loads, never nothing', async () => {
+    const running = app();
+    await running.signIn('anna');
+    const answer = Promise.withResolvers<Reply>();
+    running.server.reply = () => answer.promise;
+    jest.setSystemTime(MIDNIGHT);
+    jest.advanceTimersByTime(MIDNIGHT.getTime() - NOW.getTime());
+    await settled();
+    expect(running.day.state()).toMatchObject({ day: null, loading: true, noAnswer: null });
+    answer.resolve('offline');
+    await settled();
+    expect(running.day.state()).toMatchObject({ day: null, loading: false, noAnswer: 'offline' });
+  });
+
+  test('the return to the app drops a day that ended while the phone slept, before any answer', async () => {
+    const running = app();
+    await running.signIn('anna');
+    running.session.setForeground(false);
+    // Android's timers stood still, so none of them fires.
+    jest.setSystemTime(MIDNIGHT.getTime() + 8 * 3_600_000);
+    running.session.setForeground(true);
+    expect(running.day.state()).toMatchObject({ day: null, loading: true });
+    expect(running.server.asked).toBe(1);
+  });
+
   test('a day that has ended by the clock of the phone is a failed answer, not a blank screen', async () => {
     const running = app();
     jest.setSystemTime(MIDNIGHT);
@@ -280,6 +305,47 @@ describe('the day on „Heute“', () => {
     expect(rows(file(running))).toEqual([]);
   });
 
+  test('a wipe that the closed app never finished is made up for at the next start, and shows if it fails', async () => {
+    const running = app();
+    await running.signIn('anna');
+    // The session is gone from the phone, and the app is closed before the day was.
+    await createSessionStore(running.phone.vault).clear();
+    failDeletions(file(running));
+    const again = app(running.phone);
+    await again.session.restore();
+    expect(again.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: true });
+    file(again).meddle = () => undefined;
+    const third = app(running.phone);
+    await third.session.restore();
+    expect(third.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: false });
+    expect(rows(file(third))).toEqual([]);
+  });
+
+  test('a key store that does not answer at the start deletes nothing', async () => {
+    const running = app();
+    await running.signIn('anna');
+    const { vault, database } = running.phone;
+    const again = app({ database, vault: { ...vault, readKey: () => Promise.reject(new Error('locked')) } });
+    await again.session.restore();
+    expect(again.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: false });
+    expect(rows(file(again))).toHaveLength(1);
+  });
+
+  test('a sign-in without signal wipes the day an earlier session left, and says if it cannot', async () => {
+    const running = app();
+    await running.signIn('anna');
+    failDeletions(file(running));
+    running.session.signOutHere();
+    await settled();
+    await running.session.signIn('ben@example.test', 'x');
+    await running.checked('offline');
+    expect(running.day.state()).toMatchObject({ day: null, noAnswer: 'offline', storage: 'failed' });
+    file(running).meddle = () => undefined;
+    await running.checked('offline');
+    expect(running.day.state()).toMatchObject({ storage: 'ok' });
+    expect(rows(file(running))).toEqual([]);
+  });
+
   test('a change of organization leaves nothing of the old one, neither on the screen nor in the file', async () => {
     const running = app();
     await running.signIn('anna');
@@ -321,7 +387,7 @@ describe('the day on „Heute“', () => {
     expect(running.day.state()).toMatchObject({ day: null, noAnswer: 'offline' });
   });
 
-  test("an unreadable store says so beside the server's day, and a tap starts a new one that keeps it", async () => {
+  test("an unreadable store says so beside the server's day, and a tap starts a new one that keeps it, also without signal", async () => {
     const first = app();
     await first.signIn('anna');
     file(first).key = null;
@@ -329,9 +395,26 @@ describe('the day on „Heute“', () => {
     await again.session.restore();
     await again.checked('confirmed');
     expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'unreadable' });
+    again.server.reply = () => 'offline';
     await again.day.startNewStore();
-    expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'ok' });
+    expect(again.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'ok', noAnswer: 'offline' });
     expect(await again.store.read(anna)).toEqual(todayOf(ANNA));
+  });
+
+  test('a save that fails after the next load has begun still says so', async () => {
+    const running = app();
+    const saving = Promise.withResolvers<void>();
+    const { save } = running.store;
+    running.store.save = () => saving.promise;
+    await running.signIn('anna');
+    running.server.reply = () => new Promise<Reply>(() => undefined);
+    await running.checked('confirmed');
+    saving.reject(new Error('disk full'));
+    await settled();
+    expect(running.day.state()).toMatchObject({ day: todayOf(ANNA), storage: 'failed' });
+    running.store.save = save;
+    await running.checked('offline');
+    expect(running.day.state().storage).toBe('ok');
   });
 
   test('a store that fails for now is not called unreadable', async () => {

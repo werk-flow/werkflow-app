@@ -249,6 +249,13 @@ $again$, v_case.organization_id,
     perform * from dblink_get_result('first_close_close', false) as result(close_id uuid);
     v_message := dblink_error_message('first_close_close');
     perform * from dblink_get_result('first_close_close', false) as result(close_id uuid);
+    -- A commit releases the held row before the month. A close that waited for the row can
+    -- wake in between, find May still taken and refuse, which only asks to close again. The
+    -- commit is over now, so the second close decides.
+    if v_case.held is not null and v_message like '%stale_calculation%' then
+      perform * from dblink('first_close_close', v_close, false) as result(close_id uuid);
+      v_message := dblink_error_message('first_close_close');
+    end if;
     if v_message not like '%' || v_case.answer || '%' then
       raise exception 'the close of June answered % instead of %: %', v_message, v_case.answer, v_case.loss;
     end if;

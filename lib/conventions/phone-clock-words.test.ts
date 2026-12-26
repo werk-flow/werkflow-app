@@ -10,6 +10,7 @@ import { parseProductSource } from './product-sources';
 const WEB = [
   'clock-action-list',
   'clock-fab',
+  'clock-offline',
   'clock-unsent-events',
   'clock-unsent-list',
   'job-picker-modal',
@@ -27,7 +28,8 @@ const PHONES_OWN = [
   'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, dann',
   'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, sonst',
   'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Aktualisiere',
-  'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Neue',
+  'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle',
+  'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version.',
   'Die Uhr deines Geräts ging beim Senden falsch',
   'Wartet auf Update',
   'Deine Zeiten sind auf diesem Gerät gespeichert und werden nach dem Update gesendet.',

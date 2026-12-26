@@ -8,7 +8,7 @@ import {
 } from '@/lib/clients/types';
 import type { ServiceCaseEquipment } from '@/lib/service-cases/types';
 import type { PlanningWarningFailure } from '@/lib/planning/conflict-acknowledgement';
-import type { Database } from '@werkflow/database-types';
+import type { Database, Json } from '@werkflow/database-types';
 import { jsonRecordOrEmpty } from '@/lib/supabase/json';
 import { jobDetailHref, projectDetailHref } from '@/lib/jobs/routes';
 import { z } from '@/lib/zod';
@@ -145,6 +145,11 @@ export const REQUEST_CLOSE_REASON_ORDER: RequestCloseReason[] = [
   'sonstiges',
 ];
 
+/** Work on the request goes on: it is neither converted, added to other work nor closed. */
+export function isRequestOpen({ status }: Pick<ClientRequest, 'status'>): boolean {
+  return status === 'offen' || status === 'in_klaerung';
+}
+
 /**
  * An open request whose promised callback has passed. The overdue read of
  * `Aufgaben` (list_overdue_request_callbacks) applies the same rule.
@@ -154,7 +159,7 @@ export function isCallbackOverdue(
   now: Date,
 ): boolean {
   return (
-    (request.status === 'offen' || request.status === 'in_klaerung') &&
+    isRequestOpen(request) &&
     request.callbackDueAt !== null &&
     Date.parse(request.callbackDueAt) < now.getTime()
   );
@@ -375,7 +380,9 @@ export function toClientRequest(row: ClientRequestRow): ClientRequest {
 /** The caller matches come from the customer matcher, so they read as its rows. */
 export const toCallerMatch = toClientMatch;
 
-export function toClientRequestEvent(row: ClientRequestEventRow): ClientRequestEvent {
+export function toClientRequestEvent(
+  row: Omit<ClientRequestEventRow, 'event_payload'> & { event_payload: Json },
+): ClientRequestEvent {
   return {
     id: row.id,
     organizationId: row.organization_id,

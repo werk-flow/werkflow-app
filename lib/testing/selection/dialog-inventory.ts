@@ -149,6 +149,20 @@ export const DIALOG_INVENTORY = {
   'components/job-picker-modal.tsx#JobPickerModal|{title}': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'field.job-picker' }],
   },
+  'components/automationen/photo-link-dialog.tsx#NewPhotoLinkDialog|Neuer Link': {
+    audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link' }],
+  },
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
+  },
+  'components/automationen/automations-content.tsx#DeletePhotoCaseDialog|{`Kunde „${entry.customerName}“ löschen?`}':
+    {
+      audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-case-delete' }],
+    },
+  'components/ki/ki-planning-dialog.tsx#KiPlanningDialog|Termin planen': {
+    skip: 'released-organization-only',
+    note: 'The audit organization has no WerkFlow KI. The chat contract opens the planning form for a saved job result and saves a changed selection.',
+  },
   'components/ki/ki-panel.tsx#KiPanel|{AI_PRODUCT_NAME}': {
     skip: 'released-organization-only',
     note: 'The job pages render „Mit KI zusammenfassen“ only in a released organization; the E5 journey (tests/golden/e5.spec.ts) opens the panel there on a computer and at 375 px, where it checks the full-screen sheet, sideways overflow, Escape with focus back on the button and the keyboard reopen.',
@@ -193,12 +207,13 @@ export const DIALOG_INVENTORY = {
   'components/anfragen/edit-request-dialog.tsx#EditRequestDialog|Anfrage bearbeiten': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.edit' }],
   },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
+  'components/anfragen/match-request-dialog.tsx#MatchRequestDialog|Kunden zuordnen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.assign-customer' }],
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'templates.apply' }],
+    },
   'components/arbeitsvorlagen/create-work-template-dialog.tsx#CreateTemplateDialog|Arbeitsvorlage erstellen':
     {
       audits: [{ route: '/arbeitsvorlagen', role: 'admin', opener: 'templates.create' }],
@@ -225,9 +240,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-delete' }],
     },
-  'components/dokumente/contextual-documents-section.tsx#ContextualDocumentsSection|Datei umbenennen': {
-    audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
-  },
+  'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog|Datei umbenennen':
+    {
+      audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'documents.contextual-rename' }],
+    },
   'components/dokumente/document-confirm-dialog.tsx#DocumentConfirmDialog|{confirmDialog?.title}': {
     audits: [{ route: '/dokumente', role: 'admin', opener: 'documents.confirm' }],
   },
@@ -373,7 +389,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.occurrence-edit' }],
     },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.planning-warning' }],
   },
   'components/kalender/schedule-parked-dialog.tsx#ScheduleParkedDialog|Auftrag einplanen': {
@@ -457,7 +473,7 @@ export const DIALOG_INVENTORY = {
   'components/mitarbeiter/role-escalation-confirm-dialog.tsx#RoleEscalationConfirmDialog|{copy.title}': {
     audits: [{ route: '/mitarbeiter', role: 'admin', opener: 'people.member-role-escalation' }],
   },
-  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|Zugang für {personName} einladen':
+  'components/mitarbeiter/personnel-invite-dialog.tsx#PersonnelInviteDialog|{`Zugang für ${personName} einladen`}':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.personnel-invite' }],
     },
@@ -481,7 +497,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-transition' }],
     },
-  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection|Geschützte Personalunterlage':
+  'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleUploadDialog|Geschützte Personalunterlage':
     {
       audits: [{ route: '/mitarbeiter/[userId]', role: 'admin', opener: 'people.lifecycle-document' }],
     },
@@ -541,6 +557,9 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
   ...SERVICE_DIALOG_INVENTORY,
+  'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
+    audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
+  },
   'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
     {
       audits: [
@@ -595,6 +614,14 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
   },
+  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
+    },
+  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
+    {
+      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
+    },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },
@@ -631,10 +658,19 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/artifacts/device-draft-list.tsx#DeviceDraftDeleteDialog|{deletion?.title}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.artifact-draft-delete' }],
   },
-  'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreateAuftragProjectDialog|Neuen Auftrag oder Projekt erstellen':
+  'components/auftraege/billing/billing-correction-dialog.tsx#CorrectionDialog|{`Korrektur zu Schritt ${step.number}`}':
     {
-      audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
+      audits: [
+        {
+          route: '/auftraege/abrechnung/[targetType]/[targetId]',
+          role: 'admin',
+          opener: 'work.billing-correction',
+        },
+      ],
     },
+  'components/auftraege/forms/create-auftrag-project-dialog.tsx#CreationDialog|{form.submit.label}': {
+    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.create', tabs: ['job', 'project'] }],
+  },
   'components/auftraege/forms/create-job-dialog.tsx#CreateJobDialog|Neuen Auftrag erstellen': {
     audits: [
       { route: '/auftraege/projekt/[projectNumber]', role: 'admin', opener: 'work.create-job-in-project' },

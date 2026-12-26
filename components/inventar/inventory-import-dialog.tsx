@@ -2,15 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
@@ -20,7 +12,7 @@ import type { InventoryCategory, InventoryLocation } from '@/lib/inventory/types
 import { IMPORT_COLUMNS, importTotals, type ImportColumnMapping } from '@/lib/inventory/csv-import';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { formatBerlinDateTime } from '@/lib/utils';
-import { ImportOutcomeList, ImportTotalsSummary } from './inventory-import-outcomes';
+import { ImportFieldPairs, ImportOutcomeList, ImportTotalsSummary } from './inventory-import-outcomes';
 import { useInventoryCsvImport, type RepeatCheck } from './use-inventory-csv-import';
 
 type ImportDialogProps = {
@@ -46,9 +38,10 @@ function ImportColumnMappingFields({
   nameMappingError: string | undefined;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <ImportFieldPairs>
       {IMPORT_COLUMNS.map((column) => (
         <Field
+          density="form"
           key={column.key}
           label={column.label}
           htmlFor={`inventory-import-${column.key}`}
@@ -72,7 +65,7 @@ function ImportColumnMappingFields({
           />
         </Field>
       ))}
-    </div>
+    </ImportFieldPairs>
   );
 }
 
@@ -102,8 +95,8 @@ function RepeatNotice({
     return <p className="text-sm text-muted-foreground">{message} Du importierst sie trotzdem.</p>;
   }
   return (
-    <div className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3 text-warning-soft-foreground">
-      <p className="text-sm">{message}</p>
+    <div className="space-y-3">
+      <p className="text-sm text-warning-text">{message}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" id="inventory-import-repeat" onClick={onConfirm}>
           Trotzdem fortfahren
@@ -126,14 +119,22 @@ function RepeatNotice({
 function ChooseStep({ csvImport }: { csvImport: CsvImport }) {
   return (
     <>
-      <Field label="CSV-Datei" htmlFor="inventory-import-file" required error={csvImport.fileError}>
-        <FileInput
-          buttonLabel="CSV-Datei auswählen"
-          fileName={csvImport.fileName || null}
-          accept=".csv,text/csv"
-          onSelect={csvImport.handleFile}
-        />
-      </Field>
+      <div data-import-repeat-check={csvImport.repeat.state}>
+        <Field
+          density="form"
+          label="CSV-Datei"
+          htmlFor="inventory-import-file"
+          required
+          error={csvImport.fileError}
+        >
+          <FileInput
+            buttonLabel="CSV-Datei auswählen"
+            fileName={csvImport.fileName || null}
+            accept=".csv,text/csv"
+            onSelect={csvImport.handleFile}
+          />
+        </Field>
+      </div>
       <RepeatNotice
         repeat={csvImport.repeat}
         error={csvImport.repeatError}
@@ -143,16 +144,16 @@ function ChooseStep({ csvImport }: { csvImport: CsvImport }) {
       />
       {csvImport.headers.length > 0 && (
         <>
-          <div className="flex items-start gap-2 rounded-md border px-3 py-2">
+          <div className="flex items-start gap-2">
             <Checkbox
               id="inventory-import-master-data"
               className="mt-0.5"
               checked={csvImport.mode === 'master_data'}
               onCheckedChange={(checked) => csvImport.setMode(checked === true ? 'master_data' : 'stock')}
             />
-            <Label htmlFor="inventory-import-master-data" className="block font-normal">
+            <Label htmlFor="inventory-import-master-data" className="block text-action leading-normal">
               <span className="font-medium">Nur Stammdaten und Preise</span>
-              <span className="block text-muted-foreground">
+              <span className="block text-xs font-normal text-muted-foreground">
                 Legt Artikel an, bucht aber keinen Bestand, auch wenn die Datei Mengen enthält.
               </span>
             </Label>
@@ -201,77 +202,83 @@ function ReportDownload({
   );
 }
 
-/** The footer of each step: its way back and its one primary action. */
-function StepFooter({ csvImport }: { csvImport: CsvImport }) {
-  const { step, isPending } = csvImport;
+function ImportReview({
+  csvImport,
+  step,
+}: {
+  csvImport: CsvImport;
+  step: Exclude<CsvImport['step'], { kind: 'choose' }>;
+}) {
   return (
-    <DialogFooter>
-      {step.kind === 'choose' && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => csvImport.handleOpenChange(false)}
-          disabled={isPending}
-        >
-          Abbrechen
-        </Button>
-      )}
-      {step.kind === 'preview' && (
-        <Button type="button" variant="outline" onClick={csvImport.backToChoose} disabled={isPending}>
-          Zurück zur Zuordnung
-        </Button>
-      )}
-      <Button pending={isPending} type="submit" disabled={isPending}>
-        {step.kind === 'choose' ? 'Vorschau anzeigen' : step.kind === 'preview' ? 'Jetzt buchen' : 'Fertig'}
-      </Button>
-    </DialogFooter>
+    <>
+      <ImportTotalsSummary key={step.kind} totals={importTotals(step.outcomes)} mode={step.basis.mode} />
+      {step.kind === 'result' && <ReportDownload csvImport={csvImport} step={step} />}
+      <ImportOutcomeList
+        outcomes={step.outcomes}
+        importRows={step.basis.importRows}
+        lineNumbers={step.basis.lineNumbers}
+        mode={step.basis.mode}
+        onlyProblems={step.kind === 'result'}
+      />
+    </>
   );
 }
 
 export function ImportDialog(props: ImportDialogProps) {
   const csvImport = useInventoryCsvImport({ onOpenChange: props.onOpenChange });
   const { step } = csvImport;
-
+  const close = () => csvImport.handleOpenChange(false);
   return (
-    <Dialog open={props.open} onOpenChange={csvImport.handleOpenChange} pending={csvImport.isPending}>
-      <DialogContent size="3xl">
-        <DialogHeader>
-          <DialogTitle>CSV importieren</DialogTitle>
-          <DialogDescription>{dialogDescription(csvImport, props)}</DialogDescription>
-        </DialogHeader>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
+    <DialogLayout
+      open={props.open}
+      onOpenChange={csvImport.handleOpenChange}
+      title="CSV importieren"
+      description={dialogDescription(csvImport, props)}
+      size="3xl"
+      state={{
+        kind: 'form',
+        cancel: false,
+        ...(step.kind === 'choose' && {
+          secondaryAction: { variant: 'ghost', label: 'Abbrechen', onClick: close },
+        }),
+        ...(step.kind === 'preview' && {
+          secondaryAction: {
+            variant: 'ghost',
+            label: 'Zurück zur Zuordnung',
+            onClick: csvImport.backToChoose,
+          },
+        }),
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields:
+                step.kind === 'choose' ? (
+                  <ChooseStep csvImport={csvImport} />
+                ) : (
+                  <ImportReview csvImport={csvImport} step={step} />
+                ),
+            },
+          ],
+          error: csvImport.error,
+          onSubmit: () => {
             if (step.kind === 'preview') return csvImport.book(step);
-            if (step.kind === 'result') return csvImport.handleOpenChange(false);
+            if (step.kind === 'result') return close();
             csvImport.setAttempted(true);
             if (focusFirstInvalidField(csvImport.validationErrors)) return;
             csvImport.preview();
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="space-y-4 py-1" data-import-repeat-check={csvImport.repeat.state}>
-            {step.kind === 'choose' && <ChooseStep csvImport={csvImport} />}
-            {step.kind !== 'choose' && (
-              <>
-                <ImportTotalsSummary totals={importTotals(step.outcomes)} mode={step.basis.mode} />
-                {step.kind === 'result' && <ReportDownload csvImport={csvImport} step={step} />}
-                <ImportOutcomeList
-                  outcomes={step.outcomes}
-                  importRows={step.basis.importRows}
-                  lineNumbers={step.basis.lineNumbers}
-                  mode={step.basis.mode}
-                  onlyProblems={step.kind === 'result'}
-                />
-              </>
-            )}
-            <ErrorText>{csvImport.error}</ErrorText>
-          </DialogBody>
-          <StepFooter csvImport={csvImport} />
-        </form>
-      </DialogContent>
-    </Dialog>
+          },
+          submit: {
+            label:
+              step.kind === 'choose'
+                ? 'Vorschau anzeigen'
+                : step.kind === 'preview'
+                  ? 'Jetzt buchen'
+                  : 'Fertig',
+            pending: csvImport.isPending,
+          },
+        },
+      }}
+    />
   );
 }

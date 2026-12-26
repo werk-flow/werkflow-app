@@ -29,7 +29,6 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Einstellungen
 Persönlich
 Profil
 Name und Profilbild
@@ -57,15 +56,13 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
+Kundenverwaltung und Defaults
+Datenexport
+Alle Daten herunterladen
 Aufträge & Projekte
-Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
-Persönliche Einstellungen
 Sichtbare Spalten
 Entscheide pro Organisation selbst, welche Spalten deine Aufträge-Tabelle zeigen soll.
 Tabellenspalten
-Diese Auswahl gilt nur für dich innerhalb von
-Haustechnik Krämer GmbH
-.
 Auftragsnummer
 Titel / Beschreibung
 Kunde
@@ -73,10 +70,13 @@ Status
 Priorität
 Mitarbeiter
 Datum
-Aktionen, Aufklappen und andere strukturelle Bedienelemente bleiben weiterhin immer sichtbar.
+Diese Auswahl gilt nur für dich innerhalb von
+Haustechnik Krämer GmbH
+. Aktionen, Aufklappen und andere strukturelle Bedienelemente bleiben weiterhin immer sichtbar.
 Ansicht speichern
 Fällige Wartungen
 Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze Organisation.
 Fällige Wartungen anzeigen
 Tage im Voraus, von 1 bis 90. Überfällige Wartungen bleiben sichtbar.
+Wartungsvorlauf speichern
 Nicht eingestempelt

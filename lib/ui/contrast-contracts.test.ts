@@ -9,8 +9,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { buttonVariants } from '@/components/ui/button';
-import { TimeProgressRing } from '@/components/zeiterfassung/time-progress-ring';
-import { WeeklyHoursChart } from '@/components/zeiterfassung/weekly-hours-chart';
+import { TimeRing } from '@/components/shared/time-ring';
+import { WeekChart } from '@/components/shared/week-chart';
 
 // Tier 2: every pair of colours that the interface stacks, in both themes. There is no list of
 // exceptions: a pair that fails gets another colour or another role. The rendered cascade and
@@ -307,7 +307,13 @@ test('the parts of a day are parted by the page colour', () => {
     breakMinutes: 60,
     overtimeMinutes: 180,
   };
-  const chart = renderToStaticMarkup(createElement(WeeklyHoursChart, { weekData: [day], todayIndex: 0 }));
+  const chart = renderToStaticMarkup(
+    createElement(WeekChart, {
+      weekData: [day],
+      todayIndex: 0,
+      weekLabel: { dateRange: 'Diese Woche', kw: 'KW 51' },
+    }),
+  );
   const bar = /class="([^"]*flex-col-reverse[^"]*)">(.*?)<\/div><\/div>/.exec(chart);
   expect(bar?.[1]).toContain('gap-0.5');
   const heights = [...(bar?.[2] ?? '').matchAll(/height:([\d.]+)px/g)].map(([, height]) => Number(height));
@@ -315,7 +321,7 @@ test('the parts of a day are parted by the page colour', () => {
   // A day as long as the axis still fits into it with its gaps.
   expect(heights.reduce((sum, height) => sum + height, 0) + 2 * 2).toBeLessThanOrEqual(180);
 
-  const ring = renderToStaticMarkup(createElement(TimeProgressRing, { totalMinutes: 480, breakMinutes: 60 }));
+  const ring = renderToStaticMarkup(createElement(TimeRing, { totalMinutes: 480, breakMinutes: 60 }));
   const arcs = [...ring.matchAll(/stroke="(var[^"]+)" stroke-dasharray="([\d.]+) /g)].map(
     ([, stroke, length]) => ({
       stroke,
@@ -363,8 +369,13 @@ test('the main and the destructive button consume the measured states', () => {
 });
 
 test('focus paints the opaque ring: a field its frame, a control and a surface an outline', () => {
-  expect(utility('focus-field')).toContain('border-color: var(--ring);');
-  expect(utility('focus-field')).toContain('box-shadow: inset 0 0 0 1px var(--ring);');
+  expect(utility('focus-field')).toContain('border-color: var(--field-edge, var(--ring));');
+  expect(utility('focus-field')).toContain('box-shadow: var(--field-focus, inset 0 0 0 1px var(--ring));');
+  // A refused field keeps its red edge and shows the opaque ring inside it.
+  expect(utility('focus-field')).toContain('--field-edge: var(--destructive);');
+  expect(utility('focus-field')).toContain(
+    '--field-focus: inset 0 0 0 1px var(--destructive), inset 0 0 0 3px var(--ring);',
+  );
   for (const [name, offset] of [
     ['focus-control', '2px'],
     ['focus-surface', '-2px'],

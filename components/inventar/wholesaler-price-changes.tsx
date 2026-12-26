@@ -1,5 +1,6 @@
 'use client';
 
+import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -12,7 +13,7 @@ import type {
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { formatGermanDate } from '@/lib/utils';
-import { RevealedImportRows } from './inventory-import-outcomes';
+import { ImportFieldPairs, RevealedImportRows } from './inventory-import-outcomes';
 import { rebateFieldId } from './use-wholesaler-import';
 
 // The wholesaler preview's own-article part (werk-flow/werkflow-planning#477):
@@ -64,38 +65,55 @@ function RebateFields({
   onChange: (rebateGroup: string, text: string) => void;
   onCommit: () => void;
 }) {
-  return (
-    <div className="grid items-start gap-3 sm:grid-cols-2">
-      {prices.rebateGroups.map((group, index) => (
-        <Field
-          key={group.rebateGroup}
-          label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
-          htmlFor={rebateFieldId(index)}
-          description={rebateDescription(group, origin)}
-          error={errors[rebateFieldId(index)]}
-        >
-          <Input
-            inputMode="decimal"
-            autoComplete="off"
-            value={texts[group.rebateGroup] ?? ''}
-            onChange={(event) => onChange(group.rebateGroup, event.target.value)}
-            onBlur={onCommit}
-            // The confirm sends the rebates it started with.
-            disabled={disabled}
-          />
-        </Field>
-      ))}
-    </div>
+  const fields = prices.rebateGroups.map((group, index) => (
+    <Field
+      {...(origin === 'delivery' && { density: 'form' })}
+      key={group.rebateGroup}
+      label={`Rabatt in % für „${group.rebateGroup}“${group.text ? ` · ${group.text}` : ''}`}
+      htmlFor={rebateFieldId(index)}
+      description={rebateDescription(group, origin)}
+      error={errors[rebateFieldId(index)]}
+    >
+      <Input
+        inputMode="decimal"
+        autoComplete="off"
+        value={texts[group.rebateGroup] ?? ''}
+        onChange={(event) => onChange(group.rebateGroup, event.target.value)}
+        onBlur={onCommit}
+        // The confirm sends the rebates it started with.
+        disabled={disabled}
+      />
+    </Field>
+  ));
+  return origin === 'delivery' ? (
+    <ImportFieldPairs>{fields}</ImportFieldPairs>
+  ) : (
+    <div className="grid items-start gap-3 sm:grid-cols-2">{fields}</div>
   );
 }
 
 /** „Einkaufspreis: 4,00 € je m → 457,50 € je 100 m (Listenpreis minus 25 %)“. */
-function changeText(change: WholesalerPriceChange): string {
+function PriceChangeRow({ change, flat }: { change: WholesalerPriceChange; flat: boolean }) {
   const rebate =
     change.rebateBasisPoints === null
       ? ''
       : ` (Listenpreis minus ${formatRebatePercent(change.rebateBasisPoints)} %)`;
-  return `${formatPriceChange(change.kind, change.old, change.new, change.itemUnit)}${rebate}`;
+  return (
+    <ListRow
+      variant="plain"
+      className={flat ? 'px-0 py-2' : undefined}
+      rowId={`wholesaler-price-${change.itemId}-${change.kind}`}
+    >
+      <p className={flat ? 'wrap-anywhere text-sm font-medium' : 'truncate text-sm font-medium'}>
+        {change.itemName}
+      </p>
+      <p className="text-xs text-muted-foreground">Nr. {change.articleNumber}</p>
+      <p className={flat ? 'text-sm tabular-nums' : 'text-sm'}>
+        {formatPriceChange(change.kind, change.old, change.new, change.itemUnit)}
+        {rebate}
+      </p>
+    </ListRow>
+  );
 }
 
 /** The rebates and the own articles' price changes of a wholesaler preview, for the office's unit choice. */
@@ -120,10 +138,18 @@ export function WholesalerPriceChanges({
 }) {
   const { applied, otherUnit } = ownPriceChangesForUnits(prices.changes, unitMapping);
   const [first] = applied;
+  const delivery = origin === 'delivery';
   return (
-    <section aria-label="Preise eigener Artikel" className="space-y-3">
+    <section
+      aria-label="Preise eigener Artikel"
+      className={delivery ? 'mt-3 grid grid-cols-1 gap-4 md:gap-4.5' : 'space-y-3'}
+    >
       <div className="space-y-1">
-        <p className="text-sm font-medium">Preise eigener Artikel</p>
+        {delivery ? (
+          <SectionTitle className="text-foreground">Preise eigener Artikel</SectionTitle>
+        ) : (
+          <p className="text-sm font-medium">Preise eigener Artikel</p>
+        )}
         <p className="text-sm text-muted-foreground">
           Eigene Artikel, deren bevorzugter Lieferant dieser Großhändler ist, bekommen{' '}
           {ORIGIN_WORDS[origin].prices} als neue Preise
@@ -150,15 +176,10 @@ export function WholesalerPriceChanges({
         />
       ) : (
         <RevealedImportRows
+          flat={delivery}
           rows={applied}
           rowKey={(change) => `${change.itemId}:${change.kind}`}
-          renderRow={(change) => (
-            <ListRow variant="plain" rowId={`wholesaler-price-${change.itemId}-${change.kind}`}>
-              <p className="truncate text-sm font-medium">{change.itemName}</p>
-              <p className="text-xs text-muted-foreground">Nr. {change.articleNumber}</p>
-              <p className="text-sm">{changeText(change)}</p>
-            </ListRow>
-          )}
+          renderRow={(change) => <PriceChangeRow change={change} flat={delivery} />}
         />
       )}
       {otherUnit.length > 0 && (

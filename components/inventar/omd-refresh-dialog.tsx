@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { ListRow } from '@/components/ui/list-row';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useReportPending } from '@/hooks/use-report-pending';
@@ -39,8 +38,8 @@ import type {
   WholesalerPricePreview,
 } from '@/lib/inventory/wholesaler-import-schemas';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { RevealedImportRows } from './inventory-import-outcomes';
 import { abandonOmdDraft } from './omd-draft';
+import { OmdRefusedArticles, OmdStopNote } from './omd-fetch-notes';
 import { WholesalerPriceChanges } from './wholesaler-price-changes';
 
 // Prices from a wholesaler's Open Masterdata service (werk-flow/werkflow-planning#770):
@@ -50,8 +49,6 @@ import { WholesalerPriceChanges } from './wholesaler-price-changes';
 // preview and confirm show and write the price changes. Nothing changes
 // before „Übernehmen“.
 
-type Refused = OmdPartOutcome['refused'];
-
 /** A fetched batch as the office checks it before „Übernehmen“. */
 export type OmdPreview = {
   importId: string;
@@ -59,7 +56,7 @@ export type OmdPreview = {
   units: string[];
   prices: WholesalerPricePreview;
   surcharged: string[];
-  refused: Refused;
+  refused: OmdPartOutcome['refused'];
   stopped: OmdStop | null;
 };
 
@@ -75,11 +72,6 @@ export const OMD_FAILURE_MESSAGES: Readonly<Partial<Record<string, string>>> = {
 export const FETCH_FAILED =
   'Die Preise konnten nicht abgefragt werden. Es wurde nichts geändert. Versuch es noch einmal.';
 const CONFIRM_FAILED = 'Die Preise konnten nicht übernommen werden. Versuch es noch einmal.';
-const STOP_MESSAGES: Readonly<Record<OmdStop, string>> = {
-  access_denied: OMD_FAILURE_REASONS.access_denied,
-  throttled: OMD_FAILURE_REASONS.throttled,
-  timeout: 'Der Großhandel hat mehrmals nicht geantwortet.',
-};
 
 function omdFailureText(result: ActionFailure | null, fallback: string): string {
   return result ? describeFailure(result.error, OMD_FAILURE_MESSAGES, fallback) : fallback;
@@ -137,37 +129,6 @@ export async function confirmBatch(
     error:
       'Preise oder Lieferanten eigener Artikel haben sich seit der Abfrage geändert. Prüfe die Preise und übernimm dann.',
   };
-}
-
-/** Why a fetch stopped before its last article. */
-export function OmdStopNote({ stopped }: { stopped: OmdStop | null }) {
-  if (!stopped) return null;
-  return (
-    <p className="text-sm text-warning-text">
-      {STOP_MESSAGES[stopped]} Die weiteren Artikel wurden nicht abgefragt; ihre Preise bleiben unverändert.
-    </p>
-  );
-}
-
-/** The articles a fetch asked for and the wholesaler refused, each with its reason. */
-export function OmdRefusedArticles({ refused }: { refused: Refused }) {
-  // Hidden while empty: the wholesaler answered for every article.
-  if (refused.length === 0) return null;
-  return (
-    <section aria-label="Nicht abgefragte Artikel" className="space-y-3">
-      <p className="text-sm font-medium">Artikel ohne neuen Preis</p>
-      <RevealedImportRows
-        rows={refused}
-        rowKey={(row) => row.articleNumber}
-        renderRow={(row) => (
-          <ListRow variant="plain" rowId={`omd-refused-${row.articleNumber}`}>
-            <p className="text-xs text-muted-foreground">Nr. {row.articleNumber}</p>
-            <p className="text-sm text-destructive">{row.reason}</p>
-          </ListRow>
-        )}
-      />
-    </section>
-  );
 }
 
 /** The price changes of a fetched batch, the surcharge notes and the refused articles. */
@@ -248,16 +209,14 @@ function useOmdArticleFetch(itemId: string, onDraftChange: (importId: string | n
 
   const discard = (shown: OmdPreview) => {
     abandonOmdDraft(shown.importId);
+    setError(null);
     setPreview(null);
   };
 
   return { preview, error, isPending, fetchPrice, confirm, discard };
 }
 
-/**
- * „Beim Großhandel abrufen“ in an article's „Preise“ tab: today's price from
- * the wholesaler of its preferred supplier reference, shown before it is taken.
- */
+/** Preview today's price from the preferred wholesaler before accepting it. */
 export function OmdArticleFetch({
   itemId,
   onPendingChange,
@@ -273,37 +232,49 @@ export function OmdArticleFetch({
     onDraftChange,
   );
   useReportPending(isPending, onPendingChange);
+  const firstAction = useRef<HTMLButtonElement>(null);
+  const showingPreview = preview !== null;
+  const wasShowingPreview = useRef(showingPreview);
+  // Recover lost focus without interrupting someone already typing a manual price.
+  useLayoutEffect(() => {
+    if (isPending || wasShowingPreview.current === showingPreview) return;
+    wasShowingPreview.current = showingPreview;
+    const active = document.activeElement;
+    if (active === document.body || active === firstAction.current?.closest('[role="dialog"]')) {
+      firstAction.current?.focus();
+    }
+  }, [isPending, showingPreview]);
   return (
-    <section className="space-y-3 border-t pt-4" aria-label="Preis beim Großhandel">
-      <h3 className="text-sm font-semibold">Preis beim Großhandel</h3>
+    <>
       <p className="text-sm text-muted-foreground">
         Fragt den heutigen Preis beim bevorzugten Lieferanten ab. Bis „Übernehmen“ ändert sich nichts.
       </p>
       {preview && <OmdPreviewView preview={preview} />}
       <div className="flex flex-wrap gap-2">
-        {preview ? (
-          <>
-            <Button type="button" variant="outline" disabled={isPending} onClick={() => discard(preview)}>
-              Verwerfen
-            </Button>
-            <Button type="button" pending={isPending} disabled={isPending} onClick={() => confirm(preview)}>
-              Übernehmen
-            </Button>
-          </>
-        ) : (
+        <Button
+          ref={firstAction}
+          type="button"
+          variant="outline"
+          disabled={isPending}
+          pending={!preview && isPending}
+          onClick={preview ? () => discard(preview) : fetchPrice}
+        >
+          {preview ? 'Verwerfen' : 'Beim Großhandel abrufen'}
+        </Button>
+        {preview && (
           <Button
             type="button"
             variant="outline"
+            value={preview.prices.fingerprint}
             pending={isPending}
-            disabled={isPending}
-            onClick={fetchPrice}
+            onClick={() => confirm(preview)}
           >
-            Beim Großhandel abrufen
+            Übernehmen
           </Button>
         )}
       </div>
       <ErrorText>{error}</ErrorText>
-    </section>
+    </>
   );
 }
 
@@ -485,7 +456,12 @@ export function OmdRefreshDialog({
             <Button type="button" variant="outline" onClick={() => refresh.close(false)} disabled={isPending}>
               {step.kind === 'preview' ? 'Verwerfen' : 'Abbrechen'}
             </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
+            <Button
+              type="submit"
+              value={step.kind === 'preview' ? step.preview.prices.fingerprint : undefined}
+              pending={isPending}
+              disabled={isPending}
+            >
               {step.kind === 'preview' ? 'Übernehmen' : 'Preise abfragen'}
             </Button>
           </DialogFooter>

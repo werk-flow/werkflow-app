@@ -26,6 +26,7 @@ const ENDED_SESSION = new Set([
   'refresh_token_not_found',
   'refresh_token_already_used',
   'user_banned',
+  'validation_failed',
 ]);
 
 /**

@@ -7,8 +7,10 @@ import type { ActionResult } from '@/lib/action-result';
 import type { Tables } from '@werkflow/database-types';
 import {
   projectTimeSegmentsToLegacyTransitions,
+  readOnceStarted,
   splitSegmentAtLocalDayBoundaries,
   toTimeSegmentFact,
+  type RunningActivity,
   type TimeSegmentFact,
 } from './segments';
 import type { TimeEntry } from './types';
@@ -18,7 +20,6 @@ type CanonicalEntryParams = {
   from: string;
   to: string;
   userId?: string | undefined;
-  userIds?: readonly string[];
   jobId?: string;
   referenceTime?: string;
 };
@@ -29,20 +30,35 @@ export type CanonicalSegment = {
   segment: TimeSegmentFact;
 };
 
+/** The columns `toCanonicalSegment` reads. */
+export const CANONICAL_SEGMENT_COLUMNS =
+  'id, session_id, organization_id, employee_record_id, kind, allocation_kind, job_id, internal_type, travel_route, travel_role, standby_context, started_at, ended_at, created_at, updated_at';
+
+export function toCanonicalSegment(
+  row: CanonicalSegment['row'] & Parameters<typeof toTimeSegmentFact>[0],
+): CanonicalSegment {
+  return { row, segment: toTimeSegmentFact(row) };
+}
+
 /**
  * The entries of the canonical segments, and the employee record each person
  * of the read holds in the organization now: the records whose segments count,
  * and the effective records of the correction facts (`keepEffectiveFacts`).
  */
-type CanonicalEntries = { entries: TimeEntry[]; recordByUser: ReadonlyMap<string, string> };
+type CanonicalEntries = {
+  entries: TimeEntry[];
+  recordByUser: ReadonlyMap<string, string>;
+};
 
-const NO_CANONICAL_ENTRIES: CanonicalEntries = { entries: [], recordByUser: new Map() };
+const NO_CANONICAL_ENTRIES: CanonicalEntries = {
+  entries: [],
+  recordByUser: new Map(),
+};
 
 /** Internal reader. Callers establish organization and employee authorization first. */
 export async function getCanonicalTimeEntries(
   params: CanonicalEntryParams,
 ): Promise<ActionResult<CanonicalEntries, 'load_failed'>> {
-  if (params.userIds?.length === 0) return { success: true, ...NO_CANONICAL_ENTRIES };
   const admin = createSupabaseAdminClient();
   const { data: employees, error: employeeError } = await readCanonicalEmployees(admin, params);
   if (employeeError) {
@@ -56,21 +72,9 @@ export async function getCanonicalTimeEntries(
     ),
   );
   const { data: rows, error } = await readCanonicalSegments(admin, params, [...userByEmployee.keys()]);
-  if (error) {
-    logReadFailure('Error fetching canonical time segments:', error);
-    return { success: false, error: 'load_failed' };
-  }
-  if (rows.length > LIST_ROW_CAP) {
-    logError('Canonical time segment window exceeds the row cap', 'row_cap_exceeded');
-    return { success: false, error: 'load_failed' };
-  }
+  if (!hasWholeSegmentWindow(rows, error)) return { success: false, error: 'load_failed' };
 
-  const canonicalRows = rows
-    .sort((left, right) => left.started_at.localeCompare(right.started_at) || left.id.localeCompare(right.id))
-    .map((row) => ({
-      row,
-      segment: toTimeSegmentFact(row),
-    }));
+  const canonicalRows = inStartOrder(rows).map(toCanonicalSegment);
   const entries = params.jobId
     ? jobSliceEntries(canonicalRows, userByEmployee, params)
     : projectedTransitionEntries(canonicalRows, userByEmployee, {
@@ -82,6 +86,86 @@ export async function getCanonicalTimeEntries(
   return { success: true, entries, recordByUser };
 }
 
+/**
+ * The entries these people's segments stand for, with time that still runs as if it ended at
+ * `endRunningAt`, and the activity of each segment without an end; null when the read fails. The join
+ * finds the people, so the read waits for no read of their employee records. Callers establish
+ * organization and employee authorization first.
+ */
+export async function getCanonicalEntriesOfUsers(
+  admin: AdminClient,
+  window: {
+    organizationId: string;
+    userIds: readonly string[];
+    from: string;
+    to: string;
+    endRunningAt: Date;
+  },
+): Promise<{ entries: TimeEntry[]; runningSegments: ReadonlyMap<string, RunningActivity> } | null> {
+  const { data: rows, error } = await readInBatches(window.userIds, (batch) =>
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('time_segments')
+          .select(`${CANONICAL_SEGMENT_COLUMNS}, person:employee_records!inner(user_id)`)
+          .eq('organization_id', window.organizationId)
+          .in('person.user_id', [...batch])
+          .lte('started_at', window.to)
+          .or(`ended_at.is.null,ended_at.gte.${window.from}`)
+          .order('started_at', { ascending: true })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  );
+  if (!hasWholeSegmentWindow(rows, error)) return null;
+
+  const userByEmployee = new Map(
+    rows.flatMap((row) =>
+      row.person.user_id === null ? [] : [[row.employee_record_id, row.person.user_id] as const],
+    ),
+  );
+  const canonicalRows = inStartOrder(rows).map((row) =>
+    toCanonicalSegment({
+      ...row,
+      ended_at: row.ended_at ?? readOnceStarted(row.started_at, window.endRunningAt).toISOString(),
+    }),
+  );
+  return {
+    entries: projectedTransitionEntries(canonicalRows, userByEmployee, {
+      from: new Date(window.from),
+      to: new Date(window.to),
+      now: new Date(),
+    }),
+    runningSegments: new Map(
+      rows.flatMap((row) => {
+        const userId = row.ended_at === null ? row.person.user_id : null;
+        return userId === null
+          ? []
+          : [[row.id, { userId, kind: row.kind, startedAt: row.started_at }] as const];
+      }),
+    ),
+  };
+}
+
+type SegmentRow = Pick<Tables<'time_segments'>, 'id' | 'started_at'>;
+
+/** Whether the read returned every segment of its window; a failed or cut one is logged. */
+function hasWholeSegmentWindow(rows: readonly SegmentRow[], error: unknown): boolean {
+  if (error) logReadFailure('Error fetching canonical time segments:', error);
+  else if (rows.length > LIST_ROW_CAP)
+    logError('Canonical time segment window exceeds the row cap', 'row_cap_exceeded');
+  else return true;
+  return false;
+}
+
+/** Batches of people arrive one after the other, so the rows are ordered over all of them. */
+function inStartOrder<Row extends SegmentRow>(rows: readonly Row[]): Row[] {
+  return rows.toSorted(
+    (left, right) => left.started_at.localeCompare(right.started_at) || left.id.localeCompare(right.id),
+  );
+}
+
 function readCanonicalEmployees(admin: AdminClient, params: CanonicalEntryParams) {
   const employeeQuery = () => {
     const query = admin
@@ -91,18 +175,7 @@ function readCanonicalEmployees(admin: AdminClient, params: CanonicalEntryParams
       .not('user_id', 'is', null);
     return params.userId ? query.eq('user_id', params.userId) : query;
   };
-  return params.userIds
-    ? readInBatches(params.userIds, (batch) =>
-        readCompleteRows(
-          (from, to) =>
-            employeeQuery()
-              .in('user_id', [...batch])
-              .order('id')
-              .range(from, to),
-          LIST_ROW_CAP,
-        ),
-      )
-    : readCompleteRows((from, to) => employeeQuery().order('id').range(from, to), LIST_ROW_CAP);
+  return readCompleteRows((from, to) => employeeQuery().order('id').range(from, to), LIST_ROW_CAP);
 }
 
 function readCanonicalSegments(
@@ -113,9 +186,7 @@ function readCanonicalSegments(
   return readInBatches(employeeRecordIds, (employeeIds) => {
     let segmentQuery = admin
       .from('time_segments')
-      .select(
-        'id, session_id, organization_id, employee_record_id, kind, allocation_kind, job_id, internal_type, travel_route, travel_role, standby_context, started_at, ended_at, created_at, updated_at',
-      )
+      .select(CANONICAL_SEGMENT_COLUMNS)
       .eq('organization_id', params.organizationId)
       .in('employee_record_id', [...employeeIds])
       .lte('started_at', params.to)
@@ -168,6 +239,7 @@ export function projectedTransitionEntries(
       activityKind: segment.kind,
       ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
       canonicalSegmentId: segment.id,
+      ...(segment.endedAt ? {} : { isRunning: true }),
       sourceKind: 'canonical_segment',
       sourceVersion: row.updated_at,
     });

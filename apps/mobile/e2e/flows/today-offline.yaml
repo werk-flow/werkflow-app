@@ -5,7 +5,7 @@
 appId: ${APP_ID}
 name: Today without signal
 tags:
-  - E16-F03
+  - E16-F04
 ---
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
 - runFlow:
@@ -13,6 +13,8 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
+- assertVisible:
+    id: screen-heute
 - assertVisible: 3 Einsätze
 - assertNotVisible: Erneut versuchen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
@@ -24,6 +26,15 @@ tags:
 - assertVisible: 3 Einsätze
 - tapOn: Zeiterfassung starten
 - tapOn: Arbeit an Auftrag …
+# Android's back button leaves the job list, not the clock.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: Ohne Auftrag
+      - back
+      - assertNotVisible: Ohne Auftrag
+      - tapOn: Arbeit an Auftrag …
 - tapOn: Heizung warten · AUF-2026-1 · .*
 - assertVisible: Laufende Zeiterfassung öffnen
 - stopApp

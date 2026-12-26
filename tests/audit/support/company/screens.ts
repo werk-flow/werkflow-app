@@ -1,3 +1,4 @@
+import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
 import { expectKiHistory } from '../../../../lib/testing/drift/ki-history';
@@ -83,6 +84,9 @@ const project = (path: string) => (company: Company) =>
 /** These regions are good news when they are empty: nothing holds the work up. */
 const NOTHING_HOLDS_UP = ['Keine offenen Blocker', 'Keine zusätzlichen Voraussetzungen'];
 
+/** These jobs hold photos and no other file, and the field worker's job page lists the two apart. */
+const NO_JOB_DOCUMENTS = 'Noch keine Dokumente vorhanden';
+
 export const COMPANY_SCREENS: readonly CompanyScreen[] = [
   {
     id: 'admin-start',
@@ -116,6 +120,13 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     role: 'employee',
     route: '/kalender',
     shows: ['Trinkwasserstränge Haus 3 erneuern'],
+  },
+  {
+    id: 'dialog-auftrag-erstellen',
+    role: 'admin',
+    route: '/auftraege',
+    dialog: WORK_OPENERS['work.create'],
+    shows: ['Kunde und Ort', 'Auftrag anlegen'],
   },
   {
     id: 'admin-auftraege',
@@ -152,7 +163,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/[jobNumber]',
     at: job('122'),
     shows: ['Geruchsverschluss tauschen'],
-    empty: [...NOTHING_HOLDS_UP],
+    empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
   {
     id: 'admin-projekt',
@@ -181,7 +192,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     at: project('007/#103'),
     shows: ['Strang 3 tauschen und spülen'],
-    empty: [...NOTHING_HOLDS_UP],
+    empty: [...NOTHING_HOLDS_UP, NO_JOB_DOCUMENTS],
   },
   { id: 'admin-anfragen', role: 'admin', route: '/anfragen', shows: ['Friederike Albrecht-Sommer'] },
   {
@@ -238,6 +249,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Bauseitige Leistungen'],
   },
   { id: 'admin-rechnungen', role: 'admin', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
+  { id: 'buero-rechnungen', role: 'buero', route: '/rechnungen', shows: ['Familie Hartmann-Lindner'] },
   {
     id: 'buero-rechnung-entwurf',
     role: 'buero',
@@ -490,14 +502,19 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'employee-qualifikationen',
     role: 'employee',
     route: '/qualifikationen',
-    shows: ['Sachkunde Kältemittel, Kategorie I'],
+    shows: ['Kundendienst', 'Sachkunde Kältemittel, Kategorie I', 'Noch nicht gültig'],
   },
-  { id: 'admin-meldungen', role: 'admin', route: '/meldungen', shows: ['Zwischensumme je Titel'] },
+  {
+    id: 'admin-meldungen',
+    role: 'admin',
+    route: '/meldungen',
+    shows: ['Zwischensumme je Titel', 'Der Kalender zeigt beim Drucken', 'Noch keine Antwort'],
+  },
   {
     id: 'employee-meldungen',
     role: 'employee',
     route: '/meldungen',
-    shows: ['Pausen werden jetzt auch ohne Netz gespeichert'],
+    shows: ['Beim Aufmaß springt die Seite', 'Pausen werden jetzt auch ohne Netz gespeichert', 'Erledigt'],
   },
   {
     id: 'admin-arbeitsvorlagen',
@@ -724,6 +741,8 @@ const NO_COMPANY =
 
 /** The inventoried screens no company can fill, each with its reason. */
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
+  '/automationen':
+    'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { clockDeviceView } from '@werkflow/domain/time-outbox';
 import type { UnsentEventStatus } from '@werkflow/domain/time-outbox-status';
-import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf } from '../session/fixtures';
+import { ANNA, BEN, ORGANIZATION, OTHER_ORGANIZATION, meOf, tokensOf } from '../session/fixtures';
+import type { RefreshResult } from '../session/auth';
 import { accepted, anna, app, ben, BREAK, clock, newPhone, quiet, tooOld, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
@@ -171,15 +172,36 @@ describe('the send', () => {
     }
   });
 
-  test('two triggers are one pass, and a tap at its very end is not left behind', async () => {
-    const { server, outbox, press, operationsOf } = await twoWaiting();
+  test('two triggers are one pass', async () => {
+    const { server, outbox, ids } = await twoWaiting();
     server.reply = () => accepted(4);
-    const late = press('start', BREAK);
-    const passes = [outbox.send(), outbox.send()];
-    await outbox.save(late);
-    await Promise.all(passes);
+    await Promise.all([outbox.send(), outbox.send()]);
     await quiet();
-    expect(server.sent).toHaveLength(3);
+    expect(server.sent.map(({ operationId }) => String(operationId))).toEqual(ids);
+  });
+
+  test('a tap stored after the last look of a pass is not left behind', async () => {
+    const { server, store, outbox, press, operationsOf } = await twoWaiting();
+    server.reply = () => accepted(4);
+    const looked = Promise.withResolvers<void>();
+    const stored = Promise.withResolvers<void>();
+    const read = store.read;
+    store.read = async (owner) => {
+      const kept = await read(owner);
+      if (kept.outbox.events.length === 0) {
+        looked.resolve();
+        await stored.promise;
+      }
+      return kept;
+    };
+    const pass = outbox.send();
+    await looked.promise;
+    const late = press('start', BREAK);
+    expect(await outbox.save(late)).toBe('on_device');
+    expect(server.sent).toHaveLength(2);
+    stored.resolve();
+    await pass;
+    expect(server.sent[2]?.operationId).toBe(late.operationId);
     expect(await operationsOf()).toEqual([]);
   });
 
@@ -191,6 +213,91 @@ describe('the send', () => {
     session.setForeground(true);
     await quiet();
     expect(server.sent[0]?.operationId).toBe(ids[0] ?? '');
+  });
+
+  test('a phone locked while the store still reads sends nothing, and no verdict follows', async () => {
+    const { phone, session, server, outbox, store } = await twoWaiting();
+    server.reply = () => ({ outcome: 'conflict', code: 'device_clock_wrong' });
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT operation_id')) session.setForeground(false);
+    };
+    await outbox.send();
+    expect(server.sent).toEqual([]);
+    expect((await store.read(anna)).outbox.events.map(({ verdict }) => verdict)).toEqual([null, null]);
+  });
+
+  test('a phone locked while its sign-in is renewed sends nothing before the return', async () => {
+    for (const renewed of ['before the request', 'after a refused one']) {
+      const { session, server, answers, outbox, ids } = await twoWaiting();
+      const renewal = Promise.withResolvers<RefreshResult>();
+      answers.refresh = () => renewal.promise;
+      if (renewed === 'before the request') setSystemTime(new Date(NOW.getTime() + 60 * 60 * 1000));
+      server.reply = (_, count) =>
+        count === 1 && renewed !== 'before the request'
+          ? whole(401, 'retry', 'unauthenticated')
+          : accepted(4);
+      const pass = outbox.send();
+      await quiet();
+      const before = server.sent.length;
+      expect(before).toBe(renewed === 'before the request' ? 0 : 1);
+      session.setForeground(false);
+      renewal.resolve({ kind: 'session', tokens: tokensOf(ANNA, 'anna') });
+      await pass;
+      expect(server.sent).toHaveLength(before);
+      session.setForeground(true);
+      await quiet();
+      expect(server.sent.slice(before).map(({ operationId }) => String(operationId))).toEqual(ids);
+      setSystemTime(NOW);
+    }
+  });
+
+  test('no send starts between a new token and the lock right behind it', async () => {
+    const { session, server, answers, outbox } = await twoWaiting();
+    const asked = Promise.withResolvers<void>();
+    answers.refresh = async () => {
+      asked.resolve();
+      return { kind: 'session', tokens: tokensOf(ANNA, 'anna-renewed') };
+    };
+    const visits: (number | null)[] = [];
+    server.reply = () => {
+      visits.push(session.visit());
+      return whole(401, 'retry', 'unauthenticated');
+    };
+    const pass = outbox.send();
+    await asked.promise;
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    // Waits for the renewal of the outbox, so the lock falls right behind its answer.
+    await session.accessToken(binding, 'access-anna');
+    session.setForeground(false);
+    await pass;
+    expect(visits).not.toContain(null);
+    expect(visits).not.toEqual([]);
+  });
+
+  test('a call during a request that then breaks off sends once more', async () => {
+    const { server, outbox, ids } = await twoWaiting();
+    const hanging = Promise.withResolvers<Reply>();
+    server.reply = (_, count) => (count === 1 ? hanging.promise : 'cut');
+    const pass = outbox.send();
+    await quiet();
+    void outbox.send();
+    hanging.resolve('cut');
+    await pass;
+    expect(server.sent.map(({ operationId }) => operationId)).toEqual([ids[0], ids[0]].map(String));
+  });
+
+  test('a store that fails once holds back that pass only', async () => {
+    const { phone, server, outbox, operationsOf } = await twoWaiting();
+    server.reply = () => accepted(4);
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT operation_id')) throw new Error('database is locked');
+    };
+    await outbox.send();
+    expect(server.sent).toEqual([]);
+    phone.database.phone.meddle = () => undefined;
+    await outbox.send();
+    expect(await operationsOf()).toEqual([]);
   });
 
   test('goes again once the server answers the person again', async () => {

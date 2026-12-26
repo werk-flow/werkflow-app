@@ -160,21 +160,31 @@ function generatedTypes(): ts.SourceFile {
   );
 }
 
-/** The `Database['public']['Functions']` entries of the generated types, each with its name. */
-function publicFunctions(source: ts.SourceFile): { name: string; variants: readonly ts.TypeNode[] }[] {
+/** The members of `Database['public'][group]` in the generated types. */
+function publicMembers(source: ts.SourceFile, group: 'Functions' | 'Tables'): readonly ts.TypeElement[] {
   let declared: ts.TypeNode | undefined;
   ts.forEachChild(source, function visit(node) {
     if (ts.isTypeAliasDeclaration(node) && node.name.text === 'Database') {
-      declared = literalMember(literalMember(node.type, 'public', source), 'Functions', source);
+      declared = literalMember(literalMember(node.type, 'public', source), group, source);
       return;
     }
     ts.forEachChild(node, visit);
   });
-  if (!declared || !ts.isTypeLiteralNode(declared)) return [];
-  return declared.members.map((entry) => ({
+  return declared && ts.isTypeLiteralNode(declared) ? declared.members : [];
+}
+
+/** The `Database['public']['Functions']` entries of the generated types, each with its name. */
+function publicFunctions(source: ts.SourceFile): { name: string; variants: readonly ts.TypeNode[] }[] {
+  return publicMembers(source, 'Functions').map((entry) => ({
     name: memberName(entry, source),
     variants: unionMembers(ts.isPropertySignature(entry) ? entry.type : undefined),
   }));
+}
+
+/** Every table of the public schema, also one without `organization_id`. */
+export function publicTables(): string[] {
+  const source = generatedTypes();
+  return publicMembers(source, 'Tables').map((table) => memberName(table, source));
 }
 
 /** A type member's name without quotes. */

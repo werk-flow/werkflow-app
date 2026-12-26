@@ -6,7 +6,7 @@ import { cancelDispatch as cancelDispatchAction, resolveDispatchChallenge } from
 import { dispatchErrorMessage, type DispatchOverviewOccurrence } from '@/lib/dispatch/types';
 import { withdrawCustomerCommitment } from '@/lib/commitments/actions';
 import { commitmentErrorMessage } from '@/lib/commitments/types';
-import { DispatchIssueDialog } from './dispatch-issue-dialog';
+import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
 import { CommitmentDialog } from './dispatch-panel-commitment-dialog';
 import { DispatchReasonDialog } from './dispatch-panel-reason-dialog';
 
@@ -71,9 +71,10 @@ export function DispatchPanelRowDialogs({ dialogs, settleRow }: DispatchPanelRow
   return (
     <>
       {issueTarget && (
-        <DispatchIssueDialog
+        <lazyDispatchIssueDialog.Dialog
+          open
+          onOpenChange={(open) => !open && setIssueTarget(null)}
           target={issueTarget}
-          onClose={() => setIssueTarget(null)}
           onIssued={() => {
             setIssueTarget(null);
             settleRow(issueTarget.occurrenceId, 'Einsatz wurde gesendet.');

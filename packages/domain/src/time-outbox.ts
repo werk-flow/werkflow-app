@@ -1,6 +1,7 @@
-import { formatBerlinLocalDate, getLocalDayStart, isSameLocalDay } from './berlin';
+import { formatBerlinLocalDate } from './berlin';
 import { applyTransitionEcho } from './clock-echo';
 import type { LiveClockState } from './clock-state';
+import { onDayOf } from './kept-clock';
 import {
   STORED_RECORD_VERSION,
   todayHolderKey,
@@ -91,26 +92,6 @@ function headStatus(head: StoredTimeEvent, now: Date): { status: UnsentEventStat
 
 /** How many recorded operation ids the clock record remembers against a late second take-in. */
 const RECORDED_IDS_KEPT = 50;
-
-/** The clock on the Berlin day `at` falls on: a new day starts its totals at midnight. */
-function onDayOf(state: LiveClockState, at: Date): LiveClockState {
-  if (isSameLocalDay(new Date(state.fetchedAt), at)) return state;
-  const midnight = getLocalDayStart(at).toISOString();
-  return {
-    ...state,
-    todayMinutes: 0,
-    workMinutes: 0,
-    breakMinutes: 0,
-    travelMinutes: 0,
-    standbyMinutes: 0,
-    uncountedStandbyMinutes: 0,
-    calloutMinutes: 0,
-    internalMinutes: 0,
-    timelineSegments: [],
-    statusStartedAt: state.isClockedIn ? midnight : state.statusStartedAt,
-    fetchedAt: midnight,
-  };
-}
 
 /** The clock with one unsent event applied, at its captured time. */
 function applyUnsentEvent(state: LiveClockState, event: StoredTimeEvent): LiveClockState {
@@ -278,6 +259,16 @@ export type TimeEventCapture = {
   wipeGeneration: string;
 };
 
+/**
+ * What the chain left on the server, where it was settled after a read of the server's clock from `readAt`;
+ * null where that read is the fresher one.
+ */
+function leftSince(clock: StoredClock | null, readAt: Date | null): NonNullable<StoredClock['after']> | null {
+  const { after, afterAt } = clock ?? {};
+  if (!after || !readAt || !afterAt) return after ?? null;
+  return Date.parse(afterAt) > readAt.getTime() ? after : null;
+}
+
 /** The outbox with one captured clock action behind its chain, or null when it holds or recorded that action already. */
 export function outboxWithEvent(
   current: TimeOutbox,
@@ -306,11 +297,9 @@ export function outboxWithEvent(
     ...clockToKeep(holder, base, capture.wipeGeneration),
     recorded: current.clock?.recorded,
   };
-  const { after, afterAt } = current.clock ?? {};
-  const settledSinceRead =
-    after && (!capture.readAt || !afterAt || Date.parse(afterAt) > capture.readAt.getTime());
+  const after = leftSince(current.clock, capture.readAt);
   // Kept behind events the outbox has sent since the page read the server: it expects what the last of them left.
-  if (settledSinceRead) return { clock: current.clock, events: [{ ...event, expected: after }] };
+  if (after) return { clock: current.clock, events: [{ ...event, expected: after }] };
   return { clock: kept ?? current.clock, events: [event] };
 }
 
@@ -427,6 +416,8 @@ export type RemovalReason = 'deleted' | 'filed';
  * The outbox without the events `operationIds` names, or null when it holds none of them. A filed request
  * removes nothing from a chain that is only notes by now, whatever the chain was when its form opened.
  * What stays behind deleted notes stays a note: it was tapped behind them, so its time is no more certain.
+ * It goes on from `resume`, the clock the server confirmed. A client that names the start of that read in
+ * `readAt`, or null for no read, goes on from the kept clock where the chain was settled since.
  */
 export function outboxWithoutEvents(
   current: TimeOutbox,
@@ -434,6 +425,7 @@ export function outboxWithoutEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
+  readAt?: Date | null,
 ): TimeOutbox | null {
   const onlyNotes = outboxIsOnlyNotes(current);
   if (reason === 'filed' && onlyNotes) return null;
@@ -444,15 +436,19 @@ export function outboxWithoutEvents(
   if (!head) return { clock: current.clock && { ...current.clock, base: null }, events: [] };
   if (head.operationId === current.events[0]?.operationId) return { clock: current.clock, events: left };
   const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
+  const after = readAt === undefined ? null : leftSince(current.clock, readAt);
+  const resumed = resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION;
   return {
-    clock: resume
-      ? { ...clockToKeep(holder, resume, wipeGeneration), recorded: current.clock?.recorded }
-      : current.clock && { ...current.clock, base: null },
+    clock: after
+      ? current.clock
+      : resume
+        ? { ...clockToKeep(holder, resume, wipeGeneration), recorded: current.clock?.recorded }
+        : current.clock && { ...current.clock, base: null },
     events: [
       {
         ...head,
         verdict: onlyNotes ? (current.events[0]?.verdict ?? null) : head.verdict,
-        expected: resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION,
+        expected: after ?? resumed,
       },
       ...behind,
     ],

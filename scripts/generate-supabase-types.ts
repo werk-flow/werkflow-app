@@ -7,6 +7,7 @@ import { format } from 'prettier';
 
 import {
   committedTypesHeader,
+  comparableWithDev,
   typesFromCi,
   typesHereReason,
   typesInputDigest,
@@ -37,6 +38,11 @@ const unknownArguments = process.argv
   .filter((argument) => argument !== '--check' && argument !== '--local');
 if (unknownArguments.length > 0) {
   throw new Error(`Unknown argument: ${unknownArguments.join(', ')}`);
+}
+if (!CHECK_ONLY && !LOCAL) {
+  throw new Error(
+    "DEV's types call every view column nullable (comparableWithDev), so they are only compared. Run bun run types:generate -- --local.",
+  );
 }
 
 /** A local generation keeps the committed header (committedTypesHeader), which the local stack lacks. */
@@ -142,12 +148,13 @@ const { formatted, source: SOURCE } = await types();
 
 if (!CHECK_ONLY) {
   writeFileSync(OUTPUT_PATH, formatted, 'utf8');
-  console.log(`[types:generate] Wrote ${SOURCE} types with Supabase 2.116.0 and Prettier 3.6.2.`);
+  console.log(`[types:generate] Wrote ${SOURCE} types with Supabase 2.122.1 and Prettier 3.6.2.`);
   process.exit(0);
 }
 
 const current = readFileSync(OUTPUT_PATH, 'utf8');
-if (current !== formatted) {
+const comparable = LOCAL ? (types: string): string => types : comparableWithDev;
+if (comparable(current) !== comparable(formatted)) {
   // CI keeps the file it generated: a workstation without Boat takes its types from there.
   const artifact = process.env.WERKFLOW_TYPES_ARTIFACT;
   if (artifact) {
@@ -161,8 +168,8 @@ if (current !== formatted) {
   }
   const digest = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 12);
   throw new Error(
-    `Generated ${SOURCE} types differ from the committed file (${digest(current)} != ${digest(formatted)}). Run bun run types:generate${LOCAL ? ' -- --local' : ''} and review the schema delta.`,
+    `Generated ${SOURCE} types differ from the committed file (${digest(current)} != ${digest(formatted)}). ${LOCAL ? 'Run bun run types:generate -- --local' : 'Run bun run migrations:check'} and review the schema delta.`,
   );
 }
 
-console.log(`[types:check] ${SOURCE} types match Supabase 2.116.0 and Prettier 3.6.2.`);
+console.log(`[types:check] ${SOURCE} types match Supabase 2.122.1 and Prettier 3.6.2.`);

@@ -19,7 +19,7 @@ import { describeJobDeleteError } from '../list/job-actions-menu';
 
 type JobDetailDeleteDialogProps = {
   open: boolean;
-  setShowDeleteDialog: (open: boolean) => void;
+  onOpenChange: (open: boolean) => void;
   jobId: string;
   displayTitle: string;
   projectNumber: string | null | undefined;
@@ -30,7 +30,7 @@ type JobDetailDeleteDialogProps = {
 
 export function JobDetailDeleteDialog({
   open,
-  setShowDeleteDialog,
+  onOpenChange,
   jobId,
   displayTitle,
   projectNumber,
@@ -72,9 +72,9 @@ export function JobDetailDeleteDialog({
     <AlertDialog
       open={open}
       pending={isDeleting}
-      onOpenChange={(open) => {
-        setShowDeleteDialog(open);
-        if (!open) setDeleteError(null);
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (!next) setDeleteError(null);
       }}
     >
       <AlertDialogContent>

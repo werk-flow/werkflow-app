@@ -5,7 +5,7 @@ name: CI
 # scripts/ci/job.ts, the same on any runner, and runs its groups through scripts/verify.ts, the
 # engine of a local run. This file adds only what GitHub owns: triggers, runners, caches, tokens
 # and artifacts. The required check is `Check` at the end of this file.
-# - A pull request's run, draft or ready, is the fast tier: Fast, SQL and
+# - A pull request's run, draft or ready, is the fast tier: Lint, Fast, SQL and
 #   E-invoices, each running only the groups the plan selects for the diff
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
@@ -18,13 +18,13 @@ name: CI
 # - A call with `full` (the nightly run, main's full run, the release gate) runs every browser group
 #   and never the device jobs, so the phone holds back no web release.
 # `Plan` maps the diff to browser groups (lib/testing/selection/ci-plan.ts) and fails open: an
-# unreadable diff or a tooling change runs every browser group. `Midnight wait` holds the browser
-# shards around Berlin midnight, so a run never starts a group inside the window
-# (ciBrowserHoldUntil in lib/testing/runner/group-schedule.ts).
+# unreadable diff or a tooling change runs every browser group. No run waits for Berlin
+# midnight: a browser shard that could reach it moves its own runner's clock to the next midday
+# (lib/testing/ci/midnight-clock.ts).
 on:
   # No label event starts a run: a relabel on the same commit cancelled the run in progress and
   # left the required `Check` failed or "Expected". The Fast job reads the PR's labels at run
-  # time. list-growth.yml reruns Fast for growth approvals and Plan for CI cost approvals.
+  # time, and list-growth.yml reruns it when a growth label changes.
   # Marking a draft ready starts no run: the draft's run already is the PR's whole run.
   # Only a new head starts a run: GitHub counts only the newest run of this workflow on a commit, so
   # a title or body edit's run displaced the head's green Check and left it "Expected" (2026-11-23,
@@ -43,13 +43,9 @@ on:
         description: Why every browser group runs
         type: string
         required: true
-  # Proof of the midnight wait on a branch. A caller's run cannot set it, and main refuses it.
+  # Midnight proof: a full run on a branch whose shards all move their clock, as if they started at
+  # 23:40 Berlin. main refuses it.
   workflow_dispatch:
-    inputs:
-      midnight_proof_minutes:
-        description: 'Proof run only: hold the browser shards this many minutes, as if the midnight window were open'
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -63,37 +59,40 @@ concurrency:
 
 # The inputs of scripts/ci/job.ts (its header names them all).
 env:
-  CI_EVENT: ${{ (inputs.full || inputs.midnight_proof_minutes) && 'full' || github.event_name == 'pull_request' && 'pr' || github.event_name == 'merge_group' && 'integration' || 'main' }}
+  CI_EVENT: ${{ (inputs.full || github.event_name == 'workflow_dispatch') && 'full' || github.event_name == 'pull_request' && 'pr' || github.event_name == 'merge_group' && 'integration' || 'main' }}
   # A pull request is checked out as GitHub's merge commit with the current main; its first parent
   # is that main, so the plan diffs exactly the PR's own changes. The event's base.sha can predate
   # main's newer commits, which then counted as the PR's own (2026-10-30: #85 ran all 82 groups for
   # #77's heavy-slot.ts). A force push has no readable `before`, so the plan fails open to a full
   # run. The queue's commit sits on its base, the main it will land on.
   CI_BASE_SHA: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
-  CI_FULL_REASON: ${{ inputs.full || (inputs.midnight_proof_minutes && 'Midnight proof run') || '' }}
+  CI_FULL_REASON: ${{ inputs.full || (github.event_name == 'workflow_dispatch' && 'Midnight proof run') || '' }}
   CI_PRODUCER: github-actions
   CI_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  MIDNIGHT_PROOF_MINUTES: ${{ inputs.midnight_proof_minutes }}
+  # A caller started by hand passes `full`, so only ci.yml's own dispatch is a proof.
+  CI_MIDNIGHT_PROOF: ${{ github.event_name == 'workflow_dispatch' && !inputs.full }}
   # The PR this run serves, or the queue ref that names the last PR in an integration plan.
   CI_PRS: ${{ github.event.pull_request.number || github.event.merge_group.head_ref || '' }}
   CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+  # Not an input of job.ts: git gives up on an open connection that sends nothing for a minute, and
+  # actions/checkout then fetches again. On 2026-12-25 GitHub left several fetches unanswered: each
+  # job hung until its limit, and #1426 lost its place in the queue. A fetch takes about 6 seconds.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   plan:
     name: Plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Reads passed queue runs and CI cost explanations.
+    # Lists the merge queue's runs of this workflow.
     permissions:
       contents: read
       actions: read
-      issues: read
-      pull-requests: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       browser: ${{ steps.plan.outputs.browser }}
       shards: ${{ steps.plan.outputs.shards }}
-      midnight_until: ${{ steps.plan.outputs.midnight_until }}
       static: ${{ steps.plan.outputs.static }}
       sql: ${{ steps.plan.outputs.sql }}
       component_shards: ${{ steps.plan.outputs.component_shards }}
@@ -109,14 +108,27 @@ jobs:
         with:
           job: plan
 
-  # Lint, the static gates, Unit, then the run's one production build, which every browser shard serves.
+  # ESLint over the whole repository, alone on its runner (lib/testing/ci/dag.ts).
+  lint:
+    name: Lint
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'lint')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/ci-job
+        with:
+          job: lint
+
+  # The static gates, Unit, then the run's one production build, which every browser shard serves.
   fast:
     name: Fast
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'fast')
     runs-on: ubuntu-24.04
-    # The former Lint, Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
-    # The midnight hold counts it (CI_FAST_JOB_TIMEOUT_MS); a test keeps the two in step.
+    # The former Static gates, Unit and Build jobs had 20 min each; the build follows the rest.
     timeout-minutes: 30
     # migrations:order reads the open pull requests' migrations; the approval reads the PR's labels.
     permissions:
@@ -139,7 +151,10 @@ jobs:
           SIBLING_REPOSITORIES_TOKEN: ${{ secrets.SIBLING_REPOSITORIES_TOKEN }}
         run: |
           parent="$(dirname "$GITHUB_WORKSPACE")"
-          git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$parent/werkflow-website"
+          # The website is public, but GitHub now and then answers a clone without a login with 403.
+          header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$header" \
+            git clone --quiet --depth 1 https://github.com/werk-flow/werkflow-website "$parent/werkflow-website"
           if [ -n "$SIBLING_REPOSITORIES_TOKEN" ]; then
             header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SIBLING_REPOSITORIES_TOKEN" | base64 -w0)"
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="$header" \
@@ -184,7 +199,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
-      fail-fast: false
+      # As the browser shards below.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.component_shards || '[]') }}
     steps:
@@ -311,43 +327,21 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # A shard that started now could reach a group in the midnight start window, so the run waits
-  # here. The wait is a job of its own: in a Browser job it would count against that job's timeout
-  # and end in a cancellation (#131). Once Fast ended without success no shard can start,
-  # so the wait passes at once and Check reports (lib/testing/ci/midnight-hold.ts).
-  midnight:
-    name: Midnight wait
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'midnight')
-    runs-on: ubuntu-24.04
-    # Above the longest hold, CI_MIDNIGHT_HOLD_MAX_MS; a test keeps the two in step.
-    timeout-minutes: 110
-    # Reads this run's jobs once a minute.
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: ./.github/actions/setup
-      - uses: ./.github/actions/ci-job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        with:
-          job: midnight
-
   browser:
     name: Browser ${{ matrix.shard }}
-    # A shard serves the Fast job's build. `midnight` is skipped on almost every run, and a skipped
-    # need skips this job by default.
-    needs: [plan, fast, midnight]
-    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser') && needs.fast.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.midnight.result) }}
+    # A shard serves the Fast job's build, and a run whose Lint failed cannot land. Lint may be
+    # reused, and a skipped need skips this job by default.
+    needs: [plan, lint, fast]
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'browser') && needs.fast.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.lint.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      # A failed shard already takes its PR out of the merge queue, and the entries behind it wait
+      # for this run to end, so it cancels the other shards. Every other run finds every failure.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       # Only the queue's run, a push to main and a full run start shards, every shard at once: the
       # queue and the release wait on them.
-      max-parallel: 8
+      max-parallel: 10
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards || '[]') }}
     steps:
@@ -381,7 +375,7 @@ jobs:
   check:
     name: Check
     if: always()
-    needs: [plan, fast, sql, components, invoices, android, ios, midnight, browser]
+    needs: [plan, lint, fast, sql, components, invoices, android, ios, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Reads the body of a pull request that converts a screen (lib/testing/ci/design-comparison.ts).

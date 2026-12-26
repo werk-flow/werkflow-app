@@ -169,7 +169,8 @@ function siblings(): void {
  * back is growth. A list that merge base lacks is new, as the gate counts it, so no commit grows it.
  * A commit that only shrinks a list, or edits its file elsewhere, needs no approval. GitHub's
  * records name each growing commit's PR (lib/testing/ci/list-growth-approval.ts); a growing commit
- * they do not bind keeps the gate strict, and an unreadable answer fails the step.
+ * they do not bind keeps the gate strict unless main has taken it since the checkout, and an
+ * unreadable answer fails the step.
  */
 async function approval(): Promise<void> {
   const event = process.env.CI_EVENT;
@@ -185,6 +186,7 @@ async function approval(): Promise<void> {
     listEntries,
     SHRINK_ONLY_LISTS,
     shrinkOnlyProblems,
+    touchesList,
   } = await import('../../lib/testing/publication/shrink-only-lists');
   /** The labels the change from `base` to `head` needs: one per list it grows. */
   const neededLabels = (
@@ -217,7 +219,7 @@ async function approval(): Promise<void> {
         fail(`The files changed since ${base} cannot be read.`)
       ).split('\n'),
     );
-    const touched = SHRINK_ONLY_LISTS.filter((list) => changed.has(list.file));
+    const touched = SHRINK_ONLY_LISTS.filter((list) => touchesList(list, changed));
     return neededLabels(base, 'HEAD', touched, false);
   };
   let result: boolean;
@@ -260,8 +262,8 @@ async function approval(): Promise<void> {
           fail(`The files ${commit} changed cannot be read.`)
         ).split('\n'),
       );
-      if (!SHRINK_ONLY_LISTS.some((list) => changed.has(list.file))) return [];
-      const touched = held.filter((list) => changed.has(list.file));
+      if (!SHRINK_ONLY_LISTS.some((list) => touchesList(list, changed))) return [];
+      const touched = held.filter((list) => touchesList(list, changed));
       const needed = neededLabels(parent, commit, touched, true);
       if (!needed.size) console.info(`${commit.slice(0, 9)} touches a shrink-only list and grows none`);
       return needed.size ? [{ commit, needed }] : [];
@@ -273,6 +275,12 @@ async function approval(): Promise<void> {
     for (const { commit, needed } of growing) {
       const binding = readCommitBinding(repository, commit, queue, api);
       if (binding && 'unreadable' in binding) fail(binding.unreadable);
+      if (!binding) {
+        // An entry that lands leaves the queue seconds before GitHub names its PR (run 51834175828).
+        // Main holds it by then, so measure again from there; the gate takes the same new base.
+        read('git', ['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+        if (mergeBase() !== base) return approval();
+      }
       const approved = binding !== undefined && [...needed].every((label) => binding.labels.includes(label));
       console.info(
         `${commit.slice(0, 9)} grows a shrink-only list: ${binding ? `#${binding.pr}, ${approved ? 'approved' : 'not approved'}` : 'no pull request binds it'}`,
@@ -310,27 +318,28 @@ const stackContainers = (): string =>
   read('docker', ['ps', '--filter', `label=${PROJECT_LABEL}`, '--format', '{{.Names}} {{.Ports}}']) ??
   fail('docker cannot list the containers.');
 
+/** Longer than the 60 s for which Linux keeps the port of a closed connection. */
+const PORT_WAIT_SECONDS = 75;
+
 /**
  * Keeps new connections off the stack's ports, which sit inside Linux's default range for outgoing
- * ones, and names each connection that still holds one. GitHub's local-stack action runs this a
- * minute before the stack: Docker cannot bind a loopback port for 60 s after a connection on it
- * closed, and two queue runs failed on that on 2026-12-23 (werk-flow/werkflow-planning#184).
+ * ones, then names each connection that still holds one and waits up to `waitSeconds` for it to go
+ * (wait-for-free-ports.sh). GitHub's local-stack action runs this without a wait before the images
+ * load, so the port of a closed connection is mostly free again by the time the stack starts.
  */
-function stackPorts(): void {
-  if (process.platform !== 'linux') return;
-  const [low = 0, high = 0] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8')
-    .trim()
-    .split(/\s+/)
-    .map(Number);
-  if (low <= STACK_PORTS.high && high >= STACK_PORTS.low)
-    sh('sudo', ['sysctl', '-w', 'net.ipv4.ip_local_port_range=55000 65000']);
-  const range = `( sport >= :${STACK_PORTS.low} and sport <= :${STACK_PORTS.high} )`;
-  // Only an address that a loopback bind clashes with, and never the other side: the log is public.
-  for (const line of (read('sudo', ['-n', 'ss', '-tanpH', range]) ?? '').split('\n')) {
-    const [state, , , local = '', , ...holder] = line.trim().split(/\s+/);
-    if (/^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.0\.0\.1\]):/.test(local))
-      console.info(`Holds a port of the stack: ${state} ${local} ${holder.join(' ') || 'no process'}`);
+function stackPorts(waitSeconds: number): void {
+  if (process.platform === 'linux') {
+    const [low = 0, high = 0] = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8')
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    if (low <= STACK_PORTS.high && high >= STACK_PORTS.low)
+      sh('sudo', ['sysctl', '-w', 'net.ipv4.ip_local_port_range=55000 65000']);
   }
+  sh('bash', [
+    resolve(import.meta.dir, '../../.github/actions/local-stack/wait-for-free-ports.sh'),
+    ...[STACK_PORTS.low, STACK_PORTS.high, waitSeconds].map(String),
+  ]);
 }
 
 /**
@@ -348,7 +357,7 @@ function stack(): void {
       );
     sh('supabase', ['stop', '--no-backup']);
   }
-  stackPorts();
+  stackPorts(PORT_WAIT_SECONDS);
   // The runner's own connections can sit on a stack port, and a bind on 0.0.0.0 then fails with
   // "address already in use". Those use the host's network address, so a bind on loopback cannot
   // clash with them, and nothing outside the host reads the stack. The CLI reuses this network.
@@ -455,7 +464,7 @@ const steps: Record<PrepareStep, () => void | Promise<void>> = {
   approval,
   // Off GitHub the stack step moves the range itself, once it knows the host's stack is its own.
   'stack-ports': () => {
-    if (actions) stackPorts();
+    if (actions) stackPorts(0);
   },
   'stack-environment': stackEnvironment,
   stack,

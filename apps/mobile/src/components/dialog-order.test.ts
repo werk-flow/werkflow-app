@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
-import { dialogOrder } from './dialog-order';
+import { leavingButtons } from './dialog-order';
 
-test('the proposed step stands above leaving on both phones', () => {
-  const buttons = { cancel: 'cancel', proposed: 'end', leave: 'leave' };
-  // Read from the top: the iPhone stacks as listed with cancel last, Android from the last one up.
-  expect(dialogOrder('ios', buttons).filter((button) => button !== 'cancel')).toEqual(['end', 'leave']);
-  expect(dialogOrder('android', buttons).toReversed()).toEqual(['end', 'leave', 'cancel']);
-  for (const os of ['ios', 'android'])
-    expect(dialogOrder(os, { ...buttons, proposed: null })).toEqual(['cancel', 'leave']);
+test('Android offers „Jetzt senden“ before the button that leaves unsent time behind', () => {
+  const three = { cancel: 'Abbrechen', propose: 'Jetzt senden', leave: 'Trotzdem abmelden' };
+  // React Native takes the positive, the negative and the neutral button from the end of the list, and Android
+  // stacks them in that order (Libraries/Alert/Alert.js).
+  expect(leavingButtons('android', three).toReversed()).toEqual([three.propose, three.leave, three.cancel]);
+  expect(leavingButtons('ios', three)).toEqual([three.cancel, three.propose, three.leave]);
+  for (const os of ['android', 'ios'])
+    expect(leavingButtons(os, { ...three, propose: null })).toEqual([three.cancel, three.leave]);
 });

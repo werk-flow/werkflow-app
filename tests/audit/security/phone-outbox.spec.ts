@@ -55,6 +55,7 @@ test('the phone sends each time once, for the person who tapped and in their org
       await phone.send();
       expect(await countSessions(anna.id)).toBe(before + 1);
       const ended = await recordedOperation(end);
+      expect(ended).not.toBeNull();
       expect(ended?.session.endedAt).toBe(ended?.capturedAt);
     });
 

@@ -1,11 +1,13 @@
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
-import { FoundationRecord, StandardRecord } from './foundation-record';
-import { SelectionBlock } from './foundation-selection';
+import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
+import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
+import { CalendarPage } from '@/components/shared/calendar-page';
+import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
@@ -15,14 +17,18 @@ import { ListPagination } from '@/components/shared/list-pagination';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { PhotoGrid } from '@/components/shared/photo-grid';
 import { StandaloneMessage, StandaloneMessageSkeleton } from '@/components/shared/standalone-message';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { TimeFacts, TimeRing } from '@/components/shared/time-ring';
+import { WeekChart } from '@/components/shared/week-chart';
 import { StatusPill } from '@/components/ui/badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Banner, type BannerVariant } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { figureClass } from '@/components/ui/figure';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -39,8 +45,25 @@ import { Spinner } from '@/components/ui/spinner';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Block, Columns, Example, Group, ignore, Row, Stage } from './foundation-parts';
+import { FoundationSections } from './section-fixture';
 
 const retry = (): Promise<void> => Promise.resolve();
+
+const WEEK = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((label, index) => {
+  const [workMinutes = 0, breakMinutes = 0, overtimeMinutes = 0] =
+    [
+      [480, 30, 0],
+      [480, 30, 60],
+    ][index] ?? [];
+  return {
+    label,
+    date: `2026-09-${String(7 + index).padStart(2, '0')}`,
+    workMinutes,
+    breakMinutes,
+    overtimeMinutes,
+    totalMinutes: workMinutes + breakMinutes + overtimeMinutes,
+  };
+});
 
 const COLUMNS: readonly SkeletonColumn[] = [
   { id: 'title', header: 'Auftrag' },
@@ -136,6 +159,17 @@ export function ListBlock() {
               </ListRow>
             ))}
           </div>
+        </Group>
+        <Group title="Fotos" note="Vier Kacheln je Zeile. Ein Druck öffnet das Foto.">
+          <PhotoGrid
+            photos={['Therme', 'Abgasführung', 'Keilriemen und Spannrolle an der Rückseite'].map((label) => ({
+              id: label,
+              label,
+              name: label,
+              pending: false,
+              onOpen: ignore,
+            }))}
+          />
         </Group>
       </Columns>
     </Block>
@@ -290,6 +324,15 @@ export function PageBlock() {
     >
       <FoundationList />
       <SelectionBlock />
+      <Group
+        title="Kalender"
+        note="Während die Termine laden, bleiben die Plätze für die Ansichten und das Blättern frei."
+      >
+        <CalendarPage embedded={false}>
+          <CalendarHeaderSkeleton office />
+        </CalendarPage>
+      </Group>
+      <DropBlock />
       <ChatBlock />
       <FoundationRecord />
       <Group
@@ -298,7 +341,37 @@ export function PageBlock() {
       >
         <StandardRecord />
       </Group>
+      <Group
+        title="Detailseite ohne App-Rahmen"
+        note="Über dem Titel steht der Bereich. Der Schritt enthält das Formular, mit dem er erledigt wird."
+      >
+        <StandaloneRecord />
+      </Group>
       <FormBlock />
+      <Group
+        title="Arbeitszeit"
+        note="Der Tag als Ring gegen sein Ziel, die Woche als Balken je Tag. Beide zeigen Arbeit, Pause und Überstunden in denselben Farben."
+      >
+        <Columns width={320}>
+          <Row>
+            <TimeRing totalMinutes={570} breakMinutes={30} targetMinutes={480}>
+              <span className={figureClass('running')}>9:30:00</span>
+            </TimeRing>
+          </Row>
+          <TimeFacts
+            facts={[
+              { part: 'work', label: 'Arbeitszeit', value: '8 Std.' },
+              { part: 'break', label: 'Pause', value: '30 Min.' },
+              { part: 'overtime', label: 'Überstunden heute', value: '1 Std.' },
+            ]}
+          />
+          <WeekChart
+            weekData={WEEK}
+            todayIndex={1}
+            weekLabel={{ dateRange: '7. – 13. September', kw: 'KW 37' }}
+          />
+        </Columns>
+      </Group>
       <Group title="Detailseite" note="Pfad, Titel, Zustand und Aktionen; darunter die Angaben in Spalten.">
         <div className="rounded-lg border">
           <PageShell>
@@ -336,6 +409,7 @@ export function PageBlock() {
           </PageShell>
         </div>
       </Group>
+      <FoundationSections />
     </Block>
   );
 }

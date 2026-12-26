@@ -1,14 +1,13 @@
 'use client';
 
-import { KindIcon } from '@/components/ui/kind-icon';
 import { useState } from 'react';
-import { Users, Copy, Check } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
 import { useOrganization } from '@/components/organization/organization-context';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { Section } from '@/components/shared/section';
 import { getRoleLabel } from '@/lib/roles';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
@@ -45,43 +44,39 @@ export function OrgInfoCard({ initialMemberCount }: OrgInfoCardProps) {
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <KindIcon kind="organization" />
-          <div className="min-w-0">
-            <CardTitle className="break-words text-lg">{activeOrg.name}</CardTitle>
-            <CardDescription>Deine Rolle: {getRoleLabel(activeOrg.role)}</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {memberCount === null ? (
-          <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
-        ) : (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Users className="size-4" />
-            <span>{`${memberCount} ${memberCount === 1 ? 'Mitglied' : 'Mitglieder'}`}</span>
-          </div>
-        )}
-
-        {/* Organization code - visible to admins and managers */}
-        {canDoOfficeWork(activeOrg.role) && (
-          <div className="rounded-lg border bg-panel p-3">
-            <p className="mb-1 text-xs text-muted-foreground">Organisationscode</p>
-            <div className="flex items-center justify-between gap-2">
-              <code className="text-lg tabular-nums font-semibold tracking-wider">{organizationCode}</code>
-              <Button variant="ghost" size="sm" className="px-2" onClick={handleCopyCode}>
-                {copied ? <Check className="size-4 text-success-text" /> : <Copy className="size-4" />}
-                <span className="sr-only">Code kopieren</span>
-              </Button>
-            </div>
-            <p className="mt-2 text-xs text-muted-foreground">
-              Teile diesen Code mit Mitarbeitern, damit sie deiner Organisation beitreten können.
-            </p>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <Section
+      title={activeOrg.name}
+      {...(memberCount !== null && {
+        count: `${memberCount} ${memberCount === 1 ? 'Mitglied' : 'Mitglieder'}`,
+      })}
+      note={`Deine Rolle: ${getRoleLabel(activeOrg.role)}`}
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            {memberCount === null && (
+              <RegionLoadError title="Die Mitgliederzahl konnte nicht geladen werden" />
+            )}
+            {/* Organization code - visible to admins and managers */}
+            {canDoOfficeWork(activeOrg.role) && (
+              <div className="rounded-lg bg-panel p-4">
+                <p className="text-xs text-muted-foreground">Organisationscode</p>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="text-lg tabular-nums font-semibold tracking-wider">
+                    {organizationCode}
+                  </code>
+                  <Button variant="ghost" size="icon" label="Code kopieren" onClick={handleCopyCode}>
+                    {copied ? <Check className="text-success-text" /> : <Copy />}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Teile diesen Code mit Mitarbeitern, damit sie deiner Organisation beitreten können.
+                </p>
+              </div>
+            )}
+          </>
+        ),
+      }}
+    />
   );
 }

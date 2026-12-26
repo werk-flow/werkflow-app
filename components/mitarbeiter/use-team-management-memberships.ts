@@ -69,6 +69,7 @@ type MembershipAddition = Pick<
   setAddError: (message: string | null) => void;
   setSelectedEmployeeByTeam: Dispatch<SetStateAction<Record<string, string>>>;
   setMembershipWindowByTeam: Dispatch<SetStateAction<Record<string, MembershipWindow>>>;
+  renewDateFields: () => void;
 };
 
 /** Adds the validated member, echoed in the team until the server answers, and resets the team's form. */
@@ -85,6 +86,7 @@ async function addMembership({
   setAddError,
   setSelectedEmployeeByTeam,
   setMembershipWindowByTeam,
+  renewDateFields,
 }: MembershipAddition) {
   await runAction(`add:${team.id}`, async () => {
     const draftId = crypto.randomUUID();
@@ -121,6 +123,7 @@ async function addMembership({
         ...current,
         [team.id]: '',
       }));
+      renewDateFields();
       setMembershipWindowByTeam((current) => ({
         ...current,
         [team.id]: { validFrom: today, validUntil: '' },
@@ -156,7 +159,7 @@ export function useTeamManagementMemberships({
     await endMembership({ membership, today, runAction, refresh, showBanner });
   };
 
-  const handleAddMembership = async (team: Team) => {
+  const handleAddMembership = async (team: Team, renewDateFields: () => void) => {
     const employeeRecordId = selectedEmployeeByTeam[team.id];
     const membershipWindow = membershipWindowByTeam[team.id];
     const validFrom = membershipWindow?.validFrom ?? today;
@@ -196,6 +199,7 @@ export function useTeamManagementMemberships({
       setAddError,
       setSelectedEmployeeByTeam,
       setMembershipWindowByTeam,
+      renewDateFields,
     });
   };
 

@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { changesOnlyRows, REGISTRY_ROWS } from '../../lib/testing/selection/ci-plan';
 import {
   lockfileChange,
   packageJsonChange,
@@ -8,8 +7,8 @@ import {
 } from '../../lib/testing/selection/dependency-change';
 import { PHONE_WORKSPACE } from '../../lib/testing/selection/device-selection';
 import { prepareRepositoryPlan } from '../../lib/testing/selection/repository-plan';
+import { registryRowChanges } from '../../lib/testing/selection/row-changes';
 import { getTestGroups } from '../../lib/testing/selection/test-groups';
-import { z } from '../../lib/zod';
 
 type SelectionDiff = { kind: 'change'; base: string; head: string } | { kind: 'full'; reason: string };
 
@@ -19,7 +18,7 @@ type GitRead = (...args: string[]) => string;
  * The files the change touches since its merge base with the base commit, the changed
  * registries whose change stays inside their rows, and the effect of each changed dependency file;
  * undefined when git cannot say.
- * @internal Tests exercise unreadable patch metadata without discarding a readable Git diff.
+ * @internal Exported for its tests.
  */
 export function changedSince(
   git: GitRead,
@@ -30,7 +29,6 @@ export function changedSince(
       files: string[];
       rowChanges: string[];
       dependencies: Record<string, DependencyChange>;
-      installedPatches: string[];
       /** Why bun.lock changes what the phone app installs, or undefined. */
       phoneDependency: string | undefined;
     }
@@ -42,11 +40,11 @@ export function changedSince(
       .filter(Boolean);
     return {
       files,
-      rowChanges: files.filter((file) => rowsOnly(git, mergeBase, head, file)),
+      rowChanges: registryRowChanges(files, {
+        before: (file) => git('show', `${mergeBase}:${file}`),
+        after: (file) => git('show', `${head}:${file}`),
+      }),
       dependencies: dependencyChanges(git, mergeBase, head, files),
-      installedPatches: files.some((file) => file.startsWith('patches/'))
-        ? [mergeBase, head].flatMap((commit) => patchPaths(git, commit))
-        : [],
       phoneDependency: files.includes('bun.lock') ? phoneDependency(git, mergeBase, head) : undefined,
     };
   } catch (error) {
@@ -72,18 +70,6 @@ function phoneDependency(git: GitRead, mergeBase: string, head: string): string 
   }
 }
 
-const patchManifest = z.object({ patchedDependencies: z.record(z.string(), z.string()).optional() });
-
-function patchPaths(git: GitRead, commit: string): string[] {
-  try {
-    const { patchedDependencies } = patchManifest.parse(JSON.parse(git('show', `${commit}:package.json`)));
-    return Object.values(patchedDependencies ?? {}).map((path) => path.replace(/^\.\//, ''));
-  } catch {
-    // -- Unknown patch registration grants no cost exemption; changed patch paths still select the full plan.
-    return [];
-  }
-}
-
 /** A dependency file that is new or gone at either end cannot be read, so it runs every group. */
 function dependencyChanges(
   git: GitRead,
@@ -103,16 +89,6 @@ function dependencyChanges(
         }
       }),
   );
-}
-
-/** A registry that is new or gone at either end is no row change. */
-function rowsOnly(git: GitRead, mergeBase: string, head: string, file: string): boolean {
-  if (!REGISTRY_ROWS[file]) return false;
-  try {
-    return changesOnlyRows(file, git('show', `${mergeBase}:${file}`), git('show', `${head}:${file}`));
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -141,7 +117,6 @@ export async function prepareSelection(repository: string) {
       get devices() {
         return plan.devices;
       },
-      readable: change !== undefined,
     };
   };
 }

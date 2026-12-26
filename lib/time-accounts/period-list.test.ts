@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test';
+import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 
@@ -45,14 +46,21 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
   });
 } else {
   let tables: InMemoryTables = {};
+  let isManagerOrAbove = true;
   mock.module('./access', () => ({
-    requireAuth: async () => ({ orgId: organization_id }),
+    requireAuth: async () => ({ orgId: organization_id, isManagerOrAbove }),
     readTimeAccountManagement: async () => ({ success: true, canManage: true }),
   }));
   mock.module('@/lib/supabase/admin', () => ({
     createSupabaseAdminClient: () => createInMemoryAdmin(tables),
   }));
-  const { getTimePeriods } = await import('./queries');
+  const cached = await import('@/lib/data/cached');
+  mock.module('@/lib/data/cached', () => ({
+    ...cached,
+    getCachedOrganizationCalendar: async () => EMPTY_HOLIDAY_CALENDAR,
+  }));
+  mock.module('./period-school-minutes', () => ({ readPeriodSchoolMinutes: async () => new Map() }));
+  const { getTimePeriods, getTimePeriodDetail } = await import('./queries');
 
   async function list(rows: InMemoryTables) {
     tables = { time_periods: [july], ...rows };
@@ -155,5 +163,75 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
     const rows = Array.from({ length: ROW_PAGE_SIZE + 1 }, (_, id) => ({ ...july, id: String(id) }));
     const periods = await list({ time_periods: rows });
     expect(periods.length).toBe(rows.length);
+  });
+
+  test('a closed month tells Admin and Büro whose changes it misses, and an approver nothing', async () => {
+    const period = '10760000-0000-4000-8000-000000000001';
+    const rows: InMemoryTables = {
+      time_periods: [
+        {
+          ...july,
+          id: period,
+          state: 'closed',
+          current_calculation_id: null,
+          calculation: null,
+          close: { version: 1 },
+        },
+      ],
+      employee_records: [
+        { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
+      ],
+      // Friday the 31st was stored without a target; by the corrected Wochenplan it has one.
+      work_schedules: [
+        {
+          id: 'plan',
+          organization_id,
+          employee_record_id: 'worker',
+          valid_from: '2026-07-31',
+          friday_minutes: 480,
+        },
+      ],
+      'rpc:read_changes_after_close': [
+        {
+          period_start_date: '2026-07-01',
+          employee_record_id: 'worker',
+          cause: 'schedule',
+          change: {
+            schedule_id: 'plan',
+            before: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 0, 0, 0] },
+            after: { valid_from: '2026-07-31', day_minutes: [0, 0, 0, 0, 480, 0, 0] },
+          },
+        },
+      ],
+      'rpc:read_closed_month_days': [
+        {
+          period_start_date: '2026-07-01',
+          employee_record_id: 'worker',
+          days: ['2026-07-31'],
+          target_minutes: [0],
+          vacation_minutes: [0],
+          sickness_minutes: [0],
+        },
+      ],
+    };
+    const told = async (office: boolean) => {
+      isManagerOrAbove = office;
+      const [listed] = await list(rows);
+      const detail = await getTimePeriodDetail(period);
+      if (!detail.success || !detail.data) throw new Error('no detail');
+      return { count: listed?.findingCount, differences: detail.data.monthDifferences };
+    };
+    expect(await told(true)).toEqual({
+      count: 1,
+      differences: [
+        {
+          employeeRecordId: 'worker',
+          employeeName: 'Max Mustermann',
+          causes: [{ cause: 'schedule', ranges: [{ start: '2026-07-31', end: '2026-07-31' }] }],
+        },
+      ],
+    });
+    expect(await told(false)).toEqual({ count: 0, differences: undefined });
+    isManagerOrAbove = true;
   });
 }

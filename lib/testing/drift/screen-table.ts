@@ -1,4 +1,5 @@
 import { z } from '../../zod';
+import { CONVERTED_PAGES } from './converted';
 import rawUnconverted from './unconverted-screens.json';
 
 // What each screen of the made-up company (tests/audit/support/company/screens.ts) is held to (#848, "No
@@ -19,13 +20,14 @@ type Mockup =
   | 'ki-start';
 
 /** The part a screen renders as its root (#998). */
-type PagePattern = 'list-page' | 'record-page' | 'form' | 'chat-page' | 'chat-panel';
+type PagePattern = 'list-page' | 'record-page' | 'form' | 'dialog' | 'chat-page' | 'chat-panel';
 
 /** A screen without a mockup of its own takes its pattern's. */
 const PATTERN_MOCKUP: Readonly<Record<PagePattern, Mockup>> = {
   'list-page': 'auftraege',
   'record-page': 'auftrag',
   form: 'formular',
+  dialog: 'formular',
   'chat-page': 'ki-chat',
   'chat-panel': 'ki-start',
 };
@@ -54,6 +56,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-kalender': list('kalender'),
   'employee-kalender': list('kalender'),
   'admin-auftraege': list('auftraege'),
+  'dialog-auftrag-erstellen': { pattern: 'dialog' },
   'employee-auftraege': list('auftraege'),
   'admin-auftrag': record('auftrag'),
   'employee-auftrag': record('einsatz'),
@@ -70,6 +73,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-leistungspakete': list(),
   'admin-textbausteine': list(),
   'admin-rechnungen': list(),
+  'buero-rechnungen': list(),
   'buero-rechnung-entwurf': form,
   'admin-rechnung-gestellt': record(),
   'admin-rechnungen-freigabe': list(),
@@ -154,11 +158,14 @@ export function mockupOf(row: Row): Mockup {
 }
 
 /**
- * Rule 7, no page left behind: the screens that render no pattern part as their root yet. Shrink-only
- * (lib/testing/publication/shrink-only-lists.ts): a screen leaves it in the PR that converts it, and the
+ * Rule 7, no page left behind: the screens that render no pattern part as their root yet, which are the
+ * listed ones without a page file (./converted.ts). They only get fewer
+ * (lib/testing/publication/shrink-only-lists.ts): the PR that converts a page adds its page file, and the
  * release PR names what is left. Every other screen is held to every rule.
  */
-export const UNCONVERTED_SCREENS: ReadonlySet<string> = new Set(z.array(z.string()).parse(rawUnconverted));
+export const UNCONVERTED_SCREENS: ReadonlySet<string> = new Set(
+  z.array(z.string()).parse(rawUnconverted),
+).difference(new Set(CONVERTED_PAGES.flatMap(({ screens }) => screens)));
 
 /**
  * The screens held to every rule. `audit:visual`, which every product change selects, checks each of them

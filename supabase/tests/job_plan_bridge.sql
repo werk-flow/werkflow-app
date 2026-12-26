@@ -1339,6 +1339,335 @@ $$;
 
 reset role;
 
+-- 17. The history each write leaves on a visit. Creating or converting a
+-- planned job records no move. The calendar, a batch, a series change and
+-- parking record their own event with the window before it, and never the job
+-- form's.
+create function pg_temp.visit_window(p_day date, p_time time, p_minutes integer) returns jsonb language sql as $$
+  select jsonb_build_object(
+    'start_at', (p_day + p_time) at time zone 'Europe/Berlin',
+    'end_at', (p_day + p_time) at time zone 'Europe/Berlin' + make_interval(mins => p_minutes),
+    'start_date', case when p_time is null then p_day end,
+    'end_date_exclusive', case when p_time is null then p_day + 1 end);
+$$;
+create temporary table seen_events (id uuid primary key) on commit drop;
+grant select, insert on seen_events to service_role;
+-- The events a job's visits gained since the last call: "<type> <scope>", and the window before, if any.
+-- The summary of a batch hangs on its first visit and is left out.
+create function pg_temp.new_events(p_job_id uuid) returns jsonb language sql as $$
+  with fresh as (
+    select event.* from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    where visit.job_id = p_job_id and event.event_type <> 'batch_rescheduled'
+      and event.id not in (select id from seen_events)
+  ), marked as (insert into seen_events select id from fresh)
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'event', event_type || ' ' || mutation_scope,
+    'before', case when before_state is not null then jsonb_build_object(
+      'start_at', coalesce(before_state->>'start_at', before_state->>'startAt')::timestamptz,
+      'end_at', coalesce(before_state->>'end_at', before_state->>'endAt')::timestamptz,
+      'start_date', coalesce(before_state->>'start_date', before_state->>'startDate')::date,
+      'end_date_exclusive', coalesce(before_state->>'end_date_exclusive', before_state->>'endDateExclusive')::date
+    ) end) order by event_type), '[]') from fresh;
+$$;
+create function pg_temp.expect_events(p_label text, p_job_id uuid, p_event text, p_before jsonb)
+returns void language plpgsql as $$
+declare
+  v_events jsonb := pg_temp.new_events(p_job_id);
+  v_expected jsonb := case when p_event is null then '[]'::jsonb
+    else jsonb_build_array(jsonb_build_object('event', p_event, 'before', p_before)) end;
+begin
+  if v_events is distinct from v_expected then raise exception '% must leave % with the window before it (%), got %',
+    p_label, coalesce('one event "' || p_event || '"', 'no event'), p_before, v_events; end if;
+end;
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+do $$
+declare
+  v_job uuid;
+  v_visit uuid;
+begin
+  v_job := (pg_temp.create_job('BRIDGE-17', jsonb_build_object('planned_date', pg_temp.day(30),
+    'planned_time', '08:00', 'estimated_duration_minutes', 60), '{}', null)).id;
+  v_visit := pg_temp.legacy_visit(v_job);
+  perform pg_temp.expect_events('creating a planned job', v_job, null, null);
+  perform pg_temp.expect_events('converting a request into a planned job',
+    (select id from public.jobs where job_number = 'BRIDGE-14-A'
+      and organization_id = 'b1d9e000-0000-4000-8000-000000000010'), null, null);
+
+  perform public.update_planning_occurrence(
+    'b1d9e000-0000-4000-8000-000000000010', 'b1d9e000-0000-4000-8000-000000000001', v_visit,
+    pg_temp.version_of(v_visit), pg_temp.timed_item(v_job, pg_temp.day(31), '10:00', 90), '[]',
+    '{}', 'capacity', '{}', 'qualification');
+  perform pg_temp.expect_events('a calendar move', v_job, 'edited one',
+    pg_temp.visit_window(pg_temp.day(30), '08:00', 60));
+
+  perform public.batch_reschedule_planning_occurrences(
+    'b1d9e000-0000-4000-8000-000000000010', 'b1d9e000-0000-4000-8000-000000000001', gen_random_uuid(),
+    'Lieferung verspätet sich',
+    jsonb_build_array(pg_temp.timed_item(v_job, pg_temp.day(32), '14:00', 120)
+      || jsonb_build_object('occurrenceId', v_visit, 'expectedVersion', pg_temp.version_of(v_visit))),
+    '{}', 'capacity', '{}', 'qualification');
+  perform pg_temp.expect_events('a batch move', v_job, 'edited one',
+    pg_temp.visit_window(pg_temp.day(31), '10:00', 90));
+
+  perform public.park_work_target('b1d9e000-0000-4000-8000-000000000010',
+    'b1d9e000-0000-4000-8000-000000000001', 'job', v_job, 0, 'material', null,
+    pg_temp.record_of('b1d9e000-0000-4000-8000-000000000001'), pg_temp.day(20));
+  perform pg_temp.expect_events('parking', v_job, 'cancelled one',
+    pg_temp.visit_window(pg_temp.day(32), '14:00', 120));
+
+  -- Step 9 changed the series of BRIDGE-3 from 07:00 to 11:00.
+  if exists (
+    select 1 from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    join public.jobs job on job.id = visit.job_id
+    where job.job_number = 'BRIDGE-3' and job.organization_id = 'b1d9e000-0000-4000-8000-000000000010'
+      and event.event_type = 'legacy_synced'
+  ) or (
+    select count(*) from public.planning_events event
+    join public.planning_occurrences visit on visit.id = event.occurrence_id
+    join public.jobs job on job.id = visit.job_id
+    where job.job_number = 'BRIDGE-3' and job.organization_id = 'b1d9e000-0000-4000-8000-000000000010'
+      and event.event_type = 'edited'
+      and ((event.before_state->>'start_at')::timestamptz at time zone 'Europe/Berlin')::time = '07:00'
+  ) is distinct from 5::bigint
+  then raise exception 'a series change must record each occurrence''s window before it, and no job form event'; end if;
+
+  -- 18. The job form and the unpark write the legacy visit through the job's
+  -- schedule columns. Their event holds where the visit stood before the save,
+  -- also when the save did not move it. A visit that was off the plan stood nowhere.
+  perform pg_temp.unpark('b1d9e000-0000-4000-8000-000000000010', v_job, '{}', null);
+  perform pg_temp.expect_events('an unpark into the schedule', v_job, 'legacy_synced system', null);
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('planned_date', pg_temp.day(33)), null, null);
+  perform pg_temp.expect_events('a job edit of the date', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(22), '09:00', 120));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('estimated_duration_minutes', 45), null, null);
+  perform pg_temp.expect_events('a job edit of the duration', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), '09:00', 120));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job, '{"planned_time": null}', null, null);
+  perform pg_temp.expect_events('a job edit to an all-day visit', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), '09:00', 45));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('estimated_duration_minutes', 60), null, null);
+  perform pg_temp.expect_events('a job edit that leaves an all-day visit where it is', v_job,
+    'legacy_synced system', pg_temp.visit_window(pg_temp.day(33), null, null));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job, '{"planned_date": null}', null, null);
+  perform pg_temp.expect_events('a job edit that takes the visit off the plan', v_job, 'legacy_synced system',
+    pg_temp.visit_window(pg_temp.day(33), null, null));
+
+  perform pg_temp.edit_job('b1d9e000-0000-4000-8000-000000000010', v_job,
+    jsonb_build_object('planned_date', pg_temp.day(34)), null, null);
+  perform pg_temp.expect_events('a job edit that plans the visit again', v_job, 'legacy_synced system', null);
+
+  if exists (
+    select 1 from public.planning_events event
+    where event.occurrence_id = v_visit and event.event_type = 'legacy_synced'
+      and (select array_agg(key order by key) from jsonb_object_keys(event.after_state) key)
+        is distinct from array['estimated_duration_minutes', 'planned_date', 'planned_time']
+  ) then raise exception 'the job form''s event must keep its schedule in after_state'; end if;
+  perform pg_temp.assert_bridge('the history of the job form''s writes');
+end;
+$$;
+reset role;
+
+-- 19. A visit save and a series save name the people the server read. A team
+-- edit after that read takes a person off the visit or puts one on it without
+-- a new version of the visit, so the save is refused: it would put the old
+-- people back on the visit and on the job (20271222120032). Only the release
+-- before names nobody at all, and its saves go through as before.
+create function pg_temp.crew_records(p_occurrence_id uuid) returns uuid[] language sql as $$
+  select coalesce(array_agg(assignment.employee_record_id order by assignment.employee_record_id), '{}')
+  from public.planning_occurrence_assignments assignment where assignment.occurrence_id = p_occurrence_id;
+$$;
+create function pg_temp.people(p_records uuid[]) returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object('employeeRecordId', record_id)), '[]') from unnest(p_records) record_id;
+$$;
+create function pg_temp.replace_team(p_job_id uuid, p_user_ids uuid[]) returns void language sql as $$
+  select public.update_job_with_assignments('b1d9e000-0000-4000-8000-000000000010', p_job_id,
+    'b1d9e000-0000-4000-8000-000000000001', '{}', true, p_user_ids, pg_temp.day(12), '{}', '[]', '{}',
+    'fingerprint', null, null, false);
+$$;
+create function pg_temp.expects(p_people jsonb) returns jsonb language sql as $$
+  select jsonb_build_object('expectedEmployeeRecordIds', p_people);
+$$;
+-- p_named is the part of the save that names the people it read.
+create function pg_temp.save_visit(p_visit uuid, p_version integer, p_named jsonb, p_people uuid[])
+returns void language sql as $$
+  select public.update_planning_occurrence('b1d9e000-0000-4000-8000-000000000010',
+    'b1d9e000-0000-4000-8000-000000000001', p_visit, p_version,
+    pg_temp.timed_item(null, pg_temp.day(13), '10:00', 60) || p_named,
+    pg_temp.people(p_people), '{}', 'capacity', '{}', 'qualification');
+$$;
+-- The save is refused with p_refusal and leaves the visits, their people, the team and the history alone.
+create function pg_temp.expect_refused_save(p_label text, p_job_id uuid, p_save text, p_refusal text) returns void
+language plpgsql as $$
+declare
+  v_state constant text := format($state$
+    select jsonb_build_object(
+      'team', pg_temp.team(%1$L),
+      'visits', (select jsonb_agg(to_jsonb(visit) || jsonb_build_object('people', pg_temp.crew_records(visit.id)) order by visit.id)
+        from public.planning_occurrences visit where visit.job_id = %1$L),
+      'assessments', pg_temp.assessment_counts())
+  $state$, p_job_id);
+  v_before jsonb;
+  v_after jsonb;
+begin
+  execute v_state into v_before;
+  begin
+    execute p_save;
+    raise exception '% was accepted', p_label;
+  exception when others then
+    if sqlerrm not like p_refusal then raise; end if;
+  end;
+  execute v_state into v_after;
+  if v_after is distinct from v_before then
+    raise exception '% was refused but changed the visits, the team or the history', p_label;
+  end if;
+end;
+$$;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+do $$
+declare
+  v_anna constant uuid := 'b1d9e000-0000-4000-8000-000000000001';
+  v_bea constant uuid := 'b1d9e000-0000-4000-8000-000000000002';
+  v_cem constant uuid := 'b1d9e000-0000-4000-8000-000000000003';
+  v_job uuid;
+  v_visit uuid;
+  v_version integer;
+  v_read uuid[];
+  v_malformed record;
+  v_save constant text := 'select pg_temp.save_visit(%L, %L, %L, %L)';
+begin
+  v_job := (public.create_job_with_assignments('b1d9e000-0000-4000-8000-000000000010', v_anna,
+    jsonb_build_object('title', 'Rohrbruch', 'job_number', 'BRIDGE-19-A',
+      'planned_date', pg_temp.day(12), 'planned_time', '08:00', 'estimated_duration_minutes', 60),
+    array[v_anna, v_bea], pg_temp.day(12), '{}', '[]', '{}', 'fingerprint',
+    null, null, false, null, false)).id;
+  v_visit := pg_temp.legacy_visit(v_job);
+
+  v_version := pg_temp.version_of(v_visit);
+  v_read := pg_temp.crew_records(v_visit);
+  perform pg_temp.replace_team(v_job, array[v_anna]);
+  perform pg_temp.expect_refused_save('a visit save that puts a person taken off the team back', v_job,
+    format(v_save, v_visit, v_version, pg_temp.expects(to_jsonb(v_read)), v_read), 'stale_planning_occurrence');
+  perform pg_temp.expect_refused_save('a visit save that selects people over a team change it did not read', v_job,
+    format(v_save, v_visit, v_version, pg_temp.expects(to_jsonb(v_read)), v_read || pg_temp.record_of(v_cem)),
+    'stale_planning_occurrence');
+
+  -- A visit read without people is compared like any other.
+  perform pg_temp.replace_team(v_job, '{}');
+  v_read := pg_temp.crew_records(v_visit);
+  if v_read is distinct from '{}'::uuid[] then raise exception 'the fixture''s visit must have nobody, not %', v_read; end if;
+  perform pg_temp.replace_team(v_job, array[v_cem]);
+  perform pg_temp.expect_refused_save('a visit save that read nobody and drops a person put on the team', v_job,
+    format(v_save, v_visit, v_version, pg_temp.expects('[]'), v_read), 'stale_planning_occurrence');
+
+  -- People the function cannot read are a refusal, never a skipped check.
+  v_read := pg_temp.crew_records(v_visit);
+  for v_malformed in
+    select people, refusal from (values
+      ('null'::jsonb, 'invalid_expected_people'),
+      ('{}', 'invalid_expected_people'),
+      ('"Cem"', 'invalid_expected_people'),
+      ('["Cem"]', 'invalid input syntax for type uuid%'),
+      ('[null]', 'stale_planning_occurrence')
+    ) malformed(people, refusal)
+  loop
+    perform pg_temp.expect_refused_save(format('a visit save that names the people it read as %s', v_malformed.people),
+      v_job, format(v_save, v_visit, v_version, pg_temp.expects(v_malformed.people), v_read), v_malformed.refusal);
+  end loop;
+
+  -- The people as they are now, one of them named twice: the save goes through and keeps them.
+  perform pg_temp.replace_team(v_job, array[v_anna, v_cem]);
+  v_read := pg_temp.crew_records(v_visit);
+  perform pg_temp.save_visit(v_visit, v_version, pg_temp.expects(to_jsonb(v_read || v_read[1])), v_read);
+  if pg_temp.crew(v_visit) is distinct from pg_temp.users(v_anna::text, v_cem::text)
+     or (select (start_at at time zone 'Europe/Berlin')::date from public.planning_occurrences where id = v_visit)
+       is distinct from pg_temp.day(13)
+  then raise exception 'a visit save that read the current people did not move the visit with them'; end if;
+
+  -- The release before names nobody, so its save is not compared.
+  perform pg_temp.save_visit(v_visit, pg_temp.version_of(v_visit), '{}', array[pg_temp.record_of(v_anna)]);
+  if pg_temp.crew(v_visit) is distinct from array[v_anna] then
+    raise exception 'a visit save of the previous release no longer goes through';
+  end if;
+  perform pg_temp.assert_bridge('visit saves around team changes');
+end;
+$$;
+do $$
+declare
+  v_anna constant uuid := 'b1d9e000-0000-4000-8000-000000000001';
+  v_bea constant uuid := 'b1d9e000-0000-4000-8000-000000000002';
+  v_job uuid;
+  v_series jsonb;
+  v_items jsonb;
+  v_ids uuid[];
+  v_version integer;
+  v_read uuid[];
+  v_save text;
+begin
+  v_job := (public.create_job_with_assignments('b1d9e000-0000-4000-8000-000000000010', v_anna,
+    jsonb_build_object('title', 'Tägliche Prüfung', 'job_number', 'BRIDGE-19-B'),
+    '{}', null, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)).id;
+  v_series := jsonb_build_object(
+    'jobId', v_job, 'entryKind', 'job_visit', 'timeKind', 'timed',
+    'startsAtLocal', to_char(pg_temp.day(20), 'YYYY-MM-DD') || 'T07:00',
+    'segmentStartLocal', to_char(pg_temp.day(20), 'YYYY-MM-DD') || 'T07:00',
+    'durationMinutes', 60, 'frequency', 'daily', 'interval', 1, 'occurrenceCount', 3,
+    'generatedThroughLocal', to_char(pg_temp.day(22), 'YYYY-MM-DD') || 'T07:00');
+  select jsonb_agg(pg_temp.timed_item(v_job, pg_temp.day(day), '07:00', 60) order by day)
+  into v_items from generate_series(20, 22) day;
+  v_ids := public.create_planning_entry_materialized('b1d9e000-0000-4000-8000-000000000010', v_anna, v_series, v_items,
+    (select jsonb_agg(pg_temp.assignment(item, person))
+     from jsonb_array_elements(v_items) item, unnest(array[v_anna, v_bea]) person),
+    gen_random_uuid(), '{}', 'capacity', '{}', 'qualification');
+
+  v_version := pg_temp.version_of(v_ids[1]);
+  v_read := pg_temp.crew_records(v_ids[1]);
+  perform pg_temp.replace_team(v_job, array[v_anna]);
+  v_save := $save$
+    select public.reschedule_planning_series('b1d9e000-0000-4000-8000-000000000010', %L, %L, %L, 'series',
+      %L::jsonb || %L::jsonb, %L, pg_temp.people(%L), '{}', 'capacity', '{}', 'qualification')
+  $save$;
+  perform pg_temp.expect_refused_save('a series save that puts a person taken off the team back', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read),
+    'stale_planning_occurrence');
+  v_read := pg_temp.crew_records(v_ids[1]);
+  perform pg_temp.expect_refused_save('a series save that names the people it read as null', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects('null'), v_items, v_read),
+    'invalid_expected_people');
+
+  execute format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read);
+  if exists (
+    select 1 from public.planning_occurrences visit
+    where visit.job_id = v_job and pg_temp.crew(visit.id) is distinct from array[v_anna]
+  ) or pg_temp.team(v_job) is distinct from array[v_anna]
+  then raise exception 'a series save that read the current people did not keep them'; end if;
+  if (
+    select event.after_state from public.planning_events event
+    where event.occurrence_id = v_ids[1] and event.event_type = 'series_changed'
+  ) is distinct from v_series
+  then raise exception 'the series history must hold the series alone, without the people the save read'; end if;
+
+  execute format(v_save, v_anna, v_ids[1], pg_temp.version_of(v_ids[1]), v_series, '{}', v_items, v_read);
+  if pg_temp.team(v_job) is distinct from array[v_anna] then
+    raise exception 'a series save of the previous release no longer goes through';
+  end if;
+  perform pg_temp.assert_bridge('series saves around a team change');
+end;
+$$;
+reset role;
+
 -- One owner sets the marker and every job-to-plan trigger reads it. A second
 -- writer would be a second place to forget the restore.
 do $$
@@ -1363,6 +1692,29 @@ begin
 end;
 $$;
 
+-- app_private.assert_visit_crew_unchanged relies on it: whoever takes a person
+-- off a job's team locks the job first. create_job_record is left out, since
+-- nobody else sees the job it creates.
+do $$
+declare
+  v_unlocked text;
+begin
+  if not exists (
+    select 1 from pg_proc p where p.oid = 'public.update_job_with_assignments(uuid, uuid, uuid, jsonb, boolean, uuid[], date, uuid[], jsonb, jsonb, text, text, uuid, boolean)'::regprocedure
+      and p.prosrc ~ 'replace_job_assignments_with_assessment\('
+  ) then raise exception 'the check no longer recognizes a function that edits a team'; end if;
+  select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into v_unlocked
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'app_private')
+    and p.proname not in ('replace_job_assignments_with_assessment', 'create_job_record')
+    and p.prosrc ~ '(replace_job_assignments_with_assessment\(|delete from public\.job_assignments)'
+    and p.prosrc !~ 'from public\.jobs[^;]*for (no key )?update;.*(replace_job_assignments_with_assessment\(|delete from public\.job_assignments)';
+  if v_unlocked is not null then
+    raise exception 'a team edit must lock the job before it takes a person off the team: %', v_unlocked;
+  end if;
+end;
+$$;
+
 -- Only the service role executes the bridge's functions.
 do $$
 declare
@@ -1371,6 +1723,7 @@ declare
 begin
   foreach v_function in array array[
     'app_private.project_plan_onto_job(uuid, uuid, uuid, uuid[])',
+    'app_private.assert_visit_crew_unchanged(uuid, uuid, jsonb)',
     'public.create_planning_entry_materialized(uuid, uuid, jsonb, jsonb, jsonb, uuid, jsonb, text, jsonb, text, text)',
     'public.extend_planning_series_materialization(uuid, uuid, uuid, timestamp without time zone, jsonb, jsonb, jsonb, text, jsonb, text, text)',
     'public.reschedule_planning_series(uuid, uuid, uuid, integer, text, jsonb, jsonb, jsonb, jsonb, text, jsonb, text, text)',

@@ -14,9 +14,13 @@ Passwort
 Pflichtfeld
 Passwortstärke
 Sehr schwach
+Nicht erfüllt
 Mindestens 8 Zeichen
+Nicht erfüllt
 Mindestens ein Großbuchstabe
+Nicht erfüllt
 Mindestens ein Kleinbuchstabe
+Nicht erfüllt
 Mindestens eine Zahl
 Registrieren
 Bereits ein Konto?

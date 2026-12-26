@@ -30,6 +30,17 @@ import {
   SEEDED_WHOLESALER,
   seedWholesalerConnection,
 } from '../../../golden/support/db/wholesaler-connections';
+import {
+  newPhotoLinkButton,
+  newPhotoLinkDialog,
+  photoCaseDeletion,
+  photoCaseMenuButton,
+  photoCaseReminderButton,
+  photoCaseRow,
+  photoLinkDialog,
+  photoLinkMessageButton,
+} from '../../../golden/support/steps/automations';
+import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
 import type { DialogOpener } from '../dialog-opener';
 import { openSurface } from '../surface-routes';
 
@@ -37,6 +48,11 @@ import { openSurface } from '../surface-routes';
 const RESPONSIBILITY = 'time_approval';
 
 export const SETTINGS_OPENERS = {
+  'settings.areas': {
+    trigger: async ({ page }) => page.getByRole('button', { name: 'Einstellungsbereiche' }),
+    layer: (page) => page.getByRole('dialog', { name: 'Einstellungsbereiche' }),
+    viewport: { width: 375, height: 812 },
+  },
   'settings.avatar': {
     // The dialog opens on a chosen file. The upload button opens the native
     // file chooser, which the page answers with a small PNG, so Enter on the
@@ -95,6 +111,29 @@ export const SETTINGS_OPENERS = {
     },
     layer: (page) =>
       page.getByRole('alertdialog', { name: `Zugang zu ${SEEDED_WHOLESALER.name} entfernen?`, exact: true }),
+  },
+  'settings.photo-link': {
+    trigger: async ({ page }) => newPhotoLinkButton(page),
+    layer: newPhotoLinkDialog,
+  },
+  // A link of three days without a photo: the customer's row offers „Erinnern“.
+  'settings.photo-link-reminder': {
+    trigger: async ({ page, world, route }) => {
+      await makeReminderDue(world);
+      await openSurface(page, { route });
+      return photoCaseReminderButton(page, REMINDED_CUSTOMER);
+    },
+    layer: (page) => photoLinkDialog(page, REMINDED_CUSTOMER),
+    prepareLayer: async (layer) => expect(photoLinkMessageButton(layer, 'WhatsApp')).toBeVisible(),
+    returnFocus: ({ page }) => photoCaseRow(page, REMINDED_CUSTOMER),
+  },
+  'settings.photo-case-delete': {
+    trigger: async ({ page }) => {
+      await photoCaseMenuButton(page, REMINDED_CUSTOMER).click();
+      return page.getByRole('menuitem', { name: 'Löschen', exact: true });
+    },
+    layer: (page) => photoCaseDeletion(page, REMINDED_CUSTOMER),
+    returnFocus: ({ page }) => photoCaseMenuButton(page, REMINDED_CUSTOMER),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),

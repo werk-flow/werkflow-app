@@ -11,7 +11,6 @@ import { readableDocumentLinks, type AuthorizedDocumentContext } from './access'
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import type { Database } from '@werkflow/database-types';
 import { readCompleteRows, readInBatches, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import {
   toDocumentFolder,
@@ -267,6 +266,39 @@ function indexDocumentLinkTargets(results: Awaited<ReturnType<typeof readDocumen
   };
 }
 
+// A record that comes out of another one stands before it: the job before its project, the project
+// before its customer. A list row has room for one or two links, so these come first.
+const LINK_ORDER = [
+  'job_id',
+  'offer_id',
+  'service_case_id',
+  'request_id',
+  'maintenance_coverage_id',
+  'equipment_id',
+  'project_id',
+  'client_id',
+  'employee_id',
+] as const satisfies readonly (keyof DocumentLinkRow)[];
+
+function linkRank(link: DocumentLinkRow): number {
+  return LINK_ORDER.findIndex((target) => Boolean(link[target]));
+}
+
+// By code unit, a time without a fraction ("08:00:00+00:00") stands before one with it
+// ("08:00:00.1+00:00"). `localeCompare` turns the two around, and a `Date` drops the microseconds.
+function compareText(first: string, second: string): number {
+  return first < second ? -1 : first > second ? 1 : 0;
+}
+
+/** One fixed order for the links of a document: by kind, then the older link, then the id. */
+function compareDocumentLinks(first: DocumentLinkRow, second: DocumentLinkRow): number {
+  return (
+    linkRank(first) - linkRank(second) ||
+    compareText(first.created_at, second.created_at) ||
+    compareText(first.id, second.id)
+  );
+}
+
 function buildDocumentLinksByDocumentId(
   linkRows: DocumentLinkRow[],
   targets: ReturnType<typeof indexDocumentLinkTargets>,
@@ -283,7 +315,7 @@ function buildDocumentLinksByDocumentId(
     offersById,
   } = targets;
   const linksByDocumentId = new Map<string, DocumentLink[]>();
-  for (const linkRow of linkRows) {
+  for (const linkRow of linkRows.toSorted(compareDocumentLinks)) {
     const job = linkRow.job_id ? jobsById.get(linkRow.job_id) : null;
     const project = linkRow.project_id ? projectsById.get(linkRow.project_id) : null;
     const client = linkRow.client_id ? clientsById.get(linkRow.client_id) : null;
@@ -321,84 +353,6 @@ function buildDocumentLinksByDocumentId(
     linksByDocumentId.set(linkRow.document_id, links);
   }
   return linksByDocumentId;
-}
-
-export type OrdinaryDocumentViewRow = Database['public']['Views']['ordinary_documents']['Row'];
-
-/**
- * Rows of the `ordinary_documents` view as `documents` rows. The view selects
- * NOT NULL table columns, but Postgres reports every view column as nullable,
- * so a row without its required columns is dropped and logged.
- */
-export function documentRowsFromOrdinaryView(rows: readonly OrdinaryDocumentViewRow[]): DocumentRow[] {
-  const documents = rows.flatMap((row): DocumentRow[] => {
-    const {
-      id,
-      organization_id,
-      category,
-      created_at,
-      current_version_number,
-      display_name,
-      document_date,
-      original_file_name,
-      size_bytes,
-      storage_bucket,
-      storage_path,
-      updated_at,
-      uploaded_by,
-    } = row;
-    if (
-      id === null ||
-      organization_id === null ||
-      category === null ||
-      created_at === null ||
-      current_version_number === null ||
-      display_name === null ||
-      document_date === null ||
-      original_file_name === null ||
-      size_bytes === null ||
-      storage_bucket === null ||
-      storage_path === null ||
-      updated_at === null ||
-      uploaded_by === null
-    ) {
-      return [];
-    }
-    return [
-      {
-        id,
-        organization_id,
-        category,
-        created_at,
-        current_version_number,
-        display_name,
-        document_date,
-        original_file_name,
-        size_bytes,
-        storage_bucket,
-        storage_path,
-        updated_at,
-        uploaded_by,
-        copied_from_document_id: row.copied_from_document_id,
-        delete_reason: row.delete_reason,
-        deleted_at: row.deleted_at,
-        deleted_by: row.deleted_by,
-        folder_id: row.folder_id,
-        metadata: row.metadata,
-        mime_type: row.mime_type,
-        retention_class: row.retention_class,
-        retention_ends_on: row.retention_ends_on,
-        filed_at: row.filed_at,
-        filed_by: row.filed_by,
-        source_system: row.source_system,
-        source_reference: row.source_reference,
-      },
-    ];
-  });
-  if (documents.length !== rows.length) {
-    logError(`Dropped ${rows.length - documents.length} ordinary_documents rows without required columns`);
-  }
-  return documents;
 }
 
 /** The documents with the links the caller may see (`readableDocumentLinks`) resolved to their targets. */

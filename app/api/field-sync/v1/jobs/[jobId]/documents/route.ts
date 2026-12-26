@@ -1,6 +1,7 @@
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { readFieldJobDocumentDownloads } from '@/lib/documents/field-job-documents';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -18,6 +19,8 @@ export async function GET(
   request: Request,
   route: { params: Promise<{ jobId: string }> },
 ): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);

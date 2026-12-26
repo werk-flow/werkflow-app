@@ -41,7 +41,7 @@ const vacationRowSchema = z.object({
   status: z.string(),
   updated_at: z.string(),
 }) satisfies z.ZodType<Tables<'vacation_requests'>>;
-const openAbsencesSchema = z.object({
+export const openAbsencesSchema = z.object({
   vacations: z.array(vacationRowSchema),
   /** Each person who left with a visit still ahead, from the day after their exit. */
   leaverWindows: z.array(z.object({ employeeRecordId: z.string(), from: z.string() })),
@@ -306,21 +306,30 @@ export async function loadApprovedVacationSpansByRecord(
   organizationId: string,
   windowStartIso: string,
   windowEndIso: string,
+  /** Narrows the read to these records. */
+  employeeRecordIds?: readonly string[],
 ): Promise<Map<string, ApprovedAbsenceSpan[]> | null> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('vacation_requests')
-        .select('employee_record_id, start_date, end_date, day_portion')
-        .eq('organization_id', organizationId)
-        .eq('status', 'approved')
-        .lte('start_date', windowEndIso)
-        .gte('end_date', windowStartIso)
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
+  const rows = () =>
+    admin
+      .from('vacation_requests')
+      .select('employee_record_id, start_date, end_date, day_portion')
+      .eq('organization_id', organizationId)
+      .eq('status', 'approved')
+      .lte('start_date', windowEndIso)
+      .gte('end_date', windowStartIso);
+  const { data, error } = await (employeeRecordIds
+    ? readInBatches(employeeRecordIds, (ids) =>
+        readCompleteRows(
+          (from, to) =>
+            rows()
+              .in('employee_record_id', [...ids])
+              .order('id')
+              .range(from, to),
+          LIST_ROW_CAP,
+        ),
+      )
+    : readCompleteRows((from, to) => rows().order('id').range(from, to), LIST_ROW_CAP));
 
   if (error) {
     logError('Failed to load approved vacation spans:', error);

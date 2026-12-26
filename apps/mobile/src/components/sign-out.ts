@@ -1,17 +1,21 @@
-import { useState } from 'react';
-import { questionsBefore } from '@/components/questions';
-import { signOutHere } from '@/session/phone-session';
+import { useRef, useState } from 'react';
 
-/** Signs out, after the questions about the running clock and about time that is not saved or not sent. `busy` until the person is signed out or stays. */
-export function useSignOut(way: 'signOut' | 'handOver') {
+/** `leaves` signs out after its questions. `busy` until the person is signed out or stays. */
+export function useSignOut(leaves: () => Promise<boolean>) {
   const [busy, setBusy] = useState(false);
-  const run = async () => {
+  /** `busy` is the drawn value, and two taps can both come before the next drawing. */
+  const running = useRef(false);
+
+  async function run(): Promise<void> {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     try {
-      await signOutHere(questionsBefore(way));
+      await leaves();
     } finally {
+      running.current = false;
       setBusy(false);
     }
-  };
-  return { busy, signOut: () => void run() };
+  }
+  return { busy, run };
 }

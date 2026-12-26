@@ -1,20 +1,65 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { recordSicknessForMember } from '@/lib/sickness/actions';
 import { SICKNESS_ERROR_MESSAGES, type SicknessAbsenceType, type SicknessReport } from '@/lib/sickness/types';
+import type { ClosedMonths } from '@/lib/time-accounts/closed-months-missing-absences';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 export type SicknessReportRecordForm = ReturnType<typeof useSicknessReportRecordForm>;
 
-/** The saved report and whether it overlaps approved vacation. */
-export type RecordedSickness = { report: SicknessReport; vacationOverlap: boolean };
+/** The saved report, whether it overlaps approved vacation, and the closed months that miss it. */
+export type RecordedSickness = {
+  report: SicknessReport;
+  vacationOverlap: boolean;
+  closedMonths: ClosedMonths;
+};
+
+type ReportInput = 'type' | 'start' | 'end' | 'half-day' | 'reason';
+const PERIOD: readonly ReportInput[] = ['start', 'end'];
+
+// Keep a refusal through unrelated edits. Its first field receives focus once enabled.
+const REPORT_INPUTS: Readonly<Partial<Record<string, readonly ReportInput[]>>> = {
+  invalid_type: ['type'],
+  reason_required: ['reason'],
+  start_too_far_past: ['start'],
+  start_too_far_future: ['start'],
+  invalid_dates: PERIOD,
+  overlap_conflict: PERIOD,
+  invalid_range: ['end', 'start'],
+  range_too_long: ['end', 'start'],
+  invalid_portion: ['half-day'],
+  half_day_needs_single_day: ['start', 'end', 'half-day'],
+};
+
+export function useReportFailure(mode: 'record' | 'correct', endKnown: boolean, pending: boolean) {
+  const [failure, setError] = useState<string | null>(null);
+  const inputs = failure ? REPORT_INPUTS[failure] : undefined;
+  const fallback =
+    mode === 'record'
+      ? 'Die Meldung konnte nicht gespeichert werden.'
+      : 'Die Korrektur konnte nicht gespeichert werden.';
+  const error = failure && describeFailure(failure, SICKNESS_ERROR_MESSAGES, fallback);
+  const field = inputs?.[0];
+  const control = field === 'end' && !endKnown ? 'start' : field;
+  useLayoutEffect(() => {
+    if (control && error && !pending) focusFirstInvalidField({ [`${mode}-sickness-${control}`]: error });
+  }, [control, error, mode, pending]);
+
+  function edit<T>(key: ReportInput, set: (value: T) => void) {
+    return (value: T) => {
+      if (inputs?.includes(key)) setError(null);
+      set(value);
+    };
+  }
+  return { error, setError, edit, fallback };
+}
 
 type SicknessRecordOutcome = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
@@ -24,8 +69,8 @@ type SicknessRecordOutcome = {
 
 /**
  * Confirms a recorded report and keeps the dialog open on what it affects
- * (the visits to rearrange, an overlap with vacation) until the office closes
- * it, never raced by a timer; or shows why it was refused.
+ * (the visits to rearrange, an overlap with vacation, closed months) until the
+ * office closes it, never raced by a timer; or shows why it was refused.
  */
 function showRecordOutcome(
   result: Awaited<ReturnType<typeof recordSicknessForMember>>,
@@ -36,11 +81,10 @@ function showRecordOutcome(
       variant: 'success',
       message: 'Die Krankmeldung wurde erfasst.',
     });
-    setRecorded({ report: result.report, vacationOverlap: result.vacationOverlap });
+    const { report, vacationOverlap, closedMonths } = result;
+    setRecorded({ report, vacationOverlap, closedMonths });
   } else {
-    setError(
-      describeFailure(result.error, SICKNESS_ERROR_MESSAGES, 'Die Meldung konnte nicht gespeichert werden.'),
-    );
+    setError(result.error);
   }
 }
 
@@ -54,30 +98,29 @@ export function useSicknessReportRecordForm(recordId: string) {
   const [halfDay, setHalfDay] = useState(false);
   const [evidenceRequired, setEvidenceRequired] = useState(false);
   const { run: runSave, isPending: isSaving } = useServerAction(recordSicknessForMember);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, edit, fallback } = useReportFailure('record', endKnown, isSaving);
   const [recorded, setRecorded] = useState<RecordedSickness | null>(null);
-  const [dateErrors, setDateErrors] = useState<{ start?: string | undefined; end?: string | undefined }>({});
-
+  const [attempted, setAttempted] = useState(false);
   const isSingleDay = endKnown && startDate === endDate;
+
+  const fieldErrors = {
+    start: startDate ? undefined : 'Bitte wähle ein Datum aus.',
+    end:
+      endKnown && !endDate
+        ? 'Bitte wähle ein Datum aus.'
+        : endKnown && endDate < startDate
+          ? SICKNESS_ERROR_MESSAGES.invalid_range
+          : undefined,
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
     setError(null);
-
-    const nextDateErrors = {
-      start: startDate ? undefined : 'Bitte wähle ein Datum aus.',
-      end:
-        endKnown && !endDate
-          ? 'Bitte wähle ein Datum aus.'
-          : endKnown && endDate < startDate
-            ? SICKNESS_ERROR_MESSAGES.invalid_range
-            : undefined,
-    };
-    setDateErrors(nextDateErrors);
+    setAttempted(true);
     const invalid = focusFirstInvalidField({
-      'record-sickness-start': nextDateErrors.start,
-      'record-sickness-end': nextDateErrors.end,
+      'record-sickness-start': fieldErrors.start,
+      'record-sickness-end': fieldErrors.end,
     });
     if (invalid) return;
 
@@ -93,27 +136,27 @@ export function useSicknessReportRecordForm(recordId: string) {
       showRecordOutcome(result, { showBanner, setRecorded, setError });
     } catch (submitError) {
       logError('Error recording sickness:', submitError);
-      setError('Die Meldung konnte nicht gespeichert werden.');
+      setError(fallback);
     }
   };
 
   return {
     absenceType,
-    setAbsenceType,
+    setAbsenceType: edit<SicknessAbsenceType>('type', setAbsenceType),
     startDate,
-    setStartDate,
+    setStartDate: edit<string>('start', setStartDate),
     endKnown,
-    setEndKnown,
+    setEndKnown: edit<boolean>('end', setEndKnown),
     endDate,
-    setEndDate,
+    setEndDate: edit<string>('end', setEndDate),
     halfDay,
-    setHalfDay,
+    setHalfDay: edit<boolean>('half-day', setHalfDay),
     evidenceRequired,
     setEvidenceRequired,
     isSaving,
     error,
     recorded,
-    dateErrors,
+    fieldErrors: attempted ? fieldErrors : undefined,
     isSingleDay,
     handleSubmit,
   };

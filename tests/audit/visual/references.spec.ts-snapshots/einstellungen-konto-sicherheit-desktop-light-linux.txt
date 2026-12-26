@@ -29,7 +29,6 @@ Wochenzahlen
 MK
 Martin Krämer
 Admin
-Einstellungen
 Persönlich
 Profil
 Name und Profilbild
@@ -57,6 +56,10 @@ Arbeitszeiten und Freigaben
 Mitarbeiter
 Freigaben und Vertretungen
 Kunden
+Kundenverwaltung und Defaults
+Datenexport
+Alle Daten herunterladen
+Einstellungen
 Konto & Sicherheit
 Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
 Persönliche Einstellungen
@@ -72,4 +75,11 @@ Sicherheit
 Passwort aktualisieren
 Ändere dein Passwort und halte andere Sitzungen aktuell.
 Passwort ändern
+Konto löschen
+So läuft es ab, wenn du dein Konto bei WerkFlow löschen lassen willst.
+Du bist Admin von
+Haustechnik Krämer GmbH
+. Dein Konto lässt sich erst löschen, wenn es die Organisation nicht mehr gibt.
+Lösche zuerst die Organisation. Danach kannst du dein Konto löschen, wenn du in keiner Organisation mehr Mitglied bist.
+Zur Organisation
 Nicht eingestempelt
