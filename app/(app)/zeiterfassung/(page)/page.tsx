@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { timeViewOf } from '@/lib/time-tracking/time-view';
+import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungContent } from '@/components/zeiterfassung/zeiterfassung-content';
 import { ZeiterfassungContentSkeleton } from '@/components/loading-states/zeiterfassung-content-skeleton';
 import { getCurrentClockState } from '@/lib/time-tracking/clock-state-actions';

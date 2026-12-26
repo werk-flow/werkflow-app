@@ -10,7 +10,7 @@ import { TimeViews } from './zeiterfassung-dashboard-layout';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
-import { timeViewOf, type TimeView } from '@/lib/time-tracking/time-view';
+import { timeViewOf, type TimeView } from '@/components/zeiterfassung/time-view';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 
 interface ZeiterfassungContentProps {

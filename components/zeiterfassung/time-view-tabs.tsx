@@ -3,7 +3,7 @@
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import type { RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
-import type { TimeView } from '@/lib/time-tracking/time-view';
+import type { TimeView } from '@/components/zeiterfassung/time-view';
 
 /** The page's views below the area's tabs, also while the page loads. */
 export function TimeViewTabs({

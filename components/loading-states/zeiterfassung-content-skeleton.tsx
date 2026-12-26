@@ -13,10 +13,10 @@ import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-
 import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
 import { TimeViews } from '@/components/zeiterfassung/zeiterfassung-dashboard-layout';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { timeViewOf } from '@/lib/time-tracking/time-view';
+import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skeleton';
 
-function ApprovalsSkeleton() {
+function TimeApprovalsSkeleton() {
   return (
     <div className="space-y-6">
       <Skeleton className="h-24 w-full" />
@@ -25,7 +25,7 @@ function ApprovalsSkeleton() {
   );
 }
 
-function HistorySkeleton({ office }: { office: boolean }) {
+function TimeHistorySkeleton({ office }: { office: boolean }) {
   return (
     <div className="space-y-8">
       <TimeCorrectionRequestsSkeleton />
@@ -57,9 +57,9 @@ export function ZeiterfassungContentSkeleton() {
       {view === 'overview' ? (
         <ZeiterfassungDashboardSkeleton />
       ) : view === 'approvals' ? (
-        <ApprovalsSkeleton />
+        <TimeApprovalsSkeleton />
       ) : (
-        <HistorySkeleton office={office} />
+        <TimeHistorySkeleton office={office} />
       )}
     </TimeViews>
   );
