@@ -1,0 +1,49 @@
+# The card and the sheet share one clock. Ending a shift asks first.
+appId: ${APP_ID}
+name: Heute
+tags:
+  - E16-F04
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: Nicht eingestempelt
+# The card takes no tap while an answer is due, so each tap waits for its button.
+- tapOn:
+    text: Arbeit starten
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+- tapOn:
+    text: Pause
+    enabled: true
+- assertVisible: Pause seit .* Uhr
+- tapOn:
+    text: "Weiter: Arbeit"
+    enabled: true
+- assertVisible: Arbeit seit .* Uhr
+# The sheet goes on from there, and what it does stands on the card.
+- tapOn: Laufende Zeiterfassung öffnen
+- tapOn:
+    text: Auftrag zuordnen …
+    enabled: true
+- tapOn: Heizung warten · AUF-2026-1 · .*
+- assertNotVisible:
+    id: screen-uhr
+- assertVisible: Heizung warten · AUF-2026-1 · .*
+# The end asks first.
+- tapOn:
+    text: Erfassung beenden
+    enabled: true
+- assertVisible: Erfassung beenden\?
+- tapOn: Abbrechen
+- assertVisible: Arbeit seit .* Uhr
+- tapOn: Erfassung beenden
+- tapOn:
+    text: Erfassung beenden
+    index: -1
+- assertVisible: Nicht eingestempelt
+- evalScript: ${output.time = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.time.recorded === 5}

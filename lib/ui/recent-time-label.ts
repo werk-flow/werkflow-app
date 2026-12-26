@@ -1,14 +1,2 @@
-import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { formatBerlin } from '@/lib/utils';
-
-/** „heute, 08:14“, „gestern, 17:02“, else the date: „12.12., 09:30“, with its year when earlier. */
-export function recentTimeLabel(instant: string, now: Date): string {
-  const today = formatBerlinLocalDate(now);
-  const day = formatBerlinLocalDate(instant);
-  const time = formatBerlin(instant, 'time');
-  // A clock a little ahead counts as today, never as a later day.
-  if (day >= today) return `heute, ${time}`;
-  if (day === addLocalDays(today, -1)) return `gestern, ${time}`;
-  const [year, month, date] = day.split('-');
-  return `${date}.${month}.${year === today.slice(0, 4) ? '' : year}, ${time}`;
-}
+// For the components and lib/ui/ki-starters.ts only: it goes once the UI overhaul is on `main` (werk-flow/werkflow-planning#692).
+export { recentTimeLabel } from '@werkflow/copy/recent-time-label';

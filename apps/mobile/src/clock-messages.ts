@@ -76,7 +76,9 @@ export const UNSENT_TITLE = 'Noch nicht übertragen';
 export const SEND_NOW = 'Jetzt senden';
 export const SEND_AGAIN = 'Erneut senden';
 export const DELETE = 'Löschen';
-/** New words: the phone has no form for it yet (werk-flow/werkflow-planning#702). */
+/** The server can require an update while the end question is open. */
+export const END_AFTER_UPDATE =
+  'Die Erfassung konnte nicht beendet werden. Aktualisiere zuerst die App und beende dann die Erfassung.';
 export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 

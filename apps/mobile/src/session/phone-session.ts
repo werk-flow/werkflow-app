@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { endAfterQuestion } from '@/heute/time-card';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
@@ -74,7 +75,7 @@ export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
 export const mayChangeOrganization = (to: string, { ask, askUnsaved }: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'organization', to, ask, askUnsaved, leave: () => undefined });
 
-export const { wipe } = session;
+export const { wipe, isOutdated } = session;
 export const { checkAccess, chooseOrganization } = client;
 export const { reload: reloadDay } = day;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
@@ -88,6 +89,8 @@ export const {
   retry: retryClock,
   watch: watchClock,
 } = clock;
+/** The end a person confirmed in a dialog. */
+export const endTime = () => endAfterQuestion(clock);
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {

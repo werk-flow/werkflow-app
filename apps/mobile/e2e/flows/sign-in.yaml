@@ -18,7 +18,10 @@ tags:
       id: screen-heute
     timeout: 60000
 - tapOn: Zeiterfassung starten
-- tapOn: Arbeit starten
+- tapOn:
+    text: Arbeit starten
+    childOf:
+      id: screen-uhr
 - assertVisible: Laufende Zeiterfassung öffnen
 - tapOn: Mehr
 - tapOn: Abmelden

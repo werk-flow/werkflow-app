@@ -42,6 +42,8 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
   } | null = null;
   let activity: TimeActivitySelection | null = null;
   let resume: TimeActivitySelection | null = null;
+  /** What ended activities add to today, in minutes. */
+  let minutes = 0;
   const answered = new Map<string, Verdict>();
 
   const jobOf = (selection: TimeActivitySelection | null) =>
@@ -70,6 +72,7 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
       clockInTime: session?.clockInTime ?? capturedAt,
       statusStartedAt: capturedAt,
     };
+    if (session) minutes += (Date.parse(capturedAt) - Date.parse(session.statusStartedAt)) / 60_000;
     // While no break runs, it is the running activity.
     if (selection?.kind !== 'break') resume = selection;
     activity = selection;
@@ -105,7 +108,7 @@ export function createStandInClock(titleOf: (jobId: string) => string) {
       currentJob: session && jobOf(activity),
       resumeActivity: resume,
       resumeJob: jobOf(resume),
-      todayMinutes: 0,
+      todayMinutes: minutes,
       workMinutes: 0,
       breakMinutes: 0,
       trackedBreakMinutes: 0,
