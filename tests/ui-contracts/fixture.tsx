@@ -16,6 +16,7 @@ import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
+import { ListDraftsFixture } from './list-drafts-boundaries';
 import { FocusFixture } from './focus-fixture';
 import { ReturnFocusFixture } from './return-focus-fixture';
 import { ReturnFocusMonthFixture } from './return-focus-month-fixture';
@@ -30,6 +31,7 @@ import {
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
+import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
@@ -41,6 +43,7 @@ import {
   SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
+import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -94,6 +97,7 @@ import { WorkHandoverContractFixture } from './work-handover-boundaries';
 import { EditJobContractFixture } from './edit-job-boundaries';
 import { SiteAccessProposalContractFixture, SiteAccessReviewContractFixture } from './site-access-boundaries';
 import { CalendarContractFixture } from './calendar-boundaries';
+import { CalendarParkContractFixture } from './calendar-park-boundaries';
 import { FeedbackContractFixture, isFeedbackFixture } from './feedback-boundaries';
 import { mountHydrationFixture } from './hydration-boundaries';
 import {
@@ -917,6 +921,8 @@ createRoot(root).render(
     <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
+  ) : window.uiContractFixture === 'list-drafts' ? (
+    <ListDraftsFixture />
   ) : window.uiContractFixture === 'section' ? (
     <SectionFixture />
   ) : window.uiContractFixture === 'presentation' ? (
@@ -933,6 +939,8 @@ createRoot(root).render(
     <RequestCaptureContractFixture />
   ) : window.uiContractFixture === 'request-attach' ? (
     <RequestAttachContractFixture />
+  ) : window.uiContractFixture === 'request-record' ? (
+    <RequestRecordContractFixture />
   ) : window.uiContractFixture === 'global-search' ? (
     <GlobalSearchContractFixture />
   ) : window.uiContractFixture === 'billing-parties' ? (
@@ -985,6 +993,8 @@ createRoot(root).render(
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
+  ) : window.uiContractFixture === 'vacation-request' ? (
+    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (
@@ -1082,6 +1092,8 @@ createRoot(root).render(
     <CalendarDayContractFixture />
   ) : window.uiContractFixture === 'calendar-month' ? (
     <CalendarMonthContractFixture />
+  ) : window.uiContractFixture === 'calendar-park' ? (
+    <CalendarParkContractFixture />
   ) : window.uiContractFixture === 'list-navigation' ? (
     <ListNavigationFixture />
   ) : window.uiContractFixture === 'document-links' ? (

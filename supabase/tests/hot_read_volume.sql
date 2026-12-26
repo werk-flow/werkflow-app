@@ -24,7 +24,9 @@
 begin;
 -- Until the rollback, no other session writes these tables, no autovacuum or ANALYZE runs on them,
 -- and a concurrent run of this file waits. Another worktree's writes to them wait about a second.
-lock table public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
+-- inventory_pagination.sql writes items before projects and jobs, so items come first here too: no deadlock.
+lock table public.inventory_items, public.job_material_lines, public.inventory_reservations,
+  public.clients, public.projects, public.jobs, public.job_assignments, public.documents, public.document_links,
   public.personnel_documents, public.time_entries, public.planning_occurrences, public.account_deletion_requests,
   public.planning_occurrence_assignments, public.maintenance_due_work,
   public.time_correction_requests, public.time_correction_applications, public.time_correction_application_spans,
@@ -665,12 +667,71 @@ begin
     end loop;
   end loop;
 end $$;
+reset role;
+set local plan_cache_mode = auto;
+-- /inventar: the open material of its page and of the 50 shown items (werk-flow/werkflow-planning#1355). Both
+-- companies have a hundred active jobs with material, two lines of five taken in full. The large one also
+-- finished 1,900 jobs and 98 projects: one job in 33 was cancelled with its whole plan untaken, and of the others'
+-- lines 2 in 100 keep a rest that nobody took. The past costs exactly those lines and the cancelled jobs.
+set local session_replication_role = replica;
+update public.jobs set execution_state = 'cancelled' where id in (select pg_temp.id('job',1,j) from generate_series(33,1900,33) j);
+insert into public.inventory_items(id,organization_id,name,item_type,unit)
+select pg_temp.id('item',o,i),pg_temp.org(o),'Artikel '||i,'material','piece' from generate_series(1,2) o, generate_series(1,200) i;
+insert into public.job_material_lines(id,organization_id,job_id,item_id,planned_quantity,taken_quantity,status)
+select pg_temp.id('line',o,n),pg_temp.org(o),pg_temp.id('job',o,j),pg_temp.id('item',o,1+n%200),4,taken,
+  case taken when 0 then 'planned' when 4 then 'taken' else 'partially_taken' end
+from generate_series(1,2) o, generate_series(1,2000) j, generate_series(1,5) l, lateral (select j*5+l as n) line,
+  lateral (select case when j>1900 then case when l<3 then 4 else 0 end when j%33=0 then 0 when n%50=0 then 2 else 4 end as taken) quantity
+where o=1 or j>1900;
+insert into public.job_material_lines(organization_id,project_id,item_id,planned_quantity,taken_quantity,status)
+select pg_temp.org(o),pg_temp.id('project',o,p),pg_temp.id('item',o,l),4,case when p>2 then 4 else 0 end,case when p>2 then 'taken' else 'planned' end
+from generate_series(1,2) o, generate_series(1,100) p, generate_series(1,3) l where o=1 or p<=2;
+insert into public.inventory_reservations(organization_id,job_material_line_id,item_id,location_id,quantity)
+select pg_temp.org(o),pg_temp.id('line',o,j*5+3),pg_temp.id('item',o,1+(j*5+3)%200),pg_temp.id('location',o,1),1
+from generate_series(1,2) o, generate_series(1901,2000) j;
+set local session_replication_role = origin;
+analyze public.job_material_lines;
+analyze public.inventory_items;
+analyze public.inventory_reservations;
+analyze public.jobs;
+set local role service_role;
+set local enable_seqscan = off;
+do $$ declare
+  history jsonb;
+  label text;
+  template text;
+  large jsonb;
+  small jsonb;
+  grown jsonb;
+begin
+  select jsonb_build_object('jobs',(select count(*) from public.jobs where organization_id=pg_temp.org(1) and execution_state='cancelled'),
+    'job_material_lines',count(*) filter (where organization_id=pg_temp.org(1))-count(*) filter (where organization_id=pg_temp.org(2))) into history
+  from public.job_material_lines where planned_quantity>taken_quantity and organization_id in (pg_temp.org(1),pg_temp.org(2));
+  for label, template in values ('page', $q$select public.list_inventory_page(pg_temp.org(%s))$q$),
+      ('shown items', $q$select * from public.read_inventory_open_material_demand(pg_temp.org(%1$s),array(select pg_temp.id('item',%1$s,i) from generate_series(1,50) i))$q$) loop
+    small := pg_temp.measure(format(template, 2));
+    large := pg_temp.measure(format(template, 1));
+    raise notice 'the inventory % costs % in the large company, % in the small one', label, large, small;
+    if large->'seqScans' ?| array['job_material_lines','jobs','inventory_reservations'] or small->'seqScans' ?| array['job_material_lines','jobs','inventory_reservations'] then
+      raise exception 'the inventory % scans a table sequentially: %', label, large->'seqScans';
+    end if;
+    select jsonb_object_agg(rel, coalesce((large->'touched'->>rel)::bigint, 0) - coalesce((small->'touched'->>rel)::bigint, 0)) into grown
+    from (select jsonb_object_keys(large->'touched') union select jsonb_object_keys(small->'touched') union select jsonb_object_keys(history)) tables(rel);
+    if exists(select 1 from jsonb_each_text(grown) cost(rel, touched) where abs(touched::bigint - coalesce((history->>rel)::bigint, 0)) > 10) then
+      raise exception 'the past costs the inventory % these rows: %, instead of %', label, grown, history;
+    end if;
+    -- Another company's rows would cost both the same, so the open work has its own ceiling: 306 lines with something
+    -- left, and the ten jobs of its project for each of the six that belong to a project.
+    if (small->'touched'->>'job_material_lines')::bigint > 330 or coalesce((small->'touched'->>'jobs')::bigint, 0) > 90 then
+      raise exception 'the inventory % of the small company reads %', label, small;
+    end if;
+  end loop;
+end $$;
+reset role;
 -- The billing list of the maintenance page (lib/maintenance/billing-reads.ts) passes every completed visit, issued
 -- invoice and decision by design: one index entry each, once, and nothing else of the past. So its history costs a
 -- fixed number of rows at this volume. Ten visits wait in both organizations; the large one settled 1,000 more, 600
 -- by invoice and 400 by decision, 100 of them taken back and decided again. Its 1,000 Anzahlungsrechnungen settle nothing.
-reset role;
-set local plan_cache_mode = auto;
 lock table public.invoices, public.maintenance_billing_decisions in share row exclusive mode;
 set local session_replication_role = replica;
 insert into public.maintenance_due_work(organization_id,id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,

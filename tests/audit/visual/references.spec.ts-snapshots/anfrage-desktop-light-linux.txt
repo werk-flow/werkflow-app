@@ -31,14 +31,14 @@ Martin Krämer
 Admin
 Anfragen
 ANF-2026-0301
+Bearbeiten
 Heizung im Dachgeschoss bleibt kalt
 Offen
 Hoch
 Familie Hoffmann
+·
 Lindenstraße 4, 71032 Böblingen
-Bearbeiten
-Nächster Schritt:
-Arbeit planen
+Nächster Schritt: Arbeit planen
 Umwandeln
 Als Servicefall übernehmen
 Zu Arbeit hinzufügen
@@ -57,7 +57,6 @@ Lindenstraße 4, 71032 Böblingen
 Wie Auftraggeber
 ·
 12.01.2026, 08:00
-Ändern
 Kategorie
 Sonstiges
 Eingang über
@@ -71,14 +70,18 @@ Fotos, Nachrichten oder Unterlagen zur Anfrage. Beim Umwandeln oder Hinzufügen 
 Hochladen
 Noch keine Dokumente vorhanden.
 Hier hat noch niemand eine Datei abgelegt. Lade Dateien direkt zu dieser Anfrage hoch.
-Verlauf
-Noch keine Einträge.
-Diese Anfrage wurde seit dem Erfassen nicht geändert. Jede Änderung erscheint hier mit Zeit und Person.
 Kunde
 Familie Hoffmann
 Einsatzort
+Adresse
+:
 Einfamilienhaus · Lindenstraße 4, 71032 Böblingen
 Erfasste Anruferdaten
 Jürgen Hoffmann
+Telefon
+:
 07031 228190
+Verlauf
+Noch keine Einträge.
+Diese Anfrage wurde seit dem Erfassen nicht geändert. Jede Änderung erscheint hier mit Zeit und Person.
 Nicht eingestempelt
