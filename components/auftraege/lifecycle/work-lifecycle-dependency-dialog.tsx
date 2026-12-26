@@ -96,26 +96,22 @@ function DependencyEffectField({
   );
 }
 
-/**
- * The choices to list. Below two characters the kind's first choices are filtered here; above, the
- * server searches. The picked one stays listed, or the closed select would show its id.
- */
+/** The choices to list. Below two characters the kind's first choices are filtered here; above, the server searches. */
 function listedPredecessors(
-  { predecessor, remoteOptions, search }: WorkLifecycleDependencyForm,
+  { remoteOptions, search }: WorkLifecycleDependencyForm,
   firstOptions: WorkEntityOption[],
 ): WorkEntityOption[] {
-  const options =
+  return (
     remoteOptions ??
     filterByQuery(firstOptions, search, (option) =>
       option.description ? `${option.label} ${option.description}` : option.label,
-    );
-  return predecessor && !options.some((option) => option.value === predecessor.value)
-    ? [predecessor, ...options]
-    : options;
+    )
+  );
 }
 
 function DependencyPredecessorSelect({ form }: { form: WorkLifecycleDependencyForm }) {
-  if (form.firstOptionsFailure) return <SectionError failure={form.firstOptionsFailure} />;
+  if (form.firstOptionsFailure)
+    return <SectionError failure={form.firstOptionsFailure} retryRef={form.firstOptionsRetryRef} />;
   if (form.firstOptions === undefined)
     return (
       <div role="status" aria-busy="true">
@@ -128,6 +124,8 @@ function DependencyPredecessorSelect({ form }: { form: WorkLifecycleDependencyFo
     <SearchableSelect
       options={options}
       value={form.predecessor?.value ?? ''}
+      // A pick from a search is not among the first choices, and the select would show its id.
+      readOnlyLabel={form.predecessor?.label}
       onChange={(value) => form.setPredecessor(options.find((option) => option.value === value) ?? null)}
       onSearchChange={form.setSearch}
       loadFailure={form.searchFailure}

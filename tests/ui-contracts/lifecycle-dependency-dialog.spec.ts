@@ -76,10 +76,13 @@ test('a failed read of the choices says so and loads them on retry', async ({ pa
   await openDialog(page);
   await expect(dialogOf(page).getByRole('alert')).toContainText('Die Auswahl konnte nicht geladen werden');
   await expect(predecessorOf(page)).toHaveCount(0);
+  await dialogOf(page).getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(dialogOf(page).getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
   await page.evaluate(() => {
     window.uiContractLifecycle.failPredecessors = false;
   });
   await dialogOf(page).getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(predecessorOf(page)).toBeFocused();
   await choose(page, 'Voraussetzung', 'AUF-2026-1 · Heizung warten');
   await expect(predecessorOf(page)).toHaveText('AUF-2026-1 · Heizung warten');
 });
@@ -93,6 +96,9 @@ test('each kind reads its own choices, and a searched pick keeps its name when t
   await page.getByRole('option', { name: 'AUF-2026-90 · Lüftung einbauen' }).click();
   await predecessorOf(page).click();
   await expect(page.getByRole('option', { name: 'AUF-2026-1 · Heizung warten' })).toBeVisible();
+  await expect(predecessorOf(page)).toHaveText('AUF-2026-90 · Lüftung einbauen');
+  await page.getByRole('textbox', { name: 'Voraussetzung suchen…' }).fill('x');
+  await expect(page.getByRole('listbox').getByText('Keine passende Voraussetzung')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(predecessorOf(page)).toHaveText('AUF-2026-90 · Lüftung einbauen');
 

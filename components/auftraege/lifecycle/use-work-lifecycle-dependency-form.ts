@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type RefObject } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
+import { useFocusAfterRetry } from '@/components/service/maintenance-dialog-focus';
 import { useClientRead, type ReadFailure } from '@/hooks/use-client-read';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { readInBackground } from '@/lib/data/background-read-client';
@@ -53,6 +54,8 @@ type WorkLifecycleDependencyForm = {
   /** The kind's first choices; undefined until they arrive. */
   firstOptions: WorkEntityOption[] | undefined;
   firstOptionsFailure: ReadFailure | null;
+  /** The retry of the failed first choices: a submit without a pick points to it. */
+  firstOptionsRetryRef: RefObject<HTMLButtonElement | null>;
   /** The server's answer from two typed characters on; null below that. */
   remoteOptions: WorkEntityOption[] | null;
   search: string;
@@ -88,9 +91,15 @@ function useFirstPredecessors(type: WorkDependencyPredecessorType) {
     enabled: type !== 'declared',
     failureMessage: PREDECESSORS_LOAD_FAILED_MESSAGE,
   });
+  const firstOptionsRetryRef = useRef<HTMLButtonElement>(null);
+  useFocusAfterRetry(
+    read.loading,
+    () => firstOptionsRetryRef.current ?? document.getElementById('dependency-target'),
+  );
   return {
     firstOptions: type === 'declared' ? DECLARED_KIND_OPTIONS : read.data?.options,
     firstOptionsFailure: read.failure,
+    firstOptionsRetryRef,
   };
 }
 
@@ -149,7 +158,7 @@ export function useWorkLifecycleDependencyForm({
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { run: runDependencyTask, isPending: pending } = usePendingTask();
-  const { firstOptions, firstOptionsFailure } = useFirstPredecessors(type);
+  const { firstOptions, firstOptionsFailure, firstOptionsRetryRef } = useFirstPredecessors(type);
   const predecessorSearch = usePredecessorSearch(type, search);
   const [attempted, setAttempted] = useState(false);
   const chosen = chosenPredecessor(type, predecessor);
@@ -163,7 +172,10 @@ export function useWorkLifecycleDependencyForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setAttempted(true);
-    if (focusFirstInvalidField(fieldErrors) || !chosen) return;
+    if (focusFirstInvalidField(fieldErrors) || !chosen) {
+      if (!chosen) firstOptionsRetryRef.current?.focus();
+      return;
+    }
     void runDependencyTask(async () => {
       const result = await saveWorkDependency({
         targetType: snapshot.targetType,
@@ -191,6 +203,7 @@ export function useWorkLifecycleDependencyForm({
     setDescription,
     firstOptions,
     firstOptionsFailure,
+    firstOptionsRetryRef,
     remoteOptions: predecessorSearch.data?.options ?? null,
     search,
     setSearch,
