@@ -27,6 +27,8 @@ function useKeptRow<T>(rows: readonly T[] | null, keyOf: (row: T) => string, sco
   return { current, choose };
 }
 
+const NARROW_LIST = '(width < 96rem)';
+
 /**
  * The row open beside a list that `ListContentFrame` draws, with a button to close it. Below its 2xl width
  * no row is open, and `preview` is missing: a row then opens its page. A window made narrow and wide again
@@ -34,7 +36,7 @@ function useKeptRow<T>(rows: readonly T[] | null, keyOf: (row: T) => string, sco
  */
 export function useRowPreview<T>(rows: readonly T[] | null, keyOf: (row: T) => string, scope: string) {
   // The server cannot know the width: it draws the preview, and CSS hides it until the page hydrates.
-  const narrow = useMediaQuery('(width < 96rem)');
+  const narrow = useMediaQuery(NARROW_LIST);
   const opener = useRef<HTMLButtonElement>(null);
   const { current, choose } = useKeptRow(rows, keyOf, scope);
   // A closed preview stays closed until the scope changes or a row is chosen.
@@ -46,8 +48,11 @@ export function useRowPreview<T>(rows: readonly T[] | null, keyOf: (row: T) => s
     preview: narrow
       ? undefined
       : (id: string) => {
+          // During hydration CSS can hide the pane before the media query subscribes.
+          if (window.matchMedia(NARROW_LIST).matches) return false;
           setClosed(undefined);
           choose(id);
+          return true;
         },
     close() {
       opener.current?.focus();

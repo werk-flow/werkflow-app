@@ -102,6 +102,7 @@ world.rpc = ({ name, args }) => {
       error: null,
     };
   }
+  if (name === 'read_login_deletion_rule') return { data: 'erase', error: null };
   if (name === 'record_werkflow_subscription_state') {
     recorded.push(args);
     return { data: 'recorded', error: null };

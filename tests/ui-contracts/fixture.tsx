@@ -16,6 +16,7 @@ import { LiveReadCauseFixture } from './live-read-cause-boundaries';
 import { PresentationFixture } from './presentation-fixture';
 import { SectionFixture } from './section-fixture';
 import { InteractionRegistryFixture } from './interaction-registry-fixture';
+import { ListDraftsFixture } from './list-drafts-boundaries';
 import { FocusFixture } from './focus-fixture';
 import { ReturnFocusFixture } from './return-focus-fixture';
 import { ReturnFocusMonthFixture } from './return-focus-month-fixture';
@@ -37,12 +38,12 @@ import { ChargingBasisContractFixture } from './charging-basis-boundaries';
 import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
 import {
   AbsencePickerContractFixture,
+  OwnVacationContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
   SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
-import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -105,6 +106,7 @@ import {
   ProblemReportContractFixture,
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
+import { SupportQueueContractFixture } from './support-queue-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
   initializeInventoryImportBoundary,
@@ -143,6 +145,7 @@ import {
   CustomerConditionsSectionContractFixture,
 } from './customer-conditions-boundaries';
 import { CustomerPaymentTermsContractFixture } from './customer-payment-terms-boundaries';
+import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
@@ -806,6 +809,8 @@ createRoot(root).render(
     <OwnProblemReportsContractFixture />
   ) : window.uiContractFixture === 'support-triage' ? (
     <SupportTriageContractFixture />
+  ) : window.uiContractFixture === 'support-queue' ? (
+    <SupportQueueContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
@@ -854,6 +859,8 @@ createRoot(root).render(
     <BannerProvider>
       <PackagesContractFixture />
     </BannerProvider>
+  ) : window.uiContractFixture === 'customer-photos' ? (
+    <CustomerPhotosContractFixture />
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
@@ -922,6 +929,8 @@ createRoot(root).render(
     <DriftLayoutFixture />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
+  ) : window.uiContractFixture === 'list-drafts' ? (
+    <ListDraftsFixture />
   ) : window.uiContractFixture === 'section' ? (
     <SectionFixture />
   ) : window.uiContractFixture === 'presentation' ? (
@@ -990,12 +999,12 @@ createRoot(root).render(
     <SicknessRecordContractFixture />
   ) : window.uiContractFixture === 'sickness-sections' ? (
     <SicknessSectionsContractFixture />
+  ) : window.uiContractFixture === 'own-vacation' ? (
+    <OwnVacationContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
-  ) : window.uiContractFixture === 'vacation-request' ? (
-    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (
@@ -1027,7 +1036,10 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <EntryHistory organizationId="contract-organization" />
+        <EntryHistory
+          organizationId="contract-organization"
+          showDirectEntryChanges={window.uiContractFixture === 'entry-history-buero'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'break-rule-week' ? (

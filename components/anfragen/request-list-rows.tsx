@@ -1,9 +1,9 @@
 import { Calendar, Mail, MapPin, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Ref } from 'react';
 
 import { ListPageRows } from '@/components/shared/list-page-frame';
+import type { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreview, ListResultRow } from '@/components/shared/list-rows';
 import { useRecordNavigation } from '@/components/shared/record-title';
 import { Section } from '@/components/shared/section';
@@ -43,12 +43,10 @@ function Assignee({ name }: { name: string | null }) {
   );
 }
 
-type RowProps = {
+type RowProps = Pick<ReturnType<typeof useRowPreview<RequestListEntry>>, 'opener' | 'preview'> & {
   entry: RequestListEntry;
   overdue: boolean;
   current: boolean;
-  opener: Ref<HTMLButtonElement>;
-  preview: ((id: string) => void) | undefined;
 };
 
 function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
@@ -71,7 +69,7 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
       open={current}
       className="text-action"
       onClick={() => {
-        if (preview) return preview(request.id);
+        if (preview?.(request.id)) return;
         onNavigate();
         router.push(href);
       }}
@@ -94,10 +92,6 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
               aria-label={`Vorschau: ${request.summary}, ${label}`}
               aria-pressed={current}
               className="block w-full truncate text-left"
-              onClick={(event) => {
-                event.stopPropagation();
-                preview(request.id);
-              }}
             >
               {identity}
             </PlainButton>

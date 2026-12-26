@@ -33,6 +33,8 @@ type Person = {
   id: string;
   entry?: string | null;
   exit?: string | null;
+  /** The employment a return closed. */
+  earlier?: { firstDay: string | null; lastDay: string } | null;
   /** Each Wochenplan by its start: the minutes of each weekday, or of Monday to Sunday. */
   plans?: Array<[string, number | number[]]>;
 };
@@ -127,11 +129,12 @@ function seed(people: Person[], rows: InMemoryTables) {
   seedPeriodWorld(
     {
       month: berlinMonth(2026, 6),
-      employees: people.map(({ id, entry = '2020-01-01', exit = null }) => ({
+      employees: people.map(({ id, entry = '2020-01-01', exit = null, earlier = null }) => ({
         id,
         userId: null,
         entryDate: entry,
         exitDate: exit,
+        earlier,
         accountOpenedOn: null,
         events: [],
         assignments: [],
@@ -597,6 +600,39 @@ if (ownProcess) {
           { people: [{ id: WORKER, entry: '2026-07-06' }] },
         ),
       ).toEqual({ [JULY.start]: ['worker: employment 2026-07-06..2026-07-31'] });
+    });
+  });
+
+  describe('after a return in July that keeps the employment until 15 June', () => {
+    const people: Person[] = [
+      { id: WORKER, entry: '2026-07-06', earlier: { firstDay: '2020-01-01', lastDay: '2026-06-15' } },
+    ];
+    const away = Object.fromEntries(
+      datesOf(JUNE)
+        .filter((date) => date > '2026-06-15')
+        .map((date) => [date, {}]),
+    );
+    const returned = changed('employment', days('2026-07-06', null), { month: JULY.start });
+    const raised = corrected(planId('2020-01-01'), ['2020-01-01', 360], ['2020-01-01', 480]);
+
+    test('June, which counted it, needs no hint', async () => {
+      const inJune = changed('employment', days('2020-01-01', null));
+      expect(await differences([returned, inJune], [stored(JUNE, away)], { people })).toEqual({
+        [JULY.start]: ['worker: employment 2026-07-06..2026-07-31'],
+      });
+    });
+
+    test('a changed Wochenplan names its days in June and none between', async () => {
+      const counted = Object.fromEntries(
+        datesOf(JUNE)
+          .filter((date) => !isWeekend(date) && date <= '2026-06-15')
+          .map((date) => [date, { target: 360 }]),
+      );
+      expect(
+        await differences([changed('schedule', raised)], [stored(JUNE, { ...away, ...counted })], { people }),
+      ).toEqual({
+        [JUNE.start]: ['worker: schedule 2026-06-01..2026-06-15'],
+      });
     });
   });
 

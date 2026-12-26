@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useClockState } from '@/components/clock-state-context';
 import { useManualEntryCopy } from '@/components/manual-entry-copy';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
+import { PageHeaderActions } from '@/components/shared/page-action';
 import { Button } from '@/components/ui/button';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { MANUAL_ENTRY_CREATED_EVENT, queueManualEntryBridge } from '@/lib/time-tracking/manual-entry-bridge';
@@ -26,30 +27,38 @@ const lazyManualEntryDialog = lazyDialog<OverviewEntryDialogProps>(() =>
   }),
 );
 
-/** The overview's toolbar action: opens the manual entry dialog („Zeit nachtragen“ for an employee). */
+/** The page's action in the area header: opens the manual entry dialog („Zeit nachtragen“ for an employee). */
 export function ManualEntryButton({ currentUserId }: { currentUserId: string }) {
   const onSuccess = useManualEntryCreated(currentUserId);
   const { title } = useManualEntryCopy();
   const [open, setOpen] = useState(false);
   const waiting = lazyManualEntryDialog.useWaiting(open);
 
+  const opener = {
+    // The head shows one of the two; after a resize the focus returns to the one shown then.
+    'data-focus-key': 'time-manual-entry',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': open,
+    onPointerEnter: lazyManualEntryDialog.preload,
+    onPointerDown: lazyManualEntryDialog.preload,
+    onFocus: lazyManualEntryDialog.preload,
+    onClick: () => setOpen(true),
+    pending: waiting,
+  } as const;
+
   return (
     <>
-      <Button
-        variant="outline"
-        size="default"
-        className="gap-2"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onPointerEnter={lazyManualEntryDialog.preload}
-        onPointerDown={lazyManualEntryDialog.preload}
-        onFocus={lazyManualEntryDialog.preload}
-        onClick={() => setOpen(true)}
-        pending={waiting}
-      >
-        <Plus className="size-4" />
-        <span>{title}</span>
-      </Button>
+      <PageHeaderActions>
+        <Button {...opener} variant="outline">
+          <Plus aria-hidden />
+          {title}
+        </Button>
+      </PageHeaderActions>
+      <PageHeaderActions phone>
+        <Button {...opener} variant="ghost" size="icon" label={title}>
+          <Plus className="size-5.5" />
+        </Button>
+      </PageHeaderActions>
       <lazyManualEntryDialog.Dialog open={open} onOpenChange={setOpen} onSuccess={onSuccess} />
     </>
   );

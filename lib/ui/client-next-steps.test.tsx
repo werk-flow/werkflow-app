@@ -3,7 +3,8 @@ import { useContext } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { jobDate, NextVisitsContext } from '@/components/auftraege/list/job-date';
-import { UnifiedAuftraegeJobCardSummary } from '@/components/auftraege/list/unified-auftraege-card-summaries';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
+import { UnifiedAuftraegeMobileCards } from '@/components/auftraege/list/unified-auftraege-mobile-cards';
 import { UnifiedAuftraegeJobRowCells } from '@/components/auftraege/list/unified-auftraege-row-cells';
 import { ClientRequestsSection } from '@/components/kunden/client-requests-section';
 import type { NextJobVisit } from '@/lib/jobs/next-visits';
@@ -42,37 +43,62 @@ const plannedJob: Job = {
   updatedAt: '2026-10-01T08:00:00.000Z',
 };
 
-/** The date cell of the table's row and the first line of the phone's card, as a list renders them. */
-function shownDates(visits: NextVisits | undefined): string[] {
-  const shared = { job: plannedJob, memberLookup: new Map(), assignedUserIds: [] };
+/** The date cell of the table's row and the phone's row, as a list renders them. */
+function shownDates(visits: NextVisits | undefined, job = plannedJob): string[] {
   const row = (
     <UnifiedAuftraegeJobRowCells
-      {...shared}
+      job={job}
+      memberLookup={new Map()}
+      assignedUserIds={[]}
       detailHref="/auftraege/job"
       clientName=""
-      isAdminOrManager={false}
       isActive={false}
       isSettling={false}
       visibleColumns={['datum']}
+      columns={auftraegeColumns(['datum'], false).filter(({ id }) => id === 'datum')}
       members={[]}
     />
   );
-  const card = <UnifiedAuftraegeJobCardSummary {...shared} clientName="Familie Pohl" />;
-  return [row, card].map((list) =>
+  const phone = (
+    <UnifiedAuftraegeMobileCards
+      entries={[{ type: 'standalone-job', job }]}
+      pagedChildren={false}
+      projectAssignmentMap={{}}
+      clientMap={{}}
+      isAdminOrManager={false}
+      activeJobIds={new Set()}
+      rowFeedback={{ pendingIds: new Set(), settlingIds: new Set() }}
+      memberLookup={new Map()}
+      jobAssignmentMap={{}}
+      jobMenuProps={{ members: [] }}
+      projectMenuProps={{ jobs: [] }}
+    />
+  );
+  return [row, phone].map((list) =>
     text(renderToStaticMarkup(visits ? <NextVisitsContext value={visits}>{list}</NextVisitsContext> : list)),
   );
 }
 
-test('the row and the card show the next visit, and without visits the planned date', () => {
+test('both rows show the next visit, and without visits the planned date with its time', () => {
   const visit = { date: '2026-12-10', endDate: '2026-12-10', startAt: null, endAt: null };
-  for (const shown of shownDates({ job: visit })) {
+  const timed = { ...plannedJob, plannedTime: '09:15' };
+  for (const shown of shownDates({ job: visit }, timed)) {
     expect(shown).toContain('Nächster Einsatz Do., 10.12.');
     expect(shown).not.toContain('02.11.2026');
   }
-  for (const shown of [...shownDates({}), ...shownDates(undefined)]) {
-    expect(shown).toContain('02.11.2026');
+  for (const shown of [...shownDates({}, timed), ...shownDates(undefined, timed)]) {
+    expect(shown).toContain('02.11.2026, 09:15');
     expect(shown).not.toContain('Nächster Einsatz');
   }
+});
+
+test('a parked job shows its reason before the date, and alone without one', () => {
+  const parked: Job = { ...plannedJob, status: 'geparkt', parkingReason: 'Kunde' };
+  for (const shown of shownDates({}, parked)) expect(shown).toMatch(/Kunde\s*·\s*02\.11\.2026/);
+  const [row, phone] = shownDates({}, { ...parked, plannedDate: null });
+  expect(row).toBe('Kunde');
+  expect(phone).toMatch(/· Kunde · Altbestand · Mittel$/);
+  expect(shownDates({}, { ...plannedJob, plannedDate: null })[0]).toBe('—');
 });
 
 test('a job names its next visit, else its planned date', () => {

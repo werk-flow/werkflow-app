@@ -3,6 +3,7 @@ import { groupBoardRows, rowOwnsJob, type BoardPeople } from './board-model';
 import {
   DAY_MIN_ITEM_WIDTH,
   DEFAULT_VISIT_MINUTES,
+  instantAtMinutes,
   jobStartMinutes,
   minutesIntoDay,
   packTimeLanes,
@@ -15,9 +16,10 @@ import {
   getCalendarBlockDisplaySegments,
   type CalendarWorkBlock,
 } from '@/lib/time-tracking/calendar-blocks';
+import { getNonNegativeElapsedMs } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { toLocalDateString } from '@/lib/utils';
+import { isInEntryWindow } from '@/lib/time-tracking/work-sessions';
 
 /**
  * The day view's rows (P1-24a), keyed like the board: one row per employee
@@ -36,6 +38,8 @@ export type TimeBlockSegment = {
   type: 'work' | 'break';
   startMinutes: number;
   endMinutes: number;
+  /** The elapsed milliseconds. On a day with a clock change they are not the distance on the hour axis. */
+  elapsedMs: number;
 };
 
 export type DayRowModel = {
@@ -153,9 +157,11 @@ export function deriveDayRows(input: DayRowsInput): DayRow[] {
       job.plannedDate <= dateIso &&
       dateIso < (job.endDateExclusive ?? `${job.plannedDate}~`),
   );
-  const dayEntries = input.entries.filter(
-    (entry) => toLocalDateString(new Date(entry.timestamp)) === dateIso,
-  );
+  const shownDay = {
+    fromMs: input.dayStart.getTime(),
+    toMs: instantAtMinutes(input.dayStart, 24 * 60) - 1,
+  };
+  const dayEntries = input.entries.filter((entry) => isInEntryWindow(entry, shownDay));
   const rows = [...boardPeople, ...memberPeople].map((person) =>
     buildDayRow(
       input,
@@ -195,6 +201,10 @@ function buildDayRow(
         type: segment.type,
         startMinutes: minutesIntoDay(new Date(segment.start), dayStart),
         endMinutes: segment.end ? minutesIntoDay(new Date(segment.end), dayStart) : end,
+        elapsedMs: getNonNegativeElapsedMs(
+          segment.start,
+          segment.end ? Date.parse(segment.end) : now.getTime(),
+        ),
       }),
     );
     items.push({ kind: 'block', key: block.id, block, segments, startMinutes: start, endMinutes: end });

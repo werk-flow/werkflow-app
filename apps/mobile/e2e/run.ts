@@ -306,7 +306,7 @@ try {
     }
   }
   if (!flow) {
-    const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
+    const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);
     for (const [name, { length }] of Object.entries(files)) console.info(`[mobile] ${name}: ${length} bytes`);
     const plain = storedFileProblems(files);
     if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);

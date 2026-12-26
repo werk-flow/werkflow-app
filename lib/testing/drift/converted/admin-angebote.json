@@ -19,7 +19,7 @@
       }
     },
     "1280": {
-      "rows": ["header", "tools", "filters", "results"],
+      "rows": ["header", ["tools", "filters"], "results"],
       "inside": {
         "header": ["primary"]
       },
@@ -30,7 +30,7 @@
       }
     },
     "1920": {
-      "rows": ["header", "tools", "filters", "results"],
+      "rows": ["header", ["tools", "filters"], "results"],
       "inside": {
         "header": ["primary"]
       },
@@ -39,7 +39,7 @@
         "filters": ["popover-trigger"],
         "primary": ["button"]
       },
-      "detailBeside": ["tools", "filters", "results"]
+      "detailBeside": ["tools", "results"]
     }
   },
   "note": "The route links stand in the header, so the list has no status tabs of its own."

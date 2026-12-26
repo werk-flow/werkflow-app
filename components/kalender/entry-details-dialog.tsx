@@ -97,7 +97,7 @@ function useEntryDetailsDialog({
       displayedBreaks: breaks.displayedBreaks,
       closedPeriods,
     });
-  const handleDelete = () => deleteEntryDetailsBlock(commandContext, snapshot);
+  const handleDelete = () => deleteEntryDetailsBlock(commandContext, snapshot, draft);
   const handleReview = (decision: 'approved' | 'rejected') =>
     reviewEntryDetailsEntries(commandContext, pendingEntries, decision);
   const handleNavigate = (url: string) => {

@@ -47,7 +47,9 @@ function EinsatzRow({ row }: { row: WorkerStartRow }): ReactElement {
               <span className="text-muted-foreground">Als Nächstes:</span> {row.nextStep}
             </p>
           ) : (
-            row.instructionsDone && <p className="text-xs text-muted-foreground">Alle Anweisungen erledigt</p>
+            row.instructionsDone && (
+              <p className="text-xs text-muted-foreground">Alle Arbeitsschritte erledigt</p>
+            )
           )}
         </div>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

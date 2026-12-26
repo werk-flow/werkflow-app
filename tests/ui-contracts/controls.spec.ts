@@ -1003,6 +1003,23 @@ test(
 );
 
 test(
+  'the personnel record of a deleted login says why it offers no access step',
+  {
+    annotation: { type: 'fixture', description: 'personnel' },
+  },
+  async ({ page }) => {
+    await page.evaluate(() => {
+      window.uiContractPersonnel.snapshot.steps.access = [];
+    });
+    await uploadPersonnelContractFile(page);
+    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+    await expect(section.getByText('Die Person hat ihr WerkFlow-Konto gelöscht.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Zugang steuern', exact: true })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Übergang erfassen', exact: true })).toBeEnabled();
+  },
+);
+
+test(
   'a personnel step refuses a year before 1900 at its date and sends nothing',
   {
     annotation: { type: 'fixture', description: 'personnel' },

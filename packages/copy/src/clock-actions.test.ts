@@ -227,13 +227,13 @@ describe('clock actions per state', () => {
     expect(isSameActivitySelection(createActivitySelection('break'), null)).toBe(false);
   });
 
-  test('a picked job continues a running drive but otherwise starts work', () => {
-    expect(
-      selectionForPickedJob(state({ currentActivity: createActivitySelection('travel', 'job-1') }), 'job-2'),
-    ).toEqual(createActivitySelection('travel', 'job-2'));
-    expect(
-      selectionForPickedJob(state({ currentActivity: createActivitySelection('break') }), 'job-2'),
-    ).toEqual(createActivitySelection('work', 'job-2'));
+  test('a picked job starts work, also as the arrival after a drive, and a call-out stays one', () => {
+    const picked = (kind: TimeActivitySelection['kind'], jobId: string | null) =>
+      selectionForPickedJob(state({ currentActivity: createActivitySelection(kind, 'job-1') }), jobId);
+    expect(picked('travel', 'job-2')).toEqual(createActivitySelection('work', 'job-2'));
+    expect(picked('travel', null)).toEqual(createActivitySelection('work'));
+    expect(picked('break', 'job-2')).toEqual(createActivitySelection('work', 'job-2'));
+    expect(picked('callout', 'job-2')).toEqual(createActivitySelection('callout', 'job-2'));
     expect(selectionForPickedJob(null, null)).toEqual(createActivitySelection('work'));
   });
 });

@@ -125,3 +125,28 @@ for (const call of calls(ownRecordId, ownConditionId, ownScheduleId)) {
 }
 assert.equal(world.rpcCalls.length, 7);
 assertCallerScopedCalls(world);
+
+// The list knows a deleted login by the profile alone: the record still names the person, and an exit date is no condition.
+const [liveUserId, deletedUserId] = [
+  '81000000-0000-4000-8000-000000000008',
+  '81000000-0000-4000-8000-000000000009',
+];
+world.tables.employee_records = [liveUserId, deletedUserId].map((userId) => ({
+  id: userId,
+  organization_id: ORGANIZATION_A,
+  user_id: userId,
+  exit_date: null,
+}));
+world.tables.profiles = [
+  { id: liveUserId, login_deleted_at: null },
+  { id: deletedUserId, login_deleted_at: '2026-12-24T09:00:00Z' },
+];
+const list = await getPersonnelRecords();
+assert.ok(list.success);
+assert.deepEqual(
+  list.entries.map((entry) => [entry.record.userId, entry.loginDeleted]),
+  [
+    [liveUserId, false],
+    [deletedUserId, true],
+  ],
+);

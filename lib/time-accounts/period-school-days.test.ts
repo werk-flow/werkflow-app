@@ -15,7 +15,12 @@ import type { TimeAccountPolicy } from './types';
 // apprentice neither gains nor loses on it, time recorded on it counts on
 // top, and a holiday or a vacation on it is not credited a second time.
 
-const APPRENTICE = { id: 'apprentice-1', entry_date: null, exit_date: null };
+const APPRENTICE = {
+  id: 'apprentice-1',
+  entry_date: null,
+  exit_date: null,
+  employee_earlier_employments: [],
+};
 
 const eightHourWeek = {
   id: 'schedule-1',

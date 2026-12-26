@@ -258,7 +258,7 @@ const RUNS_EVERY_FLOW = [
   "if (platform === 'ios') await runFlows('flows'); else {",
   "for (const bar of ['three-buttons', 'gestures'] as const) { await setButtonBar(id, bar); await runFlows(`flows-${bar}`); }",
   "const [flow, ...extra] = rest.filter((argument) => argument !== '--no-build');",
-  "if (!flow) { const files = (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
+  "if (!flow) { const files = await (platform === 'android' ? androidStoredFiles : iosStoredFiles)(id, applicationId);",
   "const plain = storedFileProblems(files); if (plain.length) throw new Error(`The stored day is not proven encrypted: ${plain.join(', ')}.`);",
   "if (child.exitCode !== 0) { console.error(readFileSync(log, 'utf8').split('\\n').slice(-120).join('\\n')); throw new Error(",
 ];
@@ -291,6 +291,6 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
       run: `bun apps/mobile/e2e/run.ts ${platform}`,
     });
   expect(readFileSync(join(repositoryRoot, 'scripts/ci/job.ts'), 'utf8')).toContain(
-    "[[process.execPath, ['apps/mobile/e2e/run.ts', job]]]",
+    "[[process.execPath, ['apps/mobile/e2e/run.ts', 'android']]]",
   );
 });

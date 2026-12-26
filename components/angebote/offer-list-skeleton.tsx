@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import type { ComponentProps } from 'react';
 
 import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
@@ -62,7 +62,9 @@ export function OffersContentLoading() {
 }
 
 /** The whole page. While the organization switches, `nav` holds the strip without its links. */
-export function OffersPageSkeleton({ nav = <AngeboteNav /> }: { nav?: ReactElement }) {
+export function OffersPageSkeleton({
+  nav = <AngeboteNav />,
+}: Pick<ComponentProps<typeof ListPageSkeleton>, 'nav'>) {
   return (
     <ListPageSkeleton
       title={OFFER_LIST.title}

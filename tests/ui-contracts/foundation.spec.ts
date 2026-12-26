@@ -135,6 +135,132 @@ for (const width of [375, 1280]) {
       expect(sizes[1]).toEqual(sizes[0]);
     });
 
+    test('a table of fields pairs its short fields on the phone and shows an error in the row of its field', async () => {
+      const fields = page.getByRole('region', { name: 'Felder' });
+      const labels = ['Stundensatz (€)', 'Zuschlag (%)', 'Text auf der Rechnung', 'Kostenstelle'];
+      const field = (label: string, name: string) =>
+        fields.getByLabel(`${label} für ${name}`, { exact: true }).filter({ visible: true });
+      const refusedRow = 'Notdienst an Sonn- und Feiertagen';
+      const names = ['Montage', refusedRow, 'Wartung'];
+      // All rows are measured at once: the page is long, and every single look at it takes its time.
+      const measured = await fields
+        .getByLabel(new RegExp(` für (${names.join('|')})$`))
+        .filter({ visible: true })
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { left, right, top, height } = node.getBoundingClientRect();
+            return { label: node.getAttribute('aria-label'), left, right, top, height };
+          }),
+        );
+      expect(measured.map(({ label }) => label)).toEqual(
+        names.flatMap((name) => labels.map((label) => `${label} für ${name}`)),
+      );
+      for (const [index, name] of names.entries()) {
+        const boxes = measured.slice(index * labels.length, (index + 1) * labels.length);
+        const [rate, surcharge, text, costCentre] = boxes;
+        if (!rate || !surcharge || !text || !costCentre) throw new Error('A row has four fields.');
+        const heights = boxes.map(({ height }) => height);
+        if (width === 1280) {
+          expect(heights).toEqual([36, 36, 36, 36]);
+          expect(new Set(boxes.map(({ top }) => top)).size, name).toBe(1);
+          continue;
+        }
+        expect(heights).toEqual([44, 44, 44, 44]);
+        expect(surcharge.left - rate.right, name).toBe(12);
+        expect(surcharge.top, name).toBe(rate.top);
+        expect(surcharge.right - surcharge.left, name).toBe(rate.right - rate.left);
+        // A long field, and a short one without a short neighbour, take the whole card.
+        for (const single of [text, costCentre])
+          expect([single.left, single.right], name).toEqual([rate.left, surcharge.right]);
+      }
+      // Tab goes through a row in the order the eye reads it.
+      await field('Stundensatz (€)', refusedRow).focus();
+      for (const label of labels.slice(1)) {
+        await page.keyboard.press('Tab');
+        await expect(field(label, refusedRow)).toBeFocused();
+      }
+      if (width === 375) {
+        const card = fields.locator('[data-slot="list-row"]:visible').filter({ hasText: refusedRow });
+        for (const label of labels) {
+          await card.getByText(label, { exact: true }).click();
+          await expect(field(label, refusedRow)).toBeFocused();
+        }
+      }
+      for (const [label, message] of [
+        ['Stundensatz (€)', 'Gib den Stundensatz an.'],
+        ['Kostenstelle', 'Gib eine Kostenstelle mit genau vier Ziffern an.'],
+      ] as const) {
+        await expect(field(label, refusedRow)).toHaveAttribute('aria-invalid', 'true');
+        await expect(field(label, refusedRow)).toHaveAccessibleDescription(message);
+      }
+      // A problem that a field finds itself when it is left keeps the row's fields on one line too.
+      const rate = field('Stundensatz (€)', 'Montage');
+      const top = (control: Locator) => control.evaluate((node) => node.getBoundingClientRect().top);
+      await rate.fill('abc');
+      await rate.press('Tab');
+      await expect(rate).toHaveAttribute('aria-invalid', 'true');
+      expect(await top(rate)).toBe(await top(field('Zuschlag (%)', 'Montage')));
+      await rate.fill('62,00');
+      await rate.press('Tab');
+      await expect(rate).not.toHaveAttribute('aria-invalid');
+      if (width === 1280) {
+        const table = await fields.locator('tbody:has([role="alert"])').evaluate((body) => {
+          const alerts = [...body.querySelectorAll<HTMLElement>('[role="alert"]')];
+          const rows = () =>
+            [...body.querySelectorAll('tr')].map((row) => ({
+              height: row.getBoundingClientRect().height,
+              columns: [...row.cells].map((cell) => cell.getBoundingClientRect().width),
+            }));
+          const placed = alerts.map((alert) => {
+            const box = alert.getBoundingClientRect();
+            const input = alert.closest('td')?.querySelector('input')?.getBoundingClientRect();
+            const row = alert.closest('tr')?.getBoundingClientRect();
+            return {
+              sign: alert.querySelector('svg') !== null,
+              underItsField: input !== undefined && box.left === input.left && box.top > input.bottom,
+              inItsColumn:
+                input !== undefined && box.right <= input.right && alert.scrollWidth <= alert.clientWidth,
+              aboveTheLine: row !== undefined && box.bottom < row.bottom,
+            };
+          });
+          const shown = rows();
+          for (const alert of alerts) alert.style.display = 'none';
+          const without = rows();
+          for (const alert of alerts) alert.style.display = '';
+          return { placed, shown, without };
+        });
+        const inPlace = { sign: true, underItsField: true, inItsColumn: true, aboveTheLine: true };
+        expect(table.placed).toEqual([inPlace, inPlace]);
+        const [before, refused, after] = table.shown;
+        // One row per entry: the messages open no row of their own.
+        expect(table.shown).toHaveLength(3);
+        // The messages, however long, move no column and no other row.
+        expect([before, after]).toEqual([table.without[0], table.without[2]]);
+        expect(refused?.columns).toEqual(before?.columns);
+        // The field, the cell's padding and its halves of the lines around: what a row without an error always took.
+        expect([before?.height, after?.height]).toEqual([53, 52.5]);
+        return;
+      }
+      // No label is too long for its half: the words themselves are measured, because they spill without
+      // widening their field.
+      const spilled = await fields
+        .locator('[data-slot="list-row"]:visible [data-slot="field"]')
+        .evaluateAll((parts) => {
+          const labels = parts.map((part) => part.querySelector('label > span'));
+          const before = labels.map((label) => label?.textContent ?? '');
+          for (const label of labels) if (label) label.textContent = 'Überstundenzuschlagssatzgrundlage';
+          const spills = parts.map((part) => {
+            const words = document.createRange();
+            words.selectNodeContents(part);
+            const edge = part.getBoundingClientRect().right;
+            return [...words.getClientRects()].some(({ right }) => right > edge + 0.5);
+          });
+          for (const [index, label] of labels.entries()) if (label) label.textContent = before[index] ?? '';
+          return before.filter((_, index) => spills[index]);
+        });
+      expect(spilled).toEqual([]);
+    });
+
     if (width === 375) {
       test('a phone row reserves its action and the full height of its team and progress while loading', async () => {
         const lists = page

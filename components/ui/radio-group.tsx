@@ -11,14 +11,14 @@ export function RadioGroup<Value extends string>({
   value,
   onChange,
   disabled = false,
-  stacked = false,
+  stacked,
 }: {
   options: readonly { value: Value; label: string; disabled?: boolean }[];
   value: NoInfer<Value>;
   onChange: (value: Value) => void;
   disabled?: boolean;
-  /** One option below the other, for more choices than fit on one line. */
-  stacked?: boolean;
+  /** One option per line, at every width or only on a phone. */
+  stacked?: true | 'phone';
 }) {
   const field = useFieldContext();
   const name = useId();
@@ -34,7 +34,8 @@ export function RadioGroup<Value extends string>({
       aria-invalid={field?.invalid || undefined}
       className={cn(
         'flex min-w-0 gap-y-1',
-        stacked ? 'flex-col items-start' : 'flex-wrap items-center gap-x-4.5',
+        stacked === true ? 'flex-col items-start' : 'flex-wrap items-center gap-x-4.5',
+        stacked === 'phone' && 'max-md:flex-col max-md:items-stretch',
       )}
     >
       {options.map((option) => {

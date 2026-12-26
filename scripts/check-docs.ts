@@ -104,6 +104,7 @@ report('index', findIndexCoverageProblems(docMarkdown('README.md'), docPaths));
 const deletedDocTargets = [
   join(docsRoot, 'plans') + sep,
   join(docsRoot, 'product', 'offer.md'),
+  join(docsRoot, 'technical', 'ci-local-fallback.md'),
   join(docsRoot, 'technical', 'test-incident-log.md'),
 ];
 for (const path of docPaths) {

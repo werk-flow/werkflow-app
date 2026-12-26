@@ -1,11 +1,11 @@
 // ci.yml schedules exactly the jobs of lib/testing/ci/dag.ts, with their names and needs, runs each
 // body through scripts/ci/job.ts, and starts a job only when the plan runs it.
-// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
+// check:changed scans .github/workflows/*.{yml,yaml}
 // check:changed scans scripts/ci/job.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readWorkflow, workflowsFolder } from '../ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
 import { CI_DAG, CI_JOBS, CI_TOOLS, type PrepareStep, PREPARE_STEPS } from './dag';
 
 const ci = readWorkflow('ci.yml');
@@ -118,7 +118,7 @@ const reportedName = (id: string, job: unknown): unknown => (isRecord(job) && 'n
 test('only ci.yml reports Check, and only a new head on any base starts its pull request run', () => {
   expect(reportedName('Check', { 'runs-on': 'ubuntu-24.04' })).toBe('Check');
   expect(reportedName('check', { name: 'Notice' })).toBe('Notice');
-  const owners = readdirSync(resolve(root, workflowsFolder()))
+  const owners = readdirSync(resolve(root, WORKFLOWS_FOLDER))
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .filter((file) => {
       const jobs = readWorkflow(file).at('jobs');
@@ -183,8 +183,6 @@ function prepareCalls(steps: unknown, inputs: Readonly<Record<string, string>> =
     });
 }
 
-// A runner off GitHub takes the same environment as ci.yml by construction: scripts/ci/run-commit.ts
-// runs `prepare.ts for <job>`, which takes these lists (C1 of council round 2, werk-flow/werkflow-planning#503).
 test('every ci.yml job calls exactly its prepare steps of the DAG, in order, through its actions', () => {
   for (const job of CI_JOBS)
     expect(prepareCalls(ci.at('jobs', job, 'steps')), job).toEqual([...CI_DAG[job].prepare]);

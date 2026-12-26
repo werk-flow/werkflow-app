@@ -12,7 +12,7 @@ const DAY_NOT_LOADED = SHARED_FAILURE_MESSAGES.load_failed;
 async function openTypedForm(page: Page, failures: string[]): Promise<Locator> {
   // 12:00 in Berlin, 06:00 in New York.
   await page.clock.setFixedTime(new Date('2026-07-15T10:00:00Z'));
-  await openContractFixture(page, 'manual-entry');
+  await openContractFixture(page, 'manual-entry', { stylesheet: true });
   await page.evaluate((codes) => {
     window.uiContractManualEntryDay.failures = codes;
   }, failures);
@@ -118,7 +118,7 @@ for (const timezoneId of ['America/New_York', 'Pacific/Kiritimati']) {
         page,
       }) => {
         await page.clock.setFixedTime(new Date(now));
-        await openContractFixture(page, 'manual-entry');
+        await openContractFixture(page, 'manual-entry', { stylesheet: true });
         await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
         const day = dialog.getByRole('group', { name: 'Datum' });

@@ -34,7 +34,9 @@ function OfferTableRow({ entry, current, opener, preview }: Preview & { entry: O
       interactive
       open={open}
       className="text-action"
-      onClick={() => (preview ? preview(entry.id) : router.push(href))}
+      onClick={() => {
+        if (!preview?.(entry.id)) router.push(href);
+      }}
       {...rowIntentPrefetch(() => router.prefetch(href))}
     >
       <TableCell identity className="max-w-0">
@@ -53,10 +55,6 @@ function OfferTableRow({ entry, current, opener, preview }: Preview & { entry: O
             aria-label={`Vorschau: ${entry.offerNumber} ${entry.title}`}
             aria-pressed={open}
             className="text-xs text-muted-foreground tabular-nums"
-            onClick={(event) => {
-              event.stopPropagation();
-              preview(entry.id);
-            }}
           >
             {entry.offerNumber}
           </PlainButton>

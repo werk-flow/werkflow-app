@@ -18,6 +18,8 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/com
 type Filter = FilterButton & {
   fields: (id: string) => ReactNode;
   clear?: () => void;
+  /** The list opens with this value, and it already hides rows. The phone's button counts it; only `clear` adds a chip. */
+  opensNarrowed?: boolean;
 };
 
 type Props = { filters: readonly Filter[]; loading?: boolean };
@@ -57,7 +59,7 @@ export function ListFilters({ filters, loading }: Props) {
 }
 
 export function ListFilterSheet({ filters, loading }: Props) {
-  const count = filters.filter((filter) => filter.clear).length;
+  const count = filters.filter((filter) => filter.clear || filter.opensNarrowed).length;
   if (loading) return <ListFilterSheetSkeleton count={count} />;
   const words = <FilterSheetButtonWords count={count} />;
   return (

@@ -10,14 +10,11 @@
 // Montag–Freitag only, so an unconfigured person never pays seven days per
 // week.
 
+import type { EmploymentInterval } from '@/lib/personnel/employment';
 import type { EmploymentCondition } from '@/lib/personnel/types';
 import { isValidIsoDate } from '@/lib/calendar/date-range';
 import type { WorkSchedule } from '@/lib/personnel/schedule';
-import {
-  resolveDailyTarget,
-  type EmploymentInterval,
-  type OrganizationHolidayCalendar,
-} from '@/lib/personnel/targets';
+import { resolveDailyTarget, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { VacationDayPortion, VacationRequest } from './types';
 
 /**
