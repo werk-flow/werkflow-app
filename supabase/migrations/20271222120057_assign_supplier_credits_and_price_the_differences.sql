@@ -164,10 +164,11 @@ begin
         when price.invoiced < price.ordered then 'price_lower' end
     ], null),
     asked.name, asked.net_cents, asked.tax_category, asked.tax_rate_basis_points, purchase.supplier_order_number,
-    order_line.short_text, trim_scale(excess.quantity),
-    round((excess.quantity * asked.unit_price_cents * price.divisor / asked.price_quantity
-      + (asked.quantity - excess.quantity) * case when price.invoiced > price.ordered then price.invoiced - price.ordered
-        when price.invoiced <= price.ordered then 0 end) / price.divisor)
+    order_line.short_text, trim_scale(excess.scaled / scaled.divisor),
+    -- Divided once, at the end, so no rounded quotient moves half a cent.
+    round((excess.scaled * price.invoiced + (asked.quantity * scaled.divisor - excess.scaled) * case
+        when price.invoiced > price.ordered then price.invoiced - price.ordered
+        when price.invoiced <= price.ordered then 0 end) / (scaled.divisor * price.divisor))
   from document
   cross join asked
   left join counted on counted.line_id = asked.id and counted.candidates = 1
@@ -204,13 +205,13 @@ begin
       * case counted.counted_in when 'base_unit' then ordered.in_base_unit when 'order_unit' then 1 end as invoiced,
     order_line.price_cents * asked.price_quantity
       * case counted.counted_in when 'base_unit' then ordered.in_order_unit when 'order_unit' then 1 end as ordered,
-    -- What the difference of the two is divided by to be one per counted unit.
+    -- What each of the two is divided by to be the price of one counted unit.
     order_line.price_quantity * asked.price_quantity
       * case counted.counted_in when 'base_unit' then ordered.in_base_unit when 'order_unit' then 1 end as divisor) price
   -- The smaller of both quantities is the limit, so the larger excess counts and not the sum. LEAST would skip a null.
   cross join lateral (select case when scaled.received is not null and scaled.so_far is not null then
-    case when asked.quantity > 0 then least(asked.quantity,
-      greatest(scaled.so_far - least(scaled.ordered, scaled.received), 0) / scaled.divisor) else 0 end end as quantity) excess
+    case when asked.quantity > 0 then least(asked.quantity * scaled.divisor,
+      greatest(scaled.so_far - least(scaled.ordered, scaled.received), 0)) else 0 end end as scaled) excess
   order by asked.position;
 end $$;
 revoke all on function app_private.compare_supplier_invoice(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
@@ -221,7 +222,8 @@ grant execute on function app_private.compare_supplier_invoice(uuid, uuid, uuid,
 -- `net_cents` is the sum of the lines' amounts. The tax is rounded once per tax category and rate on the sum of that
 -- rate's lines, as the invoice itself states it, so a line's own `overcharged_gross_cents` can differ from it by a
 -- cent. A line outside the tax (category O) has no rate and no tax; any other line without a rate makes the gross
--- unknown. One unknown line makes the sum unknown, and so does an invoice of which no line could be compared.
+-- unknown, unless its net is 0: that is 0 at every rate. One unknown line makes the sum unknown, and so does an
+-- invoice of which no line could be compared.
 -- `left_out` are the lines that are on no order: nobody knows whether they were agreed, so the sum is without them.
 -- Quantities and unit prices are text, so no digit is lost. Refusals: those of compare_supplier_invoice.
 create function app_private.get_supplier_invoice_comparison(
@@ -285,7 +287,7 @@ grant execute on function app_private.get_supplier_invoice_comparison(uuid, uuid
 -- checks and their history are the only ones.
 create function app_private.write_supplier_credit_assignment(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_credit_note_id uuid, p_credit_note_version integer,
-  p_expected_credit_id uuid, p_expected_open_cents bigint, p_approve boolean
+  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_set_off_cents bigint, p_approve boolean
 )
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
@@ -319,40 +321,46 @@ begin
   cross join app_private.supplier_invoice_balances(p_organization_id, p_credit_note_id, null) credit
   cross join app_private.supplier_invoice_balances(p_organization_id, v_invoice_id, null) invoice
   where entry.id = v_entry_id and entry.organization_id = p_organization_id;
+  -- The person confirmed what the card said. A payment since then changes it.
+  if v_amount is distinct from p_expected_set_off_cents then raise exception 'open_amount_changed'; end if;
   if v_amount > 0 then
     perform app_private.write_supplier_credit_set_off(p_actor_id, p_organization_id, gen_random_uuid(), p_credit_note_id,
       v_invoice_id, v_amount::bigint);
   end if;
   return v_entry_id;
 end $$;
-revoke all on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, boolean)
+revoke all on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
   from public, anon, authenticated;
-grant execute on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, boolean)
+grant execute on function app_private.write_supplier_credit_assignment(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
   to service_role;
 
 -- Settles an expected credit with a credit note and sets the settled amount off against the invoice, as far as both are
 -- still open; at 0 nothing is set off. With p_approve it first approves the credit note. All of it happens or nothing.
--- p_credit_note_version and p_expected_open_cents are what the caller saw. Answers the id of the settlement's entry.
+-- p_credit_note_version, p_expected_open_cents and p_expected_set_off_cents are what the caller saw, the last two as
+-- `open_cents` and `set_off_cents` of the readers below. Answers the id of the settlement's entry.
 -- Refusals: not_authorized, attempt_changed, read_committed_required, expected_credit_not_found, with p_approve those
--- of decide_supplier_invoice, and those of settle_expected_supplier_credit. None is new.
+-- of decide_supplier_invoice, those of settle_expected_supplier_credit, and open_amount_changed (as
+-- record_payment_with_rest has it): a payment or another set-off since then changed what would be set off.
 create function app_private.assign_supplier_credit_note(
   p_actor_id uuid, p_organization_id uuid, p_attempt_key uuid, p_credit_note_id uuid, p_credit_note_version integer,
-  p_expected_credit_id uuid, p_expected_open_cents bigint, p_approve boolean default false
+  p_expected_credit_id uuid, p_expected_open_cents bigint, p_expected_set_off_cents bigint,
+  p_approve boolean default false
 )
 returns uuid language plpgsql security invoker set search_path = '' as $$
 begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if app_private.claim_write_attempt(p_organization_id, p_actor_id, p_attempt_key, 'assign_supplier_credit_note',
-    jsonb_build_array(p_credit_note_id, p_credit_note_version, p_expected_credit_id, p_expected_open_cents, p_approve)) then
+    jsonb_build_array(p_credit_note_id, p_credit_note_version, p_expected_credit_id, p_expected_open_cents,
+      p_expected_set_off_cents, p_approve)) then
     return app_private.write_supplier_credit_assignment(p_actor_id, p_organization_id, p_attempt_key, p_credit_note_id,
-      p_credit_note_version, p_expected_credit_id, p_expected_open_cents, p_approve);
+      p_credit_note_version, p_expected_credit_id, p_expected_open_cents, p_expected_set_off_cents, p_approve);
   end if;
   return (select entry.id from public.supplier_expected_credit_entries entry
     where entry.organization_id = p_organization_id and entry.attempt_key = p_attempt_key);
 end $$;
-revoke all on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, boolean)
+revoke all on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
   from public, anon, authenticated;
-grant execute on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, boolean)
+grant execute on function app_private.assign_supplier_credit_note(uuid, uuid, uuid, uuid, integer, uuid, bigint, bigint, boolean)
   to service_role;
 
 -- Each credit note with each open expected credit of its supplier, and what assign_supplier_credit_note would do with

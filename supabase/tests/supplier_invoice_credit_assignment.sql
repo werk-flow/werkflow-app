@@ -69,10 +69,11 @@ create function pg_temp.expect_credit(invoice uuid, gross bigint) returns uuid l
   select app_private.expect_supplier_credit('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
     gen_random_uuid(), invoice, 2, gross, 'Menge zu hoch');
 $$;
+-- `set_off` is what the caller saw would be set off: all that is open, unless it says otherwise.
 create function pg_temp.assign(note uuid, version integer, credit uuid, open bigint, approve boolean default true,
-  key uuid default gen_random_uuid()) returns uuid language sql as $$
+  key uuid default gen_random_uuid(), set_off bigint default null) returns uuid language sql as $$
   select app_private.assign_supplier_credit_note('13334000-0000-4000-8000-000000000002',
-    '13334000-0000-4000-8000-000000000010', key, note, version, credit, open, approve);
+    '13334000-0000-4000-8000-000000000010', key, note, version, credit, open, coalesce(set_off, open), approve);
 $$;
 create function pg_temp.for_note(note uuid) returns jsonb language sql as $$
   select app_private.get_expected_credits_for_note('13334000-0000-4000-8000-000000000002',
@@ -112,7 +113,7 @@ declare
   entry uuid;
 begin
   entry := pg_temp.assign(note, (select version from public.supplier_invoices where id = note), credit,
-    (announced ->> 'open_cents')::bigint, approve);
+    (announced ->> 'open_cents')::bigint, approve, set_off => (announced ->> 'set_off_cents')::bigint);
   if (select e.amount_cents from public.supplier_expected_credit_entries e where e.id = entry)
       is distinct from (announced ->> 'covered_cents')::bigint
     or coalesce((select sum(s.amount_cents) from (select * from public.supplier_credit_set_offs s
@@ -172,6 +173,8 @@ begin
   end if;
   perform pg_temp.refused('a repeat with another open amount', format('select pg_temp.assign(%L, 1, %L, 1, key => %L)', note,
     credit, key), 'attempt_changed');
+  perform pg_temp.refused('a repeat with another set-off', format('select pg_temp.assign(%L, 1, %L, 14637, key => %L,
+    set_off => 1)', note, credit, key), 'attempt_changed');
   perform pg_temp.refused('a repeat without the approval', format('select pg_temp.assign(%L, 1, %L, 14637, false, %L)', note,
     credit, key), 'attempt_changed');
 
@@ -226,6 +229,10 @@ begin
   credit := pg_temp.expect_credit(invoice, 5950);
   note := pg_temp.registered('credit_note', 5000, 2);
   perform app_private.record_supplier_invoice_payment(office, org, invoice, gen_random_uuid(), 'payment', 11900, pg_temp.today());
+  -- The card still says that 59.50 are set off, from before the payment.
+  perform pg_temp.refused('a set-off nobody saw', format('select pg_temp.assign(%L, 1, %L, 5950)', note, credit),
+    'open_amount_changed');
+  perform pg_temp.expect('the note is not approved by it', pg_temp.standing(note), 'to_check 0 0 0 0');
   perform pg_temp.assign_as_announced(note, credit);
   perform pg_temp.expect('a paid invoice is not set off', pg_temp.standing(invoice), 'approved 0 0 0 1');
   perform pg_temp.expect('its credit note keeps the credit', pg_temp.standing(note), 'approved 0 5950 0 0');
@@ -255,7 +262,7 @@ declare
   no_credit constant uuid := pg_temp.registered('invoice', 3000, 3);
   wrong_sum constant uuid := pg_temp.registered('credit_note', 5000, 3, '{"gross_cents":5951}');
   used constant uuid := pg_temp.approved('credit_note', 1000, 3);
-  call constant text := 'select app_private.%I(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, true)';
+  call constant text := 'select app_private.%I(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, 5950, true)';
   written text;
   entry_point text;
 begin

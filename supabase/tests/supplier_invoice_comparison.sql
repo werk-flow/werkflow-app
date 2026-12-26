@@ -25,7 +25,8 @@ insert into public.inventory_locations (id, organization_id, name, location_type
 insert into public.inventory_items (id, organization_id, name, item_type, unit) values
   ('10660000-0000-4000-8000-000000000040', '10660000-0000-4000-8000-000000000010', 'Pressfitting', 'material', 'piece'),
   ('10660000-0000-4000-8000-000000000041', '10660000-0000-4000-8000-000000000010', 'Kupferrohr', 'material', 'meter'),
-  ('10660000-0000-4000-8000-000000000042', '10660000-0000-4000-8000-000000000010', 'Dämmband', 'material', 'meter');
+  ('10660000-0000-4000-8000-000000000042', '10660000-0000-4000-8000-000000000010', 'Dämmband', 'material', 'meter'),
+  ('10660000-0000-4000-8000-000000000043', '10660000-0000-4000-8000-000000000010', 'Kabelkanal', 'material', 'meter');
 -- One Ring of pipe holds 50 m. Three packs of tape hold 2 m, so one pack is no whole number of millimetres.
 insert into public.inventory_item_suppliers (organization_id, item_id, supplier_id, supplier_article_number,
   purchase_unit, pack_quantity, base_quantity, is_preferred) values
@@ -34,7 +35,9 @@ insert into public.inventory_item_suppliers (organization_id, item_id, supplier_
   ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000041',
     '10660000-0000-4000-8000-000000000020', 'CU-15', 'coil', 1, 50, true),
   ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000042',
-    '10660000-0000-4000-8000-000000000020', 'DB-15', 'package', 3, 2, true);
+    '10660000-0000-4000-8000-000000000020', 'DB-15', 'package', 3, 2, true),
+  ('10660000-0000-4000-8000-000000000010', '10660000-0000-4000-8000-000000000043',
+    '10660000-0000-4000-8000-000000000020', 'KK-12', 'package', 1, 12, true);
 insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category,
   mime_type, size_bytes, uploaded_by)
 select ('10660000-0000-4000-8000-000000000' || n)::uuid, '10660000-0000-4000-8000-000000000010',
@@ -508,6 +511,16 @@ begin
   perform pg_temp.review(invoice, 1, jsonb_build_object('lines', jsonb_build_array(
     pg_temp.taxed(pg_temp.line('CU-15', 1, 'RL', 19960)), pg_temp.taxed(pg_temp.line('CU-15', 75, 'MTR', 39920, 100)))));
   perform pg_temp.expect_charge('rings and metres of one order line', invoice, '9980 11876 | 0 0 0 | 25 9980 11876');
+
+  -- One of 12 m is missing of a pack at 12.06: exactly 100.5 cents. A twelfth has no end, so it is not rounded before.
+  purchase := pg_temp.ordered('AB 716', '[{"supplierArticleNumber":"KK-12","quantity":1,"unitText":"Packung","unit":"package",
+    "priceCents":1206}]');
+  perform pg_temp.receive(purchase, 'KK-12', 11, 'meter');
+  if (select l ->> 'overcharged_net_cents' from jsonb_array_elements(pg_temp.charged(pg_temp.bill(jsonb_build_array(
+      pg_temp.taxed(pg_temp.line('KK-12', 1, 'Packung', 1206))), '{"order_number":"AB 716"}')) -> 'lines') l)
+      is distinct from '101' then
+    raise exception 'a part of a pack must be priced before it is rounded';
+  end if;
 
   -- Half a cent goes up per line, and the tax is rounded once per rate: 26 at 19 % are 4.94, not twice 2.47.
   purchase := pg_temp.ordered('AB 714', jsonb_build_array(pg_temp.fittings(1, 1250, 100), pg_temp.fittings(1, 1250, 100)

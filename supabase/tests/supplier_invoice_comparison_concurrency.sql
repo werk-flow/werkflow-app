@@ -24,7 +24,7 @@ declare
   actor constant uuid := '10662000-0000-4000-8000-000000000001';
   org constant uuid := '10662000-0000-4000-8000-000000000010';
   invoice uuid;
-  n integer;
+  document integer;
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -48,16 +48,16 @@ begin
   insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
   select ('10662000-0000-4000-8000-000000000' || n)::uuid, org, org || '/' || n, 'beleg.pdf', 'Beleg ' || n, 10, actor
   from generate_series(101, 119) n;
-  foreach n in array array[101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 113, 114, 115, 116,
+  foreach document in array array[101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 113, 114, 115, 116,
     117, 118, 119] loop
-    invoice := register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || n)::uuid,
-      org || '/' || n, encode(sha256(n::text::bytea), 'hex'), 'typed', jsonb_build_object('kind',
-        case when n between 106 and 110 or n > 115 then 'credit_note' else 'invoice' end, 'supplier_id', '10662000-0000-4000-8000-000000000020',
-        'invoice_number', 'R ' || n, 'net_cents', 100, 'tax_cents', 0, 'gross_cents', 100,
+    invoice := register_supplier_invoice(actor, org, gen_random_uuid(), ('10662000-0000-4000-8000-000000000' || document)::uuid,
+      org || '/' || document, encode(sha256(document::text::bytea), 'hex'), 'typed', jsonb_build_object('kind',
+        case when document between 106 and 110 or document > 115 then 'credit_note' else 'invoice' end, 'supplier_id', '10662000-0000-4000-8000-000000000020',
+        'invoice_number', 'R ' || document, 'net_cents', 100, 'tax_cents', 0, 'gross_cents', 100,
         'taxes', '[{"tax_category":"O","net_cents":100,"tax_cents":0}]'::jsonb));
-    if n > 115 then
+    if document > 115 then
       continue;
-    elsif n between 106 and 110 then
+    elsif document between 106 and 110 then
       perform app_private.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
     else
       perform app_private.expect_supplier_credit(actor, org, gen_random_uuid(), invoice, 1, 100, 'Preis', true);
@@ -141,7 +141,7 @@ create function pg_temp.settle(credit integer, note integer) returns text langua
 $$;
 -- Approves the unchecked note and assigns it, in one call.
 create function pg_temp.assign(note integer, credit integer, key uuid default gen_random_uuid()) returns text language sql as $$
-  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, true)::text',
+  select format('select app_private.assign_supplier_credit_note(%L, %L, %L, %s, 1, %s, 100, 100, true)::text',
     '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', key, pg_temp.document(note),
     pg_temp.credit(credit));
 $$;
@@ -251,7 +251,7 @@ begin
     pg_temp.call('write_supplier_invoice_order', pg_temp.document(102) || ', ''10662000-0000-4000-8000-000000000040''', '2'),
     pg_temp.call('write_expected_supplier_credit_entry', pg_temp.credit(104)
       || ', ''given_up'', 100, null, null, ''Kulanz''', '2'),
-    pg_temp.call('write_supplier_credit_assignment', format('%s, 2, %s, 100, false', pg_temp.document(108), pg_temp.credit(103)),
+    pg_temp.call('write_supplier_credit_assignment', format('%s, 2, %s, 100, 100, false', pg_temp.document(108), pg_temp.credit(103)),
       '2'),
     pg_temp.call('write_expected_supplier_credit', pg_temp.document(104) || ', 2, 100, ''Preis''', '2')
   ] loop
