@@ -3,6 +3,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
 import { cn } from '@/lib/utils';
 
 /**
@@ -22,7 +23,6 @@ type Gesture =
 const REST: View = { scale: 1, x: 0, y: 0 };
 const MAX_SCALE = 4;
 const TAP_SCALE = 2.5;
-const DOUBLE_TAP_MS = 300;
 /** A finger that moves less than this taps. */
 const TAP_SLOP_PX = 10;
 /** A swipe down past this closes the viewer. */

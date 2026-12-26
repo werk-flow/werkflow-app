@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
 import {
   datePickerDigits,
@@ -33,6 +33,19 @@ const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDe
   revokedOn: null,
   ...change,
 });
+
+// WebKit reports each tap as a touch pointer followed by a single mouse click.
+// Replay the event times so the test does not depend on how quickly the fixture answers.
+async function tap(button: Locator, at: number) {
+  await button.evaluate((element, timeStamp) => {
+    for (const type of ['pointerdown', 'pointerup']) {
+      const event = new PointerEvent(type, { bubbles: true, pointerType: 'touch' });
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+      element.dispatchEvent(event);
+    }
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  }, at);
+}
 
 async function openHolderChecklist(page: Page) {
   await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
@@ -153,12 +166,14 @@ test('a phone shows the effect below a long list and a double click on preview c
     },
   });
   const dialog = await openHolderChecklist(page);
-  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await tap(dialog.getByRole('button', { name: 'Wirkung prüfen' }), 1000);
   await answerHeldWrite(page, null);
   await expect(dialog.getByTestId('effective-access-preview')).toBeInViewport({ ratio: 1 });
   const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
   await expect(confirm).toBeInViewport({ ratio: 1 });
   // The preview resolved between clicks. The docked button is still under the pointer.
+  await tap(confirm, 1185);
+  expect(await inputs(page)).toHaveLength(1);
   await confirm.dispatchEvent('click', { detail: 2 });
   expect(await inputs(page)).toHaveLength(1);
   await confirm.press('Enter');
@@ -257,14 +272,16 @@ test('a server warning about an absent substitute requires a separate click', as
   await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
   await selectFromSearchable(page, dialog.getByRole('combobox', { name: 'Vertretung' }), 'Berta Büro');
-  await dialog.getByRole('button', { name: 'Vertretung speichern' }).click();
+  await tap(dialog.getByRole('button', { name: 'Vertretung speichern' }), 1000);
   await expectHeldWrite(page, 'createResponsibilityDelegation');
   await answerHeldWrite(page, 'responsibility_substitute_absent');
   await expect(dialog.getByTestId('absent-substitute-warning')).toContainText('Berta Büro');
   const confirm = dialog.getByRole('button', { name: 'Trotzdem speichern' });
+  await tap(confirm, 1160);
+  expect(await inputs(page)).toMatchObject([{ acceptAbsentSubstitute: false }]);
   await confirm.dispatchEvent('click', { detail: 2 });
   expect(await inputs(page)).toMatchObject([{ acceptAbsentSubstitute: false }]);
-  await confirm.click();
+  await tap(confirm, 2000);
   expect((await inputs(page)).at(-1)).toMatchObject({
     substituteEmployeeRecordId: BERTA,
     acceptAbsentSubstitute: true,
