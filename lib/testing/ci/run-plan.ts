@@ -13,7 +13,7 @@ const groupList = (value: string | undefined): string[] => (value ? value.split(
  * The groups a job's result holds, in its order: the planner's selection for the job
  * (lib/testing/selection/fast-tier.ts), then the steps it runs beside them (`step:` ids), so a
  * reused result covers both and `Check` can require every one. A browser or component shard's
- * groups come from its plan entry. Plan, midnight and check hold none.
+ * groups come from its plan entry. Plan and check hold none.
  */
 export function plannedGroups(
   job: CiJob,
@@ -41,7 +41,6 @@ export function plannedGroups(
     case 'browser':
       return [...groupList(shardGroups), 'step:server'];
     case 'plan':
-    case 'midnight':
     case 'check':
       return [];
   }
@@ -108,7 +107,6 @@ const PLANNER_OUTPUTS = [
   'full',
   'full_reason',
   'shards',
-  'midnight_until',
   'static',
   'sql',
   'selected_lint',
@@ -223,9 +221,8 @@ function selectionSkips(
 
 /**
  * The run's plan, with the work its event requires. A push to main whose landing an integration
- * run passed runs no job and cites that run. Otherwise every job of the event runs, except a job whose selection is empty, a midnight
- * hold that no shard waits for, and a job or shard whose passed result `reused` finds for the same
- * key.
+ * run passed runs no job and cites that run. Otherwise every job of the event runs, except a job
+ * whose selection is empty and a job or shard whose passed result `reused` finds for the same key.
  */
 export function planRun(input: {
   event: CiEvent;
@@ -277,9 +274,6 @@ export function planRun(input: {
     ? shardsToRun('browser', browserShards, 'The plan selects no browser group.')
     : [];
   if (!runsBrowser) skips.browser = PR_BROWSER_SKIP;
-  const midnightUntil = shards.length ? (outputs.midnight_until ?? '') : '';
-  if (!runsBrowser) skips.midnight = PR_BROWSER_SKIP;
-  else if (!midnightUntil) skips.midnight = 'No browser shard waits for the midnight start window.';
   const runsComponents = CI_DAG.components.events.includes(input.event);
   const componentsToRun = runsComponents
     ? shardsToRun(
@@ -307,20 +301,8 @@ export function planRun(input: {
       browser: shards.length ? 'true' : 'false',
       shards: JSON.stringify(shards),
       component_shards: JSON.stringify(componentsToRun),
-      midnight_until: midnightUntil,
     },
     reused: reusedJobs,
     work,
   };
-}
-
-/**
- * The notice that the run's browser shards wait for the midnight start window, from the final plan
- * after reuse; undefined when no shard left to run waits.
- */
-export function midnightNotice(plan: RunPlan, proofRun: boolean): string | undefined {
-  const until = plan.outputs.midnight_until;
-  return until
-    ? `This run waits on purpose${proofRun ? ' (proof run)' : ''}: the browser shards start at ${until}. No browser group starts from 23:40 to 00:10 Berlin time, and a Browser job that started now could reach that window within its timeout. The other jobs run meanwhile; Check reports after the shards.`
-    : undefined;
 }

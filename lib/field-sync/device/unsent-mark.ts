@@ -2,9 +2,9 @@
 
 import type { TimeTransitionResult } from '@/lib/time-tracking/types';
 import type { ClockActionToKeep, KeptClockAction } from './kept-clock-actions';
-import type { StoredClockFacts } from './stored-clock';
+import type { StoredClockFacts } from '@werkflow/domain/stored-clock';
 import { STORED_RECORD_VERSION } from '@werkflow/domain/time-outbox-record';
-import { storedClockFacts } from './stored-clock-facts';
+import { storedClockFacts } from '@werkflow/domain/stored-clock-facts';
 import { mayKeepUnder } from './today-wipe';
 
 // What every page carries of the phone's unsent work, so this module imports
