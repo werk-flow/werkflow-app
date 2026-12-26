@@ -123,17 +123,20 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  // The oldest self-edits predate the two personnel links.
   time_entry_audit_events: [
-    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
-    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
-    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
-  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, userId: null },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, userId: strangerUser },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, userId: colleagueUser },
+  ].map(({ organizationId, entryId, actorId, userId }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
     entry_id: entryId,
     actor_id: actorId,
-    is_own_change: isOwnChange,
+    user_id: userId,
+    is_own_change: userId === null || userId === actorId,
+    person: userId ? { first_name: 'Alex', last_name: 'Test' } : null,
+    actor: userId ? { first_name: 'Robin', last_name: 'Beispiel' } : null,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -258,17 +261,26 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, only
-// when the caller belongs to it, and leaves out changes of other people's time.
+const auditWindow = { organizationId: ownOrganization, ...range };
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',
 });
-const audit = await getTimeEntryAuditEvents({ organizationId: ownOrganization, ...range });
+const audit = await getTimeEntryAuditEvents(auditWindow);
 assert.ok(audit.success);
 assert.deepEqual(
   audit.events.map((event) => [event.entryId, event.actorId, event.before.timestamp, event.after?.timestamp]),
-  [[callerIn, callerUser, yesterday(8), yesterday(7)]],
+  [
+    [callerIn, callerUser, yesterday(8), yesterday(7)],
+    [colleagueIn, callerUser, yesterday(8), yesterday(7)],
+  ],
+);
+const ownAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser });
+assert.ok(ownAudit.success);
+assert.deepEqual(
+  ownAudit.events.map((event) => event.userId),
+  [callerUser],
+  'The actor filter would also include the colleague. Only the legacy self-edit belongs here.',
 );
 
 // A paired id from another organization or another person deletes nothing,
@@ -552,6 +564,13 @@ assert.deepEqual(
 callerRole = 'buero';
 const callerMembership = (tables.organization_members ?? []).find((row) => row.user_id === callerUser);
 if (callerMembership) callerMembership.role = 'buero';
+const colleagueAudit = await getTimeEntryAuditEvents({ ...auditWindow, userId: colleagueUser });
+assert.ok(colleagueAudit.success);
+assert.deepEqual(
+  colleagueAudit.events.map((event) => [event.userId, event.personName, event.actorId, event.actorName]),
+  [[colleagueUser, 'Alex Test', callerUser, 'Robin Beispiel']],
+  'Büro sees whose time the Admin changed and who changed it.',
+);
 rpcCalls.length = 0;
 const ownEntriesBefore = structuredClone(tables.time_entries);
 const notAuthorized = { success: false, error: 'not_authorized' };
@@ -564,9 +583,10 @@ assert.deepEqual(tables.time_entries, ownEntriesBefore);
 assert.equal((await updateEntry(colleagueIn, { jobId: null })).success, true);
 assert.equal(jobOf(colleagueIn), null);
 
-// An employee reads no audit of Admins' own changes.
+// An employee cannot read the audit, even for their own time.
 callerRole = 'employee';
-assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: ownOrganization, ...range }), notAuthorized);
+assert.deepEqual(await getTimeEntryAuditEvents(auditWindow), notAuthorized);
+assert.deepEqual(await getTimeEntryAuditEvents({ ...auditWindow, userId: callerUser }), notAuthorized);
 
 // „Zurückziehen“: only the author of a pending manual submission withdraws it.
 // Another person's entry, another organization's entry and a decided entry

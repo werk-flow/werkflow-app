@@ -193,11 +193,7 @@ function toAuditedEntryState(state: {
   };
 }
 
-/**
- * The audit events of Admins' own direct edits and deletions whose entry was
- * recorded inside the window, newest first; optionally of one Admin. Admin
- * and Büro read them, as they read every entry of the organization.
- */
+/** Direct changes to entries recorded in the window, newest change first. */
 export async function getTimeEntryAuditEvents(rawParams: {
   organizationId: string;
   from: string;
@@ -223,14 +219,18 @@ export async function getTimeEntryAuditEvents(rawParams: {
     const admin = createSupabaseAdminClient();
     let query = admin
       .from('time_entry_audit_events')
-      .select('id, entry_id, actor_id, action, created_at, before_entry, after_entry')
+      .select(
+        `id, entry_id, user_id, actor_id, action, created_at, before_entry, after_entry,
+        person:employee_records!time_entry_audit_events_employee_record_fkey(first_name,last_name),
+        actor:employee_records!time_entry_audit_events_actor_employee_record_fkey(first_name,last_name)`,
+      )
       .eq('organization_id', organizationId)
-      .eq('is_own_change', true)
       .gte('entry_timestamp', new Date(fromTimestamp).toISOString())
       .lte('entry_timestamp', new Date(toTimestamp).toISOString())
       .order('created_at', { ascending: false })
       .order('id');
-    if (userId) query = query.eq('actor_id', userId);
+    // The filter names whose time changed. Only legacy self-edits lack a user_id.
+    if (userId) query = query.or(`user_id.eq.${userId},and(user_id.is.null,actor_id.eq.${userId})`);
     const { data, error } = await readCompleteRows(
       (rangeFrom, rangeTo) => query.range(rangeFrom, rangeTo),
       LIST_ROW_CAP,
@@ -249,7 +249,10 @@ export async function getTimeEntryAuditEvents(rawParams: {
       events: rows.data.map((row) => ({
         id: row.id,
         entryId: row.entry_id,
+        userId: row.user_id ?? row.actor_id,
+        personName: row.person,
         actorId: row.actor_id,
+        actorName: row.actor,
         action: row.action,
         createdAt: row.created_at,
         before: toAuditedEntryState(row.before_entry),
