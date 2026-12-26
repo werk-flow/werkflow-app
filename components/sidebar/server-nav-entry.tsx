@@ -3,6 +3,7 @@
 import { createContext, useContext } from 'react';
 
 import { useOrganization } from '@/components/organization/organization-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { NavGroupName } from './sidebar-nav-items';
 
 /**
@@ -16,15 +17,19 @@ export type ServerNavEntry = {
   group: NavGroupName;
   icon: React.ReactNode;
   organizationIds: readonly string[];
+  /** Admin and Büro only: a role that changes while the app is open takes the entry away at once. */
+  officeOnly?: true;
 };
 
-export const ServerNavEntryContext = createContext<ServerNavEntry | undefined>(undefined);
+export const ServerNavEntryContext = createContext<readonly ServerNavEntry[]>([]);
 
-/** The server's sidebar entry where the active organization shows it, else null. */
-export function useShownServerNavEntry(): ServerNavEntry | null {
+/** The server's sidebar entries the active organization shows, in the order the layout names them. */
+export function useShownServerNavEntries(): ServerNavEntry[] {
   const { activeOrg } = useOrganization();
-  const serverEntry = useContext(ServerNavEntryContext);
-  return serverEntry && activeOrg && serverEntry.organizationIds.includes(activeOrg.orgId)
-    ? serverEntry
-    : null;
+  const entries = useContext(ServerNavEntryContext);
+  if (!activeOrg) return [];
+  const office = canDoOfficeWork(activeOrg.role);
+  return entries.filter(
+    (entry) => entry.organizationIds.includes(activeOrg.orgId) && (office || !entry.officeOnly),
+  );
 }

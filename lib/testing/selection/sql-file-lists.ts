@@ -22,12 +22,13 @@ export const SERVICE_SQL_FILES: readonly string[] = [
 ];
 
 /**
- * Writes into a closed month, against its first close, the absences it misses, and the rules a
+ * Writes into a closed month, against its first close, the changes it misses, and the rules a
  * closed month freezes (`sql:closed-period-writes`).
  */
 export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'closed_period_writes.sql',
   'closed_months_missing_absences.sql',
+  'closed_month_changes.sql',
   'closed_month_absence_concurrency.sql',
   'first_period_close_concurrency.sql',
   'period_close_pending_corrections.sql',

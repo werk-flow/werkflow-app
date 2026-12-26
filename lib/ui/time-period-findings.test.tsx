@@ -75,7 +75,7 @@ function render(viewer: { isAdmin: boolean; isOffice: boolean }): string {
         periodId={PERIOD_ID}
         findings={FINDINGS}
         liveSessions={[]}
-        absenceDifferences={[]}
+        monthDifferences={[]}
         viewer={viewer}
       />
     </BannerProvider>,
@@ -149,7 +149,7 @@ describe('period findings', () => {
             startedAt: '2026-09-30T06:00:00.000Z',
             status: 'open' as const,
           }))}
-          absenceDifferences={undefined}
+          monthDifferences={undefined}
           viewer={{ isAdmin: true, isOffice: true }}
         />
       </BannerProvider>,
@@ -179,7 +179,7 @@ describe('recorded time that only Admin and Büro correct in the history', () =>
             periodId={PERIOD_ID}
             findings={[finding(0, kind, 'close_blocked')]}
             liveSessions={[]}
-            absenceDifferences={undefined}
+            monthDifferences={undefined}
             viewer={{ isAdmin: false, isOffice }}
           />
         </BannerProvider>,
@@ -203,15 +203,25 @@ describe('recorded time that only Admin and Büro correct in the history', () =>
   );
 });
 
-describe('absences a closed month misses', () => {
-  const TITLE = 'Abwesenheit weicht vom Abschluss ab';
-  const DIFFERENCES = [1, 0].map((index) => ({
+describe('changes a closed month misses', () => {
+  const TITLE = 'Angaben weichen vom Abschluss ab';
+  const DIFFERENCES: NonNullable<TimePeriodDetail['monthDifferences']> = [1, 0].map((index) => ({
     employeeRecordId: PEOPLE[index]?.id ?? '',
     employeeName: PEOPLE[index]?.name ?? '',
-    dates: ['2026-09-10', '2026-09-11'],
+    causes: [
+      {
+        cause: 'absence',
+        ranges: [
+          { start: '2026-09-10', end: '2026-09-10' },
+          { start: '2026-09-14', end: '2026-09-15' },
+        ],
+      },
+      { cause: 'schedule', ranges: [{ start: '2026-09-01', end: '2026-09-30' }] },
+      { cause: 'employment', ranges: [{ start: '2026-09-28', end: '2026-09-30' }] },
+    ],
   }));
   const closed = (
-    absenceDifferences: TimePeriodDetail['absenceDifferences'],
+    monthDifferences: TimePeriodDetail['monthDifferences'],
     isAdmin: boolean,
     findings: Finding[] = [],
   ) =>
@@ -221,18 +231,23 @@ describe('absences a closed month misses', () => {
           periodId={PERIOD_ID}
           findings={findings}
           liveSessions={[]}
-          absenceDifferences={absenceDifferences}
+          monthDifferences={monthDifferences}
           viewer={{ isAdmin, isOffice: true }}
         />
       </BannerProvider>,
     );
 
-  test('one card names each person with the days, before the other findings', () => {
+  test('one card names each person with what changed on which days, before the other findings', () => {
     const markup = closed(DIFFERENCES, true, FINDINGS);
     const absences = card(markup, TITLE);
     expect(absences).toContain('2 Personen');
     for (const { employeeName } of DIFFERENCES) expect(absences).toContain(employeeName);
-    expect(absences).toContain('10.09.2026, 11.09.2026');
+    const text = absences.replaceAll(/<[^>]+>/g, '');
+    expect(text).toContain('Abwesenheit: 10.09.2026, 14.09.2026 – 15.09.2026');
+    expect(text).toContain('Wochenplan: 01.09.2026 – 30.09.2026');
+    expect(text).toContain('Ein- oder Austritt: 28.09.2026 – 30.09.2026');
+    // A line breaks between two spans, never inside one.
+    expect(absences).toContain('</span>, <span class="whitespace-nowrap">14.09.2026 – 15.09.2026</span>');
     expect(markup.indexOf(`aria-label="${TITLE}"`)).toBeLessThan(
       markup.indexOf('aria-label="Arbeitszeitregel fehlt"'),
     );
@@ -283,7 +298,7 @@ describe('people outside the period by their entry and exit date', () => {
             finding(1, 'left_since_close', 'approval_required'),
           ]}
           liveSessions={[]}
-          absenceDifferences={undefined}
+          monthDifferences={undefined}
           viewer={viewer}
         />
       </BannerProvider>,
