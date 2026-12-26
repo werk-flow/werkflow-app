@@ -108,8 +108,17 @@ test('a phone keeps every filter in one sheet with its count', async ({ page }) 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?active_undated=1'));
   await expect(filter(list(page), 'Termin')).toBeHidden();
+  // The empty search keeps no room for its clear button, and the first letter does not move the text.
+  const search = list(page).getByRole('textbox', { name: 'Aufträge durchsuchen' });
+  await expect(search).toHaveCSS('padding-right', '12px');
+  await expect(search).toHaveCSS('padding-left', '36px');
+  await search.fill('B');
+  await expect(search).toHaveCSS('padding-right', '36px');
+  await expect(search).toHaveCSS('padding-left', '36px');
+  // A filter that a link set stays while the search is pending.
   const opener = list(page).getByRole('button', { name: /^Filter/ });
   await expect(opener).toHaveText('Filter1');
+  await search.fill('');
   await opener.click();
   const sheet = page.getByRole('dialog', { name: 'Filter' });
   for (const label of ['Monteur', 'Kunde'])
@@ -124,6 +133,37 @@ test('a phone keeps every filter in one sheet with its count', async ({ page }) 
   await expect(opener).toBeFocused();
   await expect(opener).toHaveText('Filter2');
 });
+
+const BOTH_CHIPS = '/ui-contracts?active_undated=1&active_type=jobs';
+
+for (const { width, wayOut } of [
+  { width: 1280, wayOut: 'Termin' },
+  { width: 375, wayOut: 'Filter' },
+])
+  test(`focus moves on when a chip leaves at ${width} px`, async ({ page }) => {
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    await page.setViewportSize({ width, height: 900 });
+    // The Parkplatz has its own „Termin“ and „Filter“; the way out stays in the list of the chip.
+    const opener = list(page).getByRole('button', { name: new RegExp(`^${wayOut}(?!.* entfernen$)`) });
+    const dateChip = list(page).getByRole('button', { name: 'Termin: Ohne Termin entfernen' });
+    const typeChip = list(page).getByRole('button', { name: 'Typ: Nur Aufträge entfernen' });
+    const showBoth = () => page.evaluate((href) => window.listNavigationContract.commit(href), BOTH_CHIPS);
+
+    await showBoth();
+    await dateChip.press('Enter');
+    await expect(typeChip).toBeFocused();
+    await settle(page);
+    await showBoth();
+    await typeChip.press('Enter');
+    await expect(dateChip).toBeFocused();
+    await dateChip.press('Enter');
+    await expect(opener).toBeFocused();
+    await settle(page);
+    await showBoth();
+    await list(page).getByRole('button', { name: 'Alle zurücksetzen' }).press('Enter');
+    await expect(dateChip).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
 
 for (const { width, order } of [
   { width: 375, order: ['Alle', 'In Ausführung', 'Unterbrochen', 'Nicht begonnen'] },

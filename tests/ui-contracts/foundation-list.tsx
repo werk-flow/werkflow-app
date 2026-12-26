@@ -546,16 +546,7 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
         }}
         phoneFilter={<ListFilterSheet filters={filters} loading={loading} />}
         filters={<ListFilters filters={filters} loading={loading} />}
-        chips={
-          <ListFilterChips
-            filters={filters}
-            reset={
-              <Button variant="link" onClick={reset}>
-                Alle zurücksetzen
-              </Button>
-            }
-          />
-        }
+        chips={<ListFilterChips filters={filters} onReset={reset} />}
         {...(loading && { detail: <ListPreviewSkeleton /> })}
         {...(preview && {
           detail: (

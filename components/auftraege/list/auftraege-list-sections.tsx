@@ -7,7 +7,6 @@ import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shar
 import { ListPagination } from '@/components/shared/list-pagination';
 import { ListPageToolbar } from '@/components/shared/list-toolbar';
 import { PageActionButton } from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
 import { PlainButton } from '@/components/ui/plain-button';
 import { retainPageEntries, type JobListPagination, type JobListSection } from '@/lib/jobs/list-page';
 import { resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
@@ -105,21 +104,7 @@ export function useJobListFilterSlots(
   return {
     phoneFilter: <ListFilterSheet filters={filters} />,
     filters: <ListFilters filters={filters} />,
-    chips: (
-      <ListFilterChips
-        filters={filters}
-        reset={
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            onClick={() => query.changeFilters(EMPTY_FILTER_STATE)}
-          >
-            Alle zurücksetzen
-          </Button>
-        }
-      />
-    ),
+    chips: <ListFilterChips filters={filters} onReset={() => query.changeFilters(EMPTY_FILTER_STATE)} />,
   };
 }
 
