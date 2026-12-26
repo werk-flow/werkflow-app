@@ -7,10 +7,11 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getProfileAvatarUrl } from '@/lib/profile-avatar';
 import type { UserProfile } from '@/lib/profile-reference';
-import { isAuthError, isAuthSessionMissingError, type User } from '@supabase/supabase-js';
+import { isAuthError, isAuthSessionMissingError, type AuthError, type User } from '@supabase/supabase-js';
 import { AuthUnavailableError, isRejectedIdentity } from '@/lib/auth/identity-errors';
 import { logReadFailure } from './read-request-cache';
 import { CachedReadError, failCachedRead } from './cached-read-failure';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { UserOrg } from '@/lib/org/types';
 import { Constants, type Database, type Json } from '@werkflow/database-types';
 import { getAuftraegePreferencesFromJson, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
@@ -41,7 +42,9 @@ const REVALIDATE_SECONDS = 300; // 5 minutes safety net
 type ServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 /** The stored session's access token, refreshed when it has expired; no token when the session cannot be refreshed. */
-async function readSessionToken(supabase: ServerClient) {
+export async function readSessionToken(
+  supabase: ServerClient,
+): Promise<{ token: string | undefined; error: AuthError | null }> {
   try {
     const { data, error } = await supabase.auth.getSession();
     return { token: data.session?.access_token, error };
@@ -179,6 +182,8 @@ export async function getCachedUser(): Promise<{ data: { user: User | null } }> 
  */
 type MembershipCandidate = UserOrg & {
   employeeRecordId: string | null;
+  /** WerkFlow released the automations to the organization, and the person does its office work. */
+  hasAutomations: boolean;
   hasAccessBlocker: boolean;
   accessLifecycle: {
     state: Database['public']['Enums']['personnel_access_state'];
@@ -197,6 +202,7 @@ const membershipRowsSchema = z.array(
         id: z.string(),
         name: z.string(),
         unique_code: z.string(),
+        automation_releases: z.object({ organization_id: z.string() }).nullish(),
         employee_records: z
           .array(
             z.object({
@@ -239,6 +245,7 @@ function readMembershipRows(userId: string, rows: unknown): MembershipCandidate[
         role: membership.role,
         joinedAt: membership.joined_at,
         employeeRecordId: employee?.id ?? null,
+        hasAutomations: canDoOfficeWork(membership.role) && Boolean(organization.automation_releases),
         hasAccessBlocker: (employee?.personnel_onboarding_requirements.length ?? 0) > 0,
         accessLifecycle: lifecycle
           ? {
@@ -277,7 +284,7 @@ const loadMembershipCandidates = memoizeRequestRead(
       .select(
         `
       organization_id, role, joined_at,
-      organizations (id, name, unique_code,
+      organizations (id, name, unique_code, automation_releases (organization_id),
         employee_records (id, user_id,
           personnel_access_lifecycles!personnel_access_lifecycles_employee_org_fkey (state, scheduled_state, scheduled_for),
           personnel_onboarding_requirements!personnel_onboarding_requirements_employee_org_fkey (id)
@@ -346,6 +353,15 @@ export async function getCachedMemberships(userId: string, caller?: VerifiedCall
 export async function getOwnEmployeeRecordId(userId: string, organizationId: string): Promise<string | null> {
   const memberships = await readOperationalMemberships(userId);
   return memberships.find((membership) => membership.orgId === organizationId)?.employeeRecordId ?? null;
+}
+
+/**
+ * The organizations whose „Automationen“ the person's office sidebar shows, from the same membership read, so the
+ * layout asks the database nothing more. The page and every action check the release themselves.
+ */
+export async function getAutomationOrganizationIds(userId: string): Promise<string[]> {
+  const memberships = await readOperationalMemberships(userId);
+  return memberships.filter(({ hasAutomations }) => hasAutomations).map(({ orgId }) => orgId);
 }
 
 /** Always a fresh read: `get_caller_memberships` returns no organization where the person's access has not begun. */

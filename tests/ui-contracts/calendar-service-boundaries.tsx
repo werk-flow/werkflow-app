@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { CalendarBoardContext } from '@/lib/calendar/board';
 import type { CalendarWindowInput, CalendarWindowResult } from '@/lib/calendar/actions';
 import type { CalendarBoardInput, CalendarBoardResult } from '@/lib/calendar/board-actions';
 import type { CalendarJob } from '@/lib/jobs/types';
@@ -56,7 +57,10 @@ declare global {
         row?: Record<string, unknown>,
         commitTimestamp?: string,
       ) => void;
+      /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
+      plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
       /** While true, each parked-jobs read waits for `resolveParked`. */
+      rejectParked: boolean;
       holdParked: boolean;
       parkedReads: number;
       resolveParked: (label: string) => void;
@@ -73,6 +77,7 @@ window.calendarContract = {
   reads: [],
   windowSignals: [],
   boardSignals: [],
+  rejectParked: false,
   holdParked: false,
   parkedReads: 0,
   resolveParked(label) {
@@ -155,6 +160,7 @@ window.calendarContract = {
 /** The parked-jobs read of the calendar fixture; empty at once unless the spec holds it. */
 export function readParkedJobsContract(): Promise<{ success: true; jobs: CalendarJob[] }> {
   window.calendarContract.parkedReads += 1;
+  if (window.calendarContract.rejectParked) return Promise.reject(new Error('Parkplatz'));
   if (!window.calendarContract.holdParked) return Promise.resolve({ success: true, jobs: [] });
   return new Promise((resolve) =>
     parkedReads.push((label) => resolve({ success: true, jobs: [contractJob(label)] })),
@@ -191,6 +197,17 @@ export function fetchCalendarWindow(
 ): Promise<CalendarWindowResult> {
   window.calendarContract.reads.push(input);
   window.calendarContract.windowSignals.push(signal);
+  const { plan } = window.calendarContract;
+  if (plan)
+    return Promise.resolve({
+      success: true,
+      entries: [],
+      jobs: plan.jobs,
+      vacation: [],
+      sickness: [],
+      holidays: { holidayRegion: null, holidayRegionHistory: [], closureDays: [] },
+      changeRequestMap: {},
+    });
   return new Promise((resolve) => reads.push({ input, resolve }));
 }
 // The board context rides beside every window read; the contracts count the window reads.
@@ -199,6 +216,8 @@ export async function getCalendarBoard(
   signal?: AbortSignal,
 ): Promise<CalendarBoardResult> {
   window.calendarContract.boardSignals.push(signal);
+  const { plan } = window.calendarContract;
+  if (plan) return { success: true, ...plan.board };
   return { success: true, rows: [], days: [], dispatch: [], materialDemandJobIds: [], rowlessAssignees: [] };
 }
 export async function getChangeRequestsForEntries(): Promise<{ success: true; requests: [] }> {
@@ -235,3 +254,14 @@ export function createSupabaseBrowserClient() {
     },
   };
 }
+
+export function CalendarDialogs() {
+  return null;
+}
+export function CalendarEntryDialog() {
+  return null;
+}
+export function ManualEntryDialog() {
+  return null;
+}
+export async function saveCalendarPreferences() {}

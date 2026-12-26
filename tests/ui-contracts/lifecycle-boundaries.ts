@@ -1,4 +1,5 @@
-import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
+import type { ActionResult } from '@/lib/action-result';
+import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import type { FeedbackFixtureName } from './feedback-boundaries';
 import type { CheckoutFixtureName } from './organization-checkout-boundaries';
@@ -13,6 +14,11 @@ type LifecycleBoundaryState = {
   transitions: number;
   /** Resolves when the snapshot reads that start meanwhile may answer. */
   readsHeld?: Promise<void>;
+  /** The dependency dialog's choice reads, as `<type>:<query>`. */
+  predecessorReads: string[];
+  /** Resolves when the choice reads that start meanwhile may answer. */
+  predecessorsHeld?: Promise<void>;
+  failPredecessors?: boolean;
 };
 
 declare global {
@@ -32,6 +38,7 @@ declare global {
       | 'planning-options'
       | 'presentation'
       | 'interaction-registry'
+      | 'list-drafts'
       | 'focus'
       | 'return-focus'
       | 'return-focus-month'
@@ -54,6 +61,7 @@ declare global {
       | 'photo-viewer'
       | 'table-columns'
       | 'approvals'
+      | 'approvals-earlier-role'
       | 'wait-line'
       | 'personnel'
       | 'join-requests'
@@ -83,6 +91,7 @@ declare global {
       | 'calendar-day'
       | 'calendar-day-loading'
       | 'calendar-month'
+      | 'calendar-park'
       | 'organization'
       | 'organization-export'
       | 'company-profile'
@@ -106,6 +115,7 @@ declare global {
       | 'sidebar-fit'
       | 'app-shell-skeleton'
       | 'lazy-dialog'
+      | 'warning-download'
       | 'lazy-sections'
       | 'clock'
       | 'clock-overview'
@@ -127,15 +137,19 @@ declare global {
       | 'customer-communication'
       | 'request-capture'
       | 'request-attach'
+      | 'request-record'
       | 'global-search'
       | 'billing-parties'
       | 'sickness-record'
+      | 'sickness-sections'
       | 'absence-picker'
       | 'schedule-parked-picker'
+      | 'vacation-request'
       | 'problem-report'
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-filing'
+      | 'inventory-refresh'
       | 'inventory-unit'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'
@@ -153,6 +167,7 @@ declare global {
       | 'leistungen'
       | 'leistungen-packages'
       | 'textbausteine'
+      | 'automations'
       | 'customer-conditions'
       | 'customer-conditions-section'
       | 'customer-payment-terms'
@@ -173,6 +188,7 @@ declare global {
       | 'maintenance-billing-workspace-error'
       | 'maintenance-due-action'
       | 'maintenance-follow-up'
+      | 'maintenance-create'
       | 'maintenance-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
@@ -191,6 +207,7 @@ export function initializeLifecycleBoundary(): void {
   window.uiContractLifecycle = {
     rejectTransition: false,
     transitions: 0,
+    predecessorReads: [],
     snapshot: {
       targetType: 'job',
       targetId: 'contract-job',
@@ -223,12 +240,6 @@ export function initializeLifecycleBoundary(): void {
       readinessLoadFailed: false,
       ownOwnerId: null,
       ownerOptions: [],
-      predecessorOptions: {
-        job: [],
-        project: [],
-        instruction: [],
-        declared: [],
-      },
       ...window.uiContractLifecycleSeed,
     },
   };
@@ -249,6 +260,28 @@ export async function getWorkLifecycleSnapshot(): Promise<{
     success: true,
     snapshot: structuredClone(window.uiContractLifecycle.snapshot),
   };
+}
+
+const PREDECESSORS: Record<string, WorkEntityOption[]> = {
+  'job:': [
+    { value: 'job-1', label: 'AUF-2026-1 · Heizung warten' },
+    { value: 'job-2', label: 'AUF-2026-2 · Bad sanieren' },
+  ],
+  'job:Lüftung': [{ value: 'job-90', label: 'AUF-2026-90 · Lüftung einbauen' }],
+  'project:': [{ value: 'project-1', label: 'PRJ-2026-1 · Neubau Süd' }],
+};
+
+export async function readPredecessorsContract(
+  input: unknown,
+): Promise<ActionResult<{ options: WorkEntityOption[] }>> {
+  if (!input || typeof input !== 'object' || !('type' in input) || !('query' in input))
+    throw new Error('A predecessor read names its kind and query.');
+  const read = `${String(input.type)}:${String(input.query)}`;
+  const state = window.uiContractLifecycle;
+  state.predecessorReads.push(read);
+  await state.predecessorsHeld;
+  if (state.failPredecessors) return { success: false, error: 'work_options_load_failed' };
+  return { success: true, options: PREDECESSORS[read] ?? [] };
 }
 
 export async function transitionWorkExecution(

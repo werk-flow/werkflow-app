@@ -144,7 +144,13 @@ export function EntryDetailsDialog(props: EntryDetailsDialogProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Eintrag Details</DialogTitle>
-          <DialogDescription>{getEntryDetailsDescription(session, snapshot.isOrphan)}</DialogDescription>
+          <DialogDescription>
+            {getEntryDetailsDescription(
+              session,
+              snapshot.isOrphan,
+              details.contentProps.breaks.totalWorkMinutes,
+            )}
+          </DialogDescription>
         </DialogHeader>
 
         <DialogBody className="space-y-4">

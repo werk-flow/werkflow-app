@@ -31,7 +31,6 @@ import {
   employeeAssignmentSearch,
   escapeRegExp,
   expectGone,
-  listEntry,
   listPager,
   metadataField,
   pendingRow,
@@ -930,14 +929,7 @@ const WORK_LIST_COPY = {
 } as const;
 
 /** The sortable column headings of the list, in display order. */
-export const WORK_LIST_SORT_COLUMNS = [
-  'Nr',
-  'Titel / Beschreibung',
-  'Kunde',
-  'Status',
-  'Priorität',
-  'Datum',
-] as const;
+export const WORK_LIST_SORT_COLUMNS = ['Auftrag', 'Nr', 'Kunde', 'Status', 'Priorität', 'Datum'] as const;
 
 /** The list's „Aktuelle Aufträge und Projekte“ section. */
 export function workListSection(page: Page): Locator {
@@ -1018,10 +1010,16 @@ export function workListFilterSheet(page: Page): Locator {
 
 /** The actions menu button of the job or project with this number: its table row, or its card on a phone. */
 export function workListRowActionsButton(page: Page, number: string): Locator {
-  return listEntry(workListSection(page), { has: page.getByText(number, { exact: true }) }).getByRole(
-    'button',
-    { name: SHARED_COPY.action.openActions, exact: true },
-  );
+  const section = workListSection(page);
+  return confirmed(
+    section
+      .getByRole('row')
+      .or(section.locator('div:has(> [data-slot="list-row"])'))
+      .filter({ has: page.getByText(number, { exact: true }), visible: true }),
+  ).getByRole('button', {
+    name: SHARED_COPY.action.openActions,
+    exact: true,
+  });
 }
 
 /** The delete item of an open list row menu. */
@@ -1476,6 +1474,25 @@ export async function createJob(
   await expect(pendingRow(page, options.jobNumber)).toHaveCount(0);
   const confirmedJobNumber = visibleText(page, options.jobNumber, true);
   await expect(confirmedJobNumber).toBeVisible();
+}
+
+/**
+ * Creates a job from its project's page. A cancelled or finished project takes a new job only here: the
+ * job form's project field does not offer it.
+ */
+export async function createJobOnProjectPage(
+  page: Page,
+  options: { projectNumber: string; jobNumber: string; title: string },
+): Promise<void> {
+  await page.goto(`/auftraege/projekt/${options.projectNumber}`);
+  await projectAddJobButton(page).click();
+  const dialog = projectCreateJobDialog(page);
+  await fillJobNumber(jobFormField(dialog, 'number'), options.jobNumber);
+  await jobFormField(dialog, 'title').fill(options.title);
+  await workCreateSubmit(dialog, 'job').click();
+  // This dialog closes only after the save.
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, options.jobNumber, true)).toBeVisible();
 }
 
 export async function createProject(

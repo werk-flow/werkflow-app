@@ -24,7 +24,7 @@ name: CI
 on:
   # No label event starts a run: a relabel on the same commit cancelled the run in progress and
   # left the required `Check` failed or "Expected". The Fast job reads the PR's labels at run
-  # time. list-growth.yml reruns Fast for growth approvals and Plan for CI cost approvals.
+  # time, and list-growth.yml reruns it when a growth label changes.
   # Marking a draft ready starts no run: the draft's run already is the PR's whole run.
   # Only a new head starts a run: GitHub counts only the newest run of this workflow on a commit, so
   # a title or body edit's run displaced the head's green Check and left it "Expected" (2026-11-23,
@@ -85,12 +85,10 @@ jobs:
     name: Plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Reads passed queue runs and CI cost explanations.
+    # Lists the merge queue's runs of this workflow.
     permissions:
       contents: read
       actions: read
-      issues: read
-      pull-requests: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       browser: ${{ steps.plan.outputs.browser }}
@@ -201,7 +199,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
-      fail-fast: false
+      # As the browser shards below.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.component_shards || '[]') }}
     steps:
@@ -337,7 +336,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      # A failed shard already takes its PR out of the merge queue, and the entries behind it wait
+      # for this run to end, so it cancels the other shards. Every other run finds every failure.
+      fail-fast: ${{ github.event_name == 'merge_group' }}
       # Only the queue's run, a push to main and a full run start shards, every shard at once: the
       # queue and the release wait on them.
       max-parallel: 10

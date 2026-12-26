@@ -266,26 +266,28 @@ interface PlanningEntrySubmitFooterProps {
   submitting: boolean;
   /** The default recipient is still resolving; planning before that would drop it. */
   resolvingDefaults: boolean;
-  hasConflicts: boolean;
+  /** The fingerprint of the shown warnings, which the submit confirms; null without warnings. */
+  shownWarnings: string | null;
 }
 
 /** The one submit; it names the reason step once the check returned warnings. */
 export function PlanningEntrySubmitFooter({
   submitting,
   resolvingDefaults,
-  hasConflicts,
+  shownWarnings,
 }: PlanningEntrySubmitFooterProps) {
   return (
     <DialogFooter className="pt-4">
       <Button
         pending={submitting}
         type="submit"
+        value={shownWarnings ?? undefined}
         className="w-full"
         disabled={submitting || resolvingDefaults}
       >
         {submitting
           ? 'Planung wird geprüft …'
-          : hasConflicts
+          : shownWarnings !== null
             ? 'Mit Begründung planen'
             : 'Planung prüfen und speichern'}
       </Button>

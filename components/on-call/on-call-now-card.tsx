@@ -14,8 +14,9 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { isOnCallAt, nextShiftChange, shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallOverview, OnCallShift } from '@/lib/on-call/types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { phoneHref } from '@/lib/ui/contact-links';
 
-import { phoneHref, shiftSpanLabel } from './on-call-labels';
+import { shiftSpanLabel } from './on-call-labels';
 
 /**
  * „Bereitschaft jetzt“ for every member of the active organization. The card

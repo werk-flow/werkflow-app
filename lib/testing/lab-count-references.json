@@ -147,11 +147,29 @@
               },
               "runKeys": ["2026-12-26T003013843Z-31a21c"],
               "reason": "werk-flow/werkflow-planning#1339: the 7754 bytes that name script files no longer count as this answer's size. Its full size in this run is 96109 bytes, inside the bounds of the old reference 95412."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 1, "tolerance": 0 }
+              },
+              "runKeys": ["2026-12-26T093057937Z-7c6211"],
+              "reason": "The job list's 10 loading rows use less markup. Against main's build at 3b3493d8b on the same day (88,222 bytes) the page is 7,918 bytes smaller: the loading rows lose 6,780 characters (19,310 to 12,530), the other table and list rows 952 and the rest of the markup 425, while the row with the job gains 126 and the page data 428; 276 more bytes are script file names, which do not count. Both pages hold the same job with its number, title, customer, status, priority, date and technician, the same filters and 15 buttons, and the same field names in the page data. This branch adds the row's link to the job and the technician's first name."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 17297, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 88355, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 17466, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 80304, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 1, "tolerance": 0 }
         },
         "font": {
@@ -235,10 +253,28 @@
               },
               "runKeys": ["2026-12-25T100538897Z-9c5766"],
               "reason": "#1467 loads the job page's dialogs only when they open, so the field start loads about 7 kB less; #1475 took its reference from a build before it"
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T062852499Z-e22bdc"],
+              "reason": "Six office dialogs and the Skonto form download on intent instead of with the job page the list prefetches (#1486); same page, same component count, all field journeys pass"
             }
           ],
           "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 661508, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -1077,7 +1113,23 @@
           "tolerance": 0
         },
         "backendRequests": {
-          "reference": 29,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 29,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 27,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
+            }
+          ],
+          "reference": 27,
           "tolerance": 1
         },
         "componentRenders": {
@@ -1095,9 +1147,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-5cda6b"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 513,
+                "tolerance": 10
+              },
+              "to": {
+                "reference": 495,
+                "tolerance": 10
+              },
+              "runKeys": ["2026-12-25T190737040Z-8f1c1f"],
+              "reason": null
             }
           ],
-          "reference": 513,
+          "reference": 495,
           "tolerance": 10
         }
       },
@@ -1437,9 +1503,23 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
@@ -1815,9 +1895,23 @@
               },
               "runKeys": ["2026-12-25T090922068Z-4c86a3"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 47,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 45,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T032349112Z-93d1ef"],
+              "reason": null
             }
           ],
-          "reference": 47,
+          "reference": 45,
           "tolerance": 1
         }
       },
@@ -3190,7 +3284,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 7596,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 7596,
+                "tolerance": 201
+              },
+              "to": {
+                "reference": 6402,
+                "tolerance": 201
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
+            }
+          ],
+          "reference": 6402,
           "tolerance": 201
         }
       },
@@ -3232,11 +3342,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 8053 bytes that name script files no longer count as this answer's size. Its full size in this run is 419160 bytes, inside the bounds of the old reference 418399."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "document:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 411107, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": { "reference": 50, "tolerance": 1 }
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 4,250 bytes escaped in the document for 50 entries. The page still has its 50 rows."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 27031, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 411107, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 26818, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 406858, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": { "reference": 50, "tolerance": 1 }
         },
         "font": {
@@ -3270,11 +3398,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 4931 bytes that name script files no longer count as this answer's size. Its full size in this run is 69613 bytes, inside the bounds of the old reference 69550."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 6928, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 64682, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+                "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 6928, "tolerance": { "relative": 0.9874, "absolute": 512 } },
-          "decodedBytes": { "reference": 64682, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13371, "tolerance": { "relative": 0.9874, "absolute": 512 } },
+          "decodedBytes": { "reference": 60833, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -4093,9 +4239,23 @@
               },
               "runKeys": ["2026-12-25T112446404Z-016455"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "backendRequests",
+              "from": {
+                "reference": 77,
+                "tolerance": 1
+              },
+              "to": {
+                "reference": 74,
+                "tolerance": 1
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": null
             }
           ],
-          "reference": 77,
+          "reference": 74,
           "tolerance": 1
         },
         "componentRenders": {
@@ -4127,9 +4287,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-965990"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 1359,
+                "tolerance": 31
+              },
+              "to": {
+                "reference": 1323,
+                "tolerance": 31
+              },
+              "runKeys": ["2026-12-26T062759880Z-97c1cf"],
+              "reason": null
             }
           ],
-          "reference": 1359,
+          "reference": 1323,
           "tolerance": 31
         }
       },
@@ -4177,11 +4351,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 1689 bytes that name script files no longer count as this answer's size. Its full size in this run is 15033 bytes, inside the bounds of the old reference 14925."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/auftraege/[jobNumber]",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+                "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T050353813Z-ee845c"],
+              "reason": "The choices of the dependency dialog no longer travel with the job page; the dialog reads them when it opens (werk-flow/werkflow-app#1587)."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 5412, "tolerance": { "relative": 1, "absolute": 512 } },
-          "decodedBytes": { "reference": 13344, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 5568, "tolerance": { "relative": 1, "absolute": 512 } },
+          "decodedBytes": { "reference": 10462, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {
@@ -4580,9 +4772,23 @@
               },
               "runKeys": ["2026-12-25T065412421Z-965990"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 689,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 668,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
             }
           ],
-          "reference": 689,
+          "reference": 668,
           "tolerance": 15
         }
       },
@@ -5038,7 +5244,23 @@
           "tolerance": 1
         },
         "componentRenders": {
-          "reference": 3907,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3907,
+                "tolerance": 101
+              },
+              "to": {
+                "reference": 3080,
+                "tolerance": 101
+              },
+              "runKeys": ["2026-12-25T173147091Z-92e229"],
+              "reason": null
+            }
+          ],
+          "reference": 3080,
           "tolerance": 101
         }
       },
@@ -5062,11 +5284,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 4953 bytes that name script files no longer count as this answer's size. Its full size in this run is 69642 bytes, inside the bounds of the old reference 69495."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "action:/auftraege",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 7027, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 64689, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+                "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-26T051705606Z-329b17"],
+              "reason": "Intended: a page entry of the list of Aufträge no longer carries its five job counts, which no reader in the browser used; the project carries them once (werk-flow/werkflow-planning#1260). The four counts the reference included weigh 3,850 bytes for 50 entries. The page still has its 50 rows."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 7027, "tolerance": { "relative": 0.0193, "absolute": 512 } },
-          "decodedBytes": { "reference": 64689, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 13705, "tolerance": { "relative": 0.0193, "absolute": 512 } },
+          "decodedBytes": { "reference": 60840, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "api:/api/attention-counts": {
@@ -5329,7 +5569,23 @@
           "tolerance": 0
         },
         "componentRenders": {
-          "reference": 2259,
+          "changes": [
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 2259,
+                "tolerance": 45
+              },
+              "to": {
+                "reference": 2170,
+                "tolerance": 45
+              },
+              "runKeys": ["2026-12-25T124731464Z-9f0142"],
+              "reason": null
+            }
+          ],
+          "reference": 2170,
           "tolerance": 45
         }
       },

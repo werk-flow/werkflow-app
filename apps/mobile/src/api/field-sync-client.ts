@@ -7,21 +7,28 @@ import type { AppSession, Binding } from '@/session/session';
 /** `ended`: the session of the request is over, and nothing of its answer may reach the screen. */
 export type Answer<T> =
   | { kind: 'ok'; value: T }
-  | { kind: 'refused'; code: string }
+  | { kind: 'refused'; status: number; verdict: Verdict }
   | { kind: 'ended' | 'offline' | 'failed' };
 
 /** `replaced`: a newer tap took the place of this choice. */
 export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
 
 /** The path starts with the API's own, so none can name another server, as `//other.example` would. */
-type FieldSyncRequest = { path: `/api/field-sync/v1/${string}`; method?: 'GET' | 'POST'; body?: string };
+type FieldSyncRequest = {
+  path: `/api/field-sync/v1/${string}`;
+  method?: 'GET' | 'POST';
+  body?: string;
+  /** Starts only while the app is open, also when the app is left during the wait for a new token. */
+  onlyOpen?: boolean;
+};
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
+type Verdict = z.infer<typeof verdictSchema>;
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 
 /** Whether the server itself refused with this verdict: a proxy in front of it may answer 401 or 403 too. */
 const refusedWith = (
-  answer: { status: number; verdict: z.infer<typeof verdictSchema> | undefined } | null,
+  answer: { status: number; verdict: Verdict | undefined } | null,
   status: 401 | 403,
   { outcome, code }: FieldSyncVerdict,
 ): boolean =>
@@ -54,10 +61,10 @@ export function createFieldSyncClient({
     token: string,
     binding: Binding,
     organizationId: string | null,
-    { path, method = 'GET', body }: FieldSyncRequest,
+    { path, method = 'GET', body, onlyOpen = false }: FieldSyncRequest,
   ) {
-    // The session may have ended since its token was handed out.
-    if (!session.isLive(binding)) return null;
+    // The session may have ended, or the app been left, since the token was handed out.
+    if (!session.isLive(binding) || (onlyOpen && session.visit() === null)) return null;
     const stopped = new AbortController();
     const stop = () => stopped.abort();
     const timer = setTimeout(stop, REQUEST_TIMEOUT_MS);
@@ -115,7 +122,7 @@ export function createFieldSyncClient({
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
     return answer.status < 500 && answer.verdict
-      ? { kind: 'refused', code: answer.verdict.code }
+      ? { kind: 'refused', status: answer.status, verdict: answer.verdict }
       : { kind: 'failed' };
   }
 
