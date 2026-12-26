@@ -8,6 +8,18 @@ import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory'
 import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
 import { PAGE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 
+function tabValues(array: ts.ArrayLiteralExpression) {
+  const literal = array.elements.map((element) => {
+    if (!ts.isObjectLiteralExpression(element)) return undefined;
+    const property = element.properties.find(
+      (candidate): candidate is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(candidate) && candidate.name.getText() === 'value',
+    );
+    return property && ts.isStringLiteral(property.initializer) ? property.initializer.text : undefined;
+  });
+  return literal.every((value): value is string => value !== undefined) ? literal : undefined;
+}
+
 /**
  * The `value` of every registry `TabsTrigger` per file outside components/ui.
  * A literal is read directly; `value={tab.value}` inside a `.map` over a
@@ -35,16 +47,8 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
         if (!ts.isArrayLiteralExpression(declaration.initializer)) continue;
-        const literal = declaration.initializer.elements.map((element) => {
-          if (!ts.isObjectLiteralExpression(element)) return undefined;
-          const property = element.properties.find(
-            (candidate): candidate is ts.PropertyAssignment =>
-              ts.isPropertyAssignment(candidate) && candidate.name.getText() === 'value',
-          );
-          return property && ts.isStringLiteral(property.initializer) ? property.initializer.text : undefined;
-        });
-        if (literal.every((value): value is string => value !== undefined))
-          arrays.set(declaration.name.text, literal);
+        const literal = tabValues(declaration.initializer);
+        if (literal) arrays.set(declaration.name.text, literal);
       }
     }
     const found: string[] = [];
@@ -60,6 +64,17 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       }
       return undefined;
     }
+    /** The array behind `TABS.map(…)`, which adds what the page has read, such as a count, to each named tab. */
+    function unmapped(node: ts.Expression | undefined): ts.Expression | undefined {
+      return node &&
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'map' &&
+        // A callback that sets `value` itself shows other tabs than the array names.
+        !/\bvalue:/.test(node.arguments[0]?.getText() ?? '')
+        ? node.expression.expression
+        : node;
+    }
     function pageTabs(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement) {
       const list = node.tagName.getText() !== 'PageTabs';
       const attr = node.attributes.properties.find(
@@ -68,15 +83,23 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       );
       if (list && !attr) return;
       const initializer = attr?.initializer;
-      const expression = initializer && ts.isJsxExpression(initializer) ? initializer.expression : undefined;
+      const expression =
+        initializer && ts.isJsxExpression(initializer) ? unmapped(initializer.expression) : undefined;
       const items =
         list && expression && ts.isObjectLiteralExpression(expression)
-          ? expression.properties.find(
-              (part): part is ts.PropertyAssignment =>
-                ts.isPropertyAssignment(part) && part.name.getText() === 'items',
-            )?.initializer
+          ? unmapped(
+              expression.properties.find(
+                (part): part is ts.PropertyAssignment =>
+                  ts.isPropertyAssignment(part) && part.name.getText() === 'items',
+              )?.initializer,
+            )
           : expression;
-      const options = items && ts.isIdentifier(items) ? arrays.get(items.text) : undefined;
+      const options =
+        items && ts.isArrayLiteralExpression(items)
+          ? tabValues(items)
+          : items && ts.isIdentifier(items)
+            ? arrays.get(items.text)
+            : undefined;
       if (options) found.push(...options);
       else unresolved.push(`${file}: give PageTabs a named array of literal tab values`);
     }
@@ -191,18 +214,45 @@ test('a new tab value and a computed value are reported', () => {
   ]);
 });
 
+test('a changing tab count leaves its literal value visible to the inventory', () => {
+  const file = 'components/example.tsx';
+  const { values, unresolved } = scanTabTriggers(
+    new Map([
+      [file, '<ListPageContent tabs={{items:[{value:"alle"}, {value:"wartet", ...(count && {count})}]}} />'],
+    ]),
+  );
+  expect(unresolved).toEqual([]);
+  expect(values.get(file)).toEqual(['alle', 'wartet']);
+});
+
 test('page tabs expose every item to the same inventory, including an unknown source', () => {
+  const file = 'components/example.tsx';
+  for (const items of ['T', 'T.map((tab) => ({...tab, count: 1}))']) {
+    const { values, unresolved } = scanTabTriggers(
+      new Map([
+        [
+          file,
+          `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:${items}}}/><PageTabs items={computed()}/></>;`,
+        ],
+      ]),
+    );
+    expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
+    expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
+      `${file}: tab "alle" is missing from the tab inventory`,
+    ]);
+  }
+});
+
+test('a mapped tab list whose callback sets the values itself is reported', () => {
   const file = 'components/example.tsx';
   const { values, unresolved } = scanTabTriggers(
     new Map([
       [
         file,
-        'const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:T}}/><PageTabs items={computed()}/></>;',
+        'const T = [{value:"aktiv"}]; const view = <PageTabs items={T.map((tab) => ({...tab, value:"neu"}))}/>;',
       ],
     ]),
   );
+  expect(values.get(file)).toBeUndefined();
   expect(unresolved).toEqual([`${file}: give PageTabs a named array of literal tab values`]);
-  expect(tabInventoryProblems(values, new Map([[file, new Set(['aktiv'])]]))).toEqual([
-    `${file}: tab "alle" is missing from the tab inventory`,
-  ]);
 });

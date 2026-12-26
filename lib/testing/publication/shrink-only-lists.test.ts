@@ -1,6 +1,6 @@
 // check:changed scans lib/testing/{interaction-audit/baseline,journey-clicks,lab-shift-baseline}.json
 // check:changed scans lib/testing/skeleton-geometry/*.json
-// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json
+// check:changed scans lib/testing/drift/{converted-files,unconverted-screens}.json lib/testing/drift/converted/*.json
 // Rule test: a shrink-only list never gains an entry or raises a ceiling against the publication base.
 // check:changed scans lib/ui/{forbidden-action,primary-actions,status-map}-baseline.json
 // check:changed scans eslint-rules/*-ratchet.json lib/{ai,conventions,security}/*.json lib/testing/selection/change-triggers.ts
@@ -12,13 +12,14 @@
 // check:changed scans lib/{ai/live/transfer-budget,attention/count-volume,realtime/debounce-ownership,ui/empty-state-copy}.test.ts
 // check:changed scans lib/{security/rate-limit-inventory,testing/spec-support/{confirmed-locators,persisted-returns}}.test.ts
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   committedFileText,
+  folderText,
   growthProblems,
   listEntries,
+  publicationBase,
   SHRINK_ONLY_LISTS,
   shrinkOnlyProblems,
   type ShrinkOnlyList,
@@ -28,17 +29,13 @@ const repositoryRoot = resolve(import.meta.dir, '../../..');
 /** CI sets it from the owner's `approved: list growth` label on the pull request; nobody else sets it. */
 const GROWTH_APPROVED = process.env.SHRINK_ONLY_GROWTH_APPROVED === 'true';
 
-/** The merge base with main, the branch every pull request merges into: what the change adds to. */
-function publicationBase(): string {
-  return execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
-    cwd: repositoryRoot,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
-}
-
 function workingTreeText(file: string): string | null {
   const path = resolve(repositoryRoot, file);
+  if (file.endsWith('/'))
+    return folderText(
+      readdirSync(path).map((name) => `${file}${name}`),
+      workingTreeText,
+    );
   return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
@@ -48,7 +45,7 @@ test('every registered shrink-only list is found in the working tree', () => {
 });
 
 test('no shrink-only list grew since the merge base with main', () => {
-  const base = publicationBase();
+  const base = publicationBase(repositoryRoot);
   expect(
     shrinkOnlyProblems(
       (file) => committedFileText(repositoryRoot, base, file),

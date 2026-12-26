@@ -35,7 +35,9 @@ const graph = new Map<string, string[]>([
 const plan = (
   changedFiles: readonly string[] | undefined,
   options: {
+    fullRun?: string;
     fullReason?: string;
+    lintOnly?: string[];
     everyGroupOf?: Partial<Record<'ui' | 'sql' | 'static', string>>;
     rowChanges?: string[];
     graph?: Map<string, string[]>;
@@ -46,7 +48,9 @@ const plan = (
     groups,
     graph: options.graph ?? graph,
     changedFiles,
-    fullReason: options.fullReason,
+    lintOnly: options.lintOnly ?? [],
+    fullRun: options.fullRun,
+    fullReason: options.fullReason ?? options.fullRun,
     everyGroupOf: options.everyGroupOf ?? {},
     rowChanges: options.rowChanges ?? [],
     // Tailwind scans the components here; a scanned file is covered by its own test.
@@ -60,7 +64,8 @@ const selected = (result: ReturnType<typeof fastTierPlan>): Record<string, strin
   static: result.static,
   lint: result.lint,
 });
-const EVERY_GATE = ['static:typecheck', 'static:docs', 'static:coverage', 'static:dependencies'];
+const EVERY_GATE = ['static:typecheck', 'static:docs', 'static:coverage'];
+const AUDIT = 'static:dependencies';
 const EVERYTHING = {
   components: ['ui:contracts:calendar', 'ui:contracts:time'],
   unit: ['unit:all'],
@@ -70,8 +75,9 @@ const EVERYTHING = {
 };
 
 test('an unreadable diff, a full run and an every-group input take every group of every kind', () => {
-  expect(selected(plan(undefined))).toEqual(EVERYTHING);
-  expect(selected(plan(['docs/README.md'], { fullReason: 'Nightly run' }))).toEqual(EVERYTHING);
+  const audited = { ...EVERYTHING, static: [...EVERY_GATE, AUDIT] };
+  expect(selected(plan(undefined))).toEqual(audited);
+  expect(selected(plan(['docs/README.md'], { fullRun: 'Nightly run' }))).toEqual(audited);
   const everyGroup = plan(['next.config.ts'], { fullReason: 'Every group runs for next.config.ts' });
   expect(selected(everyGroup)).toEqual(EVERYTHING);
   expect(everyGroup.reasons['sql:security']).toBe('Every group runs for next.config.ts');
@@ -115,13 +121,13 @@ test('a diff of text alone runs only the gates that read text, and leaves the un
     plan([...docs, 'components/README.md']),
     plan(docs, { tailwindScans: undefined }),
     plan(docs, { everyGroupOf: { static: 'Lint or type packages moved' } }),
-    plan(docs, { fullReason: 'Nightly run' }),
+    plan(docs, { fullRun: 'Nightly run' }),
     plan(undefined),
     plan([]),
   ]) {
     expect(mixed.textOnly).toBe(false);
     expect(mixed.unit).toEqual(['unit:all']);
-    expect(mixed.static).toEqual(EVERY_GATE);
+    expect(mixed.static.filter((id) => id !== AUDIT)).toEqual(EVERY_GATE);
     expect(mixed.lint).toEqual(['static:lint']);
   }
   // Code under docs/ or .claude/ is no documentation, nor is anything a formatter or build reads.
@@ -143,6 +149,21 @@ test('every other plan keeps every static gate, Lint and the unit suite', () => 
     expect(result.lint).toEqual(['static:lint']);
     expect(result.unit).toEqual(['unit:all']);
   }
+});
+
+test('only a full run, an unreadable diff and a change to its inputs run the dependency audit', () => {
+  const audits = (...input: Parameters<typeof plan>): boolean => plan(...input).static.includes(AUDIT);
+  expect(audits(undefined)).toBe(true);
+  expect(audits(['docs/README.md'], { fullRun: 'Nightly run' })).toBe(true);
+  for (const file of ['package.json', 'bun.lock', 'lib/security/dependency-exceptions.json'])
+    expect(audits(['lib/jobs/status.ts', file]), file).toBe(true);
+  // A lockfile that moved only a lint or type package selects nothing else, and is audited all the same.
+  const lint = { lintOnly: ['bun.lock'], everyGroupOf: { static: 'Lint or type packages moved' } };
+  expect(audits(['bun.lock'], lint)).toBe(true);
+  // An advisory published overnight stops no other change, one that takes every group included.
+  expect(audits(['lib/jobs/status.ts'])).toBe(false);
+  expect(audits(['next.config.ts'], { fullReason: 'Every group runs for next.config.ts' })).toBe(false);
+  expect(audits(['scripts/ci/job.ts'], { everyGroupOf: { static: 'Tooling input changed' } })).toBe(false);
 });
 
 test('a change the contract bundle, its runner or support reaches runs every component area', () => {

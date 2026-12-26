@@ -1,5 +1,6 @@
 -- Two sessions close the same period at once. The second waits for the first and then finds nothing left, so no
--- invoice stands in two batches. What a batch holds is in accounting_exports.sql.
+-- invoice stands in two batches. A close that waits while an invoice is issued is refused, because its page did not show
+-- that one. What a batch holds is in accounting_exports.sql.
 \connect postgres supabase_admin
 begin;
 set local search_path = public, extensions, pg_temp;
@@ -20,6 +21,7 @@ declare
   org constant uuid := '10671000-0000-4000-8000-000000000010';
   customer constant uuid := '10671000-0000-4000-8000-000000000020';
   invoice constant uuid := '10671000-0000-4000-8000-000000000101';
+  later constant uuid[] := array['10671000-0000-4000-8000-000000000102', '10671000-0000-4000-8000-000000000103'];
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -33,10 +35,11 @@ begin
   values (customer, org, 'Hausverwaltung Eiche', 'gewerblich', 'Hofweg 1, 10117 Berlin');
   insert into public.invoices (id, organization_id, client_id, recipient_client_id, service_start, service_end,
     line_net_cents, tax_cents, gross_cents, created_by, updated_by)
-  values (invoice, org, customer, customer, '2037-01-01', '2037-01-01', 10000, 1900, 11900, actor, actor);
+  select draft, org, customer, customer, '2037-01-01', '2037-01-01', 10000, 1900, 11900, actor, actor
+  from unnest(invoice || later) draft;
   insert into public.invoice_lines (organization_id, invoice_id, position, name, quantity, unit, unit_price_cents,
     tax_category, tax_rate_basis_points, net_cents)
-  values (org, invoice, 1, 'Heizung', 1, 'flat_rate', 10000, 'S', 1900, 10000);
+  select org, draft, 1, 'Heizung', 1, 'flat_rate', 10000, 'S', 1900, 10000 from unnest(invoice || later) draft;
   perform public.issue_invoice(actor, org, invoice, 1, gen_random_uuid(),
     '{"organizationName":"Heizung West","profile":{},"files":{},"buyer":{"name":"Hausverwaltung Eiche"}}',
     public.get_invoice_next_number(org, invoice) ->> 'nextInvoiceNumber',
@@ -53,8 +56,9 @@ $setup$);
 do $$
 declare
   second_pid integer;
-  close_period constant text := $close$select app_private.close_accounting_export(%L, '10671000-0000-4000-8000-000000000010',
-    gen_random_uuid(), i.issue_date, i.issue_date) from public.invoices i
+  close_period constant text := $close$select app_private.close_accounting_export(%1$L, '10671000-0000-4000-8000-000000000010',
+    gen_random_uuid(), i.issue_date, i.issue_date, app_private.preview_accounting_export(%1$L,
+    '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
     where i.id = '10671000-0000-4000-8000-000000000101'$close$;
 begin
   perform dblink_exec('export_first', 'begin');
@@ -79,6 +83,45 @@ begin
     raise exception 'only the first close may leave a batch';
   end if;
 end $$;
+
+-- The page showed the second invoice alone. The first session holds the accounting lock and issues the third one.
+do $race$
+declare
+  second_pid integer;
+  issue constant text := $issue$do $body$ begin
+    perform public.issue_invoice('10671000-0000-4000-8000-000000000001', '10671000-0000-4000-8000-000000000010', %1$L, 1,
+      gen_random_uuid(), '{"organizationName":"Heizung West","profile":{},"files":{},"buyer":{"name":"Hausverwaltung Eiche"}}',
+      public.get_invoice_next_number('10671000-0000-4000-8000-000000000010', %1$L) ->> 'nextInvoiceNumber',
+      (clock_timestamp() at time zone 'Europe/Berlin')::date);
+  end $body$ $issue$;
+begin
+  select pid into strict second_pid from dblink('export_second', 'select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('export_first', format(issue, '10671000-0000-4000-8000-000000000102'::uuid));
+  perform dblink_exec('export_first', 'begin');
+  perform * from dblink('export_first', $lock$select app_private.lock_accounting('10671000-0000-4000-8000-000000000010',
+    '10671000-0000-4000-8000-000000000001')::text$lock$) as locked(done text);
+  perform dblink_send_query('export_second', $close$select app_private.close_accounting_export(
+    '10671000-0000-4000-8000-000000000002', '10671000-0000-4000-8000-000000000010', gen_random_uuid(), i.issue_date,
+    i.issue_date, app_private.preview_accounting_export('10671000-0000-4000-8000-000000000002',
+    '10671000-0000-4000-8000-000000000010', i.issue_date, i.issue_date) ->> 'fingerprint') from public.invoices i
+    where i.id = '10671000-0000-4000-8000-000000000102'$close$);
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('export_second') = 0 then
+      raise exception 'the close never waited for the accounting lock';
+    end if;
+  end loop;
+  perform dblink_exec('export_first', format(issue, '10671000-0000-4000-8000-000000000103'::uuid));
+  perform dblink_exec('export_first', 'commit');
+  perform * from dblink_get_result('export_second', false) as closed(id uuid);
+  if dblink_error_message('export_second') !~ 'accounting_export_changed' then
+    raise exception 'a close must not take an invoice its page did not show: %', dblink_error_message('export_second');
+  end if;
+  perform * from dblink_get_result('export_second', false) as done(id uuid);
+  if (select count(*) from public.accounting_exports where organization_id = '10671000-0000-4000-8000-000000000010')
+    is distinct from 1::bigint then
+    raise exception 'a refused close must leave no batch';
+  end if;
+end $race$;
 
 select dblink_exec('export_first', statement) from export_cleanup;
 select dblink_disconnect('export_first');
