@@ -179,14 +179,14 @@ async function overhang(control: Locator): Promise<number> {
 }
 
 for (const role of ['admin', 'employee'] as const) {
-  test(`the filters of ${role} give both dates their room at every width`, async ({ page }) => {
+  test(`the filters of ${role} give both dates their room between 640 and 1280 px`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
     await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
     const fields = [
       page.getByRole('group', { name: 'Von', exact: true }),
       page.getByRole('group', { name: 'Bis', exact: true }),
     ];
-    // The filters share lines from 640 px on; the width decides which of them fit on one.
+    // The filters share lines from 640 px on; the width decides which of them fit on one. A sample every 16 px.
     const cramped: number[] = [];
     for (let width = 640; width <= 1280; width += 16) {
       await page.setViewportSize({ width, height: 800 });
