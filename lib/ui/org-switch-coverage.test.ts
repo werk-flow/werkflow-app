@@ -34,3 +34,19 @@ test('the Angebote switch skeleton derives its tabs from the layout navigation',
   expect(layout).toContain('items={ANGEBOTE_NAV_ITEMS}');
   expect(overlaySource).toContain("inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content)");
 });
+
+test('the open items switch loads its own skeleton before the invoice list can match', () => {
+  const items = overlaySource.indexOf("'/rechnungen/offene-posten'");
+  const invoices = overlaySource.indexOf("'/rechnungen'");
+  expect(items).toBeGreaterThanOrEqual(0);
+  expect(items).toBeLessThan(invoices);
+  expect(overlaySource.slice(items, invoices)).toContain('page(m.OpenItemsPageSkeleton)');
+});
+
+test('the accounting months switch loads its own skeleton before the invoice list can match', () => {
+  const months = overlaySource.indexOf("'/rechnungen/buchhaltung'");
+  const invoices = overlaySource.indexOf("'/rechnungen'");
+  expect(months).toBeGreaterThanOrEqual(0);
+  expect(months).toBeLessThan(invoices);
+  expect(overlaySource.slice(months, invoices)).toContain('page(m.AccountingMonthsPageSkeleton)');
+});

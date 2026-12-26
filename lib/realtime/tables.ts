@@ -121,6 +121,9 @@ export const REALTIME_TABLES = [
   'billing_review_signals',
   // A Leistung's signal: its change or new price reaches Admin's and Büro's open Leistungen page and customer page.
   'leistung_signals',
+  // Office-only signal for open items and accounting months. Payments, supplier decisions, handovers,
+  // mappings and partner accounts stay unpublished.
+  'open_item_signals',
   // „Fotos vor der Fahrt“: a customer's step moves the open chart of Admin and Büro.
   'photo_cases',
 ] as const;
@@ -201,6 +204,7 @@ export const TRANSACTION_STAMPED_TABLES: readonly RealtimeTable[] = [
   'offer_text_blocks',
   'offers',
   'on_call_shifts',
+  'open_item_signals',
   'organization_capabilities',
   'organization_exports',
   'organization_qualification_settings',

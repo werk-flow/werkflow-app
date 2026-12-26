@@ -1,0 +1,68 @@
+'use client';
+
+import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
+import Link from 'next/link';
+
+import { ListPageContent } from '@/components/shared/list-page';
+import type { RegionState } from '@/components/shared/section';
+import { Button } from '@/components/ui/button';
+import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
+import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import type { AccountingMonths } from '@/lib/accounting/months-read';
+import { formatBerlin, formatGermanDate } from '@/lib/utils';
+import { ACCOUNTING_SETTINGS, AccountingMonthRows, AccountingSettingsNote } from './accounting-months-list';
+
+function monthResults(result: AccountingMonths | null): RegionState {
+  if (!result) return { kind: 'failed', message: 'Die Übergaben konnten nicht geladen werden' };
+  if (result.kind === 'no-accounts') {
+    return {
+      kind: 'empty',
+      empty: {
+        title: 'Noch keine Konten eingetragen',
+        reason:
+          'Frag deine Steuerberatung nach Beraternummer, Mandantennummer und Konten. Danach kannst du ihr die Rechnungen übergeben.',
+        action: (
+          <Button asChild variant="outline">
+            <Link href={ACCOUNTING_SETTINGS}>Konten eintragen</Link>
+          </Button>
+        ),
+      },
+    };
+  }
+  if (result.kind === 'no-months') {
+    const next = formatGermanDate(addLocalMonthsClamped(result.month, 1));
+    const month = formatBerlin(result.month, 'monthYear').split(' ')[0];
+    return {
+      kind: 'empty',
+      empty: {
+        title: 'Noch nichts zu übergeben',
+        reason: `Ab dem ${next} steht hier der ${month}.`,
+        done: true,
+      },
+    };
+  }
+  return { kind: 'ready', content: <AccountingMonthRows months={result.rows} /> };
+}
+
+export function AccountingMonthsContent({ result }: { result: AccountingMonths | null }) {
+  const refresh = useRealtimeRouterRefresh({
+    tables: [
+      'invoices',
+      'documents',
+      'clients',
+      'inventory_suppliers',
+      'open_item_signals',
+      'organization_members',
+      'employee_records',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+    ],
+  });
+  useBusinessDayRefresh(refresh);
+  return (
+    <ListPageContent
+      results={monthResults(result)}
+      sections={result?.kind !== 'no-accounts' && <AccountingSettingsNote />}
+    />
+  );
+}

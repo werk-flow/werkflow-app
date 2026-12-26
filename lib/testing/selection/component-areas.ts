@@ -47,6 +47,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   [
     'inventory',
     [
+      'accounting-months',
       'article-terms',
       'inventory-',
       'invoice-editor',
@@ -54,6 +55,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'offer-delivery',
       'offer-work-link',
       'offers',
+      'open-items',
       'supplier-catalog',
       'textbausteine',
       'wholesaler-import',

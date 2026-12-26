@@ -278,6 +278,21 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig \(\d+\))$/,
   },
   {
+    id: 'rechnungen-buchhaltung',
+    role: 'admin',
+    covers: ['/rechnungen/buchhaltung'],
+    route: fixed('/rechnungen/buchhaltung'),
+    heading: 'Rechnungen',
+    readyText: /^Noch keine Konten eingetragen$/,
+  },
+  {
+    id: 'rechnungen-offene-posten',
+    role: 'admin',
+    covers: ['/rechnungen/offene-posten'],
+    route: fixed('/rechnungen/offene-posten'),
+    heading: 'Rechnungen',
+  },
+  {
     id: 'angebote-leistungen',
     role: 'admin',
     covers: ['/angebote/leistungen'],
