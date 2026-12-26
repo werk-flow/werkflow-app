@@ -162,6 +162,7 @@ assert.deepEqual(registered, {
   p_storage_path: pathOf(OWN),
   p_content_hash: createHash('sha256').update(xml).digest('hex'),
   p_value_source: 'structured',
+  p_reading: { rule_check: 'passed', findings: [] },
 });
 assert.ok(isJsonRecord(values) && values.invoice_number === 'RE-2026-0002');
 // An absent supplier lets the database propose one; a null would forbid it.
@@ -177,6 +178,11 @@ assert.deepEqual((await post({ documentId: PHOTO, attemptKey: ATTEMPT })).answer
 });
 assert.equal(world.rpcCalls[0]?.args.p_value_source, null);
 assert.equal(world.rpcCalls[0]?.args.p_values, null);
+// What the reading found is stored with the registration, also without values.
+assert.deepEqual(world.rpcCalls[0]?.args.p_reading, {
+  rule_check: 'no_data',
+  findings: [{ kind: 'format', code: 'no_structured_data' }],
+});
 
 // The rules cannot run: the invoice is received and the answer says so. The same request asks again.
 const engine = spyOn(SaxonJS, 'transform').mockRejectedValue(
