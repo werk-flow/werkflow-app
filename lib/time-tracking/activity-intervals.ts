@@ -35,7 +35,6 @@ export function jobIntervalEntries(dayEntries: readonly TimeEntry[], jobId: stri
   let jobTimeEndId: string | null = null;
   for (const interval of pairActivityIntervals(dayEntries, now)) {
     if (isCountedJobTime(interval, jobId)) {
-      jobTimeEndId = null;
       // A break end whose time ends at once starts no work for the job it names.
       const { start } = interval;
       if (start?.entryType === 'break_end' && isEmptyInterval(interval) && !entries.has(start.id)) continue;
