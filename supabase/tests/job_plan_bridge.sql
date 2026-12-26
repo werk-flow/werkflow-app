@@ -1614,6 +1614,16 @@ declare
   v_ids uuid[];
   v_version integer;
   v_read uuid[];
+  v_org constant uuid := 'b1d9e000-0000-4000-8000-000000000010';
+  v_target uuid := pg_temp.record_of(v_bea);
+  v_later_version integer;
+  v_series_id uuid;
+  v_next jsonb;
+  v_source jsonb;
+  v_extended uuid[];
+  v_extend constant text := $extend$
+    select public.extend_planning_series_materialization(%L, %L, %L, %L, %L, %L, '{}', 'capacity', '{}', 'qualification')
+  $extend$;
   v_save text;
 begin
   v_job := (public.create_job_with_assignments('b1d9e000-0000-4000-8000-000000000010', v_anna,
@@ -1663,6 +1673,69 @@ begin
   if pg_temp.team(v_job) is distinct from array[v_anna] then
     raise exception 'a series save of the previous release no longer goes through';
   end if;
+  -- Hand over only the last visit after the save read all three. The first is still current.
+  v_version := pg_temp.version_of(v_ids[1]);
+  v_later_version := pg_temp.version_of(v_ids[3]);
+  v_items := jsonb_set(v_items, '{2}', v_items->2 || jsonb_build_object('expectedVersion', v_later_version)
+    || pg_temp.expects(to_jsonb(v_read)));
+  perform public.hand_over_personnel_work(v_org, v_anna, pg_temp.record_of(v_anna), pg_temp.day(22),
+    jsonb_build_array(jsonb_build_object('jobId', v_job, 'targetEmployeeRecordId', v_target)),
+    jsonb_build_array(jsonb_build_object('jobId', v_job,
+      'capacitySnapshot', '{}'::jsonb, 'capacityFingerprint', 'capacity',
+      'qualificationSnapshot', '{}'::jsonb, 'qualificationFingerprint', 'qualification',
+      'visits', jsonb_build_array(jsonb_build_object('occurrenceId', v_ids[3],
+        'version', v_later_version, 'employeeRecordIds', jsonb_build_array(v_target))))), null);
+  if pg_temp.crew(v_ids[3]) is distinct from array[v_bea] or pg_temp.crew(v_ids[1]) is distinct from array[v_anna]
+  then raise exception 'the handover must change only the last visit'; end if;
+  perform pg_temp.expect_refused_save('a series save over a later handover', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read),
+    'stale_planning_occurrence');
+
+  -- Each comparison matters by itself. A replacement still has to name the crew it read.
+  v_items := jsonb_set(v_items, '{2,expectedEmployeeRecordIds}', jsonb_build_array(v_target));
+  perform pg_temp.expect_refused_save('a series save with only the later version outdated', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read),
+    'stale_planning_occurrence');
+  v_later_version := pg_temp.version_of(v_ids[3]);
+  v_items := jsonb_set(v_items, '{2,expectedVersion}', to_jsonb(v_later_version));
+  select series_id into v_series_id from public.planning_occurrences where id = v_ids[3];
+  v_source := jsonb_build_object('id', v_ids[3], 'version', v_later_version,
+    'expectedEmployeeRecordIds', jsonb_build_array(v_target));
+  v_next := pg_temp.timed_item(v_job, pg_temp.day(23), '07:00', 60);
+  perform pg_temp.expect_refused_save('an extension from an older source version', v_job,
+    format(v_extend, v_org, v_anna, v_series_id, v_series->>'generatedThroughLocal',
+      jsonb_build_array(v_next || jsonb_build_object('expectedSource',
+        jsonb_set(v_source, '{version}', to_jsonb(v_later_version - 1)))),
+      jsonb_build_array(pg_temp.assignment(v_next, v_bea))), 'stale_planning_series');
+  perform pg_temp.replace_team(v_job, array[v_anna]);
+  perform pg_temp.expect_refused_save('a series save over a change to the later crew alone', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read),
+    'stale_planning_occurrence');
+  perform pg_temp.expect_refused_save('an extension over a removal from the source crew', v_job,
+    format(v_extend, v_org, v_anna, v_series_id, v_series->>'generatedThroughLocal',
+      jsonb_build_array(v_next || jsonb_build_object('expectedSource', v_source)),
+      jsonb_build_array(pg_temp.assignment(v_next, v_bea))), 'stale_planning_occurrence');
+
+  -- A fresh click extends from the now empty crew. A refusal must not advance the horizon.
+  v_source := jsonb_set(v_source, '{expectedEmployeeRecordIds}', '[]');
+  v_extended := public.extend_planning_series_materialization(v_org, v_anna, v_series_id,
+    (v_series->>'generatedThroughLocal')::timestamp,
+    jsonb_build_array(v_next || jsonb_build_object('expectedSource', v_source)),
+    '[]', '{}', 'capacity', '{}', 'qualification');
+  if cardinality(v_extended) is distinct from 1 or pg_temp.crew(v_extended[1]) is distinct from '{}'::uuid[]
+     or pg_temp.team(v_job) is distinct from array[v_anna]
+  then raise exception 'an extension from an empty visit put someone back'; end if;
+  if (select after_state from public.planning_events where occurrence_id = v_extended[1]
+      and event_type = 'materialized') is distinct from v_next
+  then raise exception 'the extension history must leave out the source check'; end if;
+
+  -- A visit can start after the form opens. Its crew stays on the historical visit alone.
+  perform public.update_planning_occurrence(v_org, v_anna, v_ids[1], v_version,
+    pg_temp.timed_item(v_job, pg_temp.day(-1), '07:00', 60), pg_temp.people(v_read),
+    '{}', 'capacity', '{}', 'qualification');
+  perform pg_temp.expect_refused_save('a series save from a visit that already started', v_job,
+    format(v_save, v_anna, v_ids[1], pg_temp.version_of(v_ids[1]), v_series,
+      pg_temp.expects(to_jsonb(v_read)), v_items, v_read), 'started_planning_occurrence_immutable');
   perform pg_temp.assert_bridge('series saves around a team change');
 end;
 $$;

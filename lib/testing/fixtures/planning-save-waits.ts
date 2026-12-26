@@ -3,6 +3,7 @@
 // planning actions over the in-memory database. Reads that start together must
 // not let a later answer speak before an earlier refusal, and nothing is
 // written before every check answered.
+import { isJsonRecord } from '@/lib/supabase/json';
 import { spyOn } from 'bun:test';
 import assert from 'node:assert/strict';
 import {
@@ -181,9 +182,12 @@ const visits = (): Record<string, Row[]> => ({
       duration_days: null,
       recurrence_frequency: 'weekly',
       recurrence_interval: 1,
-      weekdays: [2],
+      weekdays: [1],
       month_day: null,
-      occurrence_count: 2,
+      occurrence_count: 3,
+      segment_start_local: '2099-11-03T08:00',
+      segment_end_before_local: null,
+      generated_through_local: '2099-11-10T08:00',
       until_local_date: null,
     },
   ],
@@ -200,6 +204,7 @@ const visits = (): Record<string, Row[]> => ({
     ...[[seriesVisit, '2099-11-03'] as const, [laterSeriesVisit, '2099-11-10'] as const].map(
       ([visitId, date]) =>
         timedVisit(visitId, date, [erik, mehmet], {
+          assignments: [assignment(4, visitId, erik), assignment(5, visitId, mehmet, team)],
           series_id: series,
           series_lineage_id: series,
           original_start_local: `${date}T08:00`,
@@ -222,6 +227,7 @@ const waits = await installRequestWaits(world);
 const logged = spyOn(console, 'error').mockImplementation(() => undefined);
 const {
   createPlanningEntry,
+  extendPlanningSeriesHorizon,
   reschedulePlanningSeries,
   setPlanningOccurrenceStatus,
   updatePlanningCalendarEntry,
@@ -311,6 +317,123 @@ const savesIn = async (
       `${name} reads ${table} after the version`,
     );
 };
+// Lena remains in the trade team after leaving the job. The later visit has its own crew.
+const afterRemoval = () => {
+  world.tables.vacation_requests = [];
+  world.tables.team_memberships?.push({
+    ...inA,
+    id: id(9, 51),
+    team_id: team,
+    employee_record_id: lena,
+    valid_from: '2020-01-01',
+    valid_until: null,
+  });
+};
+const differentLaterCrew = () => {
+  afterRemoval();
+  withChanged(
+    'planning_occurrences',
+    { assignments: [assignment(6, laterSeriesVisit, erik)] },
+    (row) => row.id === laterSeriesVisit,
+  )();
+};
+const first = '2099-11-03T08:00';
+const later = '2099-11-10T08:00';
+const direct = { employeeRecordId: erik, teamSourceId: null };
+const fromTeam = { employeeRecordId: mehmet, teamSourceId: team };
+const shown = { version: 3, employeeRecordIds: [erik, mehmet] };
+for (const selection of [
+  {},
+  { selectedEmployeeRecordIds: [mehmet, erik] },
+  { selectedUserIds: [erikUser, mehmetUser] },
+]) {
+  const result = await run(() => reschedule({ ...selection, shown }), differentLaterCrew);
+  assert.equal(result.answer.success, true);
+  assert.deepEqual(
+    result.writes[0]?.args.p_assignments,
+    [
+      { ...direct, occurrenceOriginalStartLocal: first },
+      { ...fromTeam, occurrenceOriginalStartLocal: first },
+      { ...direct, occurrenceOriginalStartLocal: later },
+    ],
+    'a time change keeps a removed team member off the series and preserves the later crew',
+  );
+  const items = result.writes[0]?.args.p_occurrences;
+  assert.ok(Array.isArray(items));
+  const target: unknown = items[1];
+  assert.ok(isJsonRecord(target));
+  assert.deepEqual(
+    [target.expectedVersion, target.expectedEmployeeRecordIds],
+    [3, [erik]],
+    'the save checks the later visit against the crew it read',
+  );
+}
+const emptyLater = await run(
+  () => reschedulePlanningSeries(seriesVisit, 'future', { plannedTime: '11:00' }),
+  withChanged('planning_occurrences', { assignments: [] }, (row) => row.id === laterSeriesVisit),
+);
+assert.equal(emptyLater.answer.success, true);
+assert.deepEqual(
+  emptyLater.writes[0]?.args.p_assignments,
+  [
+    { ...direct, occurrenceOriginalStartLocal: first },
+    { ...fromTeam, occurrenceOriginalStartLocal: first },
+  ],
+  'a series move keeps an empty later visit empty',
+);
+const cleared = await run(() => reschedule({ selectedEmployeeRecordIds: [] }));
+assert.deepEqual(
+  cleared.writes[0]?.args.p_assignments,
+  [],
+  'an explicit empty selection clears a staffed series',
+);
+const replaced = await run(() => reschedule({ selectedEmployeeRecordIds: [erik] }));
+assert.deepEqual(
+  replaced.writes[0]?.args.p_assignments,
+  [first, later].map((occurrenceOriginalStartLocal) => ({ ...direct, occurrenceOriginalStartLocal })),
+  'a different selection replaces both crews',
+);
+
+const extend = () => {
+  // The in-memory reader takes the first row in table order. Extension reads newest first.
+  world.tables.planning_occurrences?.reverse();
+  return extendPlanningSeriesHorizon(series);
+};
+const extended = await run(extend, afterRemoval);
+assert.equal(extended.answer.success, true, JSON.stringify(extended.answer));
+assert.deepEqual(
+  extended.writes[0]?.args.p_assignments,
+  [direct, fromTeam].map((person) => ({ ...person, occurrenceOriginalStartLocal: '2099-11-17T08:00' })),
+  'extending a series keeps a removed team member off the job',
+);
+const extensionItems = extended.writes[0]?.args.p_occurrences;
+const extensionItem: unknown = Array.isArray(extensionItems) ? extensionItems[0] : null;
+assert.ok(isJsonRecord(extensionItem));
+assert.deepEqual(
+  extensionItem.expectedSource,
+  { id: laterSeriesVisit, version: 3, expectedEmployeeRecordIds: [erik, mehmet] },
+  'the extension checks the latest regular visit and its crew',
+);
+for (const change of [{ is_exception: true }, { status: 'cancelled' }]) {
+  const earlier = await run(
+    extend,
+    withChanged('planning_occurrences', change, (row) => row.id === laterSeriesVisit),
+  );
+  const items = earlier.writes[0]?.args.p_occurrences;
+  const item: unknown = Array.isArray(items) ? items[0] : null;
+  assert.ok(isJsonRecord(item) && isJsonRecord(item.expectedSource));
+  assert.equal(item.expectedSource.id, seriesVisit, 'the extension skips substitutes and cancelled visits');
+}
+const staleExtension = await run(extend, () => {
+  world.rpc = () => ({ data: null, error: { message: 'stale_planning_occurrence' } });
+});
+assert.deepEqual(
+  staleExtension.answer,
+  { success: false, error: 'stale_series' },
+  'a change to the source crew refuses the extension',
+);
+assert.equal(staleExtension.writes.length, 1, 'a stale extension never retries the approval');
+
 await savesIn('a move', () => move(), { waits: 6, requests: 18 });
 await savesIn('a move to other people', () => move({ selectedUserIds: [erikUser, mehmetUser] }), {
   waits: 6,
@@ -322,10 +445,10 @@ await savesIn('a move to other records', () => move({ selectedEmployeeRecordIds:
 });
 await savesIn('a new visit', () => create({ teamIds: [] }), { waits: 4, requests: 15 });
 await savesIn('a new visit with a team', () => create(), { waits: 5, requests: 17 });
-await savesIn('a series with a team', () => reschedule(), { waits: 7, requests: 21 });
+await savesIn('a series with a team', () => reschedule(), { waits: 6, requests: 19 });
 await savesIn('a series with new people', () => reschedule({ selectedEmployeeRecordIds: [erik] }), {
   waits: 6,
-  requests: 19,
+  requests: 18,
 });
 await savesIn('a cancellation', () => cancel(), { waits: 3, requests: 3 });
 
@@ -406,7 +529,7 @@ await refused(
   'an unreadable series',
   () => reschedule(strangers),
   'series_not_found',
-  failing('planning_series', 'planning_occurrence_assignments'),
+  failing('planning_series'),
 );
 // The visit is read first; the second read of its table is the series' other visits.
 await refused(
@@ -422,28 +545,30 @@ await refused(
   failing('planning_series', 'planning_occurrences#2'),
 );
 await refused(
-  'a series that is over',
+  'a started selection cannot put a removed person back on the later visit',
+  () => reschedule({ selectedEmployeeRecordIds: [erik, mehmet], shown }),
+  'started_occurrence',
+  () => {
+    differentLaterCrew();
+    withChanged(
+      'planning_occurrences',
+      {
+        start_at: '2020-01-07T07:00:00.000Z',
+        end_at: '2020-01-07T09:00:00.000Z',
+        original_start_local: '2020-01-07T08:00',
+      },
+      (row) => row.id === seriesVisit,
+    )();
+  },
+);
+await refused(
+  'a series with only exceptions has no visits to reschedule',
   () => reschedule(strangers),
   'no_mutable_occurrences',
-  withChanged(
-    'planning_occurrences',
-    { start_at: '2020-01-07T07:00:00.000Z' },
-    (row) => row.series_id === series,
-  ),
+  withChanged('planning_occurrences', { is_exception: true }, (row) => row.series_id === series),
 );
-await refused(
-  'a series with unreadable people',
-  () => reschedule(strangers),
-  'load_failed',
-  failing('planning_occurrence_assignments'),
-);
+await refused('an unreadable extension crew', extend, 'load_failed', failing('planning_occurrences'));
 await refused('a series for a stranger', () => reschedule(strangers), 'member_not_found');
-await refused(
-  'a series with an unreadable team',
-  () => reschedule(),
-  'team_load_failed',
-  failing('team_memberships'),
-);
 await refused(
   'a new visit with an unreadable team',
   () => create(),
@@ -589,6 +714,7 @@ const saves: ((
 ) => Promise<{ success: boolean }>)[] = [move, reschedule];
 const nobody = () => {
   world.tables.planning_occurrence_assignments = [];
+  withChanged('planning_occurrences', { assignments: [] }, (row) => row.series_id === series)();
 };
 for (const save of saves) {
   assert.deepEqual(await expectedPeople(() => save()), [erik, mehmet]);
@@ -609,7 +735,6 @@ for (const save of saves) {
 
 // A form or a card names the visit it showed. A visit that changed after that is refused before any warning and
 // before the write; the people count too, because a team edit leaves the version.
-const shown = { version: 3, employeeRecordIds: [erik, mehmet] };
 const newerVersion = withChanged('planning_occurrences', { version: 4 }, () => true);
 const longerThanCapacity = { estimatedDurationMinutes: 600 };
 for (const save of saves) {
@@ -634,7 +759,7 @@ for (const save of saves) {
 // A visit nobody else touched saves in one step and costs no further wait or request.
 const untouched = { shown: { version: 3, employeeRecordIds: [mehmet, erik] } };
 await savesIn('a move of the visit as shown', () => move(untouched), { waits: 6, requests: 18 });
-await savesIn('a series as shown', () => reschedule(untouched), { waits: 7, requests: 21 });
+await savesIn('a series as shown', () => reschedule(untouched), { waits: 6, requests: 19 });
 
 // A cancellation compares the version alone: a change of the people does not stop it.
 await refused('a cancelled visit moved meanwhile', () => cancel(visit, 3), 'stale_occurrence', newerVersion);
