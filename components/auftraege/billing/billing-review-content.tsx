@@ -1,22 +1,26 @@
 'use client';
 
+import { ReceiptText } from 'lucide-react';
 import { useState } from 'react';
 
+import { useInvoiceFromStep } from '@/components/rechnungen/invoice-from-step-button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { RecordPage } from '@/components/shared/record-page';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { useBanner } from '@/components/ui/banner';
+import { ErrorText } from '@/components/ui/error-text';
 import { TextLink } from '@/components/ui/text-link';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
+import type { InvoicedBillingReview, InvoicedBillingStep } from '@/lib/invoices/billing-step-lines';
 import { saveBillingStep } from '@/lib/orders/billing-actions';
 import type { BillingReview, BillingStep } from '@/lib/orders/billing-types';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { reviewFacts } from './billing-review-facts';
 import { BillingReadRegion, type ReviewRead } from './billing-row';
 import { StepForm, type StepSave, type StepValues } from './billing-step-form';
-import { StepHistory } from './billing-step-history';
+import { stepAnchor, StepHistory } from './billing-step-history';
 
 // Few visits correct a step, so its form downloads on the button's intent.
 const lazyCorrectionDialog = lazyDialog(() =>
@@ -27,8 +31,8 @@ const SAVE_FAILED = 'Der Schritt konnte nicht gespeichert werden. Versuche es er
 const SAVE_UNCLEAR =
   'Ob der Schritt gespeichert ist, ist unklar. Versuche es erneut: Doppelt gespeichert wird er nicht.';
 /**
- * The step may be saved: the call to the database broke, not its transaction. After a lost answer the
- * same holds for a failed read, which tells nothing of the earlier press.
+ * The step may be saved: the call to the database broke, not its transaction. After an unclear press
+ * the same holds for a failed read, which tells nothing of that press.
  */
 const UNCLEAR_CODES: ReadonlySet<string> = new Set(['save_failed', 'unexpected_error']);
 /** The refusals of a save: this press saved nothing, an earlier one under its key still may. */
@@ -44,7 +48,7 @@ const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
   work_not_found: 'Diese Arbeit gibt es nicht mehr.',
 };
 
-/** A press the page knows no outcome of. */
+/** A press that named no saved step. The next one keeps its key. */
 type OpenPress = {
   key: string;
   /** What the office had typed. */
@@ -54,6 +58,8 @@ type OpenPress = {
   changed: boolean;
   /** A later press was refused, so `repeat` sends nothing old again. */
   refused: boolean;
+  /** This press or an earlier one under the key may have saved the step. */
+  unclear: boolean;
 };
 
 /** What a press asks to save, row by row, prefilled ones included. */
@@ -99,7 +105,6 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave & { u
       const step = { expectedSteps: review.steps.length, ...values };
       const key = open?.key ?? crypto.randomUUID();
       const changed = open !== null && (open.changed || asksForOther({ typed, step }, open));
-      setOpen({ key, typed, step, changed, refused: false });
       // The save's stamp marks the Realtime echo of its billing review signal as this tab's own write.
       const result = await ownWrites
         .track(
@@ -111,9 +116,16 @@ function useStepSave(review: BillingReview, onSaved: () => void): StepSave & { u
         )
         .catch(() => null);
       if (!result?.success) {
-        if (result && result.error in REFUSAL_MESSAGES) setOpen(open && { ...open, refused: true });
+        const isRefused = result !== null && result.error in REFUSAL_MESSAGES;
+        const isBroken = !result || UNCLEAR_CODES.has(result.error);
+        const unclear = isBroken || (open?.unclear ?? false);
+        setOpen(
+          isRefused
+            ? open && { ...open, refused: true }
+            : { key, typed, step, changed, refused: false, unclear },
+        );
         setError(
-          !result || UNCLEAR_CODES.has(result.error) || (open && result.error === 'load_failed')
+          isBroken || (unclear && result.error === 'load_failed')
             ? SAVE_UNCLEAR
             : describeFailure(result.error, REFUSAL_MESSAGES, SAVE_FAILED),
         );
@@ -192,6 +204,55 @@ function withRead(state: Exclude<RegionState, { kind: 'loading' }>, read: Review
   };
 }
 
+/** The newest step with something to bill that is on no invoice; its own button drafts it. */
+function nextInvoice(steps: readonly InvoicedBillingStep[]) {
+  const step = steps.findLast(
+    ({ draftKinds, invoices }) => draftKinds.includes('rechnung') && !invoices.length,
+  );
+  return (
+    step &&
+    ({
+      title: `Nächster Schritt: Rechnung aus Schritt ${step.number} erstellen`,
+      detail: 'Er steht noch auf keiner Rechnung.',
+      action: {
+        id: 'schritt-ohne-rechnung',
+        label: `Zu Schritt ${step.number}`,
+        icon: ReceiptText,
+        href: `#${stepAnchor(step)}`,
+        // „Schritt speichern“ is the page's filled button.
+        outline: true,
+      },
+    } as const)
+  );
+}
+
+/** The one Schlussrechnung of the work, while a draft still takes a position. */
+function useFinalInvoice({ finalInvoiceStepId: stepId, steps }: InvoicedBillingReview, disabled: boolean) {
+  const { create, hydrated, isPending, error } = useInvoiceFromStep(
+    stepId ? ['schlussrechnung'] : [],
+    steps.flatMap(({ invoices }) => invoices),
+  );
+  const action = stepId && {
+    label: 'Schlussrechnung über alle Schritte',
+    icon: ReceiptText,
+    outline: true as const,
+    pending: isPending,
+    disabled: disabled || !hydrated,
+    onClick: () => create(stepId, 'schlussrechnung'),
+  };
+  return { action, error };
+}
+
+const NO_STEPS = {
+  kind: 'empty',
+  empty: {
+    size: 'compact',
+    title: 'Noch kein Abrechnungsschritt gespeichert.',
+    reason: 'Von dieser Arbeit ist noch nichts abgerechnet.',
+    nextStep: 'Jeder gespeicherte Schritt erscheint hier; aus ihm erstellst du die Rechnung.',
+  },
+} as const;
+
 /**
  * „Abrechnung prüfen“ of a job or project: a new step beside the facts of the
  * work, and the saved steps with their kept costs. A correction opens over the
@@ -201,7 +262,7 @@ export function BillingReviewContent({
   review,
   read: routeRead,
 }: {
-  review: BillingReview;
+  review: InvoicedBillingReview;
   read: ReviewRead;
 }) {
   const { work, steps } = review;
@@ -214,6 +275,10 @@ export function BillingReviewContent({
   const unseen = stepSave.unseen ?? correctionSave.unseen;
   const read = unseen === null ? routeRead : withoutStep(routeRead, unseen);
   const step = stepState(review, stepSave, savedSteps);
+  const next = nextInvoice(steps);
+  // A running save or an outdated page holds every write of a saved step.
+  const held = read.stale || stepSave.isPending || correctionSave.isPending;
+  const finalInvoice = useFinalInvoice(review, held);
   return (
     <>
       <RecordPage
@@ -226,6 +291,7 @@ export function BillingReviewContent({
           title: work.title,
           customer: work.number ? `Abrechnung prüfen · ${work.number}` : 'Abrechnung prüfen',
           facts: reviewFacts(review),
+          ...(next && { next }),
           main: [{ id: 'schritt', state: withRead(step, read) }],
           history:
             step.kind === 'empty'
@@ -235,31 +301,26 @@ export function BillingReviewContent({
                     id: 'abrechnungsschritte',
                     title: 'Abrechnungsschritte',
                     count: steps.length,
+                    ...(finalInvoice.action && { action: finalInvoice.action }),
                     state: steps.length
                       ? {
                           kind: 'ready',
                           content: (
-                            <StepHistory
-                              steps={steps}
-                              disabled={read.stale || stepSave.isPending || correctionSave.isPending}
-                              onCorrectIntent={lazyCorrectionDialog.preload}
-                              onCorrect={(corrected) => {
-                                correctionSave.setError(null);
-                                setCorrecting(corrected);
-                              }}
-                            />
+                            <>
+                              <ErrorText>{finalInvoice.error}</ErrorText>
+                              <StepHistory
+                                steps={steps}
+                                disabled={held}
+                                onCorrectIntent={lazyCorrectionDialog.preload}
+                                onCorrect={(corrected) => {
+                                  correctionSave.setError(null);
+                                  setCorrecting(corrected);
+                                }}
+                              />
+                            </>
                           ),
                         }
-                      : {
-                          kind: 'empty',
-                          empty: {
-                            size: 'compact',
-                            title: 'Noch kein Abrechnungsschritt gespeichert.',
-                            reason: 'Von dieser Arbeit ist noch nichts abgerechnet.',
-                            nextStep:
-                              'Jeder gespeicherte Schritt erscheint hier; aus ihm erstellst du die Rechnung.',
-                          },
-                        },
+                      : NO_STEPS,
                   },
                 ],
         }}

@@ -128,13 +128,14 @@ const NEW_PREFERENCE: CommunicationPreferenceInput = {
 };
 
 /**
- * After a lost answer the server may hold the values already: the next save says it is a repeat, so the
- * same values leave no second history entry. Only a success settles that; a refused repeat stays one.
+ * Without a success the database may hold the values already: the answer was lost on its way here, or
+ * between the database and the server, which then reports a failure. The next save says it is a repeat,
+ * so the same values leave no second history entry.
  */
 function useRepeatMark() {
   const [repeat, setRepeat] = useState(false);
   function noteAnswer(result: RelationshipActionResult | null) {
-    if (!result || result.success) setRepeat(!result);
+    setRepeat(!result?.success);
   }
   return { repeat, noteAnswer };
 }

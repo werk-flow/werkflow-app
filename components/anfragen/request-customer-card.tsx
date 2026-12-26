@@ -51,7 +51,10 @@ function PhoneLine({ phone }: { phone: string }) {
     <FactLine icon={Phone} name="Telefon">
       <a
         href={phoneHref(phone)}
-        className="font-medium tabular-nums text-primary-text underline-offset-4 hover:underline"
+        className={cn(
+          'font-medium tabular-nums text-primary-text underline-offset-4 hover:underline',
+          PRESS_FEEDBACK_CLASS,
+        )}
       >
         {phone}
       </a>

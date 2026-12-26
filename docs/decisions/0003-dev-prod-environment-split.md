@@ -77,3 +77,7 @@ The release that followed applied PROD's pending migrations through `supabase db
 ## Amendment 2026-12-03: the generated types live in a workspace package
 
 The generated types moved to `packages/database-types/database.types.ts` (werk-flow/werkflow-planning#693, [decision 0013](0013-native-mobile-app.md#monorepo)). `bun run types:generate` writes them there from DEV; the rule to regenerate from DEV, never PROD, is unchanged.
+
+## Amendment 2026-12-25: the generated types come from the committed migrations, never from DEV
+
+`bun run types:generate -- --local` writes the types ([the migration rule](../technical/environments.md#the-migration-rule)). Without `--local` it refuses: DEV's generator calls every view column nullable, and the code relies on the exact columns. `bun run types:check` still compares DEV with the committed file, except for that. Never generate the types from PROD.

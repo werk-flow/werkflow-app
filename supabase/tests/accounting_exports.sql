@@ -99,16 +99,33 @@ $$;
 create function pg_temp.month_end() returns date language sql as $$
   select (pg_temp.month_start() + interval '1 month - 1 day')::date
 $$;
+-- Closes what the preview shows.
 create function pg_temp.close(replaces uuid default null, splits jsonb default '[]',
   day_from date default pg_temp.month_start(), day_to date default pg_temp.month_end()) returns uuid language sql as $$
   select app_private.close_accounting_export('10670000-0000-4000-8000-000000000002',
-    '10670000-0000-4000-8000-000000000010', gen_random_uuid(), day_from, day_to, replaces, splits);
+    '10670000-0000-4000-8000-000000000010', gen_random_uuid(), day_from, day_to,
+    shown ->> 'fingerprint', replaces, splits)
+  from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
+    '10670000-0000-4000-8000-000000000010', day_from, day_to, replaces, splits) shown;
 $$;
 create function pg_temp.problems(replaces uuid default null, splits jsonb default '[]') returns text language sql as $$
-  select string_agg(distinct line.kind || ' ' || problem, ', ' order by line.kind || ' ' || problem)
+  select string_agg(distinct concat_ws(' ', document ->> 'kind', finding ->> 'reason'), ', '
+    order by concat_ws(' ', document ->> 'kind', finding ->> 'reason'))
   from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
-    '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), replaces, splits) line
-  cross join unnest(line.problems) problem;
+    '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), replaces, splits) shown
+  cross join jsonb_array_elements(shown -> 'findings') finding
+  cross join jsonb_array_elements(finding -> 'documents') document;
+$$;
+-- What a replacement of this batch changes: "is_changed document: number to number, partners that stand on one side".
+create function pg_temp.changes(batch uuid) returns text language sql as $$
+  select concat_ws(', ', concat_ws(' ', shown #>> '{changes,is_changed}', (
+      select string_agg(format('%s: %s to %s', document ->> 'document_number', document #>> '{bookings,0,before,document_number}',
+        document #>> '{bookings,0,after,document_number}'), ' ') from jsonb_array_elements(shown #> '{changes,documents}') document)), (
+      select string_agg(side, ', ' order by side desc) from jsonb_array_elements(shown #> '{changes,partners}') partner
+      cross join lateral (select case when partner -> 'after' = 'null' then 'only before'
+        when partner -> 'before' = 'null' then 'only after' else 'both' end as side) stands))
+  from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000002',
+    '10670000-0000-4000-8000-000000000010', pg_temp.month_start(), pg_temp.month_end(), batch) shown;
 $$;
 create function pg_temp.batch(batch uuid) returns jsonb language sql as $$
   select public.get_accounting_export('10670000-0000-4000-8000-000000000002', '10670000-0000-4000-8000-000000000010', batch);
@@ -301,6 +318,7 @@ declare
   splits jsonb;
   batch uuid;
   replacement uuid;
+  shown jsonb;
   before jsonb;
   credit constant uuid := pg_temp.register(203, 5000, '{"kind":"credit_note"}');
   paid uuid;
@@ -320,11 +338,14 @@ begin
   perform pg_temp.refused('a period over two fiscal years', format('select pg_temp.close(day_from => %L, day_to => %L)',
     pg_temp.month_start(), pg_temp.month_start() + 366), 'outside_fiscal_year');
 
-  batch := app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(), null, splits);
-  if app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(), null, splits)
-    is distinct from batch then
+  shown := app_private.preview_accounting_export(office, org, pg_temp.month_start(), pg_temp.month_end(), null, splits);
+  batch := app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
+    shown ->> 'fingerprint', null, splits);
+  if app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
+    shown ->> 'fingerprint', null, splits) is distinct from batch then
     raise exception 'a retried close must answer the first batch';
   end if;
+  perform pg_temp.expect('the totals of all four kinds before and after', pg_temp.batch(batch) ->> 'totals', shown ->> 'totals');
   perform pg_temp.expect('issued invoices: two rates, instalments, the Schlussrechnung that clears them, a Storno, a credit',
     pg_temp.bookings(batch, 'customer_invoice'), '10001 1718 credit 23800, 10001 1718 debit 23800, 10001 1719 credit 35700, '
     || '10001 1719 debit 35700, 10001 8300 credit 54, 10001 8400 credit 11900 storno, 10001 8400 credit 5950, 10001 8400 debit 11900, '
@@ -651,6 +672,18 @@ begin
   replaced := pg_temp.close();
   perform pg_temp.expect('Skonto without supplier invoices', pg_temp.bookings(replaced, 'supplier_payment'), '70010 3736 debit 238');
   perform pg_temp.expect('no supplier invoice', pg_temp.bookings(replaced, 'supplier_invoice'), null);
+
+  -- A replacement names what only the number of the invoice, or only the supplier behind an account, changed.
+  perform pg_temp.mark(replaced, 'rejected', 'Belegnummer falsch');
+  perform pg_temp.expect('nothing changed yet', pg_temp.changes(replaced), 'false');
+  perform pg_temp.correct(invoice, 207, 10000, '{"invoice_number":"R-208"}');
+  perform pg_temp.expect('another number', pg_temp.changes(replaced), 'true R-208: R-207 to R-208');
+  perform pg_temp.partner(null, pg_temp.id(30), (select version from public.accounting_partner_accounts
+    where supplier_id = pg_temp.id(30)), '{"account_number":"70099","holder_kind":"company"}');
+  perform pg_temp.partner(null, pg_temp.id(31), (select version from public.accounting_partner_accounts
+    where supplier_id = pg_temp.id(31)), '{"account_number":"70010","holder_kind":"company"}');
+  perform pg_temp.correct(invoice, 207, 10000, jsonb_build_object('supplier_id', pg_temp.id(31)));
+  perform pg_temp.expect('another supplier on the same account', pg_temp.changes(replaced), 'true, only before, only after');
 end $$;
 
 -- Another role and another organization reach nothing.
@@ -668,8 +701,9 @@ begin
     $q$select app_private.write_accounting_mapping(%1$L, %2$L, 5, '{}', '[]')$q$,
     $q$select app_private.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
     $q$select app_private.preview_accounting_export(%1$L, %2$L, '2026-01-01', '2026-01-31')$q$,
-    $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31')$q$,
-    $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', null, null)$q$,
+    $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
+    $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '',
+      null, null)$q$,
     $q$select app_private.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
     $q$select app_private.write_accounting_export_state(%1$L, %2$L, %3$L, 'handed_over', null)$q$,
     $q$select public.get_accounting_export(%1$L, %2$L, %3$L)$q$
@@ -772,11 +806,14 @@ $$;
 -- The rows the next batch touches, which must hold `bookings`.
 create function pg_temp.cost(bookings integer, replaces uuid default null) returns bigint language plpgsql as $$
 declare
+  shown constant jsonb := app_private.preview_accounting_export('10670000-0000-4000-8000-000000000001',
+    '10670000-0000-4000-8000-000000000012', '2037-01-01', '2037-01-31', replaces);
   earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   batch uuid;
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
-    '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31', replaces);
+    '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31',
+    shown ->> 'fingerprint', replaces);
   if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from bookings::bigint then
     raise exception 'the batch must hold % bookings', bookings;
   end if;
@@ -834,12 +871,12 @@ begin
     ('10670000-0000-4000-8000-000000000012', md5('wrong')::uuid, 2, 'Rohr', -1, 'piece', 50, 'S', 700, -50);
   perform pg_temp.expect('VAT that does not add up', (select string_agg(concat_ws(' ', line.amount_cents, line.side,
       line.problems), ', ' order by line.tax_rate_basis_points)
-    from app_private.preview_accounting_export('10670000-0000-4000-8000-000000000001',
-      '10670000-0000-4000-8000-000000000012', '2037-02-01', '2037-02-28') line),
+    from app_private.accounting_export_lines(app_private.plan_accounting_export(
+      '10670000-0000-4000-8000-000000000012', '2037-02-01', '2037-02-28', null), '[]') line),
     '54 credit {amounts_do_not_add_up}, 179 debit {amounts_do_not_add_up}');
   perform pg_temp.refused('a batch with it', $q$select app_private.close_accounting_export(
     '10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-02-01',
-    '2037-02-28')$q$, 'accounting_export_blocked');
+    '2037-02-28', '')$q$, 'accounting_export_blocked');
 end $$;
 set local session_replication_role = origin;
 

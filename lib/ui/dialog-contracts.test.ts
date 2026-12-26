@@ -8,6 +8,11 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    kind: 'multiple-actions',
+    reason:
+      'The finished link leaves through WhatsApp, E-Mail, SMS or the clipboard; there is nothing to submit.',
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     kind: 'widget',
     reason:
@@ -32,11 +37,12 @@ const exceptions: Record<string, DialogException> = {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    kind: 'command',
-    reason:
-      'Version selection, preview and additional-application acknowledgement precede explicit application.',
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      kind: 'command',
+      reason:
+        'Version selection, preview and additional-application acknowledgement precede explicit application.',
+    },
   'components/arbeitsvorlagen/work-template-editor-dialog.tsx#TemplateEditorDialog|Arbeitsvorlage': {
     kind: 'inactive',
     reason: 'Closed placeholder while no draft is available; the real editor owns a form.',
@@ -116,7 +122,7 @@ const exceptions: Record<string, DialogException> = {
     kind: 'multiple-actions',
     reason: 'Review and delete remain explicit commands; the ordinary editing form is enforced separately.',
   },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },

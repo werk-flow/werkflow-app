@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
-import { FigureMarker } from '@/components/ui/marker';
+import { FigureMarker } from '@/components/ui/figure-marker';
 import { PlainButton, plainButtonClassName } from '@/components/ui/plain-button';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
