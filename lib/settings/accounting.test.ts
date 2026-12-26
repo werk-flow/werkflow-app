@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { accountingForm, accountingWrite, fieldErrors } from './accounting';
+import { accountingForm, accountingWrite, accountingFieldErrors } from './accounting';
 
 const empty = {
   version: 0,
@@ -41,7 +41,7 @@ test('no mapping suggests no values and a broken answer is never a blank form', 
       .every((v) => v === ''),
   ).toBe(true);
   expect(draft.accounts).toEqual(Array(9).fill({ number: '', key: '' }));
-  expect(Object.keys(fieldErrors(draft))).toHaveLength(7);
+  expect(Object.keys(accountingFieldErrors(draft))).toHaveLength(7);
   expect(() => accountingForm({ ...empty, version: 1 })).toThrow();
   expect(() => accountingForm({ ...saved, accounts: null })).toThrow();
 });
@@ -62,7 +62,7 @@ test('a change round trips leading zeroes, other purposes, tax cases and other s
     invoice_cases: [{ purpose: 'progress', tax_category: 'S', tax_rate_basis_points: 700 }],
   });
   expect(open).toEqual([5, 7]);
-  expect(fieldErrors(draft)).toEqual({});
+  expect(accountingFieldErrors(draft)).toEqual({});
   expect(accountingWrite(draft, days, [...others, account])).toEqual({
     settings: { ...settings, ...days },
     accounts: [...others, account],
@@ -75,10 +75,17 @@ test('a key needs an account, zero is no account and an account must fit the sel
   draft.accounts[0] = { number: '', key: '12345' };
   draft.accounts[1] = { number: '000', key: '' };
   draft.accounts[2] = { number: '12345', key: '' };
-  expect(Object.keys(fieldErrors(draft))).toEqual(['number-0', 'key-0', 'number-1', 'number-2']);
+  expect(Object.keys(accountingFieldErrors(draft))).toEqual(['number-0', 'key-0', 'number-1', 'number-2']);
   expect(
     Object.keys(
-      fieldErrors({ ...draft, adviser: '1000', client: '0', length: '9', month: '13', from: '2026-02-29' }),
+      accountingFieldErrors({
+        ...draft,
+        adviser: '1000',
+        client: '0',
+        length: '9',
+        month: '13',
+        from: '2026-02-29',
+      }),
     ),
   ).toEqual(expect.arrayContaining(['adviser', 'client', 'length', 'month', 'from']));
 });

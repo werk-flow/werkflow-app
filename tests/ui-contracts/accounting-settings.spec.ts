@@ -35,6 +35,13 @@ async function open(
     });
   }
 }
+function card(page: Page, text: string) {
+  return page
+    .getByRole('form')
+    .locator('[data-slot="list-row"]')
+    .filter({ hasText: new RegExp('^' + text) });
+}
+
 test('only used or mapped cases stand open and short fields share a 44 px line on a phone', async ({
   page,
 }) => {
@@ -45,14 +52,9 @@ test('only used or mapped cases stand open and short fields share a 44 px line o
   ).toBeVisible();
   const numbers = page.getByRole('textbox', { name: 'Konto', exact: true });
   await expect(numbers).toHaveCount(6);
-  const card = (text: string) =>
-    page
-      .getByRole('form')
-      .locator('[data-slot="list-row"]')
-      .filter({ hasText: new RegExp('^' + text) });
-  const first = card('Rechnungen mit 19 % USt.');
-  const last = card('Abschlagsrechnungen mit 0 % USt.').getByLabel('Konto');
-  await expect(card('Anzahlungsrechnungen mit 7 % USt.').getByLabel('Konto')).toHaveValue('');
+  const first = card(page, 'Rechnungen mit 19 % USt.');
+  const last = card(page, 'Abschlagsrechnungen mit 0 % USt.').getByLabel('Konto');
+  await expect(card(page, 'Anzahlungsrechnungen mit 7 % USt.').getByLabel('Konto')).toHaveValue('');
   const key = first.getByLabel('Steuerschlüssel');
   const box = await first.getByLabel('Konto').boundingBox();
   expect(box?.height).toBe(44);
@@ -75,7 +77,8 @@ test('a first save offers no examples or selected values and validates right bes
   await open(page, 'empty', 1280, 'admin');
   await expect(page.getByRole('main').getByText(/Zuletzt gespeichert/)).toHaveCount(0);
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /9 Fälle/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Fälle/ })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Konto', exact: true })).toHaveCount(9);
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByLabel('Beraternummer')).toBeFocused();
   await expect(page.getByLabel('Stellen der Sachkonten')).toHaveAccessibleDescription(
@@ -118,6 +121,64 @@ test('a lost answer reuses the key, a later edit survives the save and a stale s
   );
 });
 
+async function refresh(page: Page) {
+  await page.evaluate(() => window.refreshAccounting());
+  await expect(page.getByRole('main').getByText(/von Jan Muster/)).toBeVisible();
+}
+
+test('reverting an edit adopts both the fresh version and its account before saving', async ({ page }) => {
+  await open(page, 'saved');
+  const client = page.getByLabel('Mandantennummer');
+  await client.fill('2');
+  await client.fill('10815');
+  await refresh(page);
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'mapping');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    version: 3,
+    draft: { accounts: expect.arrayContaining([expect.objectContaining({ number: '4400' })]) },
+  });
+});
+
+for (const refusal of [null, 'stale_version'] as const)
+  test(`an account stays in its disclosure after a ${refusal ?? 'successful'} save and refresh`, async ({
+    page,
+  }) => {
+    await open(page, 'saved');
+    const fold = page.getByRole('button', { name: /3 Fälle/ });
+    await fold.click();
+    const account = card(page, 'Anzahlungsrechnungen mit 0 %').getByLabel('Konto');
+    await account.fill('4321');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expectHeldWrite(page, 'mapping');
+    await answerHeldWrite(page, refusal);
+    await refresh(page);
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(account).toHaveValue('4321');
+    await fold.click();
+    await expect(account).toBeHidden();
+  });
+
+test('focus follows visible rows before invalid rows in the disclosure', async ({ page }) => {
+  await open(page, 'saved');
+  const visible = card(page, 'Abschlagsrechnungen mit 19 %').getByLabel('Konto');
+  await visible.fill('0');
+  await page.getByRole('button', { name: /3 Fälle/ }).click();
+  await card(page, 'Anzahlungsrechnungen mit 0 %').getByLabel('Konto').fill('0');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(visible).toBeFocused();
+});
+
+for (const width of [375, 1280])
+  test(`the first field stays in place after loading at ${width} px`, async ({ page }) => {
+    await open(page, 'loading', width);
+    const field = page.getByRole('main').locator('[data-slot="field"]').filter({ hasText: 'Beraternummer' });
+    const before = await field.boundingBox();
+    expect(before).not.toBeNull();
+    await refresh(page);
+    expect((await field.boundingBox())?.y).toBe(before?.y);
+  });
+
 for (const role of ['admin', 'buero'] as const)
   for (const width of [375, 1280]) {
     test(`@ACCEPT Buchhaltung ${role} ${width}`, async ({ page }, info) => {
@@ -152,6 +213,29 @@ for (const role of ['admin', 'buero'] as const)
       await capture('invalid');
     });
   }
+test('@ACCEPT Buchhaltung month picker at 375 px', async ({ page }, info) => {
+  await open(page, 'empty');
+  const month = page.getByRole('combobox', { name: 'Wirtschaftsjahr beginnt im' });
+  await expect(month).toHaveText('Monat wählen');
+  expect((await month.boundingBox())?.height).toBe(44);
+  await month.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  for (const state of ['closed', 'open'] as const) {
+    if (state === 'open') {
+      await month.click();
+      await expect(page.getByRole('option')).toHaveCount(12);
+    }
+    for (const scheme of ['light', 'dark'] as const) {
+      await switchScheme(page, scheme);
+      await page.screenshot({
+        path: info.outputPath(`buero-375-month-${state}-${scheme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+  await page.getByRole('option', { name: 'Dezember' }).click();
+  await expect(month).toHaveText('Dezember');
+});
+
 for (const state of ['empty', 'failed', 'loading'] as const)
   for (const width of [375, 1280]) {
     test(`@ACCEPT Buchhaltung ${state} ${width}`, async ({ page }, info) => {
@@ -169,6 +253,18 @@ for (const state of ['empty', 'failed', 'loading'] as const)
           path: info.outputPath(`buero-${width}-${state}-${scheme}.png`),
           animations: 'disabled',
         });
+        if (state === 'empty') {
+          await main
+            .getByRole('button', { name: 'Speichern' })
+            .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await page.screenshot({
+            path: info.outputPath(`buero-${width}-initial-accounts-${scheme}.png`),
+            animations: 'disabled',
+          });
+          await main
+            .getByRole('heading', { name: 'Buchhaltung' })
+            .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+        }
       }
     });
   }

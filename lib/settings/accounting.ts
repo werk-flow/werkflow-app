@@ -105,7 +105,7 @@ export function accountingForm(data: unknown): AccountingForm {
   };
 }
 
-export function fieldErrors(draft: AccountingDraft): Record<string, string> {
+export function accountingFieldErrors(draft: AccountingDraft, folded: number[] = []): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!parseWholeNumberInput(draft.adviser, 1001, 9999999))
     errors.adviser = 'Gib eine Zahl von 1001 bis 9999999 an.';
@@ -117,12 +117,15 @@ export function fieldErrors(draft: AccountingDraft): Record<string, string> {
   if (!length) errors.length = 'Gib 4 bis 8 Ziffern an.';
   if (!parseWholeNumberInput(draft.month, 1, 12)) errors.month = 'Wähle einen Monat.';
   if (!isValidIsoDate(draft.from)) errors.from = 'Gib ein gültiges Datum an.';
-  draft.accounts.forEach(({ number, key }, i) => {
+  // Error order is focus order: the always-visible accounts come before the disclosure.
+  const rows = [...draft.accounts.entries()];
+  rows.sort(([a], [b]) => Number(folded.includes(a)) - Number(folded.includes(b)));
+  for (const [i, { number, key }] of rows) {
     if (key && !number) errors[`number-${i}`] = 'Gib zum Steuerschlüssel ein Konto an.';
     else if (number && (!/^\d+$/.test(number) || !/[1-9]/.test(number) || number.length > (length ?? 8)))
       errors[`number-${i}`] = `Gib 1 bis ${length ?? 8} Ziffern an, davon mindestens eine größer als 0.`;
     if (key && !/^\d{1,4}$/.test(key)) errors[`key-${i}`] = 'Gib 1 bis 4 Ziffern an.';
-  });
+  }
   return errors;
 }
 

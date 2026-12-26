@@ -5,7 +5,7 @@ import { Field } from '@/components/ui/field';
 import { FormDisclosure, FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { invoiceCases, type AccountingDraft } from '@/lib/settings/accounting';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
@@ -18,7 +18,7 @@ type Editor = {
   edit: (change: Partial<AccountingDraft>) => void;
   validation: number;
   errors: Record<string, string>;
-  open: number[];
+  rows: ReturnType<typeof accountRows>;
 };
 const months = [
   'Januar',
@@ -70,18 +70,12 @@ function control(name: keyof typeof labels, { draft, edit }: Editor) {
       );
     case 'month':
       return (
-        <Select value={draft.month} onValueChange={(month) => edit({ month })}>
-          <SelectTrigger>
-            <SelectValue placeholder="Monat wählen" />
-          </SelectTrigger>
-          <SelectContent>
-            {months.map((label, i) => (
-              <SelectItem key={label} value={String(i + 1)}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SearchableSelect
+          value={draft.month}
+          onChange={(month) => edit({ month })}
+          placeholder="Monat wählen"
+          options={months.map((label, i) => ({ label, value: String(i + 1) }))}
+        />
       );
     case 'from':
       return (
@@ -120,10 +114,18 @@ function settings(editor: Editor | null) {
   );
   return (
     <>
-      <FormPair>
-        {field('adviser')}
-        {field('client')}
-      </FormPair>
+      <div>
+        {!editor && (
+          <div className="-mt-2.5 space-y-1 pb-3.5">
+            <Skeleton className="h-4 w-full md:hidden" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+        )}
+        <FormPair>
+          {field('adviser')}
+          {field('client')}
+        </FormPair>
+      </div>
       <FormPair>
         {field('chart')}
         {field('reversal')}
@@ -145,7 +147,7 @@ const columns = [
   { key: 'key', label: 'Steuerschlüssel' },
 ] as const;
 const heads = [{ label: 'Wofür' }, ...columns.map(({ label }) => ({ label, className: 'w-40' }))];
-function table(rows: number[], editor: Editor | null) {
+function accountTable(rows: number[], editor: Editor | null) {
   return (
     <FieldTable
       heads={heads}
@@ -190,16 +192,22 @@ function table(rows: number[], editor: Editor | null) {
   );
 }
 
+// Keep the initial grouping for this visit, even after a save refreshes the mapping.
+export function accountRows(used: number[]) {
+  const all = invoiceCases.map((_, i) => i);
+  const open = used.length ? used : all;
+  return { open, folded: all.filter((i) => !open.includes(i)) };
+}
+
 function accounts(editor: Editor | null) {
-  const open = editor?.open ?? [0, 1, 2, 3, 4, 6];
-  const folded = invoiceCases.flatMap((_, i) => (open.includes(i) ? [] : [i]));
+  const { open, folded } = editor?.rows ?? accountRows([0, 1, 2, 3, 4, 6]);
   const invalid = folded.some((i) => editor?.errors[`number-${i}`] || editor?.errors[`key-${i}`]);
   return (
     <>
       <p className="text-action text-muted-foreground">
         Den Steuerschlüssel brauchst du nur, wenn das Konto ihn nicht schon enthält.
       </p>
-      {open.length > 0 && table(open, editor)}
+      {accountTable(open, editor)}
       {!editor ? (
         <FormDisclosureSkeleton className="w-56" />
       ) : (
@@ -213,7 +221,7 @@ function accounts(editor: Editor | null) {
                 : `${folded.length} Fälle, die es bei euch noch nicht gab`
             }
           >
-            {table(folded, editor)}
+            {accountTable(folded, editor)}
           </FormDisclosure>
         )
       )}

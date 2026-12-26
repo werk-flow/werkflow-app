@@ -9,7 +9,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { writeRefusalFor } from '@/lib/supabase/write-refusal';
 import { logError } from '@/lib/logging';
-import { accountingDraft, fieldErrors } from './accounting';
+import { accountingDraft, accountingFieldErrors } from './accounting';
 import { prepareAccountingWrite } from './accounting-read';
 
 const inputSchema = z.object({
@@ -29,7 +29,7 @@ export async function saveAccounting(
   const auth = await resolveActionContextFor(organizationId);
   if (!auth.success) return auth;
   if (!canDoOfficeWork(auth.context.role)) return { success: false, error: 'not_authorized' };
-  if (Object.keys(fieldErrors(draft)).length) return { success: false, error: 'invalid_input' };
+  if (Object.keys(accountingFieldErrors(draft)).length) return { success: false, error: 'invalid_input' };
   const { orgId, userId } = auth.context;
   try {
     const write = await prepareAccountingWrite(orgId, version, draft);

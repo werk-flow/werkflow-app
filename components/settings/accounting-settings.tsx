@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { describeFailure } from '@werkflow/copy/action-messages';
+import { useOrganization } from '@/components/organization/organization-context';
+import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { Header } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { focusFirstVisibleInvalid } from '@/components/shared/field-table';
@@ -8,11 +10,11 @@ import { useBanner } from '@/components/ui/banner';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { usePayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
-import { fieldErrors, type AccountingForm } from '@/lib/settings/accounting';
+import { accountingFieldErrors, type AccountingForm } from '@/lib/settings/accounting';
 import { saveAccounting } from '@/lib/settings/accounting-actions';
 import { formatGermanDate } from '@/lib/utils';
 import { useSettingsHeader } from './use-settings-header';
-import { accountingSections, group, prompt, submit } from './accounting-fields';
+import { accountingSections, accountRows, group, prompt, submit } from './accounting-fields';
 
 const stale = 'Jemand hat die Angaben inzwischen geändert. Lade die Seite neu.';
 const failed = 'Die Angaben konnten nicht gespeichert werden. Versuche es erneut.';
@@ -25,6 +27,8 @@ export function AccountingSettings({
   mapping: AccountingForm | null;
 }) {
   const header = useSettingsHeader('buchhaltung');
+  const { activeOrg } = useOrganization();
+  if (activeOrg?.orgId !== organizationId || !canDoOfficeWork(activeOrg.role)) return null;
   if (!mapping)
     return (
       <FormGroupsLayout
@@ -37,19 +41,14 @@ export function AccountingSettings({
   return <Editor header={header} organizationId={organizationId} mapping={mapping} />;
 }
 
-function Editor({
-  header,
-  organizationId,
-  mapping,
-}: {
-  header: Header;
-  organizationId: string;
-  mapping: AccountingForm;
-}) {
+type EditorProps = { header: Header; organizationId: string; mapping: AccountingForm };
+
+function Editor({ header, organizationId, mapping }: EditorProps) {
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveAccounting);
   const attempt = usePayloadAttemptKey();
   const form = useFormDraft(() => mapping.draft);
+  const [rows] = useState(() => accountRows(mapping.open));
   const [version, setVersion] = useState(mapping.version);
   const [last, setLast] = useState(mapping);
   const [error, setError] = useState<string | null>(null);
@@ -61,12 +60,12 @@ function Editor({
     setLast(mapping);
     if (!form.edited && !isPending && mapping.version >= version) {
       setVersion(mapping.version);
-      form.adopt(mapping.draft);
+      form.saved(form.draft, mapping.draft);
     }
   }
   async function save() {
     const draft = form.draft;
-    const invalid = fieldErrors(draft);
+    const invalid = accountingFieldErrors(draft, rows.folded);
     setErrors(invalid);
     setError(null);
     const fields = Object.keys(invalid);
@@ -97,7 +96,7 @@ function Editor({
     edit: form.edit,
     errors,
     validation,
-    open: mapping.open,
+    rows,
   });
   return (
     <FormGroupsLayout

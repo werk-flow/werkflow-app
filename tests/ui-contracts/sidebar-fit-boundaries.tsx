@@ -1,7 +1,7 @@
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
-import { Activity, useEffect, useReducer, type ReactElement } from 'react';
+import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
@@ -31,6 +31,7 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    refreshAccounting: () => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
     sidebarSettings?: 'section' | 'form' | 'loading';
@@ -166,42 +167,49 @@ function RenderedPath(): ReactElement {
   return <output hidden>{usePathname()}</output>;
 }
 
+function AccountingFixture() {
+  const [refreshed, setRefreshed] = useState(false);
+  useEffect(() => {
+    window.refreshAccounting = () => setRefreshed(true);
+  }, []);
+  if (!refreshed && window.accountingState === 'loading') return <AccountingSettingsSkeleton />;
+  const empty = window.accountingState === 'empty';
+  const mapping = accountingForm({
+    version: empty ? 0 : refreshed ? 3 : 2,
+    saved_at: empty ? null : '2026-12-15T12:00:00Z',
+    saved_by_name: empty ? null : refreshed ? 'Jan Muster' : 'Mara Muster',
+    settings: empty
+      ? null
+      : {
+          adviser_number: 1234567,
+          client_number: 10815,
+          chart: 'SKR03',
+          reversal_style: 'general_reversal',
+          account_length: 4,
+          fiscal_year_start_month: 1,
+          customer_invoices_from: '2026-09-01',
+        },
+    accounts: empty
+      ? []
+      : [refreshed ? '4400' : '8400', '8300', '8290', '1718', '', refreshed ? '4321' : '', '1718'].flatMap(
+          (account_number, i) =>
+            account_number ? [{ ...invoiceCases[i], account_number, tax_key: null }] : [],
+        ),
+    invoice_cases: empty ? [] : [invoiceCases[4]],
+  });
+  return (
+    <AccountingSettings
+      organizationId={ORGANIZATION}
+      mapping={window.accountingState === 'failed' ? null : mapping}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
-  if (section.slug === 'buchhaltung') {
-    if (loading || window.accountingState === 'loading') return <AccountingSettingsSkeleton />;
-    const empty = window.accountingState === 'empty';
-    const mapping = accountingForm({
-      version: empty ? 0 : 2,
-      saved_at: empty ? null : '2026-12-15T12:00:00Z',
-      saved_by_name: empty ? null : 'Mara Muster',
-      settings: empty
-        ? null
-        : {
-            adviser_number: 1234567,
-            client_number: 10815,
-            chart: 'SKR03',
-            reversal_style: 'general_reversal',
-            account_length: 4,
-            fiscal_year_start_month: 1,
-            customer_invoices_from: '2026-09-01',
-          },
-      accounts: empty
-        ? []
-        : ['8400', '8300', '8290', '1718', '', '', '1718'].flatMap((account_number, i) =>
-            account_number ? [{ ...invoiceCases[i], account_number, tax_key: null }] : [],
-          ),
-      invoice_cases: empty ? [] : [invoiceCases[4]],
-    });
-    return (
-      <AccountingSettings
-        organizationId={ORGANIZATION}
-        mapping={window.accountingState === 'failed' ? null : mapping}
-      />
-    );
-  }
+  if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (
