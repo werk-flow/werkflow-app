@@ -2,7 +2,7 @@ import { z } from '../zod';
 
 // The reviewed security posture of a Supabase project's Auth configuration and
 // the reviewed exceptions to its database advisors. `bun run auth:check` and
-// `bun run advisors:check` (scripts/check-supabase-project.ts) read DEV through
+// `bun run advisors:check` (scripts/check-supabase-project.ts) read staging through
 // the Management API and fail on any difference; CI's SQL job runs the advisors
 // on the stack of the pull request's migrations (scripts/check-local-advisors.ts).
 // Change an entry only together with the project setting or migration, and say
