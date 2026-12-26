@@ -184,7 +184,6 @@ function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: E
       isEditing={draft.isEditing}
       canEdit={canEdit}
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
-      editedBlockDate={draft.editedBlockDate}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}
       onRemoveBreak={draft.handleRemoveBreak}
@@ -257,7 +256,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockIn}
           onEditedValueChange={draft.setEditedClockIn}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
@@ -277,7 +275,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockOut}
           onEditedValueChange={draft.setEditedClockOut}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
