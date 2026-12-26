@@ -22,12 +22,10 @@ permissions: {}
 jobs:
   notice:
     name: Notice
-    # `cancelled` gets no comment: a person cancelled the run and knows, the PR left the queue
-    # another way (a push to it, or a removal), which its thread caused or sees, or
-    # merge-queue-cleanup.yml cancelled a run whose build the queue dropped.
     if: >-
       github.event.workflow_run.event == 'merge_group' &&
-      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out' ||
+       github.event.workflow_run.conclusion == 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -40,11 +38,28 @@ jobs:
           QUEUE_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           pr="$(sed -nE 's|^gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$|\1|p' <<< "$QUEUE_BRANCH")"
           if test -z "$pr"; then
             echo '::error title=Merge queue notice::The run is on no merge queue branch, so it names no PR.'
+            exit 1
+          fi
+          # Cleanup can cancel a run even after a test failed. Only CI's own successful cancel
+          # request on this attempt warrants a notice.
+          failed='- The failed jobs could not be read. The run names them.'
+          if jobs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100")"; then
+            if test "$CONCLUSION" = cancelled; then
+              stopped="$(jq -s 'any(.[].jobs[] | select(.name | startswith("stop-")) | .steps[]?;
+                .name == "Cancel failed queue run" and .conclusion == "success")' <<< "$jobs")"
+              if test "$stopped" != true; then exit 0; fi
+            fi
+            # Job names come from the queue commit's ci.yml, so they lose their backticks.
+            names="$(jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' <<< "$jobs")"
+            if test -n "$names"; then failed="$(tr -d '`' <<< "$names" | sed 's/.*/- `&`/')"; fi
+          elif test "$CONCLUSION" = cancelled; then
             exit 1
           fi
           # An entry behind a failing one fails for that entry's reason. GitHub leaves it in the queue as
@@ -69,13 +84,6 @@ jobs:
             fi
           else
             echo "::warning title=Merge queue notice::The state of PR #$pr could not be read, so it gets the comment."
-          fi
-          # Job names come from the queue commit's ci.yml, so they lose their backticks.
-          if jobs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name')" && test -n "$jobs"; then
-            failed="$(tr -d '`' <<< "$jobs" | sed 's/.*/- `&`/')"
-          else
-            failed='- The failed jobs could not be read. The run names them.'
           fi
           body="The merge queue's run of this PR failed: $RUN_URL
 
