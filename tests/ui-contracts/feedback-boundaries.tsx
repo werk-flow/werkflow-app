@@ -14,6 +14,11 @@ import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AiSettingsCard } from '@/components/settings/ai-settings-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
+import {
+  OwnQualificationRows,
+  OwnQualificationRowsSkeleton,
+} from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
@@ -34,6 +39,7 @@ import {
   type RequestStatusFilter,
 } from '@/lib/requests/list-page';
 import type { ClientRequest } from '@/lib/requests/types';
+import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 import type { ServiceCaseDetail } from '@/lib/service-cases/types';
 import { NO_RECORDED_VISIT } from '@/lib/work-artifacts/types';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
@@ -59,6 +65,9 @@ const FEEDBACK_FIXTURES = [
   'request-list',
   'client-relations',
   'team-qualifications',
+  'own-qualifications',
+  'own-qualifications-unlinked',
+  'own-qualifications-columns',
   'service-evidence-link',
   'on-call-dialogs',
   'equipment-actions',
@@ -395,6 +404,34 @@ function TeamQualificationHost(): React.JSX.Element {
   );
 }
 
+/** The boundary's one certificate under names longer than a phone is wide, one without a place to break. */
+function longOwnQualifications(): OwnQualificationProfile {
+  const { employees, capabilities, employeeCapabilities } = readQualifications();
+  const [employee] = employees;
+  const [definition] = capabilities;
+  const [record] = employeeCapabilities;
+  if (!employee || !definition || !record) throw new Error('The qualification boundary is empty.');
+  return {
+    employee,
+    teamNames: ['Kundendienst, Wartung und Notdienst für Großanlagen im Landkreis und in der Region'],
+    capabilities: [
+      'Sachkunde für die Prüfung von Rückflussverhinderern und Systemtrennern in Trinkwasseranlagen',
+      'Trinkwassererwärmungsanlagenwartungsbefähigungsnachweis',
+    ].map((name) => ({
+      definition: { ...definition, name },
+      record: { ...record, id: name, validUntil: '2040-12-31' },
+    })),
+  };
+}
+
+function OwnQualificationHost({ profile }: { profile: OwnQualificationProfile | null }): React.JSX.Element {
+  return (
+    <RealtimeProvider>
+      <OwnQualificationOverview profile={profile} />
+    </RealtimeProvider>
+  );
+}
+
 /** The service-case detail around the evidence link: its live read is the boundary state. */
 function ServiceEvidenceHost(): React.JSX.Element {
   const [evidence, setEvidence] = useState<ServiceCaseDetail['evidence']>([]);
@@ -492,6 +529,24 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <ClientRelationsHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
+    case 'own-qualifications':
+      return <OwnQualificationHost profile={longOwnQualifications()} />;
+    case 'own-qualifications-unlinked':
+      return <OwnQualificationHost profile={null} />;
+    case 'own-qualifications-columns':
+      // The table while loading, with a valid entry and with one whose validity has not begun.
+      return (
+        <>
+          <OwnQualificationRowsSkeleton />
+          {['2026-06-01', '2025-12-31'].map((today) => (
+            <OwnQualificationRows
+              key={today}
+              capabilities={longOwnQualifications().capabilities}
+              today={today}
+            />
+          ))}
+        </>
+      );
     case 'service-evidence-link':
       return <ServiceEvidenceHost />;
     case 'on-call-dialogs':
