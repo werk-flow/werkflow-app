@@ -1,0 +1,217 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-pair';
+import { Field } from '@/components/ui/field';
+import { FormDisclosure } from '@/components/ui/form-disclosure';
+import { Input } from '@/components/ui/input';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { Marker } from '@/components/ui/marker';
+import { useFormDraft } from '@/hooks/use-form-draft';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import type { AccountingCustomer } from '@/lib/settings/customer-number-read';
+import {
+  accountHolderLabel,
+  numberDraft,
+  numberProblem,
+  numberHint,
+  detailErrors,
+  type NumberDraft,
+} from '@/lib/settings/customer-number';
+
+type Editor = {
+  draft: NumberDraft;
+  edit: (change: Partial<NumberDraft>) => void;
+  errors: Record<string, string>;
+  pending: boolean;
+};
+function DatevFields({ draft, edit, errors, pending }: Editor) {
+  const person = draft.holder_kind === 'person';
+  function field(key: Exclude<keyof NumberDraft, 'holder_kind' | 'number'>, label: string) {
+    return (
+      <Field
+        density="form"
+        label={label}
+        htmlFor={key}
+        required={key === 'name' && person}
+        error={errors[key]}
+      >
+        <Input
+          value={draft[key]}
+          disabled={pending}
+          onChange={(event) => edit({ [key]: event.target.value })}
+        />
+      </Field>
+    );
+  }
+  return (
+    <div className="grid gap-4">
+      <Field density="form" label="Name für DATEV">
+        <RadioGroup
+          value={draft.holder_kind}
+          disabled={pending}
+          options={[
+            { value: 'company', label: 'Name in einem Feld' },
+            { value: 'person', label: 'Nachname und Vorname' },
+          ]}
+          onChange={(holder_kind) => edit({ holder_kind })}
+        />
+      </Field>
+      {person ? (
+        <FormPair>
+          {field('name', 'Nachname')}
+          {field('first_name', 'Vorname')}
+        </FormPair>
+      ) : (
+        field('name', 'Name')
+      )}
+      {field('street', 'Straße und Hausnummer')}
+      {field('address_addition', 'Adresszusatz')}
+      <FormPair>
+        {field('postal_code', 'PLZ')}
+        {field('city', 'Ort')}
+      </FormPair>
+      {field('country_code', 'Land')}
+    </div>
+  );
+}
+
+function NumberFields({
+  customer,
+  length,
+  expanded,
+  draft,
+  edit,
+  errors,
+  pending,
+  onInvalid,
+}: Editor & {
+  customer: AccountingCustomer;
+  length: number;
+  expanded: number;
+  onInvalid: (message: string) => void;
+}) {
+  const previous = customer.account?.account_number;
+  const number = draft.number.trim();
+  const problem = numberProblem(number, length);
+  const count = customer.documents;
+  return (
+    <>
+      <Field
+        density="form"
+        htmlFor="number"
+        label="Debitorennummer"
+        required
+        description={numberHint(length)}
+        error={errors.number}
+      >
+        <Input
+          inputMode="numeric"
+          value={draft.number}
+          disabled={pending}
+          onChange={(event) => edit({ number: event.target.value })}
+          onBlur={() => {
+            if (problem) onInvalid(problem);
+          }}
+        />
+      </Field>
+      {!problem && previous && number !== previous && count > 0 && (
+        <div aria-live="polite">
+          <Marker name="review" wrap>
+            Auf {previous} {count === 1 ? 'ist schon eine Rechnung' : 'sind schon ' + count + ' Rechnungen'}{' '}
+            übergeben. {count === 1 ? 'Sie bleibt' : 'Sie bleiben'} dort, nur neue gehen auf {number}. Sprich
+            das vorher mit der Steuerberatung ab.
+          </Marker>
+        </div>
+      )}
+      <FormDisclosure
+        key={expanded}
+        defaultOpen={expanded > 0}
+        label="Anderer Name oder andere Adresse für DATEV"
+      >
+        <DatevFields draft={draft} edit={edit} errors={errors} pending={pending} />
+      </FormDisclosure>
+    </>
+  );
+}
+
+type DialogProps = {
+  customer: AccountingCustomer;
+  length: number;
+  pending: boolean;
+  close: () => void;
+  save: (draft: NumberDraft, refused: (message: string, field?: string) => void) => Promise<void>;
+};
+
+export function CustomerNumberDialog({ customer, length, pending, close, save }: DialogProps) {
+  const form = useFormDraft(() => numberDraft(customer));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(0);
+  const focusRequested = useRef(false);
+  // A refusal can arrive before the controls are enabled and the disclosure has reopened.
+  useEffect(() => {
+    if (pending || !focusRequested.current) return;
+    focusRequested.current = false;
+    focusFirstInvalidField(errors);
+  }, [errors, pending]);
+  const { draft } = form;
+  const number = draft.number.trim();
+  const previous = customer.account?.account_number;
+  const problem = numberProblem(number, length);
+  const title = previous ? 'Debitorennummer ändern' : 'Debitorennummer eintragen';
+  function invalid(messages: Record<string, string>) {
+    setErrors(messages);
+    if (Object.keys(messages).some((key) => key !== 'number')) setExpanded((value) => value + 1);
+    focusRequested.current = true;
+  }
+  function submit() {
+    setError(null);
+    const messages = detailErrors(draft);
+    if (problem || Object.keys(messages).length) {
+      invalid({ ...(problem && { number: problem }), ...messages });
+      return;
+    }
+    setErrors({});
+    void save(draft, (message, field) => (field ? invalid({ [field]: message }) : setError(message)));
+  }
+  function edit(change: Partial<NumberDraft>) {
+    form.edit(change);
+    setError(null);
+    setErrors((current) =>
+      Object.fromEntries(Object.entries(current).filter(([field]) => !(field in change))),
+    );
+  }
+  const fields = (
+    <NumberFields
+      customer={customer}
+      length={length}
+      expanded={expanded}
+      draft={draft}
+      edit={edit}
+      errors={errors}
+      pending={pending}
+      onInvalid={(message) => setErrors((current) => ({ ...current, number: message }))}
+    />
+  );
+  return (
+    <DialogLayout
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      title={title}
+      description={accountHolderLabel(customer)}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          error,
+          onSubmit: submit,
+          submit: { label: 'Speichern', pending, pendingLabel: 'Speichert…' },
+        },
+      }}
+    />
+  );
+}

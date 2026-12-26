@@ -1,0 +1,90 @@
+import { hasEdits } from '@/lib/ui/form-draft';
+import { textRefusal } from '@/lib/datev/format';
+import type { AccountingCustomer } from './customer-number-read';
+
+type Details = Omit<NonNullable<AccountingCustomer['account']>, 'account_number' | 'version'>;
+export type NumberDraft = { number: string } & {
+  [K in Exclude<keyof Details, 'vat_id'>]: NonNullable<Details[K]>;
+};
+
+export function customerDetail(customer: AccountingCustomer): string | null | undefined {
+  return customer.customer_number ? 'Kundennummer ' + customer.customer_number : customer.address;
+}
+
+export function accountHolderLabel(customer: AccountingCustomer): string {
+  return [customer.name, customerDetail(customer)].filter(Boolean).join(' · ');
+}
+
+export function numberDraft({ account }: AccountingCustomer): NumberDraft {
+  return {
+    number: account?.account_number ?? '',
+    holder_kind: account?.holder_kind ?? 'company',
+    name: account?.name ?? '',
+    first_name: account?.first_name ?? '',
+    street: account?.street ?? '',
+    address_addition: account?.address_addition ?? '',
+    postal_code: account?.postal_code ?? '',
+    city: account?.city ?? '',
+    country_code: account?.country_code ?? '',
+  };
+}
+
+export const countryError = 'Gib ein gültiges Länderkürzel mit zwei Buchstaben an.';
+export function numberHint(length: number): string {
+  if (!length) return 'Gib 5 bis 9 Ziffern an. Die erste Ziffer darf keine 0 sein.';
+  const digits = ['Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun'][length - 4];
+  return digits + ' Ziffern, bei euch von ' + 10 ** length + ' bis ' + (7 * 10 ** length - 1) + '.';
+}
+export function numberProblem(number: string, length: number): string | undefined {
+  if (!/^[1-9]\d{4,8}$/.test(number) || (length && (number.length !== length + 1 || Number(number[0]) > 6))) {
+    return length
+      ? 'Gib eine Zahl von ' + 10 ** length + ' bis ' + (7 * 10 ** length - 1) + ' an.'
+      : numberHint(length);
+  }
+  return undefined;
+}
+
+function hasAddress(draft: NumberDraft): boolean {
+  return [draft.street, draft.address_addition, draft.postal_code, draft.city, draft.country_code].some(
+    (value) => value.trim(),
+  );
+}
+
+export function detailErrors(draft: NumberDraft): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const person = draft.holder_kind === 'person';
+  if (person && !draft.name.trim()) errors.name = 'Gib den Nachnamen an.';
+  function check(field: 'name' | 'first_name' | 'street' | 'address_addition' | 'city', limit: number) {
+    const refusal = textRefusal(draft[field], limit);
+    if (refusal)
+      errors[field] =
+        refusal === 'too_long'
+          ? 'Gib höchstens ' + limit + ' Zeichen ein.'
+          : 'DATEV kann eines der Zeichen nicht lesen.';
+  }
+  check('name', person ? 30 : 50);
+  if (person) check('first_name', 30);
+  check('street', 36);
+  check('address_addition', 36);
+  if (!/^\d{0,10}$/.test(draft.postal_code)) errors.postal_code = 'Gib höchstens 10 Ziffern an.';
+  check('city', 30);
+  if (hasAddress(draft) && !/^[a-zA-Z]{2}$/.test(draft.country_code.trim()))
+    errors.country_code = countryError;
+  return errors;
+}
+
+export function changedDetails(customer: AccountingCustomer, draft: NumberDraft): Details | null {
+  if (!hasEdits(draft, { ...numberDraft(customer), number: draft.number })) return null;
+  const address = hasAddress(draft);
+  return {
+    holder_kind: draft.holder_kind,
+    name: draft.name.trim() || null,
+    first_name: draft.holder_kind === 'person' ? draft.first_name.trim() : null,
+    street: address ? draft.street.trim() : null,
+    address_addition: address ? draft.address_addition.trim() : null,
+    postal_code: address ? draft.postal_code.trim() : null,
+    city: address ? draft.city.trim() : null,
+    country_code: address ? draft.country_code.trim().toUpperCase() : null,
+    vat_id: customer.account?.vat_id ?? null,
+  };
+}

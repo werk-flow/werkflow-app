@@ -22,5 +22,9 @@ export function useSettingsNavigation(): ReturnType<typeof getSettingsNavigation
 export function useSettingsHeader(slug: SettingsSectionSlug): Header {
   const nav = useSettingsNavigation();
   const { section } = getSettingsRoute(getSettingsHref(slug));
-  return { title: section.label, nav: <SettingsNav {...nav} /> };
+  return {
+    title: section.label,
+    ...(slug === 'buchhaltung' && { description: section.description }),
+    nav: <SettingsNav {...nav} />,
+  };
 }

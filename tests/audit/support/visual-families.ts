@@ -139,6 +139,7 @@ const SETTINGS_SECTIONS = [
   'abonnement-abrechnung',
   'mitarbeiter',
   'auftraege-projekte',
+  'buchhaltung',
   'datenexport',
   'dokumente',
   'rechnungen',

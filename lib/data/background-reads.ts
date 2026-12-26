@@ -123,6 +123,7 @@ import {
 } from '@/lib/work-templates/actions';
 import { workTemplatePreviewInputSchema, workTemplateTargetTypeSchema } from '@/lib/work-templates/schemas';
 import { getSubstituteAbsences } from '@/lib/responsibilities/substitute-absence-read';
+import { searchAccountingCustomers } from '@/lib/settings/customer-number-read';
 import { globalSearchInputSchema } from '@/lib/search/global-search-input';
 import { searchEverywhere } from '@/lib/search/global-search-server';
 
@@ -451,6 +452,10 @@ export const BACKGROUND_READS = {
   'work-predecessor-search': defineRead(
     predecessorQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => searchWorkPredecessors({ type: input.type, query: input.query }),
+  ),
+  'accounting-customers': defineRead(
+    organizationInput.extend({ search: z.string().max(250) }),
+    searchAccountingCustomers,
   ),
   // The header search: one settled query through every domain list the caller's role reaches.
   'global-search': defineRead(globalSearchInputSchema, (input) => searchEverywhere(input)),

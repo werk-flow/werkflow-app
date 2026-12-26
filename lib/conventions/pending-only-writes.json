@@ -1291,6 +1291,10 @@
     "pending": "inline",
     "reason": "baseline"
   },
+  "components/settings/accounting-settings.tsx::saveAccounting": {
+    "pending": "inline",
+    "reason": "money"
+  },
   "components/settings/ai-settings-card.tsx::setAiEnabled": {
     "pending": "inline",
     "reason": "baseline"

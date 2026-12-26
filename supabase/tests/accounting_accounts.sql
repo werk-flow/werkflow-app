@@ -72,10 +72,10 @@ begin
   if actual is distinct from expected then raise exception '%: expected %, not %', label, expected, actual; end if;
 end $$;
 create function pg_temp.mapping(actor integer default 2, org integer default 10) returns jsonb language sql as $$
-  select app_private.get_accounting_mapping(pg_temp.id(actor), pg_temp.id(org));
+  select public.get_accounting_mapping(pg_temp.id(actor), pg_temp.id(org));
 $$;
 create function pg_temp.map(expected integer, changed jsonb default '{}') returns integer language sql as $$
-  select app_private.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), expected, gen_random_uuid(),
+  select public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), expected, gen_random_uuid(),
     '{"chart":"SKR03","adviser_number":1001,"client_number":1,"account_length":4,"fiscal_year_start_month":1,
       "reversal_style":"general_reversal","customer_invoices_from":"2037-01-01"}'::jsonb || changed,
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"},
@@ -83,7 +83,7 @@ create function pg_temp.map(expected integer, changed jsonb default '{}') return
       {"purpose":"deposit","tax_category":"S","tax_rate_basis_points":1900,"account_number":"1718"}]');
 $$;
 create function pg_temp.search(term text, most integer default 20) returns jsonb language sql as $$
-  select app_private.search_accounting_customers(pg_temp.id(2), pg_temp.id(10), term, most);
+  select public.search_accounting_customers(pg_temp.id(2), pg_temp.id(10), term, most);
 $$;
 -- The answer as {name: proposed number}.
 create function pg_temp.proposed(variadic clients integer[]) returns jsonb language sql as $$
@@ -97,10 +97,10 @@ create function pg_temp.number(client integer, version integer, number text) ret
 $$;
 create function pg_temp.save(numbers jsonb, key uuid default gen_random_uuid(), actor integer default 2) returns jsonb
 language sql as $$
-  select app_private.save_accounting_numbers(pg_temp.id(actor), pg_temp.id(10), key, numbers);
+  select public.save_accounting_numbers(pg_temp.id(actor), pg_temp.id(10), key, numbers);
 $$;
 create function pg_temp.save_one(client integer, expected integer, given jsonb) returns integer language sql as $$
-  select app_private.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
+  select public.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
     gen_random_uuid(), given);
 $$;
 -- Every account of the organization, as {number: version}.
@@ -135,6 +135,7 @@ end $$;
 do $$
 declare
   answer jsonb;
+  attempt constant uuid := gen_random_uuid();
 begin
   perform pg_temp.map(0);
   perform pg_temp.map(1, '{"adviser_number":1002}');
@@ -144,8 +145,15 @@ begin
     or answer ->> 'saved_at' is null then
     raise exception 'the newest version with who saved it: %', answer;
   end if;
-  perform app_private.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, gen_random_uuid(), answer -> 'settings',
+  perform public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, attempt, answer -> 'settings',
     answer -> 'accounts');
+  if public.save_accounting_mapping(pg_temp.id(2), pg_temp.id(10), 2, attempt, answer -> 'settings',
+      answer -> 'accounts') is distinct from 3 then
+    raise exception 'retrying the same mapping must return the original version';
+  end if;
+  perform pg_temp.refused('a retry with changed accounts', format(
+    'select public.save_accounting_mapping(%L, %L, 2, %L, %L, %L)', pg_temp.id(2), pg_temp.id(10),
+    attempt, answer -> 'settings', '[]'), 'attempt_changed');
   perform pg_temp.expect('what was read can be saved again', pg_temp.mapping() - array['version', 'saved_at'],
     answer - array['version', 'saved_at']);
 end $$;
@@ -156,7 +164,7 @@ begin
   perform pg_temp.expect('the first numbers', pg_temp.proposed(23, 25), '{"Familie Cramer":"10000","Bäckerei Möhring":"10001"}');
   perform pg_temp.expect('the given order decides', pg_temp.proposed(25, 23), '{"Familie Cramer":"10001","Bäckerei Möhring":"10000"}');
   perform pg_temp.save(pg_temp.number(21, 0, '10007'));
-  perform app_private.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), null, pg_temp.id(30), 0,
+  perform public.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), null, pg_temp.id(30), 0,
     gen_random_uuid(), '{"account_number":"70001","holder_kind":"company"}');
   perform pg_temp.expect('after the highest customer, not after a supplier, and none for who has one',
     pg_temp.proposed(23, 21, 25), '{"Familie Cramer":"10008","Gaststätte Alter Hafen":null,"Bäckerei Möhring":"10009"}');
@@ -297,14 +305,29 @@ declare
   actor integer;
   call text;
 begin
+  if exists (select 1 from unnest(array['public.get_accounting_mapping(uuid,uuid)'::regprocedure,
+      'public.search_accounting_customers(uuid,uuid,text,integer)'::regprocedure,
+      'public.save_accounting_numbers(uuid,uuid,uuid,jsonb)'::regprocedure,
+      'public.save_accounting_partner_account(uuid,uuid,uuid,uuid,integer,uuid,jsonb)'::regprocedure,
+      'public.save_accounting_mapping(uuid,uuid,integer,uuid,jsonb,jsonb)'::regprocedure]) fn
+      where not has_function_privilege('service_role', fn, 'EXECUTE')
+        or has_function_privilege('anon', fn, 'EXECUTE') or has_function_privilege('authenticated', fn, 'EXECUTE')) then
+    raise exception 'only the service role may call the public accounting functions';
+  end if;
   foreach actor in array array[3, 4] loop
-    foreach call in array array['get_accounting_mapping(%L, %L)', 'search_accounting_customers(%L, %L, ''hafen'')',
-      'propose_accounting_numbers(%L, %L, ''{}'')',
-      format('save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
-      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select app_private.' || call, pg_temp.id(actor),
+    perform pg_temp.refused('read another office mapping', format('select public.get_accounting_mapping(%L, %L)',
+      pg_temp.id(actor), pg_temp.id(10)), 'not_authorized');
+    foreach call in array array['public.search_accounting_customers(%L, %L, ''hafen'')',
+      format('public.save_accounting_partner_account(%%L, %%L, %L, null, 0, gen_random_uuid(), %L)',
+        pg_temp.id(26), '{"account_number":"10050","holder_kind":"company"}'),
+      'app_private.propose_accounting_numbers(%L, %L, ''{}'')',
+      format('public.save_accounting_numbers(%%L, %%L, gen_random_uuid(), %L)', pg_temp.number(26, 0, '10050'))] loop
+      perform pg_temp.refused(format('%s by actor %s', call, actor), format('select ' || call, pg_temp.id(actor),
         pg_temp.id(10)), 'not_authorized');
     end loop;
   end loop;
+  perform pg_temp.refused('foreign customer with DATEV details', format('select pg_temp.save_one(29, 0, %L)',
+    '{"account_number":"10051","holder_kind":"company"}'), 'invalid_input');
   perform pg_temp.refused('a proposal for a foreign customer', 'select pg_temp.proposed(26, 29)', 'invalid_input');
   perform pg_temp.refused('a proposal for one customer twice', 'select pg_temp.proposed(26, 26)', 'invalid_input');
   perform pg_temp.refused('a number for a foreign customer', format('select pg_temp.save(%L)', pg_temp.number(26, 0, '10050')
@@ -315,10 +338,39 @@ begin
   end if;
   if exists (select 1 from pg_proc cross join unnest(array['anon', 'authenticated']) client
       where pronamespace = 'app_private'::regnamespace and proname in ('country_codes', 'accounting_number_range',
-        'get_accounting_mapping', 'accounting_customers', 'search_accounting_customers', 'propose_accounting_numbers',
-        'save_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
+        'accounting_customers', 'propose_accounting_numbers', 'lock_accounting') and has_function_privilege(client, oid, 'EXECUTE')) then
     raise exception 'a browser role reaches the accounts';
   end if;
+end $$;
+
+reset role;
+insert into public.clients (id, organization_id, name, client_type, customer_number, address)
+values (pg_temp.id(40), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-25', null),
+       (pg_temp.id(41), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12'),
+       (pg_temp.id(42), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12');
+-- Give the transaction's later root touch a distinguishable stamp.
+set local session_replication_role = replica;
+update public.clients set updated_at = now() - interval '1 day' where id = pg_temp.id(28);
+set local session_replication_role = origin;
+set local role service_role;
+do $$
+begin
+  perform pg_temp.expect('namesakes beyond the first page count', pg_temp.search('Nordwind', 1) #> '{rows,0,customer_number}', '"K-25"');
+  perform pg_temp.expect('same address with no identifying number',
+    pg_temp.search('Nordwind') #> '{rows,1,ambiguous}', 'true');
+end $$;
+
+-- The admin can use both writers and read the changed record, just like the office.
+do $$
+begin
+  perform pg_temp.save(pg_temp.number(28, 0, '10040'), gen_random_uuid(), 1);
+  if not exists (select 1 from public.clients where id = pg_temp.id(28) and updated_at >= now()) then
+    raise exception 'the customer number must signal other office sessions';
+  end if;
+  perform public.save_accounting_partner_account(pg_temp.id(1), pg_temp.id(10), pg_temp.id(28), null, 1,
+    gen_random_uuid(), '{"account_number":"10041","holder_kind":"company","name":"Muster GmbH"}');
+  perform pg_temp.expect('admin sees the new DATEV name by number',
+    public.search_accounting_customers(pg_temp.id(1), pg_temp.id(10), '10041') #> '{rows,0,account,name}', '"Muster GmbH"');
 end $$;
 
 -- Every number of the range is used: the server says so and proposes none outside it.

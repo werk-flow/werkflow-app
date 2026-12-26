@@ -81,6 +81,7 @@ async function runFixture(): Promise<void> {
   for (const slug of [
     'organisation',
     'zeiterfassung',
+    'buchhaltung',
     'abonnement-abrechnung',
     'kunden',
     'datenexport',

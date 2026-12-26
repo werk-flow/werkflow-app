@@ -75,7 +75,7 @@ begin
 end $$;
 create function pg_temp.map(expected integer, changed jsonb default '{}', deposit text default null, org integer default 10,
   actor integer default 1) returns integer language sql as $$
-  select app_private.save_accounting_mapping(pg_temp.id(actor), pg_temp.id(org), expected, gen_random_uuid(),
+  select public.save_accounting_mapping(pg_temp.id(actor), pg_temp.id(org), expected, gen_random_uuid(),
     '{"chart":"SKR03","adviser_number":1001,"client_number":1,"account_length":4,"fiscal_year_start_month":1,
       "reversal_style":"general_reversal","customer_invoices_from":"2026-01-01"}'::jsonb || changed,
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"},
@@ -85,7 +85,7 @@ create function pg_temp.map(expected integer, changed jsonb default '{}', deposi
       'tax_category', 'S', 'tax_rate_basis_points', 1900, 'account_number', deposit)) end);
 $$;
 create function pg_temp.partner(client integer, expected integer, given jsonb) returns integer language sql as $$
-  select app_private.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
+  select public.save_accounting_partner_account(pg_temp.id(2), pg_temp.id(10), pg_temp.id(client), null, expected,
     gen_random_uuid(), '{"holder_kind":"company"}'::jsonb || given);
 $$;
 create function pg_temp.preview(month date, replaces uuid default null, org integer default 10) returns jsonb language sql as $$
@@ -329,7 +329,7 @@ set local session_replication_role = origin;
 set local role service_role;
 do $$
 declare
-  give constant text := $q$select app_private.save_accounting_partner_account(%L, %L, null, %L, %s, gen_random_uuid(), %L)$q$;
+  give constant text := $q$select public.save_accounting_partner_account(%L, %L, null, %L, %s, gen_random_uuid(), %L)$q$;
 begin
   perform pg_temp.map(0, '{"customer_invoices_from":null,"supplier_invoices_from":"2026-01-01"}', org => 12);
   execute format(give, pg_temp.id(1), pg_temp.id(12), pg_temp.id(30), 0, '{"account_number":"10050","holder_kind":"company"}');

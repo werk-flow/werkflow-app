@@ -25239,6 +25239,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_accounting_mapping: {
+        Args: { p_actor_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_artifact_extra_state: {
         Args: { p_artifact_id: string; p_organization_id: string };
         Returns: Json;
@@ -28270,6 +28274,38 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_accounting_mapping: {
+        Args: {
+          p_accounts: Json;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_settings: Json;
+        };
+        Returns: number;
+      };
+      save_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_numbers: Json;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
+      save_accounting_partner_account: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_id: string;
+          p_values: Json;
+        };
+        Returns: number;
+      };
       save_ai_offer_draft: {
         Args: {
           p_actor_id: string;
@@ -28668,6 +28704,15 @@ export type Database = {
           p_qualification_snapshot: Json;
         };
         Returns: string;
+      };
+      search_accounting_customers: {
+        Args: {
+          p_actor_id: string;
+          p_limit?: number;
+          p_organization_id: string;
+          p_search?: string;
+        };
+        Returns: Json;
       };
       search_clock_job_options: {
         Args: {

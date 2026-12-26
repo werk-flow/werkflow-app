@@ -709,6 +709,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
             }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
+            builder.onResolve(
+              { filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ },
+              () => ({
+                path: join(import.meta.dir, 'accounting-boundaries.ts'),
+              }),
+            );
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
