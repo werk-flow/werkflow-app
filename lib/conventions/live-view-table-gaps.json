@@ -844,7 +844,6 @@
     "personnel_onboarding_templates",
     "planning_occurrence_assignments",
     "planning_occurrences",
-    "profiles",
     "school_days",
     "service_cases",
     "sickness_reports",
@@ -853,7 +852,7 @@
     "time_segments",
     "vacation_requests"
   ],
-  "app/(app)/mitarbeiter/page.tsx": ["profiles", "school_days", "sickness_reports", "vacation_requests"],
+  "app/(app)/mitarbeiter/page.tsx": ["school_days", "sickness_reports", "vacation_requests"],
   "app/(app)/qualifikationen/page.tsx": [
     "employee_records",
     "organization_members",

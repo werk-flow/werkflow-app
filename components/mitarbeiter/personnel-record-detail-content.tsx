@@ -51,6 +51,8 @@ export function PersonnelRecordDetailContent({
   useRealtimeRouterRefresh({
     tables: [
       'employee_records',
+      // The person's name, address and whether they deleted their login.
+      'profiles',
       'employment_conditions',
       'work_schedules',
       'organization_invites',
