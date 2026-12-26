@@ -186,7 +186,6 @@ function useAuftraegeContentState({
       initialJobs,
       initialProjects,
       initialJobAssignmentMap,
-      preserveProjectCounts: Boolean(pagination),
       showParkingReasons: isAdminOrManager,
     });
 

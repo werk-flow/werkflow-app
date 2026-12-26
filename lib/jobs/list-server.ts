@@ -4,7 +4,6 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { authenticateAndAuthorize } from './auth';
 import {
   JOB_LIST_SECTIONS,
-  jobListPagesSchema,
   type JobListPages,
   type JobListQueries,
   type JobListQuery,
@@ -14,9 +13,40 @@ import { toJob, toProject, type Job, type ProjectRow, type ProjectWithDetails } 
 import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { readInBatches, readCompleteRows, LIST_ROW_CAP } from '@/lib/supabase/query-batches';
+import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
-type JobListEntry = JobListPages[JobListSection]['entries'][number];
+const count = z.number().int().nonnegative();
+/** A section's page as `list_job_entries_page` answers it, with the job counts of every entry. */
+const sectionPageSchema = z.object({
+  entries: z.array(
+    z.object({
+      id: uuidSchema,
+      type: z.enum(['standalone-job', 'project']),
+      jobCount: count,
+      completedJobCount: count,
+      inProgressJobCount: count,
+      parkedJobCount: count,
+      cancelledJobCount: count,
+      assignedUserIds: z.array(uuidSchema),
+    }),
+  ),
+  total: count,
+  sectionTotal: count,
+  statusCounts: z.object({
+    alle: z.number(),
+    not_started: z.number(),
+    in_progress: z.number(),
+    interrupted: z.number(),
+  }),
+});
+const pagesSchema = z.object({
+  active: sectionPageSchema,
+  parked: sectionPageSchema,
+  archived: sectionPageSchema,
+});
+type SectionPage = z.infer<typeof sectionPageSchema>;
+type JobListEntry = SectionPage['entries'][number];
 
 /** Work with its customer's name. */
 const ROW_WITH_CUSTOMER = '*, client:clients(id, name)';
@@ -73,11 +103,25 @@ function listProjects(projectRows: ProjectRow[], entries: JobListEntry[]): Proje
       // The rows print the customer's name from `clientMap`.
       client: null,
       jobCount: entry.jobCount,
-      completedJobCount: entry.completedJobCount,
+      // For the release before `cancelledJobCount`, the page read counts the cancelled jobs among the completed
+      // ones, and among the parked ones of a project whose other jobs are all parked.
+      completedJobCount: entry.completedJobCount - entry.cancelledJobCount,
       inProgressJobCount: entry.inProgressJobCount,
-      parkedJobCount: entry.parkedJobCount,
+      parkedJobCount:
+        entry.parkedJobCount === entry.jobCount
+          ? entry.parkedJobCount - entry.cancelledJobCount
+          : entry.parkedJobCount,
+      cancelledJobCount: entry.cancelledJobCount,
     };
   });
+}
+
+/** The section without its counts: they would travel once per entry, and `listProjects` hands them on. */
+function shownSection({ entries, ...section }: SectionPage): JobListPages[JobListSection] {
+  return {
+    ...section,
+    entries: entries.map(({ id, type, assignedUserIds }) => ({ id, type, assignedUserIds })),
+  };
 }
 
 type JobListPage = {
@@ -119,7 +163,7 @@ export async function readJobListPage(
     p_queries: queries,
   });
   if (result.error) return 'load_failed';
-  const pages = jobListPagesSchema.parse(result.data);
+  const pages = pagesSchema.parse(result.data);
   const entries = JOB_LIST_SECTIONS.flatMap((section) => pages[section].entries);
   const [rows, reasons] = await Promise.all([
     readJobListRows(admin, orgId, entries),
@@ -141,7 +185,14 @@ export async function readJobListPage(
     projects,
     jobAssignmentMap,
     clientMap: Object.fromEntries(customers.map((customer) => [customer.id, customer.name])),
-    pagination: { queries, pages },
+    pagination: {
+      queries,
+      pages: {
+        active: shownSection(pages.active),
+        parked: shownSection(pages.parked),
+        archived: shownSection(pages.archived),
+      },
+    },
   };
 }
 

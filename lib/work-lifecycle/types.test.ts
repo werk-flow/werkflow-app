@@ -46,7 +46,6 @@ const snapshot = (overrides: Partial<WorkLifecycleSnapshot>): WorkLifecycleSnaps
   readinessLoadFailed: false,
   ownOwnerId: null,
   ownerOptions: [],
-  predecessorOptions: { job: [], project: [], instruction: [], declared: [] },
   ...overrides,
 });
 

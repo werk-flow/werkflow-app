@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { phoneSummary } from '@/components/auftraege/list/unified-auftraege-display';
 import { rowValues } from '@/components/auftraege/list/unified-auftraege-row-cells';
 import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
 import {
@@ -272,5 +273,25 @@ describe('what an Aufträge row shows', () => {
   test('a project without a visible state shows a dash, because it has no priority', () => {
     const { status } = rowValues(project, 'Müller GmbH', ['bezeichnung', 'prioritaet']);
     expect(renderToStaticMarkup(status)).toContain('—');
+  });
+
+  test.each([
+    { counts: { jobCount: 2, cancelledJobCount: 2 }, shown: 'Storniert' },
+    {
+      counts: { jobCount: 2, cancelledJobCount: 1, completedJobCount: 1 },
+      shown: 'Abgeschlossen automatisch',
+    },
+    { counts: { jobCount: 2, cancelledJobCount: 1, parkedJobCount: 1 }, shown: 'Geparkt automatisch' },
+  ])('a project row reads $shown on both layouts when its jobs give that state', ({ counts, shown }) => {
+    const record = { ...project, ...counts };
+    const phone = phoneSummary(record, null);
+    const table = rowValues(record, 'Müller GmbH', ['status']).status;
+    const text = (node: ReactNode) =>
+      renderToStaticMarkup(node)
+        .replace(/<[^>]+>|·/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    expect(text(table)).toBe(shown);
+    expect(`${text(phone.status)} ${text(phone.meta).replace('PRJ-1', '').trim()}`.trim()).toBe(shown);
   });
 });

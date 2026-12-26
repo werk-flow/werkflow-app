@@ -77,6 +77,7 @@ const entries = [jobId, projectId, foreignJobId].map((id) => ({
   completedJobCount: 0,
   inProgressJobCount: 0,
   parkedJobCount: 0,
+  cancelledJobCount: 0,
   assignedUserIds: [],
 }));
 world.rpc = () => ({
