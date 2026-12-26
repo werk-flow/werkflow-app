@@ -419,7 +419,7 @@ create function pg_temp.start_check(p_photo text, p_reserve bigint default 2000,
   select started.verdict from public.start_photo_check(p_organization, pg_temp.hash(p_link), p_photo::uuid, p_reserve) started;
 $$;
 create function pg_temp.save_check(p_photo text, p_readability text, p_model text default null, p_link text default 'kunde')
-returns boolean language sql as $$
+returns text language sql as $$
   select public.save_photo_check('12760000-0000-4000-8000-000000000010', pg_temp.hash(p_link), p_photo::uuid,
     p_readability, null, p_model, null, null);
 $$;
@@ -498,12 +498,12 @@ select pg_temp.expect_refusal('a result through an unknown link', $sql$select pg
   '12770000-0000-4000-8000-00000000000a', 'lesbar', p_link => 'nobody')$sql$, 'photo_link_invalid');
 do $$
 begin
-  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf', p_link => 'first')
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf', p_link => 'first') is not null
     or pg_temp.checked('12770000-0000-4000-8000-00000000000a') is not null
     or (pg_temp.customer_case()).checked_at is not null then
     raise exception 'the link of another case, or a refused result, reached the photo';
   end if;
-  if not pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf')
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'unscharf') is distinct from 'unscharf'
     or (pg_temp.customer_case()).checked_at is distinct from now()
     or (pg_temp.customer_case()).asked_again is distinct from array['heizung/anzeige'] then
     raise exception 'the first unreadable photo asks for no better one: %', to_jsonb(pg_temp.customer_case());
@@ -512,19 +512,19 @@ begin
   if (pg_temp.customer_case()).checked_at is not null then
     raise exception 'the case counts as checked although its checked photo was replaced';
   end if;
-  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'zu_dunkel')
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000a', 'zu_dunkel') is not null
     or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is not null
     or (pg_temp.customer_case()).checked_at is not null then
     raise exception 'the late result of the replaced photo reached the new one';
   end if;
   if pg_temp.start_check('12770000-0000-4000-8000-00000000000b') is distinct from 'reserved'
-    or pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'spiegelt')
+    or pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'spiegelt') is not null
     or pg_temp.checked('12770000-0000-4000-8000-00000000000b') is distinct from 'spiegelt' then
     raise exception 'the second photo is not read, or a better one is asked for twice';
   end if;
   perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
     '12770000-0000-4000-8000-00000000000b');
-  if pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'lesbar')
+  if pg_temp.save_check('12770000-0000-4000-8000-00000000000b', 'lesbar') is not null
     or (pg_temp.customer_case()).checked_at is not null or (pg_temp.customer_case()).photos_at is distinct from now() then
     raise exception 'the result of a removed photo changed the case';
   end if;
@@ -629,8 +629,8 @@ select pg_temp.expect_refusal('a check after the sending',
 -- A check that ends after the sending still tells the office what the photo shows, and asks the customer for nothing.
 do $$
 begin
-  if pg_temp.save_check('12770000-0000-4000-8000-000000000004', 'unscharf')
-    or pg_temp.save_check('12770000-0000-4000-8000-000000000005', 'lesbar', 'Therma 24-S') then
+  if pg_temp.save_check('12770000-0000-4000-8000-000000000004', 'unscharf') is not null
+    or pg_temp.save_check('12770000-0000-4000-8000-000000000005', 'lesbar', 'Therma 24-S') is distinct from 'lesbar' then
     raise exception 'a check that ends after the sending asks for another photo';
   end if;
   if (pg_temp.customer_case()).checked_at is distinct from now()

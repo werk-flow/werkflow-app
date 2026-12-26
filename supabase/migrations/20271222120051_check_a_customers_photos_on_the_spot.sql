@@ -142,9 +142,9 @@ returns void language sql security invoker set search_path = '' as $$
   where photo_case.organization_id = p_organization_id and photo_case.id = p_case_id;
 $$;
 
--- Keeps the result of a photo's check, also when the case was sent meanwhile. Answers true when the customer is to be
--- asked for a better photo: the wanted thing is not readable, the case is still open and this motif was not asked for
--- before. A photo that was replaced or removed meanwhile keeps nothing and asks for nothing.
+-- Keeps the result of a photo's check, also when the case was sent meanwhile, and answers what the customer hears of it:
+-- 'lesbar', or the flaw when a better photo is to be asked for, because the case is still open and this motif was not
+-- asked for before. Null otherwise, also for a photo that was replaced or removed meanwhile, which keeps nothing.
 -- Refusal: photo_link_invalid.
 create function public.save_photo_check(
   p_organization_id uuid,
@@ -156,7 +156,7 @@ create function public.save_photo_check(
   p_built_year integer,
   p_error_code text
 )
-returns boolean language plpgsql security invoker set search_path = '' as $$
+returns text language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases := app_private.lock_photo_case_by_link(p_link_hash);
   v_motif text;
@@ -170,14 +170,13 @@ begin
     error_code = p_error_code
   where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
   returning file.topic || '/' || file.slot into v_motif;
-  if v_motif is null then return false; end if;
+  if v_motif is null then return null; end if;
   perform app_private.note_photo_case_files(p_organization_id, v_case.id);
-  if p_readability = 'lesbar' or v_case.received_at is not null or v_motif = any (v_case.asked_again) then
-    return false;
-  end if;
+  if p_readability = 'lesbar' then return p_readability; end if;
+  if v_case.received_at is not null or v_motif = any (v_case.asked_again) then return null; end if;
   update public.photo_cases photo_case set asked_again = photo_case.asked_again || v_motif
   where photo_case.organization_id = p_organization_id and photo_case.id = v_case.id;
-  return true;
+  return p_readability;
 end;
 $$;
 revoke all on function public.save_photo_check(uuid, text, uuid, text, text, text, integer, text)

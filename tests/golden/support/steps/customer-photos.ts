@@ -77,6 +77,9 @@ export async function takeCustomerPhoto(page: Page): Promise<void> {
 export const arrivedPhoto = (page: Page): Locator =>
   visibleText(page, 'Dieses Foto ist da und gut zu erkennen.');
 
+/** A photo that arrived before a reload: the page forgets what its check said. */
+export const keptPhoto = (page: Page): Locator => visibleText(page, 'Dieses Foto ist da.');
+
 /** Goes on from the first photo to the questions; every photo may be left out. */
 export async function passCustomerPhotos(page: Page, topic: string, count: number): Promise<void> {
   for (let photo = 1; photo <= count; photo += 1) {

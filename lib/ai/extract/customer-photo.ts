@@ -84,8 +84,7 @@ const wholeValue = (max: number, shape = /^/u) =>
     .nullable()
     .catch(null);
 
-const answerSchema = z.object({
-  ergebnis: z.enum(PHOTO_READABILITIES),
+const valuesSchema = z.object({
   hersteller: wholeValue(60),
   modell: wholeValue(60),
   baujahr: z.number().int().min(1950).max(2100).nullable().catch(null),
@@ -105,10 +104,11 @@ export type CustomerPhotoReading = {
  * contradiction with itself, such as a type plate that is not to be seen and still has a manufacturer.
  */
 export function cappedCustomerPhoto(slot: string, answer: unknown): CustomerPhotoReading | null {
-  const parsed = answerSchema.safeParse(answer);
+  const parsed = wireSchema.safeParse(answer);
   if (!parsed.success) return null;
-  const { ergebnis, ...read } = parsed.data;
-  if (ergebnis !== 'lesbar' && Object.values(read).some((value) => value !== null)) return null;
+  const { ergebnis, ...printed } = parsed.data;
+  if (ergebnis !== 'lesbar' && Object.values(printed).some((value) => value !== null)) return null;
+  const read = valuesSchema.parse(printed);
   const fields = MOTIFS[slot]?.fields ?? [];
   const kept = <Field extends PhotoField>(field: Field) => (fields.includes(field) ? read[field] : null);
   return {

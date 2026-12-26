@@ -28435,7 +28435,7 @@ export type Database = {
           p_organization_id: string;
           p_readability: string;
         };
-        Returns: boolean;
+        Returns: string;
       };
       save_standby_allowance_rule: {
         Args: {

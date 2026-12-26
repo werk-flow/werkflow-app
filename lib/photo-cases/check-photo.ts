@@ -16,13 +16,13 @@ import { consumeRateLimit } from '@/lib/security/rate-limit';
 import { readStorageObject } from '@/lib/storage/r2';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { rpcArgs } from '@/lib/supabase/rpc-args';
-import type { CustomerLink } from './customer-route';
+import { openedLink, type CustomerLink } from './customer-route';
 import type { PhotoVerdict } from './photo-check';
 
 // The one check of a stored photo: reserved in the ledger, read by the quarantined extractor, ledgered, kept on the
 // photo's row. Whatever fails, the photo is stored already, and a photo without a result says that its check is missing.
 
-type StartedCheck = { runId: string; slot: string; path: string };
+type StartedCheck = { id: string; runId: string; slot: string; path: string };
 
 /** Ledgers the check's one model call; false when the ledger could not take it. */
 const recorderOf =
@@ -46,26 +46,42 @@ const recorderOf =
         .abortSignal(signal),
     );
 
+/** Whether the photo may still go to the provider: its link opens the case, and the case still holds the photo. */
+async function maySend(admin: AdminClient, { hash, organizationId, caseId }: CustomerLink, id: string) {
+  const [opened, { data }] = await Promise.all([
+    openedLink(admin, hash),
+    admin
+      .from('photo_case_files')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('case_id', caseId)
+      .eq('id', id)
+      .maybeSingle(),
+  ]);
+  return data !== null && 'link' in opened && opened.link !== null;
+}
+
 /** Reads the stored photo within the check's time. Null when nothing came of it. */
 async function readPhoto(
-  { organizationId }: CustomerLink,
-  { slot, path }: StartedCheck,
+  admin: AdminClient,
+  link: CustomerLink,
+  { id, slot, path }: StartedCheck,
   record: AiModelCallRecord,
 ): Promise<CustomerPhotoReading | null> {
   const spec = customerPhotoExtraction(slot);
   if (!spec) return null;
   const signal = AbortSignal.timeout(AI_PHOTO_CHECK_LIMITS.totalTimeoutMs);
   try {
-    const bytes = await readStorageObject({ organizationId, path, abortSignal: signal });
+    const bytes = await readStorageObject({ organizationId: link.organizationId, path, abortSignal: signal });
     const result = await runExtraction(
       spec,
       { bytes, mimeType: 'image/jpeg' },
       {
         signal,
         progress: () => undefined,
-        // Its one call was admitted by the reservation.
-        admit: () => Promise.resolve(true),
-        modelCall: (call) => call(record),
+        // The token count sends the photo too, so both ask first.
+        admit: () => maySend(admin, link, id),
+        modelCall: async (call) => ((await maySend(admin, link, id)) ? call(record) : 'stopped'),
       },
     );
     return result.status === 'read' ? cappedCustomerPhoto(slot, result.answer) : null;
@@ -89,7 +105,9 @@ async function runPhotoCheck(
     check.runId,
     model === 'unavailable' ? model : model.modelId,
   );
-  const reading = await readPhoto(link, check, async (...call) => {
+  const reading = await readPhoto(admin, link, check, async (...call) => {
+    // Made, and unrecorded until the ledger says otherwise, also when the write throws.
+    ledgered = false;
     ledgered = await record(...call);
     return ledgered;
   });
@@ -132,6 +150,7 @@ export async function checkPhoto(
   if (error) return { error };
   if (data.verdict !== 'reserved') return { verdict: null };
   const reading = await runPhotoCheck(admin, link, {
+    id,
     runId: data.run_id,
     slot: data.slot,
     path: data.storage_path,
@@ -152,5 +171,6 @@ export async function checkPhoto(
     }),
   );
   if (saved.error) return { error: saved.error };
-  return { verdict: readability === 'lesbar' || saved.data ? readability : null };
+  // Null for a photo that is gone, and for a flaw nobody is asked about again.
+  return { verdict: saved.data === readability ? readability : null };
 }

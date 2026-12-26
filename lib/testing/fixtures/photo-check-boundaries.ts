@@ -14,6 +14,8 @@ import { installInMemoryBucket } from './in-memory-bucket';
 import { BARE_JPEG, JPEG_END, jpegSegment } from './synthetic-jpeg';
 
 process.env.EMAIL_OTP_HASH_SECRET = 'fixture-secret';
+// Never the real provider, also on a machine that holds its key.
+delete process.env.WERKFLOW_KI_ANTHROPIC_KEY;
 const logged: unknown[] = [];
 console.error = (...line: unknown[]) => logged.push(line);
 
@@ -32,7 +34,8 @@ const KEY = `${ORGANIZATION_A}/fotos/${OWN_CASE}/${PHOTO}.jpg`;
 
 const requests: Parameters<AiModel['doStream']>[0][] = [];
 const counts: AiDocumentRequest[] = [];
-/** Runs once the provider has the request: what happens while the check waits for its answer. */
+/** Run once the provider has the token count or the request: what happens while the check waits for an answer. */
+let duringCount = () => {};
 let duringCall = () => {};
 const bucket = installInMemoryBucket();
 const world = installActionWorld({
@@ -51,6 +54,7 @@ mock.module('@/lib/ai/replay', () => ({
   ...replay,
   countReplayDocumentTokens: (request: AiDocumentRequest) => {
     counts.push(request);
+    duringCount();
     return countReplayDocumentTokens(request);
   },
   createReplayModel: (modelId: string): AiModel => {
@@ -71,15 +75,26 @@ let slot = 'typenschild';
 let failing = '';
 const answers: Record<string, unknown> = {};
 const reset = () => {
-  Object.assign(answers, { consume_rate_limit: true, verdict: 'reserved', save_photo_check: true });
+  Object.assign(answers, {
+    consume_rate_limit: true,
+    verdict: 'reserved',
+    save_photo_check: true,
+    offline: false,
+  });
   failing = '';
   slot = 'typenschild';
+  duringCount = () => {};
   duringCall = () => {};
+  world.tables.automation_releases = [{ organization_id: ORGANIZATION_A }];
+  world.tables.photo_case_files = [{ id: PHOTO, organization_id: ORGANIZATION_A, case_id: OWN_CASE }];
 };
 world.rpc = ({ name, args }) => {
   if (name === failing) return { data: null, error: { code: '08006', message: 'connection failure' } };
   if (name === 'consume_rate_limit')
     return { data: args.p_action !== 'photo_check_per_organization' || answers[name], error: null };
+  if (name === 'record_ai_run_attempt' && answers.offline) throw new Error('offline');
+  // The database answers what the customer hears of the result.
+  if (name === 'save_photo_check') return { data: answers[name] ? args.p_readability : null, error: null };
   if (name !== 'start_photo_check') return { data: answers[name] ?? null, error: null };
   // The database looks for the photo inside the link's own case.
   const verdict = args.p_link_hash === hash(TOKEN) ? answers.verdict : 'photo_missing';
@@ -243,6 +258,7 @@ assert.deepEqual(
 // No request rests on nothing: an unknown result, a contradiction and a provider that is down set none.
 for (const [recorded, outcome] of [
   ['foto-fremd', 'extract_completed'],
+  ['foto-luecke', 'extract_completed'],
   ['foto-widerspruch', 'extract_completed'],
   ['foto-ausfall', 'extract_provider_error'],
 ] as const) {
@@ -287,17 +303,31 @@ assert.deepEqual((await checkPhoto('foto-lesbar')).body, { verdict: null });
 assert.deepEqual([requests.length, callsOf('start_photo_check')], [0, []]);
 
 // The photo was replaced or removed while its check ran: the database finds no row and asks for nothing.
-reset();
-answers.save_photo_check = false;
-assert.deepEqual((await checkPhoto('foto-unscharf')).body, { verdict: null });
+for (const recorded of ['foto-unscharf', 'foto-lesbar']) {
+  reset();
+  answers.save_photo_check = false;
+  assert.deepEqual((await checkPhoto(recorded)).body, { verdict: null }, recorded);
+}
+// Gone or closed while the provider counted its tokens, it goes there no second time, and nothing is charged.
+for (const table of ['photo_case_files', 'automation_releases']) {
+  reset();
+  duringCount = () => {
+    world.tables[table] = [];
+  };
+  assert.deepEqual((await checkPhoto('foto-lesbar')).body, { verdict: null }, table);
+  assert.deepEqual([counts.length, requests.length, outcomes(), settled()], [1, 0, [], ['failed']], table);
+}
 
 // A result that could not be saved is no verdict. A call the ledger could not take keeps the run's hold.
 reset();
 failing = 'save_photo_check';
 const unsaved = await checkPhoto('foto-unscharf');
 assert.deepEqual([unsaved.status, unsaved.body], [503, { error: 'unavailable' }]);
-reset();
-failing = 'record_ai_run_attempt';
-assert.deepEqual((await checkPhoto('foto-lesbar')).body, { verdict: null });
-assert.deepEqual([callsOf('settle_ai_run'), callsOf('save_photo_check')], [[], []]);
+for (const offline of [false, true]) {
+  reset();
+  failing = offline ? '' : 'record_ai_run_attempt';
+  answers.offline = offline;
+  assert.deepEqual((await checkPhoto('foto-lesbar')).body, { verdict: null });
+  assert.deepEqual([requests.length, callsOf('settle_ai_run'), callsOf('save_photo_check')], [1, [], []]);
+}
 assert.ok(!JSON.stringify(logged).includes('Therma'), 'no log names what the photo shows');

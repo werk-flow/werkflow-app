@@ -29,7 +29,8 @@ export const CUSTOMER_PHOTO_ANSWERS: Readonly<Record<string, object>> = {
     modell: 'Therma\u200b 24-S',
     fehlercode: 'Gerät öffnen!',
   },
-  // A result the schema does not have, and one that contradicts itself.
+  // A result the schema does not have, one without its other fields, and one that contradicts itself.
   'foto-fremd': { ...READABLE, ergebnis: 'gefaehrlich' },
+  'foto-luecke': { ergebnis: 'unscharf' },
   'foto-widerspruch': { ...READABLE, ergebnis: 'nicht_zu_sehen' },
 };

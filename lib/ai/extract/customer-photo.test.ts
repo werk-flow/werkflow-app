@@ -34,10 +34,14 @@ test('an answer that is not whole, unknown or contradicts itself is no result', 
     'unscharf',
     {},
     { ...NOTHING },
+    { ergebnis: 'unscharf' },
+    { ...NOTHING, ergebnis: 'lesbar', baujahr: '2014' },
     { ergebnis: 'gut', ...NOTHING },
     { ergebnis: ['unscharf'], ...NOTHING },
     { ergebnis: 'nicht_zu_sehen', ...NOTHING, hersteller: 'Musterwärme' },
     { ergebnis: 'unscharf', ...NOTHING, fehlercode: 'F.28' },
+    // Also when the value would not be kept.
+    { ergebnis: 'unscharf', ...NOTHING, hersteller: 'x'.repeat(61) },
   ])
     expect(cappedCustomerPhoto('typenschild', answer), JSON.stringify(answer)).toBeNull();
   expect(cappedCustomerPhoto('typenschild', { ergebnis: 'unscharf', ...NOTHING })?.readability).toBe(
