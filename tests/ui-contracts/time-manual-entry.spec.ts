@@ -54,6 +54,25 @@ for (const { name, failure, sentence } of [
   });
 }
 
+test('a future start refused in start-only mode shows the reason in the form and keeps the start', async ({
+  page,
+}) => {
+  const dialog = await openTypedForm(page, []);
+  await dialog.getByRole('combobox', { name: 'Art des Eintrags' }).click();
+  await page.getByRole('option', { name: 'Nur Einstempeln' }).click();
+  await expect(dialog.getByRole('group', { name: 'Ausstempeln' })).toHaveCount(0);
+  await save(dialog);
+  await expectHeldWrite(page, 'manual-entry');
+  await answerHeldWrite(page, 'future_start_without_end');
+  await expect(
+    dialog.getByText(
+      'Der Beginn liegt in der Zukunft. Bitte gib auch ein Ende an oder trage die Zeit erst ein, wenn sie begonnen hat.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(dialog.getByRole('group', { name: 'Einstempeln' })).toHaveText('07:30');
+});
+
 test('a second press reads the Berlin day again and saves the Berlin times', async ({ page }) => {
   const dialog = await openTypedForm(page, ['fetch_failed']);
   await save(dialog);
