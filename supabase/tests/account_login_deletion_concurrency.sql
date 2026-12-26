@@ -1,7 +1,7 @@
 -- A login's deletion against what gives the same person access at that moment
 -- (werk-flow/werkflow-planning#347): an Admin's reactivation, an approved join
--- request and a new membership, the first two in both orders, and against the
--- person's own edit of their profile. The first session does its step without
+-- request and a new membership, the first two in both orders, against a
+-- subscription they reserve and against their own edit of their profile. The first session does its step without
 -- committing, the second waits for it, and once the first commits, the second
 -- is refused: a deleted login never has access or changes its kept name, and a
 -- person with access never loses their login.
@@ -25,7 +25,7 @@ insert into login_race_cleanup values
   ('delete from auth.users where id::text like ''34710000-0000-4000-8000-00000000000_''');
 select dblink_exec('login_race_setup', statement) from login_race_cleanup;
 
--- 1 owns the organization; 2 and 3 are former members; 4 to 7 are no members, 4 and 5 ask to join.
+-- 1 owns the organization; 2 and 3 are former members; 4 to 8 are no members, 4 and 5 ask to join.
 select dblink_exec('login_race_setup', $setup$
 do $$
 declare
@@ -39,7 +39,7 @@ begin
   select ('34710000-0000-4000-8000-00000000000' || person)::uuid, '00000000-0000-0000-0000-000000000000',
     'authenticated', 'authenticated', 'login-race-' || person || '@example.test', '', now(), '{}',
     '{"first_name":"Max","last_name":"Mustermann"}', now(), now()
-  from generate_series(1, 7) as person;
+  from generate_series(1, 8) as person;
   insert into public.organizations (id, name, admin_id, unique_code)
   values (v_org, 'Haustechnik Wettlauf', '34710000-0000-4000-8000-000000000001', 'LOGRACE');
   foreach v_member in array array[
@@ -113,6 +113,9 @@ select pg_temp.race('deletion, then a new membership', pg_temp.deletion_of(6),
   $$insert into public.organization_members (organization_id, user_id, role)
     values ('34710000-0000-4000-8000-000000000010', '34710000-0000-4000-8000-000000000006', 'employee')$$,
   'login_deleted');
+select pg_temp.race('deletion, then a reserved subscription', pg_temp.deletion_of(8),
+  $$do $do$ begin perform public.begin_werkflow_checkout('34710000-0000-4000-8000-000000000058',
+    '34710000-0000-4000-8000-000000000008', false, 'cus_login_race'); end $do$ $$, 'login_deleted');
 -- The edit waits for the profile's row; a policy that looked before the wait would let it through.
 select pg_temp.race('deletion, then an edit of the profile', pg_temp.deletion_of(7),
   $$do $do$
@@ -137,7 +140,7 @@ begin
     from auth.users login where login.id::text like '34710000-0000-4000-8000-00000000000_'
   $read$) as logins(state text);
   if v_state is distinct from
-    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none, 7 deleted none' then
+    '1 live access, 2 deleted none, 3 live access, 4 deleted none, 5 live access, 6 deleted none, 7 deleted none, 8 deleted none' then
     raise exception 'the races ended with: %', v_state;
   end if;
 end $$;

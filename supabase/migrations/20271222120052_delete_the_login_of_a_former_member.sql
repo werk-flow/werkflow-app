@@ -147,17 +147,19 @@ begin
 end;
 $$;
 revoke all on function app_private.erase_auth_log_of_login() from public, anon, authenticated, service_role;
+-- Also on a repeat: a second request that read the login before the first one
+-- deleted it logs the address again and then writes deleted_at once more.
 create trigger on_auth_user_soft_deleted_log
   after update of deleted_at on auth.users
   for each row
-  when (old.deleted_at is null and new.deleted_at is not null)
+  when (new.deleted_at is not null)
   execute function app_private.erase_auth_log_of_login();
 create trigger on_auth_user_deleted_log
   after delete on auth.users
   for each row
   execute function app_private.erase_auth_log_of_login();
 
--- A deleted login gets no membership and no access again.
+-- A deleted login gets no membership, no access and no reserved subscription again.
 create function app_private.refuse_membership_of_deleted_login()
 returns trigger
 language plpgsql
@@ -195,6 +197,26 @@ create trigger personnel_access_lifecycles_refuse_deleted_login
   for each row
   when (new.state in ('active', 'scheduled') or new.scheduled_state = 'active')
   execute function app_private.refuse_access_of_deleted_login();
+
+-- A Checkout that was opened just before the deletion must not reserve after it.
+create function app_private.refuse_reservation_of_deleted_login()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if app_private.lock_login_is_deleted(new.reserved_by) then raise exception 'login_deleted'; end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.refuse_reservation_of_deleted_login()
+  from public, anon, authenticated, service_role;
+create trigger werkflow_subscriptions_refuse_deleted_login
+  before insert or update of reserved_by on public.werkflow_subscriptions
+  for each row
+  when (new.reserved_by is not null)
+  execute function app_private.refuse_reservation_of_deleted_login();
 
 -- What a soft deletion leaves for afterwards: the pictures, which only
 -- Storage's own API removes, and the emptied login with its name once no

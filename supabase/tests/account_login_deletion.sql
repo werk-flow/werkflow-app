@@ -234,7 +234,8 @@ begin
     'public.read_login_deletion_rule(uuid)', 'app_private.erase_deleted_login()',
     'app_private.erase_auth_log_of_login()',
     'app_private.lock_login_is_deleted(uuid)', 'app_private.refuse_membership_of_deleted_login()',
-    'app_private.refuse_access_of_deleted_login()', 'public.list_unfinished_login_deletions(integer)']::regprocedure[]
+    'app_private.refuse_access_of_deleted_login()', 'app_private.refuse_reservation_of_deleted_login()',
+    'public.list_unfinished_login_deletions(integer)']::regprocedure[]
   loop
     if has_function_privilege('anon', v_function, 'EXECUTE')
       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
@@ -418,6 +419,21 @@ begin
   if v_email is distinct from '' then raise exception 'the member list shows "%"', v_email; end if;
 end;
 $$;
+-- A second request that read the login before the deletion: Auth logs the address, then writes the same values again.
+insert into auth.audit_log_entries (id, payload, created_at) values
+(gen_random_uuid(), '{"actor_username":"service_role","action":"user_deleted","traits":{"user_id":"34700000-0000-4000-8000-000000000002","user_email":"erna.login-deletion@example.test"}}', now());
+select pg_temp.soft_delete('34700000-0000-4000-8000-000000000002');
+do $$
+begin
+  if pg_temp.log_entries('34700000-0000-4000-8000-000000000002') is distinct from 0 then
+    raise exception 'a repeated deletion left the address in Auth''s log';
+  end if;
+end;
+$$;
+-- A Checkout opened before the deletion reserves nothing after it, so nobody pays for a deleted login.
+select pg_temp.expect_refusal('reservation of a deleted login',
+  $$select public.begin_werkflow_checkout('34700000-0000-4000-8000-000000000051',
+    '34700000-0000-4000-8000-000000000002', false, 'cus_login_deletion_late')$$, 'login_deleted');
 
 insert into public.attention_events (organization_id, user_id, source_type, source_id, event_type) values
 ('34700000-0000-4000-8000-000000000010', '34700000-0000-4000-8000-000000000002', 'vacation_decision',
