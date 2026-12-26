@@ -463,6 +463,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'day-view-link-boundary.tsx') };
             });
+            builder.onResolve({ filter: /^@\/lib\/ui\/module-download$/ }, (args) => {
+              if (args.importer.endsWith('metadata-section.tsx'))
+                return { path: join(import.meta.dir, 'field-editor-boundary.ts') };
+            });
             // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
             builder.onResolve({ filter: /^\.\/(?:job|project)-actions-menu$/ }, (args) => {
               if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
