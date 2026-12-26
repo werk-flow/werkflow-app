@@ -2,9 +2,6 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { AndroidConfig, withAndroidManifest, withInfoPlist, type ExportedConfig } from 'expo/config-plugins';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './src/variant.ts';
 
-/** The store build's number, one for both phones. It only rises (decision 0013). */
-const BUILD = 1;
-
 /** One family per font, with the weights the design uses. iOS reads both names from the file. */
 const FONTS = [
   { fontFamily: 'Inter', weights: { Regular: 400, Medium: 500, SemiBold: 600 } },
@@ -51,6 +48,22 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
   return withAndroidManifest(checked, (android) => {
     supabaseOf(variant);
     allowCleartextForTest(AndroidConfig.Manifest.getMainApplicationOrThrow(android.modResults), variant);
+    // Keep phones without a camera eligible on Google Play even when a screen asks for CAMERA.
+    const { manifest } = android.modResults;
+    const cameraFeatures = [
+      'android.hardware.camera',
+      'android.hardware.camera.any',
+      'android.hardware.camera.autofocus',
+      'android.hardware.camera.flash',
+    ];
+    manifest['uses-feature'] = [
+      ...(manifest['uses-feature'] ?? []).filter(
+        (feature) => !cameraFeatures.includes(feature.$['android:name']),
+      ),
+      ...cameraFeatures.map((name) => ({
+        $: { 'android:name': name, 'android:required': 'false' as const },
+      })),
+    ];
     return android;
   });
 }
@@ -59,6 +72,10 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
 // config plugins by `expo prebuild` and never committed (decision 0013).
 export default function appConfig({ config }: Pick<ConfigContext, 'config'>): ExportedConfig {
   const variant = appVariantNamed(process.env.APP_VARIANT);
+  const raw = process.env.APP_BUILD_NUMBER;
+  const buildNumber = Number(raw);
+  if (raw !== undefined && (!/^\d+$/.test(raw) || buildNumber < 1 || buildNumber > 2_100_000_000))
+    throw new Error('APP_BUILD_NUMBER must be a whole number from 1 to 2,100,000,000.');
   const { applicationId, name } = APP_VARIANTS[variant];
   const app: ExpoConfig = {
     ...config,
@@ -68,18 +85,27 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     scheme: applicationId,
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
-    ios: { bundleIdentifier: applicationId, buildNumber: String(BUILD), supportsTablet: false },
+    ios: {
+      bundleIdentifier: applicationId,
+      supportsTablet: false,
+      ...(raw === undefined ? {} : { buildNumber: String(buildNumber) }),
+    },
     // Nothing of the app belongs in a backup: a new phone signs in.
     android: {
       package: applicationId,
-      versionCode: BUILD,
+      ...(raw === undefined ? {} : { versionCode: buildNumber }),
       allowBackup: false,
-      // expo-secure-store brings the first two for keys behind a face or a finger, expo-network the third,
-      // which its code never needs. This app uses none of them.
+      // expo-secure-store adds biometrics and expo-network declares Wi-Fi access it never uses.
+      // Expo's template adds storage (also in expo-file-system), overlays and vibration.
+      // The debug manifests declare the performance monitor's overlay separately.
       blockedPermissions: [
         'android.permission.USE_BIOMETRIC',
         'android.permission.USE_FINGERPRINT',
         'android.permission.ACCESS_WIFI_STATE',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.VIBRATE',
       ],
     },
     plugins: [

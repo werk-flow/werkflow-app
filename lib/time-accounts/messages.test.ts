@@ -46,6 +46,7 @@ describe('period close refusal', () => {
     expect(isTimeAccountFailureCode('close', 'period_open_sessions')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'stale_calculation')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'period_pending_corrections')).toBe(true);
+    expect(isTimeAccountFailureCode('close', 'period_pending_time')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'duplicate key value violates unique constraint')).toBe(false);
   });
 });
