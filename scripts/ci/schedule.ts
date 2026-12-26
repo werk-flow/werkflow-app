@@ -3,11 +3,9 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type FullRunDecision, fullRunsInLedger } from '../../lib/testing/ci/full-run';
-import { readLedger, readResult, resultFileName } from '../../lib/testing/ci/results';
-import { RUN_COMMIT_LOCK } from '../../lib/testing/ci/run-commit';
+import { readLedger } from '../../lib/testing/ci/results';
 import {
   CLOCK_WORK_NAMES,
-  heldUntil,
   releaseOnCron,
   type ScheduleState,
   scheduleDue,
@@ -20,17 +18,12 @@ import { workflowsFolder } from '../../lib/testing/ci-workflow';
 // (lib/testing/ci/schedule.ts). Run it in a checkout of main's head, every few minutes and at the
 // `wakeAt` it prints.
 // Usage:
-//   bun scripts/ci/schedule.ts due --state <file> [--ledger <file>] [--run <results dir>]...
+//   bun scripts/ci/schedule.ts due --state <file> [--ledger <file>]
 //                                  [--pr-run <id>,<head ref>,<tested commit>]...
 //     --state   The runner's schedule state, which `started` writes. A missing file has started
 //               nothing, so today's missed slots are due.
 //     --ledger  The runner's ledger (CI_LEDGER): a nightly waits while a full run in it runs, and
 //               scripts/ci/full-run.ts due reads it.
-//     --run     A run's results directory (CI_RESULTS_DIR) whose browser shards wait: due once its
-//               plan's midnight hold ended, the run has no midnight.json yet and a Browser job may
-//               start now by the midnight start rule (ciBrowserStartWaitMs). A merge queue
-//               run's directory too (scripts/ci/queue.ts): its runner waits and starts nothing.
-//               Never due while scripts/ci/run-commit.ts holds the run: it starts its own held shards.
 //     --pr-run  A pull request run in progress: the runner's id for it, the ref on origin that holds
 //               the PR's head (refs/pull/<n>/head), and the head commit the run tests.
 //   It prints {"start": [...], "stop": [...], "unanswered": [...], "wakeAt": "<ISO time>"}:
@@ -40,9 +33,6 @@ import { workflowsFolder } from '../../lib/testing/ci-workflow';
 //               releases. On GitHub Actions the ci-alert timer dispatches it instead.
 //     nightly   A full run of main's head: CI_EVENT=full CI_FULL_REASON='Nightly run'.
 //     full      A full run of main's head: CI_EVENT=full CI_FULL_REASON='Full run on main'.
-//     midnight  bun scripts/ci/job.ts midnight in that run, then its browser shards after Fast.
-//               `due` names the run only while the midnight start rule lets a Browser job start
-//               now; a shard started later asks that rule (ciBrowserStartWaitMs) before it starts.
 //     stop      End every job of that run: a newer push superseded it.
 //   After starting releases or nightlies, record their slots in one call, one call at a time per
 //   state file: bun scripts/ci/schedule.ts started <release|nightly> <slot> [...] --state <file>
@@ -55,12 +45,11 @@ const { positionals, values } = parseArgs({
   options: {
     state: { type: 'string' },
     ledger: { type: 'string' },
-    run: { type: 'string', multiple: true },
     'pr-run': { type: 'string', multiple: true },
   },
 });
 const usage =
-  'Usage: bun scripts/ci/schedule.ts due --state <file> [--ledger <file>] [--run <dir>]... [--pr-run <id>,<ref>,<commit>]...\n' +
+  'Usage: bun scripts/ci/schedule.ts due --state <file> [--ledger <file>] [--pr-run <id>,<ref>,<commit>]...\n' +
   '       bun scripts/ci/schedule.ts started <release|nightly> <slot> [<release|nightly> <slot>]... --state <file>';
 const statePath = values.state;
 if (!statePath) throw new Error(usage);
@@ -145,18 +134,6 @@ function remoteHead(ref: string): string | undefined {
   return lsRemoteCommit(heads, ref);
 }
 
-const held = (values.run ?? []).map((run) => {
-  // A run's held shards have one starter: the run-commit that holds the run, or this answer. A
-  // run-commit that died leaves its lock, and the run waits for a person: remove the run's
-  // run-commit.lock once no run-commit runs it, and its held shards are due here again.
-  if (existsSync(join(run, RUN_COMMIT_LOCK)) || existsSync(join(run, resultFileName('midnight', null))))
-    return { run, until: undefined };
-  const plan = readResult(join(run, resultFileName('plan', null)));
-  if ('unreadable' in plan) return { run, until: { unreadable: plan.unreadable } };
-  if (!plan.plan) return { run, until: { unreadable: 'its plan result holds no plan' } };
-  return { run, until: heldUntil(plan.plan) };
-});
-
 /** Whether release.yml has a `schedule` trigger (`releaseOnCron`), or why it cannot be read. */
 function releaseYmlOnCron(): boolean | { unreadable: string } {
   try {
@@ -178,7 +155,6 @@ const answer = scheduleDue({
   fullRun,
   releaseOnCron: releaseYmlOnCron(),
   fullRunning: 'unreadable' in ledger ? ledger : fullRunsInLedger(ledger, now).some((run) => !run.ended),
-  held,
   prRuns,
   remoteHead,
 });

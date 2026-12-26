@@ -302,7 +302,7 @@ export function clockTotalsState(
   now: Date,
 ): ClockTotalsState {
   const standbyCountsAsWorkingTime = standbyCountsOn(settings.standbyRules, formatBerlinLocalDate(now));
-  const totals = clockDayTotals(dayEntries, now, standbyCountsAsWorkingTime);
+  const totals = clockDayTotals(dayEntries, standbyCountsAsWorkingTime);
   const dayRule = dayBreakPolicy(settings, dayEntries, running);
   // The state carries no target: its work minutes owe no overtime.
   const breakdown = computeDayBreakdown(

@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { parseProductSource } from './product-sources';
 import {
   actionImports,
+  componentModule,
   FEEDBACK_OWNER_HOOKS,
   findClientModules,
   isCallee,
@@ -405,8 +406,7 @@ function callbackProps(node: ts.Node, analysis: Analysis): { module: string; pro
     const prop = parent.parent.name.getText(analysis.source);
     const element = parent.parent.parent.parent;
     if (!ts.isJsxOpeningElement(element) && !ts.isJsxSelfClosingElement(element)) return [];
-    const tag = element.tagName.getText(analysis.source);
-    return [{ module: analysis.imports.get(tag) ?? analysis.file, prop }];
+    return [{ module: componentModule(element.tagName.getText(analysis.source), analysis), prop }];
   }
   if (!ts.isPropertyAssignment(parent) || !ts.isIdentifier(parent.name) || parent.initializer !== node)
     return [];

@@ -7,7 +7,8 @@ Start with `AGENTS.md`; read only what applies. A task adds the **Current Produc
 ### Technical (`docs/technical/`)
 
 - [architecture.md](technical/architecture.md): runtime shape, Supabase access, auth, organization context, deployment, phone app.
-- [phone-design.md](technical/phone-design.md): a phone app screen or control.
+- [phone-design.md](technical/phone-design.md): phone screens.
+- [phone-store.md](technical/phone-store.md): phone storage.
 - [data-model.md](technical/data-model.md): tenant boundary, roles, concept ownership, history rules.
 - [environments.md](technical/environments.md): Supabase, env files, R2, credentials, migrations, worktrees, releases.
 - [machine-setup.md](technical/machine-setup.md): new machines, background jobs.

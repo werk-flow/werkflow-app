@@ -42,13 +42,7 @@ type ToolingClass = {
   lintOnly: string[];
 };
 
-export type IntegrationCostExemption = {
-  kind: 'runtime-dependency' | 'integration-config' | 'installed-patch' | 'unreadable-diff';
-  reason: string;
-};
-
 export type CiPlan = {
-  costExemption?: IntegrationCostExemption;
   /** Why the plan selects every browser group, or undefined for a selection by diff. */
   fullReason: string | undefined;
   /** Every selected browser group with the reason for it. */
@@ -316,7 +310,7 @@ const SHARD_KINDS: readonly { kind: string; holds: (group: CiGroup) => boolean }
   { kind: 'critical', holds: (group) => group.trigger === 'critical' },
 ];
 
-/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint, Check and the midnight wait run in every run. */
+/** The fast-tier kinds each CI job runs whole for a tooling input; Plan, Lint and Check run in every run. */
 const FAST_KINDS_OF_JOB: Readonly<Partial<Record<CiJob, readonly FastKind[]>>> = {
   fast: ['static'],
   sql: ['sql'],
@@ -416,33 +410,6 @@ export function actionJobsOf(
   return users;
 }
 
-const INTEGRATION_CONFIG = new Set([
-  'next.config.ts',
-  'postcss.config.mjs',
-  'tsconfig.json',
-  'supabase/config.toml',
-  'playwright.config.ts',
-  'playwright.audit.config.ts',
-]);
-
-function integrationCostExemption(input: {
-  changedFiles: readonly string[] | undefined;
-  dependencies: Readonly<Record<string, DependencyChange>>;
-  installedPatches?: readonly string[];
-}): IntegrationCostExemption | undefined {
-  if (input.changedFiles === undefined)
-    return { kind: 'unreadable-diff', reason: 'The diff against the base could not be read' };
-  for (const file of input.changedFiles) {
-    const dependency = input.dependencies[file]?.integrationDependency;
-    if (dependency) return { kind: 'runtime-dependency', reason: `Every group runs for ${dependency}` };
-    if (INTEGRATION_CONFIG.has(file))
-      return { kind: 'integration-config', reason: `Integration uses ${file}` };
-    if (file.startsWith('patches/') && input.installedPatches?.includes(file))
-      return { kind: 'installed-patch', reason: `Installed patch changed: ${file}` };
-  }
-  return undefined;
-}
-
 /**
  * The browser groups a CI run executes, split into shards. A full run (the nightly run, the release
  * gate, an unreadable diff or an every-group input of `toolingClass`) takes every browser group
@@ -464,8 +431,6 @@ type CiPlanDiff = {
   rowChanges: readonly string[];
   /** The effect of each changed dependency file (dependency-change.ts). */
   dependencies: Readonly<Record<string, DependencyChange>>;
-  /** Patch paths registered in the compared manifests. */
-  installedPatches?: readonly string[];
 };
 
 type CiPlanInputs = {
@@ -512,14 +477,12 @@ function planCiDiff(
   const fullReason =
     input.fullRun ??
     (input.changedFiles === undefined ? 'The diff against the base could not be read' : tooling.everyGroup);
-  const costExemption = integrationCostExemption(input);
   let shards: CiShard[] | undefined;
   const plan = (
     browser: { id: string; reason: string }[],
     pathSelections: ReadonlySet<string> = new Set(),
   ): CiPlan => ({
     fullReason,
-    ...(costExemption ? { costExemption } : {}),
     browser,
     pathSelections,
     get shards() {
@@ -669,8 +632,8 @@ const numbered = (shards: readonly string[][]): CiShard[] =>
 
 /**
  * The planner's `$GITHUB_OUTPUT` keys (scripts/ci-plan.ts) from its plans: the browser plan, the
- * fast tier, the e-invoice check's step when a change reaches it, and the midnight hold. The static
- * and SQL lists take every registered group of their kind, so a new group joins CI by registration.
+ * fast tier, and the e-invoice check's step when a change reaches it. The static and SQL lists take
+ * every registered group of their kind, so a new group joins CI by registration.
  * Every key is set, empty when the run needs none (run-plan.ts `missingPlannerOutputs`).
  */
 export function plannerOutputs(input: {
@@ -681,8 +644,6 @@ export function plannerOutputs(input: {
   selectedInvoices: string;
   /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
   selectedDevices: string;
-  /** When the browser shards may start, as ISO time, or empty to start them now. */
-  midnightUntil: string;
   componentShards: readonly CiShard[];
 }): Record<string, string> {
   const { groups, plan, fast } = input;
@@ -693,7 +654,6 @@ export function plannerOutputs(input: {
     full_reason: oneLine(plan.fullReason ?? ''),
     tooling_reason: oneLine(plan.fullReason ? '' : (plan.tooling.browser ?? '')),
     shards: JSON.stringify(plan.shards),
-    midnight_until: input.midnightUntil,
     static: groups
       .filter((group) => group.kind === 'static' && group.id !== 'static:lint')
       .map((group) => group.id)

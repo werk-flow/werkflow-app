@@ -432,6 +432,38 @@ select pg_temp.expect_refusal('a Schlussrechnung that counts more steps than the
   'billing_changed');
 select pg_temp.expect_refusal('a Schlussrechnung that counts no step', format('select pg_temp.from_step(''71'',
   ''schlussrechnung'', %L, p_expected => 0)', pg_temp.lines('83', '85')), 'invalid_input');
+-- The step only names the work: each of the three, the correction too, creates the same Schlussrechnung
+-- and refuses the same position. Each draft is undone.
+do $$
+declare
+  v_step text;
+  v_id uuid;
+  v_draft jsonb;
+  v_first jsonb;
+begin
+  foreach v_step in array array['70', '71', '73'] loop
+    begin
+      v_id := pg_temp.from_step(v_step, 'schlussrechnung', pg_temp.lines('83', '85'), p_expected => 3);
+      select jsonb_build_object(
+        'invoice', to_jsonb(invoice) - array['id', 'created_at', 'updated_at'],
+        'lines', (select jsonb_agg(to_jsonb(line) - array['id', 'invoice_id', 'created_at', 'updated_at']
+          order by line.position) from public.invoice_lines line where line.invoice_id = v_id))
+      into v_draft from public.invoices invoice where invoice.id = v_id;
+      raise exception 'undo';
+    exception when raise_exception then
+      if sqlerrm <> 'undo' then raise; end if;
+    end;
+    v_first := coalesce(v_first, v_draft);
+    if v_draft is distinct from v_first or jsonb_array_length(v_draft -> 'lines') is distinct from 2 then
+      raise exception 'step % must create the first step''s Schlussrechnung, got %', v_step, v_draft;
+    end if;
+  end loop;
+end;
+$$;
+select pg_temp.expect_refusal('a Schlussrechnung of a billed pipe through step ' || step,
+  format('select pg_temp.from_step(%L, ''schlussrechnung'', %L, p_expected => 3)', step,
+    pg_temp.lines('80', '83', '85')), 'billing_position_invoiced')
+from unnest(array['70', '71', '73']) as step;
 insert into ids values ('one_step', pg_temp.from_step('72', 'rechnung', pg_temp.lines('84'), p_expected => 3));
 -- The refused press, repeated with the same key after the steps are read again, creates the draft.
 insert into ids values ('schluss', pg_temp.from_step('71', 'schlussrechnung', pg_temp.lines('83', '85'),

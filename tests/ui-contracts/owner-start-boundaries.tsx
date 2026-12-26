@@ -33,7 +33,7 @@ function callback(sourceId: string, requestNumber: string, callbackDueAt: string
 /**
  * Admin's Aufgaben on Thursday, 19 November 2026: an overdue callback past the
  * threshold and one inside it, four Übergaben completed on 2 November, two
- * corrections and a vacation request Admin approves, a session approval, a
+ * corrections and a vacation request Admin approves, a colleague's account deletion, a session approval, a
  * blocker past its review date, an open dispatch question, and a Wartung
  * overdue since 12 November beside one due next week. Only the exceptions
  * reach the owner start.
@@ -85,6 +85,13 @@ const TASKS: AttentionTask[] = [
     dayPortion: 'full',
     totalDays: 3,
     openSinceDays: 2,
+  },
+  {
+    sourceType: 'account_deletion_request',
+    sourceId: '00000000-0000-4000-8000-000000000305',
+    userId: '00000000-0000-4000-8000-000000000306',
+    personName: 'Max Mustermann',
+    requestedAt: '2026-11-18T08:00:00.000Z',
   },
   {
     sourceType: 'work_blocker_review',

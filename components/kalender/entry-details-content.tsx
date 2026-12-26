@@ -110,9 +110,16 @@ type EntryDetailsNoticesProps = {
   snapshot: EntryDetailsSnapshot;
   isEditing: boolean;
   hasActualBreaks: boolean;
+  editsByCorrectionOnly: boolean;
 };
 
-function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: EntryDetailsNoticesProps) {
+function EntryDetailsNotices({
+  session,
+  snapshot,
+  isEditing,
+  hasActualBreaks,
+  editsByCorrectionOnly,
+}: EntryDetailsNoticesProps) {
   const { interactiveSession, actualClockOutEntry, hasCanonicalSegment, isOrphan } = snapshot;
   const showBoundaryExplanation =
     !isOrphan &&
@@ -147,10 +154,12 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
         </div>
       )}
 
-      {hasCanonicalSegment && (
+      {(hasCanonicalSegment || editsByCorrectionOnly) && (
         <div className="rounded-md border bg-panel px-3 py-3">
           <p className="text-xs text-muted-foreground">
-            Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.
+            {hasCanonicalSegment
+              ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
+              : 'Für diese Zeit gibt es schon eine Zeitkorrektur. Weitere Änderungen gehen nur mit einer neuen Zeitkorrektur.'}
           </p>
         </div>
       )}
@@ -192,6 +201,7 @@ type EntryDetailsContentProps = {
   resolvedJob: EntryDetailsResolvedJob | null;
   jobDetailUrl: string | null;
   canEdit: boolean;
+  editsByCorrectionOnly: boolean;
   /** Closes the dialog and opens the linked detail page. */
   onNavigate: (url: string) => void;
 };
@@ -208,6 +218,7 @@ export function EntryDetailsContent({
   resolvedJob,
   jobDetailUrl,
   canEdit,
+  editsByCorrectionOnly,
   onNavigate,
 }: EntryDetailsContentProps) {
   const { actualClockOutEntry, startEntry, entryUserId } = snapshot;
@@ -275,6 +286,7 @@ export function EntryDetailsContent({
         snapshot={snapshot}
         isEditing={isEditing}
         hasActualBreaks={hasActualBreaks}
+        editsByCorrectionOnly={editsByCorrectionOnly}
       />
 
       <ErrorText>{error}</ErrorText>

@@ -2,11 +2,14 @@
 // field worker's list of due defects leaves out a coworker's internal draft,
 // as the Arbeitsnachweis detail readers do, and keeps the caller's own draft
 // and a coworker's customer-facing one. A manager sees every due defect of the
-// own organization, and another organization's defect reaches nobody.
+// own organization, and another organization's defect reaches nobody. A worker on
+// more jobs than one answer holds keeps the tasks of every project they work on.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
 import type { ActionContext } from '@/lib/org/action-context';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, installActionWorld } from './action-boundary-world';
+import { installRequestWaits } from './request-waits';
 
 const coworkerId = '30000000-0000-4000-8000-000000000021';
 const sharedJobId = '8c000000-0000-4000-8000-000000000001';
@@ -56,7 +59,7 @@ const drafts: DraftSeed[] = [
 // Each draft's revision id ends like its artifact id, with a different prefix.
 const revisionOf = (artifactId: string) => artifactId.replace('8c000000', '8d000000');
 
-installActionWorld({
+const world = installActionWorld({
   jobs: [
     {
       id: sharedJobId,
@@ -109,6 +112,7 @@ mock.module('@/lib/responsibilities/server', () => ({
   loadResponsibilityRuntimeState: async () => (responsibilitiesReadable ? {} : null),
   getEffectiveResponsibilityHolderForActor: async () => null,
 }));
+const waits = await installRequestWaits(world);
 const { deriveWorkArtifactTasks } = await import('@/lib/attention/work-tasks');
 
 // Somebody named the caller, so whether they hold an approval has to be read.
@@ -123,7 +127,11 @@ const approvals = {
 
 type Waiting = Parameters<typeof deriveWorkArtifactTasks>[1]['artifacts'];
 
-function derive(role: ActionContext['role'], waiting: Waiting = [], due = drafts) {
+function derive(
+  role: ActionContext['role'],
+  waiting: Waiting = [],
+  due: ReadonlyArray<Pick<DraftSeed, 'artifactId'>> = drafts,
+) {
   return deriveWorkArtifactTasks(
     { userId: CALLER_ID, orgId: ORGANIZATION_A, role, isManagerOrAbove: role !== 'employee' },
     {
@@ -201,3 +209,80 @@ for (const role of ['admin', 'employee'] as const) {
     `${role}: a failed read looks like no task`,
   );
 }
+responsibilitiesReadable = true;
+
+// Project-level defects: an employee sees those of a project they have a job in. The database answers their
+// assignments in pages, so the project whose only assignment lies behind the first page keeps its defect.
+const [crowdedProject, laterProject, otherProject] = [1, 2, 3].map(
+  (index) => `8e000000-0000-4000-8000-00000000000${index}`,
+);
+const projectDraft = (projectId = '') => projectId.replace('8e000000', '8f000000');
+const projectDrafts = [crowdedProject, laterProject, otherProject].map(projectDraft);
+const assignedTo = (projectId: string | undefined, userId = CALLER_ID) => ({
+  organization_id: ORGANIZATION_A,
+  job_id: crypto.randomUUID(),
+  user_id: userId,
+  jobs: [{ project_id: projectId, organization_id: ORGANIZATION_A }],
+});
+world.tables = {
+  projects: [crowdedProject, laterProject, otherProject].map((id) => ({
+    id,
+    organization_id: ORGANIZATION_A,
+    name: 'Neubau',
+    description: null,
+    project_number: 'P-1',
+  })),
+  work_artifacts: projectDrafts.map((id, index) => ({
+    id,
+    organization_id: ORGANIZATION_A,
+    job_id: null,
+    project_id: [crowdedProject, laterProject, otherProject][index],
+    status: 'draft',
+    kind: 'defect',
+    current_revision_id: revisionOf(id),
+    version: 1,
+  })),
+  work_artifact_revisions: projectDrafts.map((id) => ({
+    id: revisionOf(id),
+    organization_id: ORGANIZATION_A,
+    artifact_id: id,
+    title: 'Mangel',
+    kind: 'defect',
+    revision_number: 1,
+    visibility: 'customer_facing',
+    created_by: coworkerId,
+  })),
+};
+async function projectDefects(assignments: ReturnType<typeof assignedTo>[], failing: string[] = []) {
+  world.tables.job_assignments = assignments;
+  waits.reset();
+  for (const name of failing) waits.failing.add(name);
+  const { tasks, failed } = await derive(
+    'employee',
+    [],
+    projectDrafts.map((artifactId) => ({ artifactId })),
+  );
+  const reads = waits.rounds.flat().filter((name) => name === 'job_assignments').length;
+  return { found: tasks.map((task) => task.sourceId).toSorted(), failed, reads };
+}
+const inBothProjects = projectDrafts.slice(0, 2);
+const crowdedAssignments = [
+  ...Array.from({ length: ROW_PAGE_SIZE + 1 }, () => assignedTo(crowdedProject)),
+  assignedTo(laterProject),
+  assignedTo(otherProject, coworkerId),
+];
+assert.deepEqual(
+  await projectDefects(crowdedAssignments),
+  { found: inBothProjects, failed: false, reads: 2 },
+  'a project behind the first page of assignments loses its task',
+);
+assert.deepEqual(
+  await projectDefects([assignedTo(crowdedProject), assignedTo(laterProject)]),
+  { found: inBothProjects, failed: false, reads: 1 },
+  'assignments that fit one answer cost more than one request',
+);
+assert.deepEqual(
+  await projectDefects(crowdedAssignments, ['job_assignments#2']),
+  { found: [], failed: true, reads: 2 },
+  'a failed later page of assignments looks like fewer tasks',
+);

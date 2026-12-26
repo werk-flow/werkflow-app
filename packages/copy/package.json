@@ -9,7 +9,8 @@
     "./berlin-labels": "./src/berlin-labels.ts",
     "./field-sync": "./src/field-sync.ts",
     "./time-account": "./src/time-account.ts",
-    "./time-entries": "./src/time-entries.ts"
+    "./time-entries": "./src/time-entries.ts",
+    "./work-artifacts": "./src/work-artifacts.ts"
   },
   "dependencies": {
     "@werkflow/contracts": "workspace:*",
