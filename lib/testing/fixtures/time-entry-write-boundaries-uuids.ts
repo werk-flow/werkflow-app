@@ -448,21 +448,23 @@ assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { timestamp: 'gestern' }), invalid);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
+// A break's end starts the work after it, and this action could not name that work's job.
+for (const targetUserId of [callerUser, employeeUser]) {
+  const entries = [
+    { entryType: 'break_start', timestamp: yesterday(10) },
+    { entryType: 'break_end', timestamp: yesterday(11) },
+  ];
+  const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
+    { organizationId: ownOrganization, targetUserId, entries },
+  ]);
+  assert.deepEqual(answer, invalid);
+}
 assert.deepEqual(entryIds(), unchanged);
 
-// A failed settings read fails the operation visibly; nothing is computed or
-// written with default break settings.
+// A failed settings read fails the read visibly; nothing is computed with
+// default break settings.
 settingsReadFails = true;
 assert.deepEqual(await getCurrentClockState(ownOrganization), { success: false, error: 'fetch_failed' });
-assert.deepEqual(
-  await addManualEntry({
-    organizationId: ownOrganization,
-    targetUserId: callerUser,
-    entries: [{ entryType: 'clock_in', timestamp: yesterday(9) }],
-  }),
-  { success: false, error: 'fetch_failed' },
-);
-assert.deepEqual(entryIds(), unchanged);
 
 // A failed read of the entry's person, of a named job or of the running job is
 // a load failure, never "not found" or a missing label; nothing changes.

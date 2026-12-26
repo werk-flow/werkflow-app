@@ -3,7 +3,7 @@ import {
   getEffectiveTimeEntries,
   resumesAtBreakEnd,
 } from '@werkflow/domain/time-entries';
-import type { BreakSession, TimeEntry, ManualEntryInput, ValidationResult, WorkSession } from './types';
+import type { BreakSession, TimeEntry, ValidationResult, WorkSession } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-sessions';
 
@@ -264,7 +264,10 @@ export function validateDayEntrySequence(
   return { valid: true };
 }
 
-function buildSimulatedManualEntry(entry: ManualEntryInput, index: number): TimeEntry {
+/** A new entry as the day rules read it: one entered by hand, or of a break that the calendar adds. */
+type EntryDraft = Pick<TimeEntry, 'entryType' | 'timestamp'>;
+
+function buildSimulatedManualEntry(entry: EntryDraft, index: number): TimeEntry {
   return {
     id: `manual-simulated-${index}`,
     userId: 'manual-simulated-user',
@@ -281,10 +284,7 @@ function buildSimulatedManualEntry(entry: ManualEntryInput, index: number): Time
   };
 }
 
-function validateSingleManualEntry(
-  existingEntries: TimeEntry[],
-  newEntry: ManualEntryInput,
-): ValidationResult {
+function validateSingleManualEntry(existingEntries: TimeEntry[], newEntry: EntryDraft): ValidationResult {
   const timestamp = new Date(newEntry.timestamp);
   const dayEntries = getActiveDayEntries(existingEntries, timestamp);
   const sortedDayEntries = getEffectiveTimeEntries(dayEntries).filter(
@@ -491,7 +491,7 @@ function validateManualBreakPair(
  */
 export function validateManualEntries(
   existingEntries: TimeEntry[],
-  newEntries: ManualEntryInput[],
+  newEntries: EntryDraft[],
   options?: { allowFutureTimestamps?: boolean },
 ): ValidationResult {
   const [firstEntry] = newEntries;
@@ -567,7 +567,7 @@ export function validateManualEntries(
  * Standalone clock_out entries never own a job.
  */
 export function validateManualEntryJobOwnership(
-  newEntries: Array<ManualEntryInput & { jobId?: string | null }>,
+  newEntries: Array<EntryDraft & { jobId?: string | null }>,
 ): ValidationResult {
   const invalidClockOut = newEntries.find((entry) => entry.entryType === 'clock_out' && !!entry.jobId);
 
