@@ -57,7 +57,7 @@ function documentLabel(item: OpenItem) {
       : (item.supplierName ?? 'Unbekannter Lieferant');
   return (item.number ?? 'Ohne Nummer') + ', ' + name;
 }
-function amountOf(text: string) {
+function parsePaymentAmount(text: string) {
   return parseEuroCents(AMOUNT_KIND.normalize(text).value, Number.MAX_SAFE_INTEGER);
 }
 const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
@@ -127,7 +127,7 @@ function usePayment(props: PaymentProps) {
   );
   const [attempted, attempt] = useState(false);
   const { save, attemptKey, error, pending } = usePaymentSave(onClose);
-  const amount = amountOf(draft.amount);
+  const amount = parsePaymentAmount(draft.amount);
   const partial = Boolean(amount && amount < balance && !refund && item.owedCents > 0);
   const { kind, description: terms, rest } = restOf(item, amount ?? 0, draft.day, draft.choice);
   const reduction = partial && kind === 'reduction';
@@ -175,7 +175,7 @@ function usePayment(props: PaymentProps) {
   };
 }
 
-function PaymentFields({ payment }: { payment: ReturnType<typeof usePayment> }) {
+function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePayment> }) {
   const { draft, edit, attempted, errors, pending, partial, rest, terms, kind, reduction } = payment;
   return (
     <>
@@ -243,7 +243,7 @@ export function PaymentDialog(props: PaymentProps) {
           error,
           sections: [
             {
-              fields: <PaymentFields payment={payment} />,
+              fields: <OpenItemPaymentFields payment={payment} />,
             },
           ],
         },
