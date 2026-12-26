@@ -795,6 +795,8 @@ declare
   reviewed constant text[] := array[
     -- no table's policy: the memberships of the token's own person
     'app_private.get_caller_memberships()',
+    -- profiles, storage.objects: a deleted login writes nothing with a token that outlives it
+    'app_private.caller_login_is_live()',
     -- documents, document_links, document_versions, document_audit_events
     'app_private.can_access_document(uuid, uuid)',
     -- inventory_movements, job_material_lines
