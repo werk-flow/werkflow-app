@@ -420,6 +420,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('use-list-navigation.ts') ||
                 args.importer.endsWith('use-document-library-navigation.ts') ||
+                args.importer.endsWith('job-event-popover.tsx') ||
                 args.importer.endsWith('support-filing-form.tsx')
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
