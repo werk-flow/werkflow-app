@@ -9,10 +9,10 @@ import { addLocalDays, getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { loadPlanningCalendarEntries } from './calendar-entries';
 import { preparePlanningCreation } from './creation';
 import {
-  assignmentRowsFor,
-  assignmentsPerOccurrence,
+  expectedPeople,
+  visitAssignments,
   resolveSelectedPlanningAssignments,
-  splitSourceAssignments,
+  type PlanningSelection,
 } from './edit-assignments';
 import {
   materializeOccurrenceEdit,
@@ -32,12 +32,7 @@ import {
   type ParsedPlanningCalendarInput,
 } from './schemas';
 import { loadRescheduleSeries, loadRescheduleVisit, loadSeriesExtensionSource } from './series-sources';
-import {
-  assessPlanningOccurrences,
-  loadPlanningOptions,
-  type AssessedRecord,
-  type PlanningAssessment,
-} from './server';
+import { assessPlanningOccurrences, loadPlanningOptions, type PlanningAssessment } from './server';
 import { rejectUnacknowledgedConflicts } from './conflict-acknowledgement';
 import {
   planningOptionRequestSchema,
@@ -190,35 +185,21 @@ export async function extendPlanningSeriesHorizon(
   const admin = createSupabaseAdminClient();
   const source = await loadSeriesExtensionSource(admin, auth.context.orgId, seriesId);
   if (!source.success) return source;
-  const { series, generatedThroughLocal } = source;
-  const { data: sourceAssignments, error: assignmentError } = await admin
-    .from('planning_occurrence_assignments')
-    .select('employee_record_id, team_source_id')
-    .eq('organization_id', auth.context.orgId)
-    .eq('occurrence_id', source.sourceOccurrenceId);
-  if (assignmentError) {
-    logError('Failed to load series source assignments', assignmentError);
-    return { success: false, error: 'load_failed' };
-  }
-
+  const { series, generatedThroughLocal, sourceOccurrence } = source;
   const occurrences = seriesExtensionOccurrences(series, generatedThroughLocal);
-  if (occurrences.length === 0) {
-    return { success: true, occurrenceIds: [] };
-  }
-  const assignmentsByOriginalStartLocal = await assignmentsPerOccurrence({
-    admin,
-    orgId: auth.context.orgId,
-    ...splitSourceAssignments(sourceAssignments ?? []),
-    occurrences,
-  });
-  if (!assignmentsByOriginalStartLocal) {
-    return { success: false, error: 'team_load_failed' };
-  }
+  const [first, ...rest] = occurrences;
+  if (!first) return { success: true, occurrenceIds: [] };
+  const assignments = visitAssignments(sourceOccurrence.assignments);
+  const expectedSource = {
+    id: sourceOccurrence.id,
+    version: sourceOccurrence.version,
+    ...expectedPeople(sourceOccurrence.assignments),
+  };
   const assessed = await assessPlanningChange({
     orgId: auth.context.orgId,
     jobId: series.job_id,
     occurrences,
-    assignmentsByOriginalStartLocal,
+    assignments,
     excludeOccurrenceIds: [],
     overrideReason: approval?.overrideReason ?? null,
     assessmentFingerprint: approval?.assessmentFingerprint ?? null,
@@ -233,8 +214,13 @@ export async function extendPlanningSeriesHorizon(
       p_actor_id: auth.context.userId,
       p_series_id: series.id,
       p_expected_generated_through_local: generatedThroughLocal,
-      p_occurrences: occurrences,
-      p_assignments: assignmentRowsFor(occurrences, assignmentsByOriginalStartLocal),
+      p_occurrences: [{ ...first, expectedSource }, ...rest],
+      p_assignments: occurrences.flatMap(({ originalStartLocal }) =>
+        assignments.map((person) => ({
+          ...person,
+          occurrenceOriginalStartLocal: originalStartLocal,
+        })),
+      ),
       ...assessmentArgs(assessment, approval?.overrideReason),
     }),
   );
@@ -242,7 +228,10 @@ export async function extendPlanningSeriesHorizon(
     logError('Failed to extend planning series horizon', error);
     return {
       success: false,
-      error: error.message.includes('stale_planning_series') ? 'stale_series' : 'extension_failed',
+      error:
+        error.message.includes('stale_planning_series') || error.message.includes('stale_planning_occurrence')
+          ? 'stale_series'
+          : 'extension_failed',
     };
   }
   return { success: true, occurrenceIds: data ?? [] };
@@ -282,9 +271,16 @@ function occurrenceUpdateFailure(message: string): string {
   return 'update_failed';
 }
 
-/** The people a save read on its visit. The write must still find them: a team edit changes them without a new version. */
-function expectedPeople(rows: readonly { employee_record_id: string }[]) {
-  return { expectedEmployeeRecordIds: rows.map((row) => row.employee_record_id) };
+function samePeople(left: string[], right: string[]): boolean {
+  const people = new Set(left);
+  const others = new Set(right);
+  return people.size === others.size && [...people].every((person) => others.has(person));
+}
+
+/** The form sends the people even for a time change. Only a different crew replaces team assignments. */
+function changedSelection(selected: PlanningSelection | null, expected: ReturnType<typeof expectedPeople>) {
+  const ids = selected?.assignments.map((person) => person.employeeRecordId);
+  return ids && !samePeople(ids, expected.expectedEmployeeRecordIds) ? selected : null;
 }
 
 const STALE = { success: false as const, error: 'stale_occurrence' };
@@ -296,13 +292,7 @@ function visitChanged(
   { expectedEmployeeRecordIds }: ReturnType<typeof expectedPeople>,
 ): boolean {
   if (!shown) return false;
-  const people = new Set(expectedEmployeeRecordIds);
-  const shownPeople = new Set(shown.employeeRecordIds);
-  return (
-    shown.version !== version ||
-    people.size !== shownPeople.size ||
-    [...people].some((person) => !shownPeople.has(person))
-  );
+  return shown.version !== version || !samePeople(expectedEmployeeRecordIds, shown.employeeRecordIds);
 }
 
 export async function updatePlanningCalendarEntry(
@@ -346,13 +336,10 @@ export async function updatePlanningCalendarEntry(
     return { success: false as const, error: 'load_failed' };
   }
   if (!selection.success) return selection;
-  if (visitChanged(input.shown, occurrence.version, expectedPeople(currentAssignments))) return STALE;
-  const assignments: PlanningAssignmentDraft[] =
-    selection.selected?.assignments ??
-    currentAssignments.map((assignment) => ({
-      employeeRecordId: assignment.employee_record_id,
-      teamSourceId: assignment.team_source_id,
-    }));
+  const expected = expectedPeople(currentAssignments);
+  if (visitChanged(input.shown, occurrence.version, expected)) return STALE;
+  const assignments =
+    changedSelection(selection.selected, expected)?.assignments ?? visitAssignments(currentAssignments);
 
   const edit = materializeOccurrenceEdit(occurrence, input);
   if (!edit.success) return edit;
@@ -375,7 +362,7 @@ export async function updatePlanningCalendarEntry(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: occurrence.version,
-      p_occurrence: { ...edit.materialized, ...expectedPeople(currentAssignments) },
+      p_occurrence: { ...edit.materialized, ...expected },
       p_assignments: assignments,
       ...assessmentArgs(assessment, input.overrideReason),
     }),
@@ -412,43 +399,6 @@ async function assessPlanningChange({
   return { success: true, assessment };
 }
 
-/** The teams and people a rescheduled series keeps, or the selection that replaces them. */
-async function resolveSeriesRescheduleAssignments(
-  admin: AdminClient,
-  orgId: string,
-  occurrenceId: string,
-  request: ParsedPlanningCalendarInput,
-): Promise<
-  ActionResult<{
-    people: ReturnType<typeof splitSourceAssignments>;
-    expected: ReturnType<typeof expectedPeople>;
-    /** The selected people's records, when the edit selects them. */
-    records: AssessedRecord[] | undefined;
-  }>
-> {
-  const [{ data: assignmentRows, error: assignmentsError }, selection] = await Promise.all([
-    admin
-      .from('planning_occurrence_assignments')
-      .select('employee_record_id, team_source_id')
-      .eq('organization_id', orgId)
-      .eq('occurrence_id', occurrenceId),
-    resolveSelectedPlanningAssignments(admin, orgId, request),
-  ]);
-  if (assignmentsError) {
-    logError('Failed to load occurrence assignments', assignmentsError);
-    return { success: false as const, error: 'load_failed' };
-  }
-  if (!selection.success) return selection;
-  return {
-    success: true,
-    people: selection.selected
-      ? { teamIds: [], directAssignments: selection.selected.assignments }
-      : splitSourceAssignments(assignmentRows),
-    expected: expectedPeople(assignmentRows),
-    records: selection.selected?.records,
-  };
-}
-
 /** What a reschedule starts from: the visit, then its series. A refusal of `people` counts only after the plan's. */
 async function loadRescheduleSource(
   admin: AdminClient,
@@ -458,13 +408,20 @@ async function loadRescheduleSource(
 ) {
   const visit = await loadRescheduleVisit(admin, orgId, occurrenceId);
   if (!visit.success) return visit;
-  // The people are read after the visit's version, as in updatePlanningCalendarEntry.
+  // The form always sends the selection. If it matches what was shown, the shown check below
+  // either confirms that selection or refuses it. Assess the actual crews in one read.
+  const unchanged =
+    request.selectedEmployeeRecordIds &&
+    request.shown &&
+    samePeople(request.selectedEmployeeRecordIds, request.shown.employeeRecordIds);
   const [source, people] = await Promise.all([
     loadRescheduleSeries(admin, orgId, visit),
-    resolveSeriesRescheduleAssignments(admin, orgId, occurrenceId, request),
+    resolveSelectedPlanningAssignments(admin, orgId, unchanged ? {} : request),
   ]);
   if (!source.success) return source;
-  return { ...visit, ...source, people };
+  const selected = source.lineageOccurrences.find((row) => row.id === occurrenceId);
+  if (!selected || selected.version !== visit.selected.version) return STALE;
+  return { ...visit, ...source, people, expected: expectedPeople(selected.assignments) };
 }
 
 export async function reschedulePlanningSeries(
@@ -478,7 +435,6 @@ export async function reschedulePlanningSeries(
     return { success: false as const, error: 'invalid_input' };
   }
   const input = parsed.data;
-  const scope = parsedScope.data;
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
   if (!auth.context.isManagerOrAbove) {
@@ -493,36 +449,32 @@ export async function reschedulePlanningSeries(
     selected,
     selectedOriginalStartLocal: source.selectedOriginalStartLocal,
     lineageOccurrences: source.lineageOccurrences,
-    scope,
+    scope: parsedScope.data,
     request: input,
     now: Date.now(),
     today: getBusinessTodayIso(),
   });
   if (!plan.success) return plan;
   if (!resolution.success) return resolution;
-  if (visitChanged(input.shown, selected.version, resolution.expected)) return STALE;
-  const assignmentsByOriginalStartLocal = await assignmentsPerOccurrence({
-    admin,
-    orgId: auth.context.orgId,
-    ...resolution.people,
-    occurrences: plan.generated,
-  });
-  if (!assignmentsByOriginalStartLocal) {
-    return { success: false as const, error: 'team_load_failed' };
-  }
+  if (visitChanged(input.shown, selected.version, source.expected)) return STALE;
+  const replacement = changedSelection(resolution.selected, source.expected);
+  const { occurrences, assignments, assignmentsByOriginalStartLocal } = seriesReschedulePayload(
+    plan,
+    selected.id,
+    replacement?.assignments,
+  );
   const assessed = await assessPlanningChange({
     orgId: auth.context.orgId,
     jobId: selected.job_id,
     occurrences: plan.generated,
     assignmentsByOriginalStartLocal,
-    records: resolution.records,
-    excludeOccurrenceIds: plan.replacedOccurrenceIds,
+    records: replacement?.records,
+    excludeOccurrenceIds: plan.targets.map((target) => target.id),
     overrideReason: input.overrideReason ?? null,
     assessmentFingerprint: input.assessmentFingerprint ?? null,
   });
   if (!assessed.success) return assessed;
   const { assessment } = assessed;
-  const { occurrences, assignments } = seriesReschedulePayload(plan, assignmentsByOriginalStartLocal);
   const { data, error } = await admin.rpc(
     'reschedule_planning_series',
     rpcArgs('reschedule_planning_series', {
@@ -530,11 +482,11 @@ export async function reschedulePlanningSeries(
       p_actor_id: auth.context.userId,
       p_occurrence_id: occurrenceId,
       p_expected_version: selected.version,
-      p_scope: scope,
+      p_scope: parsedScope.data,
       p_series: {
         ...plan.draft,
         generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
-        ...resolution.expected,
+        ...source.expected,
       },
       p_occurrences: occurrences,
       p_assignments: assignments,
