@@ -8,6 +8,7 @@ const sharp = getSharp(undefined, undefined);
 const root = join(import.meta.dir, '..');
 const launch = 'apps/mobile/assets/launch';
 const mark = readFileSync(join(root, 'public/logo-icon-light.svg'), 'utf8');
+const darkMark = readFileSync(join(root, 'public/logo-icon-dark.svg'), 'utf8');
 const tokens = readFileSync(join(root, 'packages/design-tokens/tokens.css'), 'utf8');
 
 function background(theme: 'light' | 'dark') {
@@ -23,9 +24,12 @@ const dark = background('dark');
 // One, two or three dots distinguish the test builds even when Android tints the whole silhouette.
 const dots = { production: 0, staging: 1, development: 2, test: 3 } satisfies Record<AppVariant, number>;
 
+const [fill, hammer] = new Set(mark.match(/(?<=fill:)#[\da-f]{6}/gi));
+if (!fill || !hammer) throw new Error('Missing web mark colours for the dots and hammer.');
+// The web SVGs are identical. Use the mark's lighter purple on navy until the web supplies a distinct mark.
+const darkSplash = darkMark === mark ? darkMark.replaceAll(hammer, fill) : darkMark;
+
 function icon(size: 432 | 512 | 1024, count: number) {
-  const fill = mark.match(/fill:(#[\da-f]{6})/i)?.[1];
-  if (!fill) throw new Error('The web mark has no fill for the variant dots.');
   const height = count ? 48 : 54;
   const logo = mark.replace('<svg ', `<svg x="27" y="${count ? 24 : 27}" width="54" height="${height}" `);
   const badges = Array.from(
@@ -41,6 +45,13 @@ function icon(size: 432 | 512 | 1024, count: number) {
   );
 }
 
+function splash(svg: string) {
+  return sharp(Buffer.from(svg), { density: 144 })
+    .resize(512, 512, { fit: 'contain', background: 'transparent' })
+    .png()
+    .toBuffer();
+}
+
 /** The writer and the drift test render the same files in memory. */
 export async function renderPhoneArtwork() {
   const files = new Map<string, Buffer>();
@@ -52,13 +63,8 @@ export async function renderPhoneArtwork() {
     files.set(`${path}-foreground.png`, foreground);
     files.set(`${path}-monochrome.png`, await sharp(foreground).linear(0, 255).png().toBuffer());
   }
-  files.set(
-    `${launch}/splash.png`,
-    await sharp(Buffer.from(mark), { density: 144 })
-      .resize(512, 512, { fit: 'contain', background: 'transparent' })
-      .png()
-      .toBuffer(),
-  );
+  files.set(`${launch}/splash.png`, await splash(mark));
+  files.set(`${launch}/splash-dark.png`, await splash(darkSplash));
   files.set(
     'apps/mobile/assets/google-play/icon.png',
     await icon(512, 0).flatten({ background: light }).png().toBuffer(),

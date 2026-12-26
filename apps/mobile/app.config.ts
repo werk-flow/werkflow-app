@@ -94,7 +94,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
           image: './assets/launch/splash.png',
           imageWidth: 120,
           backgroundColor: backgrounds.light,
-          dark: { backgroundColor: backgrounds.dark },
+          dark: { image: './assets/launch/splash-dark.png', backgroundColor: backgrounds.dark },
         },
       ],
       // Without its generated `exp+<slug>` scheme the development client opens through each

@@ -1,4 +1,4 @@
-// check:changed scans apps/mobile/assets/launch/* public/logo-icon-light.svg public/logo-text-light.svg packages/design-tokens/tokens.css apps/mobile/assets/google-play/*
+// check:changed scans apps/mobile/assets/launch/* public/logo-icon-light.svg public/logo-icon-dark.svg public/logo-text-light.svg packages/design-tokens/tokens.css apps/mobile/assets/google-play/*
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,10 +21,15 @@ async function picture(file: string, width: number, height: number, hasAlpha: bo
   return image;
 }
 
-test('Play artwork is opaque and the square splash lets the system background through', async () => {
+test('Play artwork is opaque and has the store dimensions', async () => {
   await picture('apps/mobile/assets/google-play/icon.png', 512, 512, false);
   await picture('apps/mobile/assets/google-play/feature.png', 1024, 500, false);
-  await picture(`${launch}/splash.png`, 512, 512, true);
+});
+
+test('light and dark splash marks differ and let the system background through', async () => {
+  const light = await picture(`${launch}/splash.png`, 512, 512, true);
+  const dark = await picture(`${launch}/splash-dark.png`, 512, 512, true);
+  expect((await dark.raw().toBuffer()).equals(await light.raw().toBuffer())).toBe(false);
 });
 
 test('each opaque iPhone icon and each Android silhouette is distinct even without colour', async () => {
