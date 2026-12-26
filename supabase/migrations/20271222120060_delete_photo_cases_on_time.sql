@@ -6,8 +6,11 @@
 -- 2. app_private.erase_photo_case holds what delete_photo_case did under its locks, so the office and the job delete
 --    alike and photo_case_deletion_blocker keeps a case from both.
 -- 3. queue_storage_purge keeps the original a customer's phone uploaded for one day instead of eight.
+-- 4. A Wiedervorlage locks the Anfrage it names. No foreign key does that for it, so a deletion at the same moment
+--    could not see it and left it without its Anfrage.
 --
--- Expand-only: new functions; delete_photo_case and queue_storage_purge keep their signatures.
+-- Expand-only: new functions; delete_photo_case, queue_storage_purge and validate_client_follow_up_org keep their
+-- signatures.
 --
 -- Prevention: Tier 1 (one rule, one transaction and the grants), Tier 2 supabase/tests/photo_case_retention.sql and
 -- supabase/tests/photo_case_retention_concurrency.sql.
@@ -37,6 +40,74 @@ as $$
     end;
 $$;
 
+-- As in 20260830210609_integrate_p1_20_maintenance_owners.sql, and the Anfrage stays locked until the Wiedervorlage is
+-- saved: a deletion waits and then sees it, or it waits for the deletion and is refused.
+create or replace function app_private.validate_client_follow_up_org()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from public.clients client
+    where client.id = new.client_id
+      and client.organization_id = new.organization_id
+  ) then raise exception 'follow-up customer organization mismatch'; end if;
+  if not exists (
+    select 1 from public.organization_members member
+    where member.organization_id = new.organization_id
+      and member.user_id = new.owner_user_id
+      and member.role in ('admin','buero')
+  ) then raise exception 'follow-up owner must be an active admin or buero member'; end if;
+  if new.source_type = 'contact' and not exists (
+    select 1 from public.client_contacts contact
+    where contact.id = new.source_id
+      and contact.organization_id = new.organization_id
+      and contact.client_id = new.client_id
+  ) then raise exception 'follow-up contact source mismatch';
+  elsif new.source_type = 'site' and not exists (
+    select 1 from public.client_sites site
+    where site.id = new.source_id
+      and site.organization_id = new.organization_id
+      and site.client_id = new.client_id
+  ) then raise exception 'follow-up site source mismatch';
+  elsif new.source_type = 'request' then
+    perform 1 from public.client_requests request
+    where request.id = new.source_id
+      and request.organization_id = new.organization_id
+      and request.client_id = new.client_id
+    for key share;
+    if not found then raise exception 'follow-up request source mismatch'; end if;
+  elsif new.source_type = 'job' and not exists (
+    select 1 from public.jobs job
+    where job.id = new.source_id
+      and job.organization_id = new.organization_id
+      and job.client_id = new.client_id
+  ) then raise exception 'follow-up job source mismatch';
+  elsif new.source_type = 'project' and not exists (
+    select 1 from public.projects project
+    where project.id = new.source_id
+      and project.organization_id = new.organization_id
+      and project.client_id = new.client_id
+  ) then raise exception 'follow-up project source mismatch';
+  elsif new.source_type = 'service_case' and not exists (
+    select 1 from public.service_cases service_case
+    where service_case.id = new.source_id
+      and service_case.organization_id = new.organization_id
+      and service_case.client_id = new.client_id
+  ) then raise exception 'follow-up service case source mismatch';
+  elsif new.source_type = 'maintenance_coverage' and not exists (
+    select 1 from public.maintenance_coverages coverage
+    where coverage.id = new.source_id
+      and coverage.organization_id = new.organization_id
+      and coverage.client_id = new.client_id
+  ) then raise exception 'follow-up maintenance coverage source mismatch';
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+-- As in 20271210110000_refuse_registering_a_permanently_deleted_document.sql; erase_photo_case runs as its caller.
+grant execute on function app_private.lock_document_id(uuid) to service_role;
+
 -- Deletes a case with its links, codes and photos, and with p_request_id, its Anfrage. Answers what keeps it, by
 -- photo_case_deletion_blocker, and then deletes nothing. Without an actor the history of the photos names nobody: their
 -- period had passed. A photo has no earlier version here, because a replaced one keeps the case. The caller holds the
@@ -55,13 +126,16 @@ begin
   where request.organization_id = p_organization_id and request.id = p_request_id
   for update;
   v_document_ids := array(
-    select document.id from public.documents document
-    join public.photo_case_files file
-      on file.document_id = document.id and file.organization_id = document.organization_id
-    where document.organization_id = p_organization_id and file.case_id = p_case_id
-    order by document.id
-    for update of document
+    select file.document_id from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = p_case_id and file.document_id is not null
+    order by file.document_id
   );
+  -- An id first, then its row, as in permanently_delete_document.
+  perform app_private.lock_document_id(document_id) from unnest(v_document_ids) as document_id;
+  perform 1 from public.documents document
+  where document.organization_id = p_organization_id and document.id = any (v_document_ids)
+  order by document.id
+  for update;
   v_blocker := public.photo_case_deletion_blocker(p_organization_id, p_case_id);
   if v_blocker is not null then return v_blocker; end if;
 

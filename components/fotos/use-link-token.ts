@@ -1,8 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
+/**
+ * A new hash is a history entry the router does not know, and „Zurück“ from „Datenschutz“ to such an entry would change
+ * only the address. The router's own `replaceState` writes the page into it.
+ */
+function giveEntryToRouter(): void {
+  if (window.history.state === null) window.history.replaceState(null, '', window.location.href);
+}
+
 function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
+  const onHashChange = () => {
+    giveEntryToRouter();
+    listener();
+  };
+  window.addEventListener('hashchange', onHashChange);
+  return () => window.removeEventListener('hashchange', onHashChange);
 }
 
 /**

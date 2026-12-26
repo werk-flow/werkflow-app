@@ -350,6 +350,12 @@ select pg_temp.expect('the history of the deleted photos', (
   where event.organization_id = '12840000-0000-4000-8000-000000000010' and event.event_type = 'permanently_deleted'
     and event.actor_id is null
 ), array['Foto 10-1.jpg', 'Foto 10-2.jpg', 'Foto 19-1.jpg']);
+-- A registration of the same id waits for the deletion, and then finds that the id was used.
+select pg_temp.expect('the lock on the id of each deleted photo', (
+  select count(*) from unnest(array[pg_temp.id(5, 10, 1), pg_temp.id(5, 10, 2), pg_temp.id(5, 19, 1)]) as document_id
+  join pg_locks held on held.locktype = 'advisory' and held.pid = pg_backend_pid() and held.objsubid = 1
+    and (held.classid::bigint << 32 | held.objid::bigint) = hashtextextended('document_id:' || document_id, 0)
+), 3::bigint);
 select pg_temp.expect('the customer record stays', (select count(*) from public.clients
   where id = '12840000-0000-4000-8000-000000000020'), 1::bigint);
 

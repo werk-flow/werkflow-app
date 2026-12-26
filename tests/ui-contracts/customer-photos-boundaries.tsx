@@ -97,22 +97,31 @@ const actions: CustomerActions = {
 const PRIVACY = '/fotos/datenschutz';
 
 /**
- * Both pages as the router shows them: it keeps the page that was left, hidden, and shows it again on the way back.
- * The privacy page asks the server itself, so a spec answers its request.
+ * Both pages as the router shows them: it keeps the page that was left, hidden, and shows it again on the way back, but
+ * only for a history entry it wrote itself (`handlePopState` in Next's `app-router`). The privacy page asks the server
+ * itself, so a spec answers its request.
  */
 export function CustomerPhotosContractFixture() {
   const [isPrivacyShown, setIsPrivacyShown] = useState(false);
   const [wasPrivacyShown, setWasPrivacyShown] = useState(false);
   useEffect(() => {
-    const show = () => setIsPrivacyShown(window.location.pathname === PRIVACY);
+    const replaceState = window.history.replaceState.bind(window.history);
+    window.history.replaceState = (_data, unused, url) => replaceState({ __NA: true }, unused, url);
+    window.history.replaceState(null, '');
+    const show = (event: PopStateEvent) => {
+      if (event.state?.__NA) setIsPrivacyShown(window.location.pathname === PRIVACY);
+    };
     window.addEventListener('popstate', show);
-    return () => window.removeEventListener('popstate', show);
+    return () => {
+      window.history.replaceState = replaceState;
+      window.removeEventListener('popstate', show);
+    };
   }, []);
   const follow = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest('a') : null;
     if (link?.pathname !== PRIVACY) return;
     event.preventDefault();
-    window.history.pushState(null, '', link.href);
+    window.history.pushState({ __NA: true }, '', link.href);
     setIsPrivacyShown(true);
     setWasPrivacyShown(true);
   };

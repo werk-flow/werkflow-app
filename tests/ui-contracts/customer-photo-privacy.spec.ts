@@ -110,6 +110,22 @@ test('„Zurück“ leads to the same step with the photo, its upload, every ans
   expect(sent.filter((address) => address.includes(SECRET))).toEqual([]);
 });
 
+test('„Zurück“ leads to the page of a link that a code just became', async ({ page }) => {
+  await holdBusiness(page);
+  await open(page);
+  await page.getByRole('textbox', { name: 'Code' }).fill('ABCD2345');
+  await button(page, 'Weiter').click();
+  await expectHeldWrite(page, 'redeem');
+  await answerHeldWrite(page, null);
+  await expectHeldWrite(page, 'redeem', 'open');
+  await answerHeldWrite(page, null);
+  await expect(button(page, 'Los geht’s')).toBeVisible();
+  await openPrivacy(page);
+  await button(page, 'Zurück').click();
+  await expect(button(page, 'Los geht’s')).toBeVisible();
+  await expect(heading(page, 'Datenschutz')).toBeHidden();
+});
+
 test('the business takes the place that was kept for it, and what it did not save is left out', async ({
   page,
 }) => {
