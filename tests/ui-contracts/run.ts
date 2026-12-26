@@ -463,11 +463,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/on-call-(?:shift|handover)-dialog\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
             });
-            // The Anlage's page writes through held stand-ins; its documents and its edit and replace forms are outside this contract.
+            // The Anlage's page writes through held stand-ins; its documents and its replace form are outside this contract.
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|\.\/equipment-(?:form-dialog|carry-over))$/,
+                  /^(?:@\/lib\/installed-equipment\/actions|@\/components\/(?:dokumente\/contextual-documents-section|organization\/organization-context)|next\/navigation|\.\/equipment-carry-over)$/,
               },
               (args) => {
                 if (/\/components\/service\/(?:use-)?equipment-/.test(args.importer))
@@ -587,17 +587,20 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               (args) => {
                 if (
                   /maintenance-billing(?:-dialog)?\.tsx$/.test(args.importer) ||
-                  args.importer.endsWith('use-maintenance-billing.ts')
+                  /\/(?:use-maintenance-billing|use-client-option)\.ts$/.test(args.importer)
                 )
                   return { path: join(import.meta.dir, 'maintenance-billing-boundaries.tsx') };
               },
             );
-            // A due item's actions and a contract's follow-up wait at the write gate.
+            // A due item's actions, a contract's follow-up, a new plan and a new contract wait at the write gate.
             builder.onResolve(
               { filter: /^@\/lib\/(?:maintenance|customer-relationships)\/actions$/ },
               (args) => {
                 if (
                   args.importer.endsWith('maintenance-due-action-state.ts') ||
+                  /(?:use-maintenance-(?:coverage|plan)-form\.ts|maintenance-plan-contract-dialog\.tsx)$/.test(
+                    args.importer,
+                  ) ||
                   args.importer.endsWith('maintenance-coverage-follow-up-dialog.tsx')
                 )
                   return { path: join(import.meta.dir, 'maintenance-dialog-boundaries.tsx') };
