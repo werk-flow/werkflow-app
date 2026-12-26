@@ -1,5 +1,6 @@
 import type { ActionResult } from '@/lib/action-result';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
+import { jobListHref } from '@/lib/jobs/list-page';
 
 /**
  * The header search (docs/features/customers-and-crm.md, "Search"). Each
@@ -96,7 +97,11 @@ export function searchListHref(source: SearchSource, query: string): string | nu
     case 'kunden':
       return `/kunden?q=${q}`;
     case 'auftraege':
-      return `/auftraege?active_q=${q}&parked_q=${q}&archived_q=${q}&archived_open=1`;
+      return jobListHref({
+        active: { search: query },
+        parked: { search: query },
+        archived: { search: query, open: true },
+      });
     case 'anfragen':
       return `/anfragen?status=alle&q=${q}`;
     case 'anlagen':

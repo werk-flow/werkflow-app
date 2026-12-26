@@ -1,0 +1,171 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+const KIM = '81000000-0000-4000-8000-000000000001';
+
+const list = (page: Page) => page.getByRole('region', { name: 'Aktuelle Aufträge und Projekte' });
+const strip = (page: Page) => list(page).getByRole('tablist', { name: 'Status' });
+/** One filter's own button, never its chip „… entfernen“. */
+const filter = (section: Locator, label: string) =>
+  section.getByRole('button', { name: new RegExp(`^${label}: (?!.* entfernen$)`) });
+const requests = (page: Page) => page.evaluate(() => window.listNavigationContract.requests);
+
+/** Answers the newest request as the server would: its address becomes the page's. */
+async function settle(page: Page): Promise<URLSearchParams> {
+  const request = (await requests(page)).at(-1);
+  if (!request) throw new Error('expected a request of the job list');
+  await page.evaluate((href) => window.listNavigationContract.commit(href), request);
+  return new URL(request, 'http://localhost').searchParams;
+}
+
+/** The labels of a strip from left to right, counts left out. */
+function drawnOrder(tabs: Locator): Promise<string[]> {
+  return tabs.evaluateAll((items) =>
+    items
+      .map((item) => ({ left: item.getBoundingClientRect().left, text: item.textContent }))
+      .sort((first, second) => first.left - second.left)
+      .map(({ text }) => text.replace(/\d+$/, '')),
+  );
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-26T10:00:00Z') });
+});
+
+test('typing shows at once, asks once after 250 ms and keeps a trailing space', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters');
+  await page.clock.pauseAt(new Date('2026-12-26T10:01:00Z'));
+  const search = list(page).getByRole('textbox', { name: 'Aufträge durchsuchen' });
+  await search.pressSequentially('Bad ');
+  await expect(search).toHaveValue('Bad ');
+  await page.clock.runFor(249);
+  expect(await requests(page)).toEqual([]);
+  await page.clock.runFor(1);
+  expect((await settle(page)).get('active_q')).toBe('Bad ');
+  await expect(search).toHaveValue('Bad ');
+  await search.pressSequentially('Müller');
+  await expect(search).toHaveValue('Bad Müller');
+  // The reset drops the waiting search and empties the field in the same frame.
+  await list(page).getByRole('button', { name: 'Zurücksetzen', exact: true }).click();
+  await expect(search).toHaveValue('');
+  expect((await settle(page)).has('active_q')).toBe(false);
+  await page.clock.runFor(1_000);
+  expect(await requests(page)).toHaveLength(2);
+});
+
+test('„Ohne Termin“ and the date bounds replace each other, and each section keeps its own filters', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(
+    (kim) =>
+      window.listNavigationContract.commit(
+        `/ui-contracts?active_from=2026-12-01&active_to=2026-12-31&active_employees=${kim}&parked_type=jobs`,
+      ),
+    KIM,
+  );
+  const dates = filter(list(page), 'Termin');
+  await expect(dates).toHaveText('Termin: 01.12.2026 – 31.12.2026');
+  await expect(filter(list(page), 'Monteur')).toHaveText('Monteur: Kim Berger');
+  await dates.click();
+  const popover = page.getByRole('dialog', { name: 'Termin' });
+  const undated = popover.getByRole('button', { name: 'Ohne Termin' });
+  await undated.click();
+  await expect(undated).toHaveAttribute('aria-pressed', 'true');
+  await expect(dates).toHaveText('Termin: Ohne Termin');
+  const asked = await settle(page);
+  expect(Object.fromEntries(asked)).toEqual({
+    active_page: '1',
+    active_undated: '1',
+    active_employees: KIM,
+    parked_type: 'jobs',
+  });
+  // A bound typed into the field ends „Ohne Termin“.
+  await popover.getByRole('group', { name: 'Datum von' }).focus();
+  await page.keyboard.type('24122026');
+  await expect(undated).toHaveAttribute('aria-pressed', 'false');
+  const bound = await settle(page);
+  expect([bound.get('active_undated'), bound.get('active_from')]).toEqual([null, '2026-12-24']);
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
+  await expect(dates).toBeFocused();
+
+  await list(page).getByRole('button', { name: 'Termin: 24.12.2026 – … entfernen' }).click();
+  await expect(dates).toHaveText('Termin: Alle');
+  await list(page).getByRole('button', { name: 'Alle zurücksetzen' }).click();
+  await expect(filter(list(page), 'Monteur')).toHaveText('Monteur: Alle');
+  expect(Object.fromEntries(await settle(page))).toEqual({ active_page: '1', parked_type: 'jobs' });
+  const parked = page.getByRole('region', { name: 'Parkplatz' });
+  await expect(filter(parked, 'Typ')).toHaveText('Typ: Nur Aufträge');
+  await filter(parked, 'Termin').click();
+  await expect(popover).toBeVisible();
+  await expect(popover.getByRole('button', { name: 'Ohne Termin' })).toHaveCount(0);
+});
+
+test('a phone keeps every filter in one sheet with its count', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?active_undated=1'));
+  await expect(filter(list(page), 'Termin')).toBeHidden();
+  const opener = list(page).getByRole('button', { name: /^Filter/ });
+  await expect(opener).toHaveText('Filter1');
+  await opener.click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  for (const label of ['Monteur', 'Kunde'])
+    await expect(sheet.getByRole('combobox', { name: label })).toBeVisible();
+  for (const label of ['Datum von', 'Datum bis'])
+    await expect(sheet.getByRole('group', { name: label })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Ohne Termin' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('radio', { name: 'Nur Projekte' }).check();
+  expect((await settle(page)).get('active_type')).toBe('projekte');
+  await sheet.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveText('Filter2');
+});
+
+for (const { width, order } of [
+  { width: 375, order: ['Alle', 'In Ausführung', 'Unterbrochen', 'Nicht begonnen'] },
+  { width: 1280, order: ['Alle', 'Nicht begonnen', 'In Ausführung', 'Unterbrochen'] },
+]) {
+  test(`the status tabs and their placeholders stand in one order at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+    const tabs = strip(page).getByRole('tab');
+    expect(await drawnOrder(tabs)).toEqual(order);
+    const placeholders = page
+      .getByRole('region', { name: 'Platzhalter' })
+      .locator('[data-pattern-region="strip"] > span');
+    expect(await drawnOrder(placeholders)).toEqual(order);
+    // The arrow keys keep the desktop order, and the tab they reach scrolls into view.
+    await tabs.filter({ hasText: 'Alle' }).focus();
+    await page.keyboard.press('ArrowRight');
+    const open = tabs.filter({ hasText: 'Nicht begonnen' });
+    await expect(open).toBeFocused();
+    await settle(page);
+    await expect(open).toHaveAttribute('aria-selected', 'true');
+    // The strip scrolls in whole pixels while the tab's width is a fraction.
+    await expect(open).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+test('at the narrowest desktop width the strip scrolls and the jump stays in view', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  const jump = list(page).getByRole('button', { name: 'Geparkt 4' });
+  const measure = () =>
+    strip(page).evaluate((element) => ({
+      scrolls: element.scrollWidth > element.clientWidth,
+      right: element.getBoundingClientRect().right,
+    }));
+  await page.setViewportSize({ width: 640, height: 900 });
+  await expect(jump).toBeInViewport({ ratio: 1 });
+  expect((await measure()).scrolls).toBe(true);
+  // With room it follows the last tab by the strip's own gap.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const wide = await measure();
+  expect(wide.scrolls).toBe(false);
+  expect(((await jump.boundingBox())?.x ?? 0) - wide.right).toBeCloseTo(20, 0);
+  await page.setViewportSize({ width: 375, height: 900 });
+  await expect(jump).toBeHidden();
+});

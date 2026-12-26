@@ -2,7 +2,7 @@
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type { JobListPagination } from '@/lib/jobs/list-page';
 
-import { useRef, useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps, type Ref } from 'react';
 import { RefreshButton } from '@/components/ui/refresh-button';
 
 import { usePageAction, usePageActionLoader } from '@/components/shared/page-action';
@@ -14,14 +14,15 @@ import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
-import { activeSectionFrame } from './active-section-frame';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
 import {
+  activeStatusCounts,
   AuftraegeCollapsibleSection,
-  AuftraegeSectionFilterBar,
   AuftraegeSectionTable,
-  AuftraegeStatusFilterPills,
+  SecondaryJobListToolbar,
+  useJobListFilterSlots,
 } from './auftraege-list-sections';
+import { ActiveJobListFrame, JOB_LIST_REFRESH, ParkedJump } from './job-list-frame';
 import { useAuftraegeOptimisticList } from './use-auftraege-optimistic-list';
 import { useAuftraegeSectionQuery, type AuftraegeSectionQuery } from './use-auftraege-section-query';
 
@@ -79,6 +80,8 @@ type AuftraegeActiveSectionProps = {
   rawActive: UnifiedListEntry[];
   query: AuftraegeSectionQuery;
   members: OrgMemberOption[];
+  parkedCount: number;
+  onJumpToParked: () => void;
   sectionTableProps: AuftraegeSectionTableSharedProps;
 };
 
@@ -88,40 +91,52 @@ function AuftraegeActiveSection({
   rawActive,
   query,
   members,
+  parkedCount,
+  onJumpToParked,
   sectionTableProps,
 }: AuftraegeActiveSectionProps) {
-  return activeSectionFrame({
-    titleId: 'auftraege-active-title',
-    title: (
-      <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
-        Aktuelle Aufträge und Projekte
-      </h2>
-    ),
-    refresh: <RefreshButton label="Tabelle aktualisieren" />,
-    statusFilters: (
-      <AuftraegeStatusFilterPills
-        activeStatusFilter={activeStatusFilter}
-        onChange={onStatusFilterChange}
-        rawActive={rawActive}
-        pagination={sectionTableProps.pagination}
-      />
-    ),
-    filterBar: <AuftraegeSectionFilterBar query={query} members={members} />,
-    entries: (
-      <AuftraegeSectionTable
-        section="active"
-        paginationLabel="Aktuelle Aufträge"
-        rawEntries={rawActive}
-        query={query}
-        statusFilter={activeStatusFilter}
-        onResetFilters={() => {
-          query.resetFilters();
-          onStatusFilterChange('alle');
-        }}
-        {...sectionTableProps}
-      />
-    ),
-  });
+  return (
+    <ActiveJobListFrame
+      titleId="auftraege-active-title"
+      title={
+        <h2 id="auftraege-active-title" className="text-base font-semibold sm:text-lg">
+          Aktuelle Aufträge und Projekte
+        </h2>
+      }
+      refresh={<RefreshButton label={JOB_LIST_REFRESH} />}
+      counts={activeStatusCounts(rawActive, sectionTableProps.pagination)}
+      tabs={{ value: activeStatusFilter, onChange: onStatusFilterChange }}
+      jump={<ParkedJump count={parkedCount} onJump={onJumpToParked} />}
+      search={{ value: query.search, onChange: query.changeSearch }}
+      {...useJobListFilterSlots(query, members, true)}
+      results={{
+        kind: 'ready',
+        content: (
+          <AuftraegeSectionTable
+            section="active"
+            paginationLabel="Aktuelle Aufträge"
+            rawEntries={rawActive}
+            query={query}
+            statusFilter={activeStatusFilter}
+            onResetFilters={() => {
+              query.resetFilters();
+              onStatusFilterChange('alle');
+            }}
+            {...sectionTableProps}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+/** The entries a section holds before its search and filters. */
+function sectionCount(
+  section: 'parked' | 'archived',
+  rawEntries: UnifiedListEntry[],
+  pagination: JobListPagination | undefined,
+): number {
+  return pagination?.pages[section].sectionTotal ?? rawEntries.length;
 }
 
 type AuftraegeSecondarySectionProps = {
@@ -133,6 +148,7 @@ type AuftraegeSecondarySectionProps = {
   members: OrgMemberOption[];
   expanded: boolean;
   onToggle: () => void;
+  headingRef?: Ref<HTMLButtonElement>;
   isArchive?: boolean;
   sectionTableProps: AuftraegeSectionTableSharedProps;
 };
@@ -146,20 +162,22 @@ function AuftraegeSecondarySection({
   members,
   expanded,
   onToggle,
+  headingRef,
   isArchive,
   sectionTableProps,
 }: AuftraegeSecondarySectionProps) {
-  const { pagination } = sectionTableProps;
+  const count = sectionCount(section, rawEntries, sectionTableProps.pagination);
   // Hidden while empty: Parkplatz and Archiv are side lists; the main list explains an empty page.
-  if (!(pagination ? pagination.pages[section].sectionTotal > 0 : rawEntries.length > 0)) return null;
+  if (count === 0) return null;
   return (
     <AuftraegeCollapsibleSection
       title={title}
-      count={pagination?.pages[section].sectionTotal ?? rawEntries.length}
+      count={count}
       expanded={expanded}
       onToggle={onToggle}
+      {...(headingRef && { headingRef })}
     >
-      <AuftraegeSectionFilterBar query={query} members={members} />
+      <SecondaryJobListToolbar title={title} query={query} members={members} />
       <AuftraegeSectionTable
         section={section}
         paginationLabel={title}
@@ -195,6 +213,13 @@ function useAuftraegeContentState({
     pagination?.queries.active.status ?? 'alle',
   );
   const [parkplatzExpanded, setParkplatzExpanded] = useState(true);
+  const parkedHeading = useRef<HTMLButtonElement>(null);
+  /** Brings the heading to the top and gives it the focus, so the keyboard goes on from there. */
+  function jumpToParked(): void {
+    setParkplatzExpanded(true);
+    parkedHeading.current?.focus({ preventScroll: true });
+    parkedHeading.current?.scrollIntoView();
+  }
   const [archiveExpandedState, setArchiveExpanded] = useState(pagination?.queries.archived.enabled ?? false);
   const activeStatusFilter =
     pagination && !navigation.busy ? pagination.queries.active.status : activeStatusFilterState;
@@ -222,6 +247,8 @@ function useAuftraegeContentState({
     setActiveStatusFilter,
     parkplatzExpanded,
     setParkplatzExpanded,
+    parkedHeading,
+    jumpToParked,
     archiveExpanded,
     setArchiveExpanded,
     createDialogOpen,
@@ -287,12 +314,15 @@ export function AuftraegeContent(props: AuftraegeContentProps) {
           rawActive={rawActive}
           query={activeQuery}
           members={members}
+          parkedCount={sectionCount('parked', rawParked, pagination)}
+          onJumpToParked={state.jumpToParked}
           sectionTableProps={sectionTableProps}
         />
 
         <AuftraegeSecondarySection
           section="parked"
           title="Parkplatz"
+          headingRef={state.parkedHeading}
           rawEntries={rawParked}
           query={state.parkedQuery}
           members={members}

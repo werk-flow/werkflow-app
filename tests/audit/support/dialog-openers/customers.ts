@@ -38,6 +38,7 @@ import {
   siteRolesButton,
   siteRolesDialog,
 } from '../../../golden/support/steps/customers';
+import { workListFilterSheet, workListFilterToggle } from '../../../golden/support/steps/work';
 import {
   detailActionsButton,
   metadataDiscardConfirmation,
@@ -151,6 +152,12 @@ export const CUSTOMERS_OPENERS = {
   'customers.follow-up': {
     trigger: async ({ page }) => createFollowUpButton(page),
     layer: followUpDialog,
+  },
+  // The customer's own work list keeps its filter bar.
+  'customers.work-filter-sheet': {
+    trigger: async ({ page }) => workListFilterToggle(page.getByRole('main')).first(),
+    layer: workListFilterSheet,
+    viewport: { width: 375, height: 812 },
   },
   // A do-not-contact instruction makes the call link ask first; the check is a
   // read, and the warning opens before anything is written.

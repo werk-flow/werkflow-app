@@ -20,7 +20,7 @@ export type JobListQuery = {
   employeeIds: string[];
   dateFrom: string;
   dateTo: string;
-  /** Only entries without a date: WerkFlow KI's „ohne Termin“ (`list_job_entries_page`). */
+  /** Only entries without a date (`list_job_entries_page`): a job's planned date, a project's planned start. */
   undated?: boolean;
   /** Only entries with a customer of their own: the KI start's customer card. */
   withClient?: boolean;
@@ -58,7 +58,10 @@ export function parseJobListQuery(
     .enum(['alle', 'not_started', 'in_progress', 'interrupted'])
     .catch('alle')
     .parse(read('status'));
-  const date = (key: string): string => (z.iso.date().safeParse(read(key)).success ? read(key) : '');
+  // Only the active list offers „Ohne Termin“, and it wins over bounds that contradict it.
+  const undated = section === 'active' && read('undated') === '1';
+  const date = (key: string): string =>
+    !undated && z.iso.date().safeParse(read(key)).success ? read(key) : '';
   return {
     page: parseListPage(read('page')),
     pageSize: LIST_PAGE_SIZE,
@@ -71,8 +74,24 @@ export function parseJobListQuery(
     employeeIds: ids(params[`${section}_employees`]),
     dateFrom: date('from'),
     dateTo: date('to'),
+    undated,
     enabled: section !== 'archived' || read('open') === '1',
   };
+}
+
+type JobListLink = { search?: string; undated?: true; entryType?: JobListQuery['entryType']; open?: true };
+
+/** The one address of the job list with choices already made, in the keys `parseJobListQuery` reads. */
+export function jobListHref(sections: Partial<Record<JobListSection, JobListLink>>): string {
+  const params = new URLSearchParams();
+  for (const section of JOB_LIST_SECTIONS) {
+    const link = sections[section];
+    if (link?.search) params.set(`${section}_q`, link.search);
+    if (link?.undated) params.set(`${section}_undated`, '1');
+    if (link?.entryType) params.set(`${section}_type`, link.entryType);
+    if (link?.open) params.set(`${section}_open`, '1');
+  }
+  return `/auftraege?${params}`;
 }
 
 /**

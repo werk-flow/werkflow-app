@@ -1,14 +1,18 @@
 'use client';
 
-import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPagination } from '@/components/shared/list-pagination';
+import { ListPageToolbar } from '@/components/shared/list-toolbar';
 import { PageActionButton } from '@/components/shared/page-action';
+import { Button } from '@/components/ui/button';
 import { PlainButton } from '@/components/ui/plain-button';
 import { retainPageEntries, type JobListPagination, type JobListSection } from '@/lib/jobs/list-page';
 import { resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
 import {
+  EMPTY_FILTER_STATE,
   countActiveFilters,
   getEntryUnifiedStatus,
   matchesSearch,
@@ -17,64 +21,27 @@ import {
 } from '@/lib/jobs/unified-list';
 import { cn } from '@/lib/utils';
 import { applyDropdownFilters } from '@/lib/jobs/dropdown-filters';
-import { ACTIVE_FILTER_OPTIONS, STATUS_PILL_CLASS } from './active-section-frame';
+import type { OrgMemberOption } from '../shared/employee-multi-select';
 import type { AuftraegeActiveStatusFilter } from './auftraege-list-filters';
-import { FilterBar } from './filter-bar';
+import { JOB_SEARCH_PLACEHOLDER } from './job-list-frame';
 import { UnifiedAuftraegeTable } from './unified-auftraege-table';
 import type { AuftraegeSectionQuery } from './use-auftraege-section-query';
+import { useJobListFilters } from './use-job-list-filters';
 
-type AuftraegeStatusFilterPillsProps = {
-  activeStatusFilter: AuftraegeActiveStatusFilter;
-  onChange: (status: AuftraegeActiveStatusFilter) => void;
-  rawActive: UnifiedListEntry[];
-  pagination: JobListPagination | undefined;
-};
-
-/** Status pills of the active section, each with its entry count. */
-export function AuftraegeStatusFilterPills({
-  activeStatusFilter,
-  onChange,
-  rawActive,
-  pagination,
-}: AuftraegeStatusFilterPillsProps) {
-  const activeStatusCounts = useMemo(() => {
-    if (pagination) return pagination.pages.active.statusCounts;
-    const counts: Record<string, number> = { alle: rawActive.length };
-    for (const entry of rawActive) {
-      const status = getEntryUnifiedStatus(entry);
-      counts[status] = (counts[status] || 0) + 1;
-    }
-    return counts;
-  }, [rawActive, pagination]);
-
-  return (
-    <>
-      {ACTIVE_FILTER_OPTIONS.map((opt) => {
-        const isSelected = activeStatusFilter === opt.value;
-        return (
-          <PlainButton
-            key={opt.value}
-            onClick={() => onChange(opt.value)}
-            aria-pressed={isSelected}
-            className={cn(
-              STATUS_PILL_CLASS,
-              'rounded-md transition-colors',
-              isSelected
-                ? 'border-transparent bg-accent text-accent-foreground'
-                : 'border-border bg-background text-muted-foreground hover:bg-hover hover:text-hover-foreground',
-            )}
-          >
-            {opt.label}
-            <span
-              className={cn('tabular-nums', isSelected ? 'text-accent-foreground' : 'text-muted-foreground')}
-            >
-              {activeStatusCounts[opt.value] || 0}
-            </span>
-          </PlainButton>
-        );
-      })}
-    </>
-  );
+/** The active entries per status, over the whole section and not only the shown page. */
+export function activeStatusCounts(
+  rawActive: UnifiedListEntry[],
+  pagination: JobListPagination | undefined,
+): Record<AuftraegeActiveStatusFilter, number> {
+  if (pagination) return pagination.pages.active.statusCounts;
+  const statuses = rawActive.map(getEntryUnifiedStatus);
+  const count = (status: AuftraegeActiveStatusFilter) => statuses.filter((entry) => entry === status).length;
+  return {
+    alle: rawActive.length,
+    not_started: count('not_started'),
+    in_progress: count('in_progress'),
+    interrupted: count('interrupted'),
+  };
 }
 
 type AuftraegeCollapsibleSectionProps = {
@@ -82,22 +49,29 @@ type AuftraegeCollapsibleSectionProps = {
   count: number;
   expanded: boolean;
   onToggle: () => void;
+  headingRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
 };
 
-/** A secondary list section (Parkplatz, Archiv) behind a disclosure heading. */
+/** A secondary list section (Parkplatz, Archiv) behind a disclosure heading, which also names it. */
 export function AuftraegeCollapsibleSection({
   title,
   count,
   expanded,
   onToggle,
+  headingRef,
   children,
 }: AuftraegeCollapsibleSectionProps) {
   return (
-    <section>
+    <section aria-label={title}>
       {/* The heading wraps the button: a heading inside a button loses its heading role. */}
       <h2 className="mb-3">
-        <PlainButton onClick={onToggle} aria-expanded={expanded} className="flex items-center gap-2 group">
+        <PlainButton
+          ref={headingRef}
+          onClick={onToggle}
+          aria-expanded={expanded}
+          className="flex items-center gap-2 group"
+        >
           <ChevronRight
             className={cn(
               'size-5 text-muted-foreground transition-transform duration-200',
@@ -111,24 +85,63 @@ export function AuftraegeCollapsibleSection({
         </PlainButton>
       </h2>
 
-      {expanded && <div className="space-y-3">{children}</div>}
+      {expanded && children}
     </section>
   );
 }
 
-type AuftraegeSectionFilterBarProps = Pick<ComponentProps<typeof FilterBar>, 'members'> & {
-  query: AuftraegeSectionQuery;
-};
+/** One section's filters as the list page places them: a row, a phone sheet and the removable chips. */
+export function useJobListFilterSlots(
+  query: AuftraegeSectionQuery,
+  members: OrgMemberOption[],
+  offersUndated = false,
+) {
+  const filters = useJobListFilters({
+    filters: query.filters,
+    onChange: query.changeFilters,
+    members,
+    offersUndated,
+  });
+  return {
+    phoneFilter: <ListFilterSheet filters={filters} />,
+    filters: <ListFilters filters={filters} />,
+    chips: (
+      <ListFilterChips
+        filters={filters}
+        reset={
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => query.changeFilters(EMPTY_FILTER_STATE)}
+          >
+            Alle zurücksetzen
+          </Button>
+        }
+      />
+    ),
+  };
+}
 
-/** The search and filter bar of one section, bound to that section's query. */
-export function AuftraegeSectionFilterBar({ query, members }: AuftraegeSectionFilterBarProps) {
+/** The search and the filters of a secondary section, bound to that section's query. */
+export function SecondaryJobListToolbar({
+  title,
+  query,
+  members,
+}: {
+  title: string;
+  query: AuftraegeSectionQuery;
+  members: OrgMemberOption[];
+}) {
   return (
-    <FilterBar
-      searchQuery={query.search}
-      onSearchChange={query.changeSearch}
-      filters={query.filters}
-      onFiltersChange={query.changeFilters}
-      members={members}
+    <ListPageToolbar
+      search={{
+        label: `${title} durchsuchen`,
+        placeholder: JOB_SEARCH_PLACEHOLDER,
+        value: query.search,
+        onChange: query.changeSearch,
+      }}
+      {...useJobListFilterSlots(query, members)}
     />
   );
 }

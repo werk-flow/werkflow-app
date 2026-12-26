@@ -20,7 +20,7 @@ import {
 import { expectDefined } from '../../../../lib/testing/spec-support/expect-defined';
 import { usableContentTarget } from '../browser-observation';
 import { getJobCountByNumber } from '../db/work';
-import { pressKey } from './interaction';
+import { dismissDialog, pressKey } from './interaction';
 import {
   assignDespiteQualificationWarning,
   confirmed,
@@ -915,12 +915,11 @@ export function instructionEvidenceFulfilled(item: Locator): Locator {
 const WORK_LIST_COPY = {
   section: 'Aktuelle Aufträge und Projekte',
   pager: 'Aktuelle Aufträge',
-  search: 'Titel, Nr., Kunde, Ort …',
-  allTypes: 'Alle',
-  filter: 'Filter',
-  customerFilter: 'Alle Kunden',
-  employeeFilter: 'Alle Mitarbeiter',
+  search: 'Titel, Nummer, Kunde, Ort …',
+  phoneFilter: 'Filter',
+  filter: { worker: 'Monteur', date: 'Termin', customer: 'Kunde', type: 'Typ' },
   onlyProjects: 'Nur Projekte',
+  undated: 'Ohne Termin',
   resetFilters: 'Alle zurücksetzen',
   expandProject: 'Projekt aufklappen',
   group: { parking: /Parkplatz/, archive: /Archiv/ },
@@ -946,11 +945,6 @@ export function visibleJobSearch(page: Page): Locator {
   return page.getByPlaceholder(WORK_LIST_COPY.search).filter({ visible: true }).first();
 }
 
-/** The type filter of the desktop filter panel: its final unlabeled „Alle“ select. */
-export function jobTypeFilter(filterPanel: Locator): Locator {
-  return filterPanel.getByRole('combobox').filter({ hasText: WORK_LIST_COPY.allTypes }).last();
-}
-
 /** A sort button of the list's column headers; responsive headers duplicate it, so this is the visible one. */
 export function visibleSortButton(
   section: Locator,
@@ -959,53 +953,75 @@ export function visibleSortButton(
   return section.getByRole('button', { name: column, exact: true }).filter({ visible: true }).first();
 }
 
-/** The section's button that opens the desktop filter panel. */
-export function workListFilterToggle(section: Locator): Locator {
+/** The phone's button that opens the filter sheet of a list, with its active count. */
+export function workListFilterToggle(list: Locator): Locator {
   // „Filter“ with its active count, never an empty list's „Filter zurücksetzen“.
-  return section.getByRole('button', { name: new RegExp(`^${WORK_LIST_COPY.filter}(?:\\s*\\d+)?$`) });
+  return list.getByRole('button', { name: new RegExp(`^${WORK_LIST_COPY.phoneFilter}(?:\\s*\\d+)?$`) });
 }
 
-/** The open desktop filter panel of the section. */
-export function workListFilterPanel(section: Locator): Locator {
-  return section.getByRole('region', { name: WORK_LIST_COPY.filter, exact: true });
+type WorkListFilter = keyof typeof WORK_LIST_COPY.filter;
+
+/** Opens one filter of the section's desktop row and returns its popover. */
+export async function openWorkListFilter(
+  page: Page,
+  section: Locator,
+  filter: WorkListFilter,
+): Promise<Locator> {
+  const label = WORK_LIST_COPY.filter[filter];
+  // The filter's own button, never its chip „… entfernen“.
+  await section.getByRole('button', { name: new RegExp(`^${label}: (?!.* entfernen$)`) }).click();
+  const popover = page.getByRole('dialog', { name: label, exact: true });
+  await expect(popover).toBeVisible();
+  return popover;
 }
 
-/** A filter select of the panel while it shows its „all“ placeholder. */
-export function workListFilter(panel: Locator, filter: 'customer' | 'employee'): Locator {
-  return panel.getByRole('combobox').filter({
-    hasText: filter === 'customer' ? WORK_LIST_COPY.customerFilter : WORK_LIST_COPY.employeeFilter,
+/** The removable chip of an active filter. */
+export function workListFilterChip(section: Locator, filter: WorkListFilter, value: string): Locator {
+  return section.getByRole('button', {
+    name: `${WORK_LIST_COPY.filter[filter]}: ${value} entfernen`,
+    exact: true,
   });
 }
 
 /**
- * Picks one customer in the panel's customer filter. The choices are searched
- * on the server one page at a time, so the name is typed before the option is
- * chosen. The multi-select stays open, as after a click.
+ * Picks one record in the customer or worker filter and closes it. Customers are searched on the server
+ * one page at a time, so the name is typed before the option is chosen.
  */
-export async function chooseWorkListCustomer(
+export async function chooseWorkListRecord(
   page: Page,
-  panel: Locator,
-  customerName: string,
+  section: Locator,
+  filter: 'customer' | 'worker',
+  name: string,
 ): Promise<void> {
-  await workListFilter(panel, 'customer').click();
-  const listbox = page.getByRole('listbox').filter({ visible: true }).first();
+  const popover = await openWorkListFilter(page, section, filter);
+  await popover.getByRole('combobox', { name: WORK_LIST_COPY.filter[filter] }).click();
+  const listbox = page.getByRole('listbox').filter({ visible: true });
   await expect(listbox).toBeVisible();
-  await listbox.locator('..').getByRole('textbox').fill(customerName);
-  await listbox.getByRole('option', { name: customerName, exact: true }).click();
+  await listbox.locator('..').getByRole('textbox').fill(name);
+  await listbox.getByRole('option', { name, exact: true }).click();
+  await dismissDialog(listbox);
+  await dismissDialog(popover);
 }
 
-/** The type filter's option that shows projects only. */
-export function workListOnlyProjectsOption(page: Page): Locator {
-  return page.getByRole('option', { name: WORK_LIST_COPY.onlyProjects, exact: true });
+/** Shows projects only and closes the type filter. */
+export async function showOnlyProjects(page: Page, section: Locator): Promise<void> {
+  const popover = await openWorkListFilter(page, section, 'type');
+  await popover.getByRole('radio', { name: WORK_LIST_COPY.onlyProjects, exact: true }).check();
+  await dismissDialog(popover);
+}
+
+/** The date filter's choice of work without a date. */
+export function undatedWorkChoice(dateFilter: Locator): Locator {
+  return dateFilter.getByRole('button', { name: WORK_LIST_COPY.undated, exact: true });
 }
 
 export function workListResetFilters(section: Locator): Locator {
   return section.getByRole('button', { name: WORK_LIST_COPY.resetFilters });
 }
 
-/** The phone layout's filter sheet, which the section's filter button opens below 768 px. */
+/** The filter sheet a list's filter button opens on a phone. */
 export function workListFilterSheet(page: Page): Locator {
-  return page.getByRole('dialog', { name: WORK_LIST_COPY.filter, exact: true });
+  return page.getByRole('dialog', { name: WORK_LIST_COPY.phoneFilter, exact: true });
 }
 
 /** The actions menu button of the job or project with this number: its table row, or its card on a phone. */

@@ -2,11 +2,11 @@
 
 import type { ReactElement } from 'react';
 import { RegionContent, type RegionState } from '@/components/shared/section';
-import { PageTabLabel, type PageTabLabelProps } from '@/components/ui/page-tab-label';
+import { PageTabLabel, type PageTabLabelProps, type PageTabOrder } from '@/components/ui/page-tab-label';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type PageTab<Value extends string> = PageTabLabelProps & { value: Value };
+type PageTab<Value extends string> = PageTabLabelProps & PageTabOrder & { value: Value };
 
 export type PageTabsProps<Value extends string> = {
   label: string;
@@ -50,7 +50,7 @@ export function PageTabs<Value extends string>(props: PageTabsProps<Value>): Rea
     >
       <TabsList viewSwitch={Boolean(props.viewSwitch)} data-pattern-region="strip" aria-label={label}>
         {items.map((item) => (
-          <TabsTrigger key={item.value} value={item.value}>
+          <TabsTrigger key={item.value} value={item.value} phoneLast={Boolean(item.phoneLast)}>
             <PageTabLabel {...item} />
           </TabsTrigger>
         ))}

@@ -23,7 +23,7 @@ import {
 } from '../../golden/support/steps/shared';
 import {
   addJobInstruction,
-  chooseWorkListCustomer,
+  chooseWorkListRecord,
   clearPlannedDateOnJobPage,
   createJob,
   createProject,
@@ -38,10 +38,10 @@ import {
   jobInstructionItem,
   jobInstructionMoveUp,
   jobInstructionToggle,
-  jobTypeFilter,
   lifecycleBadge,
   lifecyclePlanningNextStep,
   lifecycleReadiness,
+  openWorkListFilter,
   parkWork,
   readinessDetailFor,
   readinessMissingPlan,
@@ -49,20 +49,20 @@ import {
   saveWorkColumnSettings,
   setInstructionCompletionOnJobPage,
   setPlannedDateOnJobPage,
+  showOnlyProjects,
+  undatedWorkChoice,
   visibleJobSearch,
   visibleSortButton,
   workColumnSetting,
   workListColumnHeader,
-  workListFilter,
-  workListFilterPanel,
-  workListFilterToggle,
+  workListFilterChip,
   workListGroupText,
-  workListOnlyProjectsOption,
   workListResetFilters,
   workListSection,
   WORK_LIST_SORT_COLUMNS,
   workEditField,
 } from '../../golden/support/steps/work';
+import { jobListHref } from '../../../lib/jobs/list-page';
 import { berlinDateAtOffset, ownedBerlinDateAtOffset } from '../../golden/support/date-ownership';
 import { setJobStatus } from '../support/a1-steps';
 import { observeRouteRenders } from '../../golden/support/route-renders';
@@ -303,19 +303,29 @@ test.describe('A1 Aufträge, Lebenszyklus und Auftragsliste @AUDIT-W1-A1', () =>
     await expect(textInDom(adminPage, listJobNumber)).toHaveCount(0);
     await search.fill('');
     const activeSection = workListSection(adminPage);
-    await workListFilterToggle(activeSection).click();
-    const filterPanel = workListFilterPanel(activeSection);
-    await chooseWorkListCustomer(adminPage, filterPanel, listCustomer);
+    await chooseWorkListRecord(adminPage, activeSection, 'customer', listCustomer);
     await expect(visibleText(adminPage, listJobNumber)).toBeVisible();
     await expect(textInDom(adminPage, otherJobNumber)).toHaveCount(0);
-    await workListFilter(filterPanel, 'employee').click();
-    await adminPage.getByRole('option', { name: new RegExp(world.users.employee.firstName) }).click();
+    const { firstName, lastName } = world.users.employee;
+    await chooseWorkListRecord(adminPage, activeSection, 'worker', `${firstName} ${lastName}`);
     await expect(visibleText(adminPage, listProjectNumber)).toBeVisible();
-    await jobTypeFilter(filterPanel).click();
-    await workListOnlyProjectsOption(adminPage).click();
+    await showOnlyProjects(adminPage, activeSection);
     await expect(textInDom(adminPage, listJobNumber)).toHaveCount(0);
     await expect(visibleText(adminPage, listProjectNumber)).toBeVisible();
     await workListResetFilters(activeSection).click();
+
+    // „Ohne Termin“ alone counts the undated project; the calendar's address leaves it to its jobs' picker.
+    await undatedWorkChoice(await openWorkListFilter(adminPage, activeSection, 'date')).click();
+    await expect(workListFilterChip(activeSection, 'date', 'Ohne Termin')).toBeVisible();
+    await expect(visibleText(adminPage, listProjectNumber)).toBeVisible();
+    await expect(textInDom(adminPage, listJobNumber)).toHaveCount(0);
+    await expect(adminPage).toHaveURL(/[?&]active_undated=1(&|$)/);
+    await adminPage.goto(jobListHref({ active: { undated: true, entryType: 'jobs' } }));
+    await expect(workListFilterChip(activeSection, 'date', 'Ohne Termin')).toBeVisible();
+    await expect(textInDom(adminPage, listProjectNumber)).toHaveCount(0);
+    await workListResetFilters(activeSection).click();
+    await expect(adminPage).not.toHaveURL(/active_undated/);
+    await expect(visibleText(adminPage, listJobNumber)).toBeVisible();
 
     for (const heading of WORK_LIST_SORT_COLUMNS) {
       const sortButton = visibleSortButton(activeSection, heading);

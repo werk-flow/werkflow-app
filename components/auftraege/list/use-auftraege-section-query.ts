@@ -24,7 +24,20 @@ function filterStateOf(query: JobListQueries[JobListSection]): FilterState {
     employeeIds: query.employeeIds,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
+    undated: query.undated ?? false,
     entryType: query.entryType,
+  };
+}
+
+/** The same filters as URL values; a filter that is off leaves the URL. */
+function filterParams(filters: FilterState): Record<string, string | null> {
+  return {
+    clients: filters.clientIds.join(','),
+    employees: filters.employeeIds.join(','),
+    from: filters.dateFrom,
+    to: filters.dateTo,
+    undated: filters.undated ? '1' : null,
+    type: filters.entryType === 'alle' ? null : filters.entryType,
   };
 }
 
@@ -43,7 +56,9 @@ export function useAuftraegeSectionQuery({
 
   // The URL is the authority once its navigation has settled.
   const settledQuery = query && !navigation.busy ? query : undefined;
-  const search = settledQuery ? settledQuery.search : searchState;
+  // The URL's search is trimmed; the field keeps the space the person is about to type on from.
+  const search =
+    settledQuery && settledQuery.search !== searchState.trim() ? settledQuery.search : searchState;
   const sortColumn = settledQuery ? settledQuery.sort : sortColumnState;
   const sortDirection = settledQuery ? settledQuery.direction : sortDirectionState;
   const filters = settledQuery ? filterStateOf(settledQuery) : filtersState;
@@ -76,15 +91,7 @@ export function useAuftraegeSectionQuery({
 
   function changeFilters(value: FilterState): void {
     setFilters(value);
-    if (pagination) {
-      navigate({
-        clients: value.clientIds.join(','),
-        employees: value.employeeIds.join(','),
-        from: value.dateFrom,
-        to: value.dateTo,
-        type: value.entryType,
-      });
-    }
+    if (pagination) navigate(filterParams(value));
   }
 
   function changeSort(column: SortColumn): void {
@@ -101,7 +108,7 @@ export function useAuftraegeSectionQuery({
   function resetFilters(): void {
     setSearch('');
     setFilters(EMPTY_FILTER_STATE);
-    if (pagination) navigate({ q: null, clients: null, employees: null, from: null, to: null, type: null });
+    if (pagination) navigate({ q: null, ...filterParams(EMPTY_FILTER_STATE) });
   }
 
   return {

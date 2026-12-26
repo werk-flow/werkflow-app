@@ -75,6 +75,7 @@ declare global {
       | 'calendar'
       | 'options'
       | 'list-navigation'
+      | 'job-list-filters'
       | 'document-rows'
       | 'document-work-context'
       | 'document-search'

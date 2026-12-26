@@ -66,6 +66,26 @@ begin
   if (result#>>'{active,total}')::int is distinct from 1052 then raise exception 'a query without undated lost the dated job'; end if;
   result := public.list_job_entries_page(org_id,worker_id,false,jsonb_build_object('active',query||'{"undated":true}'));
   if (result#>>'{active,total}')::int is distinct from 1 then raise exception 'undated widened the employee scope'; end if;
+  -- „Ohne Termin“ in the list: a project counts by its own planned start although a job in it has a date, a job in it
+  -- never counts by itself, and parked or finished work without a date stays in its own section.
+  update public.jobs set planned_date=date '2037-01-16' where id=md5('list-child-1')::uuid;
+  insert into public.projects(id,organization_id,name,created_by,planned_start_date) values(md5('undated-dated-project')::uuid,org_id,'Undatiert Projekt mit Beginn',owner_id,date '2037-01-17');
+  insert into public.jobs(id,organization_id,title,created_by,status,execution_state) values
+    (md5('undated-open')::uuid,org_id,'Undatiert offen',owner_id,'nicht_bearbeitet',null),
+    (md5('undated-parked')::uuid,org_id,'Undatiert geparkt',owner_id,'geparkt',null),
+    (md5('undated-complete')::uuid,org_id,'Undatiert fertig',owner_id,'fertig','execution_complete'),
+    (md5('undated-handed')::uuid,org_id,'Undatiert übergeben',owner_id,'fertig','handed_over'),
+    (md5('undated-cancelled')::uuid,org_id,'Undatiert storniert',owner_id,'fertig','cancelled');
+  result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"search":"Undatiert"}'));
+  if result#>'{active,entries}' is null or (select jsonb_agg(entry->'id') from jsonb_array_elements(result#>'{active,entries}') entry) is distinct from jsonb_build_array(md5('undated-open')::uuid) or (result#>>'{active,total}')::int is distinct from 1 then raise exception 'undated listed or counted dated, parked or finished work: %',result#>'{active}'; end if;
+  result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"entryType":"projekte"}'));
+  if (select jsonb_agg(entry->'id') from jsonb_array_elements(result#>'{active,entries}') entry) is distinct from jsonb_build_array('74000000-0000-4000-8000-000000000020'::uuid) then raise exception 'undated lost the project with a dated job: %',result#>'{active}'; end if;
+  result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"entryType":"jobs"}'));
+  next_result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"undated":true,"entryType":"jobs","enabled":false}'));
+  if (result#>>'{active,total}')::int is distinct from 1051 or next_result#>'{active,total}' is distinct from result#>'{active,total}' then raise exception 'undated jobs differ between the list and its count: %, %',result#>'{active,total}',next_result#>'{active,total}'; end if;
+  delete from public.jobs where id in(md5('undated-open')::uuid,md5('undated-parked')::uuid,md5('undated-complete')::uuid,md5('undated-handed')::uuid,md5('undated-cancelled')::uuid);
+  delete from public.projects where id=md5('undated-dated-project')::uuid;
+  update public.jobs set planned_date=null where id=md5('list-child-1')::uuid;
   -- `withClient` (the KI start's customer card): the project has no customer of its own, every job has one.
   result := public.list_job_entries_page(org_id,owner_id,true,jsonb_build_object('active',query||'{"withClient":true,"sort":"datum","direction":"asc","pageSize":1}'));
   if (result#>>'{active,total}')::int is distinct from 1051 or result#>>'{active,entries,0,id}' is distinct from md5('list-job-1')::uuid::text then raise exception 'withClient kept the project without a customer or lost the dated job: %',result#>'{active}'; end if;
