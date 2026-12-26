@@ -444,12 +444,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('reset-password-form.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('account-deletion-task-row.tsx') ||
+                args.importer.endsWith('refused-phone-task-dialog.tsx') ||
                 args.importer.endsWith('account-deletion-card.tsx') ||
                 args.importer.endsWith('aufgaben-notifications-section.tsx') ||
                 args.importer.endsWith('aufgaben-own-requests-section.tsx') ||
                 args.importer.endsWith('office-start-sections.tsx') ||
                 args.importer.endsWith('owner-start.tsx') ||
                 args.importer.endsWith('text-link.tsx') ||
+                args.importer.endsWith('delete-org-dialog.tsx') ||
                 args.importer.endsWith('shared/section.tsx') ||
                 args.importer.endsWith('client-duplicate-matches.tsx') ||
                 args.importer.endsWith('standalone-screen.tsx') ||
@@ -667,6 +669,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
                 return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
             });
+            // Einstellungen → Organisation saves through a held stand-in; no contract deletes.
+            builder.onResolve({ filter: /^@\/lib\/org\/(settings|delete)-actions?$/ }, (args) => {
+              if (
+                /components\/(settings\/organization-settings-form|org\/delete-org-dialog)\.tsx$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'organization-settings-service-boundaries.ts') };
+            });
             // A Servicebericht's „Versand“ sends and records through held stand-ins.
             builder.onResolve({ filter: /^@\/lib\/service-reports\/delivery-actions$/ }, (args) => {
               if (args.importer.endsWith('service-report-delivery-dialog.tsx'))
@@ -762,6 +773,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
               },
             );
+            // Aufgaben settles refused phone work through this action; the contract holds each write.
+            builder.onResolve({ filter: /^@\/lib\/field-sync\/refusal-actions$/ }, () => ({
+              path: join(import.meta.dir, 'aufgaben-boundaries.tsx'),
+            }));
             // The field worker's start page: its device day, saved signal, clock, counts and the on-call
             // card's organization answer from the spec.
             builder.onResolve(
