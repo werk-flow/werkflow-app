@@ -1,7 +1,10 @@
-import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { Plus } from 'lucide-react';
+
+import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { PageHeader } from '@/components/shared/page-header';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { Section } from '@/components/shared/section';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export default function MitarbeiterDetailLoading() {
@@ -60,24 +63,11 @@ export default function MitarbeiterDetailLoading() {
           </div>
 
           {/* Table: full width below the cards, right column where the content is wide enough */}
-          <div className="min-w-0 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Skeleton className="size-4" />
-                <Skeleton className="h-4 w-40" />
-              </div>
-              <Skeleton className="h-8 w-32" />
-            </div>
-            {/* Status pills */}
-            <div className="flex gap-1.5">
-              <Skeleton className="h-6 w-16 rounded-full" />
-              <Skeleton className="h-6 w-20 rounded-full" />
-              <Skeleton className="h-6 w-28 rounded-full" />
-            </div>
-            {/* Search bar */}
-            <Skeleton className="h-9 w-full" />
-            <AuftraegeTableSkeleton count={5} showActions />
-          </div>
+          <Section
+            title="Zugewiesene Aufträge"
+            action={{ label: 'Erstellen', icon: Plus, loading: true }}
+            state={{ kind: 'loading', skeleton: <WorkListSkeleton /> }}
+          />
         </DetailColumns>
       </PageBody>
     </PageShell>

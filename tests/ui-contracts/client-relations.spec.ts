@@ -51,6 +51,31 @@ test('a refused contact archive returns the contact with the reason', async ({ p
   expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
 });
 
+test('the work of a customer filters by its state, and no filter asks for the customer again', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
+  const unfinished = work.getByRole('row').filter({ has: page.getByRole('link') });
+  await expect(unfinished).toHaveText([/Pumpe tauschen/, /Badsanierung/, /Ventil dichten/]);
+
+  await work.getByRole('tab', { name: 'In Ausführung 1' }).click();
+  await expect(unfinished).toHaveText([/Ventil dichten/]);
+  await work.getByRole('tab', { name: 'Unterbrochen 0' }).click();
+  await expect(unfinished).toHaveCount(0);
+  await work.getByRole('button', { name: 'Filter zurücksetzen' }).click();
+  await expect(work.getByRole('tab', { name: 'Alle 3' })).toHaveAttribute('aria-selected', 'true');
+  await expect(unfinished).toHaveCount(3);
+
+  await work.getByRole('button', { name: 'Filter', exact: true }).click();
+  const filter = work.getByRole('region', { name: 'Filter' });
+  await expect(filter.getByRole('combobox', { name: 'Mitarbeiter' })).toBeVisible();
+  await expect(filter.getByRole('combobox', { name: 'Kunde' })).toHaveCount(0);
+
+  await work.getByRole('button', { name: 'Erstellen', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
+
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
   const main = page.getByRole('main');
   const restore = main.getByRole('button', { name: 'Einsatzort wiederherstellen', exact: true });

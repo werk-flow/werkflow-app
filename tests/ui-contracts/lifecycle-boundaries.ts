@@ -133,6 +133,7 @@ declare global {
       | 'offer-work-link'
       | 'customer'
       | 'customer-create'
+      | 'customer-work'
       | 'customer-menu-edit'
       | 'customer-communication'
       | 'request-capture'

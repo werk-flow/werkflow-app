@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, PressFeedback, useBanner } from '@/components/ui/banner';
+import { ClientLinkedWorkSection } from '@/components/kunden/client-linked-work-section';
 import { ClientActionsMenu, type ClientRowActions } from '@/components/kunden/client-actions-menu';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,7 +15,8 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { customerListViewSchema } from '@/lib/clients/list-page';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CustomerRelationshipBundle } from '@/lib/customer-relationships/types';
-import type { Client } from '@/lib/jobs/types';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
+import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { parseListPage } from '@/lib/ui/list-pagination';
 import { useSearchParams } from './list-navigation-service-boundaries';
 
@@ -219,6 +221,88 @@ export function CustomerMenuEditContractFixture(): React.JSX.Element {
         <Button onClick={() => setName('Heizungsbau Weber GmbH')}>Kundendaten aktualisieren</Button>
         <MenuInDialog />
       </main>
+    </BannerProvider>
+  );
+}
+
+const workRecord = {
+  organizationId,
+  clientId: customerContractRow('').id,
+  description: null,
+  executionVersion: 0,
+  siteId: null,
+  contactId: null,
+  createdBy: 'contract-admin',
+  createdAt: '',
+  updatedAt: '',
+};
+const workJob = (id: string, title: string, values: Partial<Job> = {}): Job => ({
+  ...workRecord,
+  id,
+  title,
+  projectId: null,
+  jobNumber: `AUF-${id}`,
+  status: 'nicht_bearbeitet',
+  executionState: 'not_started',
+  priority: 'mittel',
+  plannedDate: null,
+  plannedTime: null,
+  estimatedDurationMinutes: null,
+  plannedWorkingMinutes: null,
+  actualCompletionDate: null,
+  location: null,
+  ...values,
+});
+const WORK_PROJECT: ProjectWithDetails = {
+  ...workRecord,
+  id: 'contract-project',
+  name: 'Badsanierung',
+  projectNumber: 'PRJ-1',
+  statusOverride: null,
+  executionStateOverride: null,
+  executionOverrideReason: null,
+  plannedStartDate: '2026-12-03',
+  plannedEndDate: null,
+  client: null,
+  jobCount: 1,
+  completedJobCount: 0,
+  inProgressJobCount: 0,
+  parkedJobCount: 0,
+};
+const LINKED_WORK = {
+  jobs: [
+    workJob('1', 'Pumpe tauschen', { plannedDate: '2026-12-01' }),
+    workJob('2', 'Ventil dichten', { plannedDate: '2026-12-02', executionState: 'in_progress' }),
+    workJob('3', 'Wanne setzen', { projectId: WORK_PROJECT.id }),
+  ],
+  projects: [WORK_PROJECT],
+  clientMap: { [workRecord.clientId]: 'Sanitär Kaya' },
+  jobAssignmentMap: {},
+  nextVisits: {
+    '1': {
+      date: '2026-12-10',
+      endDate: '2026-12-10',
+      startAt: '2026-12-10T06:30:00.000Z',
+      endAt: '2026-12-10T14:15:00.000Z',
+    },
+  },
+};
+
+/** The customer's work on its page: two jobs and a project with one job. */
+export function CustomerWorkContractFixture(): React.JSX.Element {
+  return (
+    <BannerProvider>
+      <RealtimeProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <ClientLinkedWorkSection
+            client={customerContractRow('Sanitär Kaya')}
+            linkedWork={LINKED_WORK}
+            members={[]}
+            visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
+          />
+        </main>
+      </RealtimeProvider>
     </BannerProvider>
   );
 }

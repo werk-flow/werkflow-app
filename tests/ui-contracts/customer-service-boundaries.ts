@@ -126,3 +126,9 @@ export async function assignClientSiteRole(input: unknown) {
   return { success: false as const, error: refusal ?? 'unexpected_error' };
 }
 export const endClientSiteRole = endClientSiteRoleContract;
+
+/** The writes of the work list's project menu and create form, which no contract reaches. */
+const unanswered = (): Promise<never> => new Promise(() => {});
+export const updateJob = unanswered;
+export const createProject = unanswered;
+export const deleteProject = unanswered;
