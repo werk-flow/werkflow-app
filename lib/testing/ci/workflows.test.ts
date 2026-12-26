@@ -60,6 +60,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     on: { workflow_dispatch: ANY },
     jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
   },
+  'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {
     on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
