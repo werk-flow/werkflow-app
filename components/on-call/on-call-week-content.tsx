@@ -21,7 +21,9 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { endOnCallShift } from '@/lib/on-call/actions';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift, OnCallWeekView } from '@/lib/on-call/types';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { phoneHref } from '@/lib/ui/contact-links';
+import { cn } from '@/lib/utils';
 
 import { OnCallHandoverDialog } from './on-call-handover-dialog';
 import { OnCallHistoryDialog } from './on-call-history-dialog';
@@ -152,7 +154,10 @@ function ShiftRow({
               {member.name}
               {member.phone && (
                 <a
-                  className="ml-2 text-primary-text tabular-nums hover:underline"
+                  className={cn(
+                    'ml-2 rounded-sm text-primary-text tabular-nums hover:underline focus-control',
+                    PRESS_FEEDBACK_CLASS,
+                  )}
                   href={phoneHref(member.phone)}
                 >
                   {member.phone}

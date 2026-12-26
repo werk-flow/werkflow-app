@@ -14,7 +14,9 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { isOnCallAt, nextShiftChange, shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallOverview, OnCallShift } from '@/lib/on-call/types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { phoneHref } from '@/lib/ui/contact-links';
+import { cn } from '@/lib/utils';
 
 import { shiftSpanLabel } from './on-call-labels';
 
@@ -151,7 +153,10 @@ function CurrentShift({ shift }: { shift: OnCallShift }): ReactElement {
               {member.phone ? (
                 <a
                   href={phoneHref(member.phone)}
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary-text tabular-nums hover:underline"
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary-text tabular-nums hover:underline focus-control',
+                    PRESS_FEEDBACK_CLASS,
+                  )}
                 >
                   <Phone className="size-4" aria-hidden="true" />
                   {member.phone}
