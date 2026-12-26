@@ -56,25 +56,27 @@ function OfferPreviewFacts({ entry }: { entry: OfferListEntry }) {
           {entry.recipientName && <PreviewFact label="Rechnung an">{entry.recipientName}</PreviewFact>}
         </dl>
         {!failed && (
-          <StaleRegion stale={view.isStale} onRetry={view.replace}>
-            <dl className="divide-y">
-              <PreviewFact label="Einsatzort">
-                {preview ? (
-                  <>
-                    {preview.site?.name ?? '—'}
-                    {preview.site?.address && (
-                      <span className="block text-muted-foreground">{preview.site.address}</span>
-                    )}
-                  </>
-                ) : (
-                  waiting
-                )}
-              </PreviewFact>
-              <PreviewFact label="Verantwortlich">
-                {preview ? (preview.ownerName ?? '—') : waiting}
-              </PreviewFact>
-            </dl>
-          </StaleRegion>
+          <div className={view.isStale ? 'pt-3' : undefined}>
+            <StaleRegion stale={view.isStale} onRetry={view.replace}>
+              <dl className="divide-y">
+                <PreviewFact label="Einsatzort">
+                  {preview ? (
+                    <>
+                      {preview.site?.name ?? '—'}
+                      {preview.site?.address && (
+                        <span className="block text-muted-foreground">{preview.site.address}</span>
+                      )}
+                    </>
+                  ) : (
+                    waiting
+                  )}
+                </PreviewFact>
+                <PreviewFact label="Verantwortlich">
+                  {preview ? (preview.ownerName ?? '—') : waiting}
+                </PreviewFact>
+              </dl>
+            </StaleRegion>
+          </div>
         )}
       </div>
       {failed && (
