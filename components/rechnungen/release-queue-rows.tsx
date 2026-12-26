@@ -67,7 +67,7 @@ export function ReleaseRows({ entries }: { entries: readonly ReleaseQueueEntry[]
     <>
       <ListPageRows composed>
         {entries.map((entry) => (
-          <PhoneRow key={entry.id} entry={entry} />
+          <ReleaseQueuePhoneRow key={entry.id} entry={entry} />
         ))}
       </ListPageRows>
       <div className="hidden md:block">
@@ -131,7 +131,7 @@ function secondaryLines(entry: ReleaseQueueEntry): string[] {
   );
 }
 
-function PhoneRow({ entry }: { entry: ReleaseQueueEntry }) {
+function ReleaseQueuePhoneRow({ entry }: { entry: ReleaseQueueEntry }) {
   const [subtitle, ...further] = secondaryLines(entry);
   return (
     <ListResultRow
