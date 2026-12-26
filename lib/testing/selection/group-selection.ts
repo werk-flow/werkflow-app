@@ -48,7 +48,7 @@ const LAB_GATE = /^lib\/testing\/lab-[\w-]+\.(?:ts|json)$/;
 /** The browser groups that prove the runner itself: a runner or tooling change runs them. */
 export const RUNNER_PILOTS: ReadonlySet<string> = new Set(['golden:p1-24a', 'audit:wave-3:p1-24a']);
 const ORCHESTRATION_INPUTS =
-  /^lib\/testing\/(selection\/(group-selection|test-groups)|evidence\/(group-(qualification|evidence)|campaign-summary|browser-group-evidence)|runner\/(group-(schedule|recovery)|verification-lifecycle|prepared-plan|run-policy|playwright-discovery|backend-health)|publication\/release-breaker|runs\/run-retention|local-stack\/(owned-world-lifecycle|local-stack-startup))\.ts$/;
+  /^lib\/testing\/(selection\/(group-selection|test-groups|test-scope-prefixes)|evidence\/(group-(qualification|evidence)|campaign-summary|browser-group-evidence)|runner\/(group-(schedule|recovery)|verification-lifecycle|prepared-plan|run-policy|playwright-discovery|backend-health)|publication\/release-breaker|runs\/run-retention|local-stack\/(owned-world-lifecycle|local-stack-startup))\.ts$/;
 
 /**
  * What a changed auth or dependency file selects in change mode besides the
