@@ -137,6 +137,29 @@ test('a supplier row names the next deadline and the expected credit, and neithe
   await expectNoAxeViolations(page, 'open items of suppliers', { include: 'main' });
 });
 
+test('a Skonto day is never called the due day, also where the invoice states no due day', async ({
+  page,
+}) => {
+  await open(page);
+  await change(page, {
+    suppliers: await page.evaluate(() =>
+      window.uiContractOpenItems.suppliers
+        .slice(1, 3)
+        .map((item, index) => (index === 1 ? { ...item, dueDate: null } : item)),
+    ),
+  });
+  await commit(page, '/ui-contracts?bei=lieferanten');
+  const deadlineOf = (number: string) => rowOf(page, number).getByRole('cell').filter({ hasText: '12.2026' });
+  await expect(deadlineOf('2026/11702')).toHaveText('30.12.2026Skontofrist, fällig 15.01.2027');
+  await expect(deadlineOf('NL-204377')).toHaveText('31.12.2026Skontofrist');
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  const results = region(page, 'results');
+  await expect(results).toContainText('Skonto bis 30.12.2026');
+  await expect(results).toContainText('Skonto bis 31.12.2026');
+  await expect(results.getByText('fällig 31.12.2026').filter({ visible: true })).toHaveCount(0);
+});
+
 test('a figure, a filter and the search show at once, combine in the address and come back with the history', async ({
   page,
 }) => {
@@ -222,9 +245,11 @@ test('an empty list says why it is empty and offers only what helps', async ({ p
 
   await commit(page, '/ui-contracts?frist=ueberfaellig');
   await expect(results).toContainText('Nichts überfällig');
-  await expect(results).toContainText('Kein Kunde ist mit einer Zahlung im Verzug.');
+  await expect(results).toContainText('Keine Rechnung an Kunden ist überfällig.');
   await results.getByRole('button', { name: 'Alle anzeigen' }).click();
   expect(await request(page)).toBe('/ui-contracts?');
+  await commit(page, '/ui-contracts?bei=lieferanten&frist=ueberfaellig');
+  await expect(results).toContainText('Keine freigegebene Lieferantenrechnung ist überfällig.');
 
   await commit(page, '/ui-contracts?bei=lieferanten&frist=ueberfaellig&q=xyz');
   await expect(results).toContainText('Keine offenen Posten gefunden');

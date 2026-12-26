@@ -92,8 +92,8 @@ function emptyStateOf(
     return {
       title: 'Nichts überfällig',
       reason: customer
-        ? 'Kein Kunde ist mit einer Zahlung im Verzug.'
-        : 'Keine Rechnung eines Lieferanten ist überfällig.',
+        ? 'Keine Rechnung an Kunden ist überfällig.'
+        : 'Keine freigegebene Lieferantenrechnung ist überfällig.',
       onReset: () => change({ overdueOnly: false }),
       resetLabel: 'Alle anzeigen',
     };

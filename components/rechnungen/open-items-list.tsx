@@ -34,7 +34,9 @@ type Row = {
   credit: boolean;
   /** The day of „Frist“: an overdue item shows the due day it is counted from. */
   day: string | null;
-  /** The due day behind an earlier Skonto day. */
+  /** `day` is the last day for Skonto, not the due day. */
+  skonto: boolean;
+  /** The due day behind the Skonto day. A supplier's invoice need not state one. */
   dueAfterSkonto: string | null;
   overdue: string | null;
   expectedCredit: string | null;
@@ -58,6 +60,7 @@ function openItemRowOf(item: Item): Row {
     whole: item.openCents > 0 && item.openCents < item.owedCents ? formatEuroCents(item.owedCents) : null,
     credit: item.creditCents > 0,
     day: day && formatGermanDate(day),
+    skonto,
     dueAfterSkonto: skonto && item.dueDate ? formatGermanDate(item.dueDate) : null,
     overdue: overdue ? `${item.daysOverdue} ${item.daysOverdue === 1 ? 'Tag' : 'Tage'} überfällig` : null,
     expectedCredit:
@@ -99,6 +102,11 @@ function Note({ children }: { children: ReactNode }) {
   return <p className="text-xs text-muted-foreground">{children}</p>;
 }
 
+function deadlineWords({ skonto, dueAfterSkonto }: Row): string {
+  if (!skonto) return 'fällig';
+  return dueAfterSkonto ? `Skontofrist, fällig ${dueAfterSkonto}` : 'Skontofrist';
+}
+
 function Deadline({ row }: { row: Row }) {
   if (row.credit) return <span className="text-muted-foreground">Guthaben</span>;
   if (!row.day) return '–';
@@ -110,7 +118,7 @@ function Deadline({ row }: { row: Row }) {
           {row.overdue}
         </Marker>
       ) : (
-        <Note>{row.dueAfterSkonto ? `Skontofrist, fällig ${row.dueAfterSkonto}` : 'fällig'}</Note>
+        <Note>{deadlineWords(row)}</Note>
       )}
     </>
   );
@@ -182,7 +190,7 @@ function openLabel(row: Row): string {
 
 function phoneDeadline(row: Row): string | null {
   if (row.credit) return 'Guthaben';
-  return row.day && `${row.dueAfterSkonto ? 'Skonto bis' : 'fällig'} ${row.day}`;
+  return row.day && `${row.skonto ? 'Skonto bis' : 'fällig'} ${row.day}`;
 }
 
 function OpenItemPhoneRow({ row }: { row: Row }) {
