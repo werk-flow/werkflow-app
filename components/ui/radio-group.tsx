@@ -48,6 +48,7 @@ export function RadioGroup<Value extends string>({
                 type="radio"
                 name={name}
                 id={option === focusTarget ? field?.controlId : undefined}
+                tabIndex={option === focusTarget ? 0 : -1}
                 aria-label={option.label}
                 value={option.value}
                 checked={selected}

@@ -368,6 +368,19 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('opening a filtered invoice list by keyboard starts the arrow keys at the linked status', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-list', { stylesheet: true });
+  await page.evaluate(() => window.listNavigationContract.commit('/rechnungen?status=zur_freigabe'));
+  await page.getByRole('button', { name: 'Status: Zur Freigabe', exact: true }).press('Enter');
+  const waiting = page.getByRole('radio', { name: 'Zur Freigabe (2)' });
+  await expect(waiting).toBeChecked();
+  await expect.soft(waiting).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Ausgestellt' })).toBeChecked();
+});
+
 test('invoice links and history restore the status and search, and an empty result resets both', async ({
   page,
 }) => {
