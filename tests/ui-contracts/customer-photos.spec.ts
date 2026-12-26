@@ -1313,6 +1313,7 @@ for (const width of [320, 375, 1280])
 test('one spinner runs from the upload through the check', async ({ page }) => {
   await openPlate(page);
   await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
   await expect(visibleText(page, 'Wird übertragen.')).toBeVisible();
   const spinner = page.getByRole('status').locator('[data-slot="spinner"]');
   // A second spinner would leave its place empty for its first second.
@@ -1383,7 +1384,10 @@ for (const width of [375, 1280])
     expect(await placesOf(page)).toEqual(places);
     await press(page, 'Zurück');
     await press(page, 'Trotzdem weiter');
-    await expect(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.')).toBeVisible();
+    // Below its sentence at every width, so a short and a long one look the same.
+    const words = await boxOf(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.'));
+    const way = await boxOf(page.getByRole('button', { name: 'Zum Foto Typenschild', exact: true }));
+    expect([way.x, way.y]).toEqual([words.x, words.y + words.height + 8]);
     await press(page, 'Zum Foto Typenschild');
     await expect(photoStep(page, 2)).toBeVisible();
     // Who saw the request there and goes on is not asked again.

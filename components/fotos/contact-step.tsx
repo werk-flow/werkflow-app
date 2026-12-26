@@ -141,7 +141,7 @@ function ShowPhoto({
 /** Photos whose check asked for a better one after the customer had gone on. */
 function PhotoRequests({ requests, disabled }: { requests: readonly PhotoRequest[]; disabled: boolean }) {
   return requests.map(({ title, text, onShow }) => (
-    <div key={title} className="flex flex-wrap items-center gap-2">
+    <div key={title} className="flex flex-col items-start gap-2">
       <p className="flex gap-2 text-sm">
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-text" />
         {text}
@@ -156,7 +156,7 @@ function PhotoLineNotice({ line, disabled }: { line: PhotoLine; disabled: boolea
   const { title, progress, onShow } = line;
   const states = UPLOAD_STATES.includes(progress) ? UPLOAD_STATES : REMOVAL_STATES;
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col items-start gap-2">
       <RoomFor
         texts={states.map((state) => (
           <PhotoSentence key={state} title={title} progress={state} />
