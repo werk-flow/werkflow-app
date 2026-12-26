@@ -119,7 +119,7 @@ test('onboarding start: two ways on with one filled, and the account goes only a
   await expect(dialog).toBeVisible();
   await answerHeldWrite(page, 'has_memberships');
   await expect(dialog.getByRole('alert')).toHaveText(
-    'Du kannst dein Konto nicht löschen, da du Mitglied einer Organisation bist.',
+    'Dein Zugang ist noch nicht in jeder Organisation endgültig beendet. Der Admin muss ihn zuerst beenden, danach kannst du dein Konto löschen.',
   );
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dialog).toHaveCount(0);

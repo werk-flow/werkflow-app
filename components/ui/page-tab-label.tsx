@@ -1,6 +1,13 @@
 import { cn } from '@/lib/utils';
 
-export type PageTabLabelProps = { label: string; short?: string; count?: number; hidePhoneCount?: boolean };
+export type PageTabLabelProps = {
+  label: string;
+  short?: string;
+  count?: number;
+  /** What the count says to a screen reader, where the bare number would not. */
+  countWords?: string;
+  hidePhoneCount?: boolean;
+};
 
 /**
  * `phoneLast` puts one tab at the end of a phone's strip, where the others need the first view. The arrow
@@ -12,7 +19,7 @@ export function pageTabOrderClass({ phoneLast }: PageTabOrder): string | undefin
   return phoneLast ? 'max-sm:order-last' : undefined;
 }
 
-export function PageTabLabel({ label, short, count, hidePhoneCount }: PageTabLabelProps) {
+export function PageTabLabel({ label, short, count, countWords, hidePhoneCount }: PageTabLabelProps) {
   return (
     <>
       {short ? (
@@ -23,7 +30,12 @@ export function PageTabLabel({ label, short, count, hidePhoneCount }: PageTabLab
       ) : (
         label
       )}
-      {count !== undefined && <TabCount hidePhone={Boolean(hidePhoneCount)}>{count}</TabCount>}
+      {count !== undefined && (
+        <TabCount hidePhone={Boolean(hidePhoneCount)} {...(countWords && { 'aria-hidden': true })}>
+          {count}
+        </TabCount>
+      )}
+      {countWords && <span className="sr-only">{countWords}</span>}
     </>
   );
 }
