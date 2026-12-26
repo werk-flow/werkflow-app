@@ -1,14 +1,17 @@
 import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** The start page's cards (components/dashboard/dashboard-cards.tsx) while the member count loads. */
+/** Membership is unresolved. Reserve the name, member count and role shared by every caller. */
 export function DashboardContentSkeleton() {
   return (
     <>
       <OnCallNowSkeleton />
-      <div>
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="mt-1 h-4 w-28" />
+      <div aria-hidden="true">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-5 w-20" />
+        </div>
+        <Skeleton className="h-5 w-28" />
       </div>
     </>
   );

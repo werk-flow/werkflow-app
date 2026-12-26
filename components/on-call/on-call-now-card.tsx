@@ -1,14 +1,18 @@
 'use client';
 
-import { KindIcon } from '@/components/ui/kind-icon';
 import { memo, useEffect, useState, type ReactElement } from 'react';
 import { Phone } from 'lucide-react';
 
-import { OnCallNowRowsSkeleton, onCallNowHeading } from '@/components/loading-states/on-call-now-skeleton';
+import {
+  OnCallShiftRow,
+  OnCallNowRowsSkeleton,
+  onCallNowHeading,
+} from '@/components/loading-states/on-call-now-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import { StaleRegion } from '@/components/shared/stale-region';
+import { Button } from '@/components/ui/button';
 import { useLiveView } from '@/hooks/use-live-view';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { isOnCallAt, nextShiftChange, shiftPhase } from '@/lib/on-call/rules';
@@ -136,40 +140,36 @@ const OnCallNowContent = memo(function OnCallNowContent({
 /** Who to call first, then the shift and what its people have to know. */
 function CurrentShift({ shift }: { shift: OnCallShift }): ReactElement {
   return (
-    <li className="flex gap-3 py-2">
-      <div className="flex h-11 items-center">
-        <KindIcon kind="onCall" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <ul>
-          {shift.members.map((member) => (
-            <li
-              key={member.employeeRecordId}
-              className="flex min-h-11 flex-wrap items-center justify-between gap-x-3"
-            >
-              <span className="text-sm font-semibold wrap-anywhere">{member.name}</span>
-              {member.phone ? (
-                <a
-                  href={phoneHref(member.phone)}
-                  className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary-text tabular-nums hover:underline"
-                >
-                  <Phone className="size-4" aria-hidden="true" />
-                  {member.phone}
+    <OnCallShiftRow>
+      <ul>
+        {shift.members.map((member) => (
+          <li
+            key={member.employeeRecordId}
+            className="flex min-h-11 flex-wrap items-center justify-between gap-x-3"
+          >
+            <span className="text-sm font-semibold wrap-anywhere">{member.name}</span>
+            {member.phone ? (
+              <Button asChild variant="link" size="touch" className="max-w-full px-0 tabular-nums">
+                <a href={phoneHref(member.phone)}>
+                  <span className="flex min-w-0 items-center gap-2 whitespace-normal wrap-anywhere">
+                    <Phone aria-hidden="true" />
+                    {member.phone}
+                  </span>
                 </a>
-              ) : (
-                <span className="text-sm text-muted-foreground">Telefonnummer fehlt</span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
-          {shift.label ? `${shift.label} · ` : ''}
-          {shiftSpanLabel(shift)}
-        </p>
-        {shift.handoverNote && (
-          <p className="mt-2 whitespace-pre-line text-sm wrap-anywhere">{shift.handoverNote}</p>
-        )}
-      </div>
-    </li>
+              </Button>
+            ) : (
+              <span className="text-sm text-muted-foreground">Telefonnummer fehlt</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground tabular-nums wrap-anywhere">
+        {shift.label ? `${shift.label} · ` : ''}
+        {shiftSpanLabel(shift)}
+      </p>
+      {shift.handoverNote && (
+        <p className="mt-2 whitespace-pre-line text-sm wrap-anywhere">{shift.handoverNote}</p>
+      )}
+    </OnCallShiftRow>
   );
 }
