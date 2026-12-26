@@ -49,9 +49,34 @@ function isWaiting(record: Job | ProjectWithDetails, isArchive: boolean) {
   return !('jobNumber' in record) || (record.status !== 'fertig' && record.executionState !== 'cancelled');
 }
 
+/**
+ * A phone's date column holds no dash behind a timed start: there it opens the second line, and the end's time
+ * stays with the job. Read aloud, the span is whole at every width.
+ */
+function visitDays(visit: NextJobVisit) {
+  const { date, time, end, endDay } = visitLines(visit);
+  if (!end) return { date, ...(time && { time }) };
+  return {
+    date: (
+      <>
+        {date}
+        <span className="sr-only sm:not-sr-only"> –</span>
+      </>
+    ),
+    time: (
+      <>
+        <span aria-hidden className="sm:hidden">
+          – {endDay}
+        </span>
+        <span className="sr-only sm:not-sr-only">{end}</span>
+      </>
+    ),
+  };
+}
+
 /** When somebody comes next, else the planned date. Only `open` work may say that it has neither. */
 function workDate(record: Job | ProjectWithDetails, visit: NextJobVisit | undefined, open: boolean) {
-  if (visit) return { dateLabel: 'Nächster Einsatz', ...visitLines(visit) };
+  if (visit) return { dateLabel: 'Nächster Einsatz', ...visitDays(visit) };
   const job = 'jobNumber' in record;
   const start = job ? record.plannedDate : record.plannedStartDate;
   const end = !job && record.plannedEndDate ? formatGermanDate(record.plannedEndDate) : null;

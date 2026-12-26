@@ -16,6 +16,8 @@ import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 
 const text = (markup: string) =>
   markup
+    // What only a phone draws, beside the same words for a screen reader.
+    .replace(/<span aria-hidden="true" class="sm:hidden">.*?<\/span>/g, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

@@ -10,8 +10,13 @@ import { formatBerlin, formatBerlinTime, formatGermanDate } from '@/lib/utils';
 /** The next visit of each job, by job id. Undefined on a page that reads none: its lists keep the planned dates. */
 export const NextVisitsContext = createContext<NextVisits | undefined>(undefined);
 
-/** One day with its times, or the whole span of a visit over several days: a first and a second line. */
-export function visitLines({ date, endDate, startAt, endAt }: NextJobVisit): { date: string; time?: string } {
+/** One day with its times, or the start and the end of a visit over several days; `endDay` leaves the time out. */
+export function visitLines({ date, endDate, startAt, endAt }: NextJobVisit): {
+  date: string;
+  time?: string;
+  end?: string;
+  endDay?: string | undefined;
+} {
   const day = (value: string) => formatBerlin(value, 'weekdayDayMonth');
   if (date === endDate)
     return {
@@ -19,9 +24,11 @@ export function visitLines({ date, endDate, startAt, endAt }: NextJobVisit): { d
       ...(startAt && endAt && { time: `${formatBerlinTime(startAt)}–${formatBerlinTime(endAt)}` }),
     };
   // Without the weekday a timed end fits the date column of the table.
+  const end = endAt ? formatBerlin(endAt, 'dayMonthTime') : day(endDate);
   return {
-    date: `${startAt ? formatBerlin(startAt, 'dayMonthTime') : day(date)} –`,
-    time: endAt ? formatBerlin(endAt, 'dayMonthTime') : day(endDate),
+    date: startAt ? formatBerlin(startAt, 'dayMonthTime') : day(date),
+    end,
+    endDay: endAt ? end.split(', ')[0] : end,
   };
 }
 
@@ -40,12 +47,12 @@ export function jobDate({
   empty?: ReactNode;
 }) {
   if (visit) {
-    const { date, time } = visitLines(visit);
+    const { date, time, end } = visitLines(visit);
     return (
       <span className="inline-flex flex-wrap gap-x-1 tabular-nums whitespace-nowrap text-foreground">
         <span className="sr-only">Nächster Einsatz</span>
-        <span>{date}</span>
-        {time && <span>{time}</span>}
+        <span>{end ? `${date} –` : date}</span>
+        {(time ?? end) && <span>{time ?? end}</span>}
       </span>
     );
   }

@@ -108,6 +108,26 @@ test('every field of the work filter has the same height on a phone', async ({ p
   expect(heights).toEqual(fields.map(() => heights[0]));
 });
 
+test('a visit over several days keeps its two lines on a phone and its whole span for a screen reader', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const row = page.getByRole('link', {
+    name: /^Nächster Einsatz 02\.12\., 08:00 – 04\.12\., 16:00 Ventil dichten/,
+  });
+  for (const [width, end] of [
+    [375, '– 04.12.'],
+    [1280, '04.12., 16:00'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(row).toBeVisible();
+    const start = row.getByText('02.12., 08:00');
+    await expect(row.getByText(end, { exact: true })).toBeInViewport();
+    // The start alone fills one line: no dash wraps below it.
+    expect(await start.evaluate((line) => line.clientHeight)).toBeLessThan(24);
+  }
+});
+
 test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
   await openContractFixture(page, 'employee-work', { stylesheet: true });
   const headings = page

@@ -72,10 +72,10 @@ type Summary = {
 };
 type DatedRow = Summary & {
   kind: 'dated';
-  date: string | null;
+  date: ReactNode;
   /** Read aloud before the date, where the page shows more than one kind of date. */
   dateLabel?: string;
-  time?: string;
+  time?: ReactNode;
   status: ReactNode;
   actions?: ReactNode;
 };
