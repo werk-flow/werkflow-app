@@ -56,7 +56,7 @@ test('the dialog names a live entry by its recorded time, and the own-time read 
     sourceVersion: 'version',
     timestamp: '2026-09-08T22:00:00+00:00',
   };
-  const source = { kind: 'canonical_segment', id: 'segment' };
+  const source = { kind: 'canonical_segment' as const, id: 'segment' };
   expect(entryCorrectionTarget(live)).toEqual({ ...source, originalTimestamp: '2026-09-08T22:00:00.000Z' });
   expect(entryCorrectionSource(live)).toEqual({ ...source, version: 'version' });
 });

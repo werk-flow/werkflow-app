@@ -474,12 +474,13 @@ export function mergeLiveEdit(
   const isUnchanged = (facts: readonly TimeCorrectionFact[]) =>
     facts.length === before.facts.length &&
     facts.every((fact, index) => atOneInstant(fact, before.facts[index]));
-  if (more.length || originalTimestamp === undefined) {
+  if (originalTimestamp === undefined) {
     const snapshot = editSource(before, proposed, patch);
     const isUnclear = !more.length && recordedAt(patch.timestamp) >= 0;
     return isUnclear && !isUnchanged(snapshot.facts) ? STALE_SOURCE : { success: true, snapshot };
   }
-  const opened = recordedAt(originalTimestamp);
+  // A named entry has one new time; more facts would change others too.
+  const opened = more.length ? -1 : recordedAt(originalTimestamp);
   if (opened < 0) return STALE_SOURCE;
   if (recordedAt(patch.timestamp) === opened) return { success: true, snapshot: before };
   const facts =

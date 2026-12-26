@@ -674,6 +674,18 @@ describe('An edit that names the opened entry of time over midnight by its recor
     );
   });
 
+  test('is refused with a second new time, since the request names one entry', () => {
+    fc.assert(
+      fc.property(nightArbitrary, ({ before }) => {
+        for (const { timestamp } of before.facts)
+          expect(mergeLiveEdit(before, snapshot(before.facts.slice(0, 2)), timestamp)).toEqual({
+            success: false,
+            error: 'time_correction_stale_source',
+          });
+      }),
+    );
+  });
+
   test('moves only the opened start, also the one at 00:00', () => {
     fc.assert(
       fc.property(nightArbitrary, fc.nat(), ({ before }, draw) => {

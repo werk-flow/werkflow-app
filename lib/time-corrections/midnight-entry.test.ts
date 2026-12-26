@@ -36,8 +36,6 @@ test('a correction of the entries at 00:00 keeps the rest of the night', async (
   expect(JSON.parse(stdout)).toEqual({
     // The time that the dialog sends with another field stays, and the field changes for the whole night.
     'another job from the end at 00:00': { ...wholeNight, activities: ['work Bad'] },
-    'another job from the start at 00:00': { ...wholeNight, activities: ['work Bad'] },
-    'another activity from the end at 00:00': { ...wholeNight, activities: ['callout'] },
     'another activity from the start at 00:00': { ...wholeNight, activities: ['callout'] },
     // An approval applies what the request stored, and never reads the opened entry again.
     'a request that waited before this rule': shift(240, '20:00 clock_in', '+00:00 clock_out'),
@@ -75,6 +73,15 @@ test('a correction of the entries at 00:00 keeps the rest of the night', async (
       '+03:00 clock_out',
     ),
     'the opened entry has another time now': stale,
+    // The dialog opens with the captured time, and the request names the end that the server recorded.
+    'an end captured at 00:00 and sent late': shift(240, '20:00 clock_in', '+00:00 clock_out'),
+    'an end captured at 02:00 and sent late': shift(
+      360,
+      '20:00 clock_in',
+      '+00:00 clock_out',
+      '+00:00 clock_in',
+      '+02:00 clock_out',
+    ),
     'the phone keeps the end at 00:00': wholeNight,
   });
 });

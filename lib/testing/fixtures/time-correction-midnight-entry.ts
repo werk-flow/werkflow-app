@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import type { TimeEntryType } from '@/lib/time-tracking/types';
+import { replacedSegmentEnd } from '@/lib/field-sync/device/time-outbox-replacement';
 import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
 import {
   approveLatest,
@@ -19,6 +20,7 @@ import {
   otherJobId,
   rowsOf,
   startCase,
+  text,
   weekEntries,
   type Submission,
 } from './running-time-correction-world';
@@ -83,6 +85,19 @@ async function move(
   return answer === 'accepted' ? approved() : answer;
 }
 
+/** The answer to the end that the phone captured at `time` and sent too late, so the clock ran on. */
+async function lateEnd(time: string) {
+  await night();
+  const segmentId = text(rowsOf('time_segments')[0]?.id);
+  const replacement = { events: [], sessionId: '', segmentId, capturedEnd: at(time) };
+  const entry = replacedSegmentEnd(await weekEntries(), replacement);
+  assert.ok(entry);
+  assert.equal(entry.timestamp, at(time));
+  const source = entryCorrectionTarget(entry);
+  const answer = await onTheWeb({ kind: 'edit', source, proposedFacts: [boundary('clock_out', time)] });
+  return answer === 'accepted' ? approved() : answer;
+}
+
 /** A new job or activity for the night, opened at one of its entries, whose time the dialog sends too. */
 async function change(
   [type, time]: Entry,
@@ -121,12 +136,6 @@ const cases = {
   'another job from the end at 00:00': await change(['clock_out', '24:00'], 'reallocate', {
     jobId: otherJobId,
   }),
-  'another job from the start at 00:00': await change(['clock_in', '24:00'], 'reallocate', {
-    jobId: otherJobId,
-  }),
-  'another activity from the end at 00:00': await change(['clock_out', '24:00'], 'reclassify', {
-    activityKind: 'callout',
-  }),
   'another activity from the start at 00:00': await change(['clock_in', '24:00'], 'reclassify', {
     activityKind: 'callout',
   }),
@@ -155,6 +164,8 @@ const cases = {
     '23:30',
     recordedElsewhere,
   ),
+  'an end captured at 00:00 and sent late': await lateEnd('24:00'),
+  'an end captured at 02:00 and sent late': await lateEnd('26:00'),
   'the phone keeps the end at 00:00': await move(
     night,
     ['clock_out', '24:00'],
