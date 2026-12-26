@@ -4,56 +4,23 @@ import { useState, type ComponentProps, type ReactElement } from 'react';
 
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
-import { useServerAction } from '@/hooks/use-server-action';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { deletePhotoCase } from '@/lib/photo-cases/actions';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
-import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 import { lastListPage } from '@/lib/ui/list-pagination';
-import { describeFailure } from '@werkflow/copy/action-messages';
 import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
+import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
+import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
 import { NewPhotoLinkDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
 import { StageChart } from './stage-chart';
-
-function DeletePhotoCaseDialog({
-  organizationId,
-  entry,
-  onClose,
-}: {
-  organizationId: string;
-  entry: PhotoCaseListEntry;
-  onClose: () => void;
-}) {
-  const { showBanner } = useBanner();
-  const { run } = useServerAction(deletePhotoCase);
-  return (
-    <ConfirmActionDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={`Kunde „${entry.customerName}“ löschen?`}
-      description="Sein Link funktioniert dann nicht mehr. Das lässt sich nicht rückgängig machen."
-      confirmLabel="Endgültig löschen"
-      variant="destructive"
-      onConfirm={async () => {
-        const result = await run({ organizationId, caseId: entry.id });
-        // Someone else deleted the customer first: that is what this press wanted.
-        if (!result.success && result.error !== 'photo_case_not_found')
-          return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);
-        showBanner({ variant: 'success', message: `„${entry.customerName}“ wurde gelöscht.` });
-        return null;
-      }}
-    />
-  );
-}
+import { useLastGoodData } from './use-last-good-data';
 
 const customerCount = (counts: PhotoCasePage['counts']) =>
   Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -110,24 +77,12 @@ function StageCustomers({
   );
 }
 
-/** The cases, and what decides whether the member still does office work. */
-const LIVE_TABLES = [
-  'employee_records',
-  'organization_members',
-  'personnel_access_lifecycles',
-  'personnel_onboarding_requirements',
-  'photo_cases',
-] as const;
-
 type AutomationsProps = { organizationId: string; query: PhotoCaseListQuery };
 
 /** `/automationen` of an organization with the release. `data` is null when the read failed. */
 export function AutomationsContent({ data, ...props }: AutomationsProps & { data: PhotoCasePage | null }) {
   const key = `${props.organizationId}:${props.query.stage}:${props.query.page}`;
-  // Keep the last good customers and an open dialog on a failed refresh, never across organizations, stages or pages.
-  const [last, setLast] = useState({ key, data });
-  if (last.key !== key || (data && last.data !== data)) setLast({ key, data });
-  const shown = data ?? (last.key === key ? last.data : null);
+  const shown = useLastGoodData(key, data);
   return shown ? (
     <LoadedAutomations {...props} data={shown} refreshFailed={!data} />
   ) : (
@@ -153,6 +108,30 @@ function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; ch
   );
 }
 
+/** Deletes a case from the list, which offers it only before the case is sent. */
+function UnsentCaseDeletion({
+  organizationId,
+  entry,
+  onClose,
+}: {
+  organizationId: string;
+  entry: PhotoCaseListEntry;
+  onClose: () => void;
+}) {
+  const { showBanner } = useBanner();
+  return (
+    <DeletePhotoCaseDialog
+      organizationId={organizationId}
+      photoCase={entry}
+      sent={null}
+      onClose={onClose}
+      onDeleted={() => {
+        showBanner({ variant: 'success', message: `Der Link für „${entry.customerName}“ wurde gelöscht.` });
+      }}
+    />
+  );
+}
+
 /** The chart, and the customers of the chosen stage. */
 function LoadedAutomations({
   organizationId,
@@ -160,7 +139,7 @@ function LoadedAutomations({
   data,
   refreshFailed,
 }: AutomationsProps & { data: PhotoCasePage; refreshFailed: boolean }) {
-  useRealtimeRouterRefresh({ tables: LIVE_TABLES });
+  useRealtimeRouterRefresh({ tables: PHOTO_CASE_LIVE_TABLES });
   const navigation = useListNavigation();
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
@@ -226,7 +205,7 @@ function LoadedAutomations({
         )
       )}
       {deleting && (
-        <DeletePhotoCaseDialog
+        <UnsentCaseDeletion
           organizationId={organizationId}
           entry={deleting}
           onClose={() => setDeleting(null)}

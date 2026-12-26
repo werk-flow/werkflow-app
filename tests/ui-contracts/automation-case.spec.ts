@@ -1,0 +1,165 @@
+import { expect, test, type Page } from '@playwright/test';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
+
+// One customer's case (docs/features/automations.md): before it is sent only its stage, then what the customer wrote
+// beside the photos, with the next step and the deletion.
+
+type Read = 'open' | 'due' | 'expired' | 'sent' | 'replaced' | 'converted' | 'failed' | 'failed-first';
+
+async function open(page: Page, read: Read, width = 1280): Promise<void> {
+  await page.setViewportSize({ width, height: 900 });
+  await openContractFixture(page, 'automation-case', { stylesheet: true });
+  await show(page, read);
+}
+const show = (page: Page, read: Read) =>
+  page.evaluate((detail) => window.dispatchEvent(new CustomEvent('contract-case-read', { detail })), read);
+async function openDeletion(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
+}
+
+test('an unsent case shows its stage and offers the one link that fits', async ({ page }) => {
+  await open(page, 'open');
+  await expect(visibleText(page, '2 Fotos sind angekommen.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Neuer Link', exact: true })).toBeVisible();
+  await expect(page.getByRole('img')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Umwandeln' })).toHaveCount(0);
+
+  await show(page, 'expired');
+  await expect(visibleText(page, 'Der Link ist abgelaufen. Ein Foto ist angekommen.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Neuer Link', exact: true })).toBeVisible();
+
+  await show(page, 'due');
+  await page.getByRole('button', { name: 'Erinnern', exact: true }).click();
+  await expectHeldWrite(page, 'further-link');
+  await answerHeldWrite(page, null);
+  const dialog = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
+  await expect(dialog.getByRole('link', { name: 'WhatsApp', exact: true })).toBeVisible();
+});
+
+for (const width of [375, 1280])
+  test(`a sent case shows the customer's words as text and its photos at ${width}px`, async ({ page }) => {
+    await open(page, 'sent', width);
+    await expect(visibleText(page, 'Bitte <b>schnell</b>: https://boese.example.test/klick')).toBeVisible();
+    await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
+    await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
+    await expect(textInDom(page, 'Musterweg 5, 12345 Musterstadt').filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'ANF-2026-0007' })).toHaveAttribute(
+      'href',
+      '/anfragen/12790000-0000-4000-8000-000000000010',
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 375)
+      await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveAttribute(
+        'href',
+        'tel:01705550109',
+      );
+
+    const photo = page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true });
+    await photo.click();
+    const viewer = page.getByRole('dialog', { name: 'Ganzes Gerät', exact: true });
+    await expect(viewer.getByRole('img', { name: 'Ganzes Gerät' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(photo).toBeFocused();
+  });
+
+test('a photo that failed says so in its place, and the next try shows it', async ({ page }) => {
+  await open(page, 'sent');
+  await expect(visibleText(page, 'Das Foto konnte nicht geladen werden.')).toBeVisible();
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Typenschild groß ansehen', exact: true })).toBeVisible();
+  await expect(textInDom(page, 'Das Foto konnte nicht geladen werden.')).toHaveCount(0);
+});
+
+test('a photo that fails full screen closes the viewer, and its tile holds the focus and the next try', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  // The other photo fails at once; its own next try leaves one retry on the page.
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Typenschild groß ansehen', exact: true })).toBeVisible();
+
+  const photo = page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true });
+  await photo.click();
+  const viewer = page.getByRole('dialog', { name: 'Ganzes Gerät', exact: true });
+  // What the browser reports when it no longer holds the picture and the signed address has ended.
+  await viewer.getByRole('img', { name: 'Ganzes Gerät' }).dispatchEvent('error');
+  await expect(viewer).toHaveCount(0);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(photo.getByRole('img', { name: 'Ganzes Gerät' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
+test('a photo the office replaced leaves the page with the next refresh, whatever address it showed', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  await expect(page.getByRole('button', { name: 'Ganzes Gerät groß ansehen', exact: true })).toBeVisible();
+  await show(page, 'replaced');
+  await expect(textInDom(page, 'Dieses Foto wurde ersetzt.')).toHaveCount(2);
+  await expect(page.getByRole('img')).toHaveCount(0);
+});
+
+test('a case that became work names it, says why it stays, and links no number nobody can be reached at', async ({
+  page,
+}) => {
+  await open(page, 'converted');
+  await expect(visibleText(page, 'Diese Anfrage wurde umgewandelt')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Auftrag A-2026-0031', exact: true })).toBeVisible();
+  await expect(
+    visibleText(page, 'Löschen geht nicht mehr, weil daraus schon Arbeit entstanden ist.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Weitere Aktionen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '0', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Erika Beispiel anrufen' })).toHaveCount(0);
+});
+
+test('a case that was sent while the office confirms stays, and the page then shows what came', async ({
+  page,
+}) => {
+  await open(page, 'open');
+  await openDeletion(page);
+  const confirmation = page.getByRole('alertdialog', { name: 'Link für „Erika Beispiel“ löschen?' });
+  // A refresh that was under way brings what the customer sent; the confirmation still deletes only the link.
+  await show(page, 'sent');
+  await expect(textInDom(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toHaveCount(1);
+  await expect(confirmation).toContainText('und die Fotos werden mitgelöscht');
+  await confirmation.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
+  await expectHeldWrite(page, 'delete');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    withRequest: false,
+  });
+  await answerHeldWrite(page, 'photo_case_has_request');
+  await expect(confirmation.getByRole('alert')).toContainText('inzwischen alles abgeschickt');
+  await confirmation.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  await openDeletion(page);
+  await expect(
+    page.getByRole('alertdialog', { name: 'Anfrage von „Erika Beispiel“ löschen?' }),
+  ).toContainText('Die Angaben und Fotos werden mitgelöscht. Das lässt sich nicht rückgängig machen.');
+});
+
+test('a failed refresh keeps the case and holds its actions; a failed first read can be tried again', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  await show(page, 'failed');
+  await expect(visibleText(page, 'Diese Angaben konnten nicht aktualisiert werden')).toBeVisible();
+  await expect(visibleText(page, 'Ohne Foto: Anzeige oder nasse Stelle.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toBeDisabled();
+  const notice = page.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  await notice.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toBeEnabled();
+
+  await show(page, 'failed-first');
+  await expect(
+    page.getByRole('heading', { name: 'Fotos und Angaben', level: 1 }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(visibleText(page, 'Die Fotos und Angaben konnten nicht geladen werden')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toBeEnabled();
+});

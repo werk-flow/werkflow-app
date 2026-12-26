@@ -24550,6 +24550,7 @@ export type Database = {
           p_actor_id: string;
           p_case_id: string;
           p_organization_id: string;
+          p_with_request?: boolean;
         };
         Returns: undefined;
       };
@@ -26433,6 +26434,10 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string[];
+      };
+      photo_case_deletion_blocker: {
+        Args: { p_case_id: string; p_organization_id: string };
+        Returns: string;
       };
       plan_job_material: {
         Args: {

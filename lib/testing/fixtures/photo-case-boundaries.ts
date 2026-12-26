@@ -54,11 +54,12 @@ const newCase = {
   customerPhone: '',
 };
 const own = { organizationId: ORGANIZATION_A, caseId: OWN_CASE };
+const deletion = { ...own, withRequest: true };
 const everyAction = (organizationId: string) =>
   [
     ['createPhotoCase', () => createPhotoCase({ ...newCase, organizationId })],
     ['issuePhotoCaseLink', () => issuePhotoCaseLink({ ...own, organizationId })],
-    ['deletePhotoCase', () => deletePhotoCase({ ...own, organizationId })],
+    ['deletePhotoCase', () => deletePhotoCase({ ...deletion, organizationId })],
   ] as const;
 const storeCalls = () => world.rpcCalls.filter((call) => call.name !== 'consume_rate_limit');
 
@@ -87,7 +88,7 @@ await assertRefused(
   world,
   [
     ['a case without a name', () => createPhotoCase({ ...newCase, customerName: '  ' })],
-    ['a malformed case id', () => deletePhotoCase({ ...own, caseId: 'K-1' })],
+    ['a malformed case id', () => deletePhotoCase({ ...deletion, caseId: 'K-1' })],
     ['a malformed case id', () => issuePhotoCaseLink({ ...own, caseId: 'K-1' })],
   ],
   { success: false, error: 'invalid_input' },
@@ -95,11 +96,11 @@ await assertRefused(
 );
 
 // Another organization's case gets no link and is not deleted.
-for (const call of [issuePhotoCaseLink, deletePhotoCase])
-  assert.deepEqual(await call({ ...own, caseId: FOREIGN_CASE }), {
-    success: false,
-    error: 'photo_case_not_found',
-  });
+for (const answer of [
+  await issuePhotoCaseLink({ ...own, caseId: FOREIGN_CASE }),
+  await deletePhotoCase({ ...deletion, caseId: FOREIGN_CASE }),
+])
+  assert.deepEqual(answer, { success: false, error: 'photo_case_not_found' });
 
 // The limit refuses before a link exists, also when it cannot decide.
 for (const [allows, error] of [
@@ -142,7 +143,28 @@ for (const [name, call] of [
     'the database never receives the link or the code',
   );
 }
-assert.deepEqual(await deletePhotoCase(own), { success: true });
+// The database learns whether the page showed the case as sent, and its refusal reaches the office.
+for (const withRequest of [true, false]) {
+  world.rpcCalls.length = 0;
+  assert.deepEqual(await deletePhotoCase({ ...own, withRequest }), { success: true });
+  assert.deepEqual(storeCalls(), [
+    {
+      name: 'delete_photo_case',
+      args: {
+        p_actor_id: CALLER_ID,
+        p_organization_id: ORGANIZATION_A,
+        p_case_id: OWN_CASE,
+        p_with_request: withRequest,
+      },
+    },
+  ]);
+}
+const accepts = world.rpc;
+for (const error of ['photo_case_has_request', 'photo_case_has_work', 'photo_case_in_use']) {
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: error } });
+  assert.deepEqual(await deletePhotoCase(deletion), { success: false, error });
+}
+world.rpc = accepts;
 
 // The reader counts and lists the organization's own cases.
 const page = await readPhotoCasePage(ORGANIZATION_A, { stage: 'gesendet', page: 1 });

@@ -1,15 +1,19 @@
 import { expectDefined } from '../../lib/testing/spec-support/expect-defined';
 import { expect, test } from './support/fixtures';
-import { readSentRequest, releaseAutomations } from './support/db/photo-cases';
+import { seedCustomer } from './support/db/customers';
+import { readSentRequest, releaseAutomations, seedSentPhotoCase } from './support/db/photo-cases';
 import { openAufgaben, requestTaskLink } from './support/steps/attention';
 import {
   createPhotoLink,
   onePhotoArrived,
+  openPhotoCase,
+  photoCaseKeptForWork,
   photoCaseStage,
   photoLinkAddress,
   photoLinkCode,
   photoLinkDialog,
   photoLinkMessageButton,
+  viewCasePhoto,
 } from './support/steps/automations';
 import {
   arrivedPhoto,
@@ -31,7 +35,11 @@ import {
 } from './support/steps/customer-photos';
 import { documentOpenButton, documentViewer, expectDocumentImageShown } from './support/steps/documents';
 import { dismissDialog, hydratedAndSettled } from './support/steps/interaction';
-import { REQUEST_DETAIL_TEXT } from './support/steps/requests';
+import {
+  convertedJobLink,
+  convertRequestToJobViaDialog,
+  REQUEST_DETAIL_TEXT,
+} from './support/steps/requests';
 import { testData, visibleText } from './support/steps/shared';
 
 // E20 — „Fotos vor der Fahrt“ (@E20): what a customer sends through the office's link becomes an Anfrage. The rules
@@ -112,4 +120,41 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
       await expect(customerStep(other, title)).toBeVisible();
     });
   }
+});
+
+test('Aus einem abgeschickten Fall macht das Büro einen Auftrag, und die Fotos hängen am Auftrag @E20', async ({
+  bueroPage,
+  world,
+}) => {
+  const customer = testData`Familie Brandstetter ${world.runId}`;
+  const requestNumber = testData`ANF-${world.runId}-20`;
+  const { clientId } = await seedCustomer({
+    orgId: world.orgId,
+    actorId: world.users.buero.id,
+    name: customer,
+  });
+  await seedSentPhotoCase(world, {
+    customer,
+    requestNumber,
+    details: 'Die Heizung geht immer wieder aus.',
+    photos: [
+      { slot: 'geraet', readability: 'lesbar' },
+      { slot: 'typenschild', readability: 'unscharf' },
+    ],
+    request: { clientId },
+  });
+
+  await bueroPage.goto('/automationen?schritt=bereit');
+  await hydratedAndSettled(bueroPage);
+  await openPhotoCase(bueroPage, customer);
+  for (const text of ['Die Heizung geht immer wieder aus.', 'Gut zu erkennen', 'Unscharf'])
+    await expect(visibleText(bueroPage, text)).toBeVisible();
+  await viewCasePhoto(bueroPage, 'Typenschild');
+
+  await convertRequestToJobViaDialog(bueroPage);
+  await expect(photoCaseKeptForWork(bueroPage)).toBeVisible();
+  await convertedJobLink(bueroPage).click();
+  await bueroPage.waitForURL('**/auftraege/*');
+  for (const title of ['Ganzes Gerät', 'Typenschild'])
+    await expect(documentOpenButton(bueroPage, `${title} zu ${requestNumber}.jpg`)).toBeVisible();
 });

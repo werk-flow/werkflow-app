@@ -54,6 +54,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'app/(app)/mitarbeiter/[userId]/loading.tsx',
   },
   {
+    route: '/automationen/[caseId]',
+    pages: ['components/automationen/case-content.tsx'],
+    skeleton: 'components/automationen/case-skeleton.tsx',
+  },
+  {
     route: '/anfragen/[requestId]',
     pages: ['components/anfragen/request-detail-content.tsx'],
     skeleton: 'app/(app)/anfragen/[requestId]/loading.tsx',

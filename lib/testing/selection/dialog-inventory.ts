@@ -155,9 +155,12 @@ export const DIALOG_INVENTORY = {
   'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
   },
-  'components/automationen/automations-content.tsx#DeletePhotoCaseDialog|{`Kunde „${entry.customerName}“ löschen?`}':
+  "components/automationen/delete-photo-case-dialog.tsx#DeletePhotoCaseDialog|{`${sent ? 'Anfrage von' : 'Link für'} „${photoCase.customerName}“ löschen?`}":
     {
-      audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-case-delete' }],
+      audits: [
+        { route: '/automationen', role: 'admin', opener: 'settings.photo-case-delete' },
+        { route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-page-delete' },
+      ],
     },
   'components/ki/ki-planning-dialog.tsx#KiPlanningDialog|Termin planen': {
     skip: 'released-organization-only',

@@ -50,6 +50,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/dashboard': 'settings',
   '/aufgaben': 'settings',
   '/automationen': 'settings',
+  '/automationen/[caseId]': 'settings',
   '/kennzahlen': 'settings',
   '/ki': 'settings',
   '/ki/gedaechtnis': 'settings',

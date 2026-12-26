@@ -1,7 +1,7 @@
 // Why a photo link or a deletion failed, in the words the office reads.
 
 export const PHOTO_LINK_FAILED = 'Der Link konnte nicht erstellt werden. Bitte versuche es erneut.';
-export const PHOTO_CASE_DELETE_FAILED = 'Der Kunde konnte nicht gelöscht werden. Bitte versuche es erneut.';
+export const PHOTO_CASE_DELETE_FAILED = 'Löschen hat nicht geklappt. Bitte versuche es erneut.';
 
 export const PHOTO_CASE_REFUSALS: Readonly<Record<string, string>> = {
   organization_changed: 'Du hast inzwischen den Betrieb gewechselt. Lade die Seite neu.',
@@ -10,5 +10,10 @@ export const PHOTO_CASE_REFUSALS: Readonly<Record<string, string>> = {
     'Dein Betrieb hat in 24 Stunden 500 Links erstellt, mehr geht nicht. Bitte versuche es später noch einmal.',
   photo_case_not_found: 'Diesen Kunden gibt es hier nicht mehr. Jemand hat ihn gelöscht.',
   photo_case_received: 'Der Kunde hat inzwischen alles geschickt. Ein weiterer Link ist nicht nötig.',
-  photo_case_has_request: 'Aus diesen Fotos ist inzwischen eine Anfrage geworden. Löschen geht nicht mehr.',
+  // The customer sent everything while the office confirmed: nobody has read it yet.
+  photo_case_has_request:
+    'Der Kunde hat inzwischen alles abgeschickt. Lies es zuerst, danach kannst du es löschen.',
+  photo_case_has_work: 'Löschen geht nicht mehr, weil daraus schon Arbeit entstanden ist.',
+  photo_case_in_use:
+    'Löschen geht nicht, weil an der Anfrage noch etwas hängt, zum Beispiel ein weiteres Dokument.',
 };

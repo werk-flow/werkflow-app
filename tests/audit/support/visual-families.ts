@@ -315,10 +315,16 @@ export const APP_FAMILIES: readonly AppFamily[] = [
   },
   {
     // The audit world's organization is not released for WerkFlow KI, so each of its pages says so. It has no
-    // automations either: `/automationen` is not found there, and audit:layout opens it with its data.
+    // automations either: `/automationen` is not found there, and audit:layout opens its pages with their data.
     id: 'ki',
     role: 'admin',
-    covers: ['/ki', '/ki/gedaechtnis', '/einstellungen/organisation/ki-wissen', '/automationen'],
+    covers: [
+      '/ki',
+      '/ki/gedaechtnis',
+      '/einstellungen/organisation/ki-wissen',
+      '/automationen',
+      '/automationen/[caseId]',
+    ],
     route: fixed('/ki'),
     heading: 'WerkFlow KI',
   },
