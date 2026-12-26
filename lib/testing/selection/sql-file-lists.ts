@@ -257,3 +257,10 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];
+
+/** The clock's live segments, the job they start on, and the rule a captured break follows (`sql:p1-21`). */
+export const TIME_SEGMENT_SQL_FILES: readonly string[] = [
+  'p1_21_time_segments.sql',
+  'clock_job_row_lock.sql',
+  'captured_break_rule.sql',
+];
