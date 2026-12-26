@@ -40,7 +40,11 @@ mock.module('@/lib/supabase/admin', () => ({
       }
       assert.equal(name, 'apply_photo_case_retention');
       const caseId = String(args.p_case_id);
-      assert.equal(args.p_organization_id, organizationOf(caseId), 'the deletion left the organization of its case');
+      assert.equal(
+        args.p_organization_id,
+        organizationOf(caseId),
+        'the deletion left the organization of its case',
+      );
       applied.push(caseId);
       const outcome = outcomes.get(caseId);
       if (outcome === 'fail') return failure;
@@ -70,7 +74,9 @@ logged.length = 0;
 // More due cases than one page, and the failed ones stand on both sides of the page's end.
 const cases = Array.from({ length: 203 }, (_, index) => id(index + 1));
 due = cases;
-outcomes = new Map(cases.map((caseId, index) => [caseId, index % 2 === 0 ? 'case_deleted' : 'photos_deleted']));
+outcomes = new Map(
+  cases.map((caseId, index) => [caseId, index % 2 === 0 ? 'case_deleted' : 'photos_deleted']),
+);
 outcomes.set(id(1), 'fail');
 outcomes.set(id(200), 'fail');
 outcomes.set(id(202), 'not_due');
