@@ -26827,6 +26827,7 @@ export type Database = {
       record_client_communication_exception: {
         Args: {
           p_actor_id: string;
+          p_attempt_key?: string;
           p_channel: string;
           p_client_id: string;
           p_contact_id: string;
@@ -26835,7 +26836,7 @@ export type Database = {
           p_reason: string;
           p_warnings: Json;
         };
-        Returns: string;
+        Returns: undefined;
       };
       record_client_price_condition: {
         Args: {
