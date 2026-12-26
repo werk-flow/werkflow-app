@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
+import { Field, type FieldProps } from '@/components/ui/field';
 import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -16,19 +17,24 @@ export type FieldRowLayout = 'row' | 'card';
 
 export type FieldCell = {
   key: string;
-  /** The bare control in the table. In the card a `Field density="form"` labels it and makes it 44 px high. */
+  /** The bare control, or something that is no field, such as a group of buttons. */
   content: ReactNode;
-  /** A few characters under a short label: in the card two such fields that follow each other share a line. */
+  /** Names the control once for both layouts. The table hides the label, because its header shows it. */
+  field?: Pick<FieldProps, 'label' | 'htmlFor' | 'required' | 'error'>;
+  /**
+   * In the card two short fields that follow each other share a line. Only for a few characters under a
+   * short label: a label that wraps pushes its field below its neighbour's.
+   */
   short?: boolean;
 };
 
-/** One row of the table (with an error row below it) or its phone card. */
+/** One row of the table or its phone card. */
 export function FieldRow({
   layout,
   name,
   form,
   cells,
-  error,
+  error = null,
 }: {
   layout: FieldRowLayout;
   /** What the row's fields are about. */
@@ -39,7 +45,8 @@ export function FieldRow({
    */
   form?: ReactNode;
   cells: readonly FieldCell[];
-  error: string | null;
+  /** A message about the whole row, such as a refused save. A field's own error belongs to its cell. */
+  error?: string | null;
 }) {
   if (layout === 'card') {
     return (
@@ -47,14 +54,20 @@ export function FieldRow({
         <div className="font-medium wrap-anywhere">{name}</div>
         {form}
         <div className="flex flex-wrap gap-x-3 gap-y-4">
-          {cells.map((cell) => (
+          {cells.map(({ key, content, field, short }) => (
             // A short field without a short neighbour grows to the whole line. A long word breaks inside its half.
             <div
-              key={cell.key}
-              className={cn('min-w-0 grow wrap-anywhere', cell.short ? 'basis-2/5' : 'basis-full')}
+              key={key}
+              className={cn('min-w-0 grow wrap-anywhere', short ? 'basis-2/5' : 'basis-full')}
               style={{ hyphens: 'auto' }}
             >
-              {cell.content}
+              {field ? (
+                <Field density="form" {...field}>
+                  {content}
+                </Field>
+              ) : (
+                content
+              )}
             </div>
           ))}
         </div>
@@ -62,15 +75,25 @@ export function FieldRow({
       </ListRow>
     );
   }
+  // An error makes one cell taller; on the baseline the row's name and fields still share a line.
+  const align = cells.some(({ field }) => field?.error) ? 'align-baseline' : undefined;
   return (
     <>
-      <TableRow>
-        <TableCell className="font-medium">
+      <TableRow className={error ? 'border-b-0' : undefined}>
+        <TableCell className={cn('font-medium', align)}>
           {name}
           {form}
         </TableCell>
-        {cells.map((cell) => (
-          <TableCell key={cell.key}>{cell.content}</TableCell>
+        {cells.map(({ key, content, field }) => (
+          <TableCell key={key} className={align}>
+            {field ? (
+              <Field density="table" hideLabel {...field}>
+                {content}
+              </Field>
+            ) : (
+              content
+            )}
+          </TableCell>
         ))}
       </TableRow>
       {error && (

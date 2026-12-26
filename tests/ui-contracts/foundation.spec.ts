@@ -134,13 +134,13 @@ for (const width of [375, 1280]) {
       expect(sizes[1]).toEqual(sizes[0]);
     });
 
-    test('a table of fields pairs its short fields on the phone and keeps one line per row on desktop', async () => {
+    test('a table of fields pairs its short fields on the phone and shows an error in the row of its field', async () => {
       const fields = page.getByRole('region', { name: 'Felder' });
       const labels = ['Stundensatz (€)', 'Zuschlag (%)', 'Text auf der Rechnung', 'Kostenstelle'];
       const field = (label: string, name: string) =>
         fields.getByLabel(`${label} für ${name}`, { exact: true }).filter({ visible: true });
       const refusedRow = 'Notdienst an Sonn- und Feiertagen';
-      for (const name of ['Montage', refusedRow]) {
+      for (const name of ['Montage', refusedRow, 'Wartung']) {
         const row = labels.map((label) => field(label, name));
         // Tab goes through a row in the order the eye reads it.
         await row[0]?.focus();
@@ -177,10 +177,51 @@ for (const width of [375, 1280]) {
           await expect(field(label, name)).toBeFocused();
         }
       }
-      const refused = field('Stundensatz (€)', refusedRow);
-      await expect(refused).toHaveAttribute('aria-invalid', 'true');
-      if (width === 1280) return;
-      await expect(refused).toHaveAccessibleDescription('Gib den Stundensatz an.');
+      for (const [label, message] of [
+        ['Stundensatz (€)', 'Gib den Stundensatz an.'],
+        ['Kostenstelle', 'Gib eine Kostenstelle mit genau vier Ziffern an.'],
+      ] as const) {
+        await expect(field(label, refusedRow)).toHaveAttribute('aria-invalid', 'true');
+        await expect(field(label, refusedRow)).toHaveAccessibleDescription(message);
+      }
+      if (width === 1280) {
+        const measured = await fields.locator('tbody:has([role="alert"])').evaluate((body) => {
+          const alerts = [...body.querySelectorAll<HTMLElement>('[role="alert"]')];
+          const rows = () =>
+            [...body.querySelectorAll('tr')].map((row) => ({
+              height: row.getBoundingClientRect().height,
+              columns: [...row.cells].map((cell) => cell.getBoundingClientRect().width),
+            }));
+          const placed = alerts.map((alert) => {
+            const box = alert.getBoundingClientRect();
+            const input = alert.closest('td')?.querySelector('input')?.getBoundingClientRect();
+            const row = alert.closest('tr')?.getBoundingClientRect();
+            return {
+              sign: alert.querySelector('svg') !== null,
+              underItsField: input !== undefined && box.left === input.left && box.top > input.bottom,
+              inItsColumn:
+                input !== undefined && box.right <= input.right && alert.scrollWidth <= alert.clientWidth,
+              aboveTheLine: row !== undefined && box.bottom < row.bottom,
+            };
+          });
+          const shown = rows();
+          for (const alert of alerts) alert.style.display = 'none';
+          const without = rows();
+          for (const alert of alerts) alert.style.display = '';
+          return { placed, shown, without };
+        });
+        const inPlace = { sign: true, underItsField: true, inItsColumn: true, aboveTheLine: true };
+        expect(measured.placed).toEqual([inPlace, inPlace]);
+        const [before, refused, after] = measured.shown;
+        // One row per entry: the messages open no row of their own.
+        expect(measured.shown).toHaveLength(3);
+        // The messages, however long, move no column and no other row.
+        expect([before, after]).toEqual([measured.without[0], measured.without[2]]);
+        expect(refused?.columns).toEqual(before?.columns);
+        // The field, the cell's padding and its halves of the lines around: what a row without an error always took.
+        expect([before?.height, after?.height]).toEqual([53, 52.5]);
+        return;
+      }
       // No label is too long for its half: the words themselves are measured, because they spill without
       // widening their field.
       const spilled = await fields.locator('[data-slot="list-row"]:visible').evaluateAll((cards) =>

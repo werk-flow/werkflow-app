@@ -11,7 +11,6 @@ import {
 import { useBanner } from '@/components/ui/banner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -46,16 +45,6 @@ function PayrollCodeRowView({
   error: boolean;
   onChange: (code: string) => void;
 }) {
-  const input = (
-    <Input
-      id={codeInputId(layout, codeRow.key)}
-      value={code}
-      onChange={(event) => onChange(event.target.value)}
-      autoComplete="off"
-      aria-label={`Lohnart-Code für ${codeRow.label}`}
-      aria-invalid={error || undefined}
-    />
-  );
   return (
     <FieldRow
       layout={layout}
@@ -63,17 +52,22 @@ function PayrollCodeRowView({
       cells={[
         {
           key: 'code',
-          content:
-            layout === 'row' ? (
-              input
-            ) : (
-              <Field density="form" label="Lohnart-Code" htmlFor={codeInputId(layout, codeRow.key)} required>
-                {input}
-              </Field>
-            ),
+          field: {
+            label: 'Lohnart-Code',
+            htmlFor: codeInputId(layout, codeRow.key),
+            required: true,
+            error: error && CODE_ERROR,
+          },
+          content: (
+            <Input
+              value={code}
+              onChange={(event) => onChange(event.target.value)}
+              autoComplete="off"
+              aria-label={`Lohnart-Code für ${codeRow.label}`}
+            />
+          ),
         },
       ]}
-      error={error ? CODE_ERROR : null}
     />
   );
 }

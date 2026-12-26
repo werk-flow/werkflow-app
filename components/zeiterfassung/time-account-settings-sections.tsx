@@ -62,36 +62,17 @@ function PolicyChoiceButtons({
   );
 }
 
-/** The table row takes the bare controls; a card labels each one and puts the rules last. */
+/** The table shows the rules first; a card puts them last, below the date and the reason they take. */
 function policyAssignmentCells(
   layout: FieldRowLayout,
-  { choices, validFrom, reason }: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
+  controls: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
 ): FieldCell[] {
-  return layout === 'row'
-    ? [
-        { key: 'policy', content: choices },
-        { key: 'validFrom', content: validFrom },
-        { key: 'reason', content: reason },
-      ]
-    : [
-        {
-          key: 'validFrom',
-          content: (
-            <Field density="form" label="Gültig ab" required>
-              {validFrom}
-            </Field>
-          ),
-        },
-        {
-          key: 'reason',
-          content: (
-            <Field density="form" label="Grund" required>
-              {reason}
-            </Field>
-          ),
-        },
-        { key: 'policy', content: choices },
-      ];
+  const choices = { key: 'policy', content: controls.choices };
+  const fields = [
+    { key: 'validFrom', field: { label: 'Gültig ab', required: true }, content: controls.validFrom },
+    { key: 'reason', field: { label: 'Grund', required: true }, content: controls.reason },
+  ];
+  return layout === 'row' ? [choices, ...fields] : [...fields, choices];
 }
 
 function EmployeeTimePolicyAssignment({
