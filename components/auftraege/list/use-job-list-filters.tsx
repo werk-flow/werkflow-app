@@ -50,7 +50,7 @@ function DateFields({
   offersUndated,
 }: Omit<JobListFiltersInput, 'members'> & { id: string }) {
   const bound = (label: string, key: 'dateFrom' | 'dateTo', controlId?: string) => (
-    <Field label={label} {...(controlId && { htmlFor: controlId })}>
+    <Field density="form" label={label} {...(controlId && { htmlFor: controlId })}>
       <DatePicker
         size="filter"
         value={filters[key] ? new Date(`${filters[key]}T00:00:00`) : undefined}
@@ -96,7 +96,7 @@ export function useJobListFilters({
       ...worker,
       value: chosenRecords(filters.employeeIds, workers),
       fields: (id) => (
-        <Field label={worker.label} htmlFor={id}>
+        <Field density="form" label={worker.label} htmlFor={id}>
           <SearchableMultiSelect
             options={workers}
             selectedIds={filters.employeeIds}
@@ -122,7 +122,7 @@ export function useJobListFilters({
       ...customer,
       value: chosenRecords(filters.clientIds, customers.options),
       fields: (id) => (
-        <Field label={customer.label} htmlFor={id}>
+        <Field density="form" label={customer.label} htmlFor={id}>
           <SearchableMultiSelect
             {...customers}
             selectedIds={filters.clientIds}
@@ -138,12 +138,15 @@ export function useJobListFilters({
       ...type,
       value: ENTRY_TYPES.find((option) => option.value === filters.entryType)?.label ?? ANY,
       fields: (id) => (
-        <Field label={type.label} htmlFor={id}>
-          <RadioGroup
-            options={ENTRY_TYPES}
-            value={filters.entryType}
-            onChange={(entryType) => onChange({ ...filters, entryType })}
-          />
+        <Field density="form" label={type.label} htmlFor={id}>
+          {/* The popover holds two choices in a row, not three: one per line. */}
+          <div className="sm:max-w-40">
+            <RadioGroup
+              options={ENTRY_TYPES}
+              value={filters.entryType}
+              onChange={(entryType) => onChange({ ...filters, entryType })}
+            />
+          </div>
         </Field>
       ),
       ...(filters.entryType !== 'alle' && { clear: () => onChange({ ...filters, entryType: 'alle' }) }),
