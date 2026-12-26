@@ -6,7 +6,7 @@
 // supabase/tests/offers.sql and offer_sending.sql prove the functions' refusals, grants and history.
 import assert from 'node:assert/strict';
 import { mock } from 'bun:test';
-import { CALLER_ID, ORGANIZATION_A, signInAs } from './action-boundary-world';
+import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { assertRefused, refuseForeignIds } from './operations-boundary-refusals';
 import { installPageWorld, refusal, renderTree } from './page-render';
 
@@ -373,7 +373,7 @@ assert.deepEqual(
 
 // A site may lack address parts (client_sites.street, postal_code and city allow null):
 // its offer still reads, and the header names what the site has.
-const { readOfferWithRevisions } = await import('@/lib/offers/reads');
+const { readOfferPreview, readOfferWithRevisions } = await import('@/lib/offers/reads');
 /** get_offer_with_revisions's answer: the offer as get_offer_with_costs answers it, no sent revision and no decision. */
 const pageOf = (offer: unknown) => ({ offer, revisions: [], decisions: { acceptances: [], closing: null } });
 world.rpc = ({ name }) =>
@@ -413,6 +413,49 @@ world.rpc = ({ name }) =>
     : { data: null, error: null };
 const sparse = (await readOfferWithRevisions(ORGANIZATION_A, ownOfferId))?.offer;
 assert.equal(sparse?.site?.address, '12345');
+
+// The list's preview reads one offer's Einsatzort and responsible person for the office of its organization.
+const site = { name: 'Lindenhof 3', street: 'Lindenhof 3', postal_code: '34117', city: 'Kassel' };
+const profile = { first_name: 'Karla', last_name: 'Berger', email: null };
+const offerRow = { id: ownOfferId, organization_id: ORGANIZATION_A };
+world.tables.offers = [
+  { ...offerRow, owner_user_id: CALLER_ID, client_sites: site },
+  { id: foreignOfferId, organization_id: ORGANIZATION_B, owner_user_id: CALLER_ID, client_sites: site },
+];
+world.tables.profiles = [{ id: CALLER_ID, ...profile }];
+signInAs(world, 'employee');
+await assertRefused(
+  world,
+  [['readOfferPreview', () => readOfferPreview(ownOfferId)]],
+  { success: false, error: 'not_authorized' },
+  'none',
+);
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await readOfferPreview(ownOfferId), {
+    success: true,
+    preview: {
+      site: { name: 'Lindenhof 3', address: 'Lindenhof 3, 34117 Kassel' },
+      ownerName: 'Karla Berger',
+    },
+  });
+  assert.deepEqual(
+    await readOfferPreview(foreignOfferId),
+    { success: false, error: 'offer_not_found' },
+    'another organization’s offer showed its site and owner',
+  );
+}
+// A failed lookup is a failure of the whole read, never an offer without a site or an owner.
+for (const table of ['offers', 'profiles']) {
+  world.failingTables.add(table);
+  assert.deepEqual(await readOfferPreview(ownOfferId), { success: false, error: 'load_failed' }, table);
+  world.failingTables.clear();
+}
+world.tables.offers = [{ ...offerRow, owner_user_id: null, client_sites: null }];
+assert.deepEqual(await readOfferPreview(ownOfferId), {
+  success: true,
+  preview: { site: null, ownerName: null },
+});
 
 // A stored cost above what the editor takes (any article price may stand there) still loads, a
 // Position saved before price sources were kept reads as „manuell“, and one without a type as normal.

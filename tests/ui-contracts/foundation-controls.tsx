@@ -278,6 +278,9 @@ function TextFields() {
         <Field density="form" label="Auswahl">
           <RadioGroup options={PEOPLE} value="mara" onChange={ignore} />
         </Field>
+        <Field density="form" label="Auswahl untereinander">
+          <RadioGroup options={PEOPLE} value="mara" onChange={ignore} stacked />
+        </Field>
         <Field density="form" label="Auswahl gesperrt">
           <RadioGroup options={PEOPLE} value="mara" onChange={ignore} disabled />
         </Field>

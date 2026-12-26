@@ -35,6 +35,7 @@ import { readKiFileUrlContract } from './ki-files-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
+import { readOfferPreviewContract } from './offer-list-boundaries';
 import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
 import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
@@ -132,6 +133,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'offer-preview') return readOfferPreviewContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

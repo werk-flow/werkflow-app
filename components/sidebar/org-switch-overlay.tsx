@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { PageShell } from '@/components/shared/page-shell';
 import { RoleName } from '@/components/sidebar/role-name';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 import { AI_PRODUCT_NAME } from '@/lib/ai/name';
 
 /** Renders a skeleton; the overlay calls it, and the skeleton it returns renders as its own component. */
@@ -232,7 +233,12 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
   [
     '/angebote',
     angebote(),
-    () => import('@/components/angebote/offers-skeleton').then((m) => angebote(m.OffersPageSkeleton)),
+    () =>
+      import('@/components/angebote/offer-list-skeleton').then(({ OffersPageSkeleton }) =>
+        page(function OffersSwitchSkeleton() {
+          return <OffersPageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
+        }),
+      ),
   ],
   [
     '/rechnungen',

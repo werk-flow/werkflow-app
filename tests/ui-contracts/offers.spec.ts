@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import { uuidSchema } from '@/lib/validation/uuid';
 import { saveOfferContentSchema } from '@/lib/offers/action-schemas';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
-import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
 import { expectDockedActions } from './dialog-actions';
 import { switchScheme } from '../../lib/testing/scheme';
 
@@ -29,6 +29,356 @@ test('a create without title or customer marks both fields, focuses the first an
   await expect(dialog.getByText('Gib dem Angebot einen Titel.')).toHaveCount(0);
   await expect(dialog.getByRole('combobox', { name: 'Kunde' })).toBeFocused();
   expect(await page.evaluate(() => window.uiContractOfferCreates)).toBe(0);
+});
+
+/** Commits the list's latest navigation, as the router does once the server page has arrived. */
+async function commitOfferList(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const request = window.listNavigationContract.requests.pop();
+    if (!request) throw new Error('expected a list navigation');
+    window.listNavigationContract.commit(request);
+    return request;
+  });
+}
+
+const openOfferList = (page: Page) =>
+  openContractFixture(page, 'offer-list', { stylesheet: true, heading: 'Angebote' });
+
+test('the offer list filters by status and customer, and a chip clears one of them', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  const links = page.getByRole('table').getByRole('link');
+  await expect(links).toHaveText(['Austausch Gastherme', 'Steigleitungen erneuern']);
+
+  await page.getByRole('button', { name: 'Status: Alle' }).click();
+  await page.getByRole('radio', { name: 'Entwurf' }).click();
+  // The choice shows before the server page arrives.
+  await expect(page.getByRole('button', { name: 'Status: Entwurf entfernen' })).toBeVisible();
+  await expect(links).toHaveCount(2);
+  expect(await commitOfferList(page)).toBe('/ui-contracts?status=entwurf&page=1');
+  await expect(links).toHaveText(['Steigleitungen erneuern']);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Kunde: Alle' }).click();
+  await page.getByRole('combobox', { name: 'Kunde' }).click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() =>
+    window.optionContract.resolve(0, [
+      { value: '94000000-0000-4000-8000-000000000001', label: 'Familie Berger' },
+      { value: '94000000-0000-4000-8000-000000000002', label: 'Hausverwaltung Lindenhof GmbH' },
+    ]),
+  );
+  await page.getByRole('option', { name: 'Familie Berger' }).click();
+  await expect(page.getByRole('button', { name: 'Kunde: Familie Berger entfernen' })).toBeVisible();
+  await commitOfferList(page);
+  // The customer has no draft: the filters explain it, and the reset clears them together.
+  await expect(visibleText(page, 'Keine Angebote gefunden')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kunde: Familie Berger entfernen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Status: Entwurf entfernen' }).click();
+  expect(await commitOfferList(page)).toBe('/ui-contracts?page=1&kunde=94000000-0000-4000-8000-000000000001');
+  await expect(links).toHaveText(['Austausch Gastherme']);
+  await page.getByRole('button', { name: 'Kunde: Familie Berger entfernen' }).click();
+  expect(await commitOfferList(page)).toBe('/ui-contracts?page=1');
+  await expect(links).toHaveCount(2);
+});
+
+test('a wide list previews one offer, reads only that offer and keeps the direct link', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  const reads = () => page.evaluate(() => window.offerPreviewContract.requests);
+  await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
+  expect(await reads()).toEqual(['offer-therme']);
+
+  const second = page.getByRole('row', { name: /Steigleitungen erneuern/ });
+  const opener = second.getByRole('button', { name: 'Vorschau: ANG-2026-0041 Steigleitungen erneuern' });
+  await second.getByText('30.11.2099').click();
+  await expect(opener).toHaveAttribute('aria-pressed', 'true');
+  await expect(second.getByRole('link')).toHaveAttribute('href', '/angebote/offer-steigleitung');
+  await expect(pane.getByRole('link', { name: 'Öffnen' })).toHaveAttribute(
+    'href',
+    '/angebote/offer-steigleitung',
+  );
+  await expect(pane.getByText('WEG Lindenstraße 5')).toBeVisible();
+  expect(await reads()).toEqual(['offer-therme', 'offer-steigleitung']);
+  // The first offer's late answer belongs to a row that is no longer open.
+  await page.evaluate(() =>
+    window.offerPreviewContract.answer(0, {
+      success: true,
+      preview: { site: { name: 'Haus Berger', address: 'Gartenstraße 14' }, ownerName: 'Karla Berg' },
+    }),
+  );
+  await expect(pane.getByText('Haus Berger')).toHaveCount(0);
+  await page.evaluate(() =>
+    window.offerPreviewContract.answer(1, {
+      success: true,
+      preview: { site: null, ownerName: 'Konrad Vogt' },
+    }),
+  );
+  await expect(pane.getByText('Konrad Vogt')).toBeVisible();
+  await expect(pane.getByRole('definition').filter({ hasText: /^—$/ })).toHaveCount(1);
+
+  // A newer offer joins the list above without taking the preview over.
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Vorschau:/, pressed: true })).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+const PREVIEW_TABLES = ['offers', 'client_sites', 'profiles'] as const;
+const previewReads = (page: Page) => page.evaluate(() => window.offerPreviewContract.requests);
+const answerPreview = (page: Page, index: number, ownerName: string) =>
+  page.evaluate(
+    ([read, name]) =>
+      window.offerPreviewContract.answer(read, { success: true, preview: { site: null, ownerName: name } }),
+    [index, ownerName] as const,
+  );
+/** Another session's change, with the shared debounce passed. */
+async function changeElsewhere(page: Page, table: (typeof PREVIEW_TABLES)[number]): Promise<void> {
+  await page.evaluate((changed) => window.calendarContract.emit(changed), table);
+  await page.clock.runFor(1_100);
+}
+
+test('an open preview keeps its offer and reads its facts again after a change elsewhere', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await answerPreview(page, 0, 'Konrad Vogt');
+  await expect(pane.getByText('Konrad Vogt')).toBeVisible();
+  // The same filters, read again with a newer offer on top.
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveText([
+    'Bad im Dachgeschoss',
+    'Austausch Gastherme',
+    'Steigleitungen erneuern',
+  ]);
+  await expect(pane.getByRole('heading', { name: 'Austausch Gastherme' })).toBeVisible();
+  let shown = 'Konrad Vogt';
+  for (const [index, table] of PREVIEW_TABLES.entries()) {
+    await changeElsewhere(page, table);
+    expect(await previewReads(page)).toHaveLength(index + 2);
+    // The known facts stay while the next read runs.
+    await expect(pane.getByText(shown)).toBeVisible();
+    shown = `Stand ${table}`;
+    await answerPreview(page, index + 1, shown);
+    await expect(pane.getByText(shown)).toBeVisible();
+  }
+  expect(new Set(await previewReads(page))).toEqual(new Set(['offer-therme']));
+
+  // A later read that fails marks the facts as possibly outdated.
+  await changeElsewhere(page, 'client_sites');
+  await page.evaluate(() => window.offerPreviewContract.answer(4, { success: false, error: 'load_failed' }));
+  await expect(pane.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  await expect(pane.getByText(shown)).toBeVisible();
+});
+
+test('a closed preview and a narrow list neither read nor listen', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await answerPreview(page, 0, 'Konrad Vogt');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  for (const width of [1920, 1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
+    for (const table of PREVIEW_TABLES) await changeElsewhere(page, table);
+    expect(await previewReads(page)).toEqual(['offer-therme']);
+  }
+});
+
+test('a closed offer preview stays closed when the window narrows and widens', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  const openers = page.getByRole('button', { name: /^Vorschau:/ });
+  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+  // The chosen offer survives the narrow window.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(openers).toHaveCount(0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(openers).toHaveCount(0);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(openers).toHaveCount(2);
+  await expect(pane).toHaveCount(0);
+});
+
+test('a failed offer list read keeps the chosen offer for the next good one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await page.getByRole('button', { name: /^Vorschau: ANG-2026-0041/ }).click();
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+  await expect(pane.getByRole('heading', { name: 'Steigleitungen erneuern' })).toBeVisible();
+});
+
+test('the customer filter names its customer as the list does and never shows an id', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  const customer = '94000000-0000-4000-8000-000000000001';
+  const chip = (name: string) => page.getByRole('button', { name: `Kunde: ${name} entfernen` });
+  // No row names the customer, and the lookup is pending.
+  await page.evaluate((id) => window.listNavigationContract.commit(`?status=entwurf&kunde=${id}`), customer);
+  await expect(chip('1 Kunde')).toBeVisible();
+  await page.getByRole('button', { name: 'Kunde: 1 Kunde', exact: true }).click();
+  const field = page.getByRole('combobox', { name: 'Kunde' });
+  await expect(field).toHaveText('1 Kunde');
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(1);
+  await page.evaluate(() => window.optionContract.fail(0));
+  await field.click();
+  await expect.poll(() => page.evaluate(() => window.optionContract.requests.length)).toBe(2);
+  await expect(field).toHaveText('1 Kunde');
+  await page.evaluate((id) => {
+    const berger = { value: id, label: 'Familie Berger' };
+    window.optionContract.resolve(1, [berger], [berger]);
+  }, customer);
+  await expect(field).toHaveText('Familie Berger');
+  await expect(chip('Familie Berger')).toBeVisible();
+
+  // A rename reaches the list first; the picker still holds the old name.
+  await page.evaluate((id) => window.listNavigationContract.commit(`?umbenannt=1&kunde=${id}`), customer);
+  await expect(page.getByRole('table').getByRole('link')).toHaveText(['Austausch Gastherme']);
+  await expect(chip('Familie Berger-Lang')).toBeVisible();
+  await expect(field).toHaveText('Familie Berger-Lang');
+});
+
+test('a failed first preview read keeps the row facts and repeats alone', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openOfferList(page);
+  const pane = page.getByRole('complementary');
+  await page.evaluate(() => window.offerPreviewContract.answer(0, { success: false, error: 'load_failed' }));
+  await expect(pane.getByRole('alert')).toContainText(
+    'Einsatzort und verantwortliche Person konnten nicht geladen werden',
+  );
+  await expect(pane.getByText('Familie Berger')).toBeVisible();
+  await pane.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await page.evaluate(() =>
+    window.offerPreviewContract.answer(1, {
+      success: true,
+      preview: { site: { name: 'Haus Berger', address: 'Gartenstraße 14, 34117 Kassel' }, ownerName: null },
+    }),
+  );
+  await expect(pane.getByText('Gartenstraße 14, 34117 Kassel')).toBeVisible();
+  await expect(pane.getByRole('alert')).toHaveCount(0);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([]);
+});
+
+test('a failed offer list keeps its tools and hides the create button until it loads', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  const create = page.getByRole('button', { name: 'Angebot anlegen' });
+  await expect(create).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
+  await expect(create).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeEnabled();
+  await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
+  await expect(create).toBeVisible();
+});
+
+test('„Angebot anlegen“ is busy while the offers load and opens nothing over a failed list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openOfferList(page);
+  await page.evaluate(() => window.listNavigationContract.commit('?laden=1'));
+  const create = page.getByRole('button', { name: 'Angebot anlegen' });
+  await expect(create).toHaveAttribute('aria-busy', 'true');
+  await create.dispatchEvent('click');
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(page.getByRole('alert')).toContainText('Angebote konnten nicht geladen werden');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?page=1'));
+  await expect(create).not.toHaveAttribute('aria-busy');
+  await create.click();
+  await expect(page.getByRole('dialog', { name: 'Angebot anlegen' })).toBeVisible();
+});
+
+for (const width of [1280, 1920])
+  test(`the server draws the offer table as wide as the live one at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openHydrationFixture(page, 'offer-list-hydration');
+    const css = process.env.WERKFLOW_UI_CONTRACT_CSS;
+    if (!css) throw new Error('Run through bun tests/ui-contracts/run.ts.');
+    await page.addStyleTag({ path: css });
+    const heading = page.getByRole('columnheader', { name: 'Angebot' });
+    const columnWidth = () => heading.evaluate((cell) => cell.getBoundingClientRect().width);
+    const served = await columnWidth();
+    await page.evaluate(() => window.hydrationContract.change());
+    await expect(page).toHaveTitle('Angebote sind bedienbar');
+    // Only the wide list has a preview, and only there does opening the page read one.
+    await expect(page.getByRole('button', { name: /^Vorschau:/ })).toHaveCount(width === 1920 ? 2 : 0);
+    expect(await page.evaluate(() => window.offerPreviewContract.requests)).toEqual(
+      width === 1920 ? ['offer-therme'] : [],
+    );
+    expect(await columnWidth()).toBe(served);
+  });
+
+test('a phone lists each offer as one link with its customer, recipient, number and date', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openOfferList(page);
+  const link = page.getByRole('link', { name: 'Angebot öffnen: ANG-2026-0041 Steigleitungen erneuern' });
+  await expect(link).toHaveAttribute('href', '/angebote/offer-steigleitung');
+  await expect(link).toContainText('Hausverwaltung Lindenhof GmbH');
+  await expect(link).toContainText('Rechnung an WEG Lindenstraße 5');
+  await expect(link).toContainText('ANG-2026-0041 · gültig bis 30.11.2099');
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('dialog', { name: 'Filter' }).getByText('Entwurf').click();
+  expect(await commitOfferList(page)).toBe('/ui-contracts?status=entwurf&page=1');
+  expect(await page.evaluate(() => window.offerPreviewContract.requests)).toEqual([]);
+});
+
+test('the area links keep keyboard focus and scroll between the list and a catalog', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openOfferList(page);
+  const nav = page.getByRole('navigation', { name: 'Angebotsbereiche' });
+  const offset = () => nav.locator('[data-scroll-region]').evaluate((strip) => strip.scrollLeft);
+  await expect(nav.getByRole('link')).toHaveText([
+    'Angebote',
+    'Leistungen',
+    'Leistungspakete',
+    'Textbausteine',
+  ]);
+  const first = nav.getByRole('link', { name: 'Angebote', exact: true });
+  await first.focus();
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press('Tab');
+  const last = nav.getByRole('link', { name: 'Textbausteine' });
+  await expect(last).toBeFocused();
+  await page.evaluate(() => window.listNavigationContract.commit('/angebote/textbausteine?katalog=1'));
+  await expect(visibleText(page, 'Katalog')).toBeVisible();
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-current', 'page');
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  expect(await offset()).toBeGreaterThan(0);
+  // Back by keyboard: the list's strip starts where the catalog's stood.
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press('Shift+Tab');
+  await expect(first).toBeFocused();
+  const scrolled = await offset();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts'));
+  await expect(textInDom(page, 'Katalog')).toHaveCount(0);
+  await expect(first).toBeFocused();
+  expect(await offset()).toBe(scrolled);
 });
 
 // „Angebotskopf bearbeiten“: the submit stays enabled; a press without title

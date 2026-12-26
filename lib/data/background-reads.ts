@@ -76,6 +76,7 @@ import { getCompletedVisitPage, getServiceReportDelivery } from '@/lib/service-r
 import { getInvoiceDeliveryDefaults } from '@/lib/invoices/delivery-actions';
 import { getOfferRevisionDelivery } from '@/lib/offers/delivery-read';
 import { offerRevisionRefSchema } from '@/lib/offers/delivery-types';
+import { readOfferPreview } from '@/lib/offers/reads';
 import { maintenanceWorkspaceQuerySchema } from '@/lib/maintenance/workspace-page';
 import { getAssignmentTeamOptions } from '@/lib/qualifications/actions';
 import {
@@ -330,6 +331,7 @@ export const BACKGROUND_READS = {
     getInvoiceDeliveryDefaults(input.invoiceId),
   ),
   'offer-revision-delivery': defineRead(offerRevisionRefSchema, (input) => getOfferRevisionDelivery(input)),
+  'offer-preview': defineRead(z.object({ offerId: uuidSchema }), (input) => readOfferPreview(input.offerId)),
   'work-templates': defineRead(noInput, () => getWorkTemplates()),
   'work-template-detail': defineRead(z.object({ templateId: uuidSchema }), (input) =>
     getWorkTemplate(input.templateId),

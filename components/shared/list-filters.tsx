@@ -1,17 +1,21 @@
 'use client';
 
-import { ChevronDown, SlidersHorizontal, X, type LucideIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
+import {
+  FilterButtonWords,
+  FilterSheetButtonWords,
+  ListFilterSheetSkeleton,
+  ListFiltersSkeleton,
+  trigger,
+  valueTrigger,
+  type FilterButton,
+} from '@/components/shared/list-filter-buttons';
 import { Button } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
-type Filter = {
-  label: string;
-  icon: LucideIcon;
-  /** A multi-select can summarize its values with a count. */
-  value: string | number;
+type Filter = FilterButton & {
   fields: (id: string) => ReactNode;
   clear?: () => void;
 };
@@ -32,25 +36,12 @@ function FilterFields({ filter }: { filter: Filter }) {
   );
 }
 
-const trigger = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
-/** The label steps back behind its semibold value; a button that shows only a word keeps the button's weight. */
-const valueTrigger = `${trigger} font-medium`;
-
 export function ListFilters({ filters, loading }: Props) {
+  if (loading) return <ListFiltersSkeleton filters={filters} />;
   return filters.map((filter) => {
-    const { label, icon: Icon, value } = filter;
-    const words = (
-      <>
-        <Icon />
-        {label}: <span className="truncate font-semibold text-foreground">{value}</span>
-        <ChevronDown />
-      </>
-    );
-    return loading ? (
-      <ButtonSkeleton key={label} variant="outline" buttonClassName={valueTrigger}>
-        {words}
-      </ButtonSkeleton>
-    ) : (
+    const { label, icon, value } = filter;
+    const words = <FilterButtonWords label={label} icon={icon} value={value} />;
+    return (
       <Popover key={label}>
         <PopoverTrigger asChild>
           <Button variant="outline" className={valueTrigger}>
@@ -67,18 +58,8 @@ export function ListFilters({ filters, loading }: Props) {
 
 export function ListFilterSheet({ filters, loading }: Props) {
   const count = filters.filter((filter) => filter.clear).length;
-  const words = (
-    <>
-      <SlidersHorizontal />
-      Filter{count > 0 && <span className="tabular-nums">{count}</span>}
-    </>
-  );
-  if (loading)
-    return (
-      <ButtonSkeleton variant="outline" buttonClassName={trigger}>
-        {words}
-      </ButtonSkeleton>
-    );
+  if (loading) return <ListFilterSheetSkeleton count={count} />;
+  const words = <FilterSheetButtonWords count={count} />;
   return (
     <Sheet>
       <SheetTrigger asChild>

@@ -1,0 +1,158 @@
+import { useState } from 'react';
+
+import { AngeboteAreaFrame } from '@/components/angebote/angebote-area-frame';
+import { AngeboteNav } from '@/components/angebote/angebote-nav';
+import { OFFER_LIST } from '@/components/angebote/angebote-subpages';
+import { OffersContentLoading } from '@/components/angebote/offer-list-skeleton';
+import { OffersContent } from '@/components/angebote/offers-content';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { ListPage } from '@/components/shared/list-page';
+import { BannerProvider } from '@/components/ui/banner';
+import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import type { ActionResult } from '@/lib/action-result';
+import { parseOfferListQuery } from '@/lib/offers/list-page';
+import type { OfferListEntry, OfferPreview } from '@/lib/offers/types';
+import { z } from '@/lib/zod';
+import { useSearchParams } from './list-navigation-service-boundaries';
+
+// The offer list as its page mounts it: the URL selects the rows, and each preview read waits until
+// the spec answers it. `?neu=1` puts a newer offer first, `?umbenannt=1` renames the first customer,
+// `?laden=1` holds the page's read, `?fehler=1` fails it, and a path below `/angebote/` shows the frame the catalogs share.
+// Row changes come from `window.calendarContract.emit` (calendar-service-boundaries.tsx).
+type PreviewResult = ActionResult<{ preview: OfferPreview }>;
+declare global {
+  interface Window {
+    offerPreviewContract: {
+      requests: string[];
+      answer: (index: number, result: PreviewResult) => void;
+    };
+  }
+}
+const pending: Array<(result: PreviewResult) => void> = [];
+window.offerPreviewContract = {
+  requests: [],
+  answer(index, result) {
+    const settle = pending[index];
+    if (!settle) throw new Error(`no pending preview read ${index}`);
+    settle(result);
+  },
+};
+const previewInput = z.object({ offerId: z.string() });
+/** The `offer-preview` background read, held until the spec answers it. */
+export function readOfferPreviewContract(input: unknown): Promise<PreviewResult> {
+  window.offerPreviewContract.requests.push(previewInput.parse(input).offerId);
+  return new Promise((resolve) => pending.push(resolve));
+}
+
+const ORGANIZATION_ID = '20000000-0000-4000-8000-00000000000a';
+const BERGER = { clientId: '94000000-0000-4000-8000-000000000001', clientName: 'Familie Berger' };
+const LINDENHOF = {
+  clientId: '94000000-0000-4000-8000-000000000002',
+  clientName: 'Hausverwaltung Lindenhof GmbH',
+};
+const OFFERS: OfferListEntry[] = [
+  {
+    ...BERGER,
+    id: 'offer-therme',
+    offerNumber: 'ANG-2026-0042',
+    title: 'Austausch Gastherme',
+    status: 'gesendet',
+    recipientName: null,
+    validUntil: '2099-12-31',
+  },
+  {
+    ...LINDENHOF,
+    id: 'offer-steigleitung',
+    offerNumber: 'ANG-2026-0041',
+    title: 'Steigleitungen erneuern',
+    status: 'entwurf',
+    recipientName: 'WEG Lindenstraße 5',
+    validUntil: '2099-11-30',
+  },
+];
+const NEWER: OfferListEntry = {
+  ...BERGER,
+  id: 'offer-bad',
+  offerNumber: 'ANG-2026-0043',
+  title: 'Bad im Dachgeschoss',
+  status: 'entwurf',
+  recipientName: null,
+  validUntil: '2099-12-31',
+};
+
+function OfferList(): React.JSX.Element {
+  const params = Object.fromEntries(useSearchParams().entries());
+  const query = parseOfferListQuery(params);
+  // A read of the page brings new row objects for the same offers.
+  const [read, setRead] = useState({ key: '', entries: OFFERS });
+  const key = JSON.stringify(params);
+  if (read.key !== key)
+    setRead({
+      key,
+      entries: [...(params.neu ? [NEWER] : []), ...OFFERS]
+        .filter(
+          (offer) =>
+            (!query.status || offer.status === query.status) &&
+            (!query.clientId || offer.clientId === query.clientId) &&
+            offer.title.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
+        )
+        .map((offer) => ({
+          ...offer,
+          ...(params.umbenannt &&
+            offer.clientId === BERGER.clientId && { clientName: 'Familie Berger-Lang' }),
+        })),
+    });
+  return (
+    <ListPage
+      title={OFFER_LIST.title}
+      nav={<AngeboteNav />}
+      primary={{ kind: 'create', ...OFFER_LIST.primary }}
+    >
+      {params.laden ? (
+        <OffersContentLoading />
+      ) : (
+        <OffersContent
+          page={
+            params.fehler ? null : { entries: read.entries, total: read.entries.length, hasAnyOffer: true }
+          }
+          query={query}
+        />
+      )}
+    </ListPage>
+  );
+}
+
+export function OfferListContractFixture(): React.JSX.Element {
+  useSearchParams();
+  const catalog = window.location.pathname.startsWith('/angebote/');
+  return (
+    <BannerProvider>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION_ID,
+            name: 'Musterbetrieb Haustechnik GmbH',
+            uniqueCode: ORGANIZATION_ID,
+            role: 'buero',
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION_ID}
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <OpenDialogProvider>
+          <RealtimeProvider>
+            {catalog ? (
+              <AngeboteAreaFrame>
+                <p>Katalog</p>
+              </AngeboteAreaFrame>
+            ) : (
+              <OfferList />
+            )}
+          </RealtimeProvider>
+        </OpenDialogProvider>
+      </OrganizationProvider>
+    </BannerProvider>
+  );
+}

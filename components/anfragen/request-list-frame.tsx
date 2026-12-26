@@ -1,12 +1,11 @@
 'use client';
 
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { StatusPill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
-import { Table, TableBody } from '@/components/ui/table';
+import { ListTableFrame, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import type { RequestStatusFilter } from '@/lib/requests/list-page';
 import { REQUEST_LIST } from './request-list-copy';
 
@@ -40,7 +39,7 @@ export function RequestResults({
   );
 }
 
-const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
+export const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'summary',
     header: 'Anliegen',
@@ -80,24 +79,6 @@ const REQUEST_COLUMNS: readonly SkeletonColumn[] = [
   },
 ];
 
-/** The table around the live rows and their placeholders, so both share one set of column widths. */
-export function RequestTable({ children }: { children: ReactNode }) {
-  return (
-    <div className="hidden md:block">
-      <Table list>
-        <colgroup>
-          <col style={{ width: '44%' }} />
-          <col />
-          <col />
-          <col />
-        </colgroup>
-        <ColumnsTableHeader columns={REQUEST_COLUMNS} />
-        <TableBody>{children}</TableBody>
-      </Table>
-    </div>
-  );
-}
-
 export function RequestRowsSkeleton() {
   const count = 5;
   return (
@@ -120,9 +101,9 @@ export function RequestRowsSkeleton() {
           />
         ))}
       </ListPageRows>
-      <RequestTable>
+      <ListTableFrame columns={REQUEST_COLUMNS}>
         <SkeletonRows columns={REQUEST_COLUMNS} rows={count} interactive />
-      </RequestTable>
+      </ListTableFrame>
     </>
   );
 }

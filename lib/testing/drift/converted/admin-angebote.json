@@ -1,0 +1,46 @@
+{
+  "screens": ["admin-angebote"],
+  "files": [
+    "app/(app)/angebote/(page)/page.tsx",
+    "app/(app)/angebote/(page)/loading.tsx",
+    "components/angebote/offers-content.tsx",
+    "components/angebote/offer-list-skeleton.tsx",
+    "components/angebote/angebote-nav.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tools": ["input", "button"],
+        "results": ["list-row"],
+        "primary": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "tools", "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "tools", "filters", "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"],
+        "primary": ["button"]
+      },
+      "detailBeside": ["tools", "filters", "results"]
+    }
+  },
+  "note": "The route links stand in the header, so the list has no status tabs of its own."
+}

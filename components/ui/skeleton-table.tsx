@@ -83,6 +83,32 @@ export function ColumnsTableHeader<Column extends string>({
   );
 }
 
+/**
+ * A list's table from the tablet width on; phones show the same entries as rows. The live rows and their
+ * placeholders stand in the same frame, so both share one set of column widths.
+ */
+export function ListTableFrame({
+  columns,
+  children,
+}: {
+  columns: readonly SkeletonColumn[];
+  children: ReactNode;
+}) {
+  return (
+    <div className="hidden md:block">
+      <Table list>
+        <colgroup>
+          {columns.map((column, index) => (
+            <col key={column.id} {...(index === 0 && { style: { width: '44%' } })} />
+          ))}
+        </colgroup>
+        <ColumnsTableHeader columns={columns} />
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
+  );
+}
+
 export function SkeletonRows({
   columns,
   rows = 8,

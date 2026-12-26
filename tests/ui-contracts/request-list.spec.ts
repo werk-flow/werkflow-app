@@ -108,6 +108,46 @@ test('a previewed request that leaves the list hands over to the one that takes 
   await expect(pane).toHaveCount(0);
 });
 
+test('a request preview shows after a narrow window what it showed before', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  const openers = page.getByRole('table').getByRole('button', { name: /^Vorschau:/ });
+  const narrowAndWiden = async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(openers).toHaveCount(0);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await expect(openers).toHaveCount(2);
+  };
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
+    .click();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await narrowAndWiden();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await narrowAndWiden();
+  await expect(pane).toHaveCount(0);
+});
+
+test('a failed request list read keeps the chosen request for the next good one', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'request-list', { stylesheet: true });
+  const pane = page.getByRole('complementary');
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: /^Vorschau: Wartung bestätigen/ })
+    .click();
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('?fehler=1'));
+  await expect(visibleText(page, 'Die Anfragen konnten nicht geladen werden')).toBeVisible();
+  await expect(pane).toHaveCount(0);
+  await page.evaluate(() => window.listNavigationContract.commit('?neu=1'));
+  await expect(page.getByRole('table').getByRole('link')).toHaveCount(3);
+  await expect(pane.getByRole('heading', { name: 'Wartung bestätigen' })).toBeVisible();
+});
+
 for (const { read, url, shown } of [
   {
     read: 'an empty',

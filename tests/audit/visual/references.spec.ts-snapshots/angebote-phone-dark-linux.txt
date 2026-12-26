@@ -1,23 +1,18 @@
 Angebote
+1
+Angebot
 Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Angebote
-Jedes Angebot mit Kunde, Rechnungsempfänger und Gültigkeit.
-Angebot anlegen
-Alle Status
-1
-Angebot
+Filter
 Austausch Gas-Brennwerttherme
 Entwurf
 Familie Hoffmann
 ANG-2026-001
-gültig bis
+· gültig bis
 12.01.2026
-1–1
-von
-1
+Angebot anlegen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

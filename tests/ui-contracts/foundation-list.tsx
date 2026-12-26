@@ -8,6 +8,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Section, type RegionState } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { ListFigures } from '@/components/shared/list-figures';
+import { ListFilterSheetSkeleton, ListFiltersSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPageSplit } from '@/components/shared/list-page-split';
@@ -539,8 +540,14 @@ function TableExample({ initial = 'ready' }: { initial?: 'ready' | 'loading' | '
           refresh: 'Aufgaben aktualisieren',
           ...(loading ? { loading: true } : { value: search, onChange: setSearch }),
         }}
-        phoneFilter={<ListFilterSheet filters={filters} loading={loading} />}
-        filters={<ListFilters filters={filters} loading={loading} />}
+        phoneFilter={
+          loading ? (
+            <ListFilterSheetSkeleton count={filters.filter((filter) => filter.clear).length} />
+          ) : (
+            <ListFilterSheet filters={filters} />
+          )
+        }
+        filters={loading ? <ListFiltersSkeleton filters={filters} /> : <ListFilters filters={filters} />}
         chips={
           <ListFilterChips
             filters={filters}
