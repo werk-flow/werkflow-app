@@ -380,9 +380,11 @@ for (const { shift, role, name } of [
   { shift: SHIFT_CHANGE, role: 'button', name: 'Speichern' },
   { shift: SHIFT_CHANGE, role: 'textbox', name: 'Bereich' },
   { shift: SHIFT_CHANGE, role: 'group', name: 'Datum des Endes' },
+  { shift: SHIFT_CHANGE, role: 'group', name: 'Ende' },
   { shift: HANDOVER, role: 'button', name: 'Jetzt übergeben' },
   { shift: HANDOVER, role: 'textbox', name: 'Bereich' },
   { shift: HANDOVER, role: 'group', name: 'Datum des Endes' },
+  { shift: HANDOVER, role: 'group', name: 'Bis' },
 ] as const) {
   test(`${shift.title}: a second Enter after „${name}“ plans no second shift, the pressed button does`, async ({
     page,
@@ -406,6 +408,35 @@ for (const { shift, role, name } of [
     expect(await lastSave(page)).toMatchObject({ confirmOverlap: true });
   });
 }
+
+test('a held Enter answers no overlap question, not even in the moment its button comes back', async ({
+  page,
+}) => {
+  const dialog = await openReadyShift(page, SHIFT_CHANGE);
+  const area = dialog.getByRole('textbox', { name: 'Bereich' });
+  await area.evaluate((field) => {
+    const form = field.closest('form');
+    const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!form || !button) throw new Error('The dialog has no form to send.');
+    // The key repeats once before the request starts …
+    const repeated = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true });
+    form.addEventListener('submit', () => field.dispatchEvent(repeated), { once: true });
+    // … and again as soon as the button takes a press, before the next frame.
+    new MutationObserver(() => {
+      if (!button.disabled && document.activeElement === field) form.requestSubmit(button);
+    }).observe(button, { attributeFilter: ['disabled'] });
+  });
+  await area.focus();
+  await page.keyboard.down('Enter');
+  await expectHeldWrite(page, SHIFT_CHANGE.write);
+  await page.keyboard.down('Enter');
+  await answerHeldWrite(page, 'on_call_shift_overlaps');
+  await expect(dialog.getByRole('button', { name: SHIFT_CHANGE.confirm, exact: true })).toBeEnabled();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.down('Enter');
+  await expect(dialog).not.toHaveAttribute('aria-busy');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(1);
+});
 
 test('a Bereitschaft refused for another reason keeps the field, and an overlap keeps a field reached meanwhile', async ({
   page,

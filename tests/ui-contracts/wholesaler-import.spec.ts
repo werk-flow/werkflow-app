@@ -230,6 +230,20 @@ test('a cleared rebate drops the purchase price from the list price', async ({ p
   await expect(count(dialog, 'Preise eigener Artikel')).toContainText('2');
 });
 
+test('an Enter refused by a rebate is forgotten, so pricing the corrected rebate keeps its field', async ({
+  page,
+}) => {
+  const dialog = await openPreview(page);
+  const rebate = dialog.getByRole('textbox', { name: /Rabatt in % für „CU1“/ });
+  await rebate.fill('abc');
+  await rebate.press('Enter');
+  await expect(rebate).toHaveAttribute('aria-invalid', 'true');
+  await rebate.fill('25');
+  await page.keyboard.press('Tab');
+  await expect(prices(dialog).getByText(/Listenpreis minus 25 %/)).toBeVisible();
+  await expect(rebate).toBeFocused();
+});
+
 test('a rebate that is no percentage marks its field and focuses it, and nothing is confirmed', async ({
   page,
 }) => {

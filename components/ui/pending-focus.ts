@@ -6,7 +6,9 @@ import {
   useRef,
   type FocusEventHandler,
   type FormEventHandler,
+  type KeyboardEventHandler,
   type MouseEventHandler,
+  type PointerEventHandler,
 } from 'react';
 
 const PENDING_LAYER = '[role="dialog"][data-pending], [role="alertdialog"][data-pending]';
@@ -46,12 +48,15 @@ const pressOf = (button: HTMLButtonElement): Press => ({
  * Returns the handlers of the layer's content. They remember the focused control, because Chromium drops
  * the focus as soon as React disables the control, before any effect can look, and the pressed button with
  * its action, before the request swaps in „Wird gespeichert…“. Enter in a native field clicks its form's
- * button; in a date or time field it only submits (`submitOnEnter`).
+ * button; in a date or time field it only submits (`submitOnEnter`). The next key or pointer press forgets
+ * the last one, because a press that a field error refused starts no request. A held key is no new press.
  */
 export function useFocusAfterPending(pending: boolean): {
   onFocus: FocusEventHandler<HTMLElement>;
   onClickCapture: MouseEventHandler<HTMLElement>;
   onSubmitCapture: FormEventHandler<HTMLElement>;
+  onKeyDownCapture: KeyboardEventHandler<HTMLElement>;
+  onPointerDownCapture: PointerEventHandler<HTMLElement>;
 } {
   const focused = useRef<HTMLElement | null>(null);
   const pressed = useRef<Press | null>(null);
@@ -90,6 +95,12 @@ export function useFocusAfterPending(pending: boolean): {
     onSubmitCapture: ({ nativeEvent }) => {
       const button = nativeEvent instanceof SubmitEvent && nativeEvent.submitter;
       if (button instanceof HTMLButtonElement) pressed.current = pressOf(button);
+    },
+    onKeyDownCapture: ({ repeat }) => {
+      if (!repeat) pressed.current = null;
+    },
+    onPointerDownCapture: () => {
+      pressed.current = null;
     },
   };
 }
