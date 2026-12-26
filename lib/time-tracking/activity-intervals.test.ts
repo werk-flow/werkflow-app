@@ -96,6 +96,22 @@ test("a clock-out during the job's break ends the job's day", () => {
   expect(jobIntervalEntries(day, jobX, NOW).map((jobEntry) => jobEntry.id)).toEqual(['in', 'pause', 'out']);
 });
 
+test('a break end whose time ends at once starts no time of the job it names', () => {
+  const dayWithBreakEndFor = (jobId: string) => [
+    entry('in', 'clock_in', '2026-09-17T07:00', jobX),
+    entry('pause', 'break_start', '2026-09-17T10:00', null),
+    entry('resume', 'break_end', '2026-09-17T10:30', jobId),
+    entry('out', 'clock_out', '2026-09-17T10:30', null),
+  ];
+  expect(jobIntervalEntries(dayWithBreakEndFor(jobY), jobY, NOW)).toEqual([]);
+  // The job before the break keeps its three hours, and nothing of it stays open.
+  const own = calculateWorkSessions(jobIntervalEntries(dayWithBreakEndFor(jobX), jobX, NOW));
+  expect(own.map((session) => [session.durationMinutes, session.clockOut?.id])).toEqual([
+    [180, 'pause'],
+    [0, 'out'],
+  ]);
+});
+
 test('a clock-out without a job id at midnight closes the job time of the day before', () => {
   const night = [
     entry('in', 'clock_in', '2026-09-16T22:00', jobX),

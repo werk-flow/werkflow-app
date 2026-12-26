@@ -35,6 +35,10 @@ export function jobIntervalEntries(dayEntries: readonly TimeEntry[], jobId: stri
   let jobTimeEndId: string | null = null;
   for (const interval of pairActivityIntervals(dayEntries, now)) {
     if (isCountedJobTime(interval, jobId)) {
+      jobTimeEndId = null;
+      // A break end whose time ends at once starts no work for the job it names.
+      const { start } = interval;
+      if (start?.entryType === 'break_end' && isEmptyInterval(interval) && !entries.has(start.id)) continue;
       // The start that superseded the job's open time keeps it unclosed when the job's entries pair again.
       const supersededBy = interval.state === 'unclosed' ? interval.supersededBy : null;
       for (const entry of [interval.start, interval.end, supersededBy])
