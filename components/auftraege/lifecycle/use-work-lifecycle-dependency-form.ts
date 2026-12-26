@@ -10,11 +10,16 @@ import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { saveWorkDependency } from '@/lib/work-lifecycle/actions';
 import {
   WORK_DECLARED_DEPENDENCY_KINDS,
+  WORK_DECLARED_KIND_LABELS,
   type WorkDependencyEffect,
   type WorkEntityOption,
   type WorkLifecycleSnapshot,
 } from '@/lib/work-lifecycle/types';
-import { PREDECESSOR_SEARCH_FAILED_MESSAGE, workLifecycleErrorMessage } from './work-lifecycle-messages';
+import {
+  PREDECESSOR_SEARCH_FAILED_MESSAGE,
+  PREDECESSORS_LOAD_FAILED_MESSAGE,
+  workLifecycleErrorMessage,
+} from './work-lifecycle-messages';
 
 export type WorkDependencyDialogProps = {
   snapshot: WorkLifecycleSnapshot;
@@ -31,15 +36,23 @@ type WorkDependencyPredecessor = Parameters<typeof saveWorkDependency>[0]['prede
 
 const PREDECESSOR_SEARCH_DELAY_MS = 200;
 
+const DECLARED_KIND_OPTIONS: WorkEntityOption[] = WORK_DECLARED_DEPENDENCY_KINDS.map((kind) => ({
+  value: kind,
+  label: WORK_DECLARED_KIND_LABELS[kind],
+}));
+
 type WorkLifecycleDependencyForm = {
   type: WorkDependencyPredecessorType;
   setType: (type: WorkDependencyPredecessorType) => void;
-  predecessor: string;
-  setPredecessor: (predecessor: string) => void;
+  predecessor: WorkEntityOption | null;
+  setPredecessor: (predecessor: WorkEntityOption | null) => void;
   effect: WorkDependencyEffect;
   setEffect: (effect: WorkDependencyEffect) => void;
   description: string;
   setDescription: (description: string) => void;
+  /** The kind's first choices; undefined until they arrive. */
+  firstOptions: WorkEntityOption[] | undefined;
+  firstOptionsFailure: ReadFailure | null;
   /** The server's answer from two typed characters on; null below that. */
   remoteOptions: WorkEntityOption[] | null;
   search: string;
@@ -55,6 +68,31 @@ type WorkLifecycleDependencyForm = {
   };
   submit: (event: FormEvent) => void;
 };
+
+/**
+ * The first choices of the chosen kind, read only while the dialog is open. The
+ * declared kinds are fixed and need no read.
+ */
+function useFirstPredecessors(type: WorkDependencyPredecessorType) {
+  const { activeOrgId } = useOrganization();
+  const read = useClientRead({
+    read: async (signal) => {
+      if (type === 'declared') return { success: false as const, error: 'superseded' };
+      return readInBackground(
+        'work-predecessor-search',
+        { organizationId: activeOrgId ?? '', type, query: '' },
+        signal,
+      );
+    },
+    deps: [activeOrgId, type],
+    enabled: type !== 'declared',
+    failureMessage: PREDECESSORS_LOAD_FAILED_MESSAGE,
+  });
+  return {
+    firstOptions: type === 'declared' ? DECLARED_KIND_OPTIONS : read.data?.options,
+    firstOptionsFailure: read.failure,
+  };
+}
 
 /**
  * The predecessor search: from two typed characters the server searches over
@@ -91,10 +129,10 @@ function usePredecessorSearch(type: WorkDependencyPredecessorType, search: strin
  */
 function chosenPredecessor(
   type: WorkDependencyPredecessorType,
-  predecessor: string,
+  predecessor: WorkEntityOption | null,
 ): WorkDependencyPredecessor | null {
-  if (type !== 'declared') return predecessor ? { type, id: predecessor } : null;
-  const kind = WORK_DECLARED_DEPENDENCY_KINDS.find((candidate) => candidate === predecessor);
+  if (type !== 'declared') return predecessor && { type, id: predecessor.value };
+  const kind = WORK_DECLARED_DEPENDENCY_KINDS.find((candidate) => candidate === predecessor?.value);
   return kind ? { type, kind } : null;
 }
 
@@ -104,13 +142,14 @@ export function useWorkLifecycleDependencyForm({
   onClose,
   onChanged,
 }: WorkDependencyDialogProps): WorkLifecycleDependencyForm {
-  const [type, setType] = useState<'job' | 'project' | 'instruction' | 'declared'>('job');
-  const [predecessor, setPredecessor] = useState('');
+  const [type, setType] = useState<WorkDependencyPredecessorType>('job');
+  const [predecessor, setPredecessor] = useState<WorkEntityOption | null>(null);
   const [effect, setEffect] = useState<WorkDependencyEffect>('blocks_start');
   const [description, setDescription] = useState('');
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { run: runDependencyTask, isPending: pending } = usePendingTask();
+  const { firstOptions, firstOptionsFailure } = useFirstPredecessors(type);
   const predecessorSearch = usePredecessorSearch(type, search);
   const [attempted, setAttempted] = useState(false);
   const chosen = chosenPredecessor(type, predecessor);
@@ -150,6 +189,8 @@ export function useWorkLifecycleDependencyForm({
     setEffect,
     description,
     setDescription,
+    firstOptions,
+    firstOptionsFailure,
     remoteOptions: predecessorSearch.data?.options ?? null,
     search,
     setSearch,

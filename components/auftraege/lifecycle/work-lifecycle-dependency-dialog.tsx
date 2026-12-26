@@ -13,13 +13,16 @@ import {
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import { SectionError } from '@/components/ui/section-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { filterByQuery } from '@/lib/ui/search';
 import {
   WORK_DEPENDENCY_EFFECT_LABELS,
   WORK_DEPENDENCY_EFFECTS,
   type WorkDependencyEffect,
+  type WorkEntityOption,
 } from '@/lib/work-lifecycle/types';
 import {
   useWorkLifecycleDependencyForm,
@@ -44,7 +47,7 @@ function DependencyTypeField({
           const nextType = WORK_DEPENDENCY_PREDECESSOR_TYPES.find((candidate) => candidate === value);
           if (!nextType) return;
           setType(nextType);
-          setPredecessor('');
+          setPredecessor(null);
           setSearch('');
         }}
       >
@@ -93,15 +96,49 @@ function DependencyEffectField({
   );
 }
 
-/** Below two characters the snapshot's first choices are filtered here; above, the server searches. */
-function DependencyPredecessorField({
-  form,
-  snapshot,
-}: {
-  form: WorkLifecycleDependencyForm;
-  snapshot: WorkDependencyDialogProps['snapshot'];
-}) {
-  const { type, predecessor, setPredecessor, remoteOptions, search, setSearch } = form;
+/**
+ * The choices to list. Below two characters the kind's first choices are filtered here; above, the
+ * server searches. The picked one stays listed, or the closed select would show its id.
+ */
+function listedPredecessors(
+  { predecessor, remoteOptions, search }: WorkLifecycleDependencyForm,
+  firstOptions: WorkEntityOption[],
+): WorkEntityOption[] {
+  const options =
+    remoteOptions ??
+    filterByQuery(firstOptions, search, (option) =>
+      option.description ? `${option.label} ${option.description}` : option.label,
+    );
+  return predecessor && !options.some((option) => option.value === predecessor.value)
+    ? [predecessor, ...options]
+    : options;
+}
+
+function DependencyPredecessorSelect({ form }: { form: WorkLifecycleDependencyForm }) {
+  if (form.firstOptionsFailure) return <SectionError failure={form.firstOptionsFailure} />;
+  if (form.firstOptions === undefined)
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Auswahl wird geladen…</span>
+        <Skeleton className="h-9 w-full" />
+      </div>
+    );
+  const options = listedPredecessors(form, form.firstOptions);
+  return (
+    <SearchableSelect
+      options={options}
+      value={form.predecessor?.value ?? ''}
+      onChange={(value) => form.setPredecessor(options.find((option) => option.value === value) ?? null)}
+      onSearchChange={form.setSearch}
+      loadFailure={form.searchFailure}
+      placeholder="Voraussetzung auswählen"
+      searchPlaceholder="Voraussetzung suchen…"
+      emptyMessage={form.searching ? 'Suche läuft…' : 'Keine passende Voraussetzung'}
+    />
+  );
+}
+
+function DependencyPredecessorField({ form }: { form: WorkLifecycleDependencyForm }) {
   return (
     <Field
       label="Voraussetzung"
@@ -109,27 +146,13 @@ function DependencyPredecessorField({
       required
       error={form.attempted ? form.fieldErrors['dependency-target'] : undefined}
     >
-      <SearchableSelect
-        options={
-          remoteOptions ??
-          filterByQuery(snapshot.predecessorOptions[type], search, (option) =>
-            option.description ? `${option.label} ${option.description}` : option.label,
-          )
-        }
-        value={predecessor}
-        onChange={setPredecessor}
-        onSearchChange={setSearch}
-        loadFailure={form.searchFailure}
-        placeholder="Voraussetzung auswählen"
-        searchPlaceholder="Voraussetzung suchen…"
-        emptyMessage={form.searching ? 'Suche läuft…' : 'Keine passende Voraussetzung'}
-      />
+      <DependencyPredecessorSelect form={form} />
     </Field>
   );
 }
 
 export function WorkDependencyDialog(props: WorkDependencyDialogProps) {
-  const { snapshot, onClose } = props;
+  const { onClose } = props;
   const form = useWorkLifecycleDependencyForm(props);
   const { type, setType, setPredecessor, effect, setEffect, description, setDescription, setSearch } = form;
   const { error, pending, attempted, fieldErrors, submit } = form;
@@ -156,7 +179,7 @@ export function WorkDependencyDialog(props: WorkDependencyDialogProps) {
               setPredecessor={setPredecessor}
               setSearch={setSearch}
             />
-            <DependencyPredecessorField form={form} snapshot={snapshot} />
+            <DependencyPredecessorField form={form} />
             {type === 'declared' && (
               <Field
                 label="Konkrete Bedingung"

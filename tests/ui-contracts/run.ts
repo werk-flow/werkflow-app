@@ -193,7 +193,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('use-suggested-record-number.ts') ||
                 args.importer.endsWith('use-request-work-targets.ts') ||
-                args.importer.endsWith('use-work-billing-parties.ts')
+                args.importer.endsWith('use-work-billing-parties.ts') ||
+                args.importer.endsWith('use-work-lifecycle-dependency-form.ts')
               )
                 return { path: join(import.meta.dir, 'calendar-service-boundaries.tsx') };
             });
