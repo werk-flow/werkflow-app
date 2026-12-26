@@ -5,10 +5,8 @@ import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
@@ -17,6 +15,7 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import type { RealtimeTable } from '@/lib/realtime/tables';
 import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
+import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
 import { useTimeCorrectionRequestActions } from './use-time-correction-requests';
 
 type TimeCorrectionRequestsProps = {
@@ -28,32 +27,6 @@ const getCorrectionRequestId = (request: TimeCorrectionRequest) => request.id;
 
 /** The shown requests and how many match before the page boundary. */
 type CorrectionList = { requests: TimeCorrectionRequest[]; total: number };
-
-function TimeCorrectionRequestsSkeleton() {
-  return (
-    <div className="space-y-3" role="status" aria-busy="true">
-      <span className="sr-only">Zeitkorrekturen werden geladen.</span>
-      <Skeleton className="h-5 w-44" />
-      {Array.from({ length: 2 }, (_, index) => (
-        <Card key={index} className="gap-4 py-4">
-          <CardHeader className="px-4">
-            <div className="flex items-start gap-3">
-              <Skeleton className="size-4 shrink-0" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-4 w-48 max-w-full" />
-                <Skeleton className="h-3 w-64 max-w-full" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2 px-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-8 w-40" />
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
 
 async function readCorrectionList(
   organizationId: string,
