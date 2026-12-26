@@ -240,6 +240,44 @@ const CASES: Record<string, () => Promise<void>> = {
         assert.equal(dialog.calls(), 1);
       }
     },
+  "a break may reach its own midnight clock-out but cannot take the next job's last 15 minutes": async () => {
+    const jobA = '30000000-0000-4000-8000-000000000001';
+    const jobB = '30000000-0000-4000-8000-000000000002';
+    const midnight = '2026-07-15T22:00:00.000Z';
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    for (const job of [jobA, jobB]) {
+      const rows = EVENING.map((row) => {
+        if (row.id === clockInId) return { ...row, job_id: jobA };
+        if (row.id === breakEndId) return { ...row, job_id: job, timestamp: '2026-07-15T21:45:00.000Z' };
+        return row;
+      });
+      const { save, recordedBreaks, recorded, calls } = await setUp(rows, {
+        closedPeriods: [{ startDate: '2026-07-16', endDate: '2026-07-31' }],
+      });
+      const editedBreaks = recordedBreaks.map((shown) => ({ ...shown, breakEnd: new Date(midnight) }));
+      const message = await save({ editedBreaks });
+      if (job === jobA) {
+        assert.equal(message, SAVED);
+        assert.equal(calls(), 1);
+        assert.deepEqual(times(recorded()), times(EVENING));
+        continue;
+      }
+      const refusal = { error: 'entry_minute_taken', at: midnight };
+      assert.equal(message, formatActionError(refusal));
+      assert.equal(calls(), 0);
+      const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
+      const result = await saveEntryBlock({
+        organizationId: organization,
+        userId: employee,
+        entries: rows.slice(0, 3).map((row) => ({ id: row.id, version: row.updated_at })),
+        changes: [{ id: breakEndId, timestamp: midnight }],
+        addedBreaks: [],
+        removedIds: [],
+      });
+      assert.deepEqual(result, { success: false, ...refusal });
+      assert.deepEqual(recorded(), rows);
+    }
+  },
   'removing the final break sends its midnight as the moved clock-out': async () => {
     const rows = EVENING.slice(0, 3);
     const dialog = await setUp(rows, { lostCall: 1 });
@@ -306,6 +344,44 @@ const CASES: Record<string, () => Promise<void>> = {
     };
     assert.equal(await withoutBreak.save({ editedBreaks: [added] }), SAVED);
     assert.equal(withoutBreak.recorded().length, 4);
+  },
+  "a shared break end cannot take the next job's 210 minutes by moving to its clock-out": async () => {
+    const jobA = '30000000-0000-4000-8000-000000000001';
+    const jobB = '30000000-0000-4000-8000-000000000002';
+    const clockOut = '2026-07-15T14:00:00.000Z';
+    const rows = [
+      { ...entry(clockInId, 'clock_in', '2026-07-15T06:00:00.000Z'), job_id: jobA },
+      entry(breakStartId, 'break_start', '2026-07-15T10:00:00.000Z'),
+      { ...entry(breakEndId, 'break_end', '2026-07-15T10:30:00.000Z'), job_id: jobB },
+      entry(clockOutId, 'clock_out', clockOut),
+    ];
+    const { save, recordedBreaks, recorded, calls } = await setUp(rows);
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    const refusal = { error: 'entry_minute_taken', at: clockOut };
+    const editedBreaks = recordedBreaks.map((shown) => ({ ...shown, breakEnd: new Date(clockOut) }));
+    const message = await save({ editedBreaks });
+    const minutesOnB = () => {
+      const start = recorded().find((row) => row.job_id === jobB);
+      const end = recorded().find((row) => row.id === clockOutId);
+      assert.ok(typeof start?.timestamp === 'string' && typeof end?.timestamp === 'string');
+      return (Date.parse(end.timestamp) - Date.parse(start.timestamp)) / 60_000;
+    };
+    assert.equal(minutesOnB(), 210);
+    assert.equal(message, formatActionError(refusal));
+    assert.equal(calls(), 0);
+
+    const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
+    const result = await saveEntryBlock({
+      organizationId: organization,
+      userId: employee,
+      entries: rows.slice(0, 3).map((row) => ({ id: row.id, version: row.updated_at })),
+      changes: [{ id: breakEndId, timestamp: clockOut }],
+      addedBreaks: [],
+      removedIds: [],
+    });
+    assert.deepEqual(result, { success: false, ...refusal });
+    assert.equal(minutesOnB(), 210);
+    assert.deepEqual(recorded(), rows);
   },
   'an overlap, a wrong order and a closed period still refuse both blocks': async () => {
     const other = [

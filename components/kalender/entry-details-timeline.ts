@@ -15,7 +15,8 @@ import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
 import { closesDayBefore } from '@/lib/time-tracking/work-sessions';
 import type { TimeEntry, TimeEntryType, WorkSessionBreak } from '@/lib/time-tracking/types';
-import { formatActionError } from './entry-details-labels';
+import { validateSingleEntryNoOverlap } from '@/lib/time-tracking/validation';
+import { describeTimeValidationFailure } from '@/lib/time-tracking/validation-messages';
 
 export type EditableBreak = {
   key: string;
@@ -208,6 +209,8 @@ type EntryTimelineDraft = {
   clockInDate: Date | null;
   clockOutDate: Date | null;
   isClockedOut: boolean;
+  dayEntries?: readonly TimeEntry[];
+  clockOutId?: string | undefined;
 };
 
 /**
@@ -221,6 +224,8 @@ export function validateEntryDetailsTimeline({
   clockInDate,
   clockOutDate,
   isClockedOut,
+  dayEntries = [],
+  clockOutId,
 }: EntryTimelineDraft): string | null {
   const referenceDay =
     editedClockIn ?? editedClockOut ?? displayedBreaks[0]?.breakStart ?? clockInDate ?? clockOutDate;
@@ -287,6 +292,19 @@ export function validateEntryDetailsTimeline({
       return 'Die Pause darf nicht nach dem Arbeitsende enden.';
     }
 
+    const end = workBreak.breakEndEntry;
+    if (end && workBreak.breakEnd && Date.parse(end.timestamp) !== breakEnd.getTime()) {
+      const clockOuts = dayEntries
+        .filter((entry) => entry.entryType === 'clock_out')
+        .map((entry) =>
+          entry.id === clockOutId && editedClockOut
+            ? { ...entry, timestamp: editedClockOut.toISOString() }
+            : entry,
+        );
+      const overlap = validateSingleEntryNoOverlap(clockOuts, breakEnd, end, dayEntries);
+      if (!overlap.valid) return describeTimeValidationFailure(overlap.failure);
+    }
+
     if (previousBreakEnd && workBreak.breakStart <= previousBreakEnd) {
       return `Pausen dürfen sich nicht überschneiden (Pause ${index + 1}).`;
     }
@@ -300,7 +318,7 @@ export function validateEntryDetailsTimeline({
     entryBusinessDate({ entryType: 'clock_out', timestamp: editedClockOut.toISOString() }) !==
       formatBerlinLocalDate(editedClockIn)
   )
-    return formatActionError('manual_entries_span_days');
+    return describeTimeValidationFailure({ error: 'manual_entries_span_days' });
 
   return null;
 }

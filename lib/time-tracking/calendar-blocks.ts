@@ -1,6 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, TimeSegmentKind, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
+import { personDayKey } from './closed-period-dates';
 import { entryBusinessDate, getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
@@ -30,6 +31,8 @@ export type CalendarWorkBlock = {
   endEntry: TimeEntry | null;
   segments: CalendarBlockSegment[];
   sourceEntries: TimeEntry[];
+  /** The dialog checks a moved break end against clock-outs outside this block too. */
+  dayEntries?: readonly TimeEntry[];
   isOpen: boolean;
   isOnBreak: boolean;
   isComposite: boolean;
@@ -396,6 +399,7 @@ export function createSessionFromCalendarBlock(
     isOrphan: false,
     calendarBlockId: block.id,
     sourceEntries: block.sourceEntries,
+    ...(block.dayEntries ? { dayEntries: block.dayEntries } : {}),
     breaks: getCalendarBlockDisplayBreaks(block, referenceDate, settings),
     ...(displayPolicy ? { breakPolicy: displayPolicy } : {}),
     ...(block.breakDayPosition ? { breakDayPosition: block.breakDayPosition } : {}),
@@ -575,9 +579,7 @@ function withBreakDayPositions(
 ): CalendarWorkBlock[] {
   const dayOf = (block: CalendarWorkBlock) =>
     `${block.userId}:${formatBerlinLocalDate(new Date(block.start))}`;
-  const lastEntryAt = new Map(
-    sortedEntries.map((entry) => [`${entry.userId}:${entryBusinessDate(entry)}`, entry.timestamp]),
-  );
+  const entriesByDay = Map.groupBy(sortedEntries, personDayKey);
   const countedMinutes = (block: CalendarWorkBlock) =>
     countsTowardBreak(block)
       ? Math.max(
@@ -599,6 +601,7 @@ function withBreakDayPositions(
     const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0 };
     const beforeMinutes = beforeByDay.get(dayOf(block)) ?? 0;
     const ownMinutes = countedMinutes(block);
+    const dayEntries = entriesByDay.get(dayOf(block)) ?? [];
     beforeByDay.set(dayOf(block), beforeMinutes + ownMinutes);
     return {
       ...block,
@@ -608,7 +611,8 @@ function withBreakDayPositions(
         afterMinutes: day.shownMinutes - beforeMinutes - ownMinutes,
         hiddenMinutes: day.hiddenMinutes,
       },
-      breakPolicyAt: lastEntryAt.get(dayOf(block)) ?? block.start,
+      dayEntries,
+      breakPolicyAt: dayEntries.at(-1)?.timestamp ?? block.start,
     };
   });
 }
