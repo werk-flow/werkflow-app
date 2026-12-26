@@ -14,6 +14,8 @@ import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
+export { FormPair } from './form-pair';
+
 /** The way out of the page: back to its parent, or the routes of its area (`AreaNav`). */
 export type Header = { title: string; description?: string } & (
   | { back: { label: string; href: string }; nav?: never }
@@ -99,11 +101,6 @@ export type FormGroupProps<Id extends string = string> = {
   /** The group's own failed refresh: its content stays and turns inert, the other groups stay usable. */
   stale?: Edit['stale'];
 };
-
-/** A pair stays together on desktop and follows the field order on phones. */
-export function FormPair({ children }: { children: readonly [ReactElement, ReactElement] }) {
-  return <div className="grid grid-cols-1 gap-4 sm:gap-x-6 md:grid-cols-2">{children}</div>;
-}
 
 function FormFields({ state }: { state: FormState }) {
   if (state.kind === 'notice') {

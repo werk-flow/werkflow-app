@@ -164,6 +164,8 @@ export function PersonnelLifecycleOverview({
 }: PersonnelLifecycleOverviewProps) {
   const { data, mutationDisabled } = lifecycle;
   const { access, employment } = data;
+  // Every other person has a step that fits (lib/personnel/lifecycle-steps.ts).
+  const loginDeleted = data.steps.access.length === 0;
 
   return (
     <div>
@@ -171,14 +173,18 @@ export function PersonnelLifecycleOverview({
       <ul className="divide-y">
         <LifecycleRow
           title="Organisationszugang"
-          details={accessDetails(access)}
+          details={
+            loginDeleted
+              ? 'Die Person hat ihr WerkFlow-Konto gelöscht. Der Zugang lässt sich nicht mehr öffnen.'
+              : accessDetails(access)
+          }
           state={
             <StatusPill domain="organizationAccess" state={access.state}>
               {ACCESS_STATE_LABELS[access.state]}
             </StatusPill>
           }
         >
-          {canAdministerAccess ? (
+          {canAdministerAccess && !loginDeleted ? (
             <TransitionButton
               lifecycle={lifecycle}
               label="Zugang steuern"

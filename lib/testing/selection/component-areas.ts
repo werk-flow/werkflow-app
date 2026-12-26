@@ -21,6 +21,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'offline-clock',
       'team-qualifications',
       'time-',
+      'vacation-request',
     ],
     ['time', 'personnel'],
   ],

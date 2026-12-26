@@ -2,9 +2,14 @@ WerkFlow Support
 Meldungen
 Die Meldungen aller Organisationen, die älteste zuerst.
 Meldung aufnehmen
-Status
+Offen
+Eingegangen
+In Bearbeitung
+Erledigt
 Abgelehnt
+Alle
 Einordnung
+:
 Blocker
 Keine Meldungen gefunden
 Zu Status und Einordnung passt keine Meldung.

@@ -8,7 +8,7 @@ import {
   selectClockHotKeys,
   selectionForPickedJob,
 } from './clock-actions';
-import { createActivitySelection } from './segments';
+import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { ClockJobInfo, LiveClockState } from '@werkflow/domain/clock-state';
 
@@ -188,6 +188,22 @@ describe('clock actions per state', () => {
     expect(selectClockHotKeys(actions).map((action) => action.id)).toEqual(['arrive', 'arrive-other-job']);
   });
 
+  test('the next step leaves out a job the person may not clock on any more', () => {
+    const next = (kind: 'travel' | 'work', id: string) =>
+      deriveClockActions(
+        state({
+          currentActivity: createActivitySelection(kind, 'job-1'),
+          resumeActivity: createActivitySelection(kind),
+          resumeJobInfo: null,
+        }),
+      ).find((action) => action.id === id);
+    expect(next('travel', 'arrive')).toMatchObject({
+      label: 'Arbeit starten',
+      selection: createActivitySelection('work'),
+    });
+    expect(next('work', 'travel')).toMatchObject({ selection: createActivitySelection('travel') });
+  });
+
   test('an unchanged selection is recognized, a changed qualifier or job is not', () => {
     const travel = createActivitySelection('travel', 'job-1');
     const driven: TimeActivitySelection = {
@@ -211,13 +227,13 @@ describe('clock actions per state', () => {
     expect(isSameActivitySelection(createActivitySelection('break'), null)).toBe(false);
   });
 
-  test('a picked job continues a running drive but otherwise starts work', () => {
-    expect(
-      selectionForPickedJob(state({ currentActivity: createActivitySelection('travel', 'job-1') }), 'job-2'),
-    ).toEqual(createActivitySelection('travel', 'job-2'));
-    expect(
-      selectionForPickedJob(state({ currentActivity: createActivitySelection('break') }), 'job-2'),
-    ).toEqual(createActivitySelection('work', 'job-2'));
+  test('a picked job starts work, also as the arrival after a drive, and a call-out stays one', () => {
+    const picked = (kind: TimeActivitySelection['kind'], jobId: string | null) =>
+      selectionForPickedJob(state({ currentActivity: createActivitySelection(kind, 'job-1') }), jobId);
+    expect(picked('travel', 'job-2')).toEqual(createActivitySelection('work', 'job-2'));
+    expect(picked('travel', null)).toEqual(createActivitySelection('work'));
+    expect(picked('break', 'job-2')).toEqual(createActivitySelection('work', 'job-2'));
+    expect(picked('callout', 'job-2')).toEqual(createActivitySelection('callout', 'job-2'));
     expect(selectionForPickedJob(null, null)).toEqual(createActivitySelection('work'));
   });
 });

@@ -213,7 +213,7 @@ export function JobDetailMainColumn({
           currentUserActor={currentUserActor}
         />
       ) : (
-        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
+        <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
 
       {initialArtifacts ? (

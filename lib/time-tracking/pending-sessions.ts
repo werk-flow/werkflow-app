@@ -5,8 +5,9 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
  * Pending time entries reach the database in one insert per manual submission
  * (`addManualEntry`), so the rows of one session share a user, a local day and
  * a creation instant. Grouping walks each such submission in timestamp order:
- * a clock-in opens a session, breaks attach to the open session and a
- * clock-out closes it. Rows that never pair stay single-entry sessions.
+ * a clock-in opens a session, breaks attach to the open session (from
+ * submissions made while the action still took breaks) and a clock-out closes
+ * it. Rows that never pair stay single-entry sessions.
  *
  * Pairing is never by creation time: rows of one bulk insert share it, and
  * pairing them would weld unrelated rows into bogus multi-day sessions.
