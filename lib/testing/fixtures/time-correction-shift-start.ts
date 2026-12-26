@@ -19,12 +19,14 @@ import {
   correct,
   correctListed,
   correctRunning,
+  endAt,
   goTo,
   jobId,
   onTheWeb,
   otherJobId,
   readClock,
   rowsOf,
+  startAt,
   startCase,
   text,
   weekEntries,
@@ -35,8 +37,6 @@ const [seed = 1, numRuns = 100] = process.argv.slice(2).map(Number);
 const MINUTE_MS = 60_000;
 
 type Change = Pick<Submission, 'kind' | 'proposedFacts'>;
-const startAt = (time: string): Change => ({ kind: 'edit', proposedFacts: [boundary('clock_in', time)] });
-const endAt = (time: string): Change => ({ kind: 'edit', proposedFacts: [boundary('clock_out', time)] });
 const removal: Change = { kind: 'delete', proposedFacts: [] };
 const toBreak = (from: string): Change => ({
   kind: 'reclassify',
@@ -79,7 +79,7 @@ const cases: Record<string, () => Promise<void>> = {
     await accept('10:00', 'clock_in', '08:00', startAt('07:30'));
     goTo('11:00');
   },
-  'two activities that change places': async () => {
+  'two activities that both start later': async () => {
     await clock('08:00', 'start', 'work');
     await clock('09:00', 'switch', 'work on the job');
     await clock('10:00', 'switch', 'work');
@@ -142,11 +142,17 @@ const cases: Record<string, () => Promise<void>> = {
     });
     goTo('10:00');
   },
-  'a night without a correction': async () => {
+  // The clock reads from the second midnight on: the gap lies inside that read, the start before it.
+  'a gap in the second of two nights': async () => {
     await clock('20:00', 'start', 'work');
-    await clock('22:00', 'switch', 'break');
-    await clock('22:30', 'switch', 'work');
-    goTo('28:00');
+    await clock('26:00', 'switch', 'work on the job');
+    await accept('27:00', 'clock_in', '26:00', startAt('26:15'));
+    goTo('49:00');
+  },
+  'a break read in the instant it starts': async () => {
+    await clock('08:00', 'start', 'work');
+    await clock('10:00', 'switch', 'break');
+    goTo('10:00');
   },
   // The read begins at this midnight, so the start stands exactly on its edge.
   'a start moved to midnight, read the night after': async () => {
@@ -228,14 +234,16 @@ function changeOf(entry: TimeEntry, { kind, minutes }: { kind: string; minutes: 
 await fc.assert(
   fc.asyncProperty(shiftArbitrary, async ({ localDate, start, activities, changes }) => {
     startCase();
-    let instant = berlinMidnightMs(localDate) + start * MINUTE_MS;
+    const recorded = berlinMidnightMs(localDate) + start * MINUTE_MS;
+    let instant = recorded;
     const iso = () => new Date(instant).toISOString();
     for (const [index, { kind, minutes }] of activities.entries()) {
       await clock(iso(), index === 0 ? 'start' : 'switch', kind);
+      const { state } = await readClock();
+      assert.equal(Date.parse(text(state.clockInTime)), recorded, 'the recorded start at every switch');
       instant += minutes * MINUTE_MS;
     }
     instant += MINUTE_MS;
-    const recorded = new Date(berlinMidnightMs(localDate) + start * MINUTE_MS).toISOString();
     const read = async () => {
       goTo(iso());
       const { state } = await readClock();
@@ -245,7 +253,7 @@ await fc.assert(
       );
       return { shown: Date.parse(text(state.clockInTime)), week, state };
     };
-    assert.equal((await read()).shown, Date.parse(recorded), 'the recorded start without a correction');
+    assert.equal((await read()).shown, recorded, 'the recorded start without a correction');
     for (const change of changes) {
       const { week } = await read();
       const entry = week[change.entry % week.length];
