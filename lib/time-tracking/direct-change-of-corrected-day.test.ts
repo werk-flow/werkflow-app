@@ -34,6 +34,12 @@ test('a direct change is checked against the time that counts, and loses none of
     'later work moved, other work in its old place': ['saved', 360, 0],
     'later work moved, other work up to it': ['saved', 360, 0],
     'later work moved, other work on it': ['overlapping_time_block', 360, 0],
+    'later work moved, other work in its old place made longer, over clocked work': [
+      'overlapping_time_block',
+      510,
+      0,
+    ],
+    'later work moved, other work in its old place made longer, up to clocked work': ['saved', 570, 0],
     'later work moved, other work that ends before it starts': [NO_START, 360, 0],
     'later work deleted, other work in its place': ['saved', 120, 0],
     'later work given to a colleague, other work in its place': ['saved', 120, 0],

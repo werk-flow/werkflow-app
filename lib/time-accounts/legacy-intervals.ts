@@ -1,7 +1,7 @@
 import type { RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import { resumesAtBreakEnd } from '@werkflow/domain/time-entries';
+import { goesOnAsBreak, resumesAtBreakEnd } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { TimeActivityInterval } from './types';
 
@@ -20,10 +20,6 @@ const activityKindOf = (entry: TimeEntry) =>
 
 export const approvedInOrder = (entries: readonly RecordedEntry[]): RecordedEntry[] =>
   entries.filter(({ status }) => status === 'approved').sort(compareTimeEntries);
-
-/** A clock-in or break end that carries the activity "break" goes on as a break without a break start. */
-const goesOnAsBreak = (entry: TimeEntry): boolean =>
-  entry.activityKind === 'break' && (entry.entryType === 'clock_in' || entry.entryType === 'break_end');
 
 const isOnOneDay = (entry: TimeEntry, next: TimeEntry): boolean =>
   entryBusinessDate(entry) === entryBusinessDate(next);

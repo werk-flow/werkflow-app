@@ -29,9 +29,16 @@ const STEP = 90;
 type Mark = { entryType: TimeEntryType; minute: number };
 /** A recorded time: where it is stored, and where it counts; null once a correction took it away. */
 type Stored = Mark & { id: string; segmentId?: string; countsAt: number | null; isCorrected?: true };
-/** A piece of work: what the database holds of it, and the times it counts with. */
+/** What a piece of work counts as. Stamped work has no job here: the new break of a block never takes its job. */
+type Allocation = { job: string | null; kind: 'work' | 'travel' };
+export const JOBS = ['job-a', 'job-b'];
+const WITHOUT_JOB: Allocation = { job: null, kind: 'work' };
+const STAMPED = { recordedJob: null, countsAs: WITHOUT_JOB };
+/** A piece of work: what the database holds of it, and the times and the job it counts with. */
 export type WorkPiece = {
   isStamped: boolean;
+  recordedJob: string | null;
+  countsAs: Allocation;
   marks: Mark[];
   stored: Stored[];
   entries: TimeEntry[];
@@ -82,8 +89,13 @@ export const SHAPES = [
   ...['stamped: corrected start', 'stamped: corrected both', 'stamped: deletion', 'added by a correction'],
   ...['today', 'past', 'starts at midnight', 'ends at midnight', 'two entered blocks', 'to another day'],
   ...['refused', 'allowed', 'an overlap from before', "inside another block's corrected break"],
+  ...['new break: saved', 'new break: refused', "new break: refused, after another block's recorded start"],
+  'recorded where the edited block lies',
 ];
 
+/** Whether an entry starts work, and so holds its job. */
+const isStart = ({ entryType }: Pick<Mark, 'entryType'>) =>
+  entryType === 'clock_in' || entryType === 'break_end';
 const markOrder = (left: Mark, right: Mark) =>
   left.minute - right.minute || TYPE_ORDER.indexOf(left.entryType) - TYPE_ORDER.indexOf(right.entryType);
 /** The day a mark counts on: an end at midnight closes the day before. */
@@ -150,6 +162,7 @@ const applicationOf = (
   applicationId: string,
   sources: TimeCorrectionApplicationProjection['sources'],
   facts: readonly Mark[],
+  { job, kind }: Allocation = WITHOUT_JOB,
 ): TimeCorrectionApplicationProjection => ({
   applicationId,
   requestId: applicationId,
@@ -160,7 +173,12 @@ const applicationOf = (
   snapshot: {
     schemaVersion: 1,
     facts: facts.map(({ entryType, minute }, index) =>
-      correctionFact(`${applicationId}-${index}`, entryType, scenarioInstant(minute)),
+      correctionFact(
+        `${applicationId}-${index}`,
+        entryType,
+        scenarioInstant(minute),
+        entryType === 'break_start' ? {} : { jobId: job, activityKind: kind, activity: undefined },
+      ),
     ),
   },
 });
@@ -170,10 +188,13 @@ function pieceOf(
   stored: readonly Stored[],
   added: readonly Mark[],
   corrections: TimeCorrectionApplicationProjection[],
+  jobs: Pick<WorkPiece, 'recordedJob' | 'countsAs'>,
   isStamped = false,
 ): WorkPiece {
   return {
     isStamped,
+    recordedJob: jobs.recordedJob,
+    countsAs: jobs.countsAs,
     stored: [...stored],
     marks: [
       ...stored.flatMap(({ entryType, countsAt }) =>
@@ -183,10 +204,31 @@ function pieceOf(
     ],
     entries: stored.map(({ id, entryType, minute, segmentId }) =>
       recordedEntry(id, entryType, scenarioInstant(minute), {
+        jobId: isStart({ entryType }) ? jobs.recordedJob : null,
         ...(segmentId ? { canonicalSegmentId: segmentId, sourceKind: 'canonical_segment' as const } : {}),
       }),
     ),
     corrections,
+  };
+}
+
+/** The job a piece was recorded on, and what it counts as: a correction of all its starts may change both. */
+function drawJobs(
+  draw: fc.GeneratorValue,
+  marks: readonly Mark[],
+  correction: Correction,
+): Pick<WorkPiece, 'recordedJob' | 'countsAs'> {
+  const drawJob = () => draw(fc.constantFrom<(string | null)[]>, null, ...JOBS);
+  const recordedJob = drawJob();
+  const correctsEveryStart =
+    correction === 'whole block' ||
+    (['start', 'start twice', 'both'].includes(correction) && marks.filter(isStart).length === 1);
+  const kept: Allocation = { job: recordedJob, kind: 'work' };
+  if (!correctsEveryStart || draw(fc.boolean)) return { recordedJob, countsAs: kept };
+  const kind = draw(fc.constantFrom<Allocation['kind'][]>, 'work', 'travel');
+  return {
+    recordedJob,
+    countsAs: { job: kind === 'work' ? drawJob() : draw(fc.constantFrom<string[]>, ...JOBS), kind },
   };
 }
 
@@ -196,14 +238,21 @@ function enteredPiece(
   name: string,
   marks: readonly Mark[],
   correction: Correction,
+  /** Where a corrected whole block was recorded; anywhere when null. */
+  recordedFrom: number | null = null,
 ): WorkPiece {
+  const jobs = drawJobs(draw, marks, correction);
+  const build = (...of: [readonly Stored[], readonly Mark[], TimeCorrectionApplicationProjection[]]) =>
+    pieceOf(...of, jobs);
+  const apply = (...of: [string, TimeCorrectionApplicationProjection['sources'], readonly Mark[]]) =>
+    applicationOf(...of, jobs.countsAs);
   const stored: Stored[] = marks.map((mark, index) => ({
     ...mark,
     id: `${name}-${index}`,
     countsAt: mark.minute,
   }));
   const [first, last] = [stored[0], stored.at(-1)];
-  if (!first || !last) return pieceOf(stored, [], []);
+  if (!first || !last) return build(stored, [], []);
   // The recorded time lies anywhere up to the next time of the block, or before it.
   const recordedAt = (mark: Stored, isStart: boolean) => {
     const neighbour = isStart ? (stored[1]?.minute ?? mark.minute + 6 * 60) : (stored.at(-2)?.minute ?? 0);
@@ -220,44 +269,47 @@ function enteredPiece(
   const id = `correction-${name}`;
   switch (correction) {
     case 'none':
-      return pieceOf(stored, [], []);
+      return build(stored, [], []);
     case 'start':
-      return pieceOf(stored, [], [applicationOf(id, [correct(first, true)], [factOf(first)])]);
+      return build(stored, [], [apply(id, [correct(first, true)], [factOf(first)])]);
     case 'start twice': {
-      const earlier = applicationOf(
+      const earlier = apply(
         `${id}-1`,
         [correct(first, true)],
         [{ entryType: 'clock_in', minute: first.minute + 5 }],
       );
       const source = { kind: 'correction_application' as const, id: earlier.applicationId, version: 'v1' };
-      return pieceOf(stored, [], [earlier, applicationOf(`${id}-2`, [source], [factOf(first)])]);
+      return build(stored, [], [earlier, apply(`${id}-2`, [source], [factOf(first)])]);
     }
     case 'end':
-      return pieceOf(stored, [], [applicationOf(id, [correct(last, false)], [factOf(last)])]);
+      return build(stored, [], [apply(id, [correct(last, false)], [factOf(last)])]);
     case 'both': {
       const sources = [correct(first, true), correct(last, false)];
-      return pieceOf(stored, [], [applicationOf(id, sources, [factOf(first), factOf(last)])]);
+      return build(stored, [], [apply(id, sources, [factOf(first), factOf(last)])]);
     }
     case 'deletion': {
       const sources = stored.map((mark) => ({ kind: 'legacy_entry' as const, id: mark.id, version: 'v1' }));
-      return pieceOf(
+      return build(
         stored.map((mark) => ({ ...mark, countsAt: null })),
         [],
-        [applicationOf(id, sources, [])],
+        [apply(id, sources, [])],
       );
     }
     case 'whole block': {
       const facts = stored.map(factOf);
-      const shift = draw(fc.constantFrom<number[]>, -4, -3, -2, -1, 1, 2, 3, 4) * STEP;
+      const shift =
+        recordedFrom === null
+          ? draw(fc.constantFrom<number[]>, -4, -3, -2, -1, 1, 2, 3, 4) * STEP
+          : recordedFrom - first.minute;
       for (const mark of stored) {
         mark.minute += shift;
         mark.isCorrected = true;
       }
       const sources = stored.map((mark) => ({ kind: 'legacy_entry' as const, id: mark.id, version: 'v1' }));
-      return pieceOf(stored, [], [applicationOf(id, sources, facts)]);
+      return build(stored, [], [apply(id, sources, facts)]);
     }
     case 'missed end':
-      return pieceOf(stored.slice(0, -1), [factOf(last)], [applicationOf(id, [], [factOf(last)])]);
+      return build(stored.slice(0, -1), [factOf(last)], [apply(id, [], [factOf(last)])]);
   }
 }
 
@@ -285,6 +337,7 @@ function stampedPiece(name: string, form: Form, marks: readonly Mark[], correcti
       stored.map((mark) => ({ ...mark, countsAt: null })),
       [],
       [applicationOf(id, [source], [])],
+      STAMPED,
       true,
     );
   if (correction === 'start' && first && hasBreak) {
@@ -293,15 +346,16 @@ function stampedPiece(name: string, form: Form, marks: readonly Mark[], correcti
       stored,
       [],
       [applicationOf(id, [source], [{ ...first, minute: first.minute + 15 }])],
+      STAMPED,
       true,
     );
   }
   if (correction === 'both' && stored.length === 2) {
     const facts = read.map((mark) => ({ ...mark }));
     for (const mark of stored) mark.minute += mark.entryType === 'clock_in' ? 15 : -15;
-    return pieceOf(stored, [], [applicationOf(id, [source], facts)], true);
+    return pieceOf(stored, [], [applicationOf(id, [source], facts)], STAMPED, true);
   }
-  return pieceOf(stored, [], [], true);
+  return pieceOf(stored, [], [], STAMPED, true);
 }
 
 /**
@@ -362,49 +416,66 @@ function editPiece(
       { id: 'new-end', entryType: 'break_end', minute: from + 10, countsAt: from + 10 },
     );
   }
-  return pieceOf(stored, added, piece.corrections);
+  return pieceOf(stored, added, piece.corrections, piece);
 }
 
 /** The ends of the three places of a day. */
 const cutsArbitrary = (max: number) =>
   fc.uniqueArray(fc.integer({ min: 0, max }), { minLength: 4, maxLength: 4 });
 
-/** Two days as separate pieces of work, one of them the edited block, whose times the drawing knows. */
-export function drawDays(draw: fc.GeneratorValue) {
-  const shapes = new Set<string>();
-  const isToday = draw(fc.boolean);
-  shapes.add(isToday ? 'today' : 'past');
-  const editedPlace = draw(fc.integer, { min: 0, max: 5 });
-  // Now and then a correction moved another block here, and the edited one lies inside its break.
-  const hostPlace = draw(fc.nat, 3) === 0 ? (editedPlace + draw(fc.integer, { min: 1, max: 5 })) % 6 : null;
-  if (hostPlace !== null) shapes.add("inside another block's corrected break");
-  const lastSteps = [16, isToday ? 15 : 16];
-  // Three places a day that meet at their ends; some stay empty.
-  const places = lastSteps.flatMap((lastStep, day) => {
+/** Three places a day that meet at their ends; some stay empty. */
+const drawPlaces = (draw: fc.GeneratorValue, isToday: boolean) =>
+  [16, isToday ? 15 : 16].flatMap((lastStep, day) => {
     const cuts = draw(cutsArbitrary, lastStep).toSorted((left, right) => left - right);
     return [0, 1, 2].map((index) => ({
       start: day * DAY_MINUTES + (cuts[index] ?? 0) * STEP,
       end: day * DAY_MINUTES + (cuts[index + 1] ?? 0) * STEP,
     }));
   });
+
+/** The place of the edited block, and now and then of one other block that a correction moved. */
+function drawRoles(draw: fc.GeneratorValue) {
+  const editedPlace = draw(fc.integer, { min: 0, max: 5 });
+  const drawOther = () => (editedPlace + draw(fc.integer, { min: 1, max: 5 })) % 6;
+  // A correction moved the other block here, and the edited one lies inside its break.
+  const hostPlace = draw(fc.nat, 3) === 0 ? drawOther() : null;
+  // A correction took the other block away from where the edited one lies now.
+  const leftPlace = hostPlace === null && draw(fc.boolean) ? drawOther() : null;
+  return { editedPlace, hostPlace, leftPlace };
+}
+
+/** Two days as separate pieces of work, one of them the edited block, whose times the drawing knows. */
+export function drawDays(draw: fc.GeneratorValue) {
+  const shapes = new Set<string>();
+  const isToday = draw(fc.boolean);
+  shapes.add(isToday ? 'today' : 'past');
+  const { editedPlace, hostPlace, leftPlace } = drawRoles(draw);
+  if (hostPlace !== null) shapes.add("inside another block's corrected break");
+  const places = drawPlaces(draw, isToday);
   const pieces = places.map(({ start, end }, place): WorkPiece | null => {
     const isEdited = place === editedPlace;
     const isHost = place === hostPlace;
+    const hasLeft = place === leftPlace;
+    if (hasLeft) shapes.add('recorded where the edited block lies');
     const kind =
-      isEdited || isHost ? 'entered' : draw(fc.constantFrom<string[]>, 'none', 'entered', 'stamped', 'added');
+      isEdited || isHost || hasLeft
+        ? 'entered'
+        : draw(fc.constantFrom<string[]>, 'none', 'entered', 'stamped', 'added');
     if (kind === 'none') return null;
     if (start % DAY_MINUTES === 0) shapes.add('starts at midnight');
     if (end % DAY_MINUTES === 0) shapes.add('ends at midnight');
     if (kind === 'added') {
       shapes.add('added by a correction');
       const facts = formMarks('plain', start, end);
-      return pieceOf([], facts, [applicationOf(`added-${place}`, [], facts)], true);
+      const countsAs: Allocation = { job: draw(fc.constantFrom<string[]>, ...JOBS), kind: 'work' };
+      const added = applicationOf(`added-${place}`, [], facts, countsAs);
+      return pieceOf([], facts, [added], { recordedJob: null, countsAs }, true);
     }
     const isInside = isEdited && hostPlace !== null;
-    const form = isInside ? 'plain' : isHost ? 'break' : draw(fc.constantFrom<Form[]>, ...FORMS);
+    const form = isInside || hasLeft ? 'plain' : isHost ? 'break' : draw(fc.constantFrom<Form[]>, ...FORMS);
     const correction = isInside
       ? 'none'
-      : isHost
+      : isHost || hasLeft
         ? 'whole block'
         : draw(fc.constantFrom<Correction[]>, ...CORRECTIONS);
     const hostStart = places[hostPlace ?? place]?.start ?? start;
@@ -420,7 +491,10 @@ export function drawDays(draw: fc.GeneratorValue) {
     fc.pre(!isEdited || !REPLACES_BLOCK.includes(correction));
     const side = isEdited ? 'edited' : 'other';
     shapes.add(`${side}: ${form}`).add(`${side}: correction ${correction}`);
-    return enteredPiece(draw, `piece-${place}`, marks, correction);
+    const recordedFrom = hasLeft
+      ? (places[editedPlace]?.start ?? 0) + draw(fc.constantFrom<number[]>, 0, 5)
+      : null;
+    return enteredPiece(draw, `piece-${place}`, marks, correction, recordedFrom);
   });
   const edited = pieces[editedPlace];
   const others = pieces.filter((piece): piece is WorkPiece => piece !== null && piece !== edited);
@@ -456,23 +530,30 @@ export function drawDays(draw: fc.GeneratorValue) {
 }
 
 /**
- * Whether the edited block can stand so: the recorded entries are in order, none lies ahead, and its
- * own times are in order. A save against a corrected time of the same block is
- * werk-flow/werkflow-planning#1182.
+ * Whether the edited block can stand so: none of its times lies ahead, its own times are in order, and
+ * so are those of the day, as recorded or as they count. A save against a corrected time of the same
+ * block is werk-flow/werkflow-planning#1182.
  */
 function followsDayRules(piece: WorkPiece, entered: readonly WorkPiece[], isToday: boolean): boolean {
-  const recorded = [piece, ...entered].flatMap(({ stored }) => stored);
-  const rangeOf = ({ stored }: WorkPiece) => {
-    const minutes = stored.map(({ minute }) => minute);
-    return [Math.min(...minutes), Math.max(...minutes)] as const;
-  };
-  const [start, end] = rangeOf(piece);
-  return (
-    recorded.every(({ minute }) => minute >= 0 && (!isToday || minute <= TODAY_NOW)) &&
-    isInOrder(recorded) &&
-    isInOrder(piece.marks) &&
+  const pieces = [piece, ...entered];
+  const standsApart = (timesOf: (of: WorkPiece) => readonly Mark[]) => {
+    const rangeOf = (of: WorkPiece) => {
+      const minutes = timesOf(of).map(({ minute }) => minute);
+      return [Math.min(...minutes), Math.max(...minutes)] as const;
+    };
+    const [start, end] = rangeOf(piece);
     // A block ends before the next one starts: a break after that start would belong to the next one.
-    entered.map(rangeOf).every(([from, to]) => to <= start || from >= end)
+    return (
+      isInOrder(pieces.flatMap(timesOf)) &&
+      entered.map(rangeOf).every(([from, to]) => to <= start || from >= end)
+    );
+  };
+  return (
+    pieces.every(({ stored }) =>
+      stored.every(({ minute }) => minute >= 0 && (!isToday || minute <= TODAY_NOW)),
+    ) &&
+    isInOrder(piece.marks) &&
+    (standsApart(({ stored }) => stored) || standsApart(({ marks }) => marks))
   );
 }
 
@@ -482,13 +563,17 @@ export function drawSaves(
   { edited, others, entered, isToday }: ReturnType<typeof drawDays>,
 ) {
   const firstDay = ({ stored }: WorkPiece) => Math.floor((stored[0]?.minute ?? 0) / DAY_MINUTES);
-  return Array.from({ length: 6 }, () => {
-    const edit = draw(fc.constantFrom<(typeof EDITS)[number][]>, ...EDITS);
+  return Array.from({ length: 6 }, (_, index) => {
+    const edit = index === 0 ? 'new break' : draw(fc.constantFrom<(typeof EDITS)[number][]>, ...EDITS);
     const after = editPiece(draw, edited, edit, others);
     const shapes = [`edit: ${edit}`, ...(firstDay(after) === firstDay(edited) ? [] : ['to another day'])];
     return { edit, after, shapes };
   }).filter(({ edit, after }) => {
     const hasNothingToRemove = /removed|without/.test(edit) && after.stored.length === edited.stored.length;
-    return !hasNothingToRemove && followsDayRules(after, entered, isToday);
+    // A clock-in that resumes work at the end of a break stays there.
+    const [resumed, last] = edited.stored.slice(-2);
+    const movesResumedWork =
+      edit === 'moved end' && resumed?.entryType === 'break_end' && last?.entryType === 'clock_in';
+    return !hasNothingToRemove && !movesResumedWork && followsDayRules(after, entered, isToday);
   });
 }

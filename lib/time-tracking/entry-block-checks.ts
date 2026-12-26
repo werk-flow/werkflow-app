@@ -111,7 +111,7 @@ export async function refuseBlockEdit(
   const rule = brokenDayRule(
     edit,
     dates,
-    { recorded: entered.counted(recorded), kept: entered.counted(kept), newBreaks },
+    { recorded: entered.counted(recorded), kept: entered.counted(kept), stored: kept, newBreaks },
     canAdminister(callerRole),
   );
   if (rule) return { success: false, ...rule };

@@ -3,107 +3,22 @@
 // calendar's block save and the edit of one entry, through the real actions. Prints the answer and
 // the minutes of every case as JSON.
 import assert from 'node:assert/strict';
-import type { TimeEntryType } from '@/lib/time-tracking/types';
-import { ORGANIZATION_A } from './action-boundary-world';
-import { createInMemoryAdmin } from './in-memory-admin';
+import { correct, enter, move, save, storeForBlock, work } from './entered-day-world';
 import {
-  adminId,
   adminRecordId,
-  approveLatest,
-  approveRequest,
   as,
   at,
   boundary,
-  fileRequest,
+  clock,
   goTo,
   jobId,
   minutes,
-  newId,
-  onTheWeb,
   otherJobId,
-  rowsOf,
   startCase,
-  text,
-  workerId,
-  workerRecordId,
-  world,
-  type Submission,
 } from './running-time-correction-world';
 
-const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
 const { updateEntry } = await import('@/lib/time-tracking/entry-write-actions');
 
-const correctionFunctions = world.rpc;
-world.rpc = async (call) => {
-  if (call.name !== 'save_time_entry_block' && call.name !== 'update_time_entry')
-    return correctionFunctions(call);
-  const { data, error } = await createInMemoryAdmin(world.tables).rpc(call.name, call.args);
-  // The table's default for a new break.
-  for (const row of rowsOf('time_entries')) row.operation_id ??= null;
-  return { data, error: error && { ...error, message: error.message ?? error.code } };
-};
-
-/** Records one entered time and answers its id. */
-function enter(entryType: TimeEntryType, time: string): string {
-  const id = newId();
-  rowsOf('time_entries').push({
-    id,
-    organization_id: ORGANIZATION_A,
-    user_id: workerId,
-    entry_type: entryType,
-    timestamp: at(time),
-    job_id: null,
-    is_manual: true,
-    status: 'approved',
-    operation_id: null,
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: at('00:00'),
-    updated_at: at('00:00'),
-  });
-  return id;
-}
-/** Records a block and answers the ids of its start and its end. */
-const work = (from: string, until: string): [string, string] => [
-  enter('clock_in', from),
-  enter('clock_out', until),
-];
-
-type Change = Pick<Submission, 'kind' | 'proposedFacts'>;
-
-/** Files a correction the next evening, of an entered time or without one, and the office approves it. */
-async function correct(entry: string | null, change: Change): Promise<void> {
-  goTo('42:00');
-  as('employee');
-  const source = entry === null ? null : { kind: 'legacy_entry' as const, id: entry };
-  assert.equal(await onTheWeb({ ...change, source }), 'accepted');
-  assert.equal(await approveLatest(), 'approved');
-}
-const move = (entry: string, entryType: TimeEntryType, to: string) =>
-  correct(entry, { kind: 'edit', proposedFacts: [boundary(entryType, to)] });
-
-type Edit = Parameters<typeof saveEntryBlock>[0];
-
-/** The office saves a block, in the calendar's details. */
-async function save(
-  ids: readonly string[],
-  edit: Partial<Pick<Edit, 'changes' | 'addedBreaks' | 'removedIds'>>,
-): Promise<string> {
-  as('admin');
-  const result = await saveEntryBlock({
-    organizationId: ORGANIZATION_A,
-    userId: workerId,
-    entries: ids.map((id) => ({
-      id,
-      version: text(rowsOf('time_entries').find((row) => row.id === id)?.updated_at),
-    })),
-    changes: [],
-    addedBreaks: [],
-    removedIds: [],
-    ...edit,
-  });
-  return result.success ? 'saved' : result.error;
-}
 const saveTime = (id: string, time: string) => save([id], { changes: [{ id, timestamp: at(time) }] });
 const saveBlock = ([start, end]: [string, string], from: string, until: string) =>
   save([start, end], {
@@ -124,27 +39,6 @@ async function edit(id: string, fields: Parameters<typeof updateEntry>[1]): Prom
 /** What the details do with a running block that starts where a break ended: its deletion ends the work there. */
 const endAtBreakEnd = (breakEnd: string) => edit(breakEnd, { entryType: 'clock_out', jobId: null });
 
-/** An approved correction of a whole entered block, stored as the database holds one. */
-function storeForBlock(
-  kind: 'delete' | 'reassign',
-  [start, end]: [string, string],
-  proposed: Submission['proposedFacts'],
-): void {
-  const snapshot = (facts: Submission['proposedFacts'], userId: string) => ({
-    schemaVersion: 1,
-    facts: facts.map((fact) => ({ ...fact, userId, jobId: null, activityKind: 'work', isManual: true })),
-  });
-  const { requestId } = fileRequest({
-    p_subject_employee_record_id: workerRecordId,
-    p_kind: kind,
-    p_before_snapshot: snapshot([boundary('clock_in', '08:00'), boundary('clock_out', '12:00')], workerId),
-    p_proposed_snapshot: snapshot(proposed, adminId),
-    p_source_fingerprint: '',
-    p_sources: [start, end].map((id) => ({ kind: 'legacy_entry', id, version: 'v1' })),
-  });
-  approveRequest({ p_request_id: requestId });
-}
-
 /** Work from 08:00 to 12:00 whose start a correction moved to 09:00. */
 const startCorrected = async () => {
   const [start, end] = work('08:00', '12:00');
@@ -158,6 +52,21 @@ const laterWorkMoved = async () => {
   await move(end, 'clock_out', '17:00');
   await move(start, 'clock_in', '13:00');
   return early;
+};
+/**
+ * Clocked work from 09:30 to 10:30, later work that a correction moved from 08:00 to 13:00, and the
+ * end of other work that a save already moved from 07:00 into the old place, at 08:30.
+ */
+const inOldPlaceBesideClockedWork = async () => {
+  await clock('09:30', 'start', 'work');
+  await clock('10:30', 'end');
+  const [, end] = work('05:00', '07:00');
+  storeForBlock('edit', work('08:00', '12:00'), [
+    boundary('clock_in', '13:00'),
+    boundary('clock_out', '17:00'),
+  ]);
+  assert.equal(await saveTime(end, '08:30'), 'saved');
+  return end;
 };
 /** Work from 08:00 to 16:00 whose break from 12:00 to 12:30 corrections moved to 10:00 until 10:30. */
 const breakMoved = async () => {
@@ -208,6 +117,10 @@ const cases: Record<string, () => Promise<string>> = {
     saveBlock(await laterWorkMoved(), '09:00', '11:00'),
   'later work moved, other work up to it': async () => saveBlock(await laterWorkMoved(), '11:00', '13:00'),
   'later work moved, other work on it': async () => saveBlock(await laterWorkMoved(), '14:00', '15:00'),
+  'later work moved, other work in its old place made longer, over clocked work': async () =>
+    saveTime(await inOldPlaceBesideClockedWork(), '10:00'),
+  'later work moved, other work in its old place made longer, up to clocked work': async () =>
+    saveTime(await inOldPlaceBesideClockedWork(), '09:30'),
   'later work moved, other work that ends before it starts': async () => {
     const [, end] = await laterWorkMoved();
     return saveTime(end, '04:00');

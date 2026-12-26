@@ -1,7 +1,7 @@
 import type { z } from '@/lib/zod';
 import type { saveEntryBlockInputSchema } from './action-schemas';
 import { entryBusinessDate } from './closed-period-dates';
-import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
+import { countsAsTime, goesOnAsBreak, sortTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from './types';
 import { validateDayEntrySequence, validateManualEntries, validateTimestampUpdate } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
@@ -73,13 +73,58 @@ function removesWholeBreaks(recorded: readonly TimeEntry[], removedIds: readonly
 }
 
 /**
+ * The last clock-in or break end before an instant, as `save_time_entry_block` looks for the work a
+ * new break interrupts. Two of one type at one instant are both answered: the function may take either.
+ */
+function lastStartsBefore(entries: readonly TimeEntry[], instant: string): TimeEntry[] {
+  const starts = sortTimeEntries(
+    entries.filter(
+      (entry) =>
+        countsAsTime(entry) &&
+        (entry.entryType === 'clock_in' || entry.entryType === 'break_end') &&
+        Date.parse(entry.timestamp) < Date.parse(instant),
+    ),
+  );
+  const last = starts.at(-1);
+  return starts.filter(
+    ({ entryType, timestamp }) =>
+      entryType === last?.entryType && Date.parse(timestamp) === Date.parse(last.timestamp),
+  );
+}
+
+/**
+ * Why a new break may not interrupt the time that counts there, or null. The break is for work. The
+ * work after it is stored as plain work on the job of the last recorded start, also of one that a
+ * correction replaced, so it must be what a correction left there.
+ */
+function brokenInterruption(
+  [breakStart, breakEnd]: readonly TimeEntry[],
+  { kept, stored }: { kept: readonly TimeEntry[]; stored: readonly TimeEntry[] },
+): TimeValidationFailure | null {
+  const interrupted = breakEnd && lastStartsBefore(kept, breakEnd.timestamp).at(-1);
+  if (!breakStart || !interrupted) return null;
+  if (goesOnAsBreak(interrupted))
+    return { error: 'sequence_break_start_not_working', at: breakStart.timestamp };
+  const taken = lastStartsBefore(stored, breakEnd.timestamp);
+  const goesOnAsBefore =
+    (interrupted.activityKind ?? 'work') === 'work' &&
+    taken.length > 0 &&
+    taken.every(
+      (start) =>
+        start.jobId === interrupted.jobId && entryBusinessDate(start) === entryBusinessDate(breakStart),
+    );
+  return goesOnAsBefore ? null : { error: 'break_in_corrected_time' };
+}
+
+/**
  * The day rule a direct edit breaks, or null when every touched day keeps them. The entries are the
- * time that counts, with the approved corrections applied (`enteredTimeThatCounts`).
+ * time that counts, with the approved corrections applied (`enteredTimeThatCounts`); `stored` are
+ * the kept ones without them.
  */
 export function brokenDayRule(
   edit: RecordedChange,
   days: ReadonlySet<string>,
-  entries: { recorded: TimeEntry[]; kept: TimeEntry[]; newBreaks?: TimeEntry[][] },
+  entries: { recorded: TimeEntry[]; kept: TimeEntry[]; stored: TimeEntry[]; newBreaks?: TimeEntry[][] },
   allowFutureTimestamps = false,
 ): TimeValidationFailure | null {
   const { recorded, kept, newBreaks = [] } = entries;
@@ -92,6 +137,8 @@ export function brokenDayRule(
     const others = saved.filter((entry) => !newBreak.includes(entry));
     const rule = validateManualEntries(others, newBreak, { allowFutureTimestamps });
     if (!rule.valid) return rule.failure;
+    const interruption = brokenInterruption(newBreak, entries);
+    if (interruption) return interruption;
   }
   // A save that only removes whole breaks or changes a job may leave a day that
   // was out of order before as it is.

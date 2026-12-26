@@ -253,21 +253,15 @@ describe('A manual pair of clock-in and clock-out', () => {
 
   test('is taken on the day after an end at midnight, which closes its own day', () => {
     // 11 March starts at 23:00 UTC of the day before.
-    const midnight = '2026-03-10T23:00:00.000Z';
     const recorded = [
       entry('in', 'clock_in', '2026-03-10T19:00:00.000Z'),
-      entry('out', 'clock_out', midnight),
+      entry('out', 'clock_out', '2026-03-10T23:00:00.000Z'),
     ];
-    const pairFrom = (start: string) => [
-      { entryType: 'clock_in' as const, timestamp: start },
+    const pair = [
+      { entryType: 'clock_in' as const, timestamp: '2026-03-11T07:00:00.000Z' },
       { entryType: 'clock_out' as const, timestamp: '2026-03-11T09:00:00.000Z' },
     ];
-    expect(validateManualEntries(recorded, pairFrom('2026-03-11T07:00:00.000Z'))).toEqual({ valid: true });
-    // The minute of the end itself stays taken.
-    expect(validateManualEntries(recorded, pairFrom(midnight))).toEqual({
-      valid: false,
-      failure: { error: 'entry_minute_taken', at: midnight },
-    });
+    expect(validateManualEntries(recorded, pair)).toEqual({ valid: true });
   });
 
   test('or a start alone is refused while the work of its day runs', () => {

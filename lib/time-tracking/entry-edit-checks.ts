@@ -121,9 +121,11 @@ export async function refuseEntryEdit(
   if (!days) return { success: false, error: 'fetch_failed' };
   const { dates, recorded, entered } = days;
   if (entered.isReplaced(entry.id)) return { success: false, error: 'stale_version' };
+  const stored = keptEntries(recorded, edit);
   const rule = brokenDayRule(edit, dates, {
     recorded: entered.counted(recorded),
-    kept: entered.counted(keptEntries(recorded, edit)),
+    kept: entered.counted(stored),
+    stored,
   });
   if (rule) return { success: false, ...rule };
 

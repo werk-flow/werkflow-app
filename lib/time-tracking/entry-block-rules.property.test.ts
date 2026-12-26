@@ -75,14 +75,22 @@ const idOf = (entry: Drawn) => `${entry.day}-${entry.minute}`;
 const entryOf = (entry: Drawn): TimeEntry =>
   recordedEntry(idOf(entry), TYPES[entry.letter], instantOf(entry));
 
-/** The words of the calendar days, where an end at midnight opens the next day. */
+/** The words of the two days; an end at the last midnight closes the day it was drawn on. */
 const calendarWords = (entries: readonly Drawn[]) =>
-  [0, 1, 2].map((day) =>
+  [0, 1].map((day) =>
     entries
-      .filter((entry) => Math.floor((entry.day * DAY_MINUTES + entry.minute) / DAY_MINUTES) === day)
+      .filter((entry) => entry.day === day)
       .map(({ letter }) => letter)
       .join(''),
   );
+
+/** The end at midnight closes the work that the removed start leaves: it belongs to that day, not to the next. */
+const THREE_STARTS_UNTIL_MIDNIGHT: Drawn[] = [
+  { letter: 'i', day: 0, minute: 1, isRemoved: false },
+  { letter: 'i', day: 0, minute: 2, isRemoved: false },
+  { letter: 'i', day: 0, minute: 3, isRemoved: true },
+  { letter: 'o', day: 0, minute: DAY_MINUTES, isRemoved: false },
+];
 
 /** Whether nothing but pairs of a start and the end right after it goes, each on one day. */
 const removesPairs = (entries: readonly Drawn[]) =>
@@ -109,7 +117,7 @@ describe('A save that only removes entries', () => {
         };
         const days = new Set(['2026-07-15', '2026-07-16', '2026-07-17']);
         const kept = keptEntries(recorded, edit);
-        const rule = brokenDayRule(edit, days, { recorded, kept, newBreaks: [] }, false);
+        const rule = brokenDayRule(edit, days, { recorded, kept, stored: kept, newBreaks: [] }, false);
 
         const before = calendarWords(drawn);
         const after = calendarWords(drawn.filter(({ isRemoved }) => !isRemoved));
@@ -119,6 +127,7 @@ describe('A save that only removes entries', () => {
         );
         expect(rule === null).toBe(isAllowed);
       }),
+      { examples: [[THREE_STARTS_UNTIL_MIDNIGHT]] },
     );
   });
 });
