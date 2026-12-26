@@ -2,36 +2,26 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import {
-  type FullRun,
-  fullRunDue,
-  fullRunsInLedger,
-  type Landed,
-  MAIN_HISTORY_DEPTH,
-} from '../../lib/testing/ci/full-run';
-import { readLedger } from '../../lib/testing/ci/results';
+import { type FullRun, fullRunDue, type Landed, MAIN_HISTORY_DEPTH } from '../../lib/testing/ci/full-run';
 import { isDocsFile, tailwindScan } from '../../lib/testing/selection/fast-tier';
 
 // Whether main's head needs a full run now (lib/testing/ci/full-run.ts, owner decision D3). Run it
-// in a checkout of main's head; every runner's scheduler asks it, GitHub's main-full-run.yml too.
-// Usage: bun scripts/ci/full-run.ts due [--ledger <file>] [--run <commit>,<started>,<running|ended>]...
-//   --ledger  A runner's ledger (CI_LEDGER of scripts/ci/job.ts): its `full` runs count.
-//   --run     A full run another source reports: its commit, its start (ISO 8601 or epoch
-//             seconds) and whether it ended. Repeat it for more runs.
+// in a checkout of main's head; .github/scripts/main-full-run.sh asks it for main-full-run.yml.
+// Usage: bun scripts/ci/full-run.ts due [--run <commit>,<started>,<running|ended>]...
+//   --run  A full run GitHub reports: its commit, its start (ISO 8601 or epoch seconds) and
+//          whether it ended. Repeat it for more runs.
 // It prints {"run": true|false, "reason": "…"} and writes run= and reason= to $GITHUB_OUTPUT when
-// set. An unreadable ledger or a malformed --run exits 1 without an answer.
+// set. A malformed --run exits 1 without an answer.
 const repository = resolve(import.meta.dir, '../..');
 const git = (...args: string[]): string =>
   execFileSync('git', args, { cwd: repository, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { ledger: { type: 'string' }, run: { type: 'string', multiple: true } },
+  options: { run: { type: 'string', multiple: true } },
 });
 if (positionals.join(' ') !== 'due')
-  throw new Error(
-    'Usage: bun scripts/ci/full-run.ts due [--ledger <file>] [--run <commit>,<started>,<running|ended>]...',
-  );
+  throw new Error('Usage: bun scripts/ci/full-run.ts due [--run <commit>,<started>,<running|ended>]...');
 
 const now = new Date();
 function reported(value: string): FullRun {
@@ -45,9 +35,7 @@ function reported(value: string): FullRun {
     ended: state === 'ended',
   };
 }
-const ledger = values.ledger === undefined ? [] : readLedger(values.ledger);
-if ('unreadable' in ledger) throw new Error(`The ledger cannot count: ${ledger.unreadable}`);
-const runs = [...fullRunsInLedger(ledger, now), ...(values.run ?? []).map(reported)];
+const runs = (values.run ?? []).map(reported);
 
 // Markdown Tailwind scans for class names can change the stylesheet every page renders with, so it
 // is no documentation here; an unknown scan counts every file.

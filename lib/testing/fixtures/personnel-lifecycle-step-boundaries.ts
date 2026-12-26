@@ -16,6 +16,8 @@ const activeRecordId = '84000000-0000-4000-8000-000000000003';
 const exitedRecordId = '84000000-0000-4000-8000-000000000004';
 const foreignRecordId = '84000000-0000-4000-8000-000000000005';
 const heldRecordId = '84000000-0000-4000-8000-000000000006';
+const deletedLoginRecordId = '84000000-0000-4000-8000-000000000007';
+const deletedLoginUserId = '84000000-0000-4000-8000-000000000017';
 const heldUserId = '84000000-0000-4000-8000-000000000016';
 const recordedAccessOperationId = '84000000-0000-4000-8000-000000000022';
 const recordedEmploymentOperationId = '84000000-0000-4000-8000-000000000023';
@@ -61,15 +63,19 @@ const world = installActionWorld({
     record(exitedRecordId, ORGANIZATION_A, null, '2026-10-31'),
     record(foreignRecordId, ORGANIZATION_B, foreignUserId),
     record(heldRecordId, ORGANIZATION_A, heldUserId),
+    record(deletedLoginRecordId, ORGANIZATION_A, deletedLoginUserId),
   ],
   organization_members: [
     member(ORGANIZATION_A, memberUserId),
     member(ORGANIZATION_A, activeUserId),
     member(ORGANIZATION_A, heldUserId),
+    member(ORGANIZATION_A, deletedLoginUserId),
     member(ORGANIZATION_B, foreignUserId),
   ],
+  profiles: [{ id: deletedLoginUserId, login_deleted_at: '2026-11-09T09:00:00.000Z' }],
   personnel_access_lifecycles: [
     lifecycle(activeRecordId, 'active', 2),
+    lifecycle(deletedLoginRecordId, 'ended', 1),
     // A due activation an open blocking requirement holds back.
     {
       ...lifecycle(heldRecordId, 'scheduled', 1),
@@ -185,6 +191,15 @@ assert.deepEqual(await employment(exitedRecordId, 'reactivate', 3), {
 world.failingTables.add('personnel_access_lifecycles');
 assert.deepEqual(await access(activeRecordId, 'suspend_now', 2), { success: false, error: 'load_failed' });
 world.failingTables.delete('personnel_access_lifecycles');
+// A person who deleted their login gets no access again, although their membership row stays.
+for (const step of ['reactivate', 'schedule_activation'])
+  assert.deepEqual(await access(deletedLoginRecordId, step, 1), {
+    success: false,
+    error: 'transition_not_allowed',
+  });
+world.failingTables.add('profiles');
+assert.deepEqual(await access(memberRecordId, 'suspend_now'), { success: false, error: 'load_failed' });
+world.failingTables.delete('profiles');
 world.failingTables.add('organization_members');
 assert.deepEqual(await access(memberRecordId, 'suspend_now'), { success: false, error: 'load_failed' });
 world.failingTables.delete('organization_members');

@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { FactLine } from '@/components/shared/fact-line';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -170,7 +171,9 @@ export type RecordExample =
   | 'busy'
   | 'refused'
   | 'files-only'
-  | 'field-types';
+  | 'field-types'
+  | 'card-fields'
+  | 'card-own-editor';
 const CONTROLS = {
   Datum: ['date', '2026-12-12'],
   Uhrzeit: ['time', '08:00'],
@@ -222,6 +225,34 @@ function RecordFacts({
             }))
           : []),
         ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
+      ]}
+    />
+  );
+}
+
+/** Editable facts as a card, as the app's records show them: a date, a duration, and a select long enough for its search. */
+function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
+  const field = (label: string, type: 'date' | 'duration' | 'select', currentValue: string) => ({
+    label,
+    value: currentValue,
+    editableConfig: {
+      type,
+      currentValue,
+      onSave: () => Promise.resolve(),
+      options: Array.from({ length: 9 }, (_, index) => ({
+        value: `Kolonne ${index + 1}`,
+        label: `Kolonne ${index + 1}`,
+      })),
+    },
+  });
+  return (
+    <MetadataSection
+      isEditable
+      {...(bringsEditor ? { editor: MetadataFieldEditor } : {})}
+      fields={[
+        field('Eintritt', 'date', '2026-12-10'),
+        field('Dauer', 'duration', '2'),
+        field('Kolonne', 'select', 'Kolonne 3'),
       ]}
     />
   );
@@ -301,7 +332,10 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
+  const card = example === 'card-fields' || example === 'card-own-editor';
+  const facts = (
+    <RecordFacts loading={loading} readOnly={noStep} allTypes={card || example === 'field-types'} />
+  );
   const visits = <Visits loading={loading} />;
   const materials = (
     <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
@@ -354,8 +388,9 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
       {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
     </>
   );
+  const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
-    main: [section('details', 'Details', checks, checks), section('termin', 'Termin', visits, visits)],
+    main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
     facts: [
       section(
         'kunde',

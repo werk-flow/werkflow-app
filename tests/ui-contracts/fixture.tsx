@@ -106,6 +106,7 @@ import {
   ProblemReportContractFixture,
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
+import { SupportQueueContractFixture } from './support-queue-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
   initializeInventoryImportBoundary,
@@ -805,6 +806,8 @@ createRoot(root).render(
     <OwnProblemReportsContractFixture />
   ) : window.uiContractFixture === 'support-triage' ? (
     <SupportTriageContractFixture />
+  ) : window.uiContractFixture === 'support-queue' ? (
+    <SupportQueueContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (

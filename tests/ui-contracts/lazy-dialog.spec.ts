@@ -386,8 +386,11 @@ for (const name of ['Urlaubsanträge', 'Freigaben', 'Verlauf', 'Zeitachse'])
   });
 
 test.describe('„Zeit nachtragen“ in the header of the time area', () => {
+  // The head holds the button twice, for the phone and for wider screens; the page shows one.
   const opener = (page: Page) =>
-    page.getByRole('button', { name: 'Zeit nachtragen', exact: true, includeHidden: true });
+    page
+      .getByRole('button', { name: 'Zeit nachtragen', exact: true, includeHidden: true })
+      .filter({ visible: true });
   const form = (page: Page) => page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
   const waiting = (page: Page) => page.getByRole('dialog', { name: 'Formular wird geladen' });
   const downloads = (page: Page) => page.evaluate(() => window.uiContractManualEntryButton.downloads);
@@ -395,7 +398,7 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     page.evaluate((value) => window.uiContractManualEntryButton.answer?.(value), loaded);
 
   async function openTimeHeader(page: Page): Promise<void> {
-    await openContractFixture(page, 'manual-entry');
+    await openContractFixture(page, 'manual-entry', { stylesheet: true });
     await page.evaluate(() => {
       window.uiContractManualEntryButton.held = true;
     });
@@ -414,6 +417,21 @@ test.describe('„Zeit nachtragen“ in the header of the time area', () => {
     await expect(form(page)).toHaveCount(0);
     await expect(opener(page)).toBeFocused();
     expect(await downloads(page)).toBe(1);
+  });
+
+  test('a form opened from the phone head and closed on a wider screen gives the focus to its button there', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openTimeHeader(page);
+    await opener(page).focus();
+    await page.keyboard.press('Enter');
+    await arrive(page, true);
+    await expect(form(page)).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press('Escape');
+    await expect(form(page)).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
   });
 
   test('a first press without any sign before it shows the loading window, then the form', async ({
