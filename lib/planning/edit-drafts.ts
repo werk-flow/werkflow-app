@@ -8,6 +8,8 @@ import {
 } from '@werkflow/domain/berlin';
 import type { Tables } from '@werkflow/database-types';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+import { expectedPeople, visitAssignments } from './edit-assignments';
+import type { LineageOccurrence } from './series-sources';
 import { materializeSeries } from './recurrence';
 import type { ParsedPlanningCalendarInput } from './schemas';
 import {
@@ -26,10 +28,6 @@ type EditedOccurrence = Pick<
 type RescheduleSelectedOccurrence = Pick<
   OccurrenceRow,
   'time_kind' | 'start_at' | 'end_at' | 'start_date' | 'end_date_exclusive'
->;
-type LineageOccurrence = Pick<
-  OccurrenceRow,
-  'id' | 'original_start_local' | 'start_at' | 'start_date' | 'is_exception'
 >;
 
 /** The series row as the draft its occurrences materialize from. */
@@ -165,16 +163,13 @@ function buildRescheduledSeriesDraft(input: {
 
 type PlannedSeriesReschedule = {
   success: true;
-  /** The ids of the lineage occurrences the reschedule replaces. */
-  replacedOccurrenceIds: string[];
-  /** The original starts the regenerated occurrences keep, in order. */
-  identityOriginals: string[];
+  targets: LineageOccurrence[];
   draft: PlanningSeriesDraft;
   generated: MaterializedOccurrence[];
 };
 type SeriesReschedulePlan =
   | PlannedSeriesReschedule
-  | ActionFailure<'no_mutable_occurrences' | 'invalid_recurrence'>;
+  | ActionFailure<'no_mutable_occurrences' | 'invalid_recurrence' | 'started_occurrence'>;
 
 /**
  * The reschedule of a series from the selected occurrence: the lineage occurrences still in the
@@ -191,21 +186,18 @@ export function planSeriesReschedule(input: {
   today: string;
 }): SeriesReschedulePlan {
   const { series, selected, lineageOccurrences, request } = input;
+  const started = (visit: RescheduleSelectedOccurrence | LineageOccurrence) =>
+    visit.start_at
+      ? new Date(visit.start_at).getTime() <= input.now
+      : !visit.start_date || visit.start_date <= input.today;
+  if (started(selected)) return { success: false, error: 'started_occurrence' };
   const mutable = lineageOccurrences.filter((occurrence) => {
     if (!occurrence.original_start_local || occurrence.is_exception) return false;
     if (input.scope === 'future' && occurrence.original_start_local < input.selectedOriginalStartLocal) {
       return false;
     }
-    return occurrence.start_at
-      ? new Date(occurrence.start_at).getTime() > input.now
-      : Boolean(occurrence.start_date && occurrence.start_date > input.today);
+    return !started(occurrence);
   });
-  if (mutable.length === 0) {
-    return { success: false as const, error: 'no_mutable_occurrences' };
-  }
-  const identityOriginals = mutable.flatMap((occurrence) =>
-    occurrence.original_start_local ? [occurrence.original_start_local] : [],
-  );
   const selectedCurrentLocal = selected.start_at
     ? formatBerlinLocalDateTime(selected.start_at)
     : `${selected.start_date}T00:00`;
@@ -217,15 +209,15 @@ export function planSeriesReschedule(input: {
       new Date(`${selectedCurrentLocal.slice(0, 10)}T00:00:00Z`).getTime()) /
       86_400_000,
   );
-  const boundaryOriginal = identityOriginals[0];
-  if (boundaryOriginal === undefined) {
+  const boundaryOriginal = mutable[0]?.original_start_local;
+  if (!boundaryOriginal) {
     return { success: false as const, error: 'no_mutable_occurrences' };
   }
   const positionsBeforeBoundary = lineageOccurrences.filter(
     (occurrence) => occurrence.original_start_local && occurrence.original_start_local < boundaryOriginal,
   ).length;
   const remainingOccurrenceCount = series.occurrence_count
-    ? Math.max(identityOriginals.length, series.occurrence_count - positionsBeforeBoundary)
+    ? Math.max(mutable.length, series.occurrence_count - positionsBeforeBoundary)
     : null;
   const startsAtLocal = `${addLocalDays(boundaryOriginal.slice(0, 10), dayShift)}T${requestedTime}`;
   const draft = buildRescheduledSeriesDraft({
@@ -236,36 +228,52 @@ export function planSeriesReschedule(input: {
     remainingOccurrenceCount,
   });
   const horizon = addLocalMonthsClamped(startsAtLocal.slice(0, 10), 18);
-  const generated = materializeSeries(draft, horizon).slice(0, identityOriginals.length);
-  if (generated.length !== identityOriginals.length) {
+  const generated = materializeSeries(draft, horizon).slice(0, mutable.length);
+  if (generated.length !== mutable.length) {
     return { success: false as const, error: 'invalid_recurrence' };
   }
   return {
     success: true,
-    replacedOccurrenceIds: mutable.map((occurrence) => occurrence.id),
-    identityOriginals,
+    targets: mutable,
     draft,
     generated,
   };
 }
 
-/** The regenerated occurrences, each under the original start it replaces, and their assignments. */
+/** Assess the moved dates, but write each crew under the visit's original identity. */
 export function seriesReschedulePayload(
   plan: PlannedSeriesReschedule,
-  assignmentsByOriginalStartLocal: ReadonlyMap<string, PlanningAssignmentDraft[]>,
+  selectedId: string,
+  replacement: PlanningAssignmentDraft[] | undefined,
 ): {
-  occurrences: Array<MaterializedOccurrence & { identityOriginalStartLocal: string }>;
+  occurrences: Array<
+    MaterializedOccurrence & {
+      identityOriginalStartLocal: string;
+      expectedVersion?: number;
+      expectedEmployeeRecordIds?: string[];
+    }
+  >;
   assignments: Array<PlanningAssignmentDraft & { occurrenceOriginalStartLocal: string }>;
+  assignmentsByOriginalStartLocal: Map<string, PlanningAssignmentDraft[]>;
 } {
-  const occurrences = plan.generated.map((occurrence, index) => ({
-    ...occurrence,
-    identityOriginalStartLocal: plan.identityOriginals[index] ?? occurrence.originalStartLocal,
-  }));
-  const assignments = occurrences.flatMap((occurrence) =>
-    (assignmentsByOriginalStartLocal.get(occurrence.originalStartLocal) ?? []).map((assignment) => ({
-      ...assignment,
-      occurrenceOriginalStartLocal: occurrence.identityOriginalStartLocal,
-    })),
-  );
-  return { occurrences, assignments };
+  const assignmentsByOriginalStartLocal = new Map<string, PlanningAssignmentDraft[]>();
+  const assignments = [];
+  const occurrences = [];
+  for (const [index, occurrence] of plan.generated.entries()) {
+    const target = plan.targets[index];
+    if (!target?.original_start_local) throw new Error('Missing series visit identity');
+    const crew = replacement ?? visitAssignments(target.assignments);
+    assignmentsByOriginalStartLocal.set(occurrence.originalStartLocal, crew);
+    occurrences.push({
+      ...occurrence,
+      identityOriginalStartLocal: target.original_start_local,
+      // The selected visit already has its own version and people in the request.
+      ...(target.id === selectedId
+        ? {}
+        : { expectedVersion: target.version, ...expectedPeople(target.assignments) }),
+    });
+    for (const person of crew)
+      assignments.push({ ...person, occurrenceOriginalStartLocal: target.original_start_local });
+  }
+  return { occurrences, assignments, assignmentsByOriginalStartLocal };
 }
