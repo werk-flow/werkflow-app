@@ -1,6 +1,7 @@
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Marker } from '@/components/ui/marker';
 import { TableRow, TableCell } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -10,6 +11,19 @@ import { formatGermanDate } from '@/lib/utils';
 import { IncomingTable } from './incoming-parts';
 
 type Invoice = IncomingPage['rows'][number];
+
+export function DisputedInvoicesAction({ count, show }: { count: number; show: () => void }) {
+  return (
+    <>
+      <p className="mb-3 text-sm">
+        {count === 1 ? '1 Rechnung ist strittig.' : count + ' Rechnungen sind strittig.'}
+      </p>
+      <Button type="button" variant="outline" onClick={show}>
+        Strittige anzeigen
+      </Button>
+    </>
+  );
+}
 
 function deadline(row: Invoice, today: string) {
   const due = row.due_date && formatGermanDate(row.due_date);

@@ -14,7 +14,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { incomingLabels, incomingStates, type IncomingQuery } from '@/lib/incoming-invoices/list';
 import type { IncomingPage } from '@/lib/incoming-invoices/page-read';
 import { INCOMING_HEAD } from './invoice-area';
-import { IncomingRows } from './incoming-list';
+import { DisputedInvoicesAction, IncomingRows } from './incoming-list';
 import { incomingSearch, IncomingRowsSkeleton, statusFilter } from './incoming-parts';
 import { IncomingUpload } from './incoming-upload';
 
@@ -58,14 +58,7 @@ function results(
     empty: count
       ? {
           ...checked,
-          action: (
-            <>
-              <p>{count === 1 ? '1 Rechnung ist strittig.' : count + ' Rechnungen sind strittig.'}</p>
-              <Button type="button" variant="outline" onClick={() => change({ status: 'disputed' })}>
-                Strittige anzeigen
-              </Button>
-            </>
-          ),
+          action: <DisputedInvoicesAction count={count} show={() => change({ status: 'disputed' })} />,
         }
       : { ...checked, done: true },
   };
