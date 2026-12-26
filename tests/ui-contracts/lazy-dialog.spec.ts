@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle, openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, loadContractBundle, openContractFixture } from './open-fixture';
 
 async function openFixture(page: Page): Promise<void> {
   assertWorkspaceTestLock();
@@ -163,3 +163,89 @@ for (const name of ['Urlaubsanträge', 'Freigaben', 'Verlauf', 'Zeitachse'])
     await expect(page.getByRole('main').getByText('Bereich geladen')).toBeVisible();
     expect(await downloads()).toBe(3);
   });
+
+test.describe('„Zeit nachtragen“ in the header of the time area', () => {
+  const opener = (page: Page) =>
+    page.getByRole('button', { name: 'Zeit nachtragen', exact: true, includeHidden: true });
+  const form = (page: Page) => page.getByRole('dialog', { name: 'Zeit nachtragen', exact: true });
+  const waiting = (page: Page) => page.getByRole('dialog', { name: 'Formular wird geladen' });
+  const downloads = (page: Page) => page.evaluate(() => window.uiContractManualEntryButton.downloads);
+  const arrive = (page: Page, loaded: boolean) =>
+    page.evaluate((value) => window.uiContractManualEntryButton.answer?.(value), loaded);
+
+  async function openTimeHeader(page: Page): Promise<void> {
+    await openContractFixture(page, 'manual-entry');
+    await page.evaluate(() => {
+      window.uiContractManualEntryButton.held = true;
+    });
+    await expect(opener(page)).toBeEnabled();
+    expect(await downloads(page), 'the page alone downloads no form').toBe(0);
+  }
+
+  test('the pointer on the button starts the one download, and the form opens from it', async ({ page }) => {
+    await openTimeHeader(page);
+    await opener(page).hover();
+    expect(await downloads(page)).toBe(1);
+    await arrive(page, true);
+    await opener(page).click();
+    await expect(form(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(form(page)).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
+    expect(await downloads(page)).toBe(1);
+  });
+
+  test('a first press without any sign before it shows the loading window, then the form', async ({
+    page,
+  }) => {
+    await openTimeHeader(page);
+    await opener(page).dispatchEvent('click');
+    await expect(waiting(page)).toBeVisible();
+    expect(await downloads(page)).toBe(1);
+    await arrive(page, true);
+    await expect(form(page)).toBeVisible();
+    await expect(waiting(page)).toHaveCount(0);
+  });
+
+  test('a form opened before its download stays until the save ends, then the clock is read and the focus returns', async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-07-15T10:00:00Z'));
+    await openTimeHeader(page);
+    await opener(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(waiting(page)).toBeVisible();
+    await arrive(page, true);
+    await form(page).getByRole('group', { name: 'Einstempeln' }).focus();
+    await page.keyboard.type('0730');
+    await form(page).getByRole('group', { name: 'Ausstempeln' }).focus();
+    await page.keyboard.type('1100');
+    await page.keyboard.press('Enter');
+    await expectHeldWrite(page, 'manual-entry');
+    await page.keyboard.press('Escape');
+    await expect(form(page)).toBeVisible();
+
+    await answerHeldWrite(page, null);
+    await expect(form(page)).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractManualEntryButton.clockReads)).toBe(1);
+  });
+
+  test('a failed download says so and gives the focus back, and a second press opens the form', async ({
+    page,
+  }) => {
+    await openTimeHeader(page);
+    await opener(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(waiting(page)).toBeVisible();
+    await arrive(page, false);
+    await expect(page.getByRole('alert')).toContainText('Das Formular konnte nicht geladen werden.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(opener(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect.poll(() => downloads(page)).toBe(2);
+    await arrive(page, true);
+    await expect(form(page)).toBeVisible();
+  });
+});
