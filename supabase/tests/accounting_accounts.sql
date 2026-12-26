@@ -250,7 +250,8 @@ declare
   answer jsonb;
 begin
   perform pg_temp.save(pg_temp.number(22, 0, '10031'));
-  batch := app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31');
+  batch := app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31',
+    3, 46400);
   answer := pg_temp.search('HAFEN ');
   perform pg_temp.expect('the search: by name, with and without a number, not another organization''s', (
     select jsonb_agg(jsonb_build_array(customer -> 'name', customer #> '{account,account_number}', customer -> 'documents')
@@ -280,7 +281,8 @@ begin
   perform pg_temp.expect('a number the accountant knows is not free', pg_temp.proposed(26), '{"Schreinerei Holzmann":"10032"}');
   perform app_private.record_accounting_export_state(pg_temp.id(2), pg_temp.id(10), batch, gen_random_uuid(), 'rejected', 'Konto falsch');
   perform pg_temp.expect('a rejected batch leaves nothing behind', pg_temp.search('gaststätte') #> '{rows,0,documents}', '0');
-  perform app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31', batch);
+  perform app_private.close_accounting_export(pg_temp.id(2), pg_temp.id(10), gen_random_uuid(), '2037-01-01', '2037-01-31',
+    3, 46400, batch);
   perform pg_temp.expect('its replacement counts once', pg_temp.search('gaststätte') #> '{rows,0,documents}', '2');
   perform pg_temp.expect('on the new number', pg_temp.search('hafenkontor') #> '{rows,0,documents}', '1');
 end $$;
