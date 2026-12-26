@@ -2,16 +2,14 @@ import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Every dialog, destructive confirmation and sheet that the product renders
- * (`lib/ui/dialog-discovery.ts`, keyed `file#Owner|title` like the form
- * contract's pins) with the audit that opens it from an inventoried page, or
- * the reason it cannot be opened in the audit world. The rendered audit opens
- * each one by keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs
- * axe in both themes, walks its Tab order and closes it with Escape without
- * saving. `dialog-inventory.test.ts` fails on a discovered dialog without an
- * entry, an entry without a dialog, and a create or edit dialog without an
- * audit; the opener map in `tests/audit/support/dialog-openers.ts` is a
- * `Record` over the opener ids, so a missing opener does not compile.
+ * Every dialog, destructive confirmation and sheet that the product renders (`lib/ui/dialog-discovery.ts`,
+ * keyed `file#Owner|title` like the form contract's pins) with the audit that opens it from an inventoried
+ * page, or the reason it cannot be opened in the audit world. The rendered audit opens each one by
+ * keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs axe in both themes, walks its Tab order
+ * and closes it with Escape without saving. `dialog-inventory.test.ts` fails on a discovered dialog
+ * without an entry, an entry without a dialog, and a create or edit dialog without an audit; the opener
+ * map in `tests/audit/support/dialog-openers.ts` is a `Record` over the opener ids, so a missing opener
+ * does not compile.
  */
 type DialogAudit = {
   route: InventoriedRoute;
@@ -23,9 +21,8 @@ type DialogAudit = {
 };
 
 /**
- * Why a dialog cannot be opened in the audit world. A dialog that opens only
- * after a server warning or with special data is opened with that data; it is
- * never skipped for being hard to reach.
+ * Why a dialog cannot be opened in the audit world. A dialog that opens only after a server warning or
+ * with special data is opened with that data; it is never skipped for being hard to reach.
  */
 type DialogSkipReason =
   /** It renders only on a page outside the app shell and the route inventory. */
