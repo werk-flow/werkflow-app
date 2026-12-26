@@ -2,8 +2,8 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from './clock-state';
 
 // What a phone keeps of one person's unsent clock events (decision record 0010, the time outbox's
-// invariant 8): the records the chain rules of time-outbox.ts read and write. Each client stores and
-// reads them back its own way.
+// invariant 8): the records the chain rules of time-outbox.ts read and write. The schemas of
+// time-outbox-schema.ts read them back; each client owns where they lie and the transaction around a rule.
 
 /** The version of the stored formats this code writes. */
 export const STORED_RECORD_VERSION = 1;

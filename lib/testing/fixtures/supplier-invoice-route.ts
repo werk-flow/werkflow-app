@@ -60,6 +60,11 @@ const world = installActionWorld({
   ],
   document_links: [],
 });
+const registeredWith = (values: unknown) => {
+  world.tables.supplier_invoice_revisions = values
+    ? [{ id: 'first', organization_id: ORGANIZATION_A, supplier_invoice_id: INVOICE, version: 1 }]
+    : [];
+};
 const xml = toEn16931(calculateInvoice(MIXED_RATE_INVOICE));
 for (const id of [OWN, RESTRICTED, TRASHED]) bucket.set(pathOf(id), { body: xml, contentType: 'text/xml' });
 bucket.set(pathOf(FOREIGN, ORGANIZATION_B), { body: xml, contentType: 'text/xml' });
@@ -111,7 +116,10 @@ async function expectRefusal(status: number, error: string, body: unknown = own,
   assert.deepEqual(world.rpcCalls, [], `${error}: nothing is registered`);
 }
 
-world.rpc = () => ({ data: INVOICE, error: null });
+world.rpc = ({ args }) => {
+  registeredWith(args.p_values);
+  return { data: INVOICE, error: null };
+};
 
 // Signed out, an employee, an employee who names another organization, and no membership.
 world.callerId = null;
@@ -183,6 +191,13 @@ assert.deepEqual(
   [200, 'unavailable', []],
 );
 assert.equal((await post(own)).answer.ruleCheck, 'passed');
+
+// A retry answers what the first request registered, not what the reader takes from the file since.
+world.rpc = () => ({ data: INVOICE, error: null });
+registeredWith(null);
+assert.equal((await post(own)).answer.hasValues, false);
+registeredWith({});
+assert.equal((await post({ documentId: PHOTO, attemptKey: ATTEMPT })).answer.hasValues, true);
 
 // Each refusal of the database keeps its code; anything else stays a fault without its message.
 const refusals = {

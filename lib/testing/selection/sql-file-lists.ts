@@ -36,12 +36,13 @@ export const CLOSED_PERIOD_SQL_FILES: readonly string[] = [
   'standby_allowance_rules.sql',
 ];
 
-/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block (`sql:own-time-entry-changes`). */
+/** Direct changes of recorded entries: an Admin's own ones, a withdrawal, a whole block, corrected time (`sql:own-time-entry-changes`). */
 export const TIME_ENTRY_CHANGE_SQL_FILES: readonly string[] = [
   'own_time_entry_changes.sql',
   'pending_entry_withdrawals.sql',
   'time_entry_block_saves.sql',
   'time_entry_block_saves_concurrency.sql',
+  'corrected_entry_direct_changes.sql',
 ];
 
 /** A maintenance visit's due work, completion and follow-up (`sql:maintenance-visit-next-actions`). */
@@ -107,11 +108,17 @@ export const INVOICE_ISSUE_SQL_FILES: readonly string[] = [
   'invoice_number_series_rollback.sql',
 ];
 
-/** Payments on issued invoices and on supplier invoices, and what they leave open (`sql:invoice-payments`). */
+/**
+ * Payments on issued invoices and on supplier invoices, set-offs of credit notes, and the list of what they leave
+ * open, also with two sessions at once (`sql:invoice-payments`).
+ */
 export const INVOICE_PAYMENT_SQL_FILES: readonly string[] = [
   'invoice_payments.sql',
   'invoice_payments_concurrency.sql',
+  'open_items.sql',
+  'open_items_concurrency.sql',
   'supplier_invoice_payments.sql',
+  'supplier_invoice_payments_set_off.sql',
 ];
 
 /** Prices of a Leistung and what an offer draws from the catalog (`sql:leistung-prices`). */
@@ -124,6 +131,8 @@ export const LEISTUNG_PRICE_SQL_FILES: readonly string[] = [
 
 /** The account mapping and the fixed batches for the accountant, also with two sessions at once (`sql:accounting-exports`). */
 export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
+  'accounting_accounts.sql',
+  'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
 ];
