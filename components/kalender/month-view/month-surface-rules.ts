@@ -5,20 +5,58 @@ import {
   checkTimeBlockTarget,
 } from '@/lib/calendar/refusal-checks';
 import { calendarRefusalMessage, formatRefusalDate } from '@/lib/calendar/messages';
+import type { EntryTimestampUpdate } from '@/lib/calendar/day-layout';
 import { isDateInClosedPeriod } from '@/lib/time-tracking/closed-period-dates';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { sessionSourceEntries } from '../day-view/day-surface-drop';
 import type { CalendarDragCell, CalendarDragPayload, CalendarDragTarget } from '../drag-engine/payload';
 import type { DragVerdict } from '@/lib/calendar/drag-ghost';
+import { applyDatePart } from '../entry-details-timeline';
 import type { MonthSurfaceInput } from './use-month-surface';
 
-export function dayDelta(fromIso: string, toIso: string): number {
+type TimeBlockPayload = Extract<CalendarDragPayload, { kind: 'timeBlock' }>;
+type MonthRulesInput = Pick<
+  MonthSurfaceInput,
+  'blocksByUserDate' | 'closedPeriods' | 'nowMs' | 'parkingContexts'
+>;
+
+function dayDelta(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * A recorded block's entries on the target day. Each keeps its Berlin wall time by the rule of
+ * „Eintrag Details“, and an end at 24:00 stays the midnight that closes the block's day.
+ */
+export function monthBlockUpdates(
+  { session, sourceUserId, sourceDate }: TimeBlockPayload,
+  targetDate: string,
+): EntryTimestampUpdate[] {
+  if (!session.clockIn) return [];
+  const days = dayDelta(sourceDate, targetDate);
+  return sessionSourceEntries(session, session.clockIn).map(({ id, timestamp }) => {
+    const day = new Date(`${addLocalDays(formatBerlinLocalDate(timestamp), days)}T00:00:00`);
+    return {
+      entryId: id,
+      newUserId: sourceUserId,
+      newTimestamp: applyDatePart(new Date(timestamp), day).toISOString(),
+    };
+  });
+}
+
+/** Whether a part of the block loses its length to a clock change: 02:00 to 03:00 has none on the day that skips it. */
+function losesAPart(recorded: readonly number[], moved: readonly number[]): boolean {
+  const lengths = (times: readonly number[]) =>
+    times.slice(1).map((time, index) => time - (times[index] ?? time));
+  const movedLengths = lengths(moved);
+  return lengths(recorded).some((length, index) => length > 0 && (movedLengths[index] ?? 0) <= 0);
 }
 
 /** A recorded block moved to another day: it stays closed, out of closed periods and clear of other blocks. */
 function monthBlockVerdict(
-  { blocksByUserDate, closedPeriods, nowMs }: MonthSurfaceInput,
+  { blocksByUserDate, closedPeriods, nowMs }: MonthRulesInput,
   target: CalendarDragCell,
-  payload: Extract<CalendarDragPayload, { kind: 'timeBlock' }>,
+  payload: TimeBlockPayload,
 ): DragVerdict {
   const dateLabel = formatRefusalDate(target.date);
   const { session } = payload;
@@ -26,15 +64,18 @@ function monthBlockVerdict(
     return { ok: false, message: 'Offene Arbeitszeit lässt sich nicht verschieben.' };
   if (isDateInClosedPeriod(target.date, closedPeriods))
     return { ok: false, message: calendarRefusalMessage('period_closed') ?? '' };
-  const delta = dayDelta(payload.sourceDate, target.date) * 86_400_000;
-  const startMs = new Date(session.clockIn.timestamp).getTime() + delta;
-  const endMs = new Date(session.clockOut.timestamp).getTime() + delta;
+  const recorded = sessionSourceEntries(session, session.clockIn).map(({ timestamp }) =>
+    Date.parse(timestamp),
+  );
+  const moved = monthBlockUpdates(payload, target.date).map(({ newTimestamp }) => Date.parse(newTimestamp));
+  if (losesAPart(recorded, moved))
+    return { ok: false, message: calendarRefusalMessage('validation_failed') ?? '' };
   const others = (blocksByUserDate.get(`${payload.sourceUserId}:${target.date}`) ?? []).filter(
     (block) => block.id !== session.calendarBlockId,
   );
   const check = checkTimeBlockTarget({
-    startMs,
-    endMs,
+    startMs: Math.min(...moved),
+    endMs: Math.max(...moved),
     nowMs: nowMs(),
     targetName: null,
     otherBlocks: others,
@@ -44,7 +85,7 @@ function monthBlockVerdict(
 
 /** The month's pre-check for one target: the parked context, the Parkplatz zone, and the movable and time rules. */
 export function monthTargetVerdict(
-  input: MonthSurfaceInput,
+  input: MonthRulesInput,
   target: CalendarDragTarget,
   payload: CalendarDragPayload,
 ): DragVerdict {
