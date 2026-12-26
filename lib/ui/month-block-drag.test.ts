@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { applyMonthDrop } from '@/components/kalender/month-view/month-surface-drop';
 import { monthTargetVerdict } from '@/components/kalender/month-view/month-surface-rules';
 import { monthCellItemsByDate } from '@/lib/calendar/month-cell-items';
+import { monthGridRange, monthWeeks } from '@/lib/calendar/month-layout';
 import { createSessionFromCalendarBlock, type CalendarWorkBlock } from '@/lib/time-tracking/calendar-blocks';
 import type { ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
-import { addLocalDays, formatBerlinLocalDateTime, parseBerlinDateTimeInput } from '@werkflow/domain/berlin';
+import {
+  addLocalDays,
+  formatBerlinLocalDate,
+  formatBerlinLocalDateTime,
+  parseBerlinDateTimeInput,
+} from '@werkflow/domain/berlin';
 import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 
 // docs/features/time-tracking.md, "Calendar edits": a recorded block dragged to another day in the month
@@ -62,7 +68,8 @@ function blockOf(id: string, instants: readonly string[]): CalendarWorkBlock {
 }
 
 /**
- * Drags the block of these instants from its cell of the month onto a day, beside the person's other blocks:
+ * Drags the block of these instants from its cell onto a day of the grid that its month shows, beside the
+ * person's other blocks:
  * the cell it lies in, what the check says, and the Berlin times the drop proposes.
  */
 function drag(
@@ -74,12 +81,13 @@ function drag(
     blockOf('block', instants),
     ...others.map((other, index) => blockOf(`other-${index}`, other)),
   ];
+  const month = formatBerlinLocalDate(instants[0] ?? '');
   const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
     jobs: [],
     blocksByUser: new Map([['user', blocks]]),
     nameByUser: new Map(),
     nowTick: NOW_MS,
-    range: { from: '2026-01-01', to: '2026-12-31' },
+    range: monthGridRange(monthWeeks(month, month)),
   });
   const item = [...itemsByDate.values()].flat().find(({ key }) => key === 'block');
   if (item?.kind !== 'block') throw new Error('The month lists the block.');
@@ -188,7 +196,7 @@ describe('a block whose cell is the day beside its Berlin date', () => {
     expect({ ...open, proposed: open.proposed.map(formatBerlinLocalDateTime) }).toEqual({
       cell: row.cell,
       allowed: true,
-      proposed: row.proposed,
+      proposed: [...row.proposed],
     });
     expect(drag(block, row.closedDay, { closedPeriods }).allowed).toBe(false);
   });
@@ -204,8 +212,12 @@ describe('a block whose cell is the day beside its Berlin date', () => {
     // The other block lies in the cell of 28 March in New York, and in the cell of 31 March in Tokyo.
     ['America/New_York', '2026-03-27T05:10', '2026-03-27T05:40', '2026-03-29', 'T05:20', 'T05:50', 'T05:40'],
     ['Asia/Tokyo', '2026-03-27T17:10', '2026-03-27T17:40', '2026-03-30', 'T17:20', 'T17:50', 'T17:40'],
+    // October shows 28 September to 1 November: the other block lies in the day before its first cell in
+    // New York, and in the day after its last cell in Tokyo.
+    ['America/New_York', '2026-10-29T05:10', '2026-10-29T05:40', '2026-09-28', 'T05:10', 'T05:50', 'T05:40'],
+    ['Asia/Tokyo', '2026-10-24T16:10', '2026-10-24T16:40', '2026-11-01', 'T16:10', 'T16:50', 'T16:40'],
   ])(
-    'keeps clear of a block in the cell beside the target: %s',
+    'keeps clear of a block in the cell beside the target: %s, from %s',
     (zone, start, end, to, from, until, free) => {
       process.env.TZ = zone;
       const beside = (otherStart: string) =>

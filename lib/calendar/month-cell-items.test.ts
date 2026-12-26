@@ -113,6 +113,18 @@ describe('month cell items', () => {
     ]);
   });
 
+  test('a block beside the range is no item, and the drop checks still know it', () => {
+    const { itemsByDate, blocksByUserDate } = monthCellItemsByDate({
+      jobs: [],
+      blocksByUser: new Map([['u1', [block({ id: 'beside' })]]]),
+      nameByUser: new Map(),
+      nowTick: 0,
+      range: { from: '2026-10-06', to: '2026-11-08' },
+    });
+    expect(itemsByDate.size).toBe(0);
+    expect(blocksByUserDate.get('u1:2026-10-05')?.map(({ id }) => id)).toEqual(['beside']);
+  });
+
   test('ends an open block at the tick and names an unknown member generically', () => {
     const nowTick = new Date('2026-10-05T08:30:00').getTime();
     const { itemsByDate } = monthCellItemsByDate({
