@@ -41,6 +41,7 @@ import {
 import { CaseFailed } from './case-failed';
 import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
 import { caseOutcome } from './case-outcome';
+import { useCasePdf } from './case-pdf';
 import { CasePhotos } from './case-photos';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
@@ -401,6 +402,7 @@ function LoadedCase({
   const sent = read.sent && { ...read.sent, missing: request.missing };
   const data = { ...read, sent };
   const disabled = settling || refreshFailed || request.withdrawing;
+  const pdf = useCasePdf(read, disabled);
   const address = sent && (sent.siteAddress ?? sent.request.callerAddress);
   const call = callHref(sent ? sent.request.callerPhone : data.customerPhone);
   const next = sent && caseNextStep(sent, disabled, setOpen);
@@ -413,6 +415,7 @@ function LoadedCase({
         state={{
           kind: 'ready',
           title: data.customerName,
+          ...pdf,
           ...(sent && { badges: <RequestStatusBadge status={sent.request.status} /> }),
           customer: sent
             ? `Abgeschickt am ${formatGermanDate(sent.sentAt)}`

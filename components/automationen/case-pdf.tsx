@@ -1,0 +1,66 @@
+'use client';
+
+import { Download, ExternalLink, FileText } from 'lucide-react';
+import { useState } from 'react';
+import { usePdfRead } from '@/components/shared/pdf-frame';
+import { Button } from '@/components/ui/button';
+import { SectionError } from '@/components/ui/section-error';
+import { casePdfName, type PhotoCaseDetail } from '@/lib/photo-cases/case-page';
+
+/** Prepare the file in place. Opening a new window still takes a direct tap on the finished link on iOS. */
+export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
+  const [requested, setRequested] = useState<string | null>(null);
+  const { sent } = data;
+  // A refresh renews signed URLs even when the case is unchanged. Keep an in-flight read across it.
+  const enabled = !!sent && requested === data.id;
+  const pdf = usePdfRead({
+    path: `/api/automationen/${data.id}/pdf`,
+    enabled,
+    deps: enabled
+      ? [
+          sent.request.updatedAt,
+          sent.siteAddress,
+          sent.missing?.id ?? null,
+          ...sent.photos.map((photo) => photo.gone),
+          ...sent.answers.flatMap((answer) => [answer.id, ...answer.photos.map((photo) => photo.gone)]),
+        ]
+      : [],
+    failureMessage:
+      'Die PDF konnte nicht erstellt werden. Der Fall oder ein Foto konnte nicht geladen werden.',
+  });
+  if (!sent) return {};
+  const name = casePdfName(sent.request.requestNumber);
+  const utility = pdf.failure ? (
+    <SectionError className="mt-3" failure={pdf.failure} />
+  ) : pdf.loading ? (
+    <p role="status" className="mt-3 text-sm text-muted-foreground">
+      PDF wird erstellt…
+    </p>
+  ) : pdf.data ? (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <Button variant="outline" asChild>
+        <a href={pdf.data.url} target="_blank" rel="noreferrer">
+          <ExternalLink />
+          PDF öffnen
+        </a>
+      </Button>
+      <Button variant="outline" asChild>
+        <a href={pdf.data.url} download={name}>
+          <Download />
+          Herunterladen
+        </a>
+      </Button>
+    </div>
+  ) : null;
+  return {
+    action: {
+      id: 'pdf',
+      icon: FileText,
+      label: 'Als PDF',
+      disabled,
+      pending: pdf.loading,
+      onClick: () => (enabled ? pdf.reload() : setRequested(data.id)),
+    },
+    ...(utility && { utility }),
+  };
+}

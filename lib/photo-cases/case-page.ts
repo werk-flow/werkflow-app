@@ -147,3 +147,7 @@ export function openCaseWords({
     ? 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'
     : 'Der Kunde hat den Link geöffnet, aber noch kein Foto geschickt.';
 }
+
+/** Only the Anfrage number goes into the download name and HTTP header. */
+export const casePdfName = (number: string | null): string =>
+  `${number?.replace(/[^a-zA-Z0-9_-]/g, '-') || 'Anfrage'}.pdf`;

@@ -34,11 +34,12 @@ Postgres holds metadata: folders, documents, links, categories, trash state, ver
 
 ## Generated documents
 
-`lib/document-rendering/` is the one renderer of generated business documents: offers, invoices and Serviceberichte. A caller maps its records, amounts computed, into the module's plain model; the module imports no domain or database type.
+`lib/document-rendering/` alone renders offers, invoices, Serviceberichte and [photo cases](../features/automations.md#current-product-baseline). Callers supply plain models with computed amounts. The renderer imports no domain or database types.
 
 - It runs in the app's Node functions with `pdf-lib` and bundled Geist font subsets; no browser or external service sees a document.
 - The same model gives the same bytes, dates included, so its preview equals the stored copy.
 - Optional stationery (a PDF page or an image for the first page, another for the following pages) lies under the content, which keeps to the stationery's margins. Without it the module draws a plain letterhead from logo and sender.
+- Case PDFs stream without filing.
 - Every page says „Seite x von y“ and repeats the table header; a position keeps its first description line, a subtotal its section's last position.
 - `lib/invoicing/` embeds or sends invoice XML only after the EN 16931 check passed. An invoice PDF is PDF/A-3b with the XML as `factur-x.xml`, read back from the saved bytes. Only CI checks PDF/A (Mustang, veraPDF), so invoices print stationery as plain letterhead.
 - An invoice's original is the PDF of its issue snapshot, filed once (`register_invoice_original`: ten-year class, customer link only); the same build renders identical bytes.

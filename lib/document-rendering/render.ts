@@ -24,6 +24,7 @@ import {
   type FlowItem,
   type Fonts,
 } from './flow';
+import { blockFlow } from './blocks';
 import { formatAlternativeMark, formatEuroCents, formatQuantity, formatTaxRate } from './format';
 import type {
   BusinessDocument,
@@ -338,10 +339,12 @@ function paginate(items: FlowItem[], boxOf: (pageIndex: number) => Box, runningS
     const box = boxOf(pages.length);
     let top = box.top;
     let header: number | null = null;
+    let photos = 0;
     let end = start;
     for (; end < items.length; end += 1) {
       const item = items[end];
       if (!item) break;
+      if (item.photo && ++photos > 2) break;
       const carryIn = end === start && carriesAt(start) ? CARRY_OVER_HEIGHT : 0;
       const headerHeight = item.inTable && header === null ? TABLE_HEADER_HEIGHT + carryIn : 0;
       // Room for the foot's carry-over, should the page end after this item.
@@ -677,7 +680,9 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
   );
   const firstBox = {
     ...plannedFirstBox,
-    top: Math.max(plannedFirstBox.top, headBottom(document, fonts, plannedFirstBox, addressShift)),
+    top: document.blocks
+      ? (stationery?.firstPage.margins.topMm ?? 45) * MM
+      : Math.max(plannedFirstBox.top, headBottom(document, fonts, plannedFirstBox, addressShift)),
   };
   // The head is drawn on the first page only; one that leaves too little room is refused, never clipped.
   if (firstBox.bottom - firstBox.top < MIN_FIRST_PAGE_CONTENT_MM * MM)
@@ -697,6 +702,10 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
   const logo = !stationery && document.sender.logo ? await embedImage(pdf, document.sender.logo) : null;
 
   const flow = documentFlow(document, fonts, firstBox, followingBox);
+  if (document.blocks) {
+    const blocks = await blockFlow(pdf, document.blocks, fonts, firstBox, followingBox);
+    for (const block of blocks) flow.push(block);
+  }
   const pages = paginate(flow, boxOf, document.runningSums === true);
   pages.forEach((placed, pageIndex) => {
     const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
@@ -705,7 +714,7 @@ export async function drawBusinessDocument(document: BusinessDocument): Promise<
     if (underlay) drawUnderlay(page, underlay);
     if (pageIndex === 0) {
       if (!stationery) drawLetterhead(page, document, fonts, logo, box);
-      drawAddressAndInfo(page, document, fonts, box, addressShift);
+      if (!document.blocks) drawAddressAndInfo(page, document, fonts, box, addressShift);
     } else if (pageHead.lines.length) {
       drawPageHead(page, pageHead.lines, plannedFollowingBox, fonts);
     }

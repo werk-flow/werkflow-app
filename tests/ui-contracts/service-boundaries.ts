@@ -125,6 +125,13 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      if (
+        window.uiContractFixture === 'automation-case' &&
+        typeof input === 'string' &&
+        input.startsWith('/api/automationen/') &&
+        (init?.method ?? 'GET') === 'GET'
+      )
+        return browserFetch(input, init);
       // The company letterhead contract answers the Musterangebot at Playwright's network boundary.
       if (
         window.uiContractFixture === 'company-letterhead' &&

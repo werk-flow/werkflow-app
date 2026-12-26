@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
+import { extractText, getDocumentProxy } from 'unpdf';
+import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { photoCaseProgressRow, photoCaseRow } from './photo-case-rows';
+import { BARE_JPEG } from './synthetic-jpeg';
+
+const id = (n: number) => `12800000-0000-4000-8000-00000000000${n}`;
+const sent = { received_at: '2026-12-24T11:00:00Z', request_id: id(3), topic: 'heizung' };
+const organization_id = ORGANIZATION_A;
+const original = { deleted_at: null, current_version_number: 1 };
+const world = installActionWorld({
+  automation_releases: [{ organization_id }],
+  photo_case_progress: [
+    photoCaseProgressRow(photoCaseRow(id(1), organization_id, sent)),
+    photoCaseProgressRow(photoCaseRow(id(2), organization_id)),
+    photoCaseProgressRow(photoCaseRow(id(4), ORGANIZATION_B, sent)),
+  ],
+  client_requests: [
+    {
+      organization_id,
+      id: id(3),
+      request_number: 'ANF-2026-0007',
+      details: 'Im Keller.',
+      status: 'offen',
+      client_id: null,
+      site_id: null,
+      contact_id: null,
+      equipment_id: null,
+      assigned_to: null,
+      converted_job_id: null,
+      converted_project_id: null,
+      converted_offer_id: null,
+    },
+  ],
+  photo_case_files: [
+    original,
+    { ...original, deleted_at: sent.received_at },
+    { ...original, current_version_number: 2 },
+  ].map((documents, index) => ({
+    organization_id,
+    case_id: id(1),
+    round_id: null,
+    id: id(index + 5),
+    document_id: id(index + 5),
+    slot: ['geraet', 'typenschild', 'anzeige'][index],
+    title: `Foto ${index}`,
+    readability: null,
+    documents,
+  })),
+  documents: [
+    {
+      organization_id,
+      id: id(5),
+      ...original,
+      storage_path: `${organization_id}/bild.jpg`,
+      size_bytes: BARE_JPEG.length,
+      mime_type: 'image/jpeg',
+    },
+  ],
+});
+world.rpc = () => ({ data: null, error: null });
+let reads = 0;
+let missing = false;
+let corrupt = false;
+const storage = await import('@/lib/storage/r2');
+mock.module('@/lib/storage/r2', () => ({
+  ...storage,
+  readStorageObject: async () => {
+    reads++;
+    if (missing) throw new Error('missing');
+    return corrupt ? new Uint8Array(BARE_JPEG.length) : Uint8Array.from(BARE_JPEG);
+  },
+}));
+const { GET } = await import('@/app/api/automationen/[caseId]/pdf/route');
+const get = async (caseId = id(1)) => {
+  const response = await GET(new Request('https://example.test/'), { params: Promise.resolve({ caseId }) });
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  return response;
+};
+async function refused(caseId = id(1), status = 404) {
+  const response = await get(caseId);
+  assert.equal(response.status, status, caseId);
+  assert.equal(await response.text(), '');
+}
+world.callerId = null;
+await refused();
+signInAs(world, 'employee');
+await refused();
+signInAs(world, 'admin');
+for (const key of [id(2), id(4), id(9), 'bad']) await refused(key);
+world.failingTables.add('automation_releases');
+await refused(id(1), 500);
+world.failingTables.clear();
+world.tables.automation_releases = [];
+await refused();
+world.tables.automation_releases = [{ organization_id }];
+world.failingTables.add('personnel_documents');
+await refused(id(1), 500);
+world.failingTables.clear();
+assert.equal(reads, 0);
+missing = true;
+await refused(id(1), 500);
+missing = false;
+corrupt = true;
+await refused(id(1), 500);
+corrupt = false;
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  assert.equal(response.headers.get('content-disposition'), 'inline; filename="ANF-2026-0007.pdf"');
+  const { text } = await extractText(await getDocumentProxy(new Uint8Array(await response.arrayBuffer())), {
+    mergePages: true,
+  });
+  assert.match(text, /Im Keller\./);
+  assert.match(text, /Foto 0/);
+  assert.doesNotMatch(text, /Foto [12]/);
+}
+assert.equal(reads, 4);
