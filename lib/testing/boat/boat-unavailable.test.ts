@@ -8,7 +8,8 @@ import { BoatError, boatClient } from './boat-api';
 import { type BoatBudget } from './boat-budget';
 import { createMachine } from './boat-machine';
 import { retryingStart, unavailableNotice } from './boat-unavailable';
-import { heldBackHere, unavailable, verifyOnBoat } from './verify-on-boat';
+import { heldBackHere } from './boat-plan';
+import { unavailable, verifyOnBoat } from './verify-on-boat';
 
 /** A budget with room left: these tests start machines without asking werkflow-planning. */
 const withinBudget: BoatBudget = () => ({ within: true, line: '$1.00 of the $20.00 Boat budget is spent.' });

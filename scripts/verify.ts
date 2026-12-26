@@ -104,7 +104,8 @@ import {
 } from '../lib/testing/runner/backend-health';
 import { acquireHeavySlot, typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
-import { heldBackHere, TYPE_CHECK_GROUP, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
+import { heldBackHere, TYPE_CHECK_GROUP } from '../lib/testing/boat/boat-plan';
+import { verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import {
   lacksTreeMigrations,
   localDriftNotice,

@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { cheapLocalReason, cheapPlanReason } from './boat-plan';
+import { prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
