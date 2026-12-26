@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 
 import { redeemOtpInvite } from '@/lib/invites/otp-redemption';
+import { StandaloneActions } from '@/components/shared/standalone-form';
 import { Button } from '@/components/ui/button';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -26,8 +27,10 @@ export function AcceptInviteButton({ inviteCode }: { inviteCode: string }) {
   };
 
   return (
-    <Button className="w-full" onClick={accept} disabled={isPending}>
-      {isPending ? 'Wird angenommen…' : 'Einladung annehmen'}
-    </Button>
+    <StandaloneActions>
+      <Button type="button" size="form-submit" aria-busy={isPending} onClick={accept} disabled={isPending}>
+        {isPending ? 'Wird angenommen…' : 'Einladung annehmen'}
+      </Button>
+    </StandaloneActions>
   );
 }

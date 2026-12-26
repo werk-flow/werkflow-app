@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { matchesIfNoneMatch } from '@/lib/field-sync/if-none-match';
 import { readFieldSyncMe } from '@/lib/field-sync/me';
@@ -19,6 +20,8 @@ function refuse(status: number, verdict: FieldSyncVerdict): NextResponse {
 }
 
 export async function GET(request: Request): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);

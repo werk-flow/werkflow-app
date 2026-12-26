@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { AuthUnavailableError } from '@/lib/auth/identity-errors';
 import { withReadRequest } from '@/lib/data/read-request-cache';
 import { readJobPhotoUploadState } from '@/lib/documents/job-photo-upload';
+import { refuseOutdatedApp } from '@/lib/field-sync/app-version';
 import { resolveFieldSyncContext } from '@/lib/field-sync/caller';
 import { logError } from '@/lib/logging';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -24,6 +25,8 @@ export async function GET(
   request: Request,
   route: { params: Promise<{ documentId: string }> },
 ): Promise<NextResponse> {
+  const outdated = refuseOutdatedApp(request);
+  if (outdated) return outdated;
   return withReadRequest(request, async () => {
     try {
       const caller = await resolveFieldSyncContext(request);

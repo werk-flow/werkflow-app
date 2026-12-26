@@ -142,16 +142,16 @@ export async function readPurchaseOrderPage(
   );
   if (error?.code === RANGE_NOT_SATISFIABLE) {
     const counted = await orderListQuery(
-      // One row at most: only the count is read.
+      // One row, never `head: true`: an answer without a body names no error.
       admin
         .from('inventory_purchase_orders')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
         .eq('organization_id', auth.context.orgId)
         .limit(1),
       filter,
     );
-    if (!counted.error)
-      return { success: true, orders: { status: 'loaded', rows: [], total: counted.count ?? 0 } };
+    if (!counted.error && counted.count !== null)
+      return { success: true, orders: { status: 'loaded', rows: [], total: counted.count } };
     logError('readPurchaseOrderPage: count failed', counted.error);
     return { success: true, orders: { status: 'failed' } };
   }

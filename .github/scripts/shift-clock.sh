@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Moves this disposable runner's kernel clock, for .github/workflows/date-lookahead.yml. Containers
-# share the kernel's clock, so one step moves Bun, every child process, Chromium, the app and the
-# Supabase stack together; a clock shifted per process leaves Postgres on today.
+# Moves this disposable runner's kernel clock, for .github/workflows/date-lookahead.yml and for a
+# browser shard of ci.yml near midnight (lib/testing/ci/midnight-clock.ts). Containers share the
+# kernel's clock, so one step moves Bun, every child process, Chromium, the app and the Supabase
+# stack together; a clock shifted per process leaves Postgres on today.
 #
 # Usage: shift-clock.sh set <instant>
 #        shift-clock.sh restore
@@ -53,9 +54,11 @@ set_clock() {
   # The runner's time service would step the clock back.
   sudo systemctl stop chrony
   sudo date --utc --set="@${target}" > /dev/null
-  # A long-running service may hold a clock of its own, so each starts on the new one.
-  docker restart $(docker ps --quiet --filter "label=${stack}") > /dev/null
+  # A long-running service may hold a clock of its own, so each starts on the new one. Postgres goes
+  # first: Auth pools its connections, and one to the stopping Postgres fails its first request.
+  docker restart "$database" > /dev/null
   wait_for_postgres
+  docker restart $(docker ps --format '{{.Names}}' --filter "label=${stack}" | grep -vxF "$database") > /dev/null
   bash .github/actions/local-stack/wait-for-edge-runtime.sh
   require_clock Shell "$(date +%s)" "$target"
   require_clock Bun "$(bun --eval 'console.log(Math.floor(Date.now() / 1000))')" "$target"

@@ -18,18 +18,20 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerAction } from '@/hooks/use-server-action';
-import { reportOwnSickness } from '@/lib/sickness/actions';
+import { reportOwnSickness, type CreateSicknessReportResult } from '@/lib/sickness/actions';
 import {
   SICKNESS_ABSENCE_TYPES,
   SICKNESS_ERROR_MESSAGES,
   SICKNESS_TYPE_LABELS,
   type SicknessAbsenceType,
 } from '@/lib/sickness/types';
+import { closedMonthsNote } from '@/components/zeiterfassung/closed-months-note';
 import { cn, toLocalDateString } from '@/lib/utils';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { constrainedValue } from '@/lib/validation/constrained-value';
+import { OwnSicknessSaved } from './sickness-section-saved';
 
 type OwnSicknessReportDateErrors = {
   start?: string | undefined;
@@ -214,42 +216,31 @@ function sicknessReportFailure(error: string): string {
   return describeFailure(error, SICKNESS_ERROR_MESSAGES, 'Die Meldung konnte nicht gespeichert werden.');
 }
 
-function OwnSicknessOverlapHint() {
-  return (
-    <p role="status" className="text-xs text-muted-foreground">
-      Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit
-      umgegangen wird.
-    </p>
+const VACATION_OVERLAP_NOTE =
+  'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit umgegangen wird.';
+
+/**
+ * What the person should know about a saved report. Informational only: the
+ * office decides any consequence.
+ */
+function savedReportNotes({
+  vacationOverlap,
+  closedMonths,
+}: Extract<CreateSicknessReportResult, { success: true }>): string[] {
+  return [vacationOverlap ? VACATION_OVERLAP_NOTE : null, closedMonthsNote(closedMonths, 'own')].filter(
+    (note) => note !== null,
   );
 }
 
-function OwnSicknessReportFooter({
-  overlapHint,
-  isSaving,
-  onClose,
-}: {
-  overlapHint: boolean;
-  isSaving: boolean;
-  onClose: (saved: boolean) => void;
-}) {
+function OwnSicknessReportFooter({ isSaving, onCancel }: { isSaving: boolean; onCancel: () => void }) {
   return (
     <DialogFooter>
-      {overlapHint ? (
-        // The report is saved; the hint must be acknowledged, not raced
-        // by an auto-close timer.
-        <Button type="button" onClick={() => onClose(true)}>
-          Verstanden
-        </Button>
-      ) : (
-        <>
-          <Button type="button" variant="outline" onClick={() => onClose(false)} disabled={isSaving}>
-            Abbrechen
-          </Button>
-          <Button pending={isSaving} type="submit" disabled={isSaving}>
-            {isSaving ? 'Wird gemeldet…' : 'Krank melden'}
-          </Button>
-        </>
-      )}
+      <Button type="button" variant="outline" onClick={onCancel} disabled={isSaving}>
+        Abbrechen
+      </Button>
+      <Button pending={isSaving} type="submit" disabled={isSaving}>
+        {isSaving ? 'Wird gemeldet…' : 'Krank melden'}
+      </Button>
     </DialogFooter>
   );
 }
@@ -263,7 +254,9 @@ export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean)
   const [halfDay, setHalfDay] = useState(false);
   const { run: runSave, isPending: isSaving } = useServerAction(reportOwnSickness);
   const [error, setError] = useState<string | null>(null);
-  const [overlapHint, setOverlapHint] = useState(false);
+  // The dialog stays open on these until the person acknowledges them.
+  const [savedNotes, setSavedNotes] = useState<string[]>([]);
+  const isSaved = savedNotes.length > 0;
   const [dateErrors, setDateErrors] = useState<OwnSicknessReportDateErrors>({});
 
   const isSingleDay = endKnown && startDate === endDate;
@@ -285,13 +278,9 @@ export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean)
         dayPortion: halfDay && isSingleDay ? 'half_day' : 'full',
       });
       if (result.success) {
-        if (result.vacationOverlap) {
-          // Informational only: the office decides any vacation consequence.
-          // The dialog stays open until the person confirms the hint.
-          setOverlapHint(true);
-        } else {
-          onClose(true);
-        }
+        const notes = savedReportNotes(result);
+        if (notes.length > 0) setSavedNotes(notes);
+        else onClose(true);
       } else {
         setError(sicknessReportFailure(result.error));
       }
@@ -301,39 +290,42 @@ export function OwnSicknessReportDialog({ onClose }: { onClose: (saved: boolean)
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose(overlapHint)} pending={isSaving}>
+    <Dialog open onOpenChange={(open) => !open && onClose(isSaved)} pending={isSaving}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Krank melden</DialogTitle>
           <DialogDescription>
-            Dein Betrieb wird informiert. Es werden keine Krankheitsdetails abgefragt – bitte gib keine
-            Diagnose an.
+            {isSaved
+              ? 'Deine Krankmeldung ist gespeichert.'
+              : 'Dein Betrieb wird informiert. Es werden keine Krankheitsdetails abgefragt – bitte gib keine Diagnose an.'}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
-            <OwnSicknessReportFields
-              absenceType={absenceType}
-              setAbsenceType={setAbsenceType}
-              startDate={startDate}
-              setStartDate={setStartDate}
-              endKnown={endKnown}
-              setEndKnown={setEndKnown}
-              endDate={endDate}
-              setEndDate={setEndDate}
-              halfDay={halfDay}
-              setHalfDay={setHalfDay}
-              isSingleDay={isSingleDay}
-              isSaving={isSaving}
-              dateErrors={dateErrors}
-            />
+        {isSaved ? (
+          <OwnSicknessSaved notes={savedNotes} onAcknowledge={() => onClose(true)} />
+        ) : (
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="grid gap-4 py-4">
+              <OwnSicknessReportFields
+                absenceType={absenceType}
+                setAbsenceType={setAbsenceType}
+                startDate={startDate}
+                setStartDate={setStartDate}
+                endKnown={endKnown}
+                setEndKnown={setEndKnown}
+                endDate={endDate}
+                setEndDate={setEndDate}
+                halfDay={halfDay}
+                setHalfDay={setHalfDay}
+                isSingleDay={isSingleDay}
+                isSaving={isSaving}
+                dateErrors={dateErrors}
+              />
 
-            {overlapHint && <OwnSicknessOverlapHint />}
-
-            <ErrorText>{error}</ErrorText>
-          </div>
-          <OwnSicknessReportFooter overlapHint={overlapHint} isSaving={isSaving} onClose={onClose} />
-        </form>
+              <ErrorText>{error}</ErrorText>
+            </div>
+            <OwnSicknessReportFooter isSaving={isSaving} onCancel={() => onClose(false)} />
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );

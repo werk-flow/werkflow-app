@@ -320,10 +320,15 @@ Decided for werk-flow/werkflow-planning#700, with the phone's time outbox. It re
 
 - **No stored generation.** A generation lives in the memory of one app run and is new after each start, so a stored one would match no session after a restart. A send bound to it would hold back the person's own events, and one that ignored it would check nothing.
 - **Three guards instead.** The app reads only rows of the live session's person and organization. The API client sends a request only while the session it was made for lives, and drops an answer that comes later. The envelope names the person (`actorUserId`), and the server refuses it under anybody else's token. Each guard has a test that fails without it.
-- **Leaving with unsent time.** Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
 - **A network that returns.** The app sends at its start, at each return, after a confirmed check and when the phone reports a network again. `expo-network` reports it. It brings two Android permissions that ask the person nothing: the app holds `ACCESS_NETWORK_STATE` and blocks `ACCESS_WIFI_STATE`, which only the package's manifest names.
 - **A wrong clock over a sleep.** `performance.now()` stands still on both platforms while the phone sleeps. So a `device_clock_wrong` counts as a slow connection once the person left the app during the send, and the event is sent again.
 - **Not detected.** A phone whose clock was wrong at the tap and right at the send stays undetected, as in decision 0010. Comparing the clock with `performance.now()` cannot tell a clock set forward from a phone that slept, and the clock that runs through a sleep needs a native module.
+
+## Amendment 2026-12-25: leaving with unsent time
+
+Decided for werk-flow/werkflow-planning#700. Sign-out, handover and a change of organization first say what is not sent yet. The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
+
+**An exception to the deletion at a sign-out.** [Decision 0010](0010-offline-field-sync-contract.md#device-data) deletes the stored day at a sign-out and at a change of organization. In a store that is damaged, the day stays on the phone, encrypted, with its key and without a time limit, until a person taps „Löschen und neu anfangen“. Deleting it would delete the whole store, in which unsent work may lie, and the app shows nobody anything of it.
 
 ## Amendment 2026-12-24: the phone's clock
 

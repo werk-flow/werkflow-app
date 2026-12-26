@@ -37,11 +37,12 @@ async function checkPublishableKey(): Promise<void> {
   if (!response.ok) throw new HealthCheckRefusal(response.status);
 }
 
-// A head read of the limiter's table, which carries no organization data and returns no row.
+// One row id of the limiter's table, which carries no organization data. A `head: true` read would
+// pass a 404 as healthy, because its answer has no body that names the error.
 async function checkSecretKey(): Promise<void> {
   const { error } = await createSupabaseAdminClient()
     .from('rate_limit_attempts')
-    .select('id', { head: true })
+    .select('id')
     .limit(1)
     .abortSignal(AbortSignal.timeout(CHECK_TIMEOUT_MS));
   if (error) throw error;

@@ -424,7 +424,7 @@ for (const bad of [
   request('time-entries', '{not json'),
   request('job-dispatch-cards', { jobId: 'not-a-uuid' }),
   request('work-template-detail', { templateId: 'not-a-uuid' }),
-  // The unsearched office page would set up inventory defaults, a write.
+  // The unsearched office page comes with the page render.
   request('inventory-picker-page', { search: '' }),
   request('dispatch-readiness', { jobId, occurrenceId: jobId }),
   request('service-case-page', { organizationId, search: '', status: 'archived', page: 1 }),
@@ -643,6 +643,15 @@ for (const kind of Object.keys(BACKGROUND_READS)) {
 reads = [];
 await GET(request('instruction-items', { targetType: 'job', targetId: jobId }));
 assert.deepEqual(reads, [{ kind: 'instruction-items:job', input: jobId }]);
+// The dependency dialog opens with the first predecessors; one typed character is no search.
+reads = [];
+await GET(request('work-predecessor-search', { organizationId, type: 'project', query: '' }));
+assert.deepEqual(reads, [{ kind: 'work-predecessor-search', input: { type: 'project', query: '' } }]);
+await check(
+  request('work-predecessor-search', { organizationId, type: 'project', query: 'H' }),
+  400,
+  failure('invalid_input'),
+);
 
 // Every registered kind, with its valid input: no reader runs for a caller
 // without identity, and none for an input that names another organization.

@@ -3,7 +3,7 @@ import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 // Input schemas of the time-tracking Server Actions (entry-write-actions.ts,
-// entry-read-actions.ts, review-actions.ts). Every
+// entry-block-actions.ts, entry-read-actions.ts, review-actions.ts). Every
 // argument arrives from the network unchecked; each action parses it here
 // before its first use and answers `invalid_input` when it does not fit.
 
@@ -15,14 +15,15 @@ const timestampSchema = z
   .max(64)
   .refine((value) => Number.isFinite(Date.parse(value)));
 
-/** A bound of a read's window: an instant, never a bare day or wall time, which each zone reads differently. */
-const windowBoundSchema = z.iso.datetime({ offset: true }).max(64);
+/** An instant, never a bare day or wall time, which each zone reads differently. */
+const instantSchema = z.iso.datetime({ offset: true }).max(64);
 
 const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_end']);
 
 export const addManualEntryInputSchema = z.object({
   organizationId: uuidSchema,
-  targetUserId: uuidSchema,
+  // Normalized once, for every check behind it.
+  targetUserId: uuidSchema.toLowerCase(),
   entries: z.array(z.object({ entryType: entryTypeSchema, timestamp: timestampSchema })).max(100),
   jobId: uuidSchema.optional(),
 });
@@ -32,13 +33,38 @@ export const reviewEntriesInputSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
 });
 
+/** A time is no field here: only the block save moves one, and it checks the time that counts. */
 export const updateEntryInputSchema = z.object({
   entryId: uuidSchema,
-  fields: z.object({
-    timestamp: timestampSchema.optional(),
+  fields: z.strictObject({
     entryType: entryTypeSchema.optional(),
     jobId: uuidSchema.nullable().optional(),
   }),
+});
+
+/** Entries, changes or new breaks of one recorded block; a block with more is not a UI path. */
+const BLOCK_LIMIT = 200;
+
+/** A recorded block as the person saw it, and what the save changes in it. */
+export const saveEntryBlockInputSchema = z.object({
+  organizationId: uuidSchema,
+  userId: uuidSchema,
+  entries: z
+    .array(z.object({ id: uuidSchema, version: instantSchema }))
+    .min(1)
+    .max(BLOCK_LIMIT),
+  changes: z
+    .array(
+      z.object({
+        id: uuidSchema,
+        timestamp: instantSchema.optional(),
+        entryType: entryTypeSchema.optional(),
+        jobId: uuidSchema.nullable().optional(),
+      }),
+    )
+    .max(BLOCK_LIMIT),
+  addedBreaks: z.array(z.object({ start: instantSchema, end: instantSchema })).max(BLOCK_LIMIT),
+  removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
 
 export const deleteEntryInputSchema = z.object({
@@ -50,8 +76,8 @@ export const entryIdListSchema = z.array(uuidSchema).max(ID_LIST_LIMIT);
 
 export const getTimeEntriesInputSchema = z.object({
   organizationId: uuidSchema,
-  from: windowBoundSchema,
-  to: windowBoundSchema,
+  from: instantSchema,
+  to: instantSchema,
   userId: uuidSchema.optional(),
   status: z.enum(Constants.public.Enums.time_entry_status).optional(),
 });

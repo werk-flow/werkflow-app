@@ -9,11 +9,7 @@ import { buildContentSecurityPolicy, buildReportOnlyContentSecurityPolicy } from
 import { collectUiStringCatalog } from './lib/problem-reports/screenshot/extract-ui-strings';
 import { serviceWorkerScript } from './lib/offline/service-worker-script';
 import { REACT_COMPILER_OPTIONS } from './lib/react-compiler';
-import {
-  listKnownWholesalers,
-  offersWholesalerPrices,
-  wholesalerNeedsPassword,
-} from './lib/wholesaler-access/known-wholesalers';
+import { listKnownWholesalers, wholesalerNeedsPassword } from './lib/wholesaler-access/known-wholesalers';
 
 type HeaderEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -75,9 +71,8 @@ export function buildLaunchPathHeaders(env: HeaderEnvironment): Array<{ key: str
  */
 export function buildDeploymentFacts(
   env: HeaderEnvironment,
-): Record<'WERKFLOW_WHOLESALER_PRICES' | 'WERKFLOW_WHOLESALER_PASSWORD_FIELDS', string> {
+): Record<'WERKFLOW_WHOLESALER_PASSWORD_FIELDS', string> {
   return {
-    WERKFLOW_WHOLESALER_PRICES: offersWholesalerPrices(env) ? 'offered' : '',
     // One character per wholesaler the „Großhändler“ settings show, never which: '1' where its
     // form asks for a password, '0' where it does not.
     WERKFLOW_WHOLESALER_PASSWORD_FIELDS: listKnownWholesalers(env)
@@ -134,6 +129,11 @@ const nextConfig = (phase: string): NextConfig => ({
       './lib/invoicing/rules/en16931-cii.sef.json.gz',
     ],
   },
+  // saxon-js recognizes an XML node by a class it keeps in a global, so a second copy in one process
+  // blinds the first: every later check of the first copy returns no report. Bundled, the pages and the
+  // route handlers each carry a copy; required from node_modules, they share one
+  // (lib/conventions/document-file-tracing.test.mjs).
+  serverExternalPackages: ['saxon-js'],
   // The workspace packages ship TypeScript source, never a build (docs/technical/code-quality.md, "Packages").
   transpilePackages: [
     '@werkflow/contracts',

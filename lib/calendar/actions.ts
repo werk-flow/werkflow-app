@@ -4,7 +4,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { readOrganizationCalendar } from '@/lib/personnel/calendar-reader';
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import { parseIsoDateRange } from '@/lib/calendar/date-range';
-import { getAuthenticatedUser } from '@/lib/data/cached';
+import { getUserWithMemberships } from '@/lib/data/cached';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { getPlanningEntries } from '@/lib/planning/actions';
@@ -79,8 +79,9 @@ const calendarWindowInputSchema = z.object({
 });
 
 export async function getCalendarWindow(rawInput: CalendarWindowInput): Promise<CalendarWindowResult> {
-  const user = await getAuthenticatedUser();
-  if (!user) return { success: false, error: 'not_authenticated' };
+  // The memberships come with the identity check, so the authorization below waits for no second read.
+  const caller = await getUserWithMemberships();
+  if (!caller) return { success: false, error: 'not_authenticated' };
   const parsed = calendarWindowInputSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const input = parsed.data;

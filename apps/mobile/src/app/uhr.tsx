@@ -9,10 +9,17 @@ import {
 } from '@werkflow/copy/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CLOCK_LOADING, clockHeading, MARKER_LABELS, pickerHeading, WITHOUT_JOB } from '@/clock-messages';
+import {
+  CLOCK_LOADING,
+  clockHeading,
+  MARKER_LABELS,
+  pickerHeading,
+  pillOf,
+  WITHOUT_JOB,
+} from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { jobInfoOf, withJobNames } from '@/clock/job-names';
 import { CLOCK_SYMBOLS, ClockNotices, ClockReview } from '@/components/clock-parts';
@@ -22,7 +29,14 @@ import { Sheet } from '@/components/ui/sheet';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
 import { UnsentTimePanel } from '@/components/unsent-time-panel';
-import { actOnClock, refreshClock, useClock, useDay } from '@/session/phone-session';
+import {
+  actOnClock,
+  refreshClock,
+  useClock,
+  useDay,
+  useUnsentTime,
+  watchClock,
+} from '@/session/phone-session';
 
 /** What a tap records: an activity, or null for the end. */
 type Act = (selection: TimeActivitySelection | null) => void;
@@ -107,58 +121,62 @@ function Jobs({
 
 /** The clock over the open screen: what runs, what the phone still holds, and the next actions. */
 export default function ClockSheet() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const { shown, ready, failed } = useClock();
   const { day } = useDay();
+  const { view } = useUnsentTime();
   const [mode, setMode] = useState<ClockPickerMode | null>(null);
-  useEffect(() => void refreshClock(), []);
+  useEffect(() => {
+    void refreshClock();
+    return watchClock();
+  }, []);
 
   const clock = shown.state && withJobNames(shown.state, day);
   const visits = day?.assignments ?? [];
+  const pill = pillOf(shown, view);
+  /** The sheet may be closed already, by hand or by a first tap. A second way back would leave the screen under it. */
+  const close = (): void => {
+    if (navigation.isFocused()) navigation.goBack();
+  };
   /** A tap that is on the phone closes the clock. Behind a stop it stays open and shows the tap wait there. */
   const settle = async (saved: Promise<boolean>): Promise<void> => {
-    const stopped = shown.device?.status === 'stopped';
+    const stopped = view?.status === 'stopped';
     const isSaved = await saved;
     setMode(null);
-    if (isSaved && !stopped) router.back();
+    if (isSaved && !stopped) close();
   };
   const act: Act = (selection) => void settle(actOnClock(selection));
   const picking = clock && mode;
   const { title, description } = picking ? pickerHeading[picking] : clockHeading(clock);
 
   return (
-    <>
-      <Sheet
-        testID="screen-uhr"
-        title={title}
-        description={description}
-        onBack={picking ? () => setMode(null) : undefined}
-        onClose={() => router.back()}
-      >
-        {picking ? (
-          <Jobs clock={clock} visits={visits} busy={!ready} act={act} close={() => setMode(null)} />
-        ) : (
-          <>
-            {shown.marker && !shown.device && (
-              <View style={styles.marker}>
-                <StatusPill
-                  state={shown.marker === 'sending' ? 'sending' : 'offline'}
-                  label={MARKER_LABELS[shown.marker]}
-                />
-              </View>
-            )}
-            <ClockNotices settle={settle}>
-              <UnsentTimePanel />
-            </ClockNotices>
-            {!clock && !failed && <Text tone="quiet">{CLOCK_LOADING}</Text>}
-            {clock && needsReview(clock) && <ClockReview />}
-            {clock && !needsReview(clock) && (
-              <Actions clock={clock} hasVisits={visits.length > 0} busy={!ready} act={act} pick={setMode} />
-            )}
-          </>
-        )}
-      </Sheet>
-    </>
+    <Sheet
+      testID="screen-uhr"
+      title={title}
+      description={description}
+      onBack={picking ? () => setMode(null) : undefined}
+      onClose={close}
+    >
+      {picking ? (
+        <Jobs clock={clock} visits={visits} busy={!ready} act={act} close={() => setMode(null)} />
+      ) : (
+        <>
+          {pill && (
+            <View style={styles.marker}>
+              <StatusPill state={pill === 'sending' ? 'sending' : 'offline'} label={MARKER_LABELS[pill]} />
+            </View>
+          )}
+          <ClockNotices settle={settle}>
+            <UnsentTimePanel />
+          </ClockNotices>
+          {!clock && !failed && <Text tone="quiet">{CLOCK_LOADING}</Text>}
+          {clock && needsReview(clock) && <ClockReview />}
+          {clock && !needsReview(clock) && (
+            <Actions clock={clock} hasVisits={visits.length > 0} busy={!ready} act={act} pick={setMode} />
+          )}
+        </>
+      )}
+    </Sheet>
   );
 }
 

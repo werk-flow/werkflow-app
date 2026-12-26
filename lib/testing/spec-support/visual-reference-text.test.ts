@@ -5,6 +5,8 @@ import { WEEKDAY_SHORT } from '../../calendar/board-layout';
 import { formatDateDisplay } from '../../calendar/header-labels';
 import { calendarAnchorDate } from '../../calendar/navigation';
 import { getHolidayName, HOLIDAY_REGIONS } from '../../personnel/holidays';
+import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets } from '../../personnel/targets';
+import { formatDuration } from '../../time-tracking/helpers';
 import { formatBerlin } from '../../utils';
 import { computeWeekLabel } from '../../time-tracking/weekly';
 import { weekLabel } from '../../weekly-numbers/format';
@@ -75,7 +77,7 @@ test('the compact week range of the phone header reads alike for every Monday of
     const start = new Date(2026, 9, 26 + offset * 7);
     ranges.add(standIn(formatDateDisplay(start, 'week', 1, true), true));
   }
-  expect([...ranges]).toEqual([week.range]);
+  expect([...ranges]).toEqual([`${week.range} · ${week.title}`]);
 });
 
 test('probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day', () => {
@@ -118,6 +120,30 @@ test('the Zeiterfassung week reads alike for every week, inside one month and ac
     shown.add(standIn(dateRange, false));
   }
   expect([...shown]).toEqual([`Diese Woche (${week.range})`]);
+});
+
+// The test people join on the run day, so the target of their first week counts from it. The week
+// chart shows it as one text (lib/ui/zeiterfassung-target-stale.test.tsx).
+test('the week target of the Zeiterfassung reads alike on every run day', () => {
+  const dates = WEEKDAY_SHORT.map((_, offset) => addLocalDays(monday, offset));
+  const totals = dates.map((entryDate) =>
+    resolveDailyTargets(dates, {
+      schedules: [],
+      conditions: [],
+      calendar: EMPTY_HOLIDAY_CALENDAR,
+      employment: { entryDate, exitDate: null },
+    }).reduce((sum, { targetMinutes }) => sum + targetMinutes, 0),
+  );
+  expect(totals).toEqual([2400, 1920, 1440, 960, 480, 0, 0]);
+  const shown = [...totals, 30, 450, 2310].map((minutes) => `Soll: ${formatDuration(minutes)}`);
+  expect(shown).toContain('Soll: 0 Min.');
+  expect(shown).toContain('Soll: 7 Std. 30 Min.');
+  expect(new Set(shown.map((text) => standIn(text, false)))).toEqual(new Set(['Soll: 40 Std.']));
+});
+
+test('a year alone in its text reads alike in every year, and a number beside words stays', () => {
+  expect(['2026', '2027', '2031'].map((year) => standIn(year, false))).toEqual(['2026', '2026', '2026']);
+  for (const text of ['2027 Stück', '1500', '20271']) expect(standIn(text, false)).toBe(text);
 });
 
 // The database numbers a service case, an Anlage, an offer or a request with the year of its

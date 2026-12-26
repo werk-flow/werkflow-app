@@ -1,4 +1,4 @@
-// check:changed scans {app,components,lib}/**/*.{ts,tsx}
+// check:changed scans {app,components,lib,packages/copy}/**/*.{ts,tsx}
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -25,10 +25,11 @@ export function Example({ count }: { count: number }) {
 }
 `;
 
-/** A fresh repository root with the given files; app/, components/ and lib/ always exist. */
+/** A fresh repository root with the given files; the folders the catalog reads always exist. */
 function repositoryWith(files: Record<string, string>): string {
   const root = temporaryDirectory('ui-string-catalog-');
-  for (const folder of ['app', 'components', 'lib']) mkdirSync(join(root, folder));
+  for (const folder of ['app', 'components', 'lib', 'packages/copy'])
+    mkdirSync(join(root, folder), { recursive: true });
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -74,18 +75,25 @@ describe('extracting UI strings from one source', () => {
   });
 });
 
-test('the catalog reads app, components and lib, sorted and unique, without tests, test data or declarations', () => {
+test('the catalog reads app, components, lib and the shared copy, sorted and unique, without tests, test data or declarations', () => {
   const root = repositoryWith({
     'app/page.tsx': `export default function Page() { return <h1>Übersicht</h1>; }`,
     'components/list.tsx': `export const EMPTY = 'Noch keine Aufträge';`,
     'lib/messages.ts': `export const SAVED = 'Gespeichert'; export const AGAIN = 'Übersicht';`,
+    'packages/copy/src/labels.ts': `export const OPEN_END = 'Ende fehlt';`,
+    'packages/copy/src/labels.test.ts': `const name = 'Paula Paketperson';`,
     'lib/messages.test.ts': `const name = 'Erika Testperson';`,
     'lib/testing/fixtures/world.ts': `export const OWNER = 'Jonas Fixturemann';`,
     'components/kunden/fixtures/sample.ts': `export const CITY = 'Fixturehausen';`,
     'tests/golden/steps.ts': `export const STREET = 'Testweg 4';`,
     'lib/types.d.ts': `declare const label: 'Deklariert';`,
   });
-  expect(collectUiStringCatalog(root, {})).toEqual(['Gespeichert', 'Noch keine Aufträge', 'Übersicht']);
+  expect(collectUiStringCatalog(root, {})).toEqual([
+    'Ende fehlt',
+    'Gespeichert',
+    'Noch keine Aufträge',
+    'Übersicht',
+  ]);
 });
 
 describe('example values and data lists stay out', () => {

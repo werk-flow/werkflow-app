@@ -1,12 +1,19 @@
 import type { ClockActionIcon } from '@werkflow/copy/clock-actions';
 import type { ReactNode } from 'react';
-import { CLOCK_FAILED, NEEDS_REVIEW, OPEN_ON_WEB, TAP_NOT_SAVED, WRONG_CLOCK } from '@/clock-messages';
+import {
+  CLOCK_FAILED,
+  NEEDS_REVIEW,
+  OPEN_ON_WEB,
+  STORAGE_FAILED,
+  TAP_NOT_SAVED,
+  WRONG_CLOCK,
+} from '@/clock-messages';
 import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import type { SymbolName } from '@/components/ui/icon';
 import { openTimeOnWeb } from '@/components/web-pages';
-import { retryClock, saveTapAgain, useClock } from '@/session/phone-session';
+import { retryClock, saveTapAgain, useClock, useUnsentTime } from '@/session/phone-session';
 
 // What the clock's sheet and the time card on „Heute“ both show, so that they never disagree.
 
@@ -29,9 +36,10 @@ export function ClockNotices({
   children,
 }: {
   settle: (saved: Promise<boolean>) => Promise<unknown>;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const { failed, unsaved, wrongClock } = useClock();
+  const { failed: storeFailed } = useUnsentTime();
   return (
     <>
       {wrongClock && <Banner tone="error" message={WRONG_CLOCK[wrongClock]} />}
@@ -44,7 +52,9 @@ export function ClockNotices({
         />
       )}
       {children}
-      {failed && <RetryBanner tone="error" message={CLOCK_FAILED} retry={retryClock} />}
+      {failed && (
+        <RetryBanner tone="error" message={storeFailed ? STORAGE_FAILED : CLOCK_FAILED} retry={retryClock} />
+      )}
     </>
   );
 }

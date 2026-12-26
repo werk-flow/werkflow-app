@@ -326,4 +326,123 @@ begin
   end if;
 end $$;
 
+-- The demand passes only lines with something left (werk-flow/werkflow-planning#1355). It must answer as the
+-- function before it, whose body stands in below: one line per combination of its target, the state of its
+-- job and project, its own status, its quantities and its reservations. In the first company every line has
+-- its own item, so a difference names its combination; in the second fifty items share the same lines.
+create temp table demand_company on commit drop as select o as company, gen_random_uuid() as id from generate_series(1,2) o;
+create temp table demand_line on commit drop as
+select row_number() over (partition by company order by target, job_state, project_state, child_states::text, owner, status, planned, taken, held)::int as n,
+  gen_random_uuid() as id, gen_random_uuid() as item_id, gen_random_uuid() as job_id, gen_random_uuid() as project_id, combination.*,
+  -- No path moves work to another company, but a function that forgets the company would obey its state.
+  case when owner = 'foreign' then (select id from demand_company other where other.company <> combination.company) else organization_id end as work_organization_id
+from (
+  select distinct company.company, company.id as organization_id, target, job_state, project_state, child_states, owner, status, planned, taken, held
+  from demand_company company,
+    (select 'job' as target, job_state, project_state, null::text[] as child_states, 'own' as owner
+      from unnest(array[null]::text[]||enum_range(null::public.work_execution_state)::text[]) job_state,
+        unnest(array['no project',null,'not_started','cancelled']) project_state
+     union all select 'project', null, project_state, null, 'own' from unnest(enum_range(null::public.work_execution_state)::text[]) project_state
+     union all select 'project', null, null, children, 'own' from (values (null::text[]),(array['cancelled','cancelled']),(array['cancelled','not_started'])) derived(children)
+     union all select 'project', null, 'not_started', array['cancelled'], 'own'
+     union all values ('job','cancelled','no project',null::text[],'foreign'), ('project',null,'cancelled',null,'foreign')) work,
+    unnest(array['planned','partially_taken','taken','returned','cancelled']) status,
+    (values (5,0),(5,3),(5,5),(5,8),(0,0)) quantities(planned,taken),
+    lateral unnest(array[0,1,greatest(planned-taken,0),greatest(planned-taken,0)+2]) held
+) combination;
+update demand_line line set item_id = other.item_id from demand_line other
+where line.company = 2 and other.company = 2 and other.n = 1 + line.n % 50;
+set local session_replication_role = replica;
+insert into public.organizations(id,name,admin_id,unique_code)
+select id,'Offenes Material '||company,'97000000-0000-4000-8000-000000000001',id::text from demand_company;
+insert into public.projects(id,organization_id,name,execution_state_override,created_by)
+select project_id,work_organization_id,'Projekt '||n,project_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'
+from demand_line where project_state is distinct from 'no project';
+insert into public.jobs(id,organization_id,project_id,title,execution_state,created_by)
+select job_id,work_organization_id,case when project_state is distinct from 'no project' then project_id end,'Auftrag '||n,
+  job_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'::uuid from demand_line where target = 'job'
+union all select gen_random_uuid(),organization_id,project_id,'Teil '||n,child_state::public.work_execution_state,'97000000-0000-4000-8000-000000000001'::uuid
+from demand_line, unnest(child_states) child_state;
+insert into public.inventory_items(id,organization_id,name,item_type,unit)
+select item_id,organization_id,'Artikel '||lpad(min(n)::text,5,'0'),'material','piece' from demand_line group by item_id,organization_id;
+insert into public.inventory_locations(id,organization_id,name,location_type)
+select md5(company.id::text||place)::uuid,company.id,'Lager '||place,'storage' from demand_company company, generate_series(1,2) place;
+insert into public.inventory_stock_levels(organization_id,item_id,location_id,quantity_on_hand)
+select organization_id,id,md5(organization_id::text||1)::uuid,3 from public.inventory_items where organization_id in (select id from demand_company);
+insert into public.job_material_lines(id,organization_id,job_id,project_id,item_id,planned_quantity,taken_quantity,status)
+select id,organization_id,case when target='job' then job_id end,case when target='project' then project_id end,item_id,planned,taken,status from demand_line;
+-- A reservation above one stands in two Lager.
+insert into public.inventory_reservations(organization_id,job_material_line_id,item_id,location_id,quantity)
+select organization_id,id,item_id,md5(organization_id::text||place)::uuid,case when place=2 then 1 when held>1 then held-1 else held end
+from demand_line, generate_series(1,2) place where held>0 and (place=1 or held>1);
+set local session_replication_role = origin;
+analyze public.job_material_lines;
+analyze public.jobs;
+analyze public.projects;
+analyze public.inventory_items;
+analyze public.inventory_stock_levels;
+analyze public.inventory_reservations;
+
+create function pg_temp.demand_answers() returns table(company integer, question text, answer jsonb) language sql as $$
+  select company.company, 'items '||coalesce(list.name,'all'),
+    (select jsonb_object_agg(demand.item_id, jsonb_build_array(demand.quantity, demand.unreserved_quantity))
+      from public.read_inventory_open_material_demand(company.id, list.ids) demand)
+  from demand_company company, lateral (values (null::text,null::uuid[]),('none','{}'),
+    ('some',array(select item_id from demand_line where n%7=0)),
+    ('foreign',array(select item_id from demand_line line where line.company<>company.company))) list(name,ids)
+  union all
+  -- The plan decides the order of supportIds, which is a set.
+  select company.company, 'page '||query, page - 'supportIds'
+    || jsonb_build_object('supportIds',(select jsonb_agg(value order by value) from jsonb_array_elements(page->'supportIds')))
+  from demand_company company, unnest(array['{}','{"tab":"planned"}','{"stock":"shortfall"}','{"stock":"in_stock"}']) query,
+    lateral (select public.list_inventory_page(company.id,query::jsonb) as page) read
+$$;
+create temp table demand_now on commit drop as select * from pg_temp.demand_answers();
+savepoint demand_before;
+create or replace function public.read_inventory_open_material_demand(p_organization_id uuid, p_item_ids uuid[] default null)
+returns table(item_id uuid, quantity numeric, unreserved_quantity numeric)
+language sql stable security invoker set search_path = '' as $$
+  select line.item_id, sum(greatest(0, line.planned_quantity - line.taken_quantity)),
+    sum(greatest(0, line.planned_quantity - line.taken_quantity - coalesce(held.quantity, 0)))
+  from public.job_material_lines line
+  left join public.jobs job on job.id = line.job_id and job.organization_id = p_organization_id
+  left join public.projects project on project.id = line.project_id and project.organization_id = p_organization_id
+  left join (
+    select reservation.job_material_line_id, sum(reservation.quantity) as quantity
+    from public.inventory_reservations reservation
+    where reservation.organization_id = p_organization_id
+    group by reservation.job_material_line_id
+  ) held on held.job_material_line_id = line.id
+  where line.organization_id = p_organization_id and line.status <> 'cancelled'
+    and (p_item_ids is null or line.item_id = any(p_item_ids))
+    and (case when line.job_id is not null then job.execution_state
+      else app_private.resolve_project_execution_state(project.id) end)
+      is distinct from 'cancelled'::public.work_execution_state
+  group by line.item_id;
+$$;
+do $$ declare
+  wrong text;
+  zero_rows bigint;
+begin
+  create temp table demand_then on commit drop as select * from pg_temp.demand_answers();
+  -- The one allowed difference: the function before answered 0 where an item now has no row.
+  select count(*) into zero_rows from demand_then, jsonb_each(answer) item where question like 'items%' and (item.value->>0)::numeric = 0;
+  update demand_then set answer = (select jsonb_object_agg(key,value) from jsonb_each(answer) where (value->>0)::numeric > 0) where question like 'items%';
+  select string_agg(format('%s in company %s', question, company), ', ') into wrong
+  from demand_now n full join demand_then t using (company, question) where n.answer is distinct from t.answer;
+  if wrong is not null then
+    raise exception 'the open material differs from the function before it: %; lines: %', wrong, (
+      select string_agg(concat_ws(' ', target, coalesce(job_state,'-'), coalesce(project_state,'-'), child_states::text, owner, status, planned, taken, held), '; ')
+      from (select line.* from demand_line line, demand_now n, demand_then t where line.company=1 and n.company=1 and t.company=1
+        and n.question='items all' and t.question='items all' and n.answer->line.item_id::text is distinct from t.answer->line.item_id::text order by line.n limit 5) line);
+  end if;
+  -- The comparison holds something of each kind.
+  select string_agg(kind, ', ') into wrong from unnest(array['job','project']) kind
+  where not exists(select 1 from demand_line line, demand_now n where line.company=1 and line.target=kind and n.company=1 and n.question='items all' and n.answer ? line.item_id::text);
+  if wrong is not null or zero_rows = 0 then
+    raise exception 'the comparison holds no open line of a % or no item with nothing left (%)', wrong, zero_rows;
+  end if;
+end $$;
+rollback to savepoint demand_before;
+
 rollback;

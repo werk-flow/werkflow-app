@@ -74,8 +74,8 @@ mock.module('@/lib/storage/r2', () => ({
   },
   uploadStagingPath: (organizationId: string, path: string) =>
     `${organizationId}/staging/${path.slice(organizationId.length + 1)}`,
-  promoteUploadedObject: async ({ path }: { path: string }) => {
-    storageCalls.push(`promote ${path}`);
+  copyStagedUpload: async ({ path }: { path: string }) => {
+    storageCalls.push(`copy ${path}`);
     return { exists: true, sizeBytes: 2048, contentType: 'image/png', path: `${path}-copy` };
   },
   discardStorageObjects: async ({ paths }: { paths: readonly string[] }) => {
@@ -231,7 +231,7 @@ assert.deepEqual(
   },
 );
 assert.equal(world.rpcCalls.filter((call) => call.name === 'register_problem_report_file').length, 0);
-assert.ok(storageCalls.every((call) => !call.startsWith('promote')));
+assert.ok(storageCalls.every((call) => !call.startsWith('copy')));
 
 assert.deepEqual(await fileActions.finalizeProblemReportFileUpload(finalize(ORGANIZATION_A, ownReportId)), {
   success: true,

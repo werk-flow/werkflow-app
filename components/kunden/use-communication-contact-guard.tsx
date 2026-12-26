@@ -1,20 +1,13 @@
 'use client';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
+import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -24,6 +17,7 @@ import {
 import type { CommunicationChannel, CommunicationWarningCode } from '@/lib/customer-relationships/types';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { ANSWER_LOST } from './communication-preference-labels';
 
 const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   do_not_contact: 'Für diesen Kunden ist ein Nicht-kontaktieren-Hinweis hinterlegt.',
@@ -31,8 +25,11 @@ const WARNING_TEXT: Record<CommunicationWarningCode, string> = {
   disallowed_channel: 'Dieser Kontaktweg ist für Termin- und Servicekontakte als nicht erlaubt hinterlegt.',
 };
 
+const CONTACT_LINK_INVALID = 'Der Kontaktlink ist ungültig.';
+
 type PendingContact = {
-  contactId: string;
+  /** Null is the customer itself: its own number, no Ansprechpartner. */
+  contactId: string | null;
   contactName: string;
   channel: Extract<CommunicationChannel, 'phone' | 'email'>;
   href: string;
@@ -48,49 +45,67 @@ function isAllowedContactHref(channel: PendingContact['channel'], href: string):
   }
 }
 
+/**
+ * Re-evaluates on the server at contact time, so a stale tab cannot skip a preference or do-not-contact
+ * warning that was just added elsewhere. Without an answer there are no warnings to read, only the failure.
+ */
+async function checkContact(
+  clientId: string,
+  input: Pick<PendingContact, 'contactId' | 'channel'>,
+): Promise<{ warnings: CommunicationWarningCode[] } | { failure: string }> {
+  const result = await evaluateCustomerCommunicationGuidance(clientId, {
+    contactId: input.contactId,
+    channel: input.channel,
+    purpose: 'appointment_service',
+  }).catch(() => null);
+  if (result?.success) return { warnings: result.data.warnings };
+  return { failure: result ? 'Die Kontaktvorgaben konnten nicht geprüft werden.' : ANSWER_LOST };
+}
+
 interface RecordExceptionAndContactInput {
   clientId: string;
   pendingContact: PendingContact;
   reason: string;
-  showBanner: ReturnType<typeof useBanner>['showBanner'];
+  attempt: PayloadAttemptKey;
   /** Closes the guard right before the contact link opens. */
   onContacting: () => void;
 }
 
-/** Documents the reasoned exception, then opens the contact link. */
+/** Documents the reasoned exception, then opens the contact link. Answers why it did not, for the open guard. */
 async function recordExceptionAndContact({
   clientId,
   pendingContact,
   reason,
-  showBanner,
+  attempt,
   onContacting,
-}: RecordExceptionAndContactInput): Promise<void> {
+}: RecordExceptionAndContactInput): Promise<string | null> {
+  const { contactId, channel } = pendingContact;
   const result = await recordCustomerCommunicationException(clientId, {
-    contactId: pendingContact.contactId,
-    channel: pendingContact.channel,
+    contactId,
+    channel,
     purpose: 'appointment_service',
     reason,
-  });
-  if (!result.success) {
-    showBanner({
-      variant: 'error',
-      message: 'Die begründete Ausnahme konnte nicht dokumentiert werden.',
-    });
-    return;
-  }
+    attemptKey: attempt.keyFor(JSON.stringify([contactId, channel, reason.trim()])),
+  }).catch(() => null);
+  if (!result) return ANSWER_LOST;
+  if (!result.success) return 'Die begründete Ausnahme konnte nicht dokumentiert werden.';
   const href = pendingContact.href;
-  if (!isAllowedContactHref(pendingContact.channel, href)) {
-    showBanner({ variant: 'error', message: 'Der Kontaktlink ist ungültig.' });
-    return;
-  }
+  if (!isAllowedContactHref(channel, href)) return CONTACT_LINK_INVALID;
+  attempt.settle();
   onContacting();
   loadDocument(href);
+  return null;
 }
 
+/** The reason as typed, and why it is not saved yet. */
+type ExceptionDraft = { reason: string; reasonError?: string | undefined; failure?: string | null };
+
+const EMPTY_EXCEPTION: ExceptionDraft = { reason: '' };
+
 interface ContactGuardWarningsAndReasonProps {
-  warnings: CommunicationWarningCode[] | undefined;
+  warnings: CommunicationWarningCode[];
   reason: string;
-  reasonError: string | null;
+  reasonError: string | undefined;
   onReasonChange: (reason: string) => void;
 }
 
@@ -102,16 +117,17 @@ function ContactGuardWarningsAndReason({
   onReasonChange,
 }: ContactGuardWarningsAndReasonProps) {
   return (
-    <div className="space-y-4">
-      <ul className="space-y-2">
-        {warnings?.map((warning) => (
-          <li key={warning} className="flex gap-2 rounded-md border bg-panel px-3 py-2 text-sm">
+    <>
+      <ul className="space-y-2 rounded-lg bg-panel p-3 text-sm">
+        {warnings.map((warning) => (
+          <li key={warning} className="flex gap-2">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
             {WARNING_TEXT[warning]}
           </li>
         ))}
       </ul>
       <Field
+        density="form"
         label="Begründung für die Ausnahme"
         htmlFor="contact-exception-reason"
         required
@@ -124,115 +140,95 @@ function ContactGuardWarningsAndReason({
           maxLength={1000}
         />
       </Field>
-    </div>
-  );
-}
-
-/** Cancel, or continue with the documented exception. */
-function ContactGuardFooter({
-  isPending,
-  onCancel,
-  onContinue,
-}: {
-  isPending: boolean;
-  onCancel: () => void;
-  onContinue: () => void;
-}) {
-  return (
-    <DialogFooter>
-      <Button variant="outline" onClick={onCancel} disabled={isPending}>
-        Abbrechen
-      </Button>
-      <Button pending={isPending} onClick={onContinue} disabled={isPending}>
-        Begründet fortfahren
-      </Button>
-    </DialogFooter>
+    </>
   );
 }
 
 export function useCommunicationContactGuard({ clientId }: { clientId: string }) {
   const { showBanner } = useBanner();
   const [pendingContact, setPendingContact] = useState<PendingContact | null>(null);
-  const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [exception, setException] = useState<ExceptionDraft>(EMPTY_EXCEPTION);
+  // One key per typed exception, until a contact opens: a repeat after a lost answer adds no second
+  // history entry, also from a guard opened again. Only the last sent exception keeps its key, so one
+  // repeated after another exception, an opened contact or a reload is recorded again.
+  const attempt = usePayloadAttemptKey();
   const { run: runGuardTask, isPending } = usePendingTask();
   // The server check runs on the link click itself; the caller shows the
-  // spinner beside that contact so the click visibly did something.
+  // spinner beside that contact so the click visibly did something. The
+  // customer's own number and e-mail stand on two lines, each with its channel as id.
   const { run: runCheck, isBusy: isCheckingContact } = useBusyIds();
 
   function requestContact(input: Omit<PendingContact, 'warnings'>) {
     if (!isAllowedContactHref(input.channel, input.href)) {
-      showBanner({ variant: 'error', message: 'Der Kontaktlink ist ungültig.' });
+      showBanner({ variant: 'error', message: CONTACT_LINK_INVALID });
       return;
     }
-    void runCheck(input.contactId, async () => {
-      // Re-evaluate on the server at contact time so a stale tab cannot skip a
-      // preference or do-not-contact warning that was just added elsewhere.
-      const result = await evaluateCustomerCommunicationGuidance(clientId, {
-        contactId: input.contactId,
-        channel: input.channel,
-        purpose: 'appointment_service',
-      });
-      if (!result.success) {
-        showBanner({ variant: 'error', message: 'Die Kontaktvorgaben konnten nicht geprüft werden.' });
+    void runCheck(input.contactId ?? input.channel, async () => {
+      const checked = await checkContact(clientId, input);
+      if ('failure' in checked) {
+        showBanner({ variant: 'error', message: checked.failure });
         return;
       }
-      if (result.data.warnings.length === 0) {
+      if (checked.warnings.length === 0) {
+        attempt.settle();
         loadDocument(input.href);
         return;
       }
-      setReason('');
-      setReasonError(null);
-      setPendingContact({ ...input, warnings: result.data.warnings });
+      setException(EMPTY_EXCEPTION);
+      setPendingContact({ ...input, warnings: checked.warnings });
     });
   }
 
   function continueWithException() {
     if (!pendingContact) return;
-    const nextReasonError = reason.trim() ? undefined : 'Bitte begründe die Ausnahme.';
-    setReasonError(nextReasonError ?? null);
-    if (focusFirstInvalidField({ 'contact-exception-reason': nextReasonError })) return;
-    void runGuardTask(() =>
-      recordExceptionAndContact({
+    const { reason } = exception;
+    const reasonError = reason.trim() ? undefined : 'Bitte begründe die Ausnahme.';
+    setException({ reason, reasonError });
+    if (focusFirstInvalidField({ 'contact-exception-reason': reasonError })) return;
+    void runGuardTask(async () => {
+      const failure = await recordExceptionAndContact({
         clientId,
         pendingContact,
         reason,
-        showBanner,
+        attempt,
         onContacting: () => setPendingContact(null),
-      }),
-    );
+      });
+      setException((current) => ({ ...current, failure }));
+    });
   }
 
-  const dialog = (
-    <Dialog
-      open={pendingContact !== null}
+  const dialog = pendingContact && (
+    <DialogLayout
+      open
       onOpenChange={(open) => !open && setPendingContact(null)}
-      pending={isPending}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Kontaktvorgabe prüfen</DialogTitle>
-          <DialogDescription>
-            Prüfe den Kontakt zu {pendingContact?.contactName}, bevor du fortfährst. WerkFlow entscheidet
-            nicht über die rechtliche Zulässigkeit.
-          </DialogDescription>
-        </DialogHeader>
-        <ContactGuardWarningsAndReason
-          warnings={pendingContact?.warnings}
-          reason={reason}
-          reasonError={reasonError}
-          onReasonChange={(value) => {
-            setReason(value);
-            setReasonError(null);
-          }}
-        />
-        <ContactGuardFooter
-          isPending={isPending}
-          onCancel={() => setPendingContact(null)}
-          onContinue={continueWithException}
-        />
-      </DialogContent>
-    </Dialog>
+      title="Kontaktvorgabe prüfen"
+      description={`Prüfe den Kontakt zu ${pendingContact.contactName}, bevor du fortfährst. WerkFlow entscheidet nicht über die rechtliche Zulässigkeit.`}
+      showDescriptionOnPhone
+      size="form"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: continueWithException,
+          submit: { label: 'Begründet fortfahren', pending: isPending },
+          error: exception.failure ?? null,
+          sections: [
+            {
+              fields: (
+                <ContactGuardWarningsAndReason
+                  warnings={pendingContact.warnings}
+                  reason={exception.reason}
+                  reasonError={exception.reasonError}
+                  onReasonChange={(reason) =>
+                    setException((current) => ({ ...current, reason, reasonError: undefined }))
+                  }
+                />
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 
   return { requestContact, isCheckingContact, dialog };

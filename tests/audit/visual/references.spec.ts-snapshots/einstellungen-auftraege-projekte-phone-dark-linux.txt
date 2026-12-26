@@ -1,17 +1,11 @@
-Einstellungen
+Aufträge & Projekte
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
 Abonnement & Abrechnung
-Aufträge & Projekte
-Steuert, welche Spalten du in der Aufträge-Ansicht innerhalb der aktiven Organisation sehen möchtest.
-Persönliche Einstellungen
 Sichtbare Spalten
 Entscheide pro Organisation selbst, welche Spalten deine Aufträge-Tabelle zeigen soll.
 Tabellenspalten
-Diese Auswahl gilt nur für dich innerhalb von
-Haustechnik Krämer GmbH
-.
 Auftragsnummer
 Titel / Beschreibung
 Kunde
@@ -19,6 +13,13 @@ Status
 Priorität
 Mitarbeiter
 Datum
+Diese Auswahl gilt nur für dich innerhalb von
+Haustechnik Krämer GmbH
+. Aktionen, Aufklappen und andere strukturelle Bedienelemente bleiben weiterhin immer sichtbar.
+Ansicht speichern
+Fällige Wartungen
+Lege fest, wie früh offene Wartungen in Aufgaben erscheinen. Die Auswahl gilt für deine ganze Organisation.
+Fällige Wartungen anzeigen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

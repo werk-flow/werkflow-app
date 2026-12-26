@@ -1,5 +1,6 @@
 import type { updatePlanningCalendarEntry as ServerUpdatePlanning } from '@/lib/planning/actions';
 import type { updateJob as ServerUpdateJob } from '@/lib/jobs/actions';
+import type { PlanningConflict } from '@/lib/planning/types';
 import { unexpectedWrite } from './held-write-boundary';
 import { reviewTimeCorrectionContract } from './time-approval-boundaries';
 
@@ -9,14 +10,23 @@ import { reviewTimeCorrectionContract } from './time-approval-boundaries';
  * completes it, so the contract proves optimism, rollback, Undo and the
  * release of refresh ownership against the real components.
  */
-type Result = { success: true } | { success: false; error: string };
-type HeldCall = { kind: 'planning' | 'job' | 'park' | 'unpark' | 'entries'; id: string; input: unknown };
+/** A saved visit answers with its new version, one higher per held call. */
+type Result =
+  | { success: true; version: number }
+  | { success: false; error: string; conflicts?: PlanningConflict[]; fingerprint?: string };
+type HeldCall = {
+  kind: 'planning' | 'status' | 'job' | 'park' | 'unpark' | 'entries';
+  id: string;
+  input: unknown;
+};
 const held: Array<{ resolve: (result: Result) => void; reject: (error: Error) => void }> = [];
 declare global {
   interface Window {
     calendarWriteContract: {
       calls: HeldCall[];
       complete: (index: number, outcome: 'success' | 'failure' | 'reject', error?: string) => void;
+      /** Refuses the write with one warning, whose text is its fingerprint too. */
+      warn: (index: number, error: 'planning_warning' | 'stale_assessment', message: string) => void;
     };
   }
 }
@@ -26,7 +36,19 @@ window.calendarWriteContract = {
     const call = held[index];
     if (!call) throw new Error(`No held calendar write ${index}`);
     if (outcome === 'reject') call.reject(new Error('controlled transport failure'));
-    else call.resolve(outcome === 'success' ? { success: true } : { success: false, error });
+    else
+      call.resolve(outcome === 'success' ? { success: true, version: 4 + index } : { success: false, error });
+  },
+  warn(index, error, message) {
+    const conflict: PlanningConflict = {
+      kind: 'overlap',
+      severity: 'warning',
+      employeeRecordId: null,
+      localDate: null,
+      message,
+      details: {},
+    };
+    held[index]?.resolve({ success: false, error, conflicts: [conflict], fingerprint: message });
   },
 };
 function hold(call: HeldCall): Promise<Result> {
@@ -40,11 +62,24 @@ export function updatePlanningCalendarEntry(
 ): Promise<Result> {
   return hold({ kind: 'planning', id: occurrenceId, input });
 }
+export function setPlanningOccurrenceStatus(
+  occurrenceId: string,
+  status: string,
+  reason: string,
+  shownVersion?: number,
+): Promise<Result> {
+  return hold({ kind: 'status', id: occurrenceId, input: { status, reason, shownVersion } });
+}
+// The edit dialog's other writes; no contract drives them.
+export const reschedulePlanningSeries = unexpectedWrite;
+export const extendPlanningSeriesHorizon = unexpectedWrite;
 export function updateJob(jobId: string, input: Parameters<typeof ServerUpdateJob>[1]): Promise<Result> {
   return hold({ kind: 'job', id: jobId, input });
 }
 export function createPlanningEntry(input: unknown): Promise<Result> {
-  return hold({ kind: 'planning', id: 'create', input });
+  return hold({ kind: 'planning', id: 'create', input }).then((result) =>
+    result.success ? { ...result, occurrenceIds: ['visit'] } : result,
+  );
 }
 /** The `time-correction-form-options` background read of the correction dialog. */
 export function readTimeCorrectionFormOptionsContract(): unknown {
@@ -73,6 +108,8 @@ export const resubmitTimeCorrection = unexpectedWrite;
 export function parkWorkTarget(input: unknown): Promise<Result> {
   return hold({ kind: 'park', id: 'park', input });
 }
+// A parked job's context edit; no contract drives it.
+export const setJobParkingContext = unexpectedWrite;
 export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
   return hold({ kind: 'unpark', id: 'unpark', input });
 }

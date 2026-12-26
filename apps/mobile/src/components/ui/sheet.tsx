@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from '@/components/ui/icon-button';
 import { Heading, Text } from '@/components/ui/text';
@@ -18,12 +18,21 @@ export function Sheet({
 }: {
   testID: string;
   title: string;
-  description: string;
+  description: string | null;
   onBack?: (() => void) | undefined;
   onClose: () => void;
   children: ReactNode;
 }) {
   const { bottom } = useSafeAreaInsets();
+  // Android's back button takes the same way back, before the navigation closes the whole sheet.
+  useEffect(() => {
+    if (!onBack) return;
+    const pressed = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack();
+      return true;
+    });
+    return () => pressed.remove();
+  }, [onBack]);
   return (
     <ScrollView
       testID={testID}
@@ -35,7 +44,7 @@ export function Sheet({
         {onBack && <IconButton symbol="arrow-left" label="Zurück" onPress={onBack} />}
         <View style={[styles.title, !onBack && styles.start]}>
           <Heading size="header">{title}</Heading>
-          <Text tone="quiet">{description}</Text>
+          {description && <Text tone="quiet">{description}</Text>}
         </View>
         <IconButton symbol="x" label="Schließen" onPress={onClose} />
       </View>

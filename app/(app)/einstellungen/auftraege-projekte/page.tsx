@@ -1,41 +1,35 @@
-import { MaintenanceLookaheadCard } from '@/components/settings/maintenance-lookahead-card';
-import { readMaintenanceLookahead } from '@/lib/maintenance/settings-read';
-import { AuftraegeColumnSettingsForm } from '@/components/settings/auftraege-column-settings-form';
+import { JobPreferences } from '@/components/settings/job-preferences';
 import { getCachedOrganizationUserPreferences } from '@/lib/data/cached';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { readSettingsSectionMembership } from '@/lib/settings/section-access';
+import { readMaintenanceLookahead } from '@/lib/maintenance/settings-read';
 import { canAdminister } from '@/lib/org/can-administer';
+import { readSettingsSectionMembership } from '@/lib/settings/section-access';
 
 export default async function JobsProjectsSettingsPage() {
   const { userId, membership } = await readSettingsSectionMembership('auftraege-projekte');
+  const { orgId, name, role } = membership;
 
-  // The reader logged the failure. The form is withheld: offering the defaults
+  // The readers logged a failure. Its form is withheld: offering the defaults
   // as the saved choice would overwrite the real one on the next save.
-  const preferences = await getCachedOrganizationUserPreferences(membership.orgId, userId).catch(() => null);
-  if (!preferences) {
-    return <RegionLoadError title="Spalten konnten nicht geladen werden" />;
-  }
+  const [columns, lookahead] = await Promise.all([
+    getCachedOrganizationUserPreferences(orgId, userId).then(
+      ({ visibleColumns }) => visibleColumns,
+      () => null,
+    ),
+    canAdminister(role)
+      ? readMaintenanceLookahead({ orgId, userId, role: 'admin', isManagerOrAbove: true }).then(
+          (days) => ({ days }),
+          () => ({ days: null }),
+        )
+      : null,
+  ]);
 
   return (
-    <div className="space-y-6">
-      <AuftraegeColumnSettingsForm
-        initialVisibleColumns={preferences.visibleColumns}
-        organizationName={membership.name}
-      />
-      {canAdminister(membership.role) && (
-        <MaintenanceSettings organizationId={membership.orgId} userId={userId} />
-      )}
-    </div>
+    <JobPreferences
+      key={orgId}
+      organizationId={orgId}
+      organizationName={name}
+      columns={columns}
+      lookahead={lookahead}
+    />
   );
-}
-
-async function MaintenanceSettings({ organizationId, userId }: { organizationId: string; userId: string }) {
-  const days = await readMaintenanceLookahead({
-    orgId: organizationId,
-    userId,
-    role: 'admin',
-    isManagerOrAbove: true,
-  }).catch(() => null);
-  if (days === null) return <RegionLoadError title="Wartungsvorlauf konnte nicht geladen werden" />;
-  return <MaintenanceLookaheadCard key={organizationId} organizationId={organizationId} days={days} />;
 }

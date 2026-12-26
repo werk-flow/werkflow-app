@@ -11,6 +11,8 @@ export type Binding = {
   /** Null until the server has named the organization of this session. */
   readonly organizationId: string | null;
   readonly generation: number;
+  /** The generation of the sign-in itself: a choice of an organization keeps it. */
+  readonly signIn: number;
 };
 
 /** `expired`: Supabase Auth ended the session. `forbidden`: the person has no access any more. */
@@ -75,7 +77,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function begin(session: StoredSession, check: AccessCheck): void {
     generation += 1;
     const { organizationId, me, ...tokens } = session;
-    live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, me, renewal: null };
+    const binding = { userId: tokens.userId, organizationId, generation, signIn: generation };
+    live = { binding, tokens, me, renewal: null };
     setState({ status: 'signedIn', check });
   }
   /**
@@ -113,10 +116,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   /** Opens the app with the session this phone kept. */
   async function restore(): Promise<void> {
     // A key store that does not answer opens nothing, and deletes nothing: the next start asks again.
-    const stored = await store.load().catch(() => null);
+    const stored = await store.load().catch(() => undefined);
     if (state.status !== 'loading') return;
-    if (stored) begin(stored, 'restored');
-    else setState({ status: 'signedOut', reason: null, wipeFailed: false });
+    if (stored) return begin(stored, 'restored');
+    setState({ status: 'signedOut', reason: null, wipeFailed: false });
+    // The app may have closed before the end of the last session had deleted everything.
+    if (stored === null) await wipe();
   }
 
   async function signIn(email: string, password: string): Promise<'signed_in' | SignInFailure> {
@@ -213,12 +218,31 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     setState({ status: 'signedIn', check: 'confirmed' });
   }
 
+  /** Calls `listener` when the state changes and when the app comes back. */
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }
+  /** Which stay in the app this is; null in the background. */
+  const visit = (): number | null => (foreground ? visits : null);
+
+  /** Waits until the app is open and names that stay in it; null once `isWanted` says no. */
+  async function opened(isWanted: () => boolean): Promise<number | null> {
+    while (isWanted()) {
+      const current = visit();
+      if (current !== null) return current;
+      await new Promise<void>((resolve) => {
+        const stop = subscribe(() => {
+          stop();
+          resolve();
+        });
+      });
+    }
+    return null;
+  }
+
   return {
-    /** Calls `listener` when the state changes and when the app comes back. */
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
+    subscribe,
     state: (): SessionState => state,
     /** What the server last said about the signed-in person; null before its first answer. */
     me: (): FieldSyncMe | null => live?.me ?? null,
@@ -234,8 +258,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       notify();
       if (state.status === 'signedOut' && state.wipeFailed) void wipe();
     },
-    /** Which stay in the app this is; null in the background. */
-    visit: (): number | null => (foreground ? visits : null),
+    visit,
+    opened,
     restore,
     wipe,
     signIn,

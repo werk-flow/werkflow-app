@@ -3,7 +3,7 @@
 // DAG's needs, the ledger out of the jobs' reach, the held shards started by their own run only, and
 // a Check that runs whatever happened before it.
 import { expect, test } from 'bun:test';
-import { ciBrowserHoldUntil, midnightStartWaitMs } from '../runner/group-schedule';
+import { midnightStartWaitMs } from '../runner/group-schedule';
 import { planIdentityOf } from './check';
 import type { CiJob } from './dag';
 import type { CiResult, RunPlan } from './results';
@@ -32,7 +32,6 @@ const OUTPUTS: Record<string, string> = {
     { shard: 1, groups: 'golden:p1-01' },
     { shard: 2, groups: 'audit:lab:calendar' },
   ]),
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: 'static:lint',
@@ -43,24 +42,18 @@ const OUTPUTS: Record<string, string> = {
   component_shards: JSON.stringify([{ shard: 1, groups: 'ui:contracts:work' }]),
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const NO_PHONE = { android: 'No phone change.', ios: 'No phone change.' };
 const PLAN: RunPlan = {
-  jobs: ['plan', 'fast', 'sql', 'components', 'browser', 'check'],
-  skips: { ...NO_PHONE, invoices: 'No e-invoice check.', midnight: 'No hold.' },
+  jobs: ['plan', 'lint', 'fast', 'sql', 'components', 'browser', 'check'],
+  skips: { ...NO_PHONE, invoices: 'No e-invoice check.' },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
     { shard: 2, groups: 'audit:lab:calendar' },
   ],
   outputs: OUTPUTS,
 };
-const HELD: RunPlan = {
-  ...PLAN,
-  jobs: [...PLAN.jobs, 'midnight'],
-  skips: { ...NO_PHONE, invoices: 'No e-invoice check.' },
-  outputs: { ...OUTPUTS, midnight_until: new Date(START + 30 * MINUTE).toISOString() },
-};
-
 const input = (overrides: Partial<RunCommitInput['run']> = {}, parallel = 4): RunCommitInput => ({
   run: {
     event: 'integration',
@@ -286,17 +279,17 @@ test('Plan and Check run on the host, every planned job and shard through the ex
   expect(started(w).at(0)).toBe('host:plan');
   expect(started(w).at(-1)).toBe('host:check');
   expect(started(w).slice(1, -1).sort()).toEqual(
-    ['jobs:browser-1', 'jobs:browser-2', 'jobs:components-1', 'jobs:fast', 'jobs:sql'].sort(),
+    ['jobs:browser-1', 'jobs:browser-2', 'jobs:components-1', 'jobs:fast', 'jobs:lint', 'jobs:sql'].sort(),
   );
   expect(report(w)).toEqual({
     plan: { result: 'success' },
+    lint: { result: 'success' },
     fast: { result: 'success' },
     sql: { result: 'success' },
     components: { result: 'success' },
     invoices: { result: 'skipped' },
     android: { result: 'skipped' },
     ios: { result: 'skipped' },
-    midnight: { result: 'skipped' },
     browser: { result: 'success' },
   });
 });
@@ -344,25 +337,12 @@ test('a browser shard starts only after Fast passed; a failed Fast skips them an
   expect(outcome.exitCode, failed.log.join('\n')).toBe(1);
 });
 
-test('held shards start from their own run once the hold ends, with no job machine waiting for it', async () => {
-  const w = world({ plan: HELD });
-  await runCommit(input(), w.deps, new AbortController().signal);
-  const at = (job: CiJob) => w.starts.find((entry) => entry.task.unit.job === job)?.at ?? -1;
-  expect(at('midnight')).toBe(START + 30 * MINUTE);
-  expect(at('browser')).toBeGreaterThanOrEqual(at('midnight'));
-  // Everything else ran before the hold ended.
-  expect(at('fast')).toBe(START);
-  expect(at('sql')).toBe(START);
-  expect(report(w).midnight).toEqual({ result: 'success' });
-});
-
 const SERIAL_SHARDS = [1, 2, 3, 4].map((shard) => ({ shard, groups: `golden:p${shard}` }));
-/** A plan without the midnight job: Plan ran before ciBrowserHoldUntil holds. */
 const SERIAL_PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'browser', 'check'],
-  skips: { midnight: 'No browser shard waits for the midnight start window.' },
+  skips: {},
   shards: SERIAL_SHARDS,
-  outputs: { ...OUTPUTS, shards: JSON.stringify(SERIAL_SHARDS), midnight_until: '' },
+  outputs: { ...OUTPUTS, shards: JSON.stringify(SERIAL_SHARDS) },
 };
 
 // Each case is a Berlin midnight in UTC: winter, summer, and the eves of both daylight-saving changes.
@@ -372,13 +352,11 @@ test.each([
   ['2026-03-28T23:00:00Z'],
   ['2026-10-24T22:00:00Z'],
 ])(
-  'a serial run planned before the hold starts no later shard that could reach the midnight window: it waits until 00:10 Berlin, then passes (midnight %s)',
+  'a serial run starts no later shard that could reach the midnight window: it waits until 00:10 Berlin, then passes (midnight %s)',
   async (midnightUtc) => {
     const midnight = Date.parse(midnightUtc);
     const berlin = (hours: number, minutes: number) => midnight + ((hours - 24) * 60 + minutes) * MINUTE;
     const planned = berlin(22, 0);
-    // Plan decides at 22:00 Berlin that no shard waits.
-    expect(ciBrowserHoldUntil(new Date(planned))).toBeUndefined();
     const w = world({
       plan: SERIAL_PLAN,
       start: planned,
@@ -416,20 +394,11 @@ test('a start the executor deferred is neither a pass nor a failure: the shard s
   expect(outcome.exitCode, w.log.join('\n')).toBe(0);
 });
 
-test('a serial run planned inside the window holds its shards until 00:10 Berlin as before, and they start one after another', async () => {
+test('a serial run planned inside the window keeps its shards until 00:10 Berlin, and they start one after another', async () => {
   const midnight = Date.parse('2026-11-24T23:00:00Z');
-  const planned = midnight - 15 * MINUTE;
-  const until = ciBrowserHoldUntil(new Date(planned));
-  expect(until?.getTime()).toBe(midnight + 10 * MINUTE);
-  const plan: RunPlan = {
-    ...SERIAL_PLAN,
-    jobs: [...SERIAL_PLAN.jobs, 'midnight'],
-    skips: {},
-    outputs: { ...SERIAL_PLAN.outputs, midnight_until: until?.toISOString() ?? '' },
-  };
   const w = world({
-    plan,
-    start: planned,
+    plan: SERIAL_PLAN,
+    start: midnight - 15 * MINUTE,
     minutes: { fast: 10 },
     groups: { 'browser-1': 1, 'browser-2': 1, 'browser-3': 1, 'browser-4': 1 },
   });
@@ -438,27 +407,17 @@ test('a serial run planned inside the window holds its shards until 00:10 Berlin
   const browserStarts = w.starts
     .filter((entry) => entry.task.unit.job === 'browser')
     .map((entry) => entry.at);
-  expect(w.starts.find((entry) => entry.task.unit.job === 'midnight')?.at).toBe(closes);
   expect(browserStarts).toEqual([0, 1, 2, 3].map((index) => closes + index * GROUP_MINUTES * MINUTE));
   expect(w.groupRuns.filter((run) => run.blocked)).toEqual([]);
   expect(outcome.exitCode, w.log.join('\n')).toBe(0);
   expect(report(w).browser).toEqual({ result: 'success' });
 });
 
-test('a plan that holds the midnight job without a readable hold runs no browser shard', async () => {
-  const w = world({ plan: { ...HELD, outputs: { ...HELD.outputs, midnight_until: 'soon' } } });
-  const outcome = await runCommit(input(), w.deps, new AbortController().signal);
-  expect(started(w)).not.toContain('jobs:midnight');
-  expect(started(w)).not.toContain('jobs:browser-1');
-  expect(report(w).browser).toEqual({ result: 'skipped' });
-  expect(outcome.units.find((entry) => entry.unit.job === 'midnight')?.state).toBe('skipped');
-});
-
 test('the executor never runs more jobs at once than the runner allows', async () => {
   const w = world();
   await runCommit(input({}, 2), w.deps, new AbortController().signal);
   expect(w.peak()).toBe(2);
-  expect(started(w)).toHaveLength(7);
+  expect(started(w)).toHaveLength(8);
 });
 
 test('a run off GitHub Actions starts no device job and fails, so it never stands for a phone proof', async () => {
@@ -466,7 +425,7 @@ test('a run off GitHub Actions starts no device job and fails, so it never stand
     plan: {
       ...PLAN,
       jobs: [...PLAN.jobs, 'android', 'ios'],
-      skips: { invoices: 'No e-invoice check.', midnight: 'No hold.' },
+      skips: { invoices: 'No e-invoice check.' },
       outputs: { ...OUTPUTS, selected_devices: 'step:android-app,step:ios-app' },
     },
     exits: { check: 1 },
@@ -501,7 +460,7 @@ test("a job's start reaches the ledger before it runs, and its end only as its o
         result(unit, at, { ...own, planIdentity: undefined, status: 'running', completedAt: null }),
     },
     exits: { sql: 1, 'components-1': 1, check: 1 },
-    plan: { ...PLAN, jobs: [...PLAN.jobs, 'invoices'], skips: { ...NO_PHONE, midnight: 'No hold.' } },
+    plan: { ...PLAN, jobs: [...PLAN.jobs, 'invoices'], skips: NO_PHONE },
     onStart: (unit) => {
       if (unit.job === 'sql')
         seenAtStart.push(
@@ -643,9 +602,9 @@ test('a plan of another attempt or a failed plan runs no job, and Check still ru
 
 test('a stopped run cancels its jobs, starts no other, and still runs Check', async () => {
   const controller = new AbortController();
-  const w = world({ onStart: (unit) => unit.job === 'fast' && controller.abort(), exits: { check: 1 } });
+  const w = world({ onStart: (unit) => unit.job === 'lint' && controller.abort(), exits: { check: 1 } });
   const outcome = await runCommit(input({}, 1), w.deps, controller.signal);
-  expect(started(w)).toEqual(['host:plan', 'jobs:fast', 'host:check']);
+  expect(started(w)).toEqual(['host:plan', 'jobs:lint', 'host:check']);
   expect(report(w).fast).toEqual({ result: 'cancelled' });
   expect(outcome.exitCode, w.log.join('\n')).toBe(1);
 });

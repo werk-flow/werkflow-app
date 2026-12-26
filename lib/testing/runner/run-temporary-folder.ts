@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,8 @@ import { join } from 'node:path';
 // A test makes its folders with temporaryDirectory (lib/testing/temporary-
 // directory.ts), and code under test removes its own in `finally`; anything
 // left when the run ends fails it by name. The folder is removed either way.
+// TMPDIR names the resolved path: macOS links /var to /private/var, and a test
+// that compares paths would see two names for one file.
 
 export type RunTemporaryResult = {
   exitCode: number;
@@ -16,7 +18,7 @@ export type RunTemporaryResult = {
 
 /** Runs `run` with TMPDIR pointed at a fresh folder, and fails it when it leaves anything there. */
 export async function withRunTemporaryFolder(run: () => Promise<number>): Promise<RunTemporaryResult> {
-  const folder = mkdtempSync(join(tmpdir(), 'werkflow-unit-tmp-'));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'werkflow-unit-tmp-')));
   const previous = process.env.TMPDIR;
   process.env.TMPDIR = folder;
   try {

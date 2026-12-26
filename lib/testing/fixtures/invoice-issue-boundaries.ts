@@ -266,10 +266,10 @@ try {
   assert.deepEqual(
     checkLog.mock.calls.find(([label]) => label === 'issueInvoice: rule check unavailable')?.[1],
     {
-      name: 'XError',
-      code: 'XPDY0002',
+      name: 'En16931StageError',
+      code: 'en16931_transform_failed:XPDY0002',
     },
-    'the redacted check log must retain the engine code without its body',
+    'the redacted check log must name the failed stage and the engine code without its body',
   );
 } finally {
   missingReport.mockRestore();

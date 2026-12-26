@@ -7,7 +7,7 @@ import {
 } from '../../golden/support/spec-helpers/work-artifact-dialog';
 import { openPage } from '../../golden/support/streamed-content';
 import { loginViaUi } from '../../golden/support/steps/organization';
-import { clockDock, clockInLauncher, clockStartSheet } from '../../golden/support/steps/time-tracking';
+import { clockDock, clockInLauncher, clockStartSheet } from '../../golden/support/steps/time-clock';
 import { changeTimeOnWorkPack, jobInstructionItem } from '../../golden/support/steps/work';
 import { bypassHttpCache, setNetwork, waitForOfflineShell } from '../support/offline-shell';
 import {

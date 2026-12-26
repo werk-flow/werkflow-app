@@ -8,7 +8,7 @@ import {
 } from '../../../lib/testing/selection/mobile-route-inventory';
 import { layoutNames, prepareLayoutDetails } from '../support/layout-fixtures';
 import { calendarGrid } from '../support/performance-steps';
-import { detailDestination, openSurface } from '../support/surface-routes';
+import { detailDestination, openSurface, surfaceDestination } from '../support/surface-routes';
 import {
   expectMainThreadSettles,
   expectNoControlUnderClock,
@@ -19,12 +19,10 @@ import {
   clockInLauncher,
   clockInOnJob,
   clockOut,
-  monthlyResultListRow,
-  monthlyResults,
   runningClockLauncher,
-  timeHistoryPanel,
-  timeHistoryTab,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-clock';
+import { timeHistoryPanel, timeHistoryTab } from '../../golden/support/steps/time-entries';
+import { monthlyResultListRow, monthlyResults } from '../../golden/support/steps/time-periods';
 
 // Design canon (werkflow-design, "Density and layout"): the detail pages, the
 // field worker's work packs and the route aliases fit a 375 px phone, and every
@@ -34,8 +32,9 @@ import {
 
 test.describe('@AUDIT-LAYOUT tablet and laptop widths: no horizontal scroll', () => {
   for (const route of MANAGER_PHONE_ROUTES) {
-    test(`admin ${route} fits 768, 1024, 1280 and 1680 px`, async ({ adminPage, world }) => {
-      await expectWideLayout(adminPage, route, world);
+    test(`admin ${route} fits 768, 1024, 1280 and 1680 px`, async ({ adminPage, world, businessDate }) => {
+      const destination = await surfaceDestination(route, adminPage, world, businessDate);
+      await expectWideLayout(adminPage, destination.route, world);
     });
   }
 

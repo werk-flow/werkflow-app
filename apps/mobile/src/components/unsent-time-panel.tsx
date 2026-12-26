@@ -2,7 +2,7 @@ import { deletionScope, type ClockDeviceView } from '@werkflow/domain/time-outbo
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
-  chainLabel,
+  chainPill,
   chainReason,
   chainStatus,
   chainSteps,
@@ -17,7 +17,6 @@ import {
   UNSENT_TITLE,
 } from '@/clock-messages';
 import { confirmDeletion } from '@/components/questions';
-import { RetryBanner } from '@/components/retry-banner';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -26,7 +25,6 @@ import { openTimeOnWeb } from '@/components/web-pages';
 import {
   deleteUnsentTime,
   resendUnsentTime,
-  retryClock,
   sendUnsentTime,
   useClock,
   useUnsentTime,
@@ -35,6 +33,7 @@ import {
 /** The state family of what a chain waits for. */
 export const CHAIN_PILLS = {
   pending: 'waiting',
+  sending: 'sending',
   failed: 'problem',
   conflict: 'conflict',
   correction: 'waiting',
@@ -48,9 +47,8 @@ function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean })
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const status = chainStatus(view);
-  // Beside a stopped chain the clock shows the server's own state.
-  const { state } = useClock().shown;
-  const confirmed = view.status === 'stopped' ? state : null;
+  const { confirmed, shown } = useClock();
+  const pill = chainPill(view, shown, outdated);
   const steps = chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
@@ -73,7 +71,7 @@ function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean })
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill state={CHAIN_PILLS[status]} label={chainLabel(view, outdated)} />
+        <StatusPill state={CHAIN_PILLS[pill.state]} label={pill.label} />
       </View>
       <Text tone="quiet">{chainReason(view, outdated)}</Text>
       {steps && <Text tone="quiet">{steps.intro}</Text>}
@@ -124,14 +122,10 @@ function Chain({ view, outdated }: { view: ClockDeviceView; outdated: boolean })
   );
 }
 
-/**
- * What the phone holds unsent. Nothing while it holds none for the signed-in person. `outdated`: the
- * server no longer answers this app, so no step that sends is offered.
- */
+/** The clock's section for what the phone holds unsent. Nothing while it holds none for the signed-in person. */
 export function UnsentTimePanel({ outdated = false }: { outdated?: boolean }) {
-  const { view, failed } = useUnsentTime();
-  if (view) return <Chain view={view} outdated={outdated} />;
-  return failed ? <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} /> : null;
+  const { view } = useUnsentTime();
+  return view && <Chain view={view} outdated={outdated} />;
 }
 
 const styles = StyleSheet.create({

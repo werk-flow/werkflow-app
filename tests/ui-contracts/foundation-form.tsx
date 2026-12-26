@@ -1,10 +1,18 @@
+import { LoginForm } from '@/app/(auth)/login/login-form';
+import { StandaloneActions } from '@/components/shared/standalone-actions';
+import { StandaloneFields, StandaloneForm } from '@/components/shared/standalone-form';
 import { Plus, UserRound, HardHat } from 'lucide-react';
 import { AreaNav } from '@/components/shared/area-nav';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { DatePicker } from '@/components/ui/date-picker';
+import { TimeInput } from '@/components/ui/time-input';
+import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { RadioGroup } from '@/components/ui/radio-group';
-import { SearchableMultiSelect, SearchableSelect } from '@/components/ui/searchable-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SelectWithCreate } from '@/components/ui/select-with-create';
+import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
 import { FormPair } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
@@ -12,6 +20,7 @@ import { FormLayout } from '@/components/shared/form-page';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Group, Stage } from './foundation-parts';
@@ -54,9 +63,22 @@ export function FoundationForm() {
           {
             title: 'Gespräch',
             fields: (
-              <Field label="Notiz" description="Was möchtest du klären?">
-                <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
-              </Field>
+              <>
+                <Field density="form" label="Eingang über">
+                  <Select defaultValue="telefon" disabled={pending}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="telefon">Telefon</SelectItem>
+                      <SelectItem value="email">E-Mail</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Notiz" description="Was möchtest du klären?">
+                  <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
+                </Field>
+              </>
             ),
           },
         ],
@@ -65,6 +87,48 @@ export function FoundationForm() {
         error,
       }}
     />
+  );
+}
+
+const ENTRY_HEAD = {
+  title: 'Willkommen zurück',
+  description: 'Melde dich mit deiner E-Mail-Adresse und deinem Passwort an.',
+};
+
+/** The real sign-in form, for its own contract. */
+export function FoundationEntryForm() {
+  return (
+    <StandaloneForm {...ENTRY_HEAD}>
+      <LoginForm />
+    </StandaloneForm>
+  );
+}
+
+/** The same form built from the registry's parts, as the page shows them. It signs nobody in. */
+function EntryFormExample() {
+  return (
+    <StandaloneForm {...ENTRY_HEAD}>
+      <form method="post" onSubmit={(event) => event.preventDefault()}>
+        <StandaloneFields>
+          <Field density="form" label="E-Mail" required>
+            <Input name="email" type="email" autoComplete="email" placeholder="beispiel@firma.de" />
+          </Field>
+          <div className="grid grid-cols-1 gap-1.5">
+            <Field density="form" label="Passwort" required>
+              <PasswordInput name="password" autoComplete="current-password" />
+            </Field>
+            <Button asChild variant="link" className="justify-self-end px-0">
+              <a href="/forgot-password">Passwort vergessen?</a>
+            </Button>
+          </div>
+        </StandaloneFields>
+        <StandaloneActions>
+          <Button size="form-submit" type="submit">
+            Anmelden
+          </Button>
+        </StandaloneActions>
+      </form>
+    </StandaloneForm>
   );
 }
 
@@ -77,6 +141,7 @@ export function FormBlock() {
       <Stage height={650}>
         <FoundationForm />
       </Stage>
+      <EntryFormExample />
       <Stage height={1100}>
         <FormGroupsExample />
       </Stage>
@@ -300,6 +365,8 @@ function FormGroupsExample() {
 }
 
 export function FormReadFixture() {
+  const [date, setDate] = useState<Date>();
+  const [time, setTime] = useState('');
   const next = {
     checking: 'notice',
     notice: 'loading',
@@ -327,6 +394,14 @@ export function FormReadFixture() {
       <Button variant="outline" onClick={() => setGrouped(true)}>
         Einstellungen
       </Button>
+      <FormPair>
+        <Field density="form" label="Geplantes Datum">
+          <DatePicker value={date} onChange={setDate} />
+        </Field>
+        <Field density="form" label="Geplante Uhrzeit">
+          <TimeInput value={time} onChange={setTime} />
+        </Field>
+      </FormPair>
       <Button variant="outline" onClick={() => setPhase(next[phase])}>
         Lesestatus ändern
       </Button>
@@ -344,7 +419,9 @@ export function FormReadFixture() {
                     kind: 'ready',
                     submit: { ...submit, pending: false },
                     sections,
-                    stale: { stale: phase === 'stale', onRetry: async () => setPhase('ready') },
+                    ...(phase === 'stale' && {
+                      stale: { stale: true, onRetry: async () => setPhase('ready') },
+                    }),
                     onSubmit: () => void holdWrite('saveNote', 'Anruf'),
                   }
         }
@@ -360,6 +437,7 @@ const contacts = [
 
 function PlanningFields() {
   const [duration, setDuration] = useState('16');
+  const [durationEdits, setDurationEdits] = useState(0);
   const [priority, setPriority] = useState('');
   const [contact, setContact] = useState('jonas');
   const [people, setPeople] = useState<string[]>(['mara']);
@@ -367,7 +445,15 @@ function PlanningFields() {
     <>
       <FormPair>
         <Field density="form" label="Kontakt">
-          <SearchableSelect icon={UserRound} options={contacts} value={contact} onChange={setContact} />
+          <SelectWithCreate
+            icon={UserRound}
+            items={contacts}
+            getOption={(option) => option}
+            value={contact}
+            onValueChange={setContact}
+            createLabel="Kontakt anlegen"
+            renderCreateDialog={() => null}
+          />
         </Field>
         <Field density="form" label="Team">
           <SearchableMultiSelect
@@ -392,7 +478,15 @@ function PlanningFields() {
           />
         </Field>
         <Field density="form" label="Geschätzte Dauer">
-          <DurationHoursInput value={duration} onChange={setDuration} />
+          <DurationHoursInput
+            value={duration}
+            onChange={(value) => {
+              setDuration(value);
+              setDurationEdits((edits) => edits + 1);
+            }}
+            data-minutes={parseHoursInputToMinutes(duration)}
+            data-edits={durationEdits}
+          />
         </Field>
       </FormPair>
     </>
@@ -625,7 +719,7 @@ function DialogExamples() {
                         <Field density="form" label="Beschreibung" description="Was ist zu tun?">
                           <Textarea />
                         </Field>
-                        <Field density="form" label="Nummer">
+                        <Field density="form" label="Nummer" required>
                           <Input disabled value="Wird vergeben" />
                         </Field>
                       </>

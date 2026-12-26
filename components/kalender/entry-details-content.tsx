@@ -9,6 +9,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CHANGES_BY_CORRECTION_ONLY } from '@/lib/time-tracking/validation-messages';
 import { EntryDetailsBreakCard } from './entry-details-break-card';
 import { EntryDetailsClockEntryCard } from './entry-details-clock-entry-card';
 import { EntryDetailsSummary } from './entry-details-summary';
@@ -110,9 +111,16 @@ type EntryDetailsNoticesProps = {
   snapshot: EntryDetailsSnapshot;
   isEditing: boolean;
   hasActualBreaks: boolean;
+  editsByCorrectionOnly: boolean;
 };
 
-function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: EntryDetailsNoticesProps) {
+function EntryDetailsNotices({
+  session,
+  snapshot,
+  isEditing,
+  hasActualBreaks,
+  editsByCorrectionOnly,
+}: EntryDetailsNoticesProps) {
   const { interactiveSession, actualClockOutEntry, hasCanonicalSegment, isOrphan } = snapshot;
   const showBoundaryExplanation =
     !isOrphan &&
@@ -147,10 +155,12 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
         </div>
       )}
 
-      {hasCanonicalSegment && (
+      {(hasCanonicalSegment || editsByCorrectionOnly) && (
         <div className="rounded-md border bg-panel px-3 py-3">
           <p className="text-xs text-muted-foreground">
-            Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.
+            {hasCanonicalSegment
+              ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
+              : CHANGES_BY_CORRECTION_ONLY}
           </p>
         </div>
       )}
@@ -175,7 +185,6 @@ function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: E
       isEditing={draft.isEditing}
       canEdit={canEdit}
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
-      editedBlockDate={draft.editedBlockDate}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}
       onRemoveBreak={draft.handleRemoveBreak}
@@ -192,6 +201,7 @@ type EntryDetailsContentProps = {
   resolvedJob: EntryDetailsResolvedJob | null;
   jobDetailUrl: string | null;
   canEdit: boolean;
+  editsByCorrectionOnly: boolean;
   /** Closes the dialog and opens the linked detail page. */
   onNavigate: (url: string) => void;
 };
@@ -208,6 +218,7 @@ export function EntryDetailsContent({
   resolvedJob,
   jobDetailUrl,
   canEdit,
+  editsByCorrectionOnly,
   onNavigate,
 }: EntryDetailsContentProps) {
   const { actualClockOutEntry, startEntry, entryUserId } = snapshot;
@@ -246,7 +257,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockIn}
           onEditedValueChange={draft.setEditedClockIn}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
@@ -266,7 +276,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockOut}
           onEditedValueChange={draft.setEditedClockOut}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
@@ -275,6 +284,7 @@ export function EntryDetailsContent({
         snapshot={snapshot}
         isEditing={isEditing}
         hasActualBreaks={hasActualBreaks}
+        editsByCorrectionOnly={editsByCorrectionOnly}
       />
 
       <ErrorText>{error}</ErrorText>

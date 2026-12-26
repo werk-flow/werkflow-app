@@ -75,12 +75,14 @@ const world = installActionWorld({
       organization_id: ORGANIZATION_A,
       document_id: openInvoiceId,
       job_id: ownJobId,
+      created_at: '2026-10-01T08:00:00Z',
     },
     {
       id: '8f000000-0000-4000-8000-0000000000a2',
       organization_id: ORGANIZATION_A,
       document_id: filedInvoiceId,
       job_id: ownJobId,
+      created_at: '2026-10-01T08:00:00Z',
     },
   ],
   // The fake joins nothing: a job row carries its assignments, as the access read embeds them.
@@ -130,7 +132,7 @@ mock.module('@/lib/storage/r2', () => ({
   createSignedDownloadUrl: unusedStorage,
   createSignedUploadUrl: unusedStorage,
   discardStorageObjects: unusedStorage,
-  promoteUploadedObject: unusedStorage,
+  copyStagedUpload: unusedStorage,
   uploadStagingPath: (path: string) => `staging/${path}`,
 }));
 const { fileDocument, getJobDocuments, permanentlyDeleteDocument, updateDocumentRetention } = await import(
@@ -176,7 +178,7 @@ for (const role of ['buero', 'admin'] as const) {
     'reads',
   );
   // A document date outside 1900 to one year after today is refused before
-  // any read: a paused partial year never starts or ends a period.
+  // any read: a mistyped year never starts or ends a period.
   await assertRefused(
     world,
     [

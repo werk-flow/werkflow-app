@@ -15,7 +15,7 @@ export function OfficeStartPageSkeleton() {
         calendar={<KalenderPageSkeleton embedded />}
         tasks={
           <div className="mx-auto max-w-3xl space-y-6">
-            <OnCallNowSkeleton />
+            <OnCallNowSkeleton canPlan />
             <OfficeStartSkeleton />
           </div>
         }

@@ -1,7 +1,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { visibleText } from '../golden/support/steps/shared';
-import { loadContractBundle } from './open-fixture';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
+import {
+  customerEditDialog,
+  customerRowActionsButton,
+  customerRowEditItem,
+} from '../golden/support/steps/customers';
+import { loadContractBundle, openContractFixture } from './open-fixture';
 
 const CURRENT_ROW = {
   id: '10000000-0000-4000-8000-000000000003',
@@ -20,6 +25,7 @@ const CURRENT_ROW = {
 /** Opens the customer fixture with every customer page read held until the test answers it. */
 async function openCustomerList(
   page: Page,
+  failed = false,
 ): Promise<{ requests: Route[]; requestAt: (index: number) => Route }> {
   assertWorkspaceTestLock();
   const requests: Route[] = [];
@@ -33,7 +39,7 @@ async function openCustomerList(
   });
   await page.clock.install({ time: new Date('2026-09-12T10:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-12T10:00:01Z'));
-  const url = 'http://localhost/ui-contracts';
+  const url = failed ? 'http://localhost/ui-contracts?failed' : 'http://localhost/ui-contracts';
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -45,12 +51,13 @@ async function openCustomerList(
     window.uiContractFixture = 'customer';
   });
   await loadContractBundle(page);
-  await expect(
-    page
-      .getByRole('table', { includeHidden: true })
-      .getByText('Ausgangsstand', { exact: true })
-      .filter({ visible: true }),
-  ).toBeVisible();
+  if (!failed)
+    await expect(
+      page
+        .getByRole('table', { includeHidden: true })
+        .getByText('Ausgangsstand', { exact: true })
+        .filter({ visible: true }),
+    ).toBeVisible();
   return { requests, requestAt };
 }
 
@@ -64,6 +71,7 @@ test('the toolbar refresh replaces a stalled customer read and its button settle
   await refresh.click();
   await expect.poll(() => requests.length).toBe(2);
   await requestAt(1).fulfill({ json: { clients: [{ ...CURRENT_ROW, name: 'Nach dem Ersatz' }], total: 62 } });
+  await expect(visibleText(page, '62 Kunden')).toBeVisible();
   await expect(
     page
       .getByRole('table', { includeHidden: true })
@@ -72,6 +80,125 @@ test('the toolbar refresh replaces a stalled customer read and its button settle
   ).toBeVisible();
   await expect(refresh).toBeEnabled();
 });
+
+test('the archive tab includes an undispatched search and returns to page one', async ({ page }) => {
+  await openCustomerList(page);
+  const search = page.getByRole('textbox', { name: 'Kunden durchsuchen' });
+  await search.fill('Müller');
+  const archive = page.getByRole('tab', { name: 'Archivierte' });
+  await archive.click();
+  await expect(archive).toHaveAttribute('aria-selected', 'true');
+  await expect(search).toHaveValue('Müller');
+  await page.clock.runFor(250);
+  expect(await page.evaluate(() => window.listNavigationContract.requests)).toEqual([
+    '/ui-contracts?q=M%C3%BCller&page=1&ansicht=archiviert',
+  ]);
+});
+
+test('a tab pressed with the keyboard keeps the focus when its view commits', async ({ page }) => {
+  const { requests, requestAt } = await openCustomerList(page);
+  await page.getByRole('tab', { name: 'Aktive Kunden' }).focus();
+  await page.keyboard.press('ArrowRight');
+  // The strip moves the focus on a timer.
+  await page.clock.runFor(1);
+  const archive = page.getByRole('tab', { name: 'Archivierte' });
+  await expect(archive).toBeFocused();
+  await page.evaluate(() => {
+    const [request] = window.listNavigationContract.requests;
+    if (!request) throw new Error('expected the archive request');
+    window.listNavigationContract.commit(request);
+  });
+  await expect(visibleText(page, 'Seite 1 von')).toBeVisible();
+  await expect(archive).toBeFocused();
+  // The refresh beside the lasting search reads the rows of the new view.
+  await page.getByRole('button', { name: 'Tabelle aktualisieren' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(new URL(requestAt(0).request().url()).searchParams.get('view')).toBe('archiviert');
+});
+
+test('a failed first read keeps search, archive and retry without offering an empty list', async ({
+  page,
+}) => {
+  await openCustomerList(page, true);
+  await expect(page.getByRole('alert')).toContainText('Kunden konnten nicht geladen werden');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveValue('Kontakt');
+  await expect(page.getByRole('tab', { name: 'Archivierte' })).toBeEnabled();
+  await expect(textInDom(page, 'Keine Kunden gefunden')).toHaveCount(0);
+  await expect(page.getByRole('table', { includeHidden: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Serverantwort liefern' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('table').getByText('Alter Serverstand')).toBeVisible();
+});
+
+test('a failed server refresh keeps the edited customer and retries in place', async ({ page }) => {
+  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+  await customerRowActionsButton(page, 'Ausgangsstand').click();
+  await customerRowEditItem(page).click();
+  const editor = customerEditDialog(page);
+  const name = editor.locator('#edit-client-name');
+  await name.fill('Ungespeichert');
+  await textInDom(page, 'Serverantwort fehlgeschlagen').dispatchEvent('click');
+  const stale = textInDom(page, 'Die Kundenliste konnte nicht aktualisiert werden.');
+  await expect(stale).toBeVisible();
+  await expect(name).toHaveValue('Ungespeichert');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('table', { includeHidden: true })).toContainText('Ausgangsstand');
+  await page.route('**/api/customer-page?*', (route) =>
+    route.fulfill({ json: { clients: [CURRENT_ROW], total: 62 } }),
+  );
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('table')).toContainText('Aktueller Stand');
+  await expect(stale).toHaveCount(0);
+});
+
+test('a later server snapshot keeps stale rows inert until the live read commits', async ({ page }) => {
+  const { requests, requestAt } = await openCustomerList(page);
+  const retry = page.getByRole('button', { name: 'Erneut versuchen' });
+  await page.getByRole('button', { name: 'Serverantwort fehlgeschlagen' }).click();
+  await expect(retry).toBeEnabled();
+  await page.getByRole('button', { name: 'Serverantwort liefern' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  const table = page.getByRole('table', { includeHidden: true });
+  await expect(table).toContainText('Ausgangsstand');
+  expect(await table.evaluate((element) => element.closest('[inert]') !== null)).toBe(true);
+  await expect(retry).toBeEnabled();
+  await requestAt(0).fulfill({ json: { clients: [CURRENT_ROW], total: 62 } });
+  await expect(page.getByRole('table')).toContainText('Aktueller Stand');
+  await expect(retry).toHaveCount(0);
+});
+
+test('long phone numbers stay inside their customer column', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+  const phone = page.getByRole('cell', { name: '+49 30 12345678 123' });
+  await expect(phone).toBeVisible();
+  expect(await phone.evaluate((cell) => cell.scrollWidth <= cell.clientWidth)).toBe(true);
+});
+
+for (const width of [375, 1280]) {
+  test(`the customer link and menu are separate keyboard targets at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'customer', { stylesheet: true, heading: 'Kunden' });
+    await expect(page.getByRole('textbox', { name: 'Kunden durchsuchen' })).toHaveCSS(
+      'text-overflow',
+      'ellipsis',
+    );
+    const name = 'Ausgangsstand';
+    const link = page.getByRole('link', { name, exact: true });
+    const menu = customerRowActionsButton(page, name);
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await expect(menu).toBeFocused();
+    await expect(menu).toHaveCSS('width', width === 375 ? '44px' : '36px');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Details anzeigen' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([]);
+  });
+}
 
 test('customer live refresh preserves page scope, retained rows and failure recovery without route refresh', async ({
   page,
