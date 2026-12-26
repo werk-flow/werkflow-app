@@ -30,9 +30,9 @@ const callerPendingIn = '20000000-0000-4000-8000-000000000009';
 const callerPendingOut = '20000000-0000-4000-8000-000000000010';
 const colleaguePending = '20000000-0000-4000-8000-000000000011';
 const today = new Date(Date.now() - 1000).toISOString();
-const yesterday = (hour: number): string => {
+const yesterday = (hour: number, minute = 0): string => {
   const date = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  date.setHours(hour, 0, 0, 0);
+  date.setHours(hour, minute, 0, 0);
   return date.toISOString();
 };
 const twoDaysAgo = (hour: number): string => {
@@ -448,16 +448,17 @@ assert.deepEqual(await deleteEntriesBatch([colleagueIn, 'caller-in']), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { jobId: 'job-1' }), invalid);
 assert.deepEqual(await updateEntry(colleagueIn, { timestamp: 'gestern' }), invalid);
 assert.deepEqual(await getCurrentClockState('own-organization'), invalid);
-// A break's end starts the work after it, and this action could not name that work's job.
+// A break's end starts the work after it, and this action could not name that work's job. Both
+// people have entries around these free minutes, so only the types refuse them.
+const breakStart = { entryType: 'break_start', timestamp: yesterday(10, 15) };
+const breakEnd = { entryType: 'break_end', timestamp: yesterday(10, 45) };
 for (const targetUserId of [callerUser, employeeUser]) {
-  const entries = [
-    { entryType: 'break_start', timestamp: yesterday(10) },
-    { entryType: 'break_end', timestamp: yesterday(11) },
-  ];
-  const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
-    { organizationId: ownOrganization, targetUserId, entries },
-  ]);
-  assert.deepEqual(answer, invalid);
+  for (const entries of [[breakStart, breakEnd], [breakStart], [breakEnd]]) {
+    const answer: unknown = await Reflect.apply(addManualEntry, undefined, [
+      { organizationId: ownOrganization, targetUserId, entries },
+    ]);
+    assert.deepEqual(answer, invalid);
+  }
 }
 assert.deepEqual(entryIds(), unchanged);
 

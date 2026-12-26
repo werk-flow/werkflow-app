@@ -120,11 +120,6 @@ async function runFixture(): Promise<void> {
     getAuthenticatedUser: async () => ({ id: caller }),
     getUserWithMemberships: async () => ({ user: { id: caller }, memberships: null }),
     getCachedMemberships: async () => [{ orgId: organization, role: 'admin' }],
-    getCachedOrganizationSettings: async () => ({
-      breakMode: 'manual',
-      autoBreakThresholdMinutes: 360,
-      autoBreakDurationMinutes: 30,
-    }),
     getCachedOrganizationCalendar: async () => null,
   }));
   // The caller holds the approval responsibility; its resolution has its own tests.
