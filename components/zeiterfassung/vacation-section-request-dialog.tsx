@@ -316,9 +316,8 @@ export function OwnVacationRequestDialog({
             <VacationRequestCommentField comment={comment} setComment={setComment} isSaving={isSaving} />
 
             {!hasEntitlement && <VacationNoEntitlementHint />}
-
-            <ErrorText>{error}</ErrorText>
           </DialogBody>
+          <ErrorText>{error}</ErrorText>
           <VacationRequestFooter isSaving={isSaving} isPreviewing={isPreviewing} onClose={onClose} />
         </form>
       </DialogContent>

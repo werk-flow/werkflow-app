@@ -132,6 +132,7 @@ declare global {
       | 'sickness-record'
       | 'absence-picker'
       | 'schedule-parked-picker'
+      | 'vacation-request'
       | 'problem-report'
       | 'own-problem-reports'
       | 'support-triage'
