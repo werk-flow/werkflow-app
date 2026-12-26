@@ -2,10 +2,9 @@
 
 import { memo } from 'react';
 import { PlainButton } from '@/components/ui/plain-button';
+import { CalendarTeamRow } from '@/components/shared/calendar-grid';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import type { BoardTeamGroup } from '@/lib/calendar/board-model';
-import { BOARD_TEAM_NAME_CLASS, BoardTeamLine } from './board-parts';
 
 type BoardTeamHeaderProps = {
   group: BoardTeamGroup;
@@ -20,15 +19,12 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
   setCollapsedTeams,
 }: BoardTeamHeaderProps): React.JSX.Element {
   return (
-    <BoardTeamLine>
+    <CalendarTeamRow>
       <PlainButton
         focusAppearance="surface"
         type="button"
         aria-expanded={!collapsed}
-        className={cn(
-          BOARD_TEAM_NAME_CLASS,
-          'text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground',
-        )}
+        className="flex w-full min-w-0 items-center gap-1 pr-2 text-left hover:text-foreground"
         onClick={() =>
           setCollapsedTeams((previous) => {
             const next = new Set(previous);
@@ -39,13 +35,13 @@ export const BoardTeamHeader = memo(function BoardTeamHeader({
         }
       >
         {collapsed ? (
-          <ChevronRight className="size-3.5" aria-hidden="true" />
+          <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
         ) : (
-          <ChevronDown className="size-3.5" aria-hidden="true" />
+          <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
         )}
         <span className="truncate">{group.name}</span>
         <span className="ml-auto tabular-nums">{group.rows.length}</span>
       </PlainButton>
-    </BoardTeamLine>
+    </CalendarTeamRow>
   );
 });

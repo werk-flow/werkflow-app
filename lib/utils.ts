@@ -39,6 +39,11 @@ export function formatGermanDate(value: string | null | undefined, options?: Mis
   return formatBerlin(value, 'date');
 }
 
+/** „23.02.“: the calendar day without its year. */
+export function dayMonth(isoDate: string): string {
+  return formatGermanDate(isoDate).slice(0, 6);
+}
+
 /** 13.09.2026 for a single day, 13.09.2026 – 15.09.2026 for several. */
 export function formatGermanDateRange(startDate: string, endDate: string): string {
   if (startDate === endDate) return formatGermanDate(startDate);

@@ -2,13 +2,16 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 import {
   boardCell,
+  boardHead,
   boardHighlight,
   boardRowCard,
+  boardScroller,
   card,
   dragGhost,
   dragPointer,
   expectBanner,
   expectNewWarningUnconfirmed,
+  loadingRow,
   isDragging,
   openCalendarContract,
   saving,
@@ -317,6 +320,76 @@ test('capacity and recorded time stay below occupied lanes in both densities', a
     expect(actualBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
     expect(actualBox.x + actualBox.width).toBeLessThanOrEqual(capacityBox.x);
   }
+});
+
+test('the loading week has the head, the columns and the row heights of the board', async ({ page }) => {
+  await page.getByRole('button', { name: 'Kompakte Zeilen', exact: true }).click();
+  await page.getByRole('button', { name: 'Ladeansicht', exact: true }).click();
+  const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+  await expect(loading).toBeVisible();
+  // Hidden from assistive technology, so found by its attributes.
+  const boxes = (grid: Locator) =>
+    grid.locator('[role="columnheader"]').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { x, width, height } = cell.getBoundingClientRect();
+        return { text: cell.textContent, x, width, height };
+      }),
+    );
+  const board = page.getByRole('grid', { name: 'Plantafel' });
+  const head = await boxes(board);
+  expect(head).toHaveLength(8);
+  expect(await boxes(loading)).toEqual(head);
+  const height = async (row: Locator) => (await row.boundingBox())?.height;
+  const oneCard = board.locator('[data-board-row="r1"]');
+  expect(await height(loadingRow(loading, 1))).toBe(await height(oneCard));
+});
+
+test('a name says the planned hours of the week', async ({ page }) => {
+  const name = page.getByRole('rowheader', { name: /Alex Test/ });
+  await expect(name).toContainText('2/56 Std.');
+  await expect(name).toContainText('2 von 56 Std. geplant');
+});
+
+test('today is one frame around its column, from the head through the rows, and takes no pointer', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const head = boardHead(page, '2026-09-08');
+  await expect(head).toContainText('Heute');
+  const cell = boardCell(page, 'r2', '2026-09-08');
+  const frames = page.getByRole('grid', { name: 'Plantafel' }).locator('.border-primary-text');
+  await expect(frames).toHaveCount(2);
+  const column = await head.boundingBox();
+  const cellBox = await cell.boundingBox();
+  if (!column || !cellBox) throw new Error('Missing board geometry');
+  for (const frame of await frames.all()) {
+    const box = await frame.boundingBox();
+    expect(box?.x).toBeCloseTo(column.x, 0);
+    expect(box?.width).toBeCloseTo(column.width, 0);
+  }
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-board-cell]')?.getAttribute('data-date'),
+    { x: cellBox.x + 1, y: cellBox.y + cellBox.height / 2 },
+  );
+  expect(hit).toBe('2026-09-08');
+});
+
+test('the head and the names stay in view while four weeks scroll', async ({ page }) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const name = page.getByRole('rowheader', { name: /Alex Test/ });
+  const before = await name.boundingBox();
+  const scroller = boardScroller(page);
+  const moved = await scroller.evaluate((element) => {
+    element.scrollLeft = 900;
+    return element.scrollLeft;
+  });
+  expect(moved).toBe(900);
+  expect((await name.boundingBox())?.x).toBe(before?.x);
+  const hit = await name.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width - 4, y + height / 2));
+  });
+  expect(hit, 'a card or a day cell covers the name').toBe(true);
 });
 
 test('an absence bar paints above the day cells: its label is the hit-test target at its center', async ({

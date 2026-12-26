@@ -124,14 +124,14 @@ async function normalizeText(
         const segment = node.parentElement?.getAttribute('data-segment');
         const part = segment && segmentStandIns[segment];
         if (part && value.trim()) return part;
-        // The desktop header pairs „Mo“ with a bare number, the phone with „12.01.“.
-        if (boardDates && /^\d{1,2}(?:\.\d{1,2}\.)?$/.test(value.trim())) {
+        // The board's head and the phone's list both pair „Mo“ with „12.01.“.
+        if (boardDates && /^\d{1,2}\.\d{1,2}\.$/.test(value.trim())) {
           const heading = node.parentElement?.closest(
             '[data-board-column], [data-plantafel][data-layout="list"] h2',
           );
           const weekday = heading?.textContent?.slice(0, 2);
           const date = weekday && boardDates[weekday];
-          if (date) return value.includes('.') ? date : date.slice(0, 2);
+          if (date) return date;
         }
         let next = value;
         for (const [from, to] of exact) next = next.split(from).join(to);

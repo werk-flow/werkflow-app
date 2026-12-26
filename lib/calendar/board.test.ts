@@ -4,9 +4,12 @@ import {
   boardCellCapacity,
   absenceMark,
   boardDayKey,
+  describePlannedHours,
   dispatchStateFor,
   indexBoardDispatch,
+  plannedHoursTotal,
   plannedMinutesByEmployeeDate,
+  showsDayHours,
   type CalendarBoardDay,
 } from './board';
 
@@ -178,6 +181,56 @@ describe('capacity state', () => {
     expect(sentence(day({ pendingVacation: true }), 150)).toBe(
       'teilweise geplant: 2,5 h von 8 h geplant, Urlaub angefragt',
     );
+  });
+});
+
+describe('planned hours under a name and under a day', () => {
+  const week = ['2026-09-14', '2026-09-15'];
+  const total = (targets: readonly number[], minutes: readonly number[]) =>
+    plannedHoursTotal(
+      'r1',
+      week,
+      new Map(
+        targets.map((targetMinutes, index) => {
+          const date = week[index] ?? '';
+          return [boardDayKey('r1', date), day({ date, targetMinutes })];
+        }),
+      ),
+      new Map(minutes.map((planned, index) => [boardDayKey('r1', week[index] ?? ''), planned])),
+    );
+
+  test('add the days shown, and say nothing when no target is known', () => {
+    expect(total([480, 420], [450, 0])).toEqual({
+      plannedMinutes: 450,
+      targetMinutes: 900,
+      overbooked: false,
+    });
+    expect(total([], [450])).toBeNull();
+  });
+
+  test('are over the target past the tolerance, and with any work where nothing is due', () => {
+    expect(total([480], [495])?.overbooked).toBe(false);
+    expect(total([480], [496])?.overbooked).toBe(true);
+    expect(total([0], [30])?.overbooked).toBe(true);
+    expect(total([0], [0])?.overbooked).toBe(false);
+  });
+
+  test('read as a short figure with its sentence', () => {
+    expect(describePlannedHours({ plannedMinutes: 1890, targetMinutes: 2340, overbooked: false })).toEqual({
+      label: '31,5/39 Std.',
+      description: '31,5 von 39 Std. geplant',
+    });
+    expect(
+      describePlannedHours({ plannedMinutes: 2400, targetMinutes: 2340, overbooked: true }).description,
+    ).toBe('40 von 39 Std. geplant, überbucht');
+  });
+
+  test('stand under every working day in „Komfortabel“, else only over the target', () => {
+    expect(showsDayHours(day({}), 'partial', false)).toBe(true);
+    expect(showsDayHours(day({}), 'partial', true)).toBe(false);
+    expect(showsDayHours(day({}), 'overbooked', true)).toBe(true);
+    expect(showsDayHours(day({}), 'off', false)).toBe(false);
+    expect(showsDayHours(undefined, 'overbooked', false)).toBe(false);
   });
 });
 

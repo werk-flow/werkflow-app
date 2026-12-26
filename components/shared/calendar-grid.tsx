@@ -1,0 +1,346 @@
+import { memo, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+
+import { CALENDAR_LAYER_CLASS } from '@/components/kalender/surface/layers';
+import { Skeleton } from '@/components/ui/skeleton';
+import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
+import { cn, dayMonth } from '@/lib/utils';
+
+// The calendar's week grid: people against days. The board and its loading
+// view render these parts, so both have the same columns, rows and lines.
+
+/** What a part takes besides its content: data attributes, ARIA and handlers, never its look. */
+type PartProps = Omit<ComponentProps<'div'>, 'className' | 'style' | 'children'> &
+  Partial<Record<`data-${string}`, string | number | undefined>>;
+
+type GridStyle = CSSProperties &
+  Record<'--calendar-columns' | '--calendar-inset' | '--calendar-gap' | '--calendar-name-edge', string>;
+
+const NAME_WIDTH = 184;
+/** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
+const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
+const LANE_HEIGHT = { comfortable: 46, compact: 26 } as const;
+const LINE = 1;
+/** The line under a row's cards that holds the day's hours. */
+const HOURS_LINE = 18;
+
+export type CalendarDensity = keyof typeof LANE_HEIGHT;
+
+/**
+ * The columns of every row, set once for the grid. The name column takes
+ * 208 px where the grid itself is wide, so Start's narrower pane keeps 184.
+ */
+function gridStyle(columns: readonly BoardColumn[]): GridStyle {
+  const dayMinWidth = columns.length > 7 ? DAY_MIN_WIDTH.weeks : DAY_MIN_WIDTH.week;
+  const nameWidth = columns.length > 7 ? `${NAME_WIDTH}px` : `clamp(${NAME_WIDTH}px, 100% - 1216px, 208px)`;
+  return {
+    minWidth: NAME_WIDTH + columns.length * dayMinWidth,
+    '--calendar-columns': `${nameWidth} repeat(${columns.length}, minmax(${dayMinWidth}px, 1fr))`,
+    '--calendar-inset': 'clamp(5px, 100vw - 1535px, 6px)',
+    '--calendar-gap': 'calc(var(--calendar-inset) - 1px)',
+    // Today's frame is the edge of its own column.
+    '--calendar-name-edge': columns[0]?.isToday ? 'transparent' : 'var(--calendar-grid)',
+  };
+}
+
+const COLUMNS_STYLE = { gridTemplateColumns: 'var(--calendar-columns)' } as const;
+
+/** The grid's element. Everything inside it shares one set of columns and scrolls together. */
+export function CalendarGrid({
+  columns,
+  children,
+  ...props
+}: PartProps & { columns: readonly BoardColumn[]; children: ReactNode }): ReactElement {
+  return (
+    <div {...props} className="relative min-w-0">
+      <div className="relative" style={gridStyle(columns)}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// Today's frame is one rounded box over the head and the rows. The head
+// stays on top while the rows scroll, so each draws its half and cuts the
+// corners off where the other goes on.
+const TODAY_FRAME_CLASS = 'pointer-events-none absolute inset-x-0 rounded-md border border-primary-text';
+const TODAY_FRAME_HEAD = { top: 0, bottom: -8, clipPath: 'inset(0 0 8px)' } as const;
+const TODAY_FRAME_ROWS = { top: -8, bottom: 0, clipPath: 'inset(8px 0 0)' } as const;
+
+/**
+ * The sticky head: „Mitarbeiter“, then a day per column with its date, today's
+ * mark and its holiday. `loading` draws it before the grid is there: with the
+ * days it will show, or with `dates` before the browser knows today.
+ */
+export const CalendarGridHead = memo(function CalendarGridHead({
+  columns,
+  labels,
+  loading,
+}: {
+  columns: readonly BoardColumn[];
+  /** The holiday or closure per date. */
+  labels?: ReadonlyMap<string, string>;
+  loading?: 'rows' | 'dates';
+}): ReactElement {
+  return (
+    <div
+      role="row"
+      className={cn(
+        'sticky top-0 grid border-t border-calendar-grid bg-background text-xs leading-5 font-semibold text-muted-foreground',
+        CALENDAR_LAYER_CLASS.sticky,
+      )}
+      style={COLUMNS_STYLE}
+    >
+      <div
+        role="columnheader"
+        className={cn(
+          'sticky left-0 border-b border-calendar-grid bg-background p-2 text-center',
+          CALENDAR_LAYER_CLASS.sticky,
+        )}
+      >
+        Mitarbeiter
+      </div>
+      {columns.map((column) => {
+        const label = labels?.get(column.date);
+        const today = column.isToday && loading !== 'dates';
+        const date = dayMonth(column.date);
+        return (
+          <div
+            key={column.date}
+            role="columnheader"
+            {...(loading ? {} : { 'data-board-column': column.date })}
+            className={cn(
+              'relative flex min-w-0 flex-wrap items-center gap-1.5 border-b border-calendar-grid p-2',
+              (column.isWeekend || label) && 'bg-calendar-cell-off',
+              today && 'text-foreground',
+            )}
+            title={label}
+          >
+            <span className="whitespace-nowrap">
+              {WEEKDAY_SHORT[column.weekday]}{' '}
+              {loading === 'dates' ? (
+                <Skeleton className="inline-block">
+                  <span className="invisible">{date}</span>
+                </Skeleton>
+              ) : (
+                date
+              )}
+            </span>
+            {today && (
+              <span className="rounded-sm bg-primary-text px-1.5 py-0.5 text-2xs text-background">Heute</span>
+            )}
+            {label && <span className="w-full truncate font-normal">{label}</span>}
+            {today && <span aria-hidden="true" className={TODAY_FRAME_CLASS} style={TODAY_FRAME_HEAD} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
+/** The rows under the head, with today's frame over their cells and under the sticky names. */
+export function CalendarGridRows({
+  columns,
+  children,
+}: {
+  columns: readonly BoardColumn[];
+  children: ReactNode;
+}): ReactElement {
+  const today = columns.findIndex((column) => column.isToday);
+  return (
+    <div role="rowgroup" className="relative isolate">
+      {children}
+      {today >= 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[1] grid"
+          style={COLUMNS_STYLE}
+        >
+          <div className="relative" style={{ gridColumn: today + 2 }}>
+            <div className={TODAY_FRAME_CLASS} style={TODAY_FRAME_ROWS} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A team's line: its name over the name column, then an empty line across the days. */
+export function CalendarTeamRow({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <div role="row" className="grid" style={COLUMNS_STYLE}>
+      {/* The cell carries the grid role so the toggle keeps its button semantics. */}
+      <div
+        role="rowheader"
+        className={cn(
+          'sticky left-0 flex h-7 items-stretch border-b border-calendar-grid bg-background text-xs font-semibold text-muted-foreground',
+          CALENDAR_LAYER_CLASS.sticky,
+        )}
+      >
+        {children}
+      </div>
+      <div className="border-b border-calendar-grid" style={{ gridColumn: '2 / -1' }} aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
+ * A person's row. Its lanes hold the cards, one under another; what the name
+ * cell needs beyond them stays free below, so a card keeps its own height.
+ */
+export function CalendarRow({
+  lanes,
+  density,
+  hoursLine,
+  children,
+  ...props
+}: PartProps & {
+  lanes: number;
+  density: CalendarDensity;
+  /** A day of the row shows its hours under the cards. */
+  hoursLine: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <div
+      role="row"
+      {...props}
+      className="grid"
+      style={{
+        ...COLUMNS_STYLE,
+        gridTemplateRows: `${LINE}px repeat(${Math.max(1, lanes)}, minmax(${LANE_HEIGHT[density]}px, auto)) minmax(${hoursLine ? HOURS_LINE : LINE}px, 1fr)`,
+        rowGap: 'var(--calendar-gap)',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The sticky cell that says whose row it is: the disc, the name with a line below, the planned week. */
+export function CalendarNameCell({
+  avatar,
+  name,
+  detail,
+  hours,
+}: {
+  avatar?: ReactNode;
+  name: ReactNode;
+  detail?: ReactNode;
+  hours?: ReactNode;
+}): ReactElement {
+  return (
+    <div
+      role="rowheader"
+      className={cn(
+        'sticky left-0 flex min-w-0 flex-col justify-center gap-1.5 border-b border-calendar-grid bg-background py-2 pr-2 text-xs',
+        CALENDAR_LAYER_CLASS.sticky,
+      )}
+      style={{ gridColumn: 1, gridRow: '1 / -1', boxShadow: '1px 0 0 var(--calendar-name-edge)' }}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {avatar}
+        <div className="flex min-w-0 flex-1 flex-col items-start">
+          <div className="flex max-w-full font-semibold">{name}</div>
+          {detail && <div className="max-w-full truncate text-muted-foreground">{detail}</div>}
+        </div>
+      </div>
+      {hours}
+    </div>
+  );
+}
+
+/** Planned against target hours of the days shown: a bar and „31/39 Std.“, red once it is over. */
+export function CalendarHoursBar({
+  share,
+  over,
+  label,
+  description,
+}: {
+  /** The bar's fill from 0 to 1. */
+  share: number;
+  over: boolean;
+  label: string;
+  /** The sentence behind the figures. */
+  description: string;
+}): ReactElement {
+  return (
+    <div className="flex items-center gap-2 text-muted-foreground" title={description}>
+      <div
+        aria-hidden="true"
+        className="h-1 flex-1 overflow-hidden rounded-xs bg-muted"
+        style={{ maxWidth: 80 }}
+      >
+        <div
+          className={cn('h-full', over ? 'bg-destructive' : 'bg-info')}
+          style={{ width: `${Math.min(1, Math.max(0, share)) * 100}%` }}
+        />
+      </div>
+      <span aria-hidden="true" className={cn('tabular-nums', over && 'font-semibold text-destructive')}>
+        {label}
+      </span>
+      <span className="sr-only">{description}</span>
+    </div>
+  );
+}
+
+const CELL_TONE_CLASS = {
+  open: 'bg-background',
+  off: 'bg-calendar-cell-off',
+  holiday: 'bg-calendar-holiday',
+} as const;
+
+/** One day of a row, behind the row's cards. `blocked` hatches a day the person is not there for. */
+export function CalendarDayCell({
+  index,
+  tone,
+  blocked = false,
+  children,
+  ...props
+}: PartProps & {
+  /** The day's place among the columns, from 0. */
+  index: number;
+  tone: keyof typeof CELL_TONE_CLASS;
+  blocked?: boolean;
+  children?: ReactNode;
+}): ReactElement {
+  return (
+    <div
+      {...props}
+      className={cn(
+        'focus-surface group/cell relative min-w-0 border-b border-l border-calendar-grid outline-none',
+        CELL_TONE_CLASS[tone],
+        blocked &&
+          'bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,var(--calendar-grid)_6px,var(--calendar-grid)_7px)]',
+      )}
+      style={{ gridColumn: index + 2, gridRow: '1 / -1' }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Where a card or bar lies: its first day, how many days it covers and its lane, each from 0. */
+export type CalendarLanePlacement = { column: number; span: number; lane: number };
+
+export function CalendarLane({
+  column,
+  span,
+  lane,
+  children,
+  ...props
+}: PartProps & CalendarLanePlacement & { children: ReactNode }): ReactElement {
+  return (
+    <div
+      {...props}
+      className="relative min-w-0"
+      style={{
+        gridColumn: `${column + 2} / span ${span}`,
+        gridRow: lane + 2,
+        // A margin, so the day behind keeps its edge for the pointer.
+        marginInline: 'var(--calendar-inset)',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
