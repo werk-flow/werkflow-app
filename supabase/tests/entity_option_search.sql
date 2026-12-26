@@ -57,12 +57,15 @@ insert into public.jobs(id,organization_id,title,job_number,status,created_by) v
 ('78000000-0000-4000-8000-000000000050','78000000-0000-4000-8000-000000000011','Fremdauftrag Auftrag','AUF-2026-1','nicht_bearbeitet','78000000-0000-4000-8000-000000000001');
 insert into public.job_assignments(organization_id,job_id,user_id,assigned_by) values
 ('78000000-0000-4000-8000-000000000010',md5('opt-job-1')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001'),
-('78000000-0000-4000-8000-000000000010',md5('opt-job-2')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001');
--- Clock order: five jobs titled alike. 2001 is the worker's job in progress,
+('78000000-0000-4000-8000-000000000010',md5('opt-job-2')::uuid,'78000000-0000-4000-8000-000000000002','78000000-0000-4000-8000-000000000001'),
+-- Job 6 is the owner's own, never the worker's.
+('78000000-0000-4000-8000-000000000010',md5('opt-job-6')::uuid,'78000000-0000-4000-8000-000000000001','78000000-0000-4000-8000-000000000001');
+-- Clock order: five jobs about the same work. 2001 is the worker's job in progress,
 -- 2002 and 2003 have the worker's next visits (12.10. timed, 11.10. all day),
 -- 2004 is parked with a visit today, 2005 is in progress but not the worker's.
+-- 2002 has the first title, so only its date can put it behind 2003.
 insert into public.jobs(id,organization_id,title,job_number,client_id,status,execution_state,created_by)
-select md5('opt-order-'||n)::uuid,'78000000-0000-4000-8000-000000000010','Heizkörper austauschen','AUF-2026-'||(2000+n),
+select md5('opt-order-'||n)::uuid,'78000000-0000-4000-8000-000000000010',case when n=2 then 'Alte ' else '' end||'Heizkörper austauschen','AUF-2026-'||(2000+n),
   '78000000-0000-4000-8000-000000000020',
   (case when n in (1,5) then 'in_bearbeitung' when n=4 then 'geparkt' else 'nicht_bearbeitet' end)::public.job_status,
   (case when n in (1,5) then 'in_progress' else 'not_started' end)::public.work_execution_state,
@@ -219,6 +222,27 @@ begin
   if result->'selected' is distinct from 'null'::jsonb then raise exception 'worker sees an unassigned selected job'; end if;
   result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','fremdauftrag',50,null);
   if jsonb_array_length(result->'options') is distinct from 0 then raise exception 'clock search leaked a foreign job'; end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','',50,'78000000-0000-4000-8000-000000000050');
+  if result->'selected' is distinct from 'null'::jsonb then raise exception 'clock selection leaked a foreign job'; end if;
+  -- The search runs over title, description, number, project and customer as one text, in any case, and takes `%` literally.
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','KÖRPER austauschen auf-2026-2005 haupt',50,null);
+  if jsonb_array_length(result->'options') is distinct from 1 or result#>>'{options,0,clientName}' is distinct from 'Hauptkunde' then
+    raise exception 'clock search across number and customer failed: %',result->'options';
+  end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','projekt 1050',50,null);
+  if jsonb_array_length(result->'options') is distinct from 1 or result#>>'{options,0,jobNumber}' is distinct from 'PJ-4'
+    or result#>>'{options,0,projectName}' is distinct from 'Projekt 1050' or result#>'{options,0,clientName}' is distinct from 'null'::jsonb then
+    raise exception 'clock search by project failed: %',result->'options';
+  end if;
+  result := public.search_clock_job_options(org,worker,true,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','%',50,null);
+  if jsonb_array_length(result->'options') is distinct from 0 then raise exception 'clock search read a wildcard'; end if;
+  -- A running job that was parked or finished meanwhile is still the selected one, with its group, but no option.
+  result := public.search_clock_job_options(org,worker,false,'2026-10-09','2026-10-08T22:00:00Z','2026-10-09T22:00:00Z','2004',50,md5('opt-order-4')::uuid);
+  if jsonb_array_length(result->'options') is distinct from 0 or result->'selected' is distinct from jsonb_build_object(
+      'id',md5('opt-order-4')::uuid,'title','Heizkörper austauschen','description',null,'jobNumber','AUF-2026-2004','status','geparkt',
+      'projectName',null,'clientName','Hauptkunde','plannedToday',true,'group','today','nextVisitDate',null) then
+    raise exception 'the parked selected job is an option or lost its facts: %',result;
+  end if;
 
   -- Inventory: name order, inactive excluded, literal `%_`, barcode, more than 1,000 reachable.
   result := public.search_inventory_item_options(org,'',0);

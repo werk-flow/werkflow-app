@@ -8,8 +8,11 @@
   ],
   "exports": {
     "./material": "./src/material.ts",
+    "./me": "./src/me.ts",
     "./operations": "./src/operations.ts",
     "./outcomes": "./src/outcomes.ts",
+    "./app-headers": "./src/app-headers.ts",
+    "./own-clock": "./src/own-clock.ts",
     "./own-time": "./src/own-time.ts",
     "./today": "./src/today.ts",
     "./uuid": "./src/uuid.ts",

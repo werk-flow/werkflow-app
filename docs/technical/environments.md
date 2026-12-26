@@ -43,7 +43,7 @@ Every owner step for a new key asks for its expiry date and the old key's revoca
 | Credential | Lives in | Used by | Expires | Rotate |
 | --- | --- | --- | --- | --- |
 | `SUPABASE_ACCESS_TOKEN` | GitHub repository secret | Staging, release, rollback: deploy edge functions; never database read | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens; `gh secret set`; revoke the old. Update its `credential-expiry.tsv` date. |
-| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Release: read-only SQL on DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens: `werkflow-dev-ledger-read`, DEV, Database read only. `gh secret set`, run `health.yml`, revoke the old. Update its `credential-expiry.tsv` date. |
+| `SUPABASE_DEV_READ_TOKEN` | GitHub repository secret | Release, staging: read-only SQL on DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens: `werkflow-dev-ledger-read`, DEV, Database read only. `gh secret set`, run `health.yml`, revoke the old. Update its `credential-expiry.tsv` date. |
 | `PROD_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens: PROD, read-only: Database, Advisors, Auth config. `gh secret set --env production`, revoke the old. Update its `credential-expiry.tsv` date. |
 | `DEV_INSPECT_SUPABASE_TOKEN` | Environment `production` | The [PROD inspection](#which-tool-reaches-what) reads DEV | [Tracked date](../../.github/scripts/credential-expiry.tsv) | Supabase Access Tokens: DEV, read-only: Database, Auth config. `gh secret set --env production`, revoke the old. Update its `credential-expiry.tsv` date. |
 | `DEV_AUTH_SYNC_SUPABASE_TOKEN` | Unset in environment `production` | [PROD inspection](#which-tool-reaches-what), `auth: apply` | Unset | Supabase token scoped to DEV with Auth config and Project settings write. `gh secret set --env production`. |
@@ -132,14 +132,14 @@ Between releases, merged migrations wait on DEV. `migrations:check`, `types:chec
 
 ## Work in a worktree
 
-T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts` in the background.
+T3 Code gives every thread its own worktree and runs `scripts/setup-worktree.ts`.
 
-- Wait for `.t3/setup-done` before any command. While it waits for its turn or for room, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, repair the cause and rerun `bun scripts/setup-worktree.ts`.
+- Wait for `.t3/setup-done` before any command. While setup itself waits, `.t3/setup-running` says why (`lib/testing/runner/setup-turn.ts`). On `.t3/setup-failed`, fix it and rerun `bun scripts/setup-worktree.ts`.
 - After `bun.lock` or `lib/inventory/wholesaler-reader-pin.json` changes, run `bun install --frozen-lockfile`; until then `check:changed` and `test:verify` refuse.
 - A checkout keeps its own `.next`, workspace lock, `.agent-logs/` and ports (`lib/testing/runner/app-port.ts`).
-- Every worktree shares one local stack. Browser groups of several worktrees run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
-- `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). Serving and CI take none. A hook refuses direct whole-repository `tsc`, wider `eslint` or `next build`, naming the slot command (`lib/testing/runner/heavy-command.ts`). Other heavy work: `bun scripts/heavy.ts -- <command>`.
-- Hooks refuse a device boot without room, and a local thread start without room or above the load line (`lib/testing/runner/device-room.ts`, `child-start.ts`). Wait with `bun run room --wait device` or `--wait thread`. Shut it down afterwards.
+- Every worktree shares one local stack. Worktrees' browser groups run side by side, except one that measures or restarts a stack service: it holds the stack alone (`lib/testing/runner/stack-lock.ts`).
+- `bun run check:changed`, `test:verify`, `typecheck`, `build` (a test server's too), `lint` over 150 files or without room, and `test:unit` over 20 convention tests take a machine-wide slot (`lib/testing/runner/heavy-slot.ts`): the first unless the machine is blocked, further ones with room under the load line (`bun run room`). Serving and CI take none. A hook refuses direct whole-repository `tsc`, any `eslint` or `next build`, naming the slot command (`lib/testing/runner/heavy-command.ts`). Other heavy work: `bun scripts/heavy.ts -- <command>`.
+- Hooks refuse a device boot or local thread start without room, and a thread above the load line or at Codex's usage limit (`lib/testing/runner/device-room.ts`, `child-start.ts`, `codex-limit.ts`). Wait for room with `bun run room --wait device` or `--wait thread`. Shut devices down.
 - `supabase stop` affects every worktree; the edit guard refuses it while one holds the stack. A hook refuses a second stack (`lib/testing/runner/second-stack.ts`). [Reset steps](../../.claude/skills/supabase-live-workflow/SKILL.md#reset-the-shared-stack).
 
 ## Work on production

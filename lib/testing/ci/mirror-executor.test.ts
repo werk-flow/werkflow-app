@@ -42,6 +42,7 @@ const OUTPUTS: Record<string, string> = {
   component_shards: '[]',
   selected_invoices: '',
   selected_devices: '',
+  text_only: 'false',
 };
 const PLAN: RunPlan = {
   jobs: ['plan', 'fast', 'sql', 'browser', 'check'],
@@ -143,7 +144,7 @@ function mirrorResult(unit: Unit, overrides: Partial<CiResult> = {}): CiResult {
 
 /** The fake mirror of this test's folders, whose jobs return mirrorResult unless the scenario says otherwise. */
 const fakeMirror = (scenario: Scenario = {}): Fake =>
-  fakeMirrorOf(scenario, { folder, remote, result: mirrorResult });
+  fakeMirrorOf(scenario, { remote, result: mirrorResult });
 
 const RUN_KEY = '0123456789abcdef-1';
 const executorsOf = (

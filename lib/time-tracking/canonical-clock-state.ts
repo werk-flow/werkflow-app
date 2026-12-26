@@ -2,16 +2,19 @@ import 'server-only';
 import type { ActionResult } from '@/lib/action-result';
 import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
+import type { ActionContext } from '@/lib/org/action-context';
 import type { AdminClient } from '@/lib/supabase/admin';
+import { correctionsReadFrom, runningActivity } from '@/lib/time-corrections/projection';
+import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections/types';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
 import { projectedTransitionEntries } from './canonical-entries';
 import { clockDayTotals } from './clock-day-totals';
-import { readResumeActivity } from './resume-activity';
 import {
   toTimeActivitySelection,
   toTimeSegmentFact,
   UNUSUALLY_LONG_SESSION_MS,
+  withoutJob,
   type TimeSegmentFact,
 } from './segments';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
@@ -33,22 +36,29 @@ type OpenSession = Pick<
 
 export type CanonicalClockDay = {
   openSession: OpenSession | null;
-  /** Every segment of today's sessions that overlaps the Berlin day, in start order. */
+  /** Every segment of these sessions since the start of the read, in start order. */
   segments: TimeSegmentFact[];
-  /** The segments' transitions inside the day, as the week reads them (`getCanonicalTimeEntries`). */
+  /** The segments' transitions since then, as the week reads them (`getCanonicalTimeEntries`). */
   entries: TimeEntry[];
 };
 
+/** The person's capture and approved corrections since the start of one read. */
+export type ClockCapture = {
+  day: CanonicalClockDay;
+  /** Only the caller's own facts (`loadPersonCorrections`). */
+  applications: readonly TimeCorrectionApplicationProjection[];
+};
+
 /**
- * Today's canonical capture of one person in one organization, in one read:
- * the sessions open now or overlapping the day, each with its segments of the
- * day. Null when the read fails, so a failed read is never a zero day.
+ * The canonical capture of one person in one organization from `from` to the
+ * end of today, in one read: the sessions open now or overlapping it, each with
+ * its segments. Null when the read fails, so a failed read is never a zero day.
  */
 export async function readCanonicalClockDay(
   admin: AdminClient,
-  input: { organizationId: string; userId: string; dayStart: Date; dayEnd: Date; now: Date },
+  input: { organizationId: string; userId: string; from: Date; dayEnd: Date; now: Date },
 ): Promise<CanonicalClockDay | null> {
-  const dayStart = input.dayStart.toISOString();
+  const readFrom = input.from.toISOString();
   const dayEnd = input.dayEnd.toISOString();
   const { data, error } = await readCompleteRows(
     (from, to) =>
@@ -60,9 +70,9 @@ export async function readCanonicalClockDay(
         .eq('organization_id', input.organizationId)
         .eq('user_id', input.userId)
         .lte('started_at', dayEnd)
-        .or(`ended_at.is.null,ended_at.gte.${dayStart}`)
+        .or(`ended_at.is.null,ended_at.gte.${readFrom}`)
         .lte('time_segments.started_at', dayEnd)
-        .or(`ended_at.is.null,ended_at.gte.${dayStart}`, { referencedTable: 'time_segments' })
+        .or(`ended_at.is.null,ended_at.gte.${readFrom}`, { referencedTable: 'time_segments' })
         .order('started_at', { ascending: true })
         .order('id')
         .range(from, to),
@@ -85,29 +95,33 @@ export async function readCanonicalClockDay(
     openSession: data.find((session) => session.ended_at === null) ?? null,
     segments: rows.map(({ segment }) => segment),
     entries: projectedTransitionEntries(rows, userByEmployee, {
-      from: input.dayStart,
+      from: input.from,
       to: input.dayEnd,
       now: input.now,
     }),
   };
 }
 
+/** A job's labels, and whether the caller may clock on it: an employee only while assigned to it. */
+type ClockJob = { info: ClockJobInfo | null; mayClockOn: boolean };
+
 async function readClockJobInfo(
   admin: AdminClient,
-  organizationId: string,
+  { orgId: organizationId, userId, isManagerOrAbove }: ActionContext,
   jobId: string,
-): Promise<ActionResult<{ info: ClockJobInfo | null }>> {
+): Promise<ActionResult<ClockJob>> {
   const { data: job, error: jobError } = await loggedRead(
     'readClockJobInfo: jobs read failed',
     admin
       .from('jobs')
-      .select('id, title, description, job_number, status, project_id, client_id')
+      .select('id, title, description, job_number, status, project_id, client_id, job_assignments(user_id)')
       .eq('organization_id', organizationId)
       .eq('id', jobId)
+      .eq('job_assignments.user_id', userId)
       .maybeSingle(),
   );
   if (jobError) return { success: false, error: 'fetch_failed' };
-  if (!job) return { success: true, info: null };
+  if (!job) return { success: true, info: null, mayClockOn: isManagerOrAbove };
   // Best effort: the job row fails closed, a failed project or customer name only drops its label.
   const [projectData, clientData] = await Promise.all([
     job.project_id
@@ -139,80 +153,96 @@ async function readClockJobInfo(
       projectName: projectData.data?.name ?? null,
       clientName: clientData.data?.name ?? null,
     },
+    mayClockOn: isManagerOrAbove || job.job_assignments.length > 0,
   };
 }
 
-/** The job context of a running activity and of the one to resume, each read once. */
+/**
+ * The job context of a running activity and of the one to go on with, each read once. An activity goes
+ * on without its job when the caller may not clock on it: the database refuses such a switch
+ * (`time_transition_job_not_assigned`), after a correction as after a lost assignment.
+ */
 export async function readClockJobs(
   admin: AdminClient,
-  organizationId: string,
+  caller: ActionContext,
   activeJobId: string | null,
-  resumeJobId: string | null,
-): Promise<ActionResult<{ activeJobInfo: ClockJobInfo | null; resumeJobInfo: ClockJobInfo | null }>> {
-  const noJob = { success: true as const, info: null };
-  const activeJob = activeJobId ? await readClockJobInfo(admin, organizationId, activeJobId) : noJob;
+  resume: TimeActivitySelection | null,
+): Promise<ActionResult<Pick<LiveClockState, 'activeJobInfo' | 'resumeActivity' | 'resumeJobInfo'>>> {
+  const noJob = { success: true as const, info: null, mayClockOn: true };
+  const resumeJobId = resume?.jobId ?? null;
+  const activeJob = activeJobId ? await readClockJobInfo(admin, caller, activeJobId) : noJob;
   if (!activeJob.success) return activeJob;
   const resumeJob = !resumeJobId
     ? noJob
     : resumeJobId === activeJobId
       ? activeJob
-      : await readClockJobInfo(admin, organizationId, resumeJobId);
+      : await readClockJobInfo(admin, caller, resumeJobId);
   if (!resumeJob.success) return resumeJob;
-  return { success: true, activeJobInfo: activeJob.info, resumeJobInfo: resumeJob.info };
+  const { info: resumeJobInfo, mayClockOn } = resumeJob;
+  return {
+    success: true,
+    activeJobInfo: activeJob.info,
+    ...(resume && !mayClockOn
+      ? { resumeActivity: withoutJob(resume), resumeJobInfo: null }
+      : { resumeActivity: resume, resumeJobInfo }),
+  };
 }
 
 /**
  * The live state of the open canonical session, with today's totals
- * (`clockTotalsState`); the running segment counts from its start on the client.
+ * (`clockTotalsState`); the running segment counts from its corrected start on the client.
  */
 export async function buildCanonicalClockState(
   admin: AdminClient,
   input: {
-    organizationId: string;
+    caller: ActionContext;
     totals: ClockTotalsState;
     session: OpenSession;
-    day: CanonicalClockDay;
+    capture: ClockCapture;
+    /** The same read from an earlier start; null when it fails. */
+    readSince: (from: Date) => Promise<ClockCapture | null>;
     now: Date;
   },
 ): Promise<ActionResult<{ state: LiveClockState }>> {
-  const { organizationId, session } = input;
-  const current =
-    input.day.segments.findLast((segment) => segment.sessionId === session.id && segment.endedAt === null) ??
-    null;
-  // The activity a break interrupted is read across the whole session, so a
-  // break that crosses the Berlin midnight still resumes the right job.
-  let resumeActivity: TimeActivitySelection | null = current ? toTimeActivitySelection(current) : null;
-  if (current?.kind === 'break') {
-    const resume = await readResumeActivity(admin, organizationId, session.id);
-    if (!resume.success) return { success: false, error: 'fetch_failed' };
-    resumeActivity = resume.activity;
+  const { caller, session } = input;
+  const ownOf = ({ day }: ClockCapture) => day.segments.filter(({ sessionId }) => sessionId === session.id);
+  const own = ownOf(input.capture);
+  const current = own.findLast((segment) => segment.endedAt === null) ?? null;
+  const running = runningActivity(own, input.capture.applications);
+  const startedAt = running?.startedAt ?? current?.startedAt ?? session.started_at;
+  // What runs is what the approved corrections say; a clock action then goes on from there.
+  const activity = running?.selection ?? (current ? toTimeActivitySelection(current) : null);
+  const isOnBreak = activity?.kind === 'break';
+  let goesOn = isOnBreak ? (running?.before ?? null) : activity;
+  const firstRead = own[0]?.startedAt;
+  // The activity a break interrupted may have ended before the read: then the whole shift tells it.
+  if (isOnBreak && !goesOn && firstRead && Date.parse(session.started_at) < Date.parse(firstRead)) {
+    const shift = await input.readSince(new Date(correctionsReadFrom(session.started_at)));
+    if (!shift) return { success: false, error: 'fetch_failed' };
+    goesOn = runningActivity(ownOf(shift), shift.applications)?.before ?? null;
   }
-  const jobs = await readClockJobs(
-    admin,
-    organizationId,
-    current?.jobId ?? null,
-    resumeActivity?.jobId ?? null,
-  );
+  const activeJobId = activity?.jobId ?? null;
+  const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
   if (!jobs.success) return jobs;
   return {
     success: true,
     state: {
       ...input.totals,
-      organizationId,
-      status: current?.kind === 'break' ? 'on_break' : 'working',
+      organizationId: caller.orgId,
+      status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
-      isOnBreak: current?.kind === 'break',
+      isOnBreak,
       clockInTime: session.started_at,
-      statusStartedAt: current?.startedAt ?? session.started_at,
-      breakStartTime: current?.kind === 'break' ? current.startedAt : null,
-      activeJobId: current?.jobId ?? null,
+      statusStartedAt: startedAt,
+      breakStartTime: isOnBreak ? startedAt : null,
+      activeJobId,
       activeJobInfo: jobs.activeJobInfo,
       captureModel: 'canonical',
       sessionId: session.id,
       sessionVersion: session.version,
       currentSegmentId: current?.id ?? null,
-      currentActivity: current ? toTimeActivitySelection(current) : null,
-      resumeActivity,
+      currentActivity: activity,
+      resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
       recoveryReason: sessionRecoveryReason(session, input.now),
       legacyOpen: false,

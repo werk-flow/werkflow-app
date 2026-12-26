@@ -123,12 +123,17 @@ const tables: InMemoryTables = {
       updated_at: today,
     },
   ],
-  // One audit event of an Admin's own edit in each organization.
-  time_entry_audit_events: [ownOrganization, foreignOrganization].map((organizationId, index) => ({
+  // One audit event of an Admin's own edit in each organization, and one of the caller's edit of a colleague's entry.
+  time_entry_audit_events: [
+    { organizationId: ownOrganization, entryId: callerIn, actorId: callerUser, isOwnChange: true },
+    { organizationId: foreignOrganization, entryId: foreignIn, actorId: strangerUser, isOwnChange: true },
+    { organizationId: ownOrganization, entryId: colleagueIn, actorId: callerUser, isOwnChange: false },
+  ].map(({ organizationId, entryId, actorId, isOwnChange }, index) => ({
     id: `60000000-0000-4000-8000-00000000000${index + 1}`,
     organization_id: organizationId,
-    entry_id: index === 0 ? callerIn : foreignIn,
-    actor_id: index === 0 ? callerUser : strangerUser,
+    entry_id: entryId,
+    actor_id: actorId,
+    is_own_change: isOwnChange,
     action: 'edit',
     entry_timestamp: yesterday(8),
     created_at: today,
@@ -233,7 +238,7 @@ mock.module('@/lib/data/cached', () => ({
 const responsibilities = await import('@/lib/responsibilities/server');
 mock.module('@/lib/responsibilities/server', () => ({
   ...responsibilities,
-  authorizeResponsibilityForTargets: async () => ({ success: true }),
+  authorizeResponsibilityForTargets: () => ({ success: true }),
 }));
 const { addManualEntry, deleteEntry, deleteEntriesBatch, updateEntry, withdrawPendingSubmission } =
   await import('@/lib/time-tracking/entry-write-actions');
@@ -251,8 +256,8 @@ assert.deepEqual(await getTimeEntries({ organizationId: foreignOrganization, ...
   error: 'not_a_member',
 });
 assert.deepEqual(await getTimeEntriesForJob(foreignJob), { success: false, error: 'not_a_member' });
-// The audit of Admins' own changes reads only the named organization, and
-// only when the caller belongs to it.
+// The audit of Admins' own changes reads only the named organization, only
+// when the caller belongs to it, and leaves out changes of other people's time.
 assert.deepEqual(await getTimeEntryAuditEvents({ organizationId: foreignOrganization, ...range }), {
   success: false,
   error: 'not_a_member',
@@ -357,9 +362,12 @@ assert.equal(statusOf(ownPending), 'pending');
 // A failed read of the entries or of their people is a load failure, never
 // "not found", and nothing is reviewed.
 rpcCalls.length = 0;
-for (const table of ['time_entries', 'organization_members']) {
+for (const [table, error] of [
+  ['time_entries', 'fetch_failed'],
+  ['organization_members', 'responsibility_load_failed'],
+] as const) {
   failingReadTable = table;
-  assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: false, error: 'fetch_failed' });
+  assert.deepEqual(await reviewEntries([ownPending], 'approved'), { success: false, error });
 }
 failingReadTable = null;
 assert.deepEqual(rpcCalls, []);

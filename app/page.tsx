@@ -5,15 +5,17 @@ import { getSupabaseServerSession } from '@/lib/supabase/server';
 import { getCachedUser } from '@/lib/data/cached';
 import { getAuthenticatedRedirectPath } from '@/lib/auth/redirects';
 
-export default function Home() {
+type HomeProps = { searchParams: Promise<{ next?: string | string[] }> };
+
+export default function Home({ searchParams }: HomeProps) {
   return (
     <Suspense fallback={null}>
-      <HomeRedirect />
+      <HomeRedirect searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function HomeRedirect() {
+async function HomeRedirect({ searchParams }: HomeProps) {
   const { session } = await getSupabaseServerSession();
 
   if (!session) {
@@ -27,6 +29,6 @@ async function HomeRedirect() {
     redirect('/login');
   }
 
-  redirect(await getAuthenticatedRedirectPath(user.id));
+  redirect(await getAuthenticatedRedirectPath(user.id, (await searchParams).next));
   return null;
 }

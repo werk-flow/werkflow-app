@@ -15,7 +15,9 @@ const UPTIME = 160;
 // Each stub answers from a file its test wrote, so no test reads this machine's clock or its GNU tools.
 const STUBS = {
   sudo: 'printf "%s\\n" "$*" >> "$STUB/sudo.log"',
-  docker: `case "$*" in
+  docker: `printf "%s\\n" "$*" >> "$STUB/docker.log"
+case "$*" in
+  ps*) printf "supabase_auth_werkflow-app\\nsupabase_db_werkflow-app\\nsupabase_kong_werkflow-app\\n" ;;
   *pg_isready*) test "$(cat "$STUB/postgres-refusals")" -eq 0 || { echo "$(($(cat "$STUB/postgres-refusals") - 1))" > "$STUB/postgres-refusals"; exit 1; } ;;
   exec*) cat "$STUB/postgres-clock" ;;
 esac`,
@@ -122,6 +124,22 @@ test('a Postgres still restarting is waited for, so the proof reads its clock', 
 
   expect(result.status).toBe(0);
   expect(readFileSync(join(stub, 'postgres-refusals'), 'utf8').trim()).toBe('0');
+});
+
+test('the other services restart only once Postgres is back, so none pools a connection to the stopping one', () => {
+  clocksShow({ shell: INSTANT, bun: INSTANT, postgres: INSTANT });
+  writeFileSync(join(stub, 'postgres-refusals'), '1');
+
+  const result = run(['set', `@${INSTANT}`]);
+
+  expect(result.status).toBe(0);
+  const calls = readFileSync(join(stub, 'docker.log'), 'utf8').split('\n');
+  expect(calls.filter((call) => /^restart|pg_isready/.test(call))).toEqual([
+    'restart supabase_db_werkflow-app',
+    'exec supabase_db_werkflow-app pg_isready --quiet',
+    'exec supabase_db_werkflow-app pg_isready --quiet',
+    'restart supabase_auth_werkflow-app supabase_kong_werkflow-app',
+  ]);
 });
 
 test('a Postgres that never comes back fails the leg within its bound', () => {

@@ -32,7 +32,9 @@ function FilterFields({ filter }: { filter: Filter }) {
   );
 }
 
-const trigger = 'max-w-full gap-1.5 border-input font-medium text-muted-foreground has-[>svg]:px-2.5';
+const trigger = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
+/** The label steps back behind its semibold value; a button that shows only a word keeps the button's weight. */
+const valueTrigger = `${trigger} font-medium`;
 
 export function ListFilters({ filters, loading }: Props) {
   return filters.map((filter) => {
@@ -45,13 +47,13 @@ export function ListFilters({ filters, loading }: Props) {
       </>
     );
     return loading ? (
-      <ButtonSkeleton key={label} variant="outline" buttonClassName={trigger}>
+      <ButtonSkeleton key={label} variant="outline" buttonClassName={valueTrigger}>
         {words}
       </ButtonSkeleton>
     ) : (
       <Popover key={label}>
         <PopoverTrigger asChild>
-          <Button variant="outline" className={trigger}>
+          <Button variant="outline" className={valueTrigger}>
             {words}
           </Button>
         </PopoverTrigger>

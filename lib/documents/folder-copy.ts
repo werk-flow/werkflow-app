@@ -61,29 +61,24 @@ type PlannedDocument = {
  * names are unique, so the copies inside the new folders are too; only the
  * root meets existing siblings. Null when a parent has no planned copy.
  */
-async function planFolderCopies({
-  context,
+function planFolderCopies({
   sourceFolder,
+  rootName,
   targetParentFolderId,
   orderedSourceFolders,
 }: {
-  context: AuthorizedDocumentContext;
   sourceFolder: DocumentFolderRow;
+  rootName: string;
   targetParentFolderId: string | null | undefined;
   orderedSourceFolders: DocumentFolderRow[];
-}): Promise<{ folders: PlannedFolder[]; folderIdMap: Map<string, string> } | null> {
+}): { folders: PlannedFolder[]; folderIdMap: Map<string, string> } | null {
   const rootFolderId = randomUUID();
   const folderIdMap = new Map([[sourceFolder.id, rootFolderId]]);
   const folders: PlannedFolder[] = [
     {
       id: rootFolderId,
       parentFolderId: targetParentFolderId || null,
-      name: await getAvailableFolderName({
-        admin: context.admin,
-        orgId: context.orgId,
-        parentFolderId: targetParentFolderId,
-        preferredName: getCopyDisplayName(sourceFolder.name),
-      }),
+      name: rootName,
     },
   ];
   for (const sourceChildFolder of orderedSourceFolders) {
@@ -189,12 +184,19 @@ export async function copyFolderTree({
   );
   if (sourceDocumentsError) {
     logError('Failed to load documents for folder copy', sourceDocumentsError);
-    return { success: false, error: 'copy_failed' };
+    return { success: false, error: 'load_failed' };
   }
 
-  const folderPlan = await planFolderCopies({
-    context,
+  const rootName = await getAvailableFolderName({
+    admin: context.admin,
+    orgId: context.orgId,
+    parentFolderId: targetParentFolderId,
+    preferredName: getCopyDisplayName(sourceFolder.name),
+  });
+  if (rootName === null) return { success: false, error: 'load_failed' };
+  const folderPlan = planFolderCopies({
     sourceFolder,
+    rootName,
     targetParentFolderId,
     orderedSourceFolders,
   });

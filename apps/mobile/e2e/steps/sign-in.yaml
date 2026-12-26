@@ -12,9 +12,12 @@ appId: ${APP_ID}
     timeout: 60000
 - tapOn: E-Mail, Pflichtfeld
 - inputText: ${PERSON}@example.com
+# A keyboard that lost letters stops the flow here and is named, not at a later step. Typing again would hide it.
+- assertVisible: (?-i:${PERSON}@example.com)
 # The keyboard's own button leads to the password and then sends the form.
 - pressKey: Enter
-# The next field has the cursor once the page stands still.
-- waitForAnimationToEnd
+- runFlow: password-focused.yaml
 - inputText: ${PASSWORD || 'Richtig-2026'}
+# Only bullets show, and the last letter for a moment. How many letters came, the stand-in server's log says.
+- assertVisible: •+.?
 - pressKey: Enter

@@ -1,9 +1,9 @@
 'use server';
 
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
-import { logReadErrors } from '@/lib/data/read-request-cache';
+import { loggedRead, logReadErrors } from '@/lib/data/read-request-cache';
 import { updateTag } from 'next/cache';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { resolveActionContext, resolveActionContextFor } from '@/lib/org/action-context';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getAuthenticatedUser, CACHE_TAGS } from '@/lib/data/cached';
@@ -35,6 +35,29 @@ export type StrandedResponsibilityFailure = ActionFailure<'last_responsibility_h
 export type RemoveMemberResult = ActionResult | StrandedResponsibilityFailure;
 
 /**
+ * The caller's role, read again from the membership row: a membership removed
+ * after this request's membership read refuses as not_a_member, and a role
+ * that cannot be read refuses too.
+ */
+async function readCurrentRole(
+  admin: AdminClient,
+  organizationId: string,
+  callerId: string,
+): Promise<ActionResult<{ role: OrgRole }>> {
+  const { data: membership, error } = await loggedRead(
+    'readCurrentRole: caller membership read failed',
+    admin
+      .from('organization_members')
+      .select('role')
+      .eq('organization_id', organizationId)
+      .eq('user_id', callerId)
+      .maybeSingle(),
+  );
+  if (error) return { success: false, error: 'load_failed' };
+  return membership ? { success: true, role: membership.role } : { success: false, error: 'not_a_member' };
+}
+
+/**
  * Update a member's role within an organization.
  *
  * Rules:
@@ -59,36 +82,26 @@ export async function updateMemberRole(
 
     const admin = createSupabaseAdminClient();
 
-    // The role is read again from the membership row, so a membership removed
-    // after this request's membership read refuses as not_a_member.
-    const { data: callerMembership, error: callerError } = await admin
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', orgId)
-      .eq('user_id', callerId)
-      .single();
-
-    if (callerError || !callerMembership) {
-      return { success: false, error: 'not_a_member' };
-    }
-
-    const callerRole = callerMembership.role;
+    const caller = await readCurrentRole(admin, orgId, callerId);
+    if (!caller.success) return caller;
+    const callerRole = caller.role;
 
     // Only admins and managers can change roles
     if (!canDoOfficeWork(callerRole)) {
       return { success: false, error: 'not_authorized' };
     }
 
-    const { data: targetMember, error: targetError } = await admin
-      .from('organization_members')
-      .select('user_id, role')
-      .eq('organization_id', orgId)
-      .eq('user_id', memberId)
-      .single();
-
-    if (targetError || !targetMember) {
-      return { success: false, error: 'member_not_found' };
-    }
+    const { data: targetMember, error: targetError } = await loggedRead(
+      'updateMemberRole: member read failed',
+      admin
+        .from('organization_members')
+        .select('user_id, role')
+        .eq('organization_id', orgId)
+        .eq('user_id', memberId)
+        .maybeSingle(),
+    );
+    if (targetError) return { success: false, error: 'load_failed' };
+    if (!targetMember) return { success: false, error: 'member_not_found' };
 
     const targetRole = targetMember.role;
 
@@ -159,20 +172,9 @@ export async function removeMember(memberIdInput: string): Promise<RemoveMemberR
 
     const admin = createSupabaseAdminClient();
 
-    // The role is read again from the membership row, so a membership removed
-    // after this request's membership read refuses as not_a_member.
-    const { data: callerMembership, error: callerError } = await admin
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', orgId)
-      .eq('user_id', callerId)
-      .single();
-
-    if (callerError || !callerMembership) {
-      return { success: false, error: 'not_a_member' };
-    }
-
-    const callerRole = callerMembership.role;
+    const caller = await readCurrentRole(admin, orgId, callerId);
+    if (!caller.success) return caller;
+    const callerRole = caller.role;
 
     // Only admins and managers can remove members
     if (!canDoOfficeWork(callerRole)) {

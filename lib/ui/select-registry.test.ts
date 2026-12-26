@@ -1,4 +1,4 @@
-// check:changed scans {app,components,lib,hooks}/**/*.{ts,tsx}
+// check:changed scans {app,components,lib,hooks}/**/*.{ts,tsx} packages/{contracts,copy}/src/*.ts
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -24,6 +24,38 @@ function sourceAt(file: string): ts.SourceFile {
   );
   parsed.set(file, source);
   return source;
+}
+
+/** The file an import names: the web app's own, a workspace package's or a neighbour. */
+function moduleFile(specifier: string, importer: string): string | undefined {
+  const [, packageName, path] = /^@werkflow\/([^/]+)\/(.+)$/.exec(specifier) ?? [];
+  const base = specifier.startsWith('@/')
+    ? join(root, specifier.slice(2))
+    : packageName && path
+      ? join(root, 'packages', packageName, 'src', path)
+      : resolve(dirname(importer), specifier);
+  return ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((extension) => base + extension).find(existsSync);
+}
+
+/** The bound of what `file` exports as `name`, also when it passes it on from another module. */
+function exportBound(file: string, name: string, seen: Set<ts.Node>): number | undefined {
+  for (const entry of sourceAt(file).statements) {
+    if (ts.isVariableStatement(entry))
+      for (const { name: own, initializer } of entry.declarationList.declarations)
+        if (own.getText() === name && initializer) return optionBound(initializer, seen);
+    if (
+      !ts.isExportDeclaration(entry) ||
+      !entry.moduleSpecifier ||
+      !ts.isStringLiteral(entry.moduleSpecifier) ||
+      !entry.exportClause ||
+      !ts.isNamedExports(entry.exportClause)
+    )
+      continue;
+    const passed = entry.exportClause.elements.find((element) => element.name.text === name);
+    const from = passed && moduleFile(entry.moduleSpecifier.text, file);
+    if (from) return exportBound(from, (passed.propertyName ?? passed.name).text, seen);
+  }
+  return undefined;
 }
 
 /** Conservative upper bound: filtering never increases a fixed enum's size. */
@@ -71,27 +103,8 @@ function optionBound(node: ts.Node, seen = new Set<ts.Node>()): number | undefin
       if (!bindings || !ts.isNamedImports(bindings)) continue;
       const imported = bindings.elements.find((element) => element.name.text === node.text);
       if (!imported) continue;
-      const specifier = statement.moduleSpecifier.text;
-      const contracts = '@werkflow/contracts/';
-      const base = specifier.startsWith('@/')
-        ? join(root, specifier.slice(2))
-        : specifier.startsWith(contracts)
-          ? join(root, 'packages/contracts/src', specifier.slice(contracts.length))
-          : resolve(dirname(source.fileName), specifier);
-      const file = ['.ts', '.tsx', '/index.ts', '/index.tsx']
-        .map((extension) => base + extension)
-        .find(existsSync);
-      if (!file) return undefined;
-      const importedSource = sourceAt(file);
-      for (const entry of importedSource.statements) {
-        if (!ts.isVariableStatement(entry)) continue;
-        for (const value of entry.declarationList.declarations)
-          if (
-            value.name.getText() === (imported.propertyName?.text ?? imported.name.text) &&
-            value.initializer
-          )
-            return optionBound(value.initializer, nextSeen);
-      }
+      const file = moduleFile(statement.moduleSpecifier.text, source.fileName);
+      if (file) return exportBound(file, (imported.propertyName ?? imported.name).text, nextSeen);
     }
   }
   return undefined;
@@ -170,19 +183,20 @@ test('every raw Select has fewer than ten bounded enum options', () => {
   expect(failures).toEqual([]);
 });
 
-test('options from the contracts package resolve to their size, and an unbounded or unknown one stays unresolved', () => {
+test('options from a package resolve to their size, also through a re-export, and an unbounded or unknown one stays unresolved', () => {
   const probe = ts.createSourceFile(
     join(root, 'components/select-registry-probe.tsx'),
     [
       "import { CUSTOMER_DECISION_TYPES } from '@werkflow/contracts/customer-decision-types';",
       "import { uuidSchema } from '@werkflow/contracts/uuid';",
+      "import { EXTRA_PRICE_BASIS_LABELS } from '@/lib/orders/extra-types';",
       "import { NOTHING } from '@werkflow/contracts/no-such-module';",
-      'CUSTOMER_DECISION_TYPES; uuidSchema; NOTHING;',
+      'CUSTOMER_DECISION_TYPES; EXTRA_PRICE_BASIS_LABELS; uuidSchema; NOTHING;',
     ].join('\n'),
     ts.ScriptTarget.Latest,
     true,
     ts.ScriptKind.TSX,
   );
   const used = probe.statements.filter(ts.isExpressionStatement).map((statement) => statement.expression);
-  expect(used.map((expression) => optionBound(expression))).toEqual([3, undefined, undefined]);
+  expect(used.map((expression) => optionBound(expression))).toEqual([3, 2, undefined, undefined]);
 });

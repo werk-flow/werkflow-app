@@ -10,6 +10,7 @@ import {
   isBroadUnitRun,
   mayRunBroadly,
   selectedUnitFiles,
+  unitRunParts,
 } from './unit-run-weight';
 
 const ROOT = '/repo';
@@ -20,6 +21,21 @@ const conventions = Array.from(
 const others = Array.from({ length: 200 }, (_, n) => `lib/time-tracking/entry-${n}.test.ts`);
 const files = [...conventions, ...others, 'packages/domain/src/berlin.test.ts'];
 const broad = (...args: string[]): boolean => isBroadUnitRun(selectedUnitFiles(args, files, ROOT));
+
+test("the whole suite runs in two processes, each file once and in order, and a part's single file in one", () => {
+  const suite = [
+    './lib/a.test.ts',
+    './lib/testing/a.test.ts',
+    './lib/testing/b.test.ts',
+    './lib/ui/a.test.ts',
+  ];
+  expect(unitRunParts(suite)).toEqual([
+    ['./lib/a.test.ts', './lib/ui/a.test.ts'],
+    ['./lib/testing/a.test.ts', './lib/testing/b.test.ts'],
+  ]);
+  // The CI mirror's host part names one file. An empty part would make Bun run the whole suite.
+  expect(unitRunParts(['./lib/testing/a.test.ts'])).toEqual([['./lib/testing/a.test.ts']]);
+});
 
 test('the whole suite and the whole convention folder are broad, in every form Bun reads a path', () => {
   for (const args of [

@@ -616,3 +616,59 @@ Decided for werk-flow/werkflow-planning#1127, on the amendment above.
 
 - **The responsible person counts for a defect only.** No other kind stores `responsibleEmployeeRecordId`, so another kind that names a person who is not there is accepted.
 - **A revision attached under another operation** is `idempotency_conflict`, as a measurement line's id that another line holds is. It is not among the failures that stay `retry`.
+
+## Amendment 2026-12-23: an app below the minimum version is asked to update
+
+Decided for werk-flow/werkflow-planning#701. It builds the server's side of [0013, "Versions and builds"](0013-native-mobile-app.md#versions-and-builds).
+
+- **New code `update_required`.** A phone app below its platform's minimum gets `426` with `retry` and `update_required` on every v1 address, before the server looks at its identity or its body. Nothing is written, and `retry` keeps the work on the phone. The native client owns the copy.
+- **Headers.** The app names itself in `X-WerkFlow-App-Platform` (`android` or `ios`), `X-WerkFlow-App-Version` (three numbers, such as `1.4.0`) and `X-WerkFlow-App-Build`. `@werkflow/contracts/app-headers` holds the names. No rule reads the build number. The over-the-air update id has no header until something reads it.
+- **The web is never gated.** It sends none of these headers, and a request without them goes on.
+- **What the server cannot read goes on too:** a missing or unknown platform, a missing version, or one that is not three numbers. Refusing it would lock out an app that may be new enough, and an update would not free it.
+- **Never authorization.** Whoever leaves the headers out passes, so no access decision depends on them.
+- **The minimums** are values in `lib/field-sync/app-version.ts`, one per platform. They start at the app's first version, which refuses none.
+
+## Amendment 2026-12-25: a work pack's material line names its Lager and the job's totals
+
+Decided for werk-flow/werkflow-planning#1261, on [reading a job's field work pack](#amendment-2026-12-04-reading-a-jobs-field-work-pack).
+
+- **Own and job quantities.** Each material line keeps the caller's own takes, uses and returns (`takenQuantity`, `usedQuantity`, `returnedQuantity`). Beside them it carries the job's totals over every person's bookings (`jobTakenQuantity`, `jobUsedQuantity`, `jobReturnedQuantity`). The job totals tell two people on one job what is still open; the own fields tell each person what they hold.
+- **Lager.** `preferredLocation` names the Lager to take the line from, as its id and name, or null when the office named none.
+- **Source.** The totals and the Lager come from the line the web page shows its assignee, with no further read.
+- **Compatibility.** The fields are added; older apps ignore them.
+
+## Amendment 2026-12-24: a time event of a device whose clock is wrong is not recorded
+
+Decided for werk-flow/werkflow-planning#1203. It gives the comparison of `sentAt` with the receipt, named in [the operation envelope](#the-operation-envelope), its effect on `time.transition`.
+
+- **The rule.** When `sentAt` is further from the receipt, before or after it, than the clock tolerance (`c_clock_skew_tolerance` in `transition_time_activity`), the server records nothing and answers `conflict` with `device_clock_wrong`. It is a code of its own, because the reason and the wait below differ from the late event's `correction_required`; a client shows both as „Korrektur nötig“. The server never corrects the device's time by itself: the person may have changed the clock between the tap and the send.
+- **What answers first.** Identity, permission and approved vacation on the captured day, then the replay: a resend of a recorded event answers `replayed`, whatever the clock says now. The clock check comes next, before every other check of `capturedAt` (closed period, future, window, order), because those would judge a wrong time. So a fast clock's `capturedAt` after the receipt answers `device_clock_wrong`. `invalid` stays for a right clock, whose device captured the event before its clock was set right. An `invalid` event offers „Erneut senden“, which could record the wrong time once that time has passed.
+- **A slow connection is no wrong clock.** A send can wait minutes in a dead spot and arrive with an old `sentAt`. A client therefore measures how long the answer took, on a clock that never jumps. A `device_clock_wrong` that took longer than `CLOCK_ANSWER_WAIT_MS` leaves the event pending, and the next send carries a new `sentAt`. `answerOf` in `@werkflow/domain/time-outbox-answer` owns this and requires the measured wait. A late event's `correction_required` counts however long it took, because it judges no `sentAt`.
+- **The chain becomes notes.** While the first event of a chain carries `device_clock_wrong`, every event of it is only a note for the person: the device cannot tell which taps came before the clock was set right, and a silent wrong time is worse than one more entry to file. A tap kept behind the notes is a note too. `chainIsOnlyNotes` in `@werkflow/domain/time-outbox` answers this for every client; the stored format is unchanged. The chain's order is the stored one, never the order of the captured times: after a clock was set back, a later tap has an earlier time. An unreadable record stands in front of the first event the sender halts at for it, and in front of all notes, which send nothing.
+- **Nothing is derived from a note.** Its time prefills no form and finds no recorded entry, so [the guided replacement](#amendment-2026-11-14-one-guided-correction-for-a-late-chain-of-a-session-the-server-holds) does not apply. No correction request covers a note, so none leaves the device with a request and nothing behind it is sent. No request covers an unreadable record either, in any chain. The removal after a filed request checks the chain inside its own transaction, because a request can already be on its way when the chain becomes notes. A form that is open with prefilled times then closes, and opens again with the day alone. A late answer to a note changes nothing either.
+- **How the person settles notes.** They set the clock to automatic, file the right times for each session, and then delete all notes at once; the question shows them. A note may still be recorded already, when an online call lost its answer, so the first step is to compare with the Zeiterfassung. The form opens with the day alone, and only where the first session began on the device. For a session that still runs, the order of a late chain applies. For one that ended meanwhile, the person corrects it in the Zeiterfassung, because an addition would overlap it. A tap made while the question is open is not deleted. It was tapped behind notes, so it stays as a note, and the person deletes it too.
+- **An unreadable record is settled before the notes.** It hides every tap kept behind it, and those are notes too. While one stands in front of the notes, the person sets it aside or deletes it first; the hidden taps then join the notes. The storage keeps this rule itself (`removeShownTimeEvents` in `clock-device.ts`): notes leave only while nothing else of the person waits kept, neither an unreadable record nor a tap whose online call may still answer. A deletion that names notes and a record removes only the record.
+- **Not detected.** A device that captured an event under a wrong clock and set it right before the send looks right to the server.
+- **Unchanged.** An online call carries no device time. The other kinds do not compare `sentAt`.
+
+## Amendment 2026-12-23: reading who is signed in
+
+Decided for werk-flow/werkflow-planning#698. `GET /api/field-sync/v1/me` answers the caller's id and name, the selected organization and each membership whose access is operational now, with the organization's id, name and role. It carries no email and no other member. The shape lives in `@werkflow/contracts/me`.
+
+- **Why not `today`.** The phone checks its access after a sign-in, at a start and at each return to the app. That check needs the person, not the day, and the choice of an organization needs the list.
+- **The header selects, never grants.** An organization the caller is not in falls back to the first membership and is not named. The phone takes a choice only when the answer names the organization it asked for.
+- **Growth.** The phone ignores a field and accepts a role it does not know, because an installed app that refused the answer could not confirm its access any more.
+- **Freshness.** As for the caller's own time: a source that cannot be read answers `retry` with `unavailable`, the response is private with `no-store`, and unchanged content answers `304` after authorization.
+- **Device.** The native app keeps the last answer inside its encrypted session, so the profile names the person without signal. It goes with the session.
+
+## Amendment 2026-12-24: reading the caller's own clock
+
+Decided for werk-flow/werkflow-planning#1204. `GET /api/field-sync/v1/clock` reads the caller's own clock in the chosen organization, through the one read the web's clock uses (`lib/time-tracking/current-clock-state.ts`). Admin and Büro also read only their own clock here. The shape lives in `@werkflow/contracts/own-clock`.
+
+- **Same names.** The fields keep the names and meanings of `LiveClockState` in `@werkflow/domain`, so a native client runs the shared clock rules on them. It derives what the answer does not repeat: `isClockedIn` and `isOnBreak` from `status`, `legacyOpen` from `captureModel`, `breakStartTime` from `statusStartedAt`, and `activeJobId` from the activity.
+- **Minutes.** `todayMinutes`, `workMinutes`, `breakMinutes` and the inputs of the break rule count the closed time of `berlinDate`, as computed at `confirmedAt`. The client adds the running activity from `statusStartedAt`, or from the Berlin midnight when it began earlier. On a `canonical` clock an approved correction of the running activity moves `statusStartedAt`; `clockInTime` stays the recorded start of the shift, as on the web.
+- **Activity.** `currentActivity` and `currentJob` are the corrected ones after an approved correction of the running activity. `resumeActivity` is what the next step goes on with, without its job when the person may not clock on it.
+- **Names.** A job carries its id and title only. Its number, state, customer and project are left out: the day read has them for the caller's visits. The minutes per travel, call-out and internal activity and the ring's timeline are left out too, because the phone's clock shows only worked time and break.
+- **Organization.** `X-WerkFlow-Organization` selects as for every v1 read. The answer names its `organizationId`, and a client drops one that is not the organization it asked for.
+- **Freshness.** A source that cannot be read fails the request with `retry` and `unavailable`, never as a clock that stands still. The response is private and `no-store`. Its content version is its weak ETag, and unchanged content answers `304` after authorization. `confirmedAt` does not change that version; a new Berlin day does.
+- **Device.** The read adds no exception to [device data](#device-data).
