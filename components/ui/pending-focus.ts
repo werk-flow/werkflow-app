@@ -6,7 +6,7 @@ const PENDING_LAYER = '[role="dialog"][data-pending], [role="alertdialog"][data-
 
 type Press = { button: HTMLElement; name: string | null };
 
-const nameOf = (button: HTMLElement) => button.getAttribute('aria-label') ?? button.textContent;
+const buttonName = (button: HTMLElement) => button.getAttribute('aria-label') ?? button.textContent;
 
 /**
  * A layer's request disables the control that sent it, and the browser then drops the focus onto the page
@@ -48,7 +48,7 @@ export function useFocusAfterPending(pending: boolean): {
     const lost =
       !active || active === document.body || active === layer || active.closest('[aria-hidden="true"]');
     if (!lost || layer.getAttribute('data-state') !== 'open') return;
-    const target = press && nameOf(press.button) !== press.name ? layer : control;
+    const target = press && buttonName(press.button) !== press.name ? layer : control;
     if (target.isConnected && !target.matches(':disabled')) target.focus({ preventScroll: true });
   }, [pending]);
   return {
@@ -57,7 +57,7 @@ export function useFocusAfterPending(pending: boolean): {
     },
     onClickCapture: ({ target }) => {
       const button = target instanceof Element && target.closest('button');
-      if (button) pressed.current = { button, name: nameOf(button) };
+      if (button) pressed.current = { button, name: buttonName(button) };
     },
   };
 }
