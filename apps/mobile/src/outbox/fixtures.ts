@@ -20,6 +20,7 @@ import { createSessionStore } from '../session/session-store';
 import { clearingDay, createDayStore } from '../store/day-store';
 import { createDeviceStore } from '../store/device-store';
 import { memoryDatabase } from '../store/fixtures';
+import { createLeaving } from './leaving';
 import { createOutbox, type ClockTap } from './outbox';
 import { createOutboxStore } from './outbox-store';
 
@@ -100,6 +101,7 @@ export function app(phone = newPhone()) {
   );
   const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
+  const leaving = createLeaving({ session, store, checkAccess: client.checkAccess, send: outbox.send });
 
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -114,7 +116,20 @@ export function app(phone = newPhone()) {
   };
   const operationsOf = async (owner = anna) =>
     (await store.read(owner)).outbox.events.map(({ operationId }) => operationId);
-  return { phone, server, answers, store, session, client, outbox, signIn, press, operationsOf };
+  return {
+    phone,
+    server,
+    answers,
+    device,
+    store,
+    session,
+    client,
+    outbox,
+    leaving,
+    signIn,
+    press,
+    operationsOf,
+  };
 }
 
 /** Lets a pass that needs several turns of the store come to its end. */

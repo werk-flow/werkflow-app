@@ -331,3 +331,9 @@ The owner moved the iPhone job out of the merge queue. It runs every night on `m
 From 24 to 26 December, the iPhone job ran in 47 of 435 completed queue runs and failed 7 times. The simulator or its driver caused 4 failures. Two remain unexplained. The nightly also caught the one app fault, already on `main`. We know of no case where the job blocked a fault introduced by the PR.
 
 An iPhone-only fault can now stay on `main` for up to a day. Revisit this decision before the first release to customers.
+
+## Amendment 2026-12-25: leaving with unsent time
+
+Decided for werk-flow/werkflow-planning#700. Sign-out, handover and a change of organization first say what is not sent yet. The question opens without waiting for the send, so a send that hangs never hides „Abbrechen“. This replaces the order “first sends, then names what stays unsent” in [Auth on the phone](#auth-on-the-phone) and [A shared phone](#a-shared-phone). The person may send it, stay, or leave it. What they leave stays on the phone, and the app sends it once they sign in there again and work in its organization. The app does not offer to discard it there: a tap is recorded work, and a hurried handover is a bad moment to delete it. The sign-in says that unsent time waits, without a name.
+
+**An exception to the deletion at a sign-out.** [Decision 0010](0010-offline-field-sync-contract.md#device-data) deletes the stored day at a sign-out and at a change of organization. In a store that is damaged, the day stays on the phone, encrypted, with its key and without a time limit, until a person taps „Löschen und neu anfangen“. Deleting it would delete the whole store, in which unsent work may lie, and the app shows nobody anything of it.
