@@ -27,11 +27,13 @@ export function useRequestBilling({
   clientId,
   initialParties,
   isEditable,
+  isOutdated,
 }: {
   requestId: string;
   clientId: string | null;
   initialParties: WorkBillingParties | undefined;
   isEditable: boolean;
+  isOutdated: boolean;
 }): { fields: MetadataField[]; notice: ReactNode; dialog: ReactNode } {
   const view = useWorkBillingParties('request', requestId, initialParties);
   const [editing, setEditing] = useState(false);
@@ -68,7 +70,7 @@ export function useRequestBilling({
                 onClick={() => setEditing(true)}
                 onPointerEnter={lazyWorkBillingPartiesDialog.preload}
                 onFocus={lazyWorkBillingPartiesDialog.preload}
-                disabled={view.isStale}
+                disabled={view.isStale || isOutdated}
               >
                 <Pencil />
               </Button>

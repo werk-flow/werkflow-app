@@ -22,6 +22,8 @@ interface RequestFactsCardProps {
   billingParties: WorkBillingParties | undefined;
   /** The request is open, so its Auftraggeber and recipient can change. */
   isEditable: boolean;
+  /** A refresh failed: the parties stay readable, but no new change starts. */
+  isOutdated?: boolean;
 }
 
 /** Who answers for the request, by when, who pays, and how it came in. */
@@ -32,6 +34,7 @@ export function RequestFactsCard({
   equipment,
   billingParties,
   isEditable,
+  isOutdated = false,
 }: RequestFactsCardProps) {
   const isOverdue = useCallbackOverdue([request])(request, callbackOverdue);
   const billing = useRequestBilling({
@@ -39,6 +42,7 @@ export function RequestFactsCard({
     clientId: request.clientId,
     initialParties: billingParties,
     isEditable,
+    isOutdated,
   });
   return (
     <>
