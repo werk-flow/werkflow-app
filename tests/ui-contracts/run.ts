@@ -474,6 +474,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
+            builder.onResolve({ filter: /^@\/lib\/(dispatch|commitments)\/actions$/ }, () => ({
+              path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx'),
+            }));
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve(
               { filter: /^@\/lib\/(jobs|parking|planning|work-lifecycle)\/actions$/ },

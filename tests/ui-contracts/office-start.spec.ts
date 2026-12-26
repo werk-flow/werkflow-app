@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { expectNoSidewaysOverflow, expectTouchTargets } from '../audit/support/layout-measure';
+import { firstLoadingRow } from './calendar-panel-support';
 import { loadContractBundle } from './open-fixture';
 
 async function openStart(
@@ -383,3 +384,89 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
   ).toBeVisible();
   await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });
+
+async function rowGeometry(row: Locator, text: Locator) {
+  const box = await row.boundingBox();
+  const label = await text.boundingBox();
+  if (!box || !label) throw new Error('The row and its label must both be visible.');
+  return { height: box.height, inset: label.x - box.x };
+}
+
+for (const width of [375, 1280]) {
+  test(`dispatch visits and unknown readiness keep their icon slot and height at ${width}px`, async ({
+    page,
+  }) => {
+    await openStart(page, '2026-09-08T10:00:00Z', width);
+    await resolveCalendarRead(page, 0, 'Rohrprüfung');
+    const toggle = page.getByTestId('dispatch-panel-toggle');
+    await toggle.click();
+    const panel = page.getByRole('complementary', { name: 'Einsätze' });
+    const placeholder = firstLoadingRow(panel.getByRole('status').locator(':scope > div[aria-hidden]'));
+    await expect(placeholder.row).toBeVisible();
+    await panel.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    const pending = await rowGeometry(placeholder.row, placeholder.label);
+    expect(pending.inset).toBe(22);
+    if (width === 1280) {
+      const calendar = await page.getByRole('region', { name: 'Kalenderansicht' }).boundingBox();
+      const bounds = await panel.boundingBox();
+      if (!calendar || !bounds) throw new Error('Missing calendar or panel');
+      expect(calendar.x + calendar.width).toBeLessThanOrEqual(bounds.x);
+    }
+    await page.evaluate(() =>
+      window.answerDispatchRead?.({
+        success: true,
+        overview: {
+          occurrences: [
+            {
+              occurrenceId: 'visit',
+              title: 'Wärmepumpe im Verwaltungsgebäude am Gewerbepark West einbauen',
+              startDate: '2026-09-10',
+              assignedEmployeeRecordIds: ['worker'],
+            },
+          ],
+          openChallengeCount: 0,
+          unscheduledJobs: [],
+          travelNotes: [],
+        },
+      }),
+    );
+    const visit = panel.locator('[data-dispatch-occurrence]');
+    await expect(visit).toBeVisible();
+    expect(await rowGeometry(visit, visit.getByText(/^Wärmepumpe/))).toEqual(pending);
+    await visit.getByRole('button', { name: 'Einsatz senden' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Einsatz senden' });
+    const waiting = firstLoadingRow(dialog.getByRole('listitem'));
+    await expect(waiting.row).toBeVisible();
+    await dialog.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    });
+    const readiness = await rowGeometry(waiting.row, waiting.label);
+    expect(readiness.inset).toBe(22);
+    await page.evaluate(() =>
+      window.answerDispatchRead?.({
+        success: true,
+        readiness: {
+          dimensions: [
+            {
+              key: 'tools',
+              state: 'unknown',
+              label: 'Werkzeuge',
+              details: ['Werkzeugverfügbarkeit nicht bewertet.'],
+            },
+            { key: 'capacity', state: 'ok', label: 'Kapazität', details: ['Keine Konflikte.'] },
+          ],
+        },
+      }),
+    );
+    const unknown = dialog.locator('[data-readiness-state="unknown"]');
+    await expect(unknown).toContainText('nicht bewertet');
+    expect(await rowGeometry(unknown, unknown.getByText(/^Werkzeuge/))).toEqual(readiness);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+  });
+}

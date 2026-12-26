@@ -1,7 +1,8 @@
 'use client';
 
-import { CountBadge } from '@/components/ui/badge';
-import { Send, X } from 'lucide-react';
+import { Section } from '@/components/shared/section';
+import { SectionTitle } from '@/components/shared/section-title';
+import { X } from 'lucide-react';
 
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,7 @@ type DispatchPanelHeaderProps = {
   batchMode: boolean;
   onToggleBatchMode: () => void;
   onClose: () => void;
-  primaryHeaderHeight: number;
+  stale: boolean;
 };
 
 export function DispatchPanelHeader({
@@ -26,32 +27,46 @@ export function DispatchPanelHeader({
   batchMode,
   onToggleBatchMode,
   onClose,
-  primaryHeaderHeight,
+  stale,
 }: DispatchPanelHeaderProps) {
+  const count = overview?.openChallengeCount ?? 0;
   return (
-    <div
-      className="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-6"
-      style={{ minHeight: primaryHeaderHeight, height: primaryHeaderHeight }}
-    >
-      <div className="flex items-center gap-2">
-        <Send className="size-5 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Einsätze</h2>
-        {overview && overview.openChallengeCount > 0 && (
-          <CountBadge tone="waiting" size="text">
-            {overview.openChallengeCount} Rückfrage
-            {overview.openChallengeCount === 1 ? '' : 'n'}
-          </CountBadge>
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-4 py-1.5">
+      <div className="flex items-baseline gap-2.5">
+        <SectionTitle as="h2" className="text-foreground">
+          Einsätze
+        </SectionTitle>
+        {count > 0 && (
+          <span className="text-action text-muted-foreground">
+            {count} Rückfrage{count === 1 ? '' : 'n'}
+          </span>
         )}
       </div>
-      <div className="flex items-center gap-1.5">
-        <Button variant={batchMode ? 'selected' : 'outline'} size="sm" onClick={onToggleBatchMode}>
-          {batchMode ? 'Auswahl beenden' : 'Verschieben'}
-        </Button>
+      <div className="ml-auto flex items-center gap-1.5">
+        {(batchMode || (overview && !stale && overview.occurrences.length > 0)) && (
+          <Button variant={batchMode ? 'selected' : 'outline'} size="sm" onClick={onToggleBatchMode}>
+            {batchMode ? 'Auswahl beenden' : 'Verschieben'}
+          </Button>
+        )}
         <Button variant="ghost" size="icon" label="Einsätze schließen" onClick={onClose}>
-          <X className="size-4" />
+          <X aria-hidden />
         </Button>
       </div>
     </div>
+  );
+}
+
+function DispatchSection({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <Section title={title} count={count} density="compact" state={{ kind: 'ready', content: children }} />
   );
 }
 
@@ -67,17 +82,11 @@ export function DispatchPanelChallenges({
   setResolveChallengeId,
 }: DispatchPanelChallengesProps) {
   return (
-    <section aria-labelledby="dispatch-challenges-heading">
-      <h3 id="dispatch-challenges-heading" className="mb-2 text-sm font-medium text-muted-foreground">
-        Offene Rückfragen
-      </h3>
-      <div className="space-y-2">
+    <DispatchSection title="Offene Rückfragen" count={openChallenges.length}>
+      <div className="divide-y">
         {openChallenges.map(({ entry, recipient, acknowledgementId }) => (
-          <div
-            key={`${entry.occurrenceId}:${recipient.employeeRecordId}`}
-            className="rounded-md border border-warning-line bg-warning-soft px-3 py-2"
-          >
-            <p className="flex items-center gap-1.5 text-sm font-medium">
+          <div key={`${entry.occurrenceId}:${recipient.employeeRecordId}`} className="py-3">
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
               <span className="min-w-0 flex-1">
                 {recipient.displayName} · {entry.title}
               </span>
@@ -99,7 +108,7 @@ export function DispatchPanelChallenges({
           </div>
         ))}
       </div>
-    </section>
+    </DispatchSection>
   );
 }
 
@@ -115,15 +124,12 @@ export function DispatchPanelUnscheduledJobs({
   setCancelDispatch,
 }: DispatchPanelUnscheduledJobsProps) {
   return (
-    <section aria-labelledby="dispatch-unscheduled-heading">
-      <h3 id="dispatch-unscheduled-heading" className="mb-2 text-sm font-medium text-muted-foreground">
-        Ohne Termin versendet
-      </h3>
-      <div className="space-y-2">
+    <DispatchSection title="Ohne Termin versendet" count={overview.unscheduledJobs.length}>
+      <div className="divide-y">
         {overview.unscheduledJobs.map((entry) => (
-          <div key={entry.jobId} className="rounded-md border px-3 py-2" data-dispatch-job={entry.jobId}>
-            <p className="flex items-center gap-1.5 text-sm font-medium">
-              <span className="min-w-0 flex-1 truncate">
+          <div key={entry.jobId} className="py-3" data-dispatch-job={entry.jobId}>
+            <p className="flex items-center gap-1.5 text-sm font-semibold">
+              <span className="min-w-0 flex-1">
                 {entry.title}
                 {entry.jobNumber && (
                   <span className="ml-1.5 tabular-nums text-xs text-muted-foreground">{entry.jobNumber}</span>
@@ -132,7 +138,8 @@ export function DispatchPanelUnscheduledJobs({
               <InlinePending active={rowBusy.isBusy(entry.jobId)} label="Wird aktualisiert" />
             </p>
             <p className="text-xs text-muted-foreground">
-              {entry.clientName ?? 'Ohne Kunde'} · ohne festen Termin
+              {entry.clientName ?? 'Ohne Kunde'} · ohne festen Termin · Version{' '}
+              {entry.dispatch.revisionNumber}
             </p>
             <RecipientChips recipients={entry.dispatch.recipients} />
             <div className="mt-2">
@@ -153,21 +160,18 @@ export function DispatchPanelUnscheduledJobs({
           </div>
         ))}
       </div>
-    </section>
+    </DispatchSection>
   );
 }
 
 export function DispatchPanelTravelNotes({ overview }: { overview: DispatchOverview }) {
   return (
-    <section aria-labelledby="dispatch-travel-heading">
-      <h3 id="dispatch-travel-heading" className="mb-2 text-sm font-medium text-muted-foreground">
-        Fahrzeit-Hinweise
-      </h3>
-      <ul className="space-y-1.5 text-xs text-muted-foreground">
+    <DispatchSection title="Fahrzeit-Hinweise" count={overview.travelNotes.length}>
+      <ul className="divide-y text-xs text-muted-foreground">
         {overview.travelNotes.map((note, index) => (
           <li
             key={index}
-            className={note.kind === 'no_gap_different_sites' ? 'text-warning-text' : undefined}
+            className={note.kind === 'no_gap_different_sites' ? 'py-2 text-warning-text' : 'py-2'}
           >
             {note.kind === 'no_gap_different_sites'
               ? `${note.employeeName}: keine Zeit zwischen „${note.previousTitle}“ und „${note.nextTitle}“ an unterschiedlichen Orten (${note.localDate.split('-').reverse().join('.')}).`
@@ -175,6 +179,6 @@ export function DispatchPanelTravelNotes({ overview }: { overview: DispatchOverv
           </li>
         ))}
       </ul>
-    </section>
+    </DispatchSection>
   );
 }

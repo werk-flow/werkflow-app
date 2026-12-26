@@ -110,10 +110,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'browser',
     reason: 'Photo viewer shows one image with zoom and swipe gestures; it edits nothing.',
   },
-  'components/kalender/dispatch-issue-dialog.tsx#DispatchIssueDialog|Einsatz senden': {
-    kind: 'command',
-    reason: 'Dispatch and readiness overrides require explicit confirmation.',
-  },
   'components/kalender/dispatch-panel.tsx#DispatchPanel|Verschiebung prüfen': {
     kind: 'command',
     reason: 'Confirms the reviewed batch move rather than editing a record.',

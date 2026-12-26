@@ -61,7 +61,7 @@ export function useCalendarData({
     fetchParkedJobs,
     readPlanningExtras,
     parkedJobsRequestIdRef,
-    parkedJobsLoadedRef,
+    parkedJobsLoaded,
   } = useParkedJobs(parkingOptions);
 
   const range = useCalendarRangeData({
@@ -78,8 +78,8 @@ export function useCalendarData({
   }, [calendarJobs]);
 
   useEffect(() => {
-    if (isAdminOrManager && !parkedJobsLoadedRef.current) void fetchParkedJobs();
-  }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoadedRef]);
+    if (isAdminOrManager && !parkedJobsLoaded) void fetchParkedJobs();
+  }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoaded]);
 
   const { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
     useParkingContexts({ ...parkingOptions, organizationId });
@@ -111,6 +111,7 @@ export function useCalendarData({
   return {
     range,
     parkingFailed: parkedJobsFailed || contextsFailed,
+    parkingLoading: !parkedJobsLoaded || !parkingContexts,
     calendarJobsRef,
     parkedJobs,
     parkedJobsUnconfirmed,

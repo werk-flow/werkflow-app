@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { useBanner } from '@/components/ui/banner';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { lazyParkingContextDialog } from './parking-context-dialog-lazy';
@@ -19,21 +20,26 @@ export function ParkingContextOverlay({
   showBanner: ReturnType<typeof useBanner>['showBanner'];
 }): React.JSX.Element {
   const { parkFlowRef, setParkingContextJob } = parkFlow;
+  // A refusal rolls the card back, but the open draft still represents a new park.
+  const [isNewPark] = useState(parkFlow.hasPendingPark);
   return (
     <lazyParkingContextDialog.Dialog
       open
       jobId={job.jobId ?? job.id}
       jobTitle={job.title}
       expectedExecutionVersion={job.executionVersion ?? 0}
-      isAlreadyParked={!parkFlow.hasPendingPark()}
-      existingContext={data.parkingContexts?.get(job.jobId ?? job.id) ?? null}
+      isAlreadyParked={!isNewPark}
+      existingContext={isNewPark ? null : (data.parkingContexts?.get(job.jobId ?? job.id) ?? null)}
       onOpenChange={(open) => {
         if (open) return;
         parkFlowRef.current?.cancelled();
         parkFlowRef.current = null;
         setParkingContextJob(null);
       }}
-      onSaveStart={() => (parkFlowRef.current ? () => undefined : data.handleOperationStart())}
+      onSaveStart={() => {
+        if (!isNewPark) return data.handleOperationStart();
+        if (!parkFlowRef.current) parkFlow.handlePark(job);
+      }}
       onSaveFailed={() => {
         parkFlowRef.current?.failed();
         parkFlowRef.current = null;

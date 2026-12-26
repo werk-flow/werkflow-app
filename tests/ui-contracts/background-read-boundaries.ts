@@ -48,10 +48,18 @@ declare global {
   interface Window {
     /** Answers the open read of the steps with the list as it was before every write. */
     uiContractReleaseInstructionRead: () => void;
+    answerDispatchRead?: (result: unknown) => void;
   }
 }
 
 export async function readInBackground(kind: string, input: unknown, signal?: AbortSignal): Promise<unknown> {
+  if (kind === 'dispatch-overview' || kind === 'dispatch-readiness')
+    return new Promise((resolve) => {
+      window.answerDispatchRead = (result) => {
+        delete window.answerDispatchRead;
+        resolve(result);
+      };
+    });
   if (kind === 'parking-responsible-options')
     return { success: true, options: [{ employeeRecordId: 'office-1', label: 'Alex Test' }] };
   if (kind === 'document-link-employees') return { success: true, employees: [] };

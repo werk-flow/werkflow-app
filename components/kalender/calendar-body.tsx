@@ -22,6 +22,7 @@ import { CalendarColumn } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
+import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
@@ -57,8 +58,8 @@ type CalendarBodyProps = CalendarSurfaceProps & {
 };
 
 /**
- * The calendar's own scroller with the active view and, on a desktop, the
- * Parkplatz beside it. The scroller carries the readiness marker and goes
+ * The calendar's own scroller with the active view and, on a desktop, a
+ * panel beside it. The scroller carries the readiness marker and goes
  * busy and inert while an uncovered window loads or the data is stale. The
  * pair carries the unconfirmed marker from an optimistic move until the
  * settlement read lands: the range owner knows that window, not which card
@@ -92,7 +93,7 @@ export function CalendarBody({
   return (
     <>
       {!showUnavailable && !inPanel && readError}
-      {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
+      {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
         <CalendarColumn>
           <ScrollRegion
@@ -118,9 +119,16 @@ export function CalendarBody({
             )}
           </ScrollRegion>
         </CalendarColumn>
+        {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
+          <DispatchPanel
+            onClose={() => overlays.setDispatchPanelOpen(false)}
+            onChanged={surface.data.handleSilentRefresh}
+          />
+        )}
         {surface.isAdminOrManager && overlays.parkplatzOpen && (
           <ParkplatzPanel
             error={inPanel ? readError : null}
+            loading={!parkingFailed && surface.data.parkingLoading}
             jobs={surface.viewScope.filteredParkedJobs}
             onClose={() => overlays.setParkplatzOpen(false)}
             memberNames={surface.viewScope.memberNameMap}

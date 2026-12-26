@@ -20,8 +20,7 @@ type CalendarToolbarProps = {
   members: CalendarMember[];
   isAdminOrManager: boolean;
   phone: boolean;
-  parkingFailed: boolean;
-  calendarHeaderRef: React.RefObject<HTMLDivElement | null>;
+  parkingUnavailable: boolean;
   parkplatzButtonRef: React.RefObject<HTMLButtonElement | null>;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
   onSilentRefresh: () => void;
@@ -35,8 +34,7 @@ export function CalendarToolbar({
   members,
   isAdminOrManager,
   phone,
-  parkingFailed,
-  calendarHeaderRef,
+  parkingUnavailable,
   parkplatzButtonRef,
   onManualEntrySuccess,
   onSilentRefresh,
@@ -50,7 +48,6 @@ export function CalendarToolbar({
     <CalendarHeader
       viewState={viewState}
       isAdminOrManager={isAdminOrManager}
-      calendarHeaderRef={calendarHeaderRef}
       onManualEntrySuccess={onManualEntrySuccess}
       onSilentRefresh={onSilentRefresh}
       queue={
@@ -73,7 +70,7 @@ export function CalendarToolbar({
             </Button>
             <ParkplatzButton
               ref={parkplatzButtonRef}
-              count={parkingFailed ? null : viewScope.filteredParkedJobs.length}
+              count={parkingUnavailable ? null : viewScope.filteredParkedJobs.length}
               isOpen={overlays.parkplatzOpen}
               onToggle={() => {
                 setParkplatzOpen((open) => !open);

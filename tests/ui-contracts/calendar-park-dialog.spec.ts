@@ -118,3 +118,36 @@ test('a card dragged over the Parkplatz starts the download before its drop', as
   await page.keyboard.press('Escape');
   await expectCardBack(page, 1);
 });
+
+test('a refused park restores the visit and retries the same draft as a new park with undo', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.uiContractManualEntryButton.held = false;
+  });
+  await park(page);
+  const dialog = form(page);
+  await selectFromSearchable(page, dialog.locator('#parking-reason'), 'Material');
+  await dialog.getByLabel('Notiz (optional)').fill('Ventil fehlt');
+  await selectFromSearchable(page, dialog.locator('#parking-responsible'), 'Alex Test');
+  await typeIntoDatePickerById(dialog, 'parking-review-date', '2026-10-01');
+  const save = dialog.getByRole('button', { name: 'Kontext speichern' });
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure'));
+  await expect(dialog).toContainText('Der Parkplatz-Kontext konnte nicht gespeichert werden.');
+  await expect(page.getByLabel('Geparkt', { exact: true })).toHaveText('0');
+  expect(await parks(page)).toEqual({ begun: 1, settled: 1 });
+  await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Notiz (optional)')).toHaveValue('Ventil fehlt');
+  await save.click();
+  await expect.poll(() => page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(2);
+  const calls = await page.evaluate(() => window.calendarWriteContract.calls);
+  expect(calls[1]).toEqual(calls[0]);
+  await expect(page.getByLabel('Geparkt', { exact: true })).toHaveText('1');
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'success'));
+  await expect.poll(() => page.evaluate(() => window.uiContractAnswerContexts !== undefined)).toBe(true);
+  await page.evaluate(() => window.uiContractAnswerContexts?.());
+  await expect(page.getByRole('button', { name: 'Rückgängig', exact: true })).toBeVisible();
+  expect(await parks(page)).toEqual({ begun: 2, settled: 2 });
+});
