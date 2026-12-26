@@ -333,6 +333,14 @@ const cases: Record<string, Case> = {
     const { breakdown } = computeZeiterfassungLiveTotals(state, shows.presence, undefined, Date.parse(now()));
     return { liveBreakMinutes: breakdown.breakMinutes };
   },
+  'the office adds a shift after work that followed an unpaired break': async () => {
+    older(['clock_in', '08:00'], ['break_start', '12:00'], ['clock_in', '12:30'], ['clock_out', '16:00']);
+    const saved = await byHandFor(workerId, 'admin', '19:00', [
+      ['clock_in', '17:00'],
+      ['clock_out', '18:00'],
+    ]);
+    return saved.success ? 'accepted' : saved.error;
+  },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();
     return decide(await byHand('18:00', ['clock_in', '16:00'], ['clock_out', '17:00']), 'approved');
