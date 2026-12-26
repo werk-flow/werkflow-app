@@ -632,6 +632,7 @@ assert.equal(tableRows(world, 'clients').length, 8);
 const convertedProjectId = '90000000-0000-4000-8000-0000000000c1';
 const conversionKey = '61000000-0000-4000-8000-000000000003';
 world.rpcCalls.length = 0;
+world.revalidations.length = 0;
 world.rpc = ({ name, args }) => {
   if (name !== 'convert_client_request_to_project')
     return { data: null, error: { message: 'unexpected call' } };
@@ -686,11 +687,15 @@ assert.deepEqual(world.rpcCalls, [
     },
   },
 ]);
+// The page waits for the render each conversion brings, also when a retry only repeats the answer.
+assert.equal(world.revalidations.length, 1);
+world.revalidations.length = 0;
 const retriedConversion = { name: 'Heizungstausch', clientId: secondClientId, projectNumber: 'P-2026-002' };
 assert.deepEqual(
   await actions.convertRequestToProject(openRequestId, retriedConversion, conversionKey),
   converted,
 );
+assert.deepEqual(world.revalidations, [`/anfragen/${openRequestId}`]);
 for (const refused of [
   actions.convertRequestToProject(openRequestId, retriedConversion),
   actions.convertRequestToProject(openRequestId, retriedConversion, '61000000-0000-4000-8000-000000000009'),
@@ -702,6 +707,7 @@ for (const refused of [
 ])
   assert.deepEqual(await refused, { success: false, error: 'already_converted' });
 assert.equal(world.rpcCalls.length, 1);
+assert.equal(world.revalidations.length, 1);
 assert.deepEqual(await actions.updateClientRequest(openRequestId, { summary: 'Nachtrag' }), {
   success: false,
   error: 'request_not_editable',

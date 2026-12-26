@@ -251,10 +251,14 @@ test('closing a request keeps reason and note after a lost answer', async ({ pag
   await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
   await page.getByRole('menuitem', { name: 'Schließen' }).click();
   const dialog = page.getByRole('dialog');
+  const reason = dialog.getByRole('combobox', { name: 'Grund' });
+  await reason.click();
+  await page.getByRole('option', { name: 'Duplikat' }).click();
   await dialog.getByLabel('Notiz').fill('Kunde meldet sich im Frühjahr');
   await dialog.getByRole('button', { name: 'Anfrage schließen' }).click();
   await answerHeldWrite(page, 'lost');
   await expect(dialog.getByRole('alert')).toContainText('Ein unerwarteter Fehler ist aufgetreten.');
+  await expect(reason).toHaveText('Duplikat');
   await expect(dialog.getByLabel('Notiz')).toHaveValue('Kunde meldet sich im Frühjahr');
 });
 
