@@ -44,6 +44,26 @@ test('the handover backlog shows its three oldest rows and opens the rest on „
   );
 });
 
+test('a handover keeps the job number separate on an id link and never shows an empty title', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const rows = page.getByTestId('attention-work-handover-tasks');
+  const detail = page.getByRole('complementary');
+  const fallback = rows.getByRole('link', { name: /A-2026-001/ });
+  await expect(fallback).toHaveAttribute('href', /\/uebergaben\/auftrag\//);
+  for (const [number, title] of [
+    ['A-2026-001', 'Wartung 1'],
+    ['A-2026-002', 'Auftrag ohne Titel'],
+  ] as const) {
+    const row = rows.getByRole('link', { name: number });
+    await expect(row.getByText(title, { exact: true })).toBeVisible();
+    await row.hover();
+    await expect(detail.getByText(title, { exact: true })).toBeVisible();
+    await expect(detail.getByText(number, { exact: true })).toBeVisible();
+  }
+});
+
 test('an account deletion names who asked and when, and opens their personnel record', async ({ page }) => {
   await expect(
     page.getByTestId('attention-account-deletion-tasks').getByRole('link', {

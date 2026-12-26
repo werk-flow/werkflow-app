@@ -10,9 +10,9 @@ const HANDOVER_TASKS = toWorkHandoverTasks(
   [1, 2, 3, 4, 5].map((day) => ({
     id: `00000000-0000-4000-8000-00000000000${day}`,
     job_number: `A-2026-00${day}`,
-    title: `Wartung ${day}`,
+    title: day === 2 ? '' : `Wartung ${day}`,
     execution_version: 1,
-    project_id: null,
+    project_id: day === 1 ? 'project-without-number' : null,
     updated_at: `2026-10-0${day}T08:00:00Z`,
     actual_completion_date: `2026-10-0${day}`,
   })),

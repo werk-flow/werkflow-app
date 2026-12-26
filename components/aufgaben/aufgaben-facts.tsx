@@ -64,11 +64,14 @@ export function taskHeading(task: AttentionTask, title: string) {
     task.sourceType === 'work_handover_review' ||
     task.sourceType === 'job_past_last_visit'
   ) {
-    const path =
-      task.sourceType === 'work_handover_review' ? task.targetHref.replace(/\/uebergabe$/, '') : task.jobHref;
-    const number = decodeURIComponent(path.split('/').at(-1) ?? '');
-    const prefix = number + ' · ';
-    if (number && title.startsWith(prefix)) return { title: title.slice(prefix.length), number };
+    const number =
+      task.sourceType === 'work_handover_review'
+        ? task.targetNumber
+        : decodeURIComponent(task.jobHref.split('/').at(-1) ?? '');
+    const prefix = number && title.startsWith(number + ' · ') ? number : null;
+    const name = prefix ? title.slice(prefix.length + 3) : title;
+    const project = task.sourceType === 'work_handover_review' && task.targetType === 'project';
+    return { title: name.trim() || (project ? 'Projekt ohne Titel' : 'Auftrag ohne Titel'), number: prefix };
   }
   return { title, number: null };
 }

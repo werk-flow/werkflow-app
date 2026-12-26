@@ -1,7 +1,7 @@
 import { ALL_REQUESTS, Interception } from './acceptance-interception';
 import { observed, watchInFlight, type InFlight } from './acceptance-in-flight';
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
-import { settled } from '../../golden/support/steps/interaction';
+import { dismissDialog, settled } from '../../golden/support/steps/interaction';
 import { inPageTab, SHARED_COPY } from '../../golden/support/steps/shared';
 import {
   FAILED_REGION_SELECTOR,
@@ -152,14 +152,15 @@ async function reachState(
   const navigates = plan.reach === 'client-navigation';
   const allowForeignPrefetches = navigates ? await refuseForeignPrefetches(page, route) : null;
   let interception: Interception;
-  let pressTab: (() => Promise<void>) | undefined;
+  let recordedTab: Locator | undefined;
   try {
     await openSurface(page, { route: plan.reach === 'gesture' ? route : navigationStart(route) });
     // The Realtime join's catch-up refresh lands before the capture arms: held, it would queue the
     // held navigation behind it in the router, and the target's skeleton would never show.
     await settleLiveShell(page);
     if (beforeGesture && view.kind === 'tab') {
-      pressTab = await prepareGeometryTab(page, route, view.value, width);
+      if (width < NARROW_ONLY_HIDDEN_FROM || (await narrowOnlyTab(main, view.value).count()) === 0)
+        recordedTab = await prepareGeometryTab(page, route, view.value, width);
       await settleLiveShell(page);
     }
     const heldPlan: StatePlan = beforeGesture ? { ...plan, intercepts: ['reads', 'navigation'] } : plan;
@@ -174,8 +175,12 @@ async function reachState(
   if (plan.reach === 'page-load') await page.goto(route);
   if (view.kind === 'tab') {
     if (beforeGesture) {
-      if (pressTab) {
-        await pressTab();
+      if (recordedTab) {
+        await recordedTab.click();
+        if (phoneTaskView(route, width, view.value) === 'area') {
+          await expect(recordedTab).toHaveAttribute('data-state', 'active');
+          await dismissDialog(page.getByRole('dialog', { name: 'Bereich' }));
+        }
         await nextFrames(page);
       }
     } else {
