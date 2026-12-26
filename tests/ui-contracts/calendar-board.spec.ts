@@ -196,11 +196,12 @@ for (const from of ['the button', 'a field'] as const) {
   }) => {
     const dialog = await openEditForm(page);
     const save = dialog.getByRole('button', { name: 'Änderung speichern' });
-    await save.click();
-    await expectNewWarningUnconfirmed(page, dialog, {
-      from: from === 'the button' ? save : dialog.getByRole('textbox', { name: 'Dauer' }),
-      confirm: save,
-    });
+    const duration = dialog.getByRole('textbox', { name: 'Dauer' });
+    // The field writes 1,50 as 1,5 when it loses the focus. The warning must outlast that.
+    await duration.fill('1,50');
+    const sender = from === 'the button' ? save : duration;
+    await sender.press('Enter');
+    await expectNewWarningUnconfirmed(page, dialog, { from: sender, confirm: save });
   });
 }
 
