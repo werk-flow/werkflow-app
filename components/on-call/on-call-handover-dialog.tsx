@@ -31,6 +31,7 @@ type HandoverDialogProps = {
   running: readonly OnCallShift[];
   people: readonly OnCallPerson[];
   settle: SettleOnChange;
+  staleNotice?: ReactElement | null;
   onClose: () => void;
 };
 
@@ -208,11 +209,14 @@ export function OnCallHandoverDialog(props: HandoverDialogProps): ReactElement {
           onSubmit: form.submit,
           submit: {
             label: form.overlapAsked ? 'Trotzdem übergeben' : 'Jetzt übergeben',
+            disabled: Boolean(props.staleNotice),
             pending: form.isPending,
           },
-          feedback: form.overlapAsked && (
-            <OverlapNotice label={form.label} confirmation="Übergib trotzdem, wenn beide gelten sollen." />
-          ),
+          feedback:
+            props.staleNotice ??
+            (form.overlapAsked && (
+              <OverlapNotice label={form.label} confirmation="Übergib trotzdem, wenn beide gelten sollen." />
+            )),
           error: form.error,
         },
       }}

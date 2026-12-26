@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { History, Pencil, XCircle } from 'lucide-react';
 
 import { Badge, StatusPill } from '@/components/ui/badge';
@@ -13,7 +13,7 @@ import { ShiftRowFrame } from './on-call-week-frame';
 export type ShiftAction =
   | { kind: 'change'; shift: OnCallShift }
   | { kind: 'end'; shift: OnCallShift }
-  | { kind: 'history'; shift: OnCallShift; opener: HTMLElement | null };
+  | { kind: 'history'; shift: OnCallShift; restoreFocus: () => void };
 
 export function ShiftRow({
   shift,
@@ -86,12 +86,22 @@ function ShiftActions({
   phase: 'running' | 'planned' | null;
   onOpen: (action: ShiftAction) => void;
 }) {
-  function history(opener: Element | null) {
-    onOpen({ kind: 'history', shift, opener: opener instanceof HTMLElement ? opener : null });
+  const direct = useRef<HTMLButtonElement>(null);
+  function history() {
+    // The menu restores its trigger before dispatch. A minute tick can replace it while the pane is open.
+    const trigger = document.activeElement;
+    onOpen({
+      kind: 'history',
+      shift,
+      restoreFocus: () => {
+        if (direct.current) direct.current.focus();
+        else if (trigger instanceof HTMLElement) trigger.focus();
+      },
+    });
   }
   if (!phase)
     return (
-      <Button variant="ghost" size="sm" onClick={(event) => history(event.currentTarget)}>
+      <Button ref={direct} variant="ghost" size="sm" onClick={history}>
         <History aria-hidden="true" />
         Verlauf
       </Button>
@@ -112,8 +122,7 @@ function ShiftActions({
           {
             label: 'Verlauf',
             icon: <History aria-hidden="true" />,
-            // RowActionsMenu focuses its trigger before dispatching the selection.
-            onSelect: () => history(document.activeElement),
+            onSelect: history,
           },
         ]}
       />

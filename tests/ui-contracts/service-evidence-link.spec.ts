@@ -396,6 +396,74 @@ test('wide on-call history marks only the current row and returns focus to eithe
   await expect(pane).toHaveCount(0);
 });
 
+test('wide on-call history returns focus to Verlauf if the shift ends with its pane open', async ({
+  page,
+}) => {
+  await openWeek(page, 1920);
+  const row = page.getByRole('main').locator('[data-row-id]').filter({ hasText: 'Heizung' });
+  await row.getByRole('button', { name: 'Aktionen öffnen' }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Verlauf' }).press('Enter');
+  const close = page.getByRole('complementary').getByRole('button', { name: 'Schließen' });
+  await expect(close).toBeFocused();
+  await page.clock.fastForward(24 * 3_600_000 + 60_000);
+  const history = row.getByRole('button', { name: 'Verlauf' });
+  await expect(history).toBeVisible();
+  await close.press('Enter');
+  await expect(history).toBeFocused();
+});
+
+async function failWeekRefresh(page: Page) {
+  await page.evaluate((event) => {
+    window.onCallWeekFails = true;
+    window.dispatchEvent(new Event(event));
+  }, ROUTE_REFRESH_EVENT);
+}
+
+async function recoverWeek(page: Page, dialog: Locator, action: string) {
+  const submit = dialog.getByRole('button', { name: action, exact: true });
+  await expect(submit).toBeEnabled();
+  await failWeekRefresh(page);
+  await expect(submit).toBeDisabled();
+  await page.evaluate(() => {
+    window.onCallWeekFails = false;
+  });
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(submit).toBeEnabled();
+}
+
+test('a failed on-call refresh blocks an open confirmation until retry succeeds', async ({ page }) => {
+  await openWeek(page);
+  await page.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Jetzt beenden' }).click();
+  const dialog = page.getByRole('alertdialog');
+  await recoverWeek(page, dialog, 'Jetzt beenden');
+  await dialog.getByRole('button', { name: 'Jetzt beenden' }).click();
+  await expectHeldWrite(page, 'end-on-call-shift');
+  expect(await lastSave(page)).toMatchObject({
+    expectedVersion: 2,
+    shiftId: 'contract-shift-contract-mehmet',
+  });
+  await answerHeldWrite(page, null);
+});
+
+for (const [opener, action] of [
+  ['Ändern', 'Speichern'],
+  ['Übergeben', 'Jetzt übergeben'],
+] as const) {
+  test(`a failed on-call refresh blocks ${opener} and preserves the draft through retry`, async ({
+    page,
+  }) => {
+    await openWeek(page);
+    await page.getByRole('button', { name: opener, exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const area = dialog.getByLabel('Bereich');
+    await area.fill('Lüftung');
+    await recoverWeek(page, dialog, action);
+    await expect(area).toHaveValue('Lüftung');
+    expect(await lastSave(page)).toBeUndefined();
+  });
+}
+
 test('the failed on-call week offers retry before commands, and a failed refresh keeps the last rows inert', async ({
   page,
 }) => {
@@ -412,10 +480,7 @@ test('the failed on-call week offers retry before commands, and a failed refresh
   });
   await retry.click();
   await expect(plan).toBeEnabled();
-  await page.evaluate((event) => {
-    window.onCallWeekFails = true;
-    window.dispatchEvent(new Event(event));
-  }, ROUTE_REFRESH_EVENT);
+  await failWeekRefresh(page);
   await expect(retry).toBeVisible();
   await expect(page.getByRole('main').getByText('Mehmet Kaya')).toBeVisible();
   await expect(plan).toBeDisabled();

@@ -60,6 +60,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
   const settle = useSettleOnChange(week);
   const now = useWallClockTick(60_000);
   const { refresh, isPending } = useRouterRefresh();
+  const freshness = { stale, onRetry: async () => refresh(), retryPending: isPending };
   const wide = useMediaQuery('(min-width: 96rem)');
   const running = runningShifts(week, now);
   const handover = running.length > 0 && (
@@ -84,7 +85,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
   return (
     <OnCallWeekFrame onPlan={stale ? undefined : plan} handover={handover}>
       <LiveRouteRefresh tables={['on_call_shifts', 'profiles', 'employee_records']} />
-      <StaleRegion stale={stale} onRetry={async () => refresh()} retryPending={isPending}>
+      <StaleRegion {...freshness}>
         <ListContentFrame
           jump={<OnCallWeekSwitch monday={week.monday} handover={handover} />}
           search={{
@@ -113,7 +114,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
                   shift={selected}
                   people={week.people}
                   onClose={() => {
-                    history.opener?.focus();
+                    history.restoreFocus();
                     close();
                   }}
                 />
@@ -123,6 +124,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
       </StaleRegion>
       <WeekDialogs
         dialog={history ? null : dialog}
+        staleNotice={stale ? <StaleRegion {...freshness}>{null}</StaleRegion> : null}
         organizationId={organizationId}
         week={week}
         settle={settle}
@@ -185,6 +187,7 @@ function runningShifts(week: OnCallWeekView, now: number): OnCallShift[] {
 
 function WeekDialogs({
   dialog,
+  staleNotice,
   organizationId,
   week,
   settle,
@@ -193,6 +196,7 @@ function WeekDialogs({
   onClose,
 }: {
   dialog: OpenDialog | null;
+  staleNotice: ReactElement | null;
   organizationId: string;
   week: OnCallWeekView;
   settle: SettleOnChange;
@@ -204,26 +208,10 @@ function WeekDialogs({
   // The confirmation shows the pending state; the hook makes the end a first-frame owner.
   const { run: endShift } = useServerAction(endOnCallShift);
   if (!dialog) return null;
+  const shared = { organizationId, people: week.people, settle, onClose, staleNotice };
   if (dialog.kind === 'plan' || dialog.kind === 'change')
-    return (
-      <OnCallShiftDialog
-        organizationId={organizationId}
-        shift={dialog.kind === 'change' ? dialog.shift : null}
-        people={week.people}
-        settle={settle}
-        onClose={onClose}
-      />
-    );
-  if (dialog.kind === 'handover')
-    return (
-      <OnCallHandoverDialog
-        organizationId={organizationId}
-        running={running}
-        people={week.people}
-        settle={settle}
-        onClose={onClose}
-      />
-    );
+    return <OnCallShiftDialog {...shared} shift={dialog.kind === 'change' ? dialog.shift : null} />;
+  if (dialog.kind === 'handover') return <OnCallHandoverDialog {...shared} running={running} />;
   if (dialog.kind === 'history')
     return <OnCallHistoryDialog shift={dialog.shift} people={week.people} onClose={onClose} />;
   const { shift } = dialog;
@@ -238,6 +226,7 @@ function WeekDialogs({
           ? 'Die Bereitschaft endet sofort. Ab dann hat niemand mehr aus dieser Bereitschaft Dienst.'
           : 'Die geplante Bereitschaft findet nicht statt. Sie bleibt im Verlauf sichtbar.'
       }
+      confirmDisabled={Boolean(staleNotice)}
       confirmLabel={runsNow ? 'Jetzt beenden' : 'Absagen'}
       onConfirm={async () => {
         const since = settle.markChange();
@@ -251,6 +240,8 @@ function WeekDialogs({
         void settle(since);
         return null;
       }}
-    />
+    >
+      {staleNotice}
+    </ConfirmActionDialog>
   );
 }
