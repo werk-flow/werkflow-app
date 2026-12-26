@@ -204,7 +204,7 @@ export function reportTable(
       ]);
     }),
     ...(notRun.length
-      ? ['', 'Rounds that could not begin:', '', ...notRun.map((reason) => `- ${reason}`)]
+      ? ['', 'Rounds that did not run:', '', ...notRun.map((reason) => `- ${reason}`)]
       : []),
     '',
     ...crowdTable(results, PATTERN_NAMES),

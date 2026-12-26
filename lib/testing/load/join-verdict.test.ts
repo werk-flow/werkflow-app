@@ -3,8 +3,10 @@ import { expect, test } from 'bun:test';
 
 import {
   cancelledJoins,
+  isDecided,
   missStillPossible,
   readableLog,
+  runAnswer,
   verdictOf,
   type PoolSample,
   type RoundEvidence,
@@ -74,6 +76,20 @@ test('another failure refutes both and is named', () => {
 test('a round with a rebalancing line is marked', () => {
   const log = ['10:00:00.000 [warning] Rebalancing Postgres Changes replication for a closer region'];
   expect(verdictOf(round({ log })).rebalanced).toBe(true);
+});
+
+test('one round confirms a reason, only all rounds refute it, and rounds without a failure leave it open', () => {
+  const whole = verdictOf(round({}));
+  const waited = verdictOf(round({ pages: [refused] }));
+  const unclear = verdictOf(round({ pages: [refused], cancelled: 1 }));
+  const broken = page({ kind: 'joined', atMs: 100 }, { kind: 'interrupted', atMs: 200, text: 'CLOSED' });
+  const other = verdictOf(round({ pages: [broken] }));
+  expect(runAnswer([whole], 'waits')).toBe('no failed join');
+  expect(runAnswer([whole, other, waited], 'waits')).toBe('confirmed');
+  expect(runAnswer([whole, other], 'waits')).toBe('refuted');
+  expect(runAnswer([other, unclear], 'waits')).toBe('not decided');
+  expect(runAnswer([{ ...waited, rebalanced: true }], 'waits')).toBe('no failed join');
+  expect([[whole], [unclear], [waited], [other]].map(isDecided)).toEqual([false, false, true, true]);
 });
 
 test('only cancelled statements of a join count', () => {

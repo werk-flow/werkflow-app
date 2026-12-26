@@ -139,6 +139,25 @@ export function verdictOf(evidence: RoundEvidence): Verdict {
   return { ...answers, other: [...new Set([...named, ...unexplained])], ...facts };
 }
 
+/**
+ * What several rounds say together. A reason is confirmed when one round confirms it, and refuted when
+ * joins failed and every such round refutes it. A round with a rebalancing line counts for neither.
+ */
+export function runAnswer(verdicts: readonly Verdict[], reason: 'waits' | 'limitAdds'): Answer {
+  const answers = verdicts
+    .filter(({ rebalanced, failed }) => !rebalanced && failed.length > 0)
+    .map((verdict) => verdict[reason]);
+  if (answers.length === 0) return 'no failed join';
+  if (answers.includes('confirmed')) return 'confirmed';
+  return answers.includes('not decided') ? 'not decided' : 'refuted';
+}
+
+/** Both reasons are confirmed or refuted, so another round would not change what is asked. */
+export const isDecided = (verdicts: readonly Verdict[]): boolean =>
+  (['waits', 'limitAdds'] as const).every((reason) =>
+    ['confirmed', 'refuted'].includes(runAnswer(verdicts, reason)),
+  );
+
 /** The statements that write a page's tables and that Postgres cancelled, from its own log. */
 export function cancelledJoins(databaseLog: string): number {
   const lines = databaseLog.split('\n');

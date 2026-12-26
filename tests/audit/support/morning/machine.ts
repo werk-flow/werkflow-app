@@ -50,8 +50,8 @@ const ELSEWHERE = [service('kong'), service('realtime'), service('storage'), ser
 const REALTIME = service('realtime');
 const MEASURED_CONTAINERS = [DATABASE, ...BESIDE_THE_DATABASE, REALTIME, service('kong')];
 
-/** Every run of the measurement uses this Supabase CLI and its images, so that the runs compare. */
-const SUPABASE_CLI = '2.121.0';
+/** The Supabase CLI whose Realtime these readings were checked against; another one may name things differently. */
+const SUPABASE_CLI = '2.122.1';
 const AUTH_POOL = ['GOTRUE_DB_MAX_POOL_SIZE', 'GOTRUE_DB_MAX_IDLE_POOL_SIZE'] as const;
 
 /** Docker prints these two limits alone: the rest of Auth's environment holds secrets. */

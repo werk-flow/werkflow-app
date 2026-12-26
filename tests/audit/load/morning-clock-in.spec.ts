@@ -9,6 +9,7 @@ import {
   workSql,
 } from '../../../lib/testing/load/company-seed';
 import { arrivals, ROUNDS, shapeOf, surplus, type Pattern } from '../../../lib/testing/load/replay-plan';
+import { isDecided } from '../../../lib/testing/load/join-verdict';
 import { ALL_TABLES, BLOCKS } from '../../../lib/testing/load/live-channel-plan';
 import { berlinDateAtOffset } from '../../golden/support/date-ownership';
 import { currentRunKey, runDirectory } from '../../golden/support/run-state';
@@ -74,6 +75,7 @@ const ALONE = 3;
 const JOURNEY_LIMIT_MS = 120_000;
 /**
  * More rounds of 35 within 5 s after the nine: each one without a miss lowers the chance that is left.
+ * They end once the rule has decided.
  * A round that would begin later than this is left out, so that the machine is used for an hour at most.
  */
 const MORE_BURSTS = 5;
@@ -442,11 +444,16 @@ test.describe('LOAD-MORNING 35 people clock in at seven @AUDIT-PERFORMANCE-MORNI
     for (let more = 1; more <= MORE_BURSTS; more += 1)
       test(`round ${ROUNDS.length + more}, burst`, async ({ world }) => {
         requireBoatMachine();
-        if (nowMs() - state.startedAt < MORE_UNTIL_MS) await measure(world, ROUNDS.length + more, 'burst');
-        else {
-          state.notRun.push(`round ${ROUNDS.length + more}, burst: the machine's hour would not hold it`);
+        const verdicts = state.results.flatMap(({ verdict }) => ('value' in verdict ? [verdict.value] : []));
+        const reason = isDecided(verdicts)
+          ? 'the rule has decided'
+          : nowMs() - state.startedAt >= MORE_UNTIL_MS
+            ? "the machine's hour would not hold it"
+            : null;
+        if (reason) {
+          state.notRun.push(`round ${ROUNDS.length + more}, burst: ${reason}`);
           save();
-        }
+        } else await measure(world, ROUNDS.length + more, 'burst');
       });
 
   test('the numbers stand in the run', async ({}, testInfo) => {

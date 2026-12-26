@@ -1,4 +1,4 @@
-import { missStillPossible } from '../../../../lib/testing/load/join-verdict';
+import { missStillPossible, runAnswer } from '../../../../lib/testing/load/join-verdict';
 import { ALL_TABLES, counted, WINDOW_MS } from '../../../../lib/testing/load/live-channel-plan';
 import { summarize } from '../../../../lib/testing/load/replay-plan';
 import type { PatternResult } from './rounds';
@@ -80,6 +80,7 @@ export function crowdTable(
   const rebalanced = (result: PatternResult): boolean =>
     'value' in result.verdict && result.verdict.value.rebalanced;
   const steady = results.filter((result) => 'value' in result.verdict && !rebalanced(result));
+  const verdicts = results.flatMap(({ verdict }) => ('value' in verdict ? [verdict.value] : []));
   const unread = results.length - steady.length - results.filter(rebalanced).length;
   const failures = results.flatMap((result) =>
     'value' in result.verdict
@@ -94,6 +95,8 @@ export function crowdTable(
     row(COLUMNS),
     row(COLUMNS.map(() => '---')),
     ...results.map((result) => roundRow(result, names)),
+    '',
+    `All rounds together: joins wait for connections: ${runAnswer(verdicts, 'waits')}. The 5 s limit adds to it: ${runAnswer(verdicts, 'limitAdds')}.`,
     '',
     'Failed joins as the pages saw them:',
     '',
