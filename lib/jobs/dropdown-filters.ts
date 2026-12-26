@@ -6,7 +6,8 @@ import type { FilterState, UnifiedListEntry } from '@/lib/jobs/unified-list';
  * to unified list entries. A project matches a client or employee through its
  * own client or any child job. A job matches the range with any day its row
  * shows. With visits a project matches through its jobs' days too. Entries
- * without a date pass.
+ * without a date pass. „Ohne Termin“ keeps only those: a job without a planned
+ * date, a project without a planned start.
  */
 export function applyDropdownFilters(
   entries: UnifiedListEntry[],
@@ -47,7 +48,11 @@ export function applyDropdownFilters(
     });
   }
 
-  if (filters.dateFrom || filters.dateTo) {
+  if (filters.undated) {
+    result = result.filter((e) =>
+      e.type === 'standalone-job' ? !e.job.plannedDate : !e.project.plannedStartDate,
+    );
+  } else if (filters.dateFrom || filters.dateTo) {
     result = result.filter((e) => {
       const days = entryDays(e, visits);
       return (

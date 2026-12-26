@@ -55,7 +55,6 @@ jobs:
     permissions:
       contents: read
       actions: read # the full runs of GitHub Actions
-      checks: read # the CI App's full runs (.github/scripts/check-app.sh)
       issues: read # a rollback in place
     outputs:
       sha: ${{ steps.candidate.outputs.sha }}

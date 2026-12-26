@@ -60,7 +60,7 @@ test('a failed read of the affected visits says the report is saved and retries'
 // A saved absence never changes a closed month. The dialog that saved it names those months, once per
 // save, until the person closes it; with nothing to say it closes as before.
 const UNCHECKED_MONTHS =
-  'Hinweis: Alles ist gespeichert. Nur ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
+  'Hinweis: Alles ist gespeichert. Ob ein abgeschlossener Monat betroffen ist, konnte nicht geprüft werden. Falls ja, bleibt er unverändert, bis ein Admin ihn wieder öffnet.';
 const OFFICE_NOTES = [
   [
     ['2026-06-01'],
@@ -107,6 +107,7 @@ const SICKNESS_SAVES = [
   },
   {
     action: 'cancelSicknessReport',
+    confirms: true,
     open: openWith(`Krankmeldung vom ${RANGE} stornieren`),
     submit: 'Stornieren',
     saved: 'Die Krankmeldung ist storniert.',
@@ -143,7 +144,7 @@ const SICKNESS_SAVES = [
   },
 ];
 
-for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAVES) {
+for (const { action, office = false, confirms = false, open, fill, submit, saved } of SICKNESS_SAVES) {
   test(`${action} by ${office ? 'the office' : 'the person'} names each closed month that misses it, and saves once`, async ({
     page,
   }) => {
@@ -157,7 +158,11 @@ for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAV
       }, closedMonths);
       await open(page);
       await fill?.(dialog);
-      await dialog.getByRole('button', { name: submit, exact: true }).click();
+      // A confirmation without a field starts on the way back, never on the red button.
+      const form = confirms ? page.getByRole('alertdialog') : dialog;
+      if (confirms) await expect(form.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+      await form.getByRole('button', { name: submit, exact: true }).click();
+      if (confirms) await expect(form).toHaveCount(0);
     };
     const done = dialog.getByRole('button', { name: office ? 'Fertig' : 'Verstanden' });
 
@@ -187,6 +192,95 @@ for (const { action, office = false, open, fill, submit, saved } of SICKNESS_SAV
   });
 }
 
+// A failed read of the approved vacation is not „no vacation“: the saved report says it was not checked.
+const VACATION_NOTES = [
+  {
+    reader: 'the office',
+    name: 'Krankmeldung erfassen',
+    saved: 'Die Krankmeldung ist gespeichert.',
+    done: 'Fertig',
+    notes: [
+      [
+        null,
+        'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte die Person, die Urlaub freigibt.',
+      ],
+      [
+        true,
+        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Der Urlaub bleibt bestehen, bis er in der Zeiterfassung storniert wird.',
+      ],
+    ],
+  },
+  {
+    reader: 'the person',
+    name: 'Krank melden',
+    saved: 'Deine Krankmeldung ist gespeichert.',
+    done: 'Verstanden',
+    notes: [
+      [
+        null,
+        'Hinweis: Ob sich der Zeitraum mit genehmigtem Urlaub überschneidet, konnte nicht geprüft werden. Frag dazu bitte im Büro nach.',
+      ],
+      [
+        true,
+        'Hinweis: Der Zeitraum überschneidet sich mit genehmigtem Urlaub. Dein Büro entscheidet, wie damit umgegangen wird.',
+      ],
+    ],
+  },
+] as const;
+
+for (const { reader, name, saved, done, notes } of VACATION_NOTES) {
+  test(`a report saved by ${reader} tells an unread vacation apart from none and from an overlap`, async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'sickness-sections');
+    const dialog = page.getByRole('dialog', { name });
+    const note = dialog.getByRole('status');
+    const save = async (vacationOverlap: boolean | null) => {
+      await page.evaluate((overlap) => {
+        window.uiContractAbsence.vacationOverlap = overlap;
+        window.uiContractAbsence.saves = [];
+      }, vacationOverlap);
+      await page.getByRole('button', { name, exact: true }).click();
+      await dialog.getByRole('button', { name, exact: true }).click();
+    };
+
+    for (const [vacationOverlap, sentence] of notes) {
+      await save(vacationOverlap);
+      await expect(note).toHaveText(sentence);
+      // The report is saved: no error, and no form that invites a second save.
+      await expect(dialog).toHaveAccessibleDescription(saved);
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+      await expect(dialog.locator('form')).toHaveCount(0);
+      await dialog.getByRole('button', { name: done }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(await page.evaluate(() => window.uiContractAbsence.saves)).toHaveLength(1);
+    }
+
+    await save(false);
+    if (reader === 'the office') {
+      // The office's report stays open on the visits it affects.
+      await expect(dialog.getByRole('button', { name: done })).toBeFocused();
+      await expect(note).toHaveCount(0);
+    } else {
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+  test(`a report saved by ${reader} names both checks when neither could be read`, async ({ page }) => {
+    await openContractFixture(page, 'sickness-sections');
+    await page.evaluate(() => {
+      window.uiContractAbsence.vacationOverlap = null;
+      window.uiContractAbsence.closedMonths = null;
+    });
+    await page.getByRole('button', { name, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText([notes[0][1], UNCHECKED_MONTHS]);
+    await expect(dialog).toHaveAccessibleDescription(saved);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+  });
+}
+
 test('an own report over approved vacation in a closed month shows both notes', async ({ page }) => {
   await openContractFixture(page, 'sickness-sections');
   await page.evaluate(() => {
@@ -200,6 +294,37 @@ test('an own report over approved vacation in a closed month shows both notes', 
     /überschneidet sich mit genehmigtem Urlaub/,
     /Der Juni 2026 ist bereits abgeschlossen/,
   ]);
+});
+
+test('after a failed refresh an empty sickness section says so and offers the retry before a new report', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'sickness-sections');
+  const section = page.getByRole('region', { name: 'Krankmeldung', exact: true });
+  const report = section.getByRole('button', { name: 'Krank melden' });
+  // Each saved report reads the section again.
+  const saveAndRead = async (next: [] | null) => {
+    await page.evaluate((reports) => {
+      window.uiContractAbsence.ownReports = reports;
+    }, next);
+    await report.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Krank melden' }).click();
+  };
+  await saveAndRead([]);
+  await expect(section.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await saveAndRead(null);
+  await expect(section.getByRole('status')).toContainText('konnten nicht aktualisiert werden');
+  const locked = section.locator('[data-stale] [inert]');
+  await expect(locked.getByRole('button', { name: 'Krank melden' })).toBeVisible();
+
+  await page.evaluate(() => {
+    window.uiContractAbsence.ownReports = [];
+  });
+  await section.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(locked).toHaveCount(0);
+  await expect(report).toBeEnabled();
 });
 
 test('a refused period keeps its explanation through unrelated edits until the dates change', async ({
@@ -316,6 +441,28 @@ for (const width of [375, 1280]) {
     await expect(dialog.getByText('Bitte wähle ein Datum aus.')).toHaveCount(0);
   });
 }
+
+test('on a field worker’s phone the box of the own report is a full target in a row of the same height', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'sickness-sections', { stylesheet: true });
+  await page.getByRole('main').evaluate((node) => node.setAttribute('data-field-worker', ''));
+  await page.getByRole('button', { name: 'Krank melden' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Krank melden' });
+  const box = await dialog.getByRole('checkbox', { name: 'Enddatum ist schon bekannt' }).boundingBox();
+  const row = await dialog.getByText('Enddatum ist schon bekannt').boundingBox();
+  const start = await dialog.getByRole('group', { name: 'Ab', exact: true }).boundingBox();
+  if (!box || !row || !start) throw new Error('The box, its row and the start date must be visible');
+  expect({ width: box.width, height: box.height, row: row.height }).toEqual({
+    width: 44,
+    height: 44,
+    row: 44,
+  });
+  // The target reaches into the dialog's inset; its 16 px mark stands below the date field's edge.
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + 14).toBeCloseTo(start.x);
+});
 
 test('the person picker marks who is away on the day, and names a day outside the window', async ({
   page,

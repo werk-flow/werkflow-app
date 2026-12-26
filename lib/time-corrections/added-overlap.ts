@@ -2,7 +2,7 @@ import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { countsAsTime, sortTimeEntries } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateWorkSessions, isInEntryWindow } from '@/lib/time-tracking/work-sessions';
-import { applyApprovedTimeCorrections } from './projection';
+import { applyCorrectionFacts, correctedBreaksAsTheyCount } from './projection';
 import type { TimeCorrectionApplicationProjection } from './types';
 
 type Correction = TimeCorrectionApplicationProjection;
@@ -228,14 +228,14 @@ export function addsWorkOnStampedTime(day: {
 }): boolean {
   const read: ReadPiece = ({ recorded, corrections }) =>
     sortTimeEntries(
-      applyApprovedTimeCorrections(recorded, day.applications, day.organizationId).filter(
+      applyCorrectionFacts(recorded, day.applications, day.organizationId).filter(
         ({ userId, correctionApplicationId: id }) =>
           userId === day.userId && (!id || corrections.includes(id)),
       ),
     );
   const work = (piece: Piece) =>
     workSpans(
-      read(piece).filter((entry) => isInEntryWindow(entry, day.window)),
+      correctedBreaksAsTheyCount(read(piece)).filter((entry) => isInEntryWindow(entry, day.window)),
       day.now,
     );
   const entered = enteredBlocks(day.before, day.applications, (corrections) =>

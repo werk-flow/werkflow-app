@@ -3,8 +3,8 @@ description: >-
   Starts the Supabase CLI stack on the runner with every committed migration
   applied, and points .env.local at it (docs/technical/environments.md, "The
   local test stack"). The stack's keys are the CLI's shared local defaults.
-  The steps are scripts/ci/prepare.ts stack-ports, stack, stack-environment and env, which
-  every other runner takes too; this action adds GitHub's caches around them.
+  The steps are scripts/ci/prepare.ts stack-ports, stack, stack-environment and env;
+  this action adds GitHub's caches around them.
 inputs:
   save-images:
     description: Save the pulled images to the cache in a run on main; one job per run does it.

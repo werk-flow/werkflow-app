@@ -1,4 +1,3 @@
-import { Briefcase, Clock, Mail } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -6,24 +5,22 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { CAPABILITY_KINDS, getCapabilityKindLabel } from '@/lib/qualifications/types';
-import { directoryTab, type DirectoryTab } from './directory-frame';
+import { DIRECTORY_FILTERS, directoryTab, type DirectoryTab } from './directory-frame';
 import { INVITE_STATUS_LABELS } from './invitations-table';
 import { PRESENCE_LABELS } from './status-badge';
 
 const FILTERS = {
   members: {
-    label: 'Status',
-    icon: Clock,
+    ...DIRECTORY_FILTERS.members,
     labels: {
       working: PRESENCE_LABELS.working,
       on_break: PRESENCE_LABELS.on_break,
       clocked_out: PRESENCE_LABELS.clocked_out,
     },
   },
-  invitations: { label: 'Status', icon: Mail, labels: INVITE_STATUS_LABELS },
+  invitations: { ...DIRECTORY_FILTERS.invitations, labels: INVITE_STATUS_LABELS },
   qualifications: {
-    label: 'Art',
-    icon: Briefcase,
+    ...DIRECTORY_FILTERS.qualifications,
     labels: Object.fromEntries(CAPABILITY_KINDS.map((kind) => [kind, getCapabilityKindLabel(kind)])),
   },
 };

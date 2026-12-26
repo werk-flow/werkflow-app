@@ -1,8 +1,14 @@
+import { Briefcase, Clock, Mail } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { ListFigures } from '@/components/shared/list-figures';
 
 export type DirectoryTab = 'members' | 'invitations' | 'teams' | 'qualifications';
+export const DIRECTORY_FILTERS = {
+  members: { label: 'Status', icon: Clock },
+  invitations: { label: 'Status', icon: Mail },
+  qualifications: { label: 'Art', icon: Briefcase },
+};
 const TABS: { value: DirectoryTab; label: string; placeholder: string }[] = [
   { value: 'members', label: 'Mitglieder', placeholder: 'Name oder E-Mail' },
   { value: 'invitations', label: 'Einladungen', placeholder: 'E-Mail' },

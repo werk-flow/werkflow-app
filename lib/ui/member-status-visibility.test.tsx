@@ -110,7 +110,7 @@ describe('the employment state in a member row', () => {
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment,
+      employment: { ...employment, earlier: [] },
     });
     const record = employeeRecord(employment);
     const row = memberRow(

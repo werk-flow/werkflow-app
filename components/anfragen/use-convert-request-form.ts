@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSuggestedRecordNumber } from '@/hooks/use-suggested-record-number';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import { convertRequestToJob, convertRequestToProject } from '@/lib/requests/actions';
 import { convertRequestToOffer } from '@/lib/requests/offer-conversion-actions';
 import { requestUrgencyToJobPriority, type ClientRequest } from '@/lib/requests/types';
@@ -43,9 +43,7 @@ const OFFER_TITLE_TOO_LONG = `Der Titel eines Angebots hat höchstens ${OFFER_TI
 const OFFER_CLIENT_REQUIRED =
   'Ordne der Anfrage zuerst einen Kunden zu, dann kannst du ein Angebot daraus machen.';
 
-export const CONVERSION_TARGETS = ['job', 'project', 'offer'] as const;
-
-type ConversionTarget = (typeof CONVERSION_TARGETS)[number];
+export type ConversionTarget = 'job' | 'project' | 'offer';
 
 type ConversionFieldId = 'convert-title' | 'convert-number' | 'convert-client';
 
@@ -75,10 +73,10 @@ function conversionFieldErrors(
     target === 'project' ? ERROR_MESSAGES.name_required : ERROR_MESSAGES.title_or_description_required;
   const titleTooLong = target === 'offer' && title.trim().length > OFFER_TITLE_LIMIT;
   return {
-    'convert-title': !title.trim() ? titleMessage : titleTooLong ? OFFER_TITLE_TOO_LONG : undefined,
-    'convert-number': target === 'job' && !number.trim() ? ERROR_MESSAGES.job_number_required : undefined,
     // An offer's customer is the request's, no input of the dialog: its absence shows above the actions.
     'convert-client': clientId || target === 'offer' ? undefined : ERROR_MESSAGES.client_required,
+    'convert-number': target === 'job' && !number.trim() ? ERROR_MESSAGES.job_number_required : undefined,
+    'convert-title': !title.trim() ? titleMessage : titleTooLong ? OFFER_TITLE_TOO_LONG : undefined,
   };
 }
 
@@ -375,7 +373,7 @@ export function useConvertRequestForm({
   requestSiteAddress: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (() => void) | undefined;
+  onSaved: () => void;
 }): ConvertRequestForm {
   const { showBanner } = useBanner();
   const { fields, prefill } = useConversionFields(request, requestSiteAddress);
@@ -427,10 +425,10 @@ export function useConvertRequestForm({
           return;
         }
         onOpenChange(false);
-        onSaved?.();
+        onSaved();
         showBanner({ variant: 'success', message: outcome.message });
       } catch {
-        setError('Ein unerwarteter Fehler ist aufgetreten.');
+        setError(ANSWER_LOST);
       }
     });
   };
@@ -443,7 +441,11 @@ export function useConvertRequestForm({
   return {
     ...fields,
     target,
-    setTarget: changeTarget,
+    // The message belongs to the target whose save failed.
+    setTarget: (nextTarget) => {
+      if (nextTarget !== target) setError(null);
+      changeTarget(nextTarget);
+    },
     number,
     setNumber,
     qualificationWarning,

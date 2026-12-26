@@ -1,13 +1,14 @@
 import { useId } from 'react';
 import { InvitationsTableSkeleton } from '@/components/mitarbeiter/invitations-table-columns';
 import {
+  DIRECTORY_FILTERS,
   DirectoryContent,
   DirectoryFigures,
   type DirectoryTab,
 } from '@/components/mitarbeiter/directory-frame';
 import { MembersTableSkeleton } from '@/components/mitarbeiter/members-table-columns';
 import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { FormGroupBody, FormPair } from '@/components/shared/form-body';
@@ -93,19 +94,8 @@ export function MitarbeiterContentSkeleton({ tab }: { tab: DirectoryTab }) {
       tab={tab}
       figures={<DirectoryFigures totals={{ members: 0, working: 0 }} />}
       {...(tab !== 'teams' && {
-        phoneFilter: (
-          <ButtonSkeleton variant="outline">
-            <svg />
-            Filter
-          </ButtonSkeleton>
-        ),
-        filters: (
-          <ButtonSkeleton variant="outline">
-            <svg />
-            {tab === 'qualifications' ? 'Art' : 'Status'}: Alle
-            <svg />
-          </ButtonSkeleton>
-        ),
+        phoneFilter: <ListFilterSheetSkeleton />,
+        filters: <ListFiltersSkeleton filters={[{ ...DIRECTORY_FILTERS[tab], value: 'Alle' }]} />,
       })}
       {...(tab === 'members' && { detail: <ListPreviewSkeleton /> })}
       {...(tab === 'qualifications' && { detail: <ManagementFormSkeleton form="grant" /> })}

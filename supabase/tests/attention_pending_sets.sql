@@ -725,6 +725,10 @@ create function pg_temp.seed(o integer, n integer) returns void language sql as 
   select pg_temp.id('follow-up',o,n),pg_temp.id('org',o,0),pg_temp.id('client',o,1),'Nachfassen',pg_temp.id('user',o,1),
     now()+case when n=3 then interval '91 days' else interval '89 days' end,case when n=2 then 'completed' else 'open' end,
     pg_temp.id('user',o,0),pg_temp.id('user',o,0),case when n=2 then pg_temp.id('user',o,1) end,case when n=2 then now() end;
+  -- Phone work the server refused: the office settled number 2, a later send number 3.
+  insert into public.field_sync_refusals(id,organization_id,operation_id,user_id,kind,outcome,code,fingerprint,captured_at,sent_at,settled_at,settled_by_kind)
+  select pg_temp.id('refusal',o,n),pg_temp.id('org',o,0),pg_temp.id('operation',o,n),pg_temp.id('user',o,2),'job.visit_outcome','conflict','office_changed',
+    repeat('a',64),now(),now(),case when n>1 then now() end,case n when 2 then 'office' when 3 then 'system' end;
 $$;
 -- Dispatches answered twice, the jobs of project 3, the certifications, and the second form of a kind.
 create function pg_temp.seed_more(o integer) returns void language sql as $$
@@ -855,6 +859,8 @@ begin
   if actual is distinct from office then raise exception 'office: expected %, got %', office, actual; end if;
   if (select jsonb_object_agg(key,answer->key) from jsonb_object_keys(passed_on) key) is distinct from passed_on
     then raise exception 'the office''s other sets are not those of their own functions'; end if;
+  if pg_temp.ids(answer)->'field_sync_refusals' is distinct from jsonb_build_array(pg_temp.id('refusal',1,1))
+    then raise exception 'the open refusals are %', answer->'field_sync_refusals'; end if;
   if (select array_agg(manager::uuid order by manager::uuid) from jsonb_array_elements_text(answer->'manager_user_ids') manager)
     is distinct from (select array_agg(id order by id) from unnest(array[pg_temp.id('user',1,0),pg_temp.id('user',1,1)]) id)
     then raise exception 'the managers are %', answer->'manager_user_ids'; end if;

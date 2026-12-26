@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
+import { EMPLOYMENT_COLUMNS } from '@/lib/personnel/employment';
 import { type EffectiveSchedule, toWorkSchedule, type WorkSchedule } from '@/lib/personnel/schedule';
 import {
   type ApprovedAbsenceSpan,
@@ -28,7 +29,12 @@ const plannedDayWith =
     inputs: Pick<ResolveDailyTargetInput, 'conditions' | 'calendar' | 'absences'>,
   ): CurrentTargets['plannedDay'] =>
   (schedules, dateIso) =>
-    resolveDailyTarget({ ...inputs, dateIso, schedules, employment: { entryDate: null, exitDate: null } });
+    resolveDailyTarget({
+      ...inputs,
+      dateIso,
+      schedules,
+      employment: { entryDate: null, exitDate: null, earlier: [] },
+    });
 
 /**
  * The daily targets of these people as a preparation of the days would compute
@@ -48,7 +54,7 @@ export async function readCurrentTargets(
       readInBatches(recordIds, (ids) =>
         admin
           .from('employee_records')
-          .select('id, entry_date, exit_date')
+          .select(`id, ${EMPLOYMENT_COLUMNS}`)
           .eq('organization_id', orgId)
           .in('id', [...ids]),
       ).then(requirePeriodRows),

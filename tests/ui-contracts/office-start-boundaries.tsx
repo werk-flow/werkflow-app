@@ -76,9 +76,23 @@ function read<T>(state: 'current' | 'stale' | 'loading' | 'failed', data: T): Of
   return { data, isLoading: false, isStale: state === 'stale', replace };
 }
 
+/** Phone work the server refused: open in Aufgaben, and personnel data the start page never names. */
+const REFUSED_PHONE_WORK: AttentionTask = {
+  sourceType: 'field_sync_refusal',
+  sourceId: 'refusal-1',
+  personName: 'Max Mustermann',
+  workName: 'Stempelzeit',
+  reason: 'Der Monat ist bereits abgeschlossen. Ein Admin muss ihn zuerst wieder öffnen.',
+  capturedAt: '2026-11-16T06:00:00Z',
+  jobNumber: null,
+  jobTitle: null,
+  links: [],
+};
+
 const CASES = [
   ['filled', read('current', { tasks: TASKS })],
   ['empty', read('current', { tasks: [] })],
+  ['personnel-only', read('current', { tasks: [REFUSED_PHONE_WORK] })],
   ['attention-failed', read('failed', { tasks: [] })],
   ['attention-loading', read('loading', { tasks: [] })],
   ['attention-stale', read('stale', { tasks: TASKS })],
