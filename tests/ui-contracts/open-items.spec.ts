@@ -381,6 +381,37 @@ test('phone rows offer no payment or refund button', async ({ page }) => {
   }
 });
 
+test('payment and refund controls keep phone touch targets when the open dialog narrows', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await open(page, 768);
+  for (const number of ['RE-2026-0147', 'RE-2026-0139']) {
+    // Phone rows open the invoice, so open the dialog before narrowing the viewport.
+    await page.setViewportSize({ width: 768, height: 812 });
+    await rowOf(page, number).getByRole('button').click();
+    const dialog = page.getByRole('dialog');
+    const amount = dialog.getByRole('textbox', { name: 'Betrag' });
+    const day = dialog.getByRole('group', { name: 'Gezahlt am' });
+    await expect(amount).toHaveCSS('height', '36px');
+    await expect(day).toHaveCSS('height', '36px');
+    await page.setViewportSize({ width: 375, height: 812 });
+    if (number === 'RE-2026-0147') {
+      await amount.fill('5831,00');
+      const terms = dialog.getByText(/Vereinbart sind/);
+      await expect(terms).toBeVisible();
+      expect(await terms.textContent()).toContain('119,00\u00a0€.');
+      await expect(dialog.getByRole('radiogroup')).toHaveCSS('height', '44px');
+      await dialog.getByRole('radio', { name: 'Nachlass' }).check();
+      await expect(dialog.getByRole('textbox', { name: 'Grund' })).toHaveCSS('height', '44px');
+    }
+    await expect(amount).toHaveCSS('height', '44px');
+    await expect(day).toHaveCSS('height', '44px');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
 for (const width of [768, 1280]) {
   test(`payment at ${width}: the agreed rest, one write on double click and the same retry after refusal`, async ({

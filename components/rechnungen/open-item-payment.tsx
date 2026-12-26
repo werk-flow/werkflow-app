@@ -175,7 +175,7 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
   const { draft, edit, attempted, errors, pending, canReduce, rest, terms, kind, reduction } = payment;
   return (
     <>
-      <Field label="Betrag" required htmlFor="amount" error={attempted && errors.amount}>
+      <Field density="form" label="Betrag" required htmlFor="amount" error={attempted && errors.amount}>
         <Input
           kind={AMOUNT_KIND}
           value={draft.amount}
@@ -183,7 +183,7 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
           onChange={(event) => edit({ amount: event.target.value })}
         />
       </Field>
-      <Field label="Gezahlt am" required htmlFor="day" error={attempted && errors.day}>
+      <Field density="form" label="Gezahlt am" required htmlFor="day" error={attempted && errors.day}>
         <DatePicker
           id="day"
           ariaLabel="Gezahlt am"
@@ -194,6 +194,7 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
       </Field>
       {canReduce && (
         <Field
+          density="form"
           label={`Was ist mit dem Rest von ${formatScreenEuroCents(rest)}?`}
           required
           htmlFor="rest"
@@ -208,7 +209,7 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
         </Field>
       )}
       {reduction && (
-        <Field label="Grund" required htmlFor="reason" error={attempted && errors.reason}>
+        <Field density="form" label="Grund" required htmlFor="reason" error={attempted && errors.reason}>
           <Input
             value={draft.reason}
             disabled={pending}
