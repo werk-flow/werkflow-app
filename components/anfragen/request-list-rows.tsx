@@ -175,7 +175,7 @@ type RequestRowsProps = Pick<RowProps, 'preview' | 'opener'> & {
   isOverdue: (entry: RequestListEntry) => boolean;
 };
 
-export function RequestRows({ entries, current, isOverdue, opener, preview }: RequestRowsProps) {
+export function RequestListRows({ entries, current, isOverdue, opener, preview }: RequestRowsProps) {
   return (
     <>
       <ListPageRows composed>

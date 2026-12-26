@@ -11,7 +11,7 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RequestListEntry, RequestListQuery, RequestPage } from '@/lib/requests/list-page';
 import { REQUEST_LIST } from './request-list-copy';
 import { RequestResults } from './request-list-frame';
-import { RequestPreview, RequestRows } from './request-list-rows';
+import { RequestPreview, RequestListRows } from './request-list-rows';
 import { useCallbackOverdue } from './use-callback-overdue';
 
 type AnfragenContentProps = { activeOrgId: string; query: RequestListQuery } & (
@@ -91,7 +91,7 @@ export function AnfragenContent(props: AnfragenContentProps) {
       ? {
           kind: 'ready',
           content: (
-            <RequestRows
+            <RequestListRows
               entries={entries}
               isOverdue={isOverdue}
               current={current}
