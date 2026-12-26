@@ -39,7 +39,7 @@ test('the time warning precedes the empty state and disappears when all time is 
   const section = page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' });
   const link = section.getByRole('link', { name: 'Zeiten im Auftrag ansehen' });
   await expect(section).toHaveText(
-    /2 Zeitbuchungen sind hier nicht dabei: 1 ohne Ende, 1 noch ohne Freigabe\..*Noch keine freigegebene Zeit\./s,
+    /2 Zeitbuchungen sind hier nicht dabei: 1 ohne Ende, 1 noch ohne Freigabe\.[\s\S]*Noch keine freigegebene Zeit\./,
   );
   await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-031');
   await page.getByRole('button', { name: 'Zeitkorrektur laden', exact: true }).click();
