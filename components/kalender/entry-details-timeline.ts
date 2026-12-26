@@ -213,6 +213,10 @@ type EntryTimelineDraft = {
   clockOutId?: string | undefined;
 };
 
+function endsOnDay(entryType: 'clock_out' | 'break_end', end: Date, day: string): boolean {
+  return entryBusinessDate({ entryType, timestamp: end.toISOString() }) === day;
+}
+
 /**
  * Returns the German message of the first violated rule, or null when valid. A break that the person
  * clocked out of ends with the work, at the clock-out as edited.
@@ -248,6 +252,7 @@ export function validateEntryDetailsTimeline({
     return null;
   }
 
+  const day = formatBerlinLocalDate(referenceDay);
   const sortedBreaks = [...displayedBreaks].sort((a, b) => a.breakStart.getTime() - b.breakStart.getTime());
 
   let previousBreakEnd: Date | null = null;
@@ -270,9 +275,7 @@ export function validateEntryDetailsTimeline({
       return 'Pausenende kann nicht in der Zukunft liegen.';
     }
 
-    // An end at midnight still closes the day before.
-    const endDay = entryBusinessDate({ entryType: 'break_end', timestamp: breakEnd.toISOString() });
-    if (endDay !== formatBerlinLocalDate(referenceDay)) {
+    if (!endsOnDay('break_end', breakEnd, day)) {
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
@@ -312,12 +315,7 @@ export function validateEntryDetailsTimeline({
     previousBreakEnd = breakEnd;
   }
 
-  if (
-    editedClockIn &&
-    editedClockOut &&
-    entryBusinessDate({ entryType: 'clock_out', timestamp: editedClockOut.toISOString() }) !==
-      formatBerlinLocalDate(editedClockIn)
-  )
+  if (editedClockIn && editedClockOut && !endsOnDay('clock_out', editedClockOut, day))
     return describeTimeValidationFailure({ error: 'manual_entries_span_days' });
 
   return null;
