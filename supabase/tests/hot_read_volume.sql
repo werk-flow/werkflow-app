@@ -8,6 +8,8 @@
 -- own statistics counters (pg_stat_get_xact_*) give the rows a read touched per table: heap rows
 -- sequential scans read plus index entries index scans returned.
 -- - The history may add touched rows only to a read that history_reads below names.
+-- - A read of recorded time or by one key needs statistics that know both companies, so it has its own block
+--   below. There the plans may differ, and a read may touch twice the small company's rows plus ten.
 -- - enable_seqscan is off: a sequential scan means that no index serves the predicate. The Aufträge
 --   list, the handover candidates, the Dokumente list and the clock's job picker turn it off themselves,
 --   so they run with it on.
@@ -28,7 +30,7 @@ lock table public.clients, public.projects, public.jobs, public.job_assignments,
   public.time_correction_requests, public.time_correction_applications, public.time_correction_application_spans,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.job_visit_reports in share row exclusive mode;
+  public.job_visit_reports, public.time_sessions, public.time_segments in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -584,10 +586,86 @@ begin
     if large < 1000 then raise exception 'the function counter missed the calls of a search by number: %', large; end if;
   end loop;
 end $$;
+-- The clock's day, a week of recorded time and a job by its number (werk-flow/werkflow-planning#1300). Their
+-- statistics know both companies, unlike those of the reads above: the planner multiplies the share of a company
+-- by the share of a person, so among 500 young companies it expects no row and any index looks as good. The
+-- time of other companies goes until the rollback, because it would thin out the same shares. Forty people
+-- record one session each working day of a year, in the small company of the last week only; Friday's still runs.
+set local session_replication_role = replica;
+delete from public.time_segments;
+delete from public.time_sessions;
+insert into public.time_sessions(id,organization_id,employee_record_id,user_id,status,started_at,ended_at)
+select pg_temp.id('session'||k,o,d),pg_temp.org(o),pg_temp.id('person',o,k),pg_temp.id('person',o,k),
+  case when d=341 then 'open' else 'closed' end::public.time_session_status,day,case when d<341 then day+interval '8 hours' end
+from generate_series(1,2) o, generate_series(1,40) k, generate_series(0,341) d,
+  lateral (select '2025-11-02T07:00:00Z'::timestamptz+d*interval '1 day' as day) work_day
+where extract(isodow from '2025-11-02'::date+d)<6 and (o=1 or d>=337);
+insert into public.time_segments(organization_id,session_id,employee_record_id,kind,allocation_kind,started_at,ended_at,start_source,end_source)
+select organization_id,id,employee_record_id,'work','unallocated',started_at,ended_at,'employee',
+  case when ended_at is not null then 'employee' end::public.time_capture_source from public.time_sessions;
+set local session_replication_role = origin;
+analyze public.time_sessions;
+analyze public.time_segments;
+analyze public.jobs;
+create function pg_temp.people(p_organization integer) returns uuid[] language sql stable as $$
+  select array_agg(pg_temp.id('person',p_organization,k)) from generate_series(1,40) k $$;
+grant execute on all functions in schema pg_temp to service_role;
+set local role service_role;
+set local enable_seqscan = off;
+-- PostgREST prepares its statements, so a connection may reuse one plan for every company and period.
+-- The clock: the caller's sessions since yesterday (lib/time-tracking/canonical-clock-state.ts, readCanonicalClockDay).
+prepare hot_clock_day(uuid,uuid,timestamptz,timestamptz,integer) as
+  select session.id, (select json_agg(segment) from public.time_segments segment
+    where segment.session_id=session.id and segment.organization_id=session.organization_id
+      and segment.started_at<=$4 and (segment.ended_at is null or segment.ended_at>=$3))
+  from public.time_sessions session where session.organization_id=$1 and session.user_id=$2
+    and session.started_at<=$4 and (session.ended_at is null or session.ended_at>=$3)
+  order by session.started_at, session.id limit $5;
+-- Zeiterfassung and Kalender: the week of these people (lib/time-tracking/canonical-entries.ts, readCanonicalSegments).
+prepare hot_time_week(uuid,uuid[],timestamptz,timestamptz,integer) as
+  select * from public.time_segments where organization_id=$1 and employee_record_id=any($2)
+    and started_at<=$4 and (ended_at is null or ended_at>=$3) order by started_at, id limit $5;
+-- The job page: one job by the number in its address (lib/jobs/job-detail-reads.ts, readJob).
+prepare hot_job_by_number(uuid,text) as select * from public.jobs where organization_id=$1 and job_number=$2;
+do $$ declare
+  -- Each read: its statement, where %1$s is the company's number, and the plans it runs with. The week runs with
+  -- its dates only: without them the planner expects a third of all rows before the week's end and a third after
+  -- its start, so two indexes cost about the same. After five years of history a connection still plans it with
+  -- the dates, which is cheaper.
+  reads constant jsonb := jsonb_build_object(
+    'clock-day', jsonb_build_array('{force_custom_plan,force_generic_plan}', $q$execute hot_clock_day(pg_temp.org(%1$s),
+      pg_temp.id('person',%1$s,1),'2026-10-07T22:00:00Z','2026-10-09T21:59:59.999Z',1000)$q$),
+    'time-week', jsonb_build_array('{force_custom_plan}', $q$execute hot_time_week(pg_temp.org(%1$s),
+      pg_temp.people(%1$s),'2026-10-04T22:00:00Z','2026-10-11T21:59:59.999Z',1000)$q$),
+    'job-by-number', jsonb_build_array('{force_custom_plan,force_generic_plan}',
+      $q$execute hot_job_by_number(pg_temp.org(%1$s),'HJ%1$s-2000')$q$));
+  label text;
+  read jsonb;
+  plan_mode text;
+  large jsonb;
+  small jsonb;
+begin
+  for label, read in select key, value from jsonb_each(reads) loop
+    foreach plan_mode in array (read->>0)::text[] loop
+      perform set_config('plan_cache_mode', plan_mode, true);
+      small := pg_temp.measure(format(read->>1, 2));
+      large := pg_temp.measure(format(read->>1, 1));
+      raise notice 'hot read % with % costs % in the large company, % in the small one', label, plan_mode, large, small;
+      if small->'touched' is not distinct from '{}' then raise exception 'hot read % finds nothing, so it proves nothing', label; end if;
+      -- The two companies may get different plans, which differ by the open rows. The past is over fifteen times the rest.
+      if large->'seqScans' is distinct from '{}' or exists(select 1 from jsonb_each_text(large->'touched') cost
+          where cost.value::bigint > 10 + 2 * coalesce((small->'touched'->>cost.key)::bigint, 0)) then
+        raise exception 'hot read % with % costs % in the organization with a closed history, % without', label, plan_mode, large, small;
+      end if;
+    end loop;
+  end loop;
+end $$;
 -- The billing list of the maintenance page (lib/maintenance/billing-reads.ts) passes every completed visit, issued
 -- invoice and decision by design: one index entry each, once, and nothing else of the past. So its history costs a
 -- fixed number of rows at this volume. Ten visits wait in both organizations; the large one settled 1,000 more, 600
 -- by invoice and 400 by decision, 100 of them taken back and decided again. Its 1,000 Anzahlungsrechnungen settle nothing.
+reset role;
+set local plan_cache_mode = auto;
 lock table public.invoices, public.maintenance_billing_decisions in share row exclusive mode;
 set local session_replication_role = replica;
 insert into public.maintenance_due_work(organization_id,id,maintenance_plan_id,maintenance_plan_revision_id,original_due_date,
