@@ -298,6 +298,8 @@ export type PendingSession = {
   lastName: string | null;
   clockIn: TimeEntry | null;
   clockOut: TimeEntry | null;
+  /** The starts and ends of its breaks, in time order. */
+  breaks: TimeEntry[];
   /** Every entry the session owns, breaks included; a review covers all of them. */
   entryIds: string[];
   /** Entry date for display */

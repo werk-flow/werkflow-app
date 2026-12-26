@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // The time-entry, change-request and correction approval cards leave with the
@@ -196,4 +196,71 @@ test('a retried „Alle genehmigen“ sends the entries the person confirmed, ne
   expect(
     await page.evaluate(() => window.uiContractTimeApprovals.sessions.map((session) => session.id)),
   ).toEqual(['contract-second-session', 'contract-new-session']);
+});
+
+/** Its clock-in, the start and the end of its break, and its clock-out. */
+const BLOCK_WITH_BREAK = [1, 2, 3, 4].map((index) => `50000000-0000-4000-8000-00000000000${index}`);
+
+/** Opens the form of a pending block from 08:00 to 16:00 with a break at noon from its card. */
+async function openBlockWithBreak(page: Page): Promise<Locator> {
+  await page.evaluate((ids) => {
+    const state = window.uiContractTimeApprovals;
+    const [session] = state.sessions;
+    const [startId, breakStartId, breakEndId, endId] = ids;
+    if (!session?.clockIn || !session.clockOut || !startId || !breakStartId || !breakEndId || !endId)
+      throw new Error('The fixture starts with one pending session.');
+    state.sessions = [
+      {
+        ...session,
+        id: startId,
+        clockIn: { ...session.clockIn, id: startId },
+        breaks: [
+          {
+            ...session.clockIn,
+            id: breakStartId,
+            entryType: 'break_start',
+            timestamp: '2026-10-01T10:00:00.000Z',
+          },
+          {
+            ...session.clockIn,
+            id: breakEndId,
+            entryType: 'break_end',
+            timestamp: '2026-10-01T10:30:00.000Z',
+          },
+        ],
+        clockOut: { ...session.clockOut, id: endId },
+        entryIds: ids,
+      },
+    ];
+  }, BLOCK_WITH_BREAK);
+  await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+  await page
+    .getByTestId(`pending-session-${BLOCK_WITH_BREAK[0]}`)
+    .getByRole('button', { name: 'Bearbeiten', exact: true })
+    .click();
+  return page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+}
+
+// Without its break the form counted the block too long, and the server refused to move it to another
+// day, because the break it did not show would have stayed behind.
+test('the form of a card shows the break of its block and moves it along to another day', async ({
+  page,
+}) => {
+  const dialog = await openBlockWithBreak(page);
+  const field = (name: string) => dialog.getByRole('group', { name, exact: true });
+  await expect(field('Pausenbeginn')).toHaveText('12:00');
+  await expect(field('Pausenende')).toHaveText('12:30');
+
+  await field('Datum des Arbeitsblocks').focus();
+  await page.keyboard.press('ArrowUp');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  const moved = ['06:00', '14:00', '10:00', '10:30'].map((time) => `2026-10-02T${time}:00.000Z`);
+  const [startId, breakStartId, breakEndId, endId] = BLOCK_WITH_BREAK;
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    entries: BLOCK_WITH_BREAK.map((id) => ({ id })),
+    changes: [startId, endId, breakStartId, breakEndId].map((id, index) => ({ id, timestamp: moved[index] })),
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
 });

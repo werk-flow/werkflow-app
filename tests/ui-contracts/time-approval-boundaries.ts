@@ -59,6 +59,7 @@ const pendingSession: PendingSession = {
   lastName: 'Sommer',
   clockIn: sessionClockIn,
   clockOut: sessionClockOut,
+  breaks: [],
   entryIds: [sessionClockIn.id, sessionClockOut.id],
   date: '2026-10-01',
   createdAt,
