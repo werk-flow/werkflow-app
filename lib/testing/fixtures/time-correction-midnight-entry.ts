@@ -90,6 +90,7 @@ const cases = {
   'the end of the break at 00:30 moves to 00:40': await move(nightWithBreak, ['break_end', '24:30'], '24:40'),
   'an old page keeps the end at 00:00': await move(night, ['clock_out', '24:00'], '24:00', fromAnOldPage),
   'an old page keeps the start at 00:00': await move(night, ['clock_in', '24:00'], '24:00', fromAnOldPage),
+  'an old page keeps the last end': await move(night, ['clock_out', '28:00'], '28:00', fromAnOldPage),
   'an old page moves the last end to 03:00': await move(
     night,
     ['clock_out', '28:00'],

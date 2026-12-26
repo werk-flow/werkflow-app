@@ -59,6 +59,7 @@ test('a correction of the entries at 00:00 keeps the rest of the night', async (
     // Without the opened entry's time, 00:00 may mean this entry or a new end of the whole night.
     'an old page keeps the end at 00:00': stale,
     'an old page keeps the start at 00:00': stale,
+    'an old page keeps the last end': wholeNight,
     'an old page moves the last end to 03:00': shift(
       420,
       '20:00 clock_in',

@@ -191,6 +191,14 @@ describe('A new break end on a night shift', () => {
     },
   );
 
+  test('at 00:00 ends the shift there when the shift ended in that break', async () => {
+    expect(clockMinutes(oneBreak.facts)).toEqual({ work: 300, rest: 90 });
+    const result = await newBreakEnd(oneBreak, '21:30', '22:00');
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(clockMinutes(result.proposed.facts)).toEqual({ work: 300, rest: 30 });
+    expect(timelineRefusal(result.proposed.facts)).toBeNull();
+  });
+
   test('of the last of two breaks is refused inside the work before it', async () => {
     expect(await newBreakEnd(twoBreaks, '19:00', '22:30')).toEqual({ error: 'invalid_time_order' });
   });
