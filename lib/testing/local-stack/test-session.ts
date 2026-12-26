@@ -80,6 +80,7 @@ function recordInHeavySlot(groupId: number): () => void {
   } catch (error) {
     // -- The command already runs. Without a record it only misses the cleanup after a SIGKILL.
     console.warn(`[werkflow-test] Could not record process group ${groupId} in its heavy slot:`, error);
+    return () => undefined;
   }
   return () => rmSync(record, { force: true });
 }
@@ -132,7 +133,11 @@ export async function runSessionCommand(
   try {
     const code = await new Promise<number>((resolveExit, reject) => {
       child.once('error', reject);
-      child.once('close', (exitCode) => resolveExit(exitCode ?? 1));
+      child.once('close', (exitCode, killedBy) => {
+        // A launcher killed alone, by the kernel out of memory for example, leaves its children running.
+        if (killedBy && ownsGroup) termination ??= terminateTree(child);
+        resolveExit(exitCode ?? 1);
+      });
     });
     if (termination) await termination;
     if (options.signal.aborted) throw abortReason(options.signal);

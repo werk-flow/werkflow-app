@@ -451,6 +451,7 @@ if (hasFlock()) {
           ...process.env,
           CI: '',
           [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_SESSION_PROCESS_GROUP: '',
           WERKFLOW_HEAVY_SLOT_DIR: directory,
           WERKFLOW_LOAD_WATCH: join(directory, 'no-watch.py'),
         },
@@ -549,6 +550,36 @@ if (hasFlock()) {
     const command = await commandOf(cancelled);
     cancelled.kill('SIGTERM');
     expect(await outlivesSlot(directory, command)).toBe(false);
+  });
+
+  test('what a killed launcher started ends before the slot frees', async () => {
+    const directory = slotDirectory();
+    const run = heavyRun(directory, ['sh', '-c', `echo "command $$"; sh -c 'while :; do sleep 1; done'; :`]);
+    const command = await commandOf(run);
+    process.kill(command, 'SIGKILL');
+    expect(await outlivesSlot(directory, command)).toBe(false);
+  });
+
+  test('a command whose record cannot be written keeps its exit code', async () => {
+    const directory = slotDirectory();
+    writeFileSync(join(directory, 'groups-0'), '');
+    const session = JSON.stringify(resolve(import.meta.dir, '../local-stack/test-session.ts'));
+    const run = slotScript(
+      directory,
+      `process.env.${HEAVY_SLOT_VARIABLE} = '0';
+      const { runSessionCommand } = await import(${session});
+      process.exit(await runSessionCommand(['sh', '-c', 'exit 7'], { signal: new AbortController().signal }));`,
+    );
+    expect(await exited(run)).toBe(7);
+  });
+
+  test('a holder that cannot clear the old records takes no lock', async () => {
+    const directory = slotDirectory();
+    const groups = join(directory, 'groups-0');
+    mkdirSync(groups);
+    // rm refuses a path that ends in a dot.
+    const lock = tryFlock(join(directory, 'slot-0'), process.pid, `${groups}/.`);
+    await expect(lock).rejects.toThrow('before it held the lock');
   });
 
   test('a release never ends the command of a gate that still runs', async () => {

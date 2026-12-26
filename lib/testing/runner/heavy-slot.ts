@@ -160,10 +160,11 @@ export type HeldLock = { release(): void; readonly released: Promise<void> };
  * in the folder $2 gets SIGTERM, so that a `test:verify` can still delete its Boat machine, and SIGKILL after
  * 30 s, as terminateTree does (lib/testing/local-stack/test-session.ts). A record holds the pid of the process
  * that started the group. A release spares the groups whose starter lives: it ends them itself.
- * The folder is emptied first: a record from before a restart may name another process's group by now.
+ * The folder is emptied first: a record from before a restart may name another process's group by now. A
+ * holder that cannot empty it takes no lock.
  * It is silent once it holds the lock: the shell would report each `sleep` that a release ends.
  */
-const HOLD_LOCK = String.raw`[ -z "$2" ] || rm -rf -- "$2"
+const HOLD_LOCK = String.raw`[ -z "$2" ] || rm -rf -- "$2" || exit 1
 released=
 trap 'released=1' TERM
 echo held
