@@ -29,6 +29,7 @@ export type UnsentCounts = { here: number; elsewhere: number };
 const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
 );
+const organizationRows = z.array(z.object({ organization_id: z.string() }));
 const DELETE_EVENT = 'DELETE FROM time_events WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
 const DELETE_OTHER_CLOCKS = `DELETE FROM time_clocks WHERE (user_id, organization_id) <> (?, ?)
   AND (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)`;
@@ -193,6 +194,22 @@ export function createOutboxStore(device: DeviceStore) {
             [userId, organizationId],
           )) !== null,
       ),
+    /**
+     * Whether a send cannot help the person's events: the server refused the first one, or this version cannot
+     * read them. Asked for one organization, or with null for all of theirs.
+     */
+    isStopped: (userId: string, organizationId: string | null): Promise<boolean> =>
+      device.use(async (database) => {
+        const waiting = organizationRows.parse(
+          await database.all('SELECT DISTINCT organization_id FROM time_events WHERE user_id = ?', [userId]),
+        );
+        for (const { organization_id: id } of waiting) {
+          if (id !== (organizationId ?? id)) continue;
+          const { next } = await readRows(database, { userId, organizationId: id });
+          if (!next || next.verdict !== null) return true;
+        }
+        return false;
+      }),
     /** Whether anybody's events wait on this phone. */
     holdsAny: (): Promise<boolean> =>
       device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null),

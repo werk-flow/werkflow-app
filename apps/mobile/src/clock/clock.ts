@@ -112,6 +112,8 @@ export function createClock({
    */
   const unsaved = new Map<string, ClockTap>();
   let givenUp: { tap: ClockTap | null; to: string | null } = { tap: null, to: null };
+  /** The taps the store took, some of them after the limit. A later attempt that fails takes none of them back. */
+  const taken = new WeakSet<ClockTap>();
   let acting = false;
   /** Counts the reads. Only the latest one answers. */
   let latest = 0;
@@ -121,9 +123,26 @@ export function createClock({
   let patience: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
+  /** The unsaved tap of the signed-in person. Until the server has named their organization, that of any. */
+  function unsavedTap(binding: Binding | null): ClockTap | null {
+    for (const tap of unsaved.values()) {
+      const { userId, organizationId } = tap.owner;
+      if (userId === binding?.userId && organizationId === (binding.organizationId ?? organizationId))
+        return tap;
+    }
+    return null;
+  }
+  /** Forgets the tap its person gave up, once they have left as they said. */
+  function forgetGivenUp(binding: Binding | null): void {
+    const { tap, to } = givenUp;
+    const left = to === null ? binding === null : binding?.organizationId === to;
+    if (tap && left && unsaved.get(keyOf(tap.owner)) === tap) unsaved.delete(keyOf(tap.owner));
+  }
+
   /** Another person or organization starts with nothing of the former one's. */
   function adopt(): void {
     const binding = session.binding();
+    forgetGivenUp(binding);
     let next: typeof holder = null;
     if (binding && binding.organizationId !== null) {
       const { userId, organizationId, generation } = binding;
@@ -131,9 +150,6 @@ export function createClock({
       next = { scope: `${owner}:${generation}`, owner };
     }
     if (next?.scope === holder?.scope) return;
-    const to = binding?.organizationId ?? null;
-    if (holder && unsaved.get(holder.owner) === givenUp.tap && to === givenUp.to)
-      unsaved.delete(holder.owner);
     holder = next;
     facts = START;
     latest += 1;
@@ -168,7 +184,7 @@ export function createClock({
     const { view, answeredAt, elsewhere, failed: storeFailed, kept, recordedAt } = unsent.state();
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
-    const tap = (holder && unsaved.get(holder.owner)) ?? null;
+    const tap = unsavedTap(session.binding());
     memory = advanceShownClock(memory, {
       server: known,
       serverFrom: server?.from ?? -1,
@@ -289,8 +305,12 @@ export function createClock({
       if (unsaved.get(key) === tap) unsaved.delete(key);
       update();
     };
-    const saving = outbox.save(tap).then((answer) => answer === 'on_device');
-    const saved = await inTime(saving, STORE_WAIT_MS).catch(() => false);
+    const saving = outbox.save(tap).then((answer) => {
+      if (answer === 'on_device') taken.add(tap);
+      return answer === 'on_device';
+    });
+    await inTime(saving, STORE_WAIT_MS).catch(() => undefined);
+    const saved = taken.has(tap);
     if (saved) await stored();
     else {
       unsaved.set(key, tap);

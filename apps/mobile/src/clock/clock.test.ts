@@ -791,6 +791,47 @@ describe('whose clock it is', () => {
   });
 });
 
+test('a tap stored late counts as saved, also when saving it again fails', async () => {
+  for (const retried of ['before the store took it', 'after the store took it']) {
+    setSystemTime(CONFIRMED);
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const { change, read } = phone.store;
+    const saves = Promise.withResolvers<void>();
+    const reads = Promise.withResolvers<void>();
+    phone.store.change = async (...asked) => {
+      await saves.promise;
+      return change(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const first = phone.clock.act(BREAK);
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    expect(await first).toBe(false);
+    phone.store.read = async (...asked) => {
+      await reads.promise;
+      return read(...asked);
+    };
+    const locked = Promise.withResolvers<void>();
+    phone.store.change = async () => {
+      await locked.promise;
+      throw new Error('database is locked');
+    };
+    const early = retried.startsWith('before') ? phone.clock.saveAgain() : null;
+    saves.resolve();
+    await quiet();
+    const again = early ?? phone.clock.saveAgain();
+    locked.resolve();
+    await quiet();
+    reads.resolve();
+    expect([retried, await again]).toEqual([retried, true]);
+    await quiet();
+    expect(phone.clock.state().unsaved, retried).toBeNull();
+    expect(await phone.operationsOf(), retried).toHaveLength(1);
+    jest.useRealTimers();
+  }
+});
+
 test('an app that is too old takes no tap, but still saves the one its store refused', async () => {
   const phone = await signedIn();
   phone.phone.database.phone.meddle = (sql) => {
@@ -864,6 +905,27 @@ describe('the way to the browser while the app is too old', () => {
     await quiet();
     expect(phone.session.binding()?.organizationId).toBeNull();
     expect(phone.clock.state().nothingWaits).toBe(false);
+  });
+
+  test('an unsaved tap can still be saved after a new sign-in, whose organization the server no longer names', async () => {
+    const phone = await blocked(untaken);
+    const tap = phone.clock.state().unsaved;
+    expect(tap).not.toBeNull();
+    const binding = phone.session.binding();
+    if (binding) phone.session.end(binding, 'expired');
+    await phone.signIn('ben');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state().unsaved).toBeNull();
+    phone.session.signOutHere();
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state()).toMatchObject({ unsaved: tap, nothingWaits: false });
+    phone.phone.database.phone.meddle = () => undefined;
+    expect(await phone.clock.saveAgain()).toBe(true);
+    expect(await phone.operationsOf()).toEqual([String(tap?.operationId)]);
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, nothingWaits: false });
   });
 
   test('is closed until the phone’s store has answered, and while it takes a tap', async () => {

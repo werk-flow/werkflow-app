@@ -340,6 +340,27 @@ describe('the sign-out', () => {
     expect(signedIn()).toBe(false);
   });
 
+  test('without an answer about the organization a stopped time is still named as one', async () => {
+    for (const outdated of [true, false]) {
+      const phone = await leavingPhone('stay', 'stay');
+      phone.server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+      await phone.outbox.send();
+      phone.session.signOutHere();
+      phone.server.me = outdated ? tooOld : () => Promise.reject(new Error('no connection'));
+      await phone.signIn('anna');
+      await quiet();
+      expect(phone.session.binding()?.organizationId).toBeNull();
+      await phone.leaves();
+      // A version that cannot read the record sends nothing either.
+      phone.phone.database.phone.file?.sqlite.run(
+        `UPDATE time_events SET record = json_set(record, '$.version', 2)`,
+      );
+      await phone.leaves();
+      const stopped = { counts: here(1), stopped: true, outdated, tried: false };
+      expect(phone.questions).toEqual([stopped, stopped]);
+    }
+  });
+
   test('a build without SQLCipher could not check, and says so', async () => {
     const { phone, ask, questions } = await leavingPhone('stay');
     phone.database.phone.cipher = false;
@@ -1297,6 +1318,44 @@ describe('a tap the phone did not store', () => {
       jest.useRealTimers();
     }
     expect(questions).toHaveLength(2);
+  });
+
+  describe('after a new sign-in, whose organization the server no longer names', () => {
+    async function signedInAgain(...choices: UnsavedChoice[]) {
+      const phone = await unsavedBreak(...choices);
+      const { session, server, signIn } = phone;
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+      const { me } = server;
+      server.me = tooOld;
+      await signIn('anna');
+      await quiet();
+      expect(session.binding()?.organizationId).toBeNull();
+      return { ...phone, me };
+    }
+
+    test('is asked about before a sign-out, and gone once its person left in spite of it', async () => {
+      const { signsOut, clock, questions, server, me, signIn } = await signedInAgain('stay', 'leave');
+      expect(await signsOut()).toBe(false);
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(await signsOut()).toBe(true);
+      expect(questions).toEqual([{ canSave: true }, { canSave: true }]);
+      server.me = me;
+      await signIn('anna');
+      await quiet();
+      expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
+    });
+
+    test('is not lost by a choice of its own organization, so nobody is asked', async () => {
+      const { changes, clock, client, server, me, questions } = await signedInAgain();
+      expect(await changes(ORGANIZATION)).toBe(true);
+      server.me = me;
+      expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      await quiet();
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(questions).toEqual([]);
+    });
   });
 
   test('is not offered for saving while the server would refuse it for the phone’s clock', async () => {

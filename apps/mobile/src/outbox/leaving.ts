@@ -93,7 +93,9 @@ export function createLeaving({
     /** Whether only the open app holds a tap that this person has not given up. They can make one during each wait. */
     const holdsTap = (): boolean => {
       const { unsaved } = clock.state();
-      return unsaved !== null && unsaved !== givenUp;
+      // In the organization they leave for, their tap waits for them.
+      const isLeft = leaving.scope === 'person' || unsaved?.owner.organizationId !== leaving.to;
+      return unsaved !== null && unsaved !== givenUp && isLeft;
     };
     /** Offers to save that tap. Answers whether the person still wants to leave. */
     async function saveTap(): Promise<boolean> {
@@ -181,16 +183,14 @@ export function createLeaving({
       let counts: LeavingQuestion['counts'] = null;
       let stopped = false;
       try {
-        const [{ here, elsewhere }, { next }] = await inTime(
-          Promise.all([store.count(owner), store.read(owner)]),
+        const [{ here, elsewhere }, isStopped] = await inTime(
+          Promise.all([store.count(owner), store.isStopped(userId, organizationId)]),
           STORE_WAIT_MS,
         );
         // Until the server has named the organization, nobody knows which of the person's time is another's.
         if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
-        else {
-          counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-          stopped = here > 0 && (!next || next.verdict !== null);
-        }
+        else counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
+        stopped = isStopped;
       } catch (error) {
         // Unsent time may lie in a store nobody can read.
         if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
