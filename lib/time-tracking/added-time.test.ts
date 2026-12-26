@@ -79,6 +79,12 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         240,
         0,
       ),
+      'an admin enters afternoon work before a break that stays open': counted(
+        { liveBreakMinutes: 250 },
+        450,
+        0,
+        ['open_session'],
+      ),
       'by hand beside clocked work': counted('approved', 570, 30),
       'by hand, where the office gave the work to a colleague: the person, then the colleague': counted(
         ['approved', 'pair_overlaps_work'],

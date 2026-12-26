@@ -107,6 +107,22 @@ describe('today’s clock totals', () => {
     expect(totals.timelineSegments).toEqual([{ type: 'work', minutes: 60 }]);
   });
 
+  test('keep later manual work out of a running break and count only closed time', () => {
+    setSystemTime(new Date('2026-09-07T14:10:00.000Z'));
+    const totals = clockDayTotals(
+      [
+        ...liveDayEntriesOf([
+          segment('work', 'work', '2026-09-07T06:00:00.000Z', '2026-09-07T10:00:00.000Z'),
+          segment('running', 'break', '2026-09-07T10:00:00.000Z', null),
+        ]),
+        manualEntry('manual-in', 'clock_in', '2026-09-07T10:30:00.000Z'),
+        manualEntry('manual-out', 'clock_out', '2026-09-07T14:00:00.000Z'),
+      ],
+      true,
+    );
+    expect(totals).toMatchObject({ presenceMinutes: 450, breakMinutes: 0 });
+  });
+
   test('leave a running break to the client, after the work and the break before it', () => {
     setSystemTime(NOW);
     const totals = clockDayTotals(

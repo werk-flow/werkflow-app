@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
+import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import type { TimeEntry } from './types';
 import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
 
@@ -76,6 +77,24 @@ describe('A recorded day’s sessions', () => {
           day.workMinutes - (day.runs.at(-1) ?? 0),
         );
       }),
+    );
+  });
+
+  test('leave a stamped break unpaired and inactive when another clock-in follows', () => {
+    const start = Date.parse('2026-09-07T08:00:00Z');
+    const breakStart = recordedEntry('break', 'break_start', start);
+    fc.assert(
+      fc.property(fc.boolean(), fc.integer({ min: 1, max: 600 }), (tiedClockOut, gap) => {
+        const next = start + gap * MINUTE_MS;
+        const breaks = calculateBreakSessions([
+          breakStart,
+          ...(tiedClockOut ? [recordedEntry('out', 'clock_out', start)] : []),
+          recordedEntry('later-in', 'clock_in', next),
+          recordedEntry('later-out', 'clock_out', next + 60 * MINUTE_MS),
+        ]);
+        expect(breaks).toMatchObject([{ breakStart, breakEnd: null, durationMinutes: null, isOpen: false }]);
+      }),
+      { examples: [[true, 60]] },
     );
   });
 

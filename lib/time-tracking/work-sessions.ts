@@ -196,7 +196,10 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   let onBreak = false;
 
   for (const [index, entry] of activeEntries.entries()) {
-    if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
+    if (
+      currentBreakStart &&
+      (!closesOnStartDay(currentBreakStart, entry) || (entry.entryType === 'clock_in' && !onBreak))
+    ) {
       sessions.push({
         breakStart: currentBreakStart,
         breakEnd: null,
