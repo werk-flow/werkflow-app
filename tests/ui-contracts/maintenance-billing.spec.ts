@@ -493,6 +493,10 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   await page.getByRole('option', { name: 'Termin im Kalender planen', exact: true }).click();
   const hours = dialog.getByLabel('Dauer (Stunden)');
   await hours.fill('1,5');
+  await typeIntoDatePickerById(dialog, 'due-date', '0202-11-20');
+  await hours.press('Enter');
+  await expect(dialog.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+  await typeIntoDatePickerById(dialog, 'due-date', '2037-11-20');
   await hours.press('Enter');
   await hours.press('Enter');
   await expectHeldWrite(page, 'schedule-visit');
@@ -506,6 +510,31 @@ test('Enter plans a due item exactly once, and a lost answer keeps the choice fo
   expect(second?.input).toEqual(first?.input);
   await answerHeldWrite(page, null);
   await expect(dialog).toBeHidden();
+});
+
+test.describe('on a device ahead of Berlin', () => {
+  test.use({ timezoneId: 'Pacific/Kiritimati' });
+
+  test('a new maintenance contract and a new plan keep the day and the year as typed', async ({ page }) => {
+    await openContractFixture(page, 'maintenance-create', { stylesheet: true });
+    for (const { open, date } of [
+      { open: 'Wartungsvertrag erfassen', date: 'coverage-valid-from' },
+      { open: 'Wartungsplan anlegen', date: 'maintenance-first-due' },
+    ]) {
+      await page.getByRole('button', { name: open, exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      for (const { typed, shown } of [
+        { typed: '2037-11-20', shown: '20.11.2037' },
+        { typed: '0202-11-20', shown: '20.11.0202' },
+      ]) {
+        await typeIntoDatePickerById(dialog, date, typed);
+        await page.keyboard.press('Tab');
+        await expect(dialog.locator(`#${date}`)).toHaveText(shown);
+      }
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
 });
 
 test('a contract follow-up names a failed owner read once, takes its retry and saves with the default owner', async ({

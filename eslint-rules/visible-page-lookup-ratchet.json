@@ -9,7 +9,7 @@
   "tests/audit/support/p1-13-steps.ts": 1,
   "tests/audit/support/performance-steps.ts": 7,
   "tests/golden/support/browser-observation.ts": 7,
-  "tests/golden/support/plantafel.ts": 8,
+  "tests/golden/support/plantafel.ts": 7,
   "tests/golden/support/spec-helpers/work-artifact-dialog.ts": 1,
   "tests/golden/support/steps/attention.ts": 5,
   "tests/golden/support/steps/calendar.ts": 7,
