@@ -24,6 +24,7 @@ const reason = (changedFiles: readonly string[] | undefined, imports = graph) =>
 test('a change to the app or to a workspace package it imports selects Android', () => {
   for (const file of [
     'apps/mobile/app.config.ts',
+    'scripts/phone-production.ts',
     'apps/mobile/src/app/ueber.tsx',
     'apps/mobile/e2e/flows/shell.yaml',
     'apps/mobile/assets/icon.png',

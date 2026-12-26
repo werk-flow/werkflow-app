@@ -291,6 +291,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
 
   {
+    path: 'scripts/phone-production.ts',
+    tests: ['lib/security/production-access.test.ts'],
+  },
+  {
     path: 'scripts/prod-watch.ts',
     coveredBy: [
       { module: 'lib/production-watch/watch.ts', test: 'lib/production-watch/watch.test.ts' },

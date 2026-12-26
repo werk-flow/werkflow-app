@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { PRODUCTION_SUPABASE } from '../../scripts/phone-production';
 import { z } from '../zod';
 
 import {
@@ -54,6 +55,7 @@ test('the cloud-backend table of the environments doc yields both Supabase refs'
   expect(refs?.production).toMatch(/^[a-z]{20}$/);
   expect(refs?.dev).toMatch(/^[a-z]{20}$/);
   // The other homes of the production ref agree with the doc the guard reads.
+  expect(PRODUCTION_SUPABASE).toBe(`https://${refs?.production}.supabase.co`);
   for (const file of ['eslint.config.mjs', `${WORKFLOWS_FOLDER}/release.yml`])
     expect(readFileSync(resolve(repositoryRoot, file), 'utf8'), file).toContain(
       refs?.production ?? 'missing',
