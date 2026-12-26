@@ -8,9 +8,10 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { parseRequestListQuery } from '@/lib/requests/list-page';
 import { readRequestPage } from '@/lib/requests/list-page-server';
-import { AnfragenContent, AnfragenContentSkeleton } from '@/components/anfragen/anfragen-content';
+import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { CreateRequestDialog } from '@/components/anfragen/create-request-dialog';
 import { PageActionUnavailable } from '@/components/shared/page-action';
+import { AnfragenContentSkeleton } from '@/components/loading-states/anfragen-page-skeleton';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { REQUEST_LIST } from '@/components/anfragen/request-list-copy';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
@@ -27,17 +28,27 @@ async function requestList({
     logError('anfragen.page.read_failed', error);
     return null;
   });
-  return page && { ...page, query };
+  return { page, query };
 }
 
-async function AnfragenData({ data }: { data: ReturnType<typeof requestList> }) {
-  const page = await data;
-  if (!page) {
-    return (
-      <ListPageContent results={{ kind: 'failed', message: 'Die Anfragen konnten nicht geladen werden' }} />
-    );
-  }
-  return <AnfragenContent {...page} />;
+async function AnfragenData({
+  activeOrgId,
+  data,
+}: {
+  activeOrgId: string;
+  data: ReturnType<typeof requestList>;
+}) {
+  const { page, query } = await data;
+  if (!page) return <AnfragenContent activeOrgId={activeOrgId} query={query} failed />;
+  return (
+    <AnfragenContent
+      activeOrgId={activeOrgId}
+      query={query}
+      entries={page.entries}
+      total={page.total}
+      hasAnyRequest={page.hasAnyRequest}
+    />
+  );
 }
 
 async function CreateRequestDialogData({
@@ -94,16 +105,17 @@ export default async function AnfragenPage({
   const data = requestList({ activeOrgId, searchParams });
   return (
     <ListPage
-      summary={data.then((page) => page && `${page.total} ${page.total === 1 ? 'Anfrage' : 'Anfragen'}`)}
+      summary={data.then(({ page }) => page && `${page.total} ${page.total === 1 ? 'Anfrage' : 'Anfragen'}`)}
       title={REQUEST_LIST.title}
       primary={{
         kind: 'create',
+        docked: true,
         label: REQUEST_LIST.create,
         dialog: <CreateRequestDialogData activeOrgId={activeOrgId} currentUserId={user.id} />,
       }}
     >
       <Suspense fallback={<AnfragenContentSkeleton />}>
-        <AnfragenData data={data} />
+        <AnfragenData activeOrgId={activeOrgId} data={data} />
       </Suspense>
     </ListPage>
   );

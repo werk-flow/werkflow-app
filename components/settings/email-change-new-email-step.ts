@@ -3,6 +3,7 @@
 import { type UseFormReturn } from 'react-hook-form';
 
 import {
+  applyCodeResult,
   applyResultError,
   normalizeEmail,
   type CompletionState,
@@ -31,6 +32,7 @@ type NewEmailStepContext = {
   showBanner: ReturnType<typeof useBanner>['showBanner'];
   setWizardState: (state: EmailChangeWizardState) => void;
   setFormError: (error: string | null) => void;
+  refuseCode: (error: string) => void;
   setCompletionState: (completionState: CompletionState | null) => void;
   setCurrentOtpCode: (value: string) => void;
   setNewEmailOtpCode: (value: string) => void;
@@ -114,6 +116,7 @@ export function createNewEmailStepHandlers(context: NewEmailStepContext): NewEma
     newEmailOtpCode,
     setWizardState,
     setFormError,
+    refuseCode,
     runSaveNewEmail,
     runResendNewEmailOtp,
     runVerifyNewEmailOtp,
@@ -172,7 +175,7 @@ export function createNewEmailStepHandlers(context: NewEmailStepContext): NewEma
 
     const sanitizedCode = newEmailOtpCode.replace(/\D/g, '');
     if (sanitizedCode.length !== 6) {
-      setFormError('Bitte gib den vollständigen sechsstelligen Code ein.');
+      refuseCode('Bitte gib den vollständigen sechsstelligen Code ein.');
       return;
     }
 
@@ -182,7 +185,7 @@ export function createNewEmailStepHandlers(context: NewEmailStepContext): NewEma
       try {
         const previousEmail = currentEmail;
         const result = await verifyNewEmailChangeOtp(sanitizedCode);
-        applyResultError(result, setWizardState, setFormError);
+        applyCodeResult(result, setWizardState, setFormError, refuseCode);
 
         if (!result.success) {
           return;

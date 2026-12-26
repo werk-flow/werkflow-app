@@ -242,7 +242,6 @@ export function SearchableSelectTrigger({
           'focus-field',
           PRESS_FEEDBACK_CLASS,
           FIELD_WORKER_TARGET_CLASS,
-          'aria-invalid:border-destructive',
           field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
           disabled && 'pointer-events-none cursor-not-allowed',
           disabled && !field?.form && 'opacity-50',

@@ -1,6 +1,6 @@
 # Boat budget
 
-The owner's rule (2026-12-23): Boat lives on the machine time its plan includes, shared out by day. The wallet stays untouched. When the plan's time is used up, Boat stops and the owner is asked. No required test is ever dropped: the merge queue runs the same groups on GitHub before it merges.
+The owner's rule (2026-12-23): Boat lives on the machine time its plan includes, shared out by day. The wallet stays untouched, except for a credit the owner releases for one billing period: `CREDIT` in werkflow-planning's `ops/boat-starts.py` names its amount, its period and the wallet balance it must leave. When the plan's time and the credit are used up, Boat stops and the owner is asked. No required test is ever dropped: the merge queue runs the same groups on GitHub before it merges.
 
 ## What runs on Boat
 
@@ -14,14 +14,14 @@ Everything else runs on the workstation ([run checks while you work](testing.md#
 
 ## When the day's time is used up
 
-A day is a UTC day. Its **share** is what the plan had left when the day began, divided by the days left in the billing period. Unused money moves to the later days.
+A day is a UTC day. Its **share** is what the plan and a released credit had left when the day began, divided by the days left in the billing period. Unused money moves to the later days.
 
 | Boat charged today | Boat takes | Everything else |
 | --- | --- | --- |
 | Less than the share | 1, 2 and 3 | |
 | The share or more | 1 and 2 | Runs on a workstation with room (`bun run room`), or after 00:00 UTC |
 | Twice the share or more | 1 | A finished PR with a green `Check` goes to the merge queue without its Boat run. Its Verification section says "No Boat run: the day's stop". Groups the [merge gate](coderabbit.md#the-merge-gate) names must still pass first: run those on a workstation with room |
-| Any, with $2 or less left of the plan | Nothing | As above, until the period ends. The thread that owns `Ops alert: Boat stopped` asks the owner whether the wallet may pay |
+| Any, with $2 or less left of the plan and the credit | Nothing | As above, until the period ends. The thread that owns `Ops alert: Boat stopped` asks the owner whether the wallet may pay |
 
 A run on a workstation is `WERKFLOW_VERIFY_LOCAL=1 bun run test:verify --group <ids>` beside `bun run test:server local`. A refused run started nothing and is no failure. Never start it again to get in.
 
@@ -39,11 +39,11 @@ Boat bills each second a machine runs, so fewer and fuller runs cost less.
 ## How the limit works
 
 - **Source.** The netcup VM, which holds werkflow-planning's `boat-starts` lease (`ops/boat-starts.py`), reads Boat's `GET /limits` for the `WerkFlow` organization every minute with its own key, so the numbers hold every workstation's runs. The spend is the plan's used hours of a `default` machine at Boat's price for such an hour. Every create names the same organization (`boat-api.ts`).
-- **Publication.** It writes `budget` into the lease's state every 10 minutes, and at once when a line of the table is crossed: `spent` of `cap`, `left` (the plan alone), `reserve`, `today`, `allowance` (the share), `day_stop`, `period_end`, `read_at`. A failed read keeps the last good reading beside its `error`, so it ages out. Read it in werkflow-planning with `git fetch origin '+refs/leases/*:refs/leases/*' && git show refs/leases/boat-starts:lease.json`.
+- **Publication.** It writes `budget` into the lease's state every 10 minutes, and at once when a line of the table is crossed: `spent` of `cap`, `left` (the plan and `credit`, the released credit), `reserve`, `today`, `allowance` (the share), `day_stop`, `period_end`, `read_at`. A failed read keeps the last good reading beside its `error`, so it ages out. Read it in werkflow-planning with `git fetch origin '+refs/leases/*:refs/leases/*' && git show refs/leases/boat-starts:lease.json`.
 - **Gate (Tier 2).** Before every start, a run fetches that state without a key (`lib/testing/boat/boat-budget.ts`) and judges it for its kind: `test:verify` as a finished PR's run, every other Boat run as the third kind. A reading over 20 minutes old, one it cannot fetch and an ended period count as used up. Boat is then [unavailable](boat-verification.md#fallback), with the reason in one line. `boat-api.test.ts` fails on a client method that starts a machine past the gate, and `lib/conventions/boat-api-client.test.ts` on any other file that names Boat's API.
 - **Starts.** The plan includes a number of starts a minute, an hour and a day. Past it the wallet would pay, so the [start queue](boat-verification.md#machine-lifetime) accepts only a free start and waits up to 30 minutes for one.
 - **Machines at once.** The owner sets the cap in Boat's dashboard. The lease publishes it as `machine_limit`; `DEFAULT_MACHINE_LIMIT` stands in for a missing value.
-- **Alerts.** Each goes to a thread through ci-alert. `Ops alert: Boat wallet`: the wallet paid something. `Ops alert: Boat daily spend`: the day passed twice its share. `Ops alert: Boat budget`: the share fell under half of an even share of the plan. `Ops alert: Boat stopped`: $2 or less is left. `Ops alert: Boat starts`: 75% of the plan's starts a day. `Ops alert: Boat start counter`: nobody read the budget for 45 minutes.
+- **Alerts.** Each goes to a thread through ci-alert. `Ops alert: Boat wallet`: the wallet paid while the plan still had time, or beyond the credit. `Ops alert: Boat daily spend`: the day passed twice its share. `Ops alert: Boat budget`: the share fell under half of an even share of the plan. `Ops alert: Boat stopped`: $2 or less is left. `Ops alert: Boat starts`: 75% of the plan's starts a day. `Ops alert: Boat start counter`: nobody read the budget for 45 minutes.
 - **The owner's settings.** Auto top-up stays off. Boat's API does not show it, so no alert can watch it. Only the owner changes the plan, the cap of machines at once, or how Boat charges extra starts.
 - **Exposure.** Runs already going finish past every line, each machine for at most 3 hours; the $2 pay for them. A run judges a lease up to a minute old, so a start can still pass just after a line is crossed. A branch without this gate stops only at the last line of the table. `account.read`, on all three workstations' keys, also reads the account, its wallet and its API keys' names, without their secrets.
 - **Measure.** `spent_days` in the lease keeps each UTC day's charges for 14 days. The checkouts' `.agent-logs/boat-runs.jsonl` record each run's machine, commit and cost; a removed worktree takes its records along.

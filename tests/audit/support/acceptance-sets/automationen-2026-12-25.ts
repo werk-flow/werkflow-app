@@ -1,0 +1,181 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { releaseAutomations, seedPhotoLink } from '../../../golden/support/db/photo-cases';
+import {
+  customerAnswer,
+  customerStep,
+  customerWords,
+  fillCustomerContact,
+  openCustomerContact,
+  openCustomerQuestions,
+  redeemCustomerCode,
+  refusedCustomerCode,
+  sendCustomerEntry,
+} from '../../../golden/support/steps/customer-photos';
+import type { TestWorld } from '../../../golden/support/world';
+import { stateCaptureId } from '../acceptance-state-plan';
+import type { StandaloneCaptureSpec } from '../acceptance-rounds';
+import { acceptanceSet, type SetCapture } from '../acceptance-sets';
+import { ensurePhotoCases } from '../photo-case-fixtures';
+
+const screen = {
+  role: 'admin',
+  route: '/automationen',
+  widths: [1280, 375],
+  schemes: ['light', 'dark'],
+} as const;
+const filled = {
+  ...screen,
+  destination: async (world) => {
+    await ensurePhotoCases(world);
+    return { route: '/automationen' };
+  },
+} as const satisfies Partial<SetCapture>;
+
+/** Presses „Link erstellen“ without a name: the field is marked and takes the focus. */
+async function refuseEmpty(scope: Locator): Promise<void> {
+  await scope.getByRole('button', { name: 'Link erstellen', exact: true }).click();
+  await expect(scope.getByText('Bitte gib einen Namen ein.')).toBeVisible();
+}
+
+/** Shows the last stage, which the address names. */
+const lastStage = {
+  ...filled,
+  destination: async (world) => {
+    await ensurePhotoCases(world);
+    return { route: '/automationen?schritt=bereit' };
+  },
+} as const satisfies Partial<SetCapture>;
+
+const customerPage = {
+  screen: '/fotos',
+  widths: [375, 1280],
+  schemes: ['light', 'dark'],
+} as const satisfies Partial<StandaloneCaptureSpec>;
+
+const openLink = async (page: Page, world: TestWorld): Promise<void> => {
+  await page.goto(await seedPhotoLink(world));
+  await expect(customerStep(page, 'Was ist bei Ihnen los?')).toBeVisible();
+};
+const openQuestions = async (page: Page, world: TestWorld): Promise<void> => {
+  await openCustomerQuestions(page, await seedPhotoLink(world), 'Heizung');
+  await customerAnswer(page, 'Das warme Wasser').click();
+  await customerWords(page).fill('Seit heute früh bleibt das Wasser kalt.');
+};
+const openContact = async (page: Page, world: TestWorld): Promise<void> => {
+  await openQuestions(page, world);
+  await openCustomerContact(page);
+};
+
+// The page behind the link, step by step (werk-flow/werkflow-planning#1277). Every visit opens a link of its own.
+const customerSteps: readonly StandaloneCaptureSpec[] = [
+  { id: 'kunde-start', ...customerPage, visit: openLink },
+  {
+    id: 'kunde-thema',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openLink(page, world);
+      await page.getByRole('button', { name: 'Los geht’s', exact: true }).click();
+    },
+  },
+  { id: 'kunde-fragen', ...customerPage, visit: openQuestions },
+  {
+    id: 'kunde-kontakt',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openContact(page, world);
+      await fillCustomerContact(page);
+    },
+  },
+  {
+    id: 'kunde-kontakt-luecke',
+    ...customerPage,
+    visit: async (page, world) => {
+      await openContact(page, world);
+      await sendCustomerEntry(page);
+      await expect(page.getByRole('button', { name: 'Trotzdem senden', exact: true })).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-gesendet',
+    ...customerPage,
+    visit: async (page, world) => {
+      await page.goto(await seedPhotoLink(world, 'received'));
+      await expect(customerStep(page, 'Alles ist angekommen')).toBeVisible();
+    },
+  },
+  {
+    id: 'kunde-unbekannter-link',
+    ...customerPage,
+    visit: async (page) => {
+      await page.goto(`/fotos#${'x'.repeat(43)}`);
+      await expect(customerStep(page, 'Dieser Link gilt nicht mehr')).toBeVisible();
+    },
+  },
+  { id: 'kunde-code', ...customerPage },
+  {
+    id: 'kunde-code-falsch',
+    ...customerPage,
+    visit: async (page) => {
+      await redeemCustomerCode(page, 'ACDE-FGHJ');
+      await expect(refusedCustomerCode(page)).toBeVisible();
+    },
+  },
+  {
+    id: stateCaptureId('kunde-start', 'loading'),
+    ...customerPage,
+    state: 'loading',
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/oeffnen', () => undefined);
+      await page.goto(await seedPhotoLink(world));
+    },
+  },
+  {
+    id: stateCaptureId('kunde-start', 'error'),
+    ...customerPage,
+    state: 'error',
+    visit: async (page, world) => {
+      await page.route('**/api/fotos/oeffnen', (route) => route.abort());
+      await page.goto(await seedPhotoLink(world));
+    },
+  },
+  { id: 'kunde-datenschutz', ...customerPage, screen: '/fotos/datenschutz' },
+];
+
+// werk-flow/werkflow-planning#1276: „Automationen“ with its chart, a stage's customers and the photo link. The page
+// reads on the server, so its failed read is the server render's region error, which no browser capture can force.
+acceptanceSet({
+  id: 'automationen-2026-12-25',
+  captures: [
+    { id: 'admin-automationen', ...filled, view: { kind: 'page' } },
+    { id: 'buero-automationen-bereit', ...lastStage, role: 'buero', view: { kind: 'page' } },
+    {
+      id: stateCaptureId('admin-automationen', 'loading'),
+      ...filled,
+      view: { kind: 'page' },
+      state: 'loading',
+    },
+    {
+      id: 'admin-automationen-leer',
+      ...screen,
+      view: { kind: 'page' },
+      session: 'outsider',
+      destination: async (world) => {
+        await releaseAutomations(world.outsider.orgId);
+        return { route: '/automationen' };
+      },
+    },
+    {
+      id: 'admin-neuer-link',
+      ...filled,
+      view: { kind: 'dialog', opener: 'settings.photo-link' },
+      act: refuseEmpty,
+    },
+    {
+      id: 'admin-link-weitergeben',
+      ...filled,
+      view: { kind: 'dialog', opener: 'settings.photo-link-reminder' },
+    },
+    { id: 'admin-kunde-loeschen', ...filled, view: { kind: 'dialog', opener: 'settings.photo-case-delete' } },
+  ],
+  standalone: customerSteps,
+});

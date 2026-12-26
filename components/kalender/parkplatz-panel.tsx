@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
+  error: React.ReactElement | null;
   onClose: () => void;
   memberNames: Record<string, string>;
   /** null until the first successful load, so a missing context stays distinguishable. */
@@ -217,21 +218,20 @@ function ParkplatzCard({
  */
 export function ParkplatzPanel({
   jobs,
+  error,
   onClose,
   memberNames,
   parkingContexts,
-  onEditContext,
-  onDispatchJob,
-  onScheduleJob,
+  ...actions
 }: ParkplatzPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { registerDropZone, startDrag } = useCalendarDrag();
 
   useEffect(() => {
     const element = panelRef.current;
-    if (!element) return;
+    if (!element || error) return;
     return registerDropZone({ zone: 'parkplatz', element });
-  }, [registerDropZone]);
+  }, [registerDropZone, error]);
 
   useEffect(() => {
     // Escape closes the panel unless a dialog above it owns the key, or its page hides it
@@ -263,16 +263,20 @@ export function ParkplatzPanel({
         <div className="flex items-center gap-2">
           <ParkingSquare className="size-5 text-parked" aria-hidden="true" />
           <h2 className="text-base font-semibold">Parkplatz</h2>
-          <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>
+          {!error && <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>}
         </div>
         <Button variant="ghost" size="icon" label="Parkplatz schließen" onClick={onClose}>
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>
 
+      {error}
       {/* The bottom clearance keeps the last card's actions free of the clock button, which floats over the panel. */}
-      <div className="flex-1 space-y-2 overflow-y-auto p-3 pb-24">
-        {jobs.length === 0 ? (
+      <div
+        inert={!!error}
+        className={cn('flex-1 space-y-2 overflow-y-auto p-3 pb-24', error && 'opacity-60')}
+      >
+        {!error && jobs.length === 0 ? (
           <EmptyState
             title="Noch keine geparkten Aufträge"
             reason="Geparkt ist, was du bewusst noch nicht einplanst."
@@ -287,9 +291,7 @@ export function ParkplatzPanel({
               showContext={Boolean(parkingContexts)}
               memberNames={memberNames}
               startDrag={startDrag}
-              onEditContext={onEditContext}
-              onDispatchJob={onDispatchJob}
-              onScheduleJob={onScheduleJob}
+              {...actions}
             />
           ))
         )}

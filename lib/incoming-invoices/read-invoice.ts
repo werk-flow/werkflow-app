@@ -13,6 +13,7 @@ import {
   centsOf,
   elementDay,
   isForeignAmount,
+  isStatedAmount,
   one,
   priceCentsOf,
   quantityOf,
@@ -202,6 +203,22 @@ function readServicePeriod(root: XmlElement, syntax: InvoiceSyntax) {
   return start === null && end === null ? { start: day, end: day, several } : { start, end, several };
 }
 
+/**
+ * Whether the payment terms grant a discount for early payment. Text counts by the word alone, which
+ * XRechnung's `#SKONTO#` lines hold too, unless „kein“, „ohne“ or „nicht“ stands right before it.
+ * „skonto“ may end a compound such as „Barskonto“. The word is looked for first and only then what
+ * stands before it, so that a crafted file of 20 MB stays fast.
+ */
+const SKONTO_WORD =
+  /(?=skont[oi]|\bskto\b|\bdiscount)(?<!\b(?:keine?n?|ohne|nicht|no)\s+(?:abzug\s+von\s+)?)/i;
+
+function statesSkonto(root: XmlElement, syntax: InvoiceSyntax): boolean {
+  return (
+    syntax.paymentDiscounts.some((path) => all(root, path).some(isStatedAmount)) ||
+    all(root, syntax.paymentTerms).some(({ text }) => SKONTO_WORD.test(text))
+  );
+}
+
 /** Reads one invoice XML; throws NotReadable with the reason when it gives no values. */
 export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
   const document = readXmlTree(bytes, Object.values(INVOICE_SYNTAXES));
@@ -250,5 +267,8 @@ export function readInvoiceXml(bytes: Uint8Array): ReadInvoice {
     findings.push({ kind: 'not_kept', code: 'price_in_another_unit' });
   if (due.several) findings.push({ kind: 'not_kept', code: 'several_due_dates' });
   if (service.several) findings.push({ kind: 'not_kept', code: 'several_delivery_dates' });
+  if (all(root, syntax.rounding).some(isStatedAmount))
+    findings.push({ kind: 'not_kept', code: 'rounding_amount' });
+  if (statesSkonto(root, syntax)) findings.push({ kind: 'not_kept', code: 'skonto_terms' });
   return { values, findings, syntax: name, document, taxRowCount: all(root, syntax.taxes).length };
 }

@@ -75,7 +75,7 @@ describe('the employment state in a member row', () => {
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment,
+      employment: { ...employment, earlier: [] },
     });
     const record: EmployeeRecord = {
       id: 'record',
@@ -115,7 +115,9 @@ describe('the employment state in a member row', () => {
             currentUserRole="admin"
             onRoleChange={async () => null}
             targetsByUserId={target && { member: target }}
-            personnelByUserId={{ member: { record, hasPendingInvite: false, currentCondition: null } }}
+            personnelByUserId={{
+              member: { record, hasPendingInvite: false, loginDeleted: false, currentCondition: null },
+            }}
           />
         </BannerProvider>
       </AppRouterContext.Provider>,

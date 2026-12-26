@@ -15,7 +15,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 // later send of it is accepted or the office settles it. The record holds the
 // caller the server identified, the kind, the outcome, the code, the device's
 // times and the job or material line the payload names; never the payload's
-// text. The database function owns once-per-operation and the settlement.
+// text. The database functions own once-per-operation and the settlement.
 
 type FieldSyncEnvelope = z.output<typeof fieldSyncEnvelopeSchema>;
 

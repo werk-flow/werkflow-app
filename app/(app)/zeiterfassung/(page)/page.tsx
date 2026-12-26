@@ -2,7 +2,8 @@ import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
-import { PageHeaderActions } from '@/components/shared/page-action';
+import { EmptyState } from '@/components/ui/empty-state';
+import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungContent } from '@/components/zeiterfassung/zeiterfassung-content';
 import { ZeiterfassungContentSkeleton } from '@/components/loading-states/zeiterfassung-content-skeleton';
 import { getCurrentClockState } from '@/lib/time-tracking/clock-state-actions';
@@ -21,7 +22,7 @@ import {
   getWeekBounds,
 } from '@/lib/time-tracking/weekly';
 import {
-  getEffectiveResponsibilityHolderForActor,
+  findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -96,24 +97,18 @@ async function ZeiterfassungData({
   if (!membersRead.success) {
     return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
-  // The holder lookups below return null both for "not responsible" and for a
-  // failed read; the render-cached state tells the two apart, so a failed
-  // read never hides the approval tab as if the caller had no approvals.
+  // A failed read never hides the approval tab as if the caller had no approvals.
   if (!responsibilityState) {
     return <RegionLoadError title="Die Zeiterfassung konnte nicht geladen werden" />;
   }
-  const [timeApprovalHolder, leaveApprovalHolder] = await Promise.all([
-    getEffectiveResponsibilityHolderForActor({
-      organizationId: activeOrgId,
-      responsibility: 'time_approval',
-      actorUserId: userId,
-    }),
-    getEffectiveResponsibilityHolderForActor({
-      organizationId: activeOrgId,
-      responsibility: 'leave_approval',
-      actorUserId: userId,
-    }),
-  ]);
+  const timeApprovalHolder = findEffectiveResponsibilityHolder(responsibilityState, {
+    responsibility: 'time_approval',
+    actorUserId: userId,
+  });
+  const leaveApprovalHolder = findEffectiveResponsibilityHolder(responsibilityState, {
+    responsibility: 'leave_approval',
+    actorUserId: userId,
+  });
 
   return (
     <ZeiterfassungContent
@@ -123,7 +118,7 @@ async function ZeiterfassungData({
       canApproveLeave={Boolean(leaveApprovalHolder)}
       isAdmin={isAdmin}
       currentUserRole={currentUserRole}
-      initialTab={tab === 'approvals' || tab === 'history' ? tab : 'overview'}
+      initialView={timeViewOf(tab, Boolean(timeApprovalHolder ?? leaveApprovalHolder))}
       members={membersRead.members}
       initialOverview={initialOverview}
     />
@@ -138,7 +133,13 @@ export default async function ZeiterfassungPage({ searchParams }: ZeiterfassungP
   const [{ tab }, { user, membership }] = await Promise.all([searchParams, resolvePageMembership()]);
 
   if (!membership) {
-    return <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>;
+    return (
+      <EmptyState
+        title="Noch keine Organisation ausgewählt"
+        reason="Arbeitszeiten gehören zu einer Organisation."
+        nextStep="Wähle zuerst eine Organisation aus."
+      />
+    );
   }
 
   const activeOrgId = membership.orgId;
@@ -148,9 +149,7 @@ export default async function ZeiterfassungPage({ searchParams }: ZeiterfassungP
   return (
     <>
       {/* Outside the Suspense boundary: the action stays usable while the tabs load. */}
-      <PageHeaderActions>
-        <ManualEntryButton currentUserId={user.id} />
-      </PageHeaderActions>
+      <ManualEntryButton currentUserId={user.id} />
       <Suspense fallback={<ZeiterfassungContentSkeleton />}>
         <ZeiterfassungData
           activeOrgId={activeOrgId}

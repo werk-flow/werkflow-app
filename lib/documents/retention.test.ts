@@ -24,7 +24,7 @@ describe('earlyDeletionRefusal', () => {
 });
 
 describe('documentDateRange', () => {
-  test('a paused partial year and a date before 1900 lie outside, 1900-01-01 inside', () => {
+  test('a year of two or three digits and a date before 1900 lie outside, 1900-01-01 inside', () => {
     const range = documentDateRange('2026-11-07');
     expect(isDocumentDateInRange('0020-03-14', range)).toBe(false);
     expect(isDocumentDateInRange('1899-12-31', range)).toBe(false);

@@ -11,7 +11,10 @@ import type { ReviewStamp } from './types';
 // time_approval responsibility for each person, and only then their review
 // state, before it writes.
 
-type ReviewEntry = Pick<Tables<'time_entries'>, 'id' | 'user_id' | 'status' | 'timestamp'>;
+export type ReviewEntry = Pick<
+  Tables<'time_entries'>,
+  'id' | 'user_id' | 'status' | 'entry_type' | 'timestamp'
+>;
 
 /**
  * Every requested entry of the organization; otherwise the refusal. An entry of
@@ -25,7 +28,7 @@ export async function readEntriesForReview(
   const { data: entries, error: entriesError } = await readInBatches(ids, (batch) =>
     admin
       .from('time_entries')
-      .select('id, user_id, status, timestamp')
+      .select('id, user_id, status, entry_type, timestamp')
       .eq('organization_id', organizationId)
       .in('id', [...batch]),
   );

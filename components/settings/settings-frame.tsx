@@ -1,27 +1,40 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { memo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { PlainButton } from '@/components/ui/plain-button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { AREA_PICKER_CLASS, SettingsNavGroups, type AreaPickerProps } from './settings-nav';
+import {
+  AREA_PICKER_CLASS,
+  AreaPickerContext,
+  SettingsNavGroups,
+  focusDestination,
+  focusPicker,
+} from './settings-nav';
 import { SettingsShell } from './settings-shell';
+import { useSettingsNavigation } from './use-settings-header';
 
 /**
  * The settings area with its working picker. The organization switch's loading screen uses SettingsShell
  * alone (settings-nav.tsx names the reason).
  */
 export function SettingsFrame({ children }: { children: ReactNode }) {
-  return <SettingsShell picker={AreaPicker}>{children}</SettingsShell>;
+  return (
+    <AreaPicker>
+      <SettingsShell>{children}</SettingsShell>
+    </AreaPicker>
+  );
 }
 
-const AreaPicker = memo(function AreaPicker({ groups, ariaLabel, onDismiss }: AreaPickerProps) {
+/** The sheet stands above the pages, so it stays open while a page replaces its loading screen and its button. */
+function AreaPicker({ children }: { children: ReactNode }) {
+  const { groups, ariaLabel } = useSettingsNavigation();
   const [open, setOpen] = useState(false);
   const selected = useRef<string | null>(null);
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
+  const button = useMemo(
+    () => (
       <SheetTrigger asChild>
         <PlainButton
           aria-label={ariaLabel}
@@ -31,12 +44,19 @@ const AreaPicker = memo(function AreaPicker({ groups, ariaLabel, onDismiss }: Ar
           <ChevronDown className="size-4" />
         </PlainButton>
       </SheetTrigger>
+    ),
+    [ariaLabel],
+  );
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <AreaPickerContext value={button}>{children}</AreaPickerContext>
       <SheetContent
         size="panel"
         aria-describedby={undefined}
         onCloseAutoFocus={(event) => {
-          if (selected.current) event.preventDefault();
-          onDismiss(selected.current);
+          event.preventDefault();
+          if (!selected.current) focusPicker();
+          focusDestination(selected.current);
           selected.current = null;
         }}
       >
@@ -53,4 +73,4 @@ const AreaPicker = memo(function AreaPicker({ groups, ariaLabel, onDismiss }: Ar
       </SheetContent>
     </Sheet>
   );
-});
+}

@@ -10,7 +10,6 @@ import type { PlanningExtrasRead } from './use-calendar-range-data';
 type ParkingReadOptions = {
   isScopeActive: () => boolean;
   isAdminOrManager: boolean;
-  reportReadFailure: () => void;
 };
 
 /**
@@ -20,30 +19,32 @@ type ParkingReadOptions = {
  * optimistic edit through `updateParkedJobs` stays unconfirmed until the next
  * read replaces the list (lib/ui/unconfirmed.ts).
  */
-export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailure }: ParkingReadOptions) {
+export function useParkedJobs({ isScopeActive, isAdminOrManager }: ParkingReadOptions) {
   const [parked, setParked] = useState<{ jobs: CalendarJob[]; unconfirmed: boolean }>({
     jobs: [],
     unconfirmed: false,
   });
+  const [parkedJobsFailed, setParkedJobsFailed] = useState(false);
   const parkedJobsRequestIdRef = useRef(0);
   const parkedJobsLoadedRef = useRef(false);
   const readParkedJobs = useCallback(
     async (onlyEvents: boolean): Promise<boolean> => {
       if (!isScopeActive() || !isAdminOrManager) return false;
       const requestId = ++parkedJobsRequestIdRef.current;
-      const result = await readInBackground('parked-jobs', {});
+      const result = await readInBackground('parked-jobs', {}).catch(() => null);
       if (!isScopeActive() || parkedJobsRequestIdRef.current !== requestId) return false;
-      if (!result.success) {
-        reportReadFailure();
+      if (!result?.success) {
+        setParkedJobsFailed(true);
         return false;
       }
       // Nothing moves under a drag or the cursor: the live view reads once after the hold.
       if (onlyEvents && liveUpdatesHeld()) return true;
+      setParkedJobsFailed(false);
       setParked({ jobs: result.jobs, unconfirmed: false });
       parkedJobsLoadedRef.current = true;
       return true;
     },
-    [reportReadFailure, isAdminOrManager, isScopeActive],
+    [isAdminOrManager, isScopeActive],
   );
   const fetchParkedJobs = useCallback(() => readParkedJobs(false), [readParkedJobs]);
   const readPlanningExtras = useCallback<PlanningExtrasRead>(
@@ -56,6 +57,7 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
     [],
   );
   return {
+    parkedJobsFailed,
     parkedJobs: parked.jobs,
     parkedJobsUnconfirmed: parked.unconfirmed,
     updateParkedJobs,
@@ -78,34 +80,35 @@ export function useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailu
 export function useParkingContexts({
   isScopeActive,
   isAdminOrManager,
-  reportReadFailure,
   organizationId,
 }: ParkingReadOptions & { organizationId: string }) {
   const [parkingContexts, setParkingContexts] = useState<Map<string, JobParkingContext> | null>(null);
+  const [contextsFailed, setContextsFailed] = useState(false);
   const parkingContextsRef = useRef<Map<string, JobParkingContext> | null>(null);
   const parkingContextsRequestIdRef = useRef(0);
   const readParkingContexts = useCallback(
     async (onlyEvents: boolean): Promise<boolean> => {
       const requestId = ++parkingContextsRequestIdRef.current;
       if (!isScopeActive() || !isAdminOrManager) return false;
-      const result = await readInBackground('job-parking-contexts', {});
+      const result = await readInBackground('job-parking-contexts', {}).catch(() => null);
       if (!isScopeActive() || parkingContextsRequestIdRef.current !== requestId) return false;
-      if (!result.success) {
-        reportReadFailure();
+      if (!result?.success) {
+        setContextsFailed(true);
         return false;
       }
       if (onlyEvents && liveUpdatesHeld()) return true;
       const next = new Map(result.contexts.map((context) => [context.jobId, context]));
       parkingContextsRef.current = next;
+      setContextsFailed(false);
       setParkingContexts(next);
       return true;
     },
-    [isAdminOrManager, reportReadFailure, isScopeActive],
+    [isAdminOrManager, isScopeActive],
   );
   const fetchParkingContexts = useCallback(() => readParkingContexts(false), [readParkingContexts]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the read sets state only after its awaited response, never synchronously
     void fetchParkingContexts();
   }, [fetchParkingContexts, organizationId]);
-  return { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts };
+  return { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts };
 }

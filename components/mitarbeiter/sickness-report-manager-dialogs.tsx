@@ -3,6 +3,8 @@
 import { useState, useLayoutEffect } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
+import { useClosedMonthsNote } from '@/components/zeiterfassung/use-closed-months-note';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -18,6 +20,8 @@ import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { logError } from '@/lib/logging';
 
+import { savedSicknessContent } from './sickness-report-saved';
+
 const END_DATE_FAILURES = [
   'invalid_dates',
   'invalid_range',
@@ -27,13 +31,8 @@ const END_DATE_FAILURES = [
 ];
 const END_DATE_FAILED = 'Das Enddatum konnte nicht gespeichert werden.';
 
-export function ManagerEndDialog({
-  report,
-  onClose,
-}: {
-  report: SicknessReport;
-  onClose: (saved: boolean) => void;
-}) {
+/** The end date, its checks and its save; `saved` holds what the office reads after it. */
+function useManagerEndForm(report: SicknessReport, onClose: (saved: boolean) => void) {
   const todayIso = getBusinessTodayIso();
   const { showBanner } = useBanner();
   const [endDate, setEndDate] = useState<string>(
@@ -44,6 +43,7 @@ export function ManagerEndDialog({
   const [attempted, setAttempted] = useState(false);
   const endDateError = endDate ? undefined : 'Bitte wähle ein Enddatum aus.';
   const [refusal, setRefusal] = useState<string>();
+  const saved = useClosedMonthsNote('office', onClose);
   useLayoutEffect(() => {
     if (refusal) focusFirstInvalidField({ 'manager-sickness-end': refusal });
   }, [refusal]);
@@ -60,7 +60,7 @@ export function ManagerEndDialog({
       const result = await runSave({ reportId: report.id, endDate });
       if (result.success) {
         showBanner({ variant: 'success', message: 'Das Enddatum wurde gespeichert.' });
-        onClose(true);
+        saved.finishSave(result.closedMonths);
       } else {
         const message = describeFailure(result.error, SICKNESS_ERROR_MESSAGES, END_DATE_FAILED);
         if (END_DATE_FAILURES.includes(result.error)) setRefusal(message);
@@ -72,37 +72,62 @@ export function ManagerEndDialog({
     }
   };
 
+  const changeEndDate = (date: Date | undefined) => {
+    setRefusal(undefined);
+    setEndDate(date ? toLocalDateString(date) : '');
+  };
+  const fieldError = attempted ? (endDateError ?? refusal) : undefined;
+  return { endDate, changeEndDate, fieldError, isSaving, error, saved, handleSubmit };
+}
+
+export function ManagerEndDialog({
+  report,
+  onClose,
+}: {
+  report: SicknessReport;
+  onClose: (saved: boolean) => void;
+}) {
+  const { endDate, changeEndDate, fieldError, isSaving, error, saved, handleSubmit } = useManagerEndForm(
+    report,
+    onClose,
+  );
   return (
     <DialogLayout
       open
       size="md"
-      onOpenChange={(open) => !open && onClose(false)}
+      onOpenChange={(open) => !open && saved.close()}
       title="Enddatum setzen"
-      description={`Krankmeldung vom ${formatSicknessRange(report)}.`}
-      state={{
-        kind: 'form',
-        form: {
-          kind: 'ready',
-          sections: [
-            {
-              fields: (
-                <EndDateField
-                  error={attempted ? (endDateError ?? refusal) : undefined}
-                  value={endDate}
-                  disabled={isSaving}
-                  onChange={(date) => {
-                    setRefusal(undefined);
-                    setEndDate(date ? toLocalDateString(date) : '');
-                  }}
-                />
-              ),
-            },
-          ],
-          onSubmit: handleSubmit,
-          submit: { label: 'Enddatum speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
-          error,
-        },
-      }}
+      description={
+        saved.note ? 'Das Enddatum ist gespeichert.' : `Krankmeldung vom ${formatSicknessRange(report)}.`
+      }
+      state={
+        saved.note
+          ? {
+              kind: 'ready',
+              ...savedSicknessContent(<SavedAbsenceNote>{saved.note}</SavedAbsenceNote>, saved.close),
+            }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                sections: [
+                  {
+                    fields: (
+                      <EndDateField
+                        error={fieldError}
+                        value={endDate}
+                        disabled={isSaving}
+                        onChange={changeEndDate}
+                      />
+                    ),
+                  },
+                ],
+                onSubmit: handleSubmit,
+                submit: { label: 'Enddatum speichern', pending: isSaving, pendingLabel: 'Wird gespeichert…' },
+                error,
+              },
+            }
+      }
     />
   );
 }
@@ -209,19 +234,15 @@ export function EvidenceDialog({
 
 const CANCEL_FAILED = 'Die Meldung konnte nicht storniert werden.';
 
-export function ManagerCancelDialog({
-  report,
-  onClose,
-}: {
-  report: SicknessReport;
-  onClose: (saved: boolean) => void;
-}) {
+/** The reason and the save of a cancellation; `saved` holds what the office reads after it. */
+function useManagerCancelForm(report: SicknessReport, onClose: (saved: boolean) => void) {
   const { showBanner } = useBanner();
   const [reason, setReason] = useState('');
   const { run: runSave, isPending: isSaving } = useServerAction(cancelSicknessReport);
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const reasonError = reason.trim() ? undefined : 'Bitte gib einen Grund für die Stornierung an.';
+  const saved = useClosedMonthsNote('office', onClose);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,7 +260,7 @@ export function ManagerCancelDialog({
           variant: 'success',
           message: 'Die Krankmeldung wurde storniert.',
         });
-        onClose(true);
+        saved.finishSave(result.closedMonths);
       } else {
         setError(describeFailure(result.error, SICKNESS_ERROR_MESSAGES, CANCEL_FAILED));
       }
@@ -249,40 +270,64 @@ export function ManagerCancelDialog({
     }
   };
 
+  const fieldError = attempted ? reasonError : undefined;
+  return { reason, setReason, fieldError, isSaving, error, saved, handleSubmit };
+}
+
+export function ManagerCancelDialog({
+  report,
+  onClose,
+}: {
+  report: SicknessReport;
+  onClose: (saved: boolean) => void;
+}) {
+  const form = useManagerCancelForm(report, onClose);
+  const { reason, setReason, fieldError, isSaving, error, saved, handleSubmit } = form;
   return (
     <DialogLayout
       open
       size="md"
-      onOpenChange={(open) => !open && onClose(false)}
+      onOpenChange={(open) => !open && saved.close()}
       title="Krankmeldung stornieren"
-      description={`Die Krankmeldung vom ${formatSicknessRange(report)} wird storniert und zählt nicht mehr als Abwesenheit.`}
+      description={
+        saved.note
+          ? 'Die Krankmeldung ist storniert.'
+          : `Die Krankmeldung vom ${formatSicknessRange(report)} wird storniert und zählt nicht mehr als Abwesenheit.`
+      }
       showDescriptionOnPhone
-      state={{
-        kind: 'form',
-        form: {
-          kind: 'ready',
-          onSubmit: handleSubmit,
-          submit: {
-            label: 'Stornieren',
-            variant: 'destructive',
-            pending: isSaving,
-            pendingLabel: 'Wird storniert…',
-          },
-          error,
-          sections: [
-            {
-              fields: (
-                <ManagerCancelReasonField
-                  reason={reason}
-                  setReason={setReason}
-                  error={attempted ? reasonError : undefined}
-                  isSaving={isSaving}
-                />
-              ),
-            },
-          ],
-        },
-      }}
+      state={
+        saved.note
+          ? {
+              kind: 'ready',
+              ...savedSicknessContent(<SavedAbsenceNote>{saved.note}</SavedAbsenceNote>, saved.close),
+            }
+          : {
+              kind: 'form',
+              form: {
+                kind: 'ready',
+                onSubmit: handleSubmit,
+                submit: {
+                  label: 'Stornieren',
+                  variant: 'destructive',
+                  pending: isSaving,
+                  pendingLabel: 'Wird storniert…',
+                },
+                error,
+                sections: [
+                  {
+                    fields: (
+                      <ManagerCancelReasonField
+                        reason={reason}
+                        setReason={setReason}
+                        error={fieldError}
+                        isSaving={isSaving}
+                      />
+                    ),
+                  },
+                ],
+              },
+            }
+      }
     />
   );
 }

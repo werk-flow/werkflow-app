@@ -77,7 +77,7 @@ function clockDay(segments: readonly TimeSegmentFact[], date: string): ClockDayT
   const dayEnd = new Date(berlinMidnightMs(addLocalDays(date, 1)) - 1);
   const entries = entriesIn(segments, dayStart, dayEnd);
   setSystemTime(dayEnd);
-  return clockDayTotals(entries, dayEnd, true);
+  return clockDayTotals(entries, true);
 }
 
 /**

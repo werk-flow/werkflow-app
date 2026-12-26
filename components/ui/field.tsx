@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useId, useState, type ReactNode } from 'react';
 
 import { ErrorText } from '@/components/ui/error-text';
 import { Label } from '@/components/ui/label';
@@ -54,26 +54,29 @@ export function useRemainingCharacters(value: unknown, maxLength: number | undef
       : null;
   const shown =
     remaining !== null && maxLength !== undefined && remaining <= maxLength / 5 ? remaining : null;
-  useEffect(() => {
+  // Before the paint, so the line never appears a frame late and moves what stands below.
+  useLayoutEffect(() => {
     setRemaining?.(shown);
   }, [setRemaining, shown]);
-  useEffect(() => () => setRemaining?.(null), [setRemaining]);
+  useLayoutEffect(() => () => setRemaining?.(null), [setRemaining]);
 }
 
-/** Frame shared by editable controls in the form layout. */
+/** Frame shared by editable controls in the form layout. An invalid one is red at its edge and just inside it. */
 export function formControlClass(
   disabled: boolean | undefined,
   invalid: React.AriaAttributes['aria-invalid'],
 ) {
+  const wrong = invalid === true || invalid === 'true';
   return cn(
     'bg-card px-2.5 md:text-action',
-    disabled ? 'border-border bg-muted text-muted-foreground' : 'hover:border-muted-foreground',
-    (invalid === true || invalid === 'true') && 'ring-1 ring-inset ring-destructive',
+    disabled ? 'border-border bg-muted text-muted-foreground' : !wrong && 'hover:border-muted-foreground',
+    wrong && 'border-destructive ring-1 ring-inset ring-destructive',
   );
 }
 
 export interface FieldProps {
-  density?: 'form';
+  /** `table` is a cell of `FieldTable`: the control keeps its look, and its error never widens the column. */
+  density?: 'form' | 'table';
   label: ReactNode;
   /** Control id. Generated when omitted; the control reads it from context. */
   htmlFor?: string;
@@ -108,6 +111,11 @@ function focusField(event: React.MouseEvent<HTMLLabelElement>) {
   control?.focus();
 }
 
+function fieldLayoutClass(density: FieldProps['density']): string {
+  if (density === 'form') return 'min-w-0 self-start gap-1.5';
+  return density === 'table' ? 'gap-1.5' : 'gap-2';
+}
+
 function fieldLabelClass(form: boolean, hideLabel: boolean): string {
   return cn(
     form && 'text-action leading-normal',
@@ -135,7 +143,6 @@ export function Field({
   const controlId = htmlFor ?? generatedId;
   const labelId = `${controlId}-label`;
   const requiredDescriptionId = required ? `${controlId}-required` : undefined;
-  const layout = form ? 'min-w-0 self-start gap-1.5' : 'gap-2';
   const helpClass = cn('text-xs text-muted-foreground', form && 'leading-normal');
   const descriptionId = description ? `${controlId}-description` : undefined;
   const shownError = error || controlError;
@@ -158,7 +165,7 @@ export function Field({
         setRemaining,
       }}
     >
-      <div data-slot="field" className={cn('grid', layout, className)}>
+      <div data-slot="field" className={cn('grid', fieldLayoutClass(density), className)}>
         <Label
           id={labelId}
           htmlFor={controlId}
@@ -188,10 +195,10 @@ export function Field({
         )}
         {remaining !== null && (
           <p id={remainingId} className={cn(helpClass, 'tabular-nums')}>
-            {remaining === 1 ? 'Noch 1 Zeichen' : `Noch ${remaining} Zeichen`}
+            {remaining > 0 ? `Noch ${remaining} Zeichen` : 'Zeichenlimit erreicht'}
           </p>
         )}
-        <ErrorText id={errorId} field={form}>
+        <ErrorText id={errorId} field={!!density} className={cn(density === 'table' && 'w-0 min-w-full')}>
           {shownError}
         </ErrorText>
       </div>

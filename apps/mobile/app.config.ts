@@ -48,6 +48,22 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
   return withAndroidManifest(checked, (android) => {
     supabaseOf(variant);
     allowCleartextForTest(AndroidConfig.Manifest.getMainApplicationOrThrow(android.modResults), variant);
+    // Keep phones without a camera eligible on Google Play even when a screen asks for CAMERA.
+    const { manifest } = android.modResults;
+    const cameraFeatures = [
+      'android.hardware.camera',
+      'android.hardware.camera.any',
+      'android.hardware.camera.autofocus',
+      'android.hardware.camera.flash',
+    ];
+    manifest['uses-feature'] = [
+      ...(manifest['uses-feature'] ?? []).filter(
+        (feature) => !cameraFeatures.includes(feature.$['android:name']),
+      ),
+      ...cameraFeatures.map((name) => ({
+        $: { 'android:name': name, 'android:required': 'false' as const },
+      })),
+    ];
     return android;
   });
 }
@@ -56,6 +72,10 @@ function forBuild(config: ExpoConfig, variant: AppVariant): ExportedConfig {
 // config plugins by `expo prebuild` and never committed (decision 0013).
 export default function appConfig({ config }: Pick<ConfigContext, 'config'>): ExportedConfig {
   const variant = appVariantNamed(process.env.APP_VARIANT);
+  const raw = process.env.APP_BUILD_NUMBER;
+  const buildNumber = Number(raw);
+  if (raw !== undefined && (!/^\d+$/.test(raw) || buildNumber < 1 || buildNumber > 2_100_000_000))
+    throw new Error('APP_BUILD_NUMBER must be a whole number from 1 to 2,100,000,000.');
   const { applicationId, name } = APP_VARIANTS[variant];
   const app: ExpoConfig = {
     ...config,
@@ -65,13 +85,28 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     scheme: applicationId,
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
-    ios: { bundleIdentifier: applicationId, supportsTablet: false },
+    ios: {
+      bundleIdentifier: applicationId,
+      supportsTablet: false,
+      ...(raw === undefined ? {} : { buildNumber: String(buildNumber) }),
+    },
     // Nothing of the app belongs in a backup: a new phone signs in.
     android: {
       package: applicationId,
+      ...(raw === undefined ? {} : { versionCode: buildNumber }),
       allowBackup: false,
-      // expo-secure-store brings them for keys behind a face or a finger, which this app does not use.
-      blockedPermissions: ['android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'],
+      // expo-secure-store adds biometrics and expo-network declares Wi-Fi access it never uses.
+      // Expo's template adds storage (also in expo-file-system), overlays and vibration.
+      // The debug manifests declare the performance monitor's overlay separately.
+      blockedPermissions: [
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
+        'android.permission.ACCESS_WIFI_STATE',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.VIBRATE',
+      ],
     },
     plugins: [
       'expo-router',
@@ -82,8 +117,10 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       // no veil of the system over it, and light buttons in both themes.
       ['expo-navigation-bar', { enforceContrast: false, style: 'light' }],
       ['expo-font', fontFiles()],
-      // The key of the stored session (src/session/phone-vault.ts). It asks for no face or finger.
+      // The keys of the stored session and the store (src/session/phone-vault.ts, src/store/phone-database.ts). It asks for no face or finger.
       ['expo-secure-store', { faceIDPermission: false }],
+      // The store is encrypted (src/store/device-store.ts), and it searches no text.
+      ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],
     experiments: { typedRoutes: true },
     // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).

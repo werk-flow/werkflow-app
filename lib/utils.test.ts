@@ -99,6 +99,13 @@ describe('parseIsoLocalDate', () => {
     expect(parseIsoLocalDate('kein Datum')).toBeUndefined();
   });
 
+  test('keeps a year below 100 instead of reading it as 19xx', () => {
+    const date = parseIsoLocalDate('0026-12-10');
+    expect(date?.getFullYear()).toBe(26);
+    expect(date?.getHours()).toBe(0);
+    if (date) expect(toLocalDateString(date)).toBe('0026-12-10');
+  });
+
   test('round-trips with toLocalDateString', () => {
     const date = parseIsoLocalDate('2026-09-13');
     expect(date).toBeDefined();
@@ -174,6 +181,7 @@ describe('formatBerlin', () => {
     dayMonthTime: { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' },
     shortDateTime: { dateStyle: 'short', timeStyle: 'short' },
     dateTime: { dateStyle: 'medium', timeStyle: 'short' },
+    dateTimeWithZone: { dateStyle: 'medium', timeStyle: 'long' },
     weekdayDateTime: {
       weekday: 'short',
       day: '2-digit',
@@ -230,6 +238,7 @@ describe('formatBerlin', () => {
       dayMonthTime: '03.09., 10:15',
       shortDateTime: '03.09.26, 10:15',
       dateTime: '03.09.2026, 10:15',
+      dateTimeWithZone: '03.09.2026, 10:15:00 MESZ',
       weekdayDateTime: 'Do., 03.09.2026, 10:15',
       longWeekdayDateTime: 'Donnerstag, 03.09.2026, 10:15',
     };

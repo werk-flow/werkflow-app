@@ -23,11 +23,6 @@ const world = installActionWorld({
   organization_members: [{ organization_id: ORGANIZATION_A, user_id: CALLER_ID, role: 'employee' }],
   time_entries: [],
 });
-const canonicalEntries = { ...(await import('@/lib/time-tracking/canonical-entries')) };
-mock.module('@/lib/time-tracking/canonical-entries', () => ({
-  ...canonicalEntries,
-  getCanonicalTimeEntries: async () => ({ success: true, entries: [], runningSegments: new Map() }),
-}));
 mock.module('@/lib/time-corrections/approved-projection', () => ({
   loadApprovedCorrectionProjection: async () => [],
 }));

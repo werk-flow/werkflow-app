@@ -4,7 +4,9 @@ import 'server-only';
 // employee's period, pushed in the order prepare_time_period stores them.
 
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { employmentOf, type EmploymentRow, isEmployedBetween } from '@/lib/personnel/employment';
 import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
 import {
@@ -29,12 +31,12 @@ const BREAK_REQUIRED_ABOVE_MINUTES = 360;
 /** The period facts the findings read: a narrow slice of the preparation's shared state. */
 type FindingShared = Pick<PeriodShared, 'startInstant' | 'endInstant'> & {
   sources: Pick<PeriodSources, 'sessions' | 'correctionRequests' | 'correctionRevisions'>;
-  index: Pick<PeriodShared['index'], 'dates' | 'entriesByEmployee'>;
+  index: Pick<PeriodShared['index'], 'dates' | 'entriesByEmployee' | 'pendingByEmployee'>;
   payloads: Pick<PeriodShared['payloads'], 'findingPayload'>;
 };
 
 type EmployeeFindingInput = {
-  employee: Pick<PeriodEmployee, 'id' | 'user_id' | 'entry_date' | 'exit_date'>;
+  employee: Pick<PeriodEmployee, 'id' | 'user_id'> & EmploymentRow;
   /** The gaps that kept the month from being calculated (`employeeSetupGaps`). */
   setupGaps: readonly UncomputedResultCause[];
   policiesByDate: PeriodPolicies;
@@ -206,6 +208,27 @@ function pushPendingCorrectionFinding({
     });
 }
 
+/** Blocks the close for entered time that waits for approval, with its days, whether the person is in the period or not. */
+function pushPendingTimeFinding({
+  employee,
+  shared,
+}: Pick<EmployeeFindingInput, 'employee' | 'shared'>): void {
+  const pending = shared.index.pendingByEmployee.get(employee.id) ?? [];
+  if (pending.length > 0)
+    shared.payloads.findingPayload.push({
+      employee_record_id: employee.id,
+      local_date: null,
+      finding_kind: 'pending_time',
+      severity: 'close_blocked',
+      source_fingerprint: hashPayload({
+        employee: employee.id,
+        kind: 'pending_time',
+        entries: pending.map((entry) => entry.id),
+      }),
+      explanation: { dates: [...new Set(pending.map(entryBusinessDate))].sort() },
+    });
+}
+
 function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
   const { employee, calculation, intervals, targetsByDate } = input;
   const { findingPayload } = input.shared.payloads;
@@ -227,6 +250,7 @@ function pushEmployeeReviewFindings(input: EmployeeFindingInput): void {
       explanation: describeRecordedTime(unallocated),
     });
   pushPendingCorrectionFinding(input);
+  pushPendingTimeFinding(input);
   const absenceConflictDates = calculation.activityBuckets
     .filter(
       (bucket) =>
@@ -387,26 +411,22 @@ function pushTimeOutsideEmploymentFinding(
   const recorded = partsInPeriod(input.intervals, shared).filter(
     ({ activityKind }) => activityKind !== 'break',
   );
-  const { entry_date: entry, exit_date: exit } = employee;
-  // Only days of the period become instants: an exit date like 9999-12-31 has no next day to convert.
-  const employed = shared.index.dates.filter(
-    (date) => (entry === null || entry <= date) && (exit === null || date <= exit),
+  const employment = employmentOf(employee);
+  // Days in a row read as one part. Only days of the period become instants: an exit date like
+  // 9999-12-31 has no next day to convert.
+  const spans: Array<{ start: string; endExclusive: string }> = [];
+  for (const date of shared.index.dates) {
+    if (isEmployedBetween(employment, date, date)) continue;
+    const last = spans.at(-1);
+    if (last?.endExclusive === date) last.endExclusive = addLocalDays(date, 1);
+    else spans.push({ start: date, endExclusive: addLocalDays(date, 1) });
+  }
+  const outside = spans.flatMap(({ start, endExclusive }) =>
+    partsInPeriod(recorded, {
+      startInstant: getBerlinInstant(`${start}T00:00`),
+      endInstant: getBerlinInstant(`${endExclusive}T00:00`),
+    }),
   );
-  const firstDay = employed.at(0);
-  const lastDay = employed.at(-1);
-  const outside =
-    firstDay === undefined || lastDay === undefined
-      ? recorded
-      : [
-          ...partsInPeriod(recorded, {
-            startInstant: shared.startInstant,
-            endInstant: getBerlinInstant(`${firstDay}T00:00`),
-          }),
-          ...partsInPeriod(recorded, {
-            startInstant: getBerlinInstant(`${addLocalDays(lastDay, 1)}T00:00`),
-            endInstant: shared.endInstant,
-          }),
-        ];
   if (outside.length === 0) return false;
   const explanation = describeRecordedTime(outside);
   shared.payloads.findingPayload.push({
@@ -422,9 +442,9 @@ function pushTimeOutsideEmploymentFinding(
 
 /**
  * The findings of a person the period leaves out by today's entry and exit date: their recorded time
- * blocks, and so does an open correction. Without recorded time, a person of the period's last close
- * needs an approval to leave it; the finding gives no reason, because only Admin and Büro may know of an
- * absence.
+ * blocks, and so does an open correction or time that waits for approval. Without recorded time, a person
+ * of the period's last close needs an approval to leave it; the finding gives no reason, because only
+ * Admin and Büro may know of an absence.
  */
 export function pushLeftOutEmployeeFindings(
   input: Pick<EmployeeFindingInput, 'employee' | 'intervals' | 'shared'> & { wasInLastClose: boolean },
@@ -441,6 +461,7 @@ export function pushLeftOutEmployeeFindings(
       explanation: {},
     });
   pushPendingCorrectionFinding(input);
+  pushPendingTimeFinding(input);
 }
 
 /** Pushes one employee's findings: integrity first, then review, then warnings. */

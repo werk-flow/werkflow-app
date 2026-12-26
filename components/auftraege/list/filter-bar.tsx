@@ -118,7 +118,7 @@ export function FilterBar({
     onFiltersChange({ ...filters, [key]: value });
   };
 
-  const customerSearch = useJobEntityOptions({ kind: 'clients', purpose: 'filter' }, filters.clientIds);
+  const customerSearch = useJobEntityOptions({ kind: 'clients' }, filters.clientIds);
 
   const filterFields = (
     <FilterBarFields
@@ -140,6 +140,7 @@ export function FilterBar({
             aria-label="Aufträge durchsuchen"
             value={localSearch}
             onValueChange={handleSearchValueChange}
+            className="h-11 md:h-9"
           />
         ),
         toggle: <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />,

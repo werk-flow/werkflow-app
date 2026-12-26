@@ -53,9 +53,9 @@ const UNSAVED_DATE_MESSAGE =
 
 /**
  * The typed document date. The picker reports every typed segment, a lone day
- * digit or a paused year included, so the date stays a draft until
+ * digit or a year of three digits included, so the date stays a draft until
  * „Speichern“: only a date the user confirms reaches the audited write, and
- * only inside the document date range (a paused „20“ is the year 20). The
+ * only inside the document date range. The
  * draft outlives a refused save, so the user can retry it, and gives way to
  * the stored date once saved. Filing refuses while a draft differs, since it
  * would file the stored date, not the shown one.

@@ -1,5 +1,5 @@
-import { Plus } from 'lucide-react';
-import type { ComponentProps, ReactElement } from 'react';
+import { Plus, Stamp, Upload } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { ListContentFrame, ListPageFrame } from '@/components/shared/list-page-frame';
 import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -7,12 +7,17 @@ import { lastListPage } from '@/lib/ui/list-pagination';
 
 export { ListPageRows } from '@/components/shared/list-page-frame';
 
-/** The action creates a record unless its page names another icon. */
+const ACTION_ICONS = { plus: Plus, stamp: Stamp, upload: Upload };
+
 export function ListPage({
-  icon = <Plus aria-hidden="true" />,
+  icon = 'plus',
   ...props
-}: Omit<ComponentProps<typeof ListPageFrame>, 'icon'> & { icon?: ReactElement }) {
-  return <ListPageFrame {...props} icon={icon} />;
+}: Omit<ComponentProps<typeof ListPageFrame>, 'icon'> & {
+  /** What the primary action does: create a record, release invoices or upload files. */
+  icon?: keyof typeof ACTION_ICONS;
+}) {
+  const Icon = ACTION_ICONS[icon];
+  return <ListPageFrame {...props} icon={<Icon aria-hidden="true" />} />;
 }
 
 type Pagination = ComponentProps<typeof ListPagination> | { loading: true; total: number; pageSize?: number };

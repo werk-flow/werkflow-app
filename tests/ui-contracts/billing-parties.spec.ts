@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectDockedActions } from './dialog-actions';
 import { openContractFixture } from './open-fixture';
 
 // Two office users opened the same Auftraggeber and Rechnungsempfänger: a
@@ -174,6 +175,25 @@ test('a newer version that arrives before a failed reread never replaces the kep
   await expect(auftraggeber).toContainText('WEG Lindenstraße 5');
   await expect(dialog.getByText(/Hier stehen jetzt die aktuellen Angaben/)).toHaveCount(0);
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the dialog says what saving copies and keeps its button in view`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await openContractFixture(page, 'billing-parties', { stylesheet: true });
+    await page.getByRole('button', { name: 'Rechnung ändern', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Auftraggeber und Rechnungsempfänger' });
+    await expectDockedActions(dialog.locator('[data-pattern-region="actions"]'));
+    await expect(dialog.getByRole('button', { name: 'Speichern', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText(/werden beim Speichern übernommen/)).toBeInViewport({ ratio: 1 });
+
+    const top = async (name: string) =>
+      (await dialog.getByRole('combobox', { name, exact: true }).boundingBox())?.y;
+    const auftraggeber = await top('Auftraggeber');
+    if (width === 375) expect(await top('Rechnungsempfänger')).toBeGreaterThan(auftraggeber ?? 0);
+    else expect(await top('Rechnungsempfänger')).toBe(auftraggeber);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
 
 // The default recipient is the Auftraggeber; the Rechnungsempfänger the
 // Einsatzort records is one click away, named with its role, and the save

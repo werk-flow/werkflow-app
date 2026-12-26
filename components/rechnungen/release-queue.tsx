@@ -1,6 +1,5 @@
 'use client';
 
-import { Stamp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactElement } from 'react';
 
@@ -130,7 +129,7 @@ export function ReleaseQueue({
         title={RELEASE_PAGE.title}
         back={RELEASE_PAGE.back}
         summary={RELEASE_PAGE.summary}
-        icon={<Stamp aria-hidden="true" />}
+        icon="stamp"
         primary={
           batch.length === 0
             ? null

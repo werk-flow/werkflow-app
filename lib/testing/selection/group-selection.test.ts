@@ -61,6 +61,12 @@ const groups = [
   ),
   browser('audit:security:account', 'scope', ['*'], ['tests/audit/security/account.spec.ts']),
   browser(
+    'audit:security:caller-identity',
+    'own-test',
+    ['*'],
+    ['tests/audit/security/caller-identity.spec.ts'],
+  ),
+  browser(
     'audit:performance:calendar',
     'release-only',
     ['planning'],
@@ -76,7 +82,7 @@ const groups = [
 ];
 const CRITICAL = ['golden:gg-00', 'golden:p1-21'];
 const VISUAL = 'audit:visual';
-const CHEAP = ['static:docs', 'static:dependencies', 'unit:all', 'ui:contracts', 'sql:p1-21'];
+const CHEAP = ['static:docs', 'unit:all', 'ui:contracts', 'sql:p1-21'];
 function select(
   changedFiles: string[],
   unresolvedGroupIds: string[] = [],
@@ -86,7 +92,7 @@ function select(
 }
 const browserOnly = (ids: string[]): string[] => ids.filter((id) => /^(golden|audit):/.test(id));
 
-test('the cheap gates and the advisory check are always in a change plan', () => {
+test('the cheap gates are always in a change plan, the advisory check only for changed dependency inputs', () => {
   expect(select([])).toEqual(CHEAP);
   // A file of a kind no rule knows selects the visual references: they fail open.
   expect(select(['docs-free/script.ts'])).toEqual([...CHEAP, VISUAL]);
@@ -97,10 +103,9 @@ test('the cheap gates and the advisory check are always in a change plan', () =>
     );
   expect(reason(['bun.lock'])).toEqual({ reason: 'Dependency inputs changed', changedFiles: ['bun.lock'] });
   expect(reason([], ['static:dependencies'])?.reason).toBe('Unresolved result');
-  // Probe: without this row a new advisory surfaced only when the lockfile changed.
-  expect(reason(['app/(app)/kalender/page.tsx'])?.reason).toBe(
-    'Advisory check; a pass stays reusable for 24 hours',
-  );
+  // An advisory published overnight stops no change that did not bring it in.
+  expect(reason(['app/(app)/kalender/page.tsx'])).toBeUndefined();
+  expect(select([], [], 'release')).toContain('static:dependencies');
 });
 
 test('a product file selects the critical journeys and the permission groups that declare its scope', () => {
@@ -153,6 +158,7 @@ test('a group outside the critical set and the permission groups runs only when 
 
 test('the critical journeys, the core table and the visual references are the whole answer for product code no scope owns', () => {
   const account = 'audit:security:account';
+  const caller = 'audit:security:caller-identity';
   const all = [...CRITICAL, VISUAL];
   const expectations: readonly (readonly [string, string[]])[] = [
     // Shared controls and tokens leave the layout sweeps to full runs (decision 0007, amendment 2026-10-29).
@@ -162,13 +168,21 @@ test('the critical journeys, the core table and the visual references are the wh
     ['app/globals.css', all],
     ['fonts/text.woff2', all],
     ['postcss.config.mjs', all],
-    ['patches/@supabase%2Fssr@0.7.0.patch', [...CRITICAL, account, VISUAL]],
+    ['patches/@supabase%2Fssr@0.7.0.patch', [...CRITICAL, account, caller, VISUAL]],
     ['proxy.ts', [...CRITICAL, account, VISUAL]],
     ['lib/auth/actions.ts', [...CRITICAL, account, VISUAL]],
+    ['lib/auth/identity-errors.ts', [...CRITICAL, account, caller, VISUAL]],
+    ['lib/supabase/server.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/supabase/session-guard.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/supabase/admin.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/security/same-origin.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/org/action-context.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/org/page-context.ts', [...CRITICAL, caller, VISUAL]],
+    ['lib/field-sync/caller.ts', [...CRITICAL, caller, VISUAL]],
     ['app/(auth)/login/page.tsx', [...CRITICAL, account, VISUAL]],
-    ['lib/data/cached.ts', [...CRITICAL, account, VISUAL]],
-    ['package.json', [...CRITICAL, account, VISUAL]],
-    ['<environment>', [...CRITICAL, account, VISUAL]],
+    ['lib/data/cached.ts', [...CRITICAL, account, caller, VISUAL]],
+    ['package.json', [...CRITICAL, account, caller, VISUAL]],
+    ['<environment>', [...CRITICAL, account, caller, VISUAL]],
     ['hooks/use-live-view.ts', all],
     ['lib/data/background-reads.ts', all],
     ['packages/database-types/database.types.ts', all],

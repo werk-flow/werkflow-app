@@ -39,12 +39,10 @@ export function FieldWorkPackOverview({
     tables: [
       'work_artifacts',
       'jobs',
+      // An Anlage, or the job's customer, site or contact: an employee may not select those rows.
       'job_equipment_signals',
       'projects',
       'job_assignments',
-      'clients',
-      'client_contacts',
-      'client_sites',
       // An office decision on the job's access proposal shows on the Einsatzort.
       'site_access_proposals',
       'job_instruction_items',

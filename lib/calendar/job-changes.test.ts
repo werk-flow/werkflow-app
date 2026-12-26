@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { CalendarJob } from '@/lib/jobs/types';
-import { applyChanges, daysBetween, inverseChanges, jobInputFrom, planningInputFrom } from './job-changes';
+import {
+  applyChanges,
+  daysBetween,
+  inverseChanges,
+  jobInputFrom,
+  planningInputFrom,
+  shownVisit,
+} from './job-changes';
 
 function visit(overrides: Partial<CalendarJob> = {}): CalendarJob {
   return {
@@ -65,6 +72,14 @@ describe('applyChanges', () => {
 
   test('a bar-edge drag sets the span from the start', () => {
     expect(applyChanges(visit(), { durationDays: 4 }).endDateExclusive).toBe('2026-10-09');
+  });
+});
+
+describe('shownVisit', () => {
+  test('names the version and the people of a card, and nothing while an unsaved gesture is on it', () => {
+    const card = visit({ version: 3 });
+    expect(shownVisit(card)).toEqual({ shown: { version: 3, employeeRecordIds: ['record-a'] } });
+    expect(shownVisit(applyChanges(card, { plannedTime: '09:00' }))).toEqual({});
   });
 });
 

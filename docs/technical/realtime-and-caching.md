@@ -15,7 +15,7 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ### Add Realtime data
 
-1. Confirm the UI needs live updates a route refresh cannot serve.
+1. Confirm a route refresh falls short.
 2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
 3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
 
@@ -75,7 +75,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 
 ## Verify your work
 
-1. Run `bun run check:changed`, `bun run test:ui`, and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
+1. Run `bun run test:ui` and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
 2. Look at the change in the browser: the first frame after the click, the confirmed state, a failed write, and a second signed-in session.
 3. Record in the slice record whether a new reader may be cached across requests, with the reason.
 
@@ -140,8 +140,9 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-- `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
-- Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
+- `lib/data/background-reads.ts` is the closed registry: each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
+- Every such GET returns a private, non-cacheable response.
+- A background read whose connection breaks before an answer repeats once after a second, unless offline or aborted (`lib/data/repeat-broken-read.ts`).
 
 ### Live list pages
 
@@ -162,7 +163,7 @@ The two live-view hooks implement the contract; a surface never re-implements it
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 
-The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. Failed reads follow rule 5. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
+The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
 
 ## Latency targets
 

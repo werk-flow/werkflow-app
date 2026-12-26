@@ -275,6 +275,7 @@ function jobEntriesPage(args: Row) {
       completedJobCount: 0,
       inProgressJobCount: 0,
       parkedJobCount: 0,
+      cancelledJobCount: 0,
       assignedUserIds: [],
     }));
   const section = (rows: typeof entries) => ({

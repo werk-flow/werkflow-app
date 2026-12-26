@@ -9,7 +9,9 @@
 // another Büro member). Every other write is one function call in the caller's
 // organization, so the function's org-scoped lookup refuses the foreign id and
 // nothing changes. Only the proposer withdraws an open request. A period
-// preparation takes its source fingerprint before it reads a source.
+// preparation takes its source fingerprint before it reads a source. A database
+// failure of the preparation or the export answers the action's own failure and
+// logs its code; a named refusal reaches the caller as itself.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import {
@@ -478,6 +480,68 @@ assert.deepEqual(
   [[]],
   'the preparation read a period source before its source fingerprint, or took none',
 );
+assertCallerScopedCalls(world);
+
+// A database failure is answered with the action's own failure and logged with its code; a named
+// refusal of the same function reaches the caller as itself and is no failure to log.
+const logged: unknown[][] = [];
+const writeError = console.error;
+console.error = (...parts: unknown[]) => void logged.push(parts);
+const loggedSince = () => logged.splice(0);
+const timeout = { code: '57014', message: 'canceling statement due to statement timeout' };
+const refusedWith = (name: string, error: { code: string; message: string }) => {
+  world.rpc = (call) => (call.name === name ? { data: null, error } : boundaryRpc(call));
+};
+refusedWith('get_time_period_source_fingerprint', timeout);
+assert.deepEqual(await prepareTimePeriod(forms.prepare()), { success: false, error: 'prepare_failed' });
+assert.deepEqual(loggedSince(), [['prepareTimePeriod failed', { code: '57014' }]]);
+refusedWith('get_time_period_source_fingerprint', { code: 'P0001', message: 'forbidden' });
+assert.deepEqual(await prepareTimePeriod(forms.prepare()), forbidden);
+assert.deepEqual(loggedSince(), []);
+
+const ownPeriodId = '84000000-0000-4000-8000-000000000021';
+const inOwnOrganization = (row: Record<string, unknown>) => [{ organization_id: ORGANIZATION_A, ...row }];
+world.tables = {
+  ...seededTables,
+  time_periods: inOwnOrganization({
+    id: ownPeriodId,
+    period_start_date: '2026-10-01',
+    period_end_date: '2026-10-31',
+    current_calculation_id: 'calculation',
+    current_close_version_id: 'close',
+  }),
+  time_period_calculations: inOwnOrganization({ id: 'calculation' }),
+  time_period_close_versions: inOwnOrganization({ id: 'close', closed_at: '2026-11-02T08:00:00.000Z' }),
+  payroll_mapping_profiles: inOwnOrganization({ current_version_id: 'mapping' }),
+  payroll_mapping_versions: inOwnOrganization({ id: 'mapping' }),
+};
+const exportFailed = { success: false, error: 'export_failed' };
+refusedWith('reserve_payroll_export', timeout);
+assert.deepEqual(await generatePayrollExport(forms.period(ownPeriodId)), exportFailed);
+assert.deepEqual(loggedSince(), [['generatePayrollExport failed', { code: '57014' }]]);
+refusedWith('reserve_payroll_export', { code: 'P0001', message: 'missing_employee_mapping' });
+assert.deepEqual(await generatePayrollExport(forms.period(ownPeriodId)), {
+  success: false,
+  error: 'missing_employee_mapping',
+});
+assert.deepEqual(loggedSince(), []);
+
+// The reserved export's own read fails: the export ends as failed with the database's code as its reason.
+const storedReasons: unknown[] = [];
+world.rpc = (call) => {
+  if (call.name === 'reserve_payroll_export') {
+    world.failingTables.add('payroll_exports');
+    return { data: 'export', error: null };
+  }
+  if (call.name !== 'fail_payroll_export') return boundaryRpc(call);
+  storedReasons.push(call.args.p_failure_reason);
+  return { data: null, error: null };
+};
+assert.deepEqual(await generatePayrollExport(forms.period(ownPeriodId)), exportFailed);
+assert.deepEqual(storedReasons, ['provider_error:08006']);
+assert.deepEqual(loggedSince(), [['generatePayrollExport failed', { code: '08006' }]]);
+world.failingTables.delete('payroll_exports');
+console.error = writeError;
 assertCallerScopedCalls(world);
 world.tables = seededTables;
 world.rpc = boundaryRpc;

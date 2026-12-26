@@ -66,6 +66,8 @@ export function Marker({
   const icon = Glyph && (
     <Glyph aria-hidden className={cn('w-3.5 shrink-0', sign.family ? 'absolute h-3.5' : 'h-5')} />
   );
+  // The 12 px line is 4 px lower than its sign. Its words move down to the sign, and no line grows.
+  const drops = wrap && secondary && (sign.family !== null || icon);
   return (
     <span
       data-slot="marker"
@@ -74,6 +76,8 @@ export function Marker({
         wrap ? 'items-start' : 'items-center whitespace-nowrap',
         secondary ? 'text-xs' : 'text-action',
         sign.family === null && !icon && ['glyph before:size-3.5', sign.glyph],
+        // A glyph without a disc is lower than its line: half of what is left stands above it.
+        wrap && sign.family === null && !icon && (secondary ? 'before:my-px' : 'before:my-0.75'),
       )}
     >
       {sign.family === null ? (
@@ -86,32 +90,7 @@ export function Marker({
           {icon}
         </span>
       )}
-      {children}
+      {drops ? <span className="relative top-0.5">{children}</span> : children}
     </span>
-  );
-}
-
-const lines = {
-  open: 'var(--neutral-line)',
-  planned: 'var(--info-line)',
-  running: 'var(--ongoing-line)',
-  waiting: 'var(--warning-line)',
-  done: 'var(--success-line)',
-  parked: 'var(--parked-line)',
-  problem: 'var(--destructive-line)',
-} satisfies Record<StatusFamily, string>;
-
-/** The figure's label supplies the meaning. The mark keeps just the family's fill and line. */
-export function FigureMarker({ family, bar }: { family: StatusFamily; bar?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        bar ? 'h-2 rounded-xs' : 'size-2.5 shrink-0 rounded-full',
-        'border',
-        familyColor(family, ''),
-      )}
-      style={{ borderColor: lines[family], width: bar ? 22 : undefined }}
-    />
   );
 }

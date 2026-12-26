@@ -10,6 +10,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { buildLegacyIntervals } from './legacy-intervals';
 
+import { earlierEmploymentsBetween, employmentOf } from '@/lib/personnel/employment';
 import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { calculateEmployeePeriod, hasScheduleTargets } from './calculation';
@@ -361,6 +362,8 @@ function appendEmployeePeriodResults(
     overtime_candidate_minutes: calculation.overtimeCandidateMinutes,
     closing_balance_minutes: calculation.closingBalanceMinutes,
     authoritative_targets: calculation.hasAuthoritativeTargets,
+    // Not stored: prepare_time_period refuses a month whose targets missed one of them.
+    earlier_employments: earlierEmploymentsBetween(employmentOf(employee), bounds.start, bounds.end).length,
   });
   pushEmployeeFindings({
     employee,

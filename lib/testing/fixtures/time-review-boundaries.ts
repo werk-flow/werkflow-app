@@ -31,6 +31,8 @@ const fitterApproved = '6e000000-0000-4000-8000-000000000102';
 const apprenticePending = '6e000000-0000-4000-8000-000000000103';
 const apprenticeApproved = '6e000000-0000-4000-8000-000000000104';
 const bueroPending = '6e000000-0000-4000-8000-000000000105';
+const apprenticeOldPending = '6e000000-0000-4000-8000-000000000106';
+const fitterMidnightEnd = '6e000000-0000-4000-8000-000000000107';
 const otherOrganizationPending = '6e000000-0000-4000-8000-000000000201';
 
 const entry = (id: string, userId: string, status: string, organizationId = ORGANIZATION_A) => ({
@@ -39,7 +41,8 @@ const entry = (id: string, userId: string, status: string, organizationId = ORGA
   user_id: userId,
   entry_type: 'clock_in',
   status,
-  timestamp: '2026-10-13T06:00:00.000Z',
+  // Each on a day of its own, so approving the pending one breaks no order.
+  timestamp: status === 'pending' ? '2026-10-13T06:00:00.000Z' : '2026-10-12T06:00:00.000Z',
   created_at: '2026-10-13T09:00:00.000Z',
   updated_at: '2026-10-13T09:00:00.000Z',
   job_id: null,
@@ -72,6 +75,12 @@ const world = installActionWorld({
     entry(apprenticePending, apprenticeId, 'pending'),
     entry(apprenticeApproved, apprenticeId, 'approved'),
     entry(bueroPending, bueroId, 'pending'),
+    {
+      ...entry(fitterMidnightEnd, fitterId, 'pending'),
+      entry_type: 'clock_out',
+      timestamp: '2026-06-01T22:00:00.000Z',
+    },
+    { ...entry(apprenticeOldPending, apprenticeId, 'pending'), timestamp: '2026-04-14T06:00:00.000Z' },
     entry(otherOrganizationPending, bueroId, 'pending', ORGANIZATION_B),
   ],
   // Role defaults decide: Admin approves Büro and employees, Büro approves employees.
@@ -90,8 +99,14 @@ Object.defineProperty(world.tables, 'organization_responsibility_configurations'
     return configurations;
   },
 });
-world.rpc = ({ args }) => ({
-  data: Array.isArray(args.p_entry_ids) ? args.p_entry_ids.length : 0,
+world.rpc = ({ name, args }) => ({
+  // No correction is approved; the review reads them before it approves.
+  data:
+    name === 'read_time_correction_applications'
+      ? []
+      : Array.isArray(args.p_entry_ids)
+        ? args.p_entry_ids.length
+        : 0,
   error: null,
 });
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
@@ -104,7 +119,12 @@ async function refusalsOf(requests: readonly string[][]): Promise<unknown[]> {
   world.rpcCalls.length = 0;
   const results = [];
   for (const entryIds of requests) results.push(await reviewEntries(entryIds, 'approved'));
-  assert.deepEqual(world.rpcCalls, [], 'a refused review reached the database function');
+  // The recorded days are read beside the responsibility; a refused review may read, never write.
+  assert.deepEqual(
+    world.rpcCalls.filter(({ name }) => name !== 'read_time_correction_applications'),
+    [],
+    'a refused review reached the database function',
+  );
   assert.deepEqual(statuses(), statusesBefore, 'a refused review changed an entry');
   return results;
 }
@@ -166,6 +186,41 @@ assert.equal(
   'the responsibility state loaded once per person, not once per decision',
 );
 assert.deepEqual(
-  world.rpcCalls.map(({ name, args }) => [name, args.p_organization_id, args.p_actor_id]),
-  [['review_time_entries', ORGANIZATION_A, adminId]],
+  world.rpcCalls.map(({ name, args }) => [name, args.p_organization_id, args.p_actor_id ?? null]),
+  [
+    ['read_time_correction_applications', ORGANIZATION_A, null],
+    ['review_time_entries', ORGANIZATION_A, adminId],
+  ],
 );
+
+// A selection over months reads each filed day alone, with only the people who filed on it. The
+// function of the approved corrections shows it: the three reads of a day share one scope.
+const readsOf = () =>
+  world.rpcCalls
+    .filter(({ name }) => name === 'read_time_correction_applications')
+    .map(({ args }) => [String(args.p_from), args.p_to, args.p_user_ids])
+    .sort(([left], [right]) => String(left).localeCompare(String(right)));
+const backlog = [apprenticeOldPending, fitterPending, apprenticePending];
+world.rpcCalls.length = 0;
+assert.equal(Reflect.get(await reviewEntries(backlog, 'approved'), 'success'), true);
+assert.deepEqual(readsOf(), [
+  ['2026-04-13T22:00:00.000Z', '2026-04-14T22:00:00.000Z', [apprenticeId]],
+  ['2026-10-12T22:00:00.000Z', '2026-10-13T22:00:00.000Z', [fitterId, apprenticeId]],
+]);
+// An end at midnight closes the day before, so that day is read; alone it breaks the day's order.
+world.rpcCalls.length = 0;
+assert.deepEqual(await reviewEntries([fitterMidnightEnd], 'approved'), {
+  success: false,
+  error: 'correction_timeline_conflict',
+});
+assert.deepEqual(readsOf(), [['2026-05-31T22:00:00.000Z', '2026-06-01T22:00:00.000Z', [fitterId]]]);
+
+// One day that cannot be read refuses the whole decision before the database function.
+const answer = world.rpc;
+world.rpc = (call) =>
+  call.name === 'read_time_correction_applications' && String(call.args.p_from).startsWith('2026-04')
+    ? { data: null, error: { message: 'connection failure' } }
+    : answer(call);
+world.rpcCalls.length = 0;
+assert.deepEqual(await reviewEntries(backlog, 'approved'), { success: false, error: 'fetch_failed' });
+assert.ok(!world.rpcCalls.some(({ name }) => name === 'review_time_entries'), 'an unread day was approved');

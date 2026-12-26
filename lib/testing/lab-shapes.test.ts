@@ -7,6 +7,7 @@ import {
   jsonRows,
   payloadShape,
   routePattern,
+  scriptNameBytes,
 } from './lab-shapes';
 
 const APP = 'http://localhost:3000';
@@ -133,5 +134,51 @@ describe('lab request shapes', () => {
     expect(duplicateReads([joinCatchUp, counts])).toEqual([
       'api:/api/attention-counts came 2 times with the same answer',
     ]);
+  });
+});
+
+// The forms a page answer of a production build names its script files in (CI run 51851883595).
+describe('the script file names of an answer', () => {
+  const size = (text: string): number => new TextEncoder().encode(text).length;
+  const ELEMENT =
+    '["$","script","script-0",{"src":"/_next/static/chunks/0jt9.js","async":true,"nonce":"$undefined"}]';
+  const NAMES = '3:"/_next/static/chunks/2ez-uws2cn11o.js"\n8:"static/chunks/1m-bnw7kja-7t.js"\n';
+  const answer = (names: string, first: string, second: string, element: string): string =>
+    `0:{"a":"$@1","b":"x"}\n${names}18:I[332105,[${first}],"PressFeedback"]\n` +
+    `19:I[339756,[${second}],"default",1]\n:HL["/_next/static/chunks/0a.css","style"]\n` +
+    `1:[["$","p","$3",{"title":"Größe"}],[${element}]]\n`;
+  const named = answer(NAMES, '"$3",["$4",["$8","$9"],[19911,14697]]', '"$3","$8"', ELEMENT);
+  const bare = answer('', '', '', '');
+
+  test('its name rows, the file lists of its components and its script elements are counted, nothing else', () => {
+    expect(scriptNameBytes(named)).toBe(size(named) - size(bare));
+    expect(scriptNameBytes(bare)).toBe(0);
+  });
+
+  test('a document also counts its script tags, and its payload as escaped and cut anywhere', () => {
+    const piece = (text: string): string =>
+      `<script>self.__next_f.push([1,${JSON.stringify(text)}])</script>`;
+    const page = (tags: string, flight: string, cut: number): string =>
+      `<!DOCTYPE html><html><head>${tags}</head><p>static/chunks/</p>` +
+      `${piece(flight.slice(0, cut))}${piece(flight.slice(cut))}</html>`;
+    const tags =
+      '<link rel="preload" as="script" fetchPriority="low" href="/_next/static/chunks/2ez.js"/>' +
+      '<script src="/_next/static/chunks/2ez.js" async=""></script>';
+    for (const cut of [NAMES.length, named.indexOf('$8'), named.length])
+      expect(scriptNameBytes(page(tags, named, cut))).toBe(
+        size(page(tags, named, cut)) - size(page('', bare, 5)),
+      );
+  });
+
+  test('an answer cut inside a file list or a name keeps every byte of the cut row and of the data around it', () => {
+    const data = '20:{"title":"Heizung"}\n';
+    for (const cut of ['21:I[7,["$3","$', '21:I[7,["$3","$8"]', '21:"static/chunks/1m-bn'])
+      for (const text of [`${data}${cut}`, `${cut}\n${data}`, `${cut}${data}`])
+        expect(scriptNameBytes(`${NAMES}${text}`)).toBe(size(NAMES));
+  });
+
+  test('a file list that holds anything else counts as sent', () => {
+    expect(scriptNameBytes('21:I[7,["$3",{"title":"Heizung"}],"default"]\n')).toBe(0);
+    expect(scriptNameBytes('static/chunks/a.js')).toBe(0);
   });
 });

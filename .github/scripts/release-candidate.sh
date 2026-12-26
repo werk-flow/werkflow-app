@@ -13,9 +13,7 @@ set -euo pipefail
 
 mode="$1"
 case "$mode" in manual | scheduled | dry-run) ;; *) echo "::error::Unknown mode ${mode}."; exit 1 ;; esac
-# The reader of the newest full run (shared with the nightly) sources check-app.sh and curl-headers.sh.
 source "$(dirname "${BASH_SOURCE[0]}")/full-run-verdict.sh"
-check_app_id || exit 1
 
 test "$GITHUB_REF" = refs/heads/main \
   || { echo "::error::A release starts on main, not ${GITHUB_REF}."; exit 1; }

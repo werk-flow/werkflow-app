@@ -122,6 +122,23 @@ test('a kind series chosen but not saved stays when another series is added', as
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
+for (const width of [375, 1280]) {
+  test(`at ${width} px the number series take the same room while they load`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'invoice-settings', { stylesheet: true });
+    const card = page
+      .getByRole('main')
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Jeder Nummernkreis vergibt seine Nummern lückenlos' });
+    const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
+    await expect(card.getByRole('button', { name: 'Nummernkreis hinzufügen' })).toBeVisible();
+    const ready = await height();
+    await page.evaluate(() => window.uiContractInvoiceSettingsLoading?.());
+    await expect(card.getByRole('button')).toHaveCount(0);
+    expect(await height()).toBe(ready);
+  });
+}
+
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
 // it went out, read-only, since the database refuses every further send of it.
 test('a cancelled invoice lists its earlier sends and offers no send, retry or manual record', async ({
@@ -266,6 +283,22 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
 });
 
 // The Admin's release list (docs/features/commercial-and-finance.md, "Batch release").
+test('on a phone the amount keeps the ordinary release rows at their loading height', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'invoice-release', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Freigabe',
+  });
+  const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+  const heights = () => rows.evaluateAll((items) => items.slice(0, 2).map((item) => item.clientHeight));
+  await expect(rows).toHaveCount(3);
+  const loaded = await heights();
+  await page.getByRole('button', { name: 'Lädt' }).dispatchEvent('click');
+  await expect(rows).toHaveCount(4);
+  expect(await heights()).toEqual(loaded);
+});
+
 for (const width of [375, 1280]) {
   test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
     page,

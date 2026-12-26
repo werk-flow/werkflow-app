@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
 import { openContractFixture } from './open-fixture';
 
@@ -27,6 +27,20 @@ async function openArticlePrices(page: Page, held = false) {
   const fetch = dialog.getByRole('region', { name: 'Preis beim Großhandel' });
   const lookup = fetch.getByRole('button', { name: 'Beim Großhandel abrufen', exact: true });
   return { dialog, fetch, lookup };
+}
+
+/** Prices moved during the confirm: the new ones show, a second Enter accepts nothing, and the pressed button does. */
+async function expectChangedPricesUnread(page: Page, dialog: Locator, accept: Locator) {
+  await expect(dialog.getByText(/haben sich seit der Abfrage geändert/)).toBeVisible();
+  await expect(accept).toBeEnabled();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).not.toHaveAttribute('aria-busy');
+  const confirmations = () => page.evaluate(() => window.uiContractWholesalerImport.confirmations);
+  expect(await confirmations()).toHaveLength(1);
+  await accept.press('Enter');
+  await expect(confirmedBanner(page)).toBeVisible();
+  expect(await confirmations()).toHaveLength(2);
 }
 
 test('the article dialog stays open while its OMD fetch runs, and the accepted price confirms with a Banner', async ({
@@ -105,6 +119,19 @@ test('a failed wholesaler confirmation keeps the preview and Enter saves only th
   await expect(lookup).toBeFocused();
 });
 
+test('a second Enter in the article dialog accepts no wholesaler price that changed meanwhile', async ({
+  page,
+}) => {
+  const { dialog, fetch, lookup } = await openArticlePrices(page);
+  await page.evaluate(() => {
+    window.uiContractWholesalerImport.confirmError = 'prices_changed';
+  });
+  await lookup.click();
+  const accept = fetch.getByRole('button', { name: 'Übernehmen', exact: true });
+  await accept.press('Enter');
+  await expectChangedPricesUnread(page, dialog, accept);
+});
+
 test('closing the article dialog drops the OMD draft it shows', async ({ page }) => {
   const { dialog, fetch, lookup } = await openArticlePrices(page);
   await lookup.click();
@@ -121,14 +148,13 @@ test('closing the article dialog drops the OMD draft it shows', async ({ page })
     .toEqual(['omd-article']);
 });
 
-test('the bulk refresh keeps a failed confirm open with its preview, and closes with a Banner on success', async ({
-  page,
-}) => {
+/** Fetches one wholesaler's prices in the bulk refresh, whose first confirm the server refuses. */
+async function openBulkPreview(page: Page, confirmError: string) {
   await openContractFixture(page, 'omd-refresh', { stylesheet: true });
-  await page.evaluate(() => {
+  await page.evaluate((error) => {
     window.uiContractOmd.answers = true;
-    window.uiContractWholesalerImport.confirmError = 'save_failed';
-  });
+    window.uiContractWholesalerImport.confirmError = error;
+  }, confirmError);
   await page.getByRole('button', { name: 'Preise vom Großhandel holen', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Preise vom Großhandel holen' });
   await dialog.getByRole('combobox', { name: 'Großhändler' }).click();
@@ -136,6 +162,19 @@ test('the bulk refresh keeps a failed confirm open with its preview, and closes 
   await dialog.getByRole('button', { name: 'Preise abfragen', exact: true }).click();
   const accept = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
   await expect(accept).toBeVisible();
+  return { dialog, accept };
+}
+
+test('a second Enter in the bulk refresh accepts no price that changed meanwhile', async ({ page }) => {
+  const { dialog, accept } = await openBulkPreview(page, 'prices_changed');
+  await accept.press('Enter');
+  await expectChangedPricesUnread(page, dialog, accept);
+});
+
+test('the bulk refresh keeps a failed confirm open with its preview, and closes with a Banner on success', async ({
+  page,
+}) => {
+  const { dialog, accept } = await openBulkPreview(page, 'save_failed');
   // The second part counts on from the two timeouts the first one ended with.
   expect(await page.evaluate(() => window.uiContractOmd.parts)).toEqual([
     { importId: 'omd-refresh', after: null, timeouts: 0 },
