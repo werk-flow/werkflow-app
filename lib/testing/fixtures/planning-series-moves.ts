@@ -1,7 +1,11 @@
 // Feed the real save's dates and keys back into the real extension. No people, so an
 // overlap warning cannot hide a duplicate. The in-memory database takes rows in table order.
 import assert from 'node:assert/strict';
-import { formatBerlinLocalDateTime, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import {
+  addLocalMonthsClamped,
+  formatBerlinLocalDateTime,
+  resolveBerlinWallTime,
+} from '@werkflow/domain/berlin';
 import { isJsonRecord } from '@/lib/supabase/json';
 import { installActionWorld, ORGANIZATION_A, signInAs } from './action-boundary-world';
 
@@ -98,7 +102,7 @@ async function move(
     generated_through_local: draft.generatedThroughLocal,
   });
   const items = writtenVisits(args.p_occurrences);
-  series.segment_start_local = items[0]?.key;
+  series.segment_start_local = scope === 'future' ? chosen.original_start_local : items[0]?.key;
   for (const item of items) {
     const row = visits.find((v) => v.original_start_local.slice(0, 16) === item.key);
     assert.ok(row);
@@ -328,3 +332,53 @@ assert.deepEqual(
   'a move cannot put the series end more than 731 days after the start',
 );
 assert.equal(world.rpcCalls.length, 0);
+
+const firstException = seed(
+  Array.from({ length: 19 }, (_, month) => addLocalMonthsClamped('2099-01-03', month)),
+  { recurrence_frequency: 'monthly', month_day: 3 },
+);
+const january = firstException.visits[0];
+assert.ok(january);
+january.is_exception = true;
+await move(firstException, { plannedTime: '10:00' }, 1, 'series');
+assert.equal(firstException.series.occurrence_count, 19, 'a whole series starts at the first movable visit');
+await move(firstException, { plannedTime: '11:00' }, 0, 'future');
+assert.deepEqual(
+  { count: firstException.series.occurrence_count, additions: await extend(firstException) },
+  { count: 20, additions: [['2100-08-03T08:00', '2100-08-03T11:00']] },
+  'a future edit counts the selected exception and keeps the final visit exactly once',
+);
+
+const alternateMonths = seed(['2100-03-03', '2100-05-03', '2100-07-03'], {
+  recurrence_frequency: 'monthly',
+  recurrence_interval: 2,
+  month_day: 3,
+});
+await move(alternateMonths, { plannedDate: '2100-06-03' }, 1);
+await move(alternateMonths, { plannedTime: '11:00' }, 1, 'series');
+assert.deepEqual(
+  await extend(alternateMonths),
+  [['2100-09-02T08:00', '2100-10-03T11:00']],
+  'a whole-series time edit keeps the shifted two-month interval of the successor',
+);
+
+const alternateDays = seed(['2101-04-29', '2101-05-01', '2101-05-03'], { recurrence_interval: 2 });
+await move(alternateDays, { plannedDate: '2101-05-02' }, 1);
+await move(alternateDays, { plannedTime: '11:00' }, 1, 'series');
+assert.deepEqual(
+  await extend(alternateDays),
+  [['2101-05-05T08:00', '2101-05-06T11:00']],
+  'a whole-series time edit keeps the shifted two-day interval of the successor',
+);
+
+const fortnight = seed(['2101-04-23', '2101-04-24', '2101-05-07'], {
+  ...weekly,
+  recurrence_interval: 2,
+  weekdays: [5, 6],
+});
+await move(fortnight, { plannedDate: '2101-04-24' });
+assert.deepEqual(
+  await extend(fortnight),
+  [['2101-05-08T08:00', '2101-05-09T08:00']],
+  'a fortnightly weekend moved forward one day keeps Monday with Sunday and its original Sunday key',
+);
