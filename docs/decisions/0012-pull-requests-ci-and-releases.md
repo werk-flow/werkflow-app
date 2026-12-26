@@ -162,3 +162,7 @@ The owner decided that a repair of `main` may go to the front of the merge queue
 - Only the CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, and writes the case into that issue.
 
 The price is one restart of the running entries, about 20 minutes for the queue. Several PRs that may go first move together, so the queue restarts once.
+
+## Amendment 2026-12-25: A new advisory stops releases and dependency changes only
+
+Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with code asked for new advisories, so one published at any hour failed every finished pull request, although the affected package was already on `main`. From 21 to 24 December this removed 6 queue entries. Only a release, a full run and a change to the dependency inputs audit now. The nightly and the date look-ahead audit `main` twice a day under an alert of their own. The accepted cost: an advisory may be noticed up to about half a day later. No release ships an unreviewed one.

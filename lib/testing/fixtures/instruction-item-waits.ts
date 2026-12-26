@@ -102,6 +102,7 @@ const seed = () => ({
     fulfillment(2, protocol, '2026-10-02T08:00:00.000Z'),
   ],
   job_instruction_item_dependencies: [
+    { ...inA, dependent_item_id: ownItem, predecessor_item_id: plainItem },
     { ...inA, dependent_item_id: ownItem, predecessor_item_id: predecessor },
   ],
 });
@@ -195,7 +196,11 @@ for (const role of ['employee', 'buero'] as const) {
     // Its only fulfillment was removed.
     { id: protocol, description: 'Protokoll', documentCategory: 'photo', fulfillment: null },
   ]);
-  assert.deepEqual(saved.predecessors, [{ id: predecessor, content: 'Anlage abschalten' }]);
+  // By label, as the list shows them, so the line does not change its order after a tick.
+  assert.deepEqual(saved.predecessors, [
+    { id: predecessor, content: 'Anlage abschalten' },
+    { id: plainItem, content: 'Pumpe tauschen' },
+  ]);
   assert.ok(!('jobs' in saved), 'the assignment never leaves the server');
 }
 

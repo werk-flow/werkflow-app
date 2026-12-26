@@ -255,7 +255,7 @@ export function inspectDependencyAudit(input: {
   };
 }
 
-export const DEPENDENCY_GATE_INPUTS = [
+const DEPENDENCY_GATE_INPUTS: readonly string[] = [
   'package.json',
   'bun.lock',
   'bunfig.toml',
@@ -264,4 +264,14 @@ export const DEPENDENCY_GATE_INPUTS = [
   'lib/testing/publication/dependency-audit.ts',
   'lib/security/dependency-exceptions.json',
   'scripts/check-dependency-security.ts',
-] as const;
+];
+
+/**
+ * The changed files that make a change answer for the advisories of its dependency tree. Without one
+ * the tree is main's: releases, the nightly and the date look-ahead audit that, so an advisory
+ * published overnight stops no change that did not bring it in (docs/technical/security.md, "Supply
+ * chain").
+ */
+export function changedDependencyInputs(changedFiles: readonly string[]): string[] {
+  return changedFiles.filter((file) => DEPENDENCY_GATE_INPUTS.includes(file));
+}

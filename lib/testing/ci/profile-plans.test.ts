@@ -114,6 +114,8 @@ function dryRun(input: {
     groups,
     graph: GRAPH,
     changedFiles,
+    lintOnly: browser.tooling.lintOnly,
+    fullRun: input.fullRun,
     fullReason: browser.fullReason,
     everyGroupOf: browser.tooling.fast,
     rowChanges: [],
