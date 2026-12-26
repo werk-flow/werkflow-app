@@ -35,7 +35,7 @@ export function ClientLinkedWorkSection({
       />
     );
   return (
-    <NextVisitsContext value={linkedWork.nextVisits ?? {}}>
+    <NextVisitsContext value={linkedWork.nextVisits ?? undefined}>
       <EmbeddedAuftraegeSection
         title={title}
         notice={

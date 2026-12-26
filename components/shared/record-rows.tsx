@@ -70,7 +70,15 @@ type Summary = {
   meta?: string;
   link?: Omit<ComponentProps<typeof Link>, 'children'>;
 };
-type DatedRow = Summary & { kind: 'dated'; date: string | null; time?: string; status: ReactNode };
+type DatedRow = Summary & {
+  kind: 'dated';
+  date: string | null;
+  /** Read aloud before the date, where the page shows more than one kind of date. */
+  dateLabel?: string;
+  time?: string;
+  status: ReactNode;
+  actions?: ReactNode;
+};
 type FileRow = Summary & {
   kind: 'file';
   icon: FileKind;
@@ -147,7 +155,10 @@ function DatedSummary({ item, loading }: { item: DatedRow; loading: boolean }) {
         {loading ? (
           <LoadingBar className="h-3.5 w-3/4" />
         ) : (
-          <div className={item.date ? undefined : 'text-muted-foreground'}>{item.date ?? 'Noch offen'}</div>
+          <div className={item.date ? undefined : 'text-muted-foreground'}>
+            {item.dateLabel && <span className="sr-only">{item.dateLabel} </span>}
+            {item.date ?? 'Noch offen'}
+          </div>
         )}
         {item.time && (
           <div className="mt-0.5 leading-4">
@@ -193,7 +204,7 @@ function QuantitySummary({
   );
 }
 
-/** Compose in a divide-y list. A file's menu is a sibling of its link, never inside it. */
+/** Compose in a divide-y list. A row's menu is a sibling of its link, never inside it. */
 export function RecordRow({ loading = false, ...item }: RecordItem & { loading?: boolean }) {
   if (item.kind === 'history') {
     const Moment = item.dateTime ? 'time' : 'div';
@@ -265,7 +276,7 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
           content
         )}
       </ListRow>
-      {item.kind === 'file' && item.actions && (
+      {item.actions && (
         <div className="flex min-w-11 shrink-0 justify-center">
           {loading ? <Skeleton className="size-4" /> : item.actions}
         </div>

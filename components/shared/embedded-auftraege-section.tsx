@@ -17,7 +17,6 @@ import { useEmbeddedAuftraegeMutations } from '@/components/shared/use-embedded-
 import {
   useEmbeddedAuftraegeEntries,
   useEmbeddedAuftraegeListState,
-  useEmbeddedAuftraegeSortHandlers,
 } from '@/components/shared/use-embedded-auftraege-state';
 
 interface EmbeddedAuftraegeSectionProps {
@@ -126,7 +125,6 @@ export function EmbeddedAuftraegeSection({
     entries.setRawProjects,
     entries.setJobAssignmentMap,
   );
-  const sortHandlers = useEmbeddedAuftraegeSortHandlers(listState);
   const unfinished = entries.activeStatusCounts.alle;
   const { action, nextStep } = createSteps(isAdminOrManager, Boolean(hideProjectCreation), () =>
     entries.setCreateDialogOpen(true),
@@ -139,8 +137,7 @@ export function EmbeddedAuftraegeSection({
         entries={entries}
         nextStep={nextStep}
         listOf={listOf}
-        sortHandlers={sortHandlers}
-        tableProps={{
+        rows={{
           clientMap,
           jobAssignmentMap: entries.jobAssignmentMap,
           members,

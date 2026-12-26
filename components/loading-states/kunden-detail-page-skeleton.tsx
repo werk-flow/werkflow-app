@@ -11,10 +11,6 @@ import { RecordPage } from '@/components/shared/record-page';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
-import {
-  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
-  resolveVisibleAuftraegeColumns,
-} from '@/lib/jobs/auftraege-table-columns';
 
 const ADD = { label: 'Hinzufügen', icon: Plus, loading: true } as const;
 const CHANGE = { label: 'Ändern', icon: Pencil, loading: true } as const;
@@ -50,12 +46,7 @@ const loadingFacts = (labels: readonly string[]) => (
   </div>
 );
 
-// The customer's own list leaves the customer out.
-const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS, {
-  hideClientColumn: true,
-});
-
-const WORK = <WorkListSkeleton visibleColumns={WORK_COLUMNS} />;
+const WORK = <WorkListSkeleton />;
 
 const OFFERS = (
   <div className="divide-y border-y">

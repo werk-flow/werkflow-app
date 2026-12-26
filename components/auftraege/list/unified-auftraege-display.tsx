@@ -50,13 +50,17 @@ export function projectDates({ plannedStartDate, plannedEndDate }: ProjectWithDe
   return `${formatGermanDate(plannedStartDate, { empty: '—' })} – ${formatGermanDate(plannedEndDate, { empty: '—' })}`;
 }
 
+/** Intentionally unscheduled. */
+export function isParked(record: Job | ProjectWithDetails) {
+  return ('jobNumber' in record ? record.status : record.statusOverride) === 'geparkt';
+}
+
 export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs') {
   const state = 'jobNumber' in record ? jobStatusPill(record) : projectStatusPill(record);
-  const parked = 'jobNumber' in record ? record.status === 'geparkt' : record.statusOverride === 'geparkt';
   const [label, source] = state.children.split(' · ');
   const pill = (
     <>
-      {parked && state.state !== 'geparkt' && (
+      {isParked(record) && state.state !== 'geparkt' && (
         <StatusPill domain="job" state="geparkt">
           Geparkt
         </StatusPill>

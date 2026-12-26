@@ -4,88 +4,74 @@ import type { ComponentProps, ReactElement } from 'react';
 
 import { FilterBar } from '@/components/auftraege/list/filter-bar';
 import type { ListOwner } from '@/components/auftraege/list/filter-bar-fields';
-import { UnifiedAuftraegeTable } from '@/components/auftraege/list/unified-auftraege-table';
+import { UnifiedAuftraegeEmptyState } from '@/components/auftraege/list/unified-auftraege-empty-state';
+import { WorkRows } from '@/components/auftraege/list/work-rows';
 import { WorkStatusTabs } from '@/components/auftraege/list/work-status-tabs';
 import type {
   EmbeddedAuftraegeListState,
   useEmbeddedAuftraegeEntries,
-  useEmbeddedAuftraegeSortHandlers,
 } from '@/components/shared/use-embedded-auftraege-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
-import { resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
+import { getVisibleSortableColumns, resolveAuftraegeSortColumn } from '@/lib/jobs/auftraege-table-columns';
 import { EMPTY_FILTER_STATE } from '@/lib/jobs/unified-list';
 
-type TableProps = ComponentProps<typeof UnifiedAuftraegeTable>;
-type SharedTableProps = Pick<
-  TableProps,
-  | 'clientMap'
-  | 'isAdminOrManager'
-  | 'jobAssignmentMap'
-  | 'members'
-  | 'hideClientColumn'
-  | 'visibleColumns'
-  | 'onJobUpdated'
-  | 'onJobDeleted'
-  | 'onProjectUpdated'
-  | 'onProjectDeleted'
->;
+type RowProps = Omit<ComponentProps<typeof WorkRows>, 'entries' | 'isArchive'>;
 type FilterProps = Pick<
   ComponentProps<typeof FilterBar>,
   'searchQuery' | 'onSearchChange' | 'filters' | 'onFiltersChange' | 'listOf'
 >;
-type Controls = { filter: FilterProps } & Pick<TableProps, 'sortColumn' | 'sortDirection' | 'onSort'>;
+type SortProps = Omit<NonNullable<ComponentProps<typeof FilterBar>['sort']>, 'columns'>;
+type Controls = { filter: FilterProps; sort: SortProps };
 
-/** Search and filter in one line, then the table. A list opens only with entries, so an empty one is narrowed. */
+/** Search and filter in one line, then the rows. A list opens only with entries, so an empty one is narrowed. */
 function WorkList({
   entries,
   isArchive = false,
-  tableProps,
+  rows,
   filter,
-  sortColumn,
+  sort,
   onReset,
-  ...sort
 }: {
-  entries: TableProps['entries'];
+  entries: ComponentProps<typeof WorkRows>['entries'];
   isArchive?: boolean;
-  tableProps: SharedTableProps;
+  rows: RowProps;
   onReset?: () => void;
 } & Controls) {
+  const { visibleColumns, hideClientColumn, members } = rows;
+  const columns = getVisibleSortableColumns(visibleColumns).filter(
+    (column) => !(hideClientColumn && column === 'kunde'),
+  );
   return (
-    <div className="min-w-0 space-y-2">
-      <FilterBar {...filter} members={tableProps.members ?? []} />
-      <UnifiedAuftraegeTable
-        {...tableProps}
-        {...sort}
-        entries={entries}
-        isArchive={isArchive}
-        sortColumn={resolveAuftraegeSortColumn(sortColumn, tableProps.visibleColumns)}
-        resetFilters={() => {
-          filter.onSearchChange('');
-          filter.onFiltersChange(EMPTY_FILTER_STATE);
-          onReset?.();
-        }}
+    <div className="grid min-w-0 gap-2">
+      <FilterBar
+        {...filter}
+        members={members}
+        sort={{ ...sort, columns, column: resolveAuftraegeSortColumn(sort.column, visibleColumns) }}
       />
+      {entries.length > 0 ? (
+        <WorkRows {...rows} entries={entries} isArchive={isArchive} />
+      ) : (
+        <UnifiedAuftraegeEmptyState
+          resetFilters={() => {
+            filter.onSearchChange('');
+            filter.onFiltersChange(EMPTY_FILTER_STATE);
+            onReset?.();
+          }}
+          isArchive={isArchive}
+          isAdminOrManager={rows.isAdminOrManager}
+          createAction={undefined}
+        />
+      )}
     </div>
   );
 }
 
-type EmbeddedAuftraegeListsProps = {
-  listState: EmbeddedAuftraegeListState;
-  entries: ReturnType<typeof useEmbeddedAuftraegeEntries>;
-  sortHandlers: ReturnType<typeof useEmbeddedAuftraegeSortHandlers>;
-  /** What an empty list offers next. */
-  nextStep: { action: ReactElement } | { nextStep: string };
-  tableProps: SharedTableProps;
-  listOf: ListOwner;
-};
-
 /** Each list keeps a search, filters and an order of its own. */
-function listControls({
-  listState: state,
-  sortHandlers,
-  listOf,
-}: EmbeddedAuftraegeListsProps): Record<'active' | 'parked' | 'archived', Controls> {
+function listControls(
+  state: EmbeddedAuftraegeListState,
+  listOf: ListOwner,
+): Record<'active' | 'parked' | 'archived', Controls> {
   return {
     active: {
       filter: {
@@ -95,9 +81,12 @@ function listControls({
         filters: state.activeFilters,
         onFiltersChange: state.setActiveFilters,
       },
-      sortColumn: state.activeSortCol,
-      sortDirection: state.activeSortDir,
-      onSort: sortHandlers.handleActiveSort,
+      sort: {
+        column: state.activeSortCol,
+        onColumnChange: state.setActiveSortCol,
+        direction: state.activeSortDir,
+        onDirectionChange: state.setActiveSortDir,
+      },
     },
     parked: {
       filter: {
@@ -107,9 +96,12 @@ function listControls({
         filters: state.parkplatzFilters,
         onFiltersChange: state.setParkplatzFilters,
       },
-      sortColumn: state.parkplatzSortCol,
-      sortDirection: state.parkplatzSortDir,
-      onSort: sortHandlers.handleParkplatzSort,
+      sort: {
+        column: state.parkplatzSortCol,
+        onColumnChange: state.setParkplatzSortCol,
+        direction: state.parkplatzSortDir,
+        onDirectionChange: state.setParkplatzSortDir,
+      },
     },
     archived: {
       filter: {
@@ -119,18 +111,35 @@ function listControls({
         filters: state.archiveFilters,
         onFiltersChange: state.setArchiveFilters,
       },
-      sortColumn: state.archiveSortCol,
-      sortDirection: state.archiveSortDir,
-      onSort: sortHandlers.handleArchiveSort,
+      sort: {
+        column: state.archiveSortCol,
+        onColumnChange: state.setArchiveSortCol,
+        direction: state.archiveSortDir,
+        onDirectionChange: state.setArchiveSortDir,
+      },
     },
   };
 }
 
+type EmbeddedAuftraegeListsProps = {
+  listState: EmbeddedAuftraegeListState;
+  entries: ReturnType<typeof useEmbeddedAuftraegeEntries>;
+  /** What an empty list offers next. */
+  nextStep: { action: ReactElement } | { nextStep: string };
+  rows: RowProps;
+  listOf: ListOwner;
+};
+
 /** The unfinished work with its status tabs, then the Parkplatz and the Archiv behind a line each. */
-export function EmbeddedAuftraegeLists(props: EmbeddedAuftraegeListsProps) {
-  const { listState, entries, nextStep, tableProps } = props;
+export function EmbeddedAuftraegeLists({
+  listState,
+  entries,
+  nextStep,
+  rows,
+  listOf,
+}: EmbeddedAuftraegeListsProps) {
   const { rawParked, rawArchived, activeStatusCounts } = entries;
-  const controls = listControls(props);
+  const controls = listControls(listState, listOf);
   return (
     <div className="min-w-0 space-y-4">
       {activeStatusCounts.alle > 0 ? (
@@ -143,7 +152,7 @@ export function EmbeddedAuftraegeLists(props: EmbeddedAuftraegeListsProps) {
           <WorkList
             {...controls.active}
             entries={entries.filteredActive}
-            tableProps={tableProps}
+            rows={rows}
             onReset={() => listState.setActiveStatusFilter('alle')}
           />
         </>
@@ -156,17 +165,12 @@ export function EmbeddedAuftraegeLists(props: EmbeddedAuftraegeListsProps) {
       )}
       {rawParked.length > 0 && (
         <FormDisclosure label={`Parkplatz (${rawParked.length})`}>
-          <WorkList {...controls.parked} entries={entries.filteredParked} tableProps={tableProps} />
+          <WorkList {...controls.parked} entries={entries.filteredParked} rows={rows} />
         </FormDisclosure>
       )}
       {rawArchived.length > 0 && (
         <FormDisclosure label={`Archiv (${rawArchived.length})`}>
-          <WorkList
-            {...controls.archived}
-            entries={entries.filteredArchived}
-            tableProps={tableProps}
-            isArchive
-          />
+          <WorkList {...controls.archived} entries={entries.filteredArchived} rows={rows} isArchive />
         </FormDisclosure>
       )}
     </div>

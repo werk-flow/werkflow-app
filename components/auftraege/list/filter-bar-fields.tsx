@@ -6,11 +6,21 @@ import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { FilterState, EntryTypeFilter } from '@/lib/jobs/unified-list';
+import { AUFTRAEGE_VISIBLE_COLUMN_LABELS } from '@/lib/jobs/auftraege-table-columns';
+import type { FilterState, EntryTypeFilter, SortColumn } from '@/lib/jobs/unified-list';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { cn, toLocalDateString } from '@/lib/utils';
 
 export type ListOwner = 'client' | 'employee';
+
+/** The order of a list without column headings. */
+export type FilterBarSort = {
+  columns: readonly SortColumn[];
+  column: SortColumn;
+  onColumnChange: (column: SortColumn) => void;
+  direction: 'asc' | 'desc';
+  onDirectionChange: (direction: 'asc' | 'desc') => void;
+};
 
 type FilterBarFieldsProps = {
   filters: FilterState;
@@ -18,9 +28,60 @@ type FilterBarFieldsProps = {
   customerSearch: ReturnType<typeof useJobEntityOptions>;
   members: OrgMemberOption[];
   listOf: ListOwner | undefined;
+  sort: FilterBarSort | undefined;
 };
 
 const ENTRY_TYPE_FILTERS = ['alle', 'jobs', 'projekte'] as const satisfies readonly EntryTypeFilter[];
+
+const SORT_COLUMNS = [
+  'nr',
+  'bezeichnung',
+  'kunde',
+  'status',
+  'prioritaet',
+  'datum',
+] as const satisfies readonly SortColumn[];
+
+function SortFields({ sort }: { sort: FilterBarSort }) {
+  return (
+    <>
+      <Field label="Sortieren nach" className="gap-1.5">
+        <Select
+          value={sort.column}
+          onValueChange={(value) => {
+            const column = SORT_COLUMNS.find((candidate) => candidate === value);
+            if (column) sort.onColumnChange(column);
+          }}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SORT_COLUMNS.filter((column) => sort.columns.includes(column)).map((column) => (
+              <SelectItem key={column} value={column}>
+                {AUFTRAEGE_VISIBLE_COLUMN_LABELS[column]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field label="Reihenfolge" className="gap-1.5">
+        <Select
+          value={sort.direction}
+          onValueChange={(value) => sort.onDirectionChange(value === 'asc' ? 'asc' : 'desc')}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="asc">Aufsteigend</SelectItem>
+            <SelectItem value="desc">Absteigend</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+    </>
+  );
+}
 
 /**
  * The filter controls, shown in the desktop panel and in the mobile sheet.
@@ -32,6 +93,7 @@ export function FilterBarFields({
   customerSearch,
   members,
   listOf,
+  sort,
 }: FilterBarFieldsProps) {
   // Alone it takes the whole line, so the two dates stay side by side.
   const who = cn('gap-1.5', listOf && 'sm:col-span-2');
@@ -87,7 +149,7 @@ export function FilterBarFields({
             if (entryType) updateFilter('entryType', entryType);
           }}
         >
-          <SelectTrigger className="h-8 text-xs">
+          <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -97,6 +159,7 @@ export function FilterBarFields({
           </SelectContent>
         </Select>
       </Field>
+      {sort && <SortFields sort={sort} />}
     </div>
   );
 }

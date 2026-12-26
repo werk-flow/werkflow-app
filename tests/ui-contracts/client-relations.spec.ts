@@ -51,13 +51,38 @@ test('a refused contact archive returns the contact with the reason', async ({ p
   expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
 });
 
-test('the work of a customer filters by its state, and no filter asks for the customer again', async ({
+test('the work rows filter by state, take their order from the filter and keep the menu beside the link', async ({
   page,
 }) => {
   await openContractFixture(page, 'customer-work', { stylesheet: true });
   const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
-  const unfinished = work.getByRole('row').filter({ has: page.getByRole('link') });
+  const unfinished = work.getByRole('link');
   await expect(unfinished).toHaveText([/Pumpe tauschen/, /Badsanierung/, /Ventil dichten/]);
+  await expect(unfinished.filter({ hasText: 'Pumpe tauschen' })).toContainText(
+    'Nächster Einsatz Do., 10.12.',
+  );
+
+  // The step inside the link would open the job; beside it, it opens the row's own menu.
+  await expect(unfinished.getByRole('button')).toHaveCount(0);
+  await work.getByRole('listitem').filter({ hasText: 'Pumpe tauschen' }).getByRole('button').click();
+  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await work.getByRole('button', { name: 'Filter', exact: true }).click();
+  const filter = work.getByRole('region', { name: 'Filter' });
+  await expect(filter.getByRole('combobox', { name: 'Mitarbeiter' })).toBeVisible();
+  // The page is one customer's: neither the filter nor the order asks for the customer again.
+  await expect(filter.getByRole('combobox', { name: 'Kunde' })).toHaveCount(0);
+  await filter.getByRole('combobox', { name: 'Reihenfolge' }).click();
+  await page.getByRole('option', { name: 'Aufsteigend' }).click();
+  await expect(unfinished).toHaveText([/Ventil dichten/, /Badsanierung/, /Pumpe tauschen/]);
+  await filter.getByRole('combobox', { name: 'Sortieren nach' }).click();
+  await expect(page.getByRole('option', { name: 'Kunde', exact: true })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Titel / Beschreibung' }).click();
+  await expect(unfinished).toHaveText([/Badsanierung/, /Pumpe tauschen/, /Ventil dichten/]);
+
+  await work.getByRole('button', { name: '1 Auftrag im Projekt, 0 erledigt' }).click();
+  await expect(work.getByRole('link', { name: /Wanne setzen/ })).toBeVisible();
 
   await work.getByRole('tab', { name: 'In Ausführung 1' }).click();
   await expect(unfinished).toHaveText([/Ventil dichten/]);
@@ -67,13 +92,20 @@ test('the work of a customer filters by its state, and no filter asks for the cu
   await expect(work.getByRole('tab', { name: 'Alle 3' })).toHaveAttribute('aria-selected', 'true');
   await expect(unfinished).toHaveCount(3);
 
-  await work.getByRole('button', { name: 'Filter', exact: true }).click();
-  const filter = work.getByRole('region', { name: 'Filter' });
-  await expect(filter.getByRole('combobox', { name: 'Mitarbeiter' })).toBeVisible();
-  await expect(filter.getByRole('combobox', { name: 'Kunde' })).toHaveCount(0);
-
   await work.getByRole('button', { name: 'Erstellen', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test('every field of the work filter has the same height on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filter' });
+  const fields = ['Mitarbeiter', 'Datum von', 'Datum bis', 'Typ', 'Sortieren nach', 'Reihenfolge'];
+  const heights = await Promise.all(
+    fields.map((name) => sheet.getByLabel(name, { exact: true }).evaluate((field) => field.clientHeight)),
+  );
+  expect(heights).toEqual(fields.map(() => heights[0]));
 });
 
 test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {

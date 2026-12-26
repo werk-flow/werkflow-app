@@ -2,19 +2,19 @@
 
 import { SlidersHorizontal } from 'lucide-react';
 
+import { RecordRow } from '@/components/shared/record-rows';
+import { StatusPill } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { filterBarRow } from './active-section-frame';
-import { AuftraegeTableSkeleton } from './unified-auftraege-table-skeleton';
 import { WorkStatusTabs } from './work-status-tabs';
 
 /** The work of a customer or a person while the page loads. It loads no row menu and no dialog. */
-export function WorkListSkeleton({ visibleColumns }: { visibleColumns?: AuftraegeColumnId[] }) {
+export function WorkListSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div className="min-w-0 space-y-4">
       <WorkStatusTabs loading />
-      <div className="min-w-0 space-y-2">
+      <div className="grid min-w-0 gap-2">
         {filterBarRow({
           search: <Skeleton className="h-9 w-full" />,
           toggle: (
@@ -24,7 +24,24 @@ export function WorkListSkeleton({ visibleColumns }: { visibleColumns?: Auftraeg
             </ButtonSkeleton>
           ),
         })}
-        <AuftraegeTableSkeleton count={5} showActions {...(visibleColumns && { visibleColumns })} />
+        <div className="divide-y">
+          {Array.from({ length: rows }, (_, row) => (
+            <RecordRow
+              key={row}
+              loading
+              kind="dated"
+              date=""
+              title=""
+              meta="Nummer"
+              status={
+                <StatusPill domain="work" state="not_started">
+                  Nicht begonnen
+                </StatusPill>
+              }
+              actions
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 import { filterBarRow } from './active-section-frame';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
-import { FilterBarFields, type ListOwner } from './filter-bar-fields';
+import { FilterBarFields, type FilterBarSort, type ListOwner } from './filter-bar-fields';
 
 interface FilterBarProps {
   searchQuery: string;
@@ -21,6 +21,8 @@ interface FilterBarProps {
   members: OrgMemberOption[];
   /** Whose list this is. The page already names the customer or the person, so no filter asks for it again. */
   listOf?: ListOwner;
+  /** For a list without column headings to sort by. */
+  sort?: FilterBarSort;
 }
 
 /** The open state of the filter panel and sheet, and the debounced search that follows the URL. */
@@ -93,6 +95,7 @@ export function FilterBar({
   onFiltersChange,
   members,
   listOf,
+  sort,
 }: FilterBarProps) {
   const { localSearch, panelOpen, setPanelOpen, sheetOpen, setSheetOpen, handleSearchValueChange } =
     useFilterBarState(searchQuery, onSearchChange);
@@ -124,6 +127,7 @@ export function FilterBar({
       customerSearch={customerSearch}
       members={members}
       listOf={listOf}
+      sort={sort}
     />
   );
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 
 import { NextVisitsContext } from '@/components/auftraege/list/job-date';
 import { type Job, type ProjectWithDetails } from '@/lib/jobs/types';
@@ -277,49 +277,4 @@ export function useEmbeddedAuftraegeEntries(
     filteredParked,
     filteredArchived,
   };
-}
-
-/** Column sort toggles; the three sections keep their historically different direction defaults. */
-export function useEmbeddedAuftraegeSortHandlers(state: EmbeddedAuftraegeListState) {
-  const { activeSortCol, setActiveSortCol, setActiveSortDir } = state;
-  const { parkplatzSortCol, setParkplatzSortCol, setParkplatzSortDir } = state;
-  const { archiveSortCol, setArchiveSortCol, setArchiveSortDir } = state;
-
-  const handleActiveSort = useCallback(
-    (col: SortColumn) => {
-      if (col === activeSortCol) {
-        setActiveSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setActiveSortCol(col);
-        setActiveSortDir('asc');
-      }
-    },
-    [activeSortCol, setActiveSortCol, setActiveSortDir],
-  );
-
-  const handleParkplatzSort = useCallback(
-    (col: SortColumn) => {
-      if (col === parkplatzSortCol) {
-        setParkplatzSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setParkplatzSortCol(col);
-        setParkplatzSortDir('desc');
-      }
-    },
-    [parkplatzSortCol, setParkplatzSortCol, setParkplatzSortDir],
-  );
-
-  const handleArchiveSort = useCallback(
-    (col: SortColumn) => {
-      if (col === archiveSortCol) {
-        setArchiveSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-      } else {
-        setArchiveSortCol(col);
-        setArchiveSortDir('desc');
-      }
-    },
-    [archiveSortCol, setArchiveSortCol, setArchiveSortDir],
-  );
-
-  return { handleActiveSort, handleParkplatzSort, handleArchiveSort };
 }
