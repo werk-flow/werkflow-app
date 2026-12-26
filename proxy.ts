@@ -154,7 +154,7 @@ export const config = {
     '/upgrade/:path*',
     '/kennzahlen',
     '/ki/:path*',
-    '/automationen',
+    '/automationen/:path*',
     '/verify',
     '/forgot-password',
     '/reset-password',
