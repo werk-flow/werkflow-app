@@ -146,7 +146,7 @@ import {
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
-import { AuthUrlContractFixture } from './auth-url-boundaries';
+import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
@@ -1174,8 +1174,7 @@ createRoot(root).render(
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
     <PersonnelContractFixture />
-  ) : window.uiContractFixture === 'auth-url-session' ||
-    window.uiContractFixture === 'auth-url-reset-form' ? (
+  ) : isAuthUrlFixture(window.uiContractFixture) ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />
   ) : window.uiContractFixture === 'checkout-first' ||
     window.uiContractFixture === 'checkout-existing' ||

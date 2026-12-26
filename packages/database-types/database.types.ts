@@ -21860,34 +21860,34 @@ export type Database = {
     Views: {
       ordinary_documents: {
         Row: {
-          category: string | null;
+          category: string;
           copied_from_document_id: string | null;
-          created_at: string | null;
-          current_version_number: number | null;
+          created_at: string;
+          current_version_number: number;
           delete_reason: string | null;
           deleted_at: string | null;
           deleted_by: string | null;
-          display_name: string | null;
-          document_date: string | null;
+          display_name: string;
+          document_date: string;
           filed_at: string | null;
           filed_by: string | null;
           folder_id: string | null;
-          id: string | null;
-          metadata: Json | null;
+          id: string;
+          metadata: NonNullable<Json>;
           mime_type: string | null;
-          organization_id: string | null;
-          original_file_name: string | null;
+          organization_id: string;
+          original_file_name: string;
           retention_class:
             | Database["public"]["Enums"]["document_retention_class"]
             | null;
           retention_ends_on: string | null;
-          size_bytes: number | null;
+          size_bytes: number;
           source_reference: string | null;
           source_system: string | null;
-          storage_bucket: string | null;
-          storage_path: string | null;
-          updated_at: string | null;
-          uploaded_by: string | null;
+          storage_bucket: string;
+          storage_path: string;
+          updated_at: string;
+          uploaded_by: string;
         };
         ComputedFields: never;
         Insert: {
@@ -25086,6 +25086,14 @@ export type Database = {
         Args: { p_invoice_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_known_supplier_invoices: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_ids: string[];
+        };
+        Returns: Json;
+      };
       get_offer: {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
@@ -26598,6 +26606,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      read_changes_after_close: {
+        Args: {
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          cause: string;
+          change: Json;
+          employee_record_id: string;
+          period_start_date: string;
+        }[];
+      };
+      read_closed_month_days: {
+        Args: {
+          p_employee_record_ids: string[];
+          p_first_date: string;
+          p_last_date: string;
+          p_organization_id: string;
+        };
+        Returns: {
+          days: string[];
+          employee_record_id: string;
+          period_start_date: string;
+          sickness_minutes: number[];
+          target_minutes: number[];
+          vacation_minutes: number[];
+        }[];
+      };
       read_closed_months_missing_absences: {
         Args: {
           p_employee_record_ids: string[];
@@ -26827,6 +26864,7 @@ export type Database = {
       record_client_communication_exception: {
         Args: {
           p_actor_id: string;
+          p_attempt_key?: string;
           p_channel: string;
           p_client_id: string;
           p_contact_id: string;
@@ -26835,7 +26873,7 @@ export type Database = {
           p_reason: string;
           p_warnings: Json;
         };
-        Returns: string;
+        Returns: undefined;
       };
       record_client_price_condition: {
         Args: {
@@ -27225,6 +27263,7 @@ export type Database = {
           p_organization_id: string;
           p_reading?: Json;
           p_storage_path: string;
+          p_upload?: Json;
           p_value_source?: string;
           p_values?: Json;
         };

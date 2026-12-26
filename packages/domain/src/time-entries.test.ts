@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { isBreakEndFollowedByClockIn, resumesAtBreakEnd, type TimeEntryType } from './time-entries';
+import {
+  TIME_ENTRY_TYPES,
+  goesOnAsBreak,
+  isBreakEndFollowedByClockIn,
+  resumesAtBreakEnd,
+  type TimeEntryType,
+} from './time-entries';
 
 const entry = (entryType: TimeEntryType, timestamp: string) => ({ entryType, timestamp });
 
@@ -38,4 +44,12 @@ describe('A clock-in after a break end', () => {
     );
     expect(resumesAtBreakEnd(null, entry('clock_in', at))).toBe(false);
   });
+});
+
+test('Only a clock-in and a break end that carry the activity "break" go on as a break', () => {
+  const goingOn = (activityKind?: 'break' | 'work') =>
+    TIME_ENTRY_TYPES.filter((entryType) => goesOnAsBreak({ entryType, activityKind }));
+  expect(goingOn('break')).toEqual(['clock_in', 'break_end']);
+  expect(goingOn('work')).toEqual([]);
+  expect(goingOn()).toEqual([]);
 });
