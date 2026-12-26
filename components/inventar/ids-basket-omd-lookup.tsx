@@ -18,13 +18,12 @@ import type { WholesalerImportResult } from '@/lib/inventory/wholesaler-import-s
 import { requestBasketLookup } from './ids-basket-omd-request';
 import { RevealedImportRows } from './inventory-import-outcomes';
 import { abandonOmdDraft } from './omd-draft';
+import { OmdRefusedArticles, OmdStopNote } from './omd-fetch-notes';
 import {
   confirmBatch,
   FETCH_FAILED,
   OMD_FAILURE_MESSAGES,
   OmdPreviewView,
-  OmdRefusedArticles,
-  OmdStopNote,
   previewOmdBatch,
   type OmdPreview,
 } from './omd-refresh-dialog';

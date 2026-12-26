@@ -8,6 +8,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
 import { OfficeJobRefreshFixture, RouteRefreshFixture } from './route-refresh-boundaries';
@@ -48,6 +49,7 @@ import { ClockStateProvider } from '@/components/clock-state-provider';
 import { SidebarContractFixture } from './sidebar-boundaries';
 import { AppShellSkeletonContractFixture, SidebarFitContractFixture } from './sidebar-fit-boundaries';
 import { initializeLazyDialogBoundary, LazyDialogContractFixture } from './lazy-dialog-boundaries';
+import { WarningDownloadContractFixture } from './warning-download-boundaries';
 import { LazySectionContractFixture } from './lazy-section-boundaries';
 import {
   CalendarBoardContractFixture,
@@ -112,7 +114,11 @@ import {
   initializeSupplierCatalogBoundary,
   SupplierCatalogContractFixture,
 } from './supplier-catalog-boundaries';
-import { initializeInventoryUnitBoundary, InventoryUnitContractFixture } from './inventory-unit-boundaries';
+import {
+  initializeInventoryUnitBoundary,
+  InventoryRefreshContractFixture,
+  InventoryUnitContractFixture,
+} from './inventory-unit-boundaries';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -145,7 +151,7 @@ import {
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
-import { AuthUrlContractFixture } from './auth-url-boundaries';
+import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
@@ -771,8 +777,9 @@ if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
-    hydrationRoot.dataset.fixture === 'instruction-hydration'
-      ? 'instruction-hydration'
+    hydrationRoot.dataset.fixture === 'instruction-hydration' ||
+      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
 // The root layout's host of the unsent-work question, which no fixture renders.
@@ -809,6 +816,10 @@ createRoot(root).render(
     <GoodsReceiptContractFixture />
   ) : window.uiContractFixture === 'inventory-unit' ? (
     <InventoryUnitContractFixture />
+  ) : window.uiContractFixture === 'inventory-refresh' ? (
+    <BannerProvider>
+      <InventoryRefreshContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'article-terms' ? (
     <BannerProvider>
       <ArticleTermsContractFixture />
@@ -836,6 +847,10 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'leistungen-packages' ? (
     <BannerProvider>
       <PackagesContractFixture />
+    </BannerProvider>
+  ) : window.uiContractFixture === 'automations' ? (
+    <BannerProvider>
+      <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
     <BannerProvider>
@@ -1010,6 +1025,8 @@ createRoot(root).render(
     <AppShellSkeletonContractFixture />
   ) : window.uiContractFixture === 'lazy-dialog' ? (
     <LazyDialogContractFixture />
+  ) : window.uiContractFixture === 'warning-download' ? (
+    <WarningDownloadContractFixture />
   ) : window.uiContractFixture === 'lazy-sections' ? (
     <LazySectionContractFixture />
   ) : window.uiContractFixture === 'organization' ? (
@@ -1171,8 +1188,7 @@ createRoot(root).render(
     <MemberRoleContractFixture />
   ) : window.uiContractFixture === 'personnel' ? (
     <PersonnelContractFixture />
-  ) : window.uiContractFixture === 'auth-url-session' ||
-    window.uiContractFixture === 'auth-url-reset-form' ? (
+  ) : isAuthUrlFixture(window.uiContractFixture) ? (
     <AuthUrlContractFixture name={window.uiContractFixture} />
   ) : window.uiContractFixture === 'checkout-first' ||
     window.uiContractFixture === 'checkout-existing' ||

@@ -105,6 +105,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   period_to: 'Zeitraum bis',
   personnel_document_id: 'Personaldokument-ID',
   phone: 'Telefon',
+  photos_at: 'Fotos eingegangen am',
   plan_id: 'Plan-ID',
   plan_number: 'Plannummer',
   planned_date: 'Geplantes Datum',

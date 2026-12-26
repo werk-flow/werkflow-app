@@ -102,8 +102,19 @@ export function BillingStepRow({
 }
 
 /** One saved step: its row, its buttons beside the title, and below them its positions. */
-export function BillingStepEntry({ children }: { children: ReactNode }) {
-  return <div className="py-1.5">{children}</div>;
+export function BillingStepEntry({
+  id,
+  children,
+}: {
+  /** Where a link to the step leads, and takes the focus. */
+  id: string;
+  children: ReactNode;
+}) {
+  return (
+    <div id={id} tabIndex={-1} className="py-1.5">
+      {children}
+    </div>
+  );
 }
 
 /** A saved step's buttons. Side by side they leave a tablet's row no room for the step's title. */
@@ -112,12 +123,45 @@ export function BillingStepActions({ children }: { children: ReactNode }) {
 }
 
 /** Beside the date track of the step's own row, and at the left edge where a phone has no room for it. */
-const POSITIONS_INDENT = 'clamp(0px, (100% - 480px) * 999, 126px)';
+const DETAIL_INDENT = 'clamp(0px, (100% - 480px) * 999, 126px)';
+
+/** The invoices a saved step stands on, under its title. */
+export function BillingStepInvoices({ children }: { children: ReactNode }) {
+  return (
+    <ul className="text-sm" style={{ paddingLeft: DETAIL_INDENT }}>
+      {children}
+    </ul>
+  );
+}
+
+/** One invoice of a step: the link to it and its status. */
+export function BillingStepInvoice({
+  href,
+  name,
+  status,
+}: {
+  href: string;
+  name: string;
+  status: ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <Link
+        href={href}
+        prefetch={false}
+        className="font-medium text-primary-text tabular-nums hover:underline"
+      >
+        {name}
+      </Link>
+      {status}
+    </li>
+  );
+}
 
 /** A saved step's positions, under its title. */
 export function BillingPositions({ children }: { children: ReactNode }) {
   return (
-    <ul className="divide-y text-sm" style={{ paddingLeft: POSITIONS_INDENT }}>
+    <ul className="divide-y text-sm" style={{ paddingLeft: DETAIL_INDENT }}>
       {children}
     </ul>
   );

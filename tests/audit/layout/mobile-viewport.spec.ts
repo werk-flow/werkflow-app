@@ -10,6 +10,7 @@ import {
   expectRequestControlsOnPhone,
   expectWarehouseCardsFit,
 } from '../support/viewport-audit';
+import { surfaceDestination } from '../support/surface-routes';
 import { serviceCaseCaptureButton } from '../../golden/support/steps/service-area';
 
 // Design canon (werkflow-design, "Density and layout"): every list page of the
@@ -21,8 +22,9 @@ import { serviceCaseCaptureButton } from '../../golden/support/steps/service-are
 
 test.describe('@AUDIT-LAYOUT phone viewport: no horizontal scroll, shell-owned scroll, no native controls', () => {
   for (const route of MANAGER_PHONE_ROUTES) {
-    test(`admin ${route} fits a 375 px viewport`, async ({ adminPage, world }, testInfo) => {
-      await expectPhoneLayout(adminPage, route, testInfo);
+    test(`admin ${route} fits a 375 px viewport`, async ({ adminPage, world, businessDate }, testInfo) => {
+      const destination = await surfaceDestination(route, adminPage, world, businessDate);
+      await expectPhoneLayout(adminPage, destination.route, testInfo);
       if (route === '/inventar') await expectWarehouseCardsFit(adminPage, world, `${route} at 375 px`);
       if (route === '/service/faelle') {
         await expectButtonTextContrast(adminPage, serviceCaseCaptureButton(adminPage.getByRole('main')));

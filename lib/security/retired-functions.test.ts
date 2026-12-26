@@ -55,6 +55,7 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
   prepare_time_period_p1_23_base: 'prepare_time_period',
   publish_personnel_onboarding_template_base: 'publish_personnel_onboarding_template',
   record_work_artifact_action_p1_17_inner: 'record_work_artifact_action',
+  read_absence_changes_after_close: 'read_changes_after_close',
   release_work_handover_p1_17_inner: 'release_work_handover',
   reopen_time_period_p1_23_base: 'reopen_time_period',
   return_work_handover_for_correction_p1_17_inner: 'return_work_handover_for_correction',
