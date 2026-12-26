@@ -270,7 +270,7 @@ function PresentationControls(): React.JSX.Element {
         {shortBlock && (
           <TimeBlock
             block={shortBlock}
-            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2 }]}
+            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2, elapsedMs: 2 * 60_000 }]}
             startMinutes={0}
             endMinutes={2}
             hourWidth={60}

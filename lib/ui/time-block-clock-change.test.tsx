@@ -87,7 +87,6 @@ const AFTERWARDS = '2026-12-01T12:00:00.000Z';
 test.each([
   ['2026-03-29', '2026-03-29T00:00:00.000Z', '2026-03-29T02:00:00.000Z', '2 Std.'],
   ['2026-10-25', '2026-10-24T23:00:00.000Z', '2026-10-25T03:00:00.000Z', '4 Std.'],
-  ['2026-09-08', '2026-09-07T23:00:00.000Z', '2026-09-08T02:00:00.000Z', '3 Std.'],
 ])('work from 01:00 to 04:00 on %s counts the hours that passed', (date, start, end, figure) => {
   const block: Recorded = [
     ['clock_in', start],
@@ -98,6 +97,25 @@ test.each([
     figure,
     box: 'left:100px;width:300px',
   });
+});
+
+test('parts with seconds on an ordinary day add up before the figure is rounded', () => {
+  // 60 min, 68 min 5 s and 60 min 25 s of work: 188.5 minutes.
+  const block: Recorded = [
+    ['clock_in', '2026-09-08T06:00:00.000Z'],
+    ['break_start', '2026-09-08T07:00:00.000Z'],
+    ['break_end', '2026-09-08T08:00:00.000Z'],
+    ['break_start', '2026-09-08T09:08:05.000Z'],
+    ['break_end', '2026-09-08T10:00:00.000Z'],
+    ['clock_out', '2026-09-08T11:00:25.000Z'],
+  ];
+  const { label, figure, box } = drawn('2026-09-08', block, AFTERWARDS);
+  expect({ label, figure }).toEqual({
+    label: 'Arbeitszeit 08:00 bis 13:00, Arbeit, 3 Std. 9 Min., Pause 1 Std. 52 Min.',
+    figure: '3 Std. 9 Min.',
+  });
+  // Five hours and 25 seconds wide.
+  expect(box).toStartWith('left:800px;width:500.69');
 });
 
 test('a break over the clock change counts the hours that passed, and the work around it as well', () => {

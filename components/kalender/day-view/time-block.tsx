@@ -37,11 +37,12 @@ export type TimeBlockProps = {
   ) => void;
 };
 
-/** The elapsed minutes of one segment type: the block's work or its breaks. */
+/** The elapsed minutes of one segment type: the block's work or its breaks. Whole milliseconds add up exactly. */
 function segmentMinutes(segments: TimeBlockSegment[], type: TimeBlockSegment['type']): number {
-  return segments
+  const elapsedMs = segments
     .filter((segment) => segment.type === type)
-    .reduce((total, segment) => total + segment.elapsedMinutes, 0);
+    .reduce((total, segment) => total + segment.elapsedMs, 0);
+  return elapsedMs / 60_000;
 }
 
 /** A break of the block, with its cup once it is wide enough to show one; a block that is only a break says „Pause“. */
