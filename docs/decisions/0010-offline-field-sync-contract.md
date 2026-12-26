@@ -703,3 +703,11 @@ Decided for werk-flow/werkflow-planning#700. The native app keeps the server's l
 - **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
 - **Content.** The clock holds no job, customer or project name, only the job's id.
 - **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
+## Amendment 2026-12-26: the own-time read names the employee record and the jobs
+
+Decided for werk-flow/werkflow-planning#1243. It adds two fields to [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time), so the phone can file a Zeitkorrektur and say which job an entry was for.
+
+- **`employeeRecordId`** is the caller's own employee record in the organization, or `null` for a member without one. The server still decides whose time a correction request may name.
+- **`jobs`** follows the rule of the employee's Verlauf, through the same function (`readSelectedJobs` in `lib/jobs/option-server.ts`). An open job of the organization is named. For an employee, a finished job is named only when their own recorded time names it, so a job that only an approved correction names stays unnamed. It carries no description, for no role.
+- **Freshness.** Both fields count for the content version, so a renamed job is new content. When the jobs cannot be read, the request answers `retry`, never entries with missing names.

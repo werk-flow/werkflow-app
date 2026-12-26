@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ButtonRow } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { SkeletonLine } from '@/components/ui/skeleton-line';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
 import { openCall, openRoute } from '@/components/ways-out';
@@ -74,9 +75,9 @@ export function VisitCard({
 export function VisitPlaceholder() {
   return (
     <View className="rounded-lg bg-panel" style={styles.card}>
-      <View className="rounded-sm bg-muted" style={styles.lineShort} />
-      <View className="rounded-sm bg-muted" style={styles.lineTitle} />
-      <View className="rounded-sm bg-muted" style={styles.lineLong} />
+      <SkeletonLine width="45%" height={20} />
+      <SkeletonLine width="75%" height={26} />
+      <SkeletonLine width="60%" height={20} />
       <View className="rounded-md bg-muted" style={styles.buttons} />
     </View>
   );
@@ -89,8 +90,5 @@ const styles = StyleSheet.create({
   place: { flexDirection: 'row', gap: 6 },
   pin: { paddingTop: 3 },
   words: { flex: 1 },
-  lineShort: { height: 20, width: '45%' },
-  lineTitle: { height: 26, width: '75%' },
-  lineLong: { height: 20, width: '60%' },
   buttons: { height: 48 },
 });

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
+import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
@@ -102,6 +103,28 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe(0);
   await network(false);
   expect(await jobs()).toBe('offline');
+});
+
+test('own time has each state a screen tells apart, and is empty for everybody else', async () => {
+  await network(true);
+  const read = async (name: string) => {
+    const { session, client } = await phoneOf(name);
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const { days, account } = await read('zeiten');
+  const activities = days.flatMap(({ intervals }) => intervals);
+  expect(new Set(activities.map(({ status }) => status))).toEqual(
+    new Set(['approved', 'pending', 'rejected']),
+  );
+  expect(new Set(activities.map(reviewOf))).toEqual(new Set([null, 'in_review', 'month_closed']));
+  expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
+  expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);
+  const nothing = await read('monteur');
+  expect([nothing.days, nothing.account.account, nothing.account.periods]).toEqual([[], null, []]);
 });
 
 test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {

@@ -8,6 +8,7 @@ const STATES = {
   travelling: { box: 'bg-ongoing-soft', symbol: 'route', role: 'ongoing-soft-foreground', tone: 'running' },
   paused: { box: 'bg-warning-soft', symbol: 'coffee', role: 'warning-soft-foreground', tone: 'waiting' },
   waiting: { box: 'bg-warning-soft', symbol: 'hourglass', role: 'warning-soft-foreground', tone: 'waiting' },
+  done: { box: 'bg-success-soft', symbol: 'check', role: 'success-soft-foreground', tone: 'done' },
   problem: {
     box: 'bg-destructive-soft',
     symbol: 'circle-x',
