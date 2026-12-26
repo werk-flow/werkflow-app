@@ -120,6 +120,7 @@ export function createClock({
   /** The taps the store took, some of them after the limit. A later attempt that fails takes none of them back. */
   const taken = new WeakSet<ClockTap>();
   let acting = false;
+  let latestSave: Promise<boolean> | null = null;
   /** Counts the reads. Only the latest one answers. */
   let latest = 0;
   let lastStart = -1;
@@ -299,8 +300,13 @@ export function createClock({
   unsent.subscribe(update);
   phoneClock.subscribe(update);
 
+  function keep(tap: ClockTap): Promise<boolean> {
+    latestSave = save(tap);
+    return latestSave;
+  }
+
   /** Saves `tap` on the phone, and answers once the clock shows it. A store that does not answer in time did not take it. */
-  async function keep(tap: ClockTap): Promise<boolean> {
+  async function save(tap: ClockTap): Promise<boolean> {
     acting = true;
     update();
     const key = keyOf(tap.owner);
@@ -351,6 +357,8 @@ export function createClock({
       return now.status === 'signedIn' && now.check === 'confirmed' ? read() : Promise.resolve();
     },
     settled,
+    /** A count that started before this save can miss the tap, even if it is already on the phone. */
+    latestSave: () => latestSave,
     /** „Erneut versuchen“: asks the phone's store and the server again. */
     async retry(): Promise<void> {
       await Promise.all([unsent.refresh(), checkAccess()]);

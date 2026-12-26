@@ -1455,6 +1455,35 @@ describe('a tap the phone did not store', () => {
 });
 
 describe('the change of organization', () => {
+  test('a tap queued behind the final count is saved and asked about before the organization changes', async () => {
+    const { leaving, client, server, session, clock, signIn, store, operationsOf } = app();
+    server.reply = () => 'cut';
+    await signIn('anna');
+    await quiet();
+    let saved: Promise<boolean> | undefined;
+    const count = store.count;
+    let counts = 0;
+    store.count = async (...args) => {
+      const reading = count(...args);
+      if (++counts === 2) saved = clock.act(BREAK);
+      return reading;
+    };
+    const questions: LeavingQuestion[] = [];
+    const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+      questions.push(question);
+      return 'stay';
+    };
+    const to = OTHER_ORGANIZATION;
+    const result = await client.chooseOrganization(to, (leave) =>
+      leaving({ scope: 'organization', to, ask, askUnsaved, leave }),
+    );
+    expect(await saved).toBe(true);
+    expect(await operationsOf()).toHaveLength(1);
+    expect(result).toBe('replaced');
+    expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    expect(questions.map(({ counts }) => counts)).toEqual([here(1)]);
+  });
+
   for (const before of ['empty', 'same tap', 'different tap'] as const)
     test(`the final count asks only about new taps while the server checks the choice (before: ${before})`, async () => {
       const { leaving, client, server, session, outbox, press, signIn, store, operationsOf } = app();

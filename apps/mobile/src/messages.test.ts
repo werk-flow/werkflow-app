@@ -25,6 +25,22 @@ test('the question about unsent time offers „Jetzt senden“ only where a send
   ).toBe('Erneut versuchen');
 });
 
+test('a person in several organizations learns where to settle stopped time after signing in again', () => {
+  for (const way of ['signOut', 'handOver'] as const)
+    for (const outdated of [false, true]) {
+      const { message, propose } = leavingWords(
+        way,
+        { counts: { here: 1, elsewhere: 0 }, stopped: true, outdated, tried: false },
+        true,
+      );
+      expect(message).toContain('nach der nächsten Anmeldung wieder diese Organisation');
+      expect(message).toContain('öffne die Uhr');
+      expect(message).not.toContain('gesendet');
+      if (outdated) expect(message).toContain('Aktualisiere zuerst die App');
+      expect(propose).toBeNull();
+    }
+});
+
 test('the question names the time of another organization, whatever else it says', () => {
   const words = (elsewhere: number, stopped: boolean, tried: boolean) =>
     leavingWords('handOver', { counts: { here: 1, elsewhere }, stopped, outdated: false, tried }).message;

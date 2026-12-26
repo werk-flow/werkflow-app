@@ -63,7 +63,7 @@ export function createLeaving({
   send: () => Promise<void>;
   clock: Pick<
     ReturnType<typeof createClock>,
-    'state' | 'running' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
+    'state' | 'running' | 'latestSave' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
   >;
 }) {
   let taps = 0;
@@ -171,6 +171,10 @@ export function createLeaving({
     async function check(rechecking: boolean): Promise<boolean> {
       let tried = false;
       for (;;) {
+        // A tap queued behind a count is in neither the count nor the unsaved question until its save answers.
+        const save = clock.latestSave();
+        if (save) await save;
+        if (save !== clock.latestSave()) continue;
         const binding = session.binding();
         if (!binding || !isWanted()) return false;
         if (mayStillRun()) {
@@ -179,7 +183,8 @@ export function createLeaving({
           continue;
         }
         // A change of organization can land during each wait. The other organization's clock has its own question.
-        const mustAskFirst = (): boolean => !session.isLive(binding) || holdsClock() || holdsTap();
+        const mustAskFirst = (): boolean =>
+          save !== clock.latestSave() || !session.isLive(binding) || holdsClock() || holdsTap();
         if (!isThere() && (holdsClock() || holdsTap())) {
           if (session.visit() === null) await session.opened(isWanted);
           else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;

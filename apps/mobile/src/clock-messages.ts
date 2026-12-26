@@ -68,6 +68,8 @@ export const TAP_NOT_SAVED =
 export const NEEDS_REVIEW =
   'Diese Erfassung kannst du nur im Browser prüfen und beenden. Danach stempelst du hier wieder.';
 export const OPEN_ON_WEB = 'Im Browser öffnen';
+export const RETURN_TO_SETTLE =
+  'Wähle nach der nächsten Anmeldung wieder diese Organisation aus und öffne die Uhr, um die Zeiten zu klären.';
 export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
 export const LOST_ACCESS =
   'Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem Büro dieser Organisation.';

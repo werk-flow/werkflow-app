@@ -20,6 +20,7 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Wähle nach der nächsten Anmeldung wieder diese Organisation aus',
   'wenn du dich hier wieder anmeldest und diese Organisation auswählst',
   'Für eine Organisation, auf die du keinen Zugriff mehr hast',
   'Deine Zeit ist noch nicht gespeichert.',

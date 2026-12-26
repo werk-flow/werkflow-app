@@ -1,5 +1,11 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { LOST_ACCESS, RETURN_TO_ORGANIZATION, TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
+import {
+  LOST_ACCESS,
+  RETURN_TO_ORGANIZATION,
+  RETURN_TO_SETTLE,
+  TAP_NOT_SAVED,
+  TIME_STOPPED,
+} from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
@@ -150,8 +156,8 @@ export function leavingWords(
     );
     return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
   }
-  const whenSent =
-    multipleOrganizations && way !== 'changeOrganization' ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
+  const returnHere = multipleOrganizations && way !== 'changeOrganization';
+  const whenSent = returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
   const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
   // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
   // the server may have refused what waits elsewhere, and only the clock there says so.
@@ -164,6 +170,11 @@ export function leavingWords(
     };
   // Those stay behind also when everything of this organization goes out.
   const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
+  if (stopped && returnHere) {
+    const update = outdated ? ' Aktualisiere zuerst die App.' : '';
+    const next = others && `${others} Wechsle dorthin und öffne die Uhr.`;
+    return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${next}`, propose: null };
+  }
   if (outdated && stopped)
     return {
       title,
