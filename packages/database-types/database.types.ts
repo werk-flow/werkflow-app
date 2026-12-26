@@ -31438,7 +31438,8 @@ export type Database = {
         | "sunday_work"
         | "public_holiday_work"
         | "time_outside_employment"
-        | "left_since_close";
+        | "left_since_close"
+        | "pending_time";
       time_period_state: "prepared" | "closed" | "reopened";
       time_policy_warning_kind:
         | "break_duration"
@@ -32182,6 +32183,7 @@ export const Constants = {
         "public_holiday_work",
         "time_outside_employment",
         "left_since_close",
+        "pending_time",
       ],
       time_period_state: ["prepared", "closed", "reopened"],
       time_policy_warning_kind: [
