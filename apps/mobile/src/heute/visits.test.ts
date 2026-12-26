@@ -51,7 +51,7 @@ describe('the ways out of a visit', () => {
       contactName: 'Toni Muster',
       contactPhone: '+49 (0)171 99',
     };
-    expect(callOf(both)).toEqual({ name: 'Toni Muster', number: '+49 (0)171 99', url: 'tel:+49017199' });
+    expect(callOf(both)).toEqual({ name: 'Toni Muster', number: '+49 (0)171 99', url: 'tel:+4917199' });
     // The customer's number never stands under the contact's name.
     expect(callOf({ ...both, contactPhone: null })).toEqual({
       name: 'Erika Beispiel',
@@ -59,6 +59,17 @@ describe('the ways out of a visit', () => {
       url: 'tel:056112340',
     });
     expect(callOf({ ...both, contactPhone: 'unbekannt' })?.url).toBe('tel:056112340');
+  });
+
+  test('a country code drops the trunk prefix and a second number never becomes part of the call', () => {
+    const customerPhone = '+49 (0) 89 123456';
+    const contactPhone = '089 123456 / 0171 2345678';
+    expect(callOf({ ...visit, contactPhone, customerPhone: null })).toBeNull();
+    expect(callOf({ ...visit, contactPhone, customerPhone })).toEqual({
+      name: visit.customerName,
+      number: customerPhone,
+      url: 'tel:+4989123456',
+    });
   });
 
   test('a route leads each phone’s own maps to the address', () => {

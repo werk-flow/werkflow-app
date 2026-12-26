@@ -40,6 +40,10 @@ test('the question before the end names what ends', () => {
 });
 
 test('the age of a kept day stands in Berlin time, and only „offline“ says so', () => {
-  expect(asOf('offline', NOW.toISOString())).toBe('Offline · Stand 08:12');
-  expect(asOf('failed', NOW.toISOString())).toBe('Stand 08:12');
+  const kept = { confirmedAt: NOW.toISOString(), loading: false };
+  expect(asOf({ ...kept, noAnswer: 'offline' })).toBe('Offline · Stand 08:12');
+  expect(asOf({ ...kept, noAnswer: 'failed' })).toBe('Stand 08:12');
+  expect(asOf({ ...kept, noAnswer: null, loading: true })).toBe('Stand 08:12');
+  expect(asOf({ ...kept, noAnswer: null })).toBeNull();
+  expect(asOf({ confirmedAt: null, loading: true, noAnswer: null })).toBeNull();
 });

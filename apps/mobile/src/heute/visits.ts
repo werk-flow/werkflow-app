@@ -1,6 +1,7 @@
 import type { FieldSyncTodayAssignment } from '@werkflow/contracts/today';
 import { formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
+import { contactTelHref } from '@werkflow/domain/contact-phone';
 
 // What „Heute“ shows of one of today's visits. The order is the server's: by the first start.
 
@@ -26,11 +27,10 @@ export function visitState(jobId: string, clock: LiveClockState | null): 'work' 
 }
 
 type Call = { name: string | null; number: string; url: string };
-/** What the phone dials: the digits, and a plus only in front. */
 function callTo(name: string | null, number: string | null): Call | null {
-  const digits = number?.replace(/\D/g, '');
-  if (!number || !digits) return null;
-  return { name, number, url: `tel:${number.trim().startsWith('+') ? '+' : ''}${digits}` };
+  if (!number) return null;
+  const url = contactTelHref(number);
+  return url ? { name, number, url } : null;
 }
 /** Whom „Anrufen“ calls: the contact on site, else the customer; null without a number. */
 export const callOf = ({

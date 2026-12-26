@@ -11,6 +11,7 @@
     "./berlin": "./src/berlin.ts",
     "./clock-echo": "./src/clock-echo.ts",
     "./clock-state": "./src/clock-state.ts",
+    "./contact-phone": "./src/contact-phone.ts",
     "./draft-limits": "./src/draft-limits.ts",
     "./dst-resolution": "./src/dst-resolution.ts",
     "./kept-clock": "./src/kept-clock.ts",
