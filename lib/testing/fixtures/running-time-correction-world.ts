@@ -19,7 +19,7 @@ import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 import { buildWeeklyTimeData, getWeekBounds } from '@/lib/time-tracking/weekly';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
-import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
+import { entryCorrectionTarget } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A, installActionWorld, signInAs, type ActionWorld } from './action-boundary-world';
 import { openTimeAccountRows } from './open-time-account';
 
@@ -601,7 +601,7 @@ export async function weekEntries(from = '00:00') {
   return window.entries;
 }
 
-/** Corrects one entry the week lists, by the source that the entry names. */
+/** Corrects one entry the week lists, by the source that the dialog names for it. */
 export async function correctListed(
   time: string,
   listed: { entryType: 'clock_in' | 'clock_out'; at: string },
@@ -612,7 +612,7 @@ export async function correctListed(
     ({ entryType, timestamp }) =>
       entryType === listed.entryType && Date.parse(timestamp) === Date.parse(at(listed.at)),
   );
-  const source = entry && entryCorrectionSource(entry);
+  const source = entry && entryCorrectionTarget(entry);
   assert.ok(source, `the week lists no ${listed.entryType} at ${listed.at}`);
   const answer = String(await onTheWeb({ ...change, source }));
   return answer === 'accepted' ? approveLatest() : answer;

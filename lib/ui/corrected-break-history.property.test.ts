@@ -45,6 +45,7 @@ function moved(time: RecordedTime, entry: TimeEntry, startAt: string) {
   const candidate = candidateFor(time, {
     kind: 'edit',
     source: application ? appliedFact(target.id, place) : target.id,
+    ...(target.originalTimestamp ? { originalTimestamp: target.originalTimestamp } : {}),
     proposed,
   });
   const isAccepted = candidate !== null && refusalOf(time, candidate) === null;

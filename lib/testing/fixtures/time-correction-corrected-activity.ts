@@ -251,7 +251,7 @@ await clock('24:10', 'switch', { ...DRIVE, travelRole: 'passenger' });
 await clock('24:50', 'switch', 'work on the job');
 const driverUntilMidnight: Change = { kind: 'edit', proposedFacts: [boundary('clock_out', '24:00')] };
 assert.equal(
-  await correctListed('25:00', { entryType: 'clock_in', at: '22:00' }, driverUntilMidnight),
+  await correctListed('25:00', { entryType: 'clock_out', at: '24:10' }, driverUntilMidnight),
   'approved',
 );
 const drives = (await weekEntries()).filter(({ activityKind }) => activityKind === 'travel');

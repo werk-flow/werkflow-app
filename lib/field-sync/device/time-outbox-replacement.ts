@@ -56,7 +56,8 @@ export function replacementWindow(replacement: SessionReplacement, now: Date): {
 /**
  * The entry the correction edits: the last end the server recorded for the segment that ran when the
  * chain began, when it still ran at the chain's captured end. Its time is the captured end, which the
- * correction form shows as the new time. Null otherwise: the session ended before the captured end,
+ * correction form shows as the new time; `recorded` holds the entry as the server has it, which the
+ * request names. Null otherwise: the session ended before the captured end,
  * a correction already replaced it, or another device changed the session meanwhile.
  */
 export function replacedSegmentEnd(
@@ -74,6 +75,6 @@ export function replacedSegmentEnd(
   const last = ordered.findLast((piece) => piece.entryType === 'clock_out');
   const ranAtBegin = ordered.some((piece) => Date.parse(piece.timestamp) <= begin);
   return last && ranAtBegin && Date.parse(last.timestamp) >= end
-    ? { ...last, timestamp: replacement.capturedEnd }
+    ? { ...last, timestamp: replacement.capturedEnd, recorded: [last] }
     : null;
 }
