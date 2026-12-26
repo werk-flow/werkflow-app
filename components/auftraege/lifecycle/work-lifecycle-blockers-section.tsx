@@ -149,7 +149,10 @@ export function WorkLifecycleResolvedBlockers({ snapshot, openDialog }: WorkLife
     <FormDisclosure label="Gelöste Blocker">
       <div className="pt-3">
         {snapshot.resolvedBlockers.map((blocker) => (
-          <div key={blocker.id} className="flex items-start justify-between gap-3 border-t py-3 text-sm">
+          <div
+            key={blocker.id}
+            className="flex flex-col items-start gap-2 border-t py-3 text-sm sm:flex-row sm:justify-between"
+          >
             <div>
               <p className="font-medium">
                 {blocker.reason ? WORK_BLOCKER_REASON_LABELS[blocker.reason] : 'Gelöster Altbestand'}
