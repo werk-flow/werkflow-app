@@ -145,8 +145,7 @@ function useProjectArtifactOptions(
     [instructionItems],
   );
   const artifactTimeEntryOptions = useMemo(
-    () =>
-      projectTimeEntries.flatMap(({ entries, jobTitle }) => workArtifactTimeOptions(entries, { jobTitle })),
+    () => projectTimeEntries.flatMap((group) => workArtifactTimeOptions(group.entries, group)),
     [projectTimeEntries],
   );
   return { artifactEvidenceRequirements, artifactInstructionOptions, artifactTimeEntryOptions };

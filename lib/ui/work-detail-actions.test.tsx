@@ -1,8 +1,10 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
+import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -10,6 +12,10 @@ import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
 import { inertRouter } from '@/lib/testing/inert-router';
+import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
+import { correctionFactToEntry } from '@/lib/time-corrections/types';
+import { jobTimePairs } from '@/lib/time-tracking/activity-intervals';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { job } from '../../tests/ui-contracts/edit-job-boundaries';
 
 const details = {
@@ -23,7 +29,7 @@ const details = {
   handoverWorkspace: 'not_reviewer' as const,
 };
 
-function offersTemplate(page: ReactElement) {
+function renderDetails(page: ReactElement) {
   return renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
       <SearchParamsContext.Provider value={new URLSearchParams()}>
@@ -38,7 +44,11 @@ function offersTemplate(page: ReactElement) {
         </BannerProvider>
       </SearchParamsContext.Provider>
     </AppRouterContext.Provider>,
-  ).includes('Vorlage anwenden');
+  );
+}
+
+function offersTemplate(page: ReactElement) {
+  return renderDetails(page).includes('Vorlage anwenden');
 }
 
 function jobPage(work: JobWithDetails, manager = true) {
@@ -123,5 +133,60 @@ describe('Vorlage anwenden', () => {
   test('employees have no template action even on open work', () => {
     expect(offersTemplate(jobPage(job, false))).toBe(false);
     expect(offersTemplate(projectPage(null, [job], false))).toBe(false);
+  });
+});
+
+function projectSources(entries: TimeEntry[]) {
+  const { useProjectDetailTime } = projectTime;
+  const time = spyOn(projectTime, 'useProjectDetailTime').mockImplementation((projectId, jobs) => ({
+    ...useProjectDetailTime(projectId, jobs),
+    projectTimeEntries: [{ jobId: job.id, jobTitle: 'Heizung', entries }],
+  }));
+  const section = spyOn(artifacts, 'WorkArtifactsSection').mockImplementation(() => <></>);
+  try {
+    renderDetails(projectPage(null, [job]));
+    return section.mock.calls[0]?.[0].timeEntryOptions;
+  } finally {
+    section.mockRestore();
+    time.mockRestore();
+  }
+}
+
+describe('project evidence time sources', () => {
+  const jobId = job.id;
+  const resumed = Date.parse('2026-11-02T10:30:00+01:00');
+  const now = new Date('2026-11-02T11:00:00+01:00');
+
+  test('only the recorded start is offered alongside a correction and a job change marker', () => {
+    const start = Date.parse('2026-11-02T07:00:00+01:00');
+    const corrected = correctionFactToEntry(correctionFact('start', 'clock_in', start, { jobId }), {
+      applicationId: 'approved-correction',
+      appliedAt: '2026-11-03T08:00:00Z',
+      appliedBy: 'office',
+      sourceFingerprint: 'version',
+    });
+    const id = '9a000000-0000-4000-8000-000000000022';
+    const recorded = recordedEntry(id, 'clock_in', resumed, { jobId });
+    const next = recordedEntry('next', 'clock_in', Date.parse('2026-11-02T10:45:00+01:00'), {
+      jobId: 'other',
+    });
+    const entries = jobTimePairs([corrected, recorded, next], jobId, now, new Set());
+    expect(projectSources(entries)).toEqual([
+      { id, sourceType: 'time_entry', label: 'Heizung · 02.11.2026, 10:30' },
+    ]);
+  });
+
+  test('live work after a break links the segment at its Berlin start time', () => {
+    const canonicalSegmentId = '9a000000-0000-4000-8000-000000000023';
+    const live = recordedEntry('slice', 'break_end', resumed, {
+      jobId,
+      canonicalSegmentId,
+      sourceKind: 'canonical_segment',
+    });
+    const pause = recordedEntry('pause', 'break_start', Date.parse('2026-11-02T10:00:00+01:00'));
+    const entries = jobTimePairs([pause, live], jobId, now, new Set());
+    expect(projectSources(entries)).toEqual([
+      { id: canonicalSegmentId, sourceType: 'time_segment', label: 'Heizung · 02.11.2026, 10:30' },
+    ]);
   });
 });
