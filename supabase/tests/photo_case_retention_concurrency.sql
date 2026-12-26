@@ -73,13 +73,15 @@ begin
     end if;
     if v_race in ('9', '0') then
       insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, category, mime_type,
-        size_bytes, uploaded_by, deleted_at, deleted_by) values
+        size_bytes, uploaded_by) values
       (('12850000-0000-4000-8000-00000000008' || v_race)::uuid, '12850000-0000-4000-8000-000000000010',
        '12850000-0000-4000-8000-000000000010/plan-' || v_race || '.pdf', 'Plan.pdf', 'Plan ' || v_race || '.pdf', 'other',
-       'application/pdf', 1000, '12850000-0000-4000-8000-000000000001', now(), '12850000-0000-4000-8000-000000000001');
+       'application/pdf', 1000, '12850000-0000-4000-8000-000000000001');
       insert into public.document_links (organization_id, document_id, request_id, created_by) values
       ('12850000-0000-4000-8000-000000000010', ('12850000-0000-4000-8000-00000000008' || v_race)::uuid,
        ('12850000-0000-4000-8000-00000000004' || v_race)::uuid, '12850000-0000-4000-8000-000000000001');
+      update public.documents set deleted_at = now(), deleted_by = '12850000-0000-4000-8000-000000000001'
+      where id = ('12850000-0000-4000-8000-00000000008' || v_race)::uuid;
     end if;
     insert into public.photo_case_tokens (organization_id, case_id, round_id, kind, token_hash, expires_at) values
     ('12850000-0000-4000-8000-000000000010', ('12850000-0000-4000-8000-00000000005' || v_race)::uuid,
