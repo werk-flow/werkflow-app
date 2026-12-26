@@ -68,11 +68,11 @@ export async function readPredecessorOptions(
       })),
     };
   }
-  const items = admin
+  const { data, error } = await admin
     .from('job_instruction_items')
     .select('id, content, job_id')
-    .eq('organization_id', organizationId);
-  const { data, error } = await (query === '' ? items : items.ilike('content', `%${query}%`))
+    .eq('organization_id', organizationId)
+    .ilike('content', `%${query}%`)
     .order('created_at')
     .limit(limit);
   if (error) return predecessorReadFailed(error);
