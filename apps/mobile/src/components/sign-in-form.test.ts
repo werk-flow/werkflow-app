@@ -54,6 +54,23 @@ test('a password manager fills each field with one event, in any order', async (
   }
 });
 
+test('a form that cannot be sent puts the cursor in the first field with a problem', async () => {
+  for (const [email, password, field] of [
+    ['', '', 'email'],
+    ['monteur', 'Richtig-2026', 'email'],
+    ['monteur@example.com', '', 'password'],
+  ] as const) {
+    const { form, sent, type } = drawnOnce();
+    const focused: string[] = [];
+    form.email.current = { focus: () => focused.push('email') };
+    form.password.current = { focus: () => focused.push('password') };
+    type('email', email);
+    type('password', password);
+    await form.submit();
+    expect({ focused, sent }).toEqual({ focused: [field], sent: [] });
+  }
+});
+
 test('after a refusal the email stays, and the next try sends the corrected password', async () => {
   const { form, sent, type } = drawnOnce(() => 'wrong_credentials');
   type('email', 'monteur@example.com');

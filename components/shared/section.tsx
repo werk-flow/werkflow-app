@@ -41,11 +41,13 @@ type SectionAction = {
   icon: LucideIcon;
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
-} & ({ href: string } | { onClick: () => void; pending?: boolean });
+  /** Outlined, where the step weighs more than a quiet one. */
+  outline?: true;
+} & ({ href: string } | { onClick: () => void; pending?: boolean; disabled?: boolean });
 
-/** One quiet step at the heading's right end. The view's filled button stays the page's own. */
+/** One quiet or outlined step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
-  const look = { variant: 'ghost', size: 'sm' } as const;
+  const look = { variant: action.outline ? 'outline' : 'ghost', size: 'sm' } as const;
   const words = (
     <>
       <action.icon aria-hidden />
@@ -67,6 +69,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       type="button"
       aria-label={action.name}
       pending={action.pending ?? false}
+      disabled={action.disabled}
       onClick={action.onClick}
     >
       {words}
@@ -108,8 +111,15 @@ export function Section({ title, count, action, note, density = 'regular', state
           data-pattern-region="heading"
           className={cn(!form && (density === 'regular' ? 'mb-2.5' : 'mb-1'))}
         >
-          {/* Where the action does not fit beside the title and the count, it takes a row of its own. */}
-          <div className={cn('flex flex-wrap items-center gap-x-2.5', form && 'mb-3.5')}>
+          {/* Where the action does not fit beside the title and the count, it takes a row of its own. An outline
+              shows its edge, so it keeps a distance there. */}
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-x-2.5',
+              action?.outline && 'gap-y-2',
+              form && 'mb-3.5',
+            )}
+          >
             <div className="flex min-w-0 items-baseline gap-2.5 wrap-anywhere">
               {/* The real heading, unseen: the placeholder is as wide and high as the title, wraps included. */}
               {loading && heading ? <Skeleton className="min-w-0">{heading}</Skeleton> : heading}

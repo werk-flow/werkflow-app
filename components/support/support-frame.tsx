@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from 'react';
 
-import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export function SupportFrame({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
   return (
     <main ref={mainRef} className="h-dvh overflow-hidden bg-background">
       {children}

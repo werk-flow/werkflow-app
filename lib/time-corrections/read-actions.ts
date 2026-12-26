@@ -22,7 +22,7 @@ import {
   type ProvisionalTimeSummary,
 } from './provisional-summary';
 import { groupPendingEntries } from '@/lib/time-tracking/pending-sessions';
-import { toTimeEntry } from '@/lib/time-tracking/types';
+import { toTimeEntry, type TimeEntry } from '@/lib/time-tracking/types';
 import { getTimeEntries } from '@/lib/time-tracking/entry-read-actions';
 import { formatBerlinLocalDate, getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionHistoryResult, TimeCorrectionListResult } from './types';
@@ -272,6 +272,12 @@ export async function getProvisionalTimeSummary(rawInput: {
   return { success: true, ...summarizePendingCorrections(result.requests, input.userId, submissions) };
 }
 
+const submissionFact = ({ entryType, timestamp, activityKind }: TimeEntry): PendingSubmissionFact => ({
+  entryType,
+  timestamp,
+  activityKind: activityKind ?? null,
+});
+
 /**
  * The person's pending manual submissions, each as its clock facts in the
  * groups an approver decides (pending-sessions.ts), and the person's accepted
@@ -302,7 +308,7 @@ async function readPendingSubmissions(
     return null;
   }
   const pending = groupPendingEntries(data).map((group) =>
-    group.entries.map(toTimeEntry).map(({ entryType, timestamp }) => ({ entryType, timestamp })),
+    group.entries.map(toTimeEntry).map(submissionFact),
   );
   const first = data[0];
   const last = data.at(-1);
@@ -320,6 +326,6 @@ async function readPendingSubmissions(
     pending,
     acceptedOnTheirDays: accepted.entries
       .filter((entry) => entry.status === 'approved' && days.has(formatBerlinLocalDate(entry.timestamp)))
-      .map(({ entryType, timestamp }) => ({ entryType, timestamp })),
+      .map(submissionFact),
   };
 }

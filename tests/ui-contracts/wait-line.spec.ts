@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textInDom } from '../golden/support/steps/shared';
 import { openContractFixture } from './open-fixture';
 
 async function answer(page: Page, name: string): Promise<void> {
@@ -38,4 +39,63 @@ test('past five seconds the line says what runs, and a second slow action shows 
   await answer(page, 'B');
   await page.clock.runFor(200);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+// Next keeps a page a person left mounted but hidden, so Back shows it with its state
+// (hooks/use-server-action.ts, untilPageLeaves).
+test.describe('a page shown again', () => {
+  const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+  const leave = (page: Page) => button(page, 'Seite verlassen').click();
+  const back = (page: Page) => button(page, 'Zurück zur Seite').click();
+
+  test('a press that left the page stays pending until then, and is free again after Back', async ({
+    page,
+  }) => {
+    await button(page, 'Öffnen').click();
+    await answer(page, 'Öffnen');
+    await page.clock.runFor(1_000);
+    await expect(button(page, 'Öffnen')).toBeDisabled();
+    await leave(page);
+    await back(page);
+    await expect(button(page, 'Öffnen')).toBeEnabled();
+    await expect(textInDom(page, 'Der Aufrufer bekam eine Antwort.')).toHaveCount(0);
+
+    // The next press counts from zero: pending again, and free only after its own Back.
+    await button(page, 'Öffnen').click();
+    await expect(button(page, 'Öffnen')).toBeDisabled();
+    await answer(page, 'Öffnen');
+    await leave(page);
+    await back(page);
+    await expect(button(page, 'Öffnen')).toBeEnabled();
+  });
+
+  test('a run without its answer stays pending after Back, also beside one that left', async ({ page }) => {
+    await button(page, 'Vorgang C starten').click();
+    await button(page, 'Öffnen und nebenbei speichern').click();
+    await answer(page, 'Öffnen');
+    await leave(page);
+    await back(page);
+    await page.clock.runFor(1_000);
+    await expect(button(page, 'Vorgang C starten')).toBeDisabled();
+    await expect(button(page, 'Öffnen')).toBeDisabled();
+    await answer(page, 'Nebenbei');
+    await expect(button(page, 'Öffnen')).toBeEnabled();
+    await expect(button(page, 'Vorgang C starten')).toBeDisabled();
+    await answer(page, 'C');
+    await expect(button(page, 'Vorgang C starten')).toBeEnabled();
+  });
+
+  test('an answer or a settle read that arrives while the page is hidden ends its run', async ({ page }) => {
+    await button(page, 'Vorgang C starten').click();
+    await button(page, 'Speichern').click();
+    await answer(page, 'Speichern');
+    await expect(button(page, 'Speichern')).toBeDisabled();
+    await leave(page);
+    await answer(page, 'C');
+    await answer(page, 'Nachlesen');
+    await page.clock.runFor(1_000);
+    await back(page);
+    await expect(button(page, 'Vorgang C starten')).toBeEnabled();
+    await expect(button(page, 'Speichern')).toBeEnabled();
+  });
 });

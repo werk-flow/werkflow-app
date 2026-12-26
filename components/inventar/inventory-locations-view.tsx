@@ -53,20 +53,28 @@ export function LocationsView({
     );
   }
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
-      {shownLocations.map((location) =>
-        isServerRow(location) ? (
-          <LocationCard
-            key={location.id}
-            location={location}
-            transferLocations={transferLocations}
-            items={items}
-            itemCount={itemCounts[location.id] ?? 0}
-          />
-        ) : (
-          <PendingLocationCard key="pending-location" location={location} />
-        ),
-      )}
+    <div className="space-y-4">
+      <div className="flex md:justify-end">
+        <Button variant="outline" onClick={onCreate}>
+          <Warehouse aria-hidden="true" />
+          Lager anlegen
+        </Button>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {shownLocations.map((location) =>
+          isServerRow(location) ? (
+            <LocationCard
+              key={location.id}
+              location={location}
+              transferLocations={transferLocations}
+              items={items}
+              itemCount={itemCounts[location.id] ?? 0}
+            />
+          ) : (
+            <PendingLocationCard key="pending-location" location={location} />
+          ),
+        )}
+      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-const job: JobWithDetails = {
+export const job: JobWithDetails = {
   id: '9a000000-0000-4000-8000-000000000155',
   organizationId: '9a000000-0000-4000-8000-0000000000a1',
   projectId: null,

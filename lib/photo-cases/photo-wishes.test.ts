@@ -84,6 +84,38 @@ test('a place is taken while a removal runs or failed, and free when a reload in
   expect(open([], [{ ...stored, wanted: false }]).photos.isTaken(DEVICE)).toBe(false);
 });
 
+test('a removed or replaced photo needs a new choice, even after reconnecting', async () => {
+  const { photos, calls, answer } = open();
+  photos.choose(DEVICE, picture);
+  await flush();
+  await answer(0, { success: false, error: 'photo_missing' });
+  expect(photos.photoOf(DEVICE)?.remedy).toBe('another');
+  photos.reconnect();
+  await flush();
+  expect(calls()).toHaveLength(1);
+});
+
+test('a late photo_missing after removal leaves no failed photo to show or retry', async () => {
+  const { photos, calls, answer, unsettled } = open();
+  photos.choose(DEVICE, picture);
+  await flush();
+  const id = photos.photoOf(DEVICE)?.id;
+  if (!id) throw new Error('The chosen photo must have an id before removal');
+  photos.remove(DEVICE);
+  await answer(0, { success: false, error: 'photo_missing' });
+  expect(photos.photoOf(DEVICE)).toBeUndefined();
+  expect(calls()).toEqual([
+    ['store', id],
+    ['remove', id],
+  ]);
+  await answer(1, { success: true });
+  photos.reconnect();
+  expect(photos.progressOf(DEVICE)).toBe('none');
+  expect(photos.isHeldBack('heizung', [])).toBe(false);
+  expect(unsettled()).toEqual([]);
+  expect(calls()).toHaveLength(2);
+});
+
 test('a removal that fails again is the reason why nothing is sent', async () => {
   const { photos, answer } = open([stored], [{ ...stored, wanted: false }]);
   const settled = photos.settle('heizung');

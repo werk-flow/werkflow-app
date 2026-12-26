@@ -130,7 +130,7 @@ mock.module('@/lib/storage/r2', () => ({
   },
   createSignedUploadUrl: outsideFixture('createSignedUploadUrl'),
   discardStorageObjects: outsideFixture('discardStorageObjects'),
-  promoteUploadedObject: outsideFixture('promoteUploadedObject'),
+  copyStagedUpload: outsideFixture('copyStagedUpload'),
   uploadStagingPath: outsideFixture('uploadStagingPath'),
 }));
 const actions = {

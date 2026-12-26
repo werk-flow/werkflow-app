@@ -15,6 +15,7 @@ import type { usePlanningOptions } from '@/hooks/use-planning-options';
 import { absencesNotLoadedHint, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import type { PlanningTimeKind } from '@/lib/calendar/planning-entry-draft';
 import type { PlanningEditScope, PlanningStatusIntent } from '@/lib/calendar/planning-occurrence-edit';
+import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import type { PlanningConflict } from '@/lib/planning/types';
 import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { useBoardAbsences } from './board-absences-context';
@@ -138,7 +139,7 @@ interface PlanningOccurrenceScheduleFieldsProps {
   onConflictsChange: (conflicts: PlanningConflict[]) => void;
 }
 
-/** Date, start, duration and employees of one occurrence; every change clears the shown warnings. */
+/** Date, start, duration and employees of one occurrence; every real change clears the shown warnings. */
 export function PlanningOccurrenceScheduleFields({
   timeKind,
   date,
@@ -187,7 +188,9 @@ export function PlanningOccurrenceScheduleFields({
             value={durationHours}
             onChange={(nextValue) => {
               onDurationHoursChange(nextValue);
-              onConflictsChange([]);
+              // Leaving the field turns „1,50“ into „1,5“. The warnings still hold then.
+              if (parseHoursInputToMinutes(nextValue) !== parseHoursInputToMinutes(durationHours))
+                onConflictsChange([]);
             }}
           />
         </Field>

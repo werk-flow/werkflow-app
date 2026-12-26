@@ -18,6 +18,7 @@ import {
   chooseInventoryItemTypeFilter,
   createInventoryItem,
   inventoryItemCreatedMessage,
+  inventoryItemCount,
   inventoryItemPager,
   inventoryItemRow,
   itemSearchField,
@@ -41,6 +42,7 @@ test.describe('Bounded document and inventory pages @AUDIT-PERFORMANCE-PAGINATIO
     await adminPage.goto('/inventar');
     const search = itemSearchField(adminPage);
     const pages = inventoryItemPager(adminPage);
+    const count = inventoryItemCount(adminPage);
     await search.fill(seeded.prefix);
     await expect(pagerCount(pages)).toHaveText(pagerRange(1, 50, 61));
     await expectGone(inventoryItemRow(adminPage, seeded.tailName));
@@ -50,8 +52,11 @@ test.describe('Bounded document and inventory pages @AUDIT-PERFORMANCE-PAGINATIO
     await pagerButton(pages, 'previous').click();
     await expect(pagerCount(pages)).toHaveText(pagerRange(1, 50, 61));
     await chooseInventoryItemTypeFilter(adminPage, 'tool');
-    await expect(pagerCount(pages)).toHaveText(pagerRange(1, 1, 1));
+    await expect(count).toHaveText(pagerRange(1, 1, 1));
     await expect(inventoryItemRow(adminPage, seeded.tailName)).toBeVisible();
+    await search.fill(`${seeded.prefix} ohne Treffer`);
+    await expectGone(inventoryItemRow(adminPage, seeded.tailName));
+    await expect(count).toHaveCount(0);
     await search.fill(seeded.tailName);
     const original = await persistedInventoryItem(world, seeded.tailName);
     expect(original?.item_type).toBe('tool');
@@ -65,7 +70,7 @@ test.describe('Bounded document and inventory pages @AUDIT-PERFORMANCE-PAGINATIO
     await expect(inventoryItemCreatedMessage(adminPage)).toBeVisible();
     await itemSearchField(adminPage).fill(createdName);
     await expect(inventoryItemRow(adminPage, createdName)).toBeVisible();
-    await expect(pagerCount(pages)).toHaveText(pagerRange(1, 1, 1));
+    await expect(count).toHaveText(pagerRange(1, 1, 1));
     expect((await persistedInventoryItem(world, createdName))?.name).toBe(createdName);
   });
 

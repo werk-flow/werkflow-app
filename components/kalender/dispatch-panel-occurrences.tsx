@@ -13,6 +13,7 @@ import {
   type DispatchOverviewOccurrence,
 } from '@/lib/dispatch/types';
 import { formatCommitmentWindow } from '@/lib/commitments/types';
+import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
 import { RecipientChips } from './dispatch-panel-recipient-chips';
 import type { DispatchPanelRowDialogState } from './dispatch-panel-row-dialogs';
 import { formatOccurrenceSchedule } from './dispatch-panel-schedule';
@@ -37,6 +38,8 @@ function DispatchPanelOccurrenceActions({ entry, rowBusy, dialogs }: DispatchPan
         <Button
           size="sm"
           disabled={rowBusy.isBusy(entry.occurrenceId)}
+          onPointerEnter={lazyDispatchIssueDialog.preload}
+          onFocus={lazyDispatchIssueDialog.preload}
           onClick={() =>
             setIssueTarget({
               occurrenceId: entry.occurrenceId,

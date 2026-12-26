@@ -194,7 +194,7 @@ test("a browser shard of main's full runs above its ceiling fails the check by n
   writeJobs(
     31,
     [],
-    [ranJob(2280, 'success', 'Full run / Browser 3'), ranJob(9000, 'success', 'Full run / Midnight wait')],
+    [ranJob(2280, 'success', 'Full run / Browser 3'), ranJob(9000, 'success', 'Full run / SQL')],
   );
   writeJobs(32, [], [ranJob(540, 'success', 'Full run / Browser 10')]);
   const within = check('10');

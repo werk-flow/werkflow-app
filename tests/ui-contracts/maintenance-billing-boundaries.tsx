@@ -58,7 +58,10 @@ declare global {
     maintenanceBillingAccess: {
       failRead: (error: string | null) => void;
       setRole: (next: OrgRole) => void;
-      read: (includeRows: boolean) => ReturnType<typeof readMaintenanceBillingContract>;
+      read: (query: {
+        includeRows: boolean;
+        settled: boolean;
+      }) => ReturnType<typeof readMaintenanceBillingContract>;
     };
   }
 }
@@ -86,14 +89,33 @@ export function useOrganization() {
     refreshMemberships: async () => undefined,
   };
 }
-export function useSearchParams() {
-  return new URLSearchParams({
-    billingState: window.uiContractFixture === 'maintenance-billing' ? 'open' : 'settled',
-  });
+let billingState: string | null = null;
+const stateListeners = new Set<() => void>();
+function subscribeState(listener: () => void) {
+  stateListeners.add(listener);
+  return () => {
+    stateListeners.delete(listener);
+  };
 }
-function readMaintenanceBillingContract(includeRows: boolean) {
+/** The address' state; until the office switches it, the one the fixture starts with. */
+export function useSearchParams() {
+  const state = useSyncExternalStore(
+    subscribeState,
+    () => billingState ?? (window.uiContractFixture === 'maintenance-billing' ? 'open' : 'settled'),
+  );
+  return new URLSearchParams({ billingState: state });
+}
+function readMaintenanceBillingContract({
+  includeRows,
+  settled,
+}: {
+  includeRows: boolean;
+  settled: boolean;
+}) {
   if (readError) return { success: false as const, error: readError };
   const invoiced = window.uiContractFixture !== 'maintenance-billing';
+  if (settled && !invoiced)
+    return { success: true as const, page: { total: 1, openCount: accepted ? 0 : 1, rows: [invoicedRow] } };
   const page: MaintenanceBillingPage = {
     total: accepted && !invoiced ? 0 : 1,
     openCount: invoiced || accepted ? 0 : 1,
@@ -104,6 +126,11 @@ function readMaintenanceBillingContract(includeRows: boolean) {
 export async function recordMaintenanceBillingDecision(input: unknown) {
   const refusal = await holdWrite('billing-decision', input);
   if (refusal === 'untyped_refusal') throw new Error('Forbidden');
+  // The database wrote the decision, and only its answer is lost.
+  if (refusal === 'lost_answer') {
+    accepted = true;
+    throw new Error('The answer was lost.');
+  }
   if (refusal) return { success: false as const, error: refusal };
   accepted = true;
   return { success: true as const, decisionId: '47400000-0000-4000-8000-000000000080' };
@@ -120,7 +147,10 @@ function BillingReaderFixture() {
   const failedWorkspace = window.uiContractFixture === 'maintenance-billing-workspace-error';
   const view = useMaintenanceBilling('', !failedWorkspace || tab === 'billing', {
     busy: false,
-    navigate: () => undefined,
+    navigate: ({ billingState: next }) => {
+      billingState = next === 'settled' ? 'settled' : 'open';
+      for (const listener of stateListeners) listener();
+    },
   });
   if (failedWorkspace)
     return (

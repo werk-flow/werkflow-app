@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stagingDeploymentLogged } from '../security/production-access';
+import { readWorkflow } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const script = resolve(import.meta.dir, '../../.github/scripts/staging-deploy.sh');
@@ -268,4 +269,69 @@ test('a build that ends in an error fails the deploy', () => {
   const result = deploy([created, { status: 200, body: { readyState: 'ERROR' } }]);
   expect(result.status).toBe(1);
   expect(result.output).toContain('The staging build dpl_new ended ERROR.');
+});
+
+const nightly = readWorkflow('nightly.yml');
+const dispatchStep = 'Deploy staging if main moved';
+
+test('only the scheduled nightly on main can dispatch staging, independently of the full run', () => {
+  expect(nightly.at('jobs', 'staging', 'if')).toBe(
+    "github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof",
+  );
+  expect(nightly.at('jobs', 'staging', 'needs')).toBeUndefined();
+  expect(nightly.at('jobs', 'staging', 'permissions')).toEqual({ contents: 'read', actions: 'write' });
+  expect(nightly.step('staging', dispatchStep).env).toEqual({
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+  });
+  expect(nightly.at('jobs', 'alert', 'needs')).toContain('staging');
+});
+
+function nightlyDispatch(runs: unknown, fail = '') {
+  writeFileSync(join(stub, 'runs'), JSON.stringify(runs));
+  writeFileSync(
+    join(stub, 'gh'),
+    `#!/usr/bin/env bash
+case "$*" in
+  'api repos/owner/repo/commits/main')
+    test "$FAIL" != head || exit 1
+    echo '{"sha":"${'a'.repeat(40)}"}' ;;
+  'api repos/owner/repo/actions/workflows/staging.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1')
+    test "$FAIL" != runs || exit 1
+    cat "$STUB/runs" ;;
+  'workflow run staging.yml --ref main')
+    echo dispatch
+    test "$FAIL" != dispatch ;;
+  *) echo "Unexpected gh call: $*"; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const result = nightly.runStep('staging', dispatchStep, {
+    cwd: resolve(import.meta.dir, '../..'),
+    env: { PATH: `${stub}:${process.env.PATH}`, STUB: stub, GH_REPO: 'owner/repo', FAIL: fail },
+  });
+  return { passed: result.passed, dispatched: result.output.includes('dispatch\n') };
+}
+
+test('the newest successful dispatch already built main', () => {
+  expect(nightlyDispatch({ workflow_runs: [{ head_sha: 'a'.repeat(40) }] })).toEqual({
+    passed: true,
+    dispatched: false,
+  });
+});
+
+test('a moved head or no successful dispatch yet starts staging', () => {
+  for (const workflow_runs of [[], [{ head_sha: 'b'.repeat(40) }]])
+    expect(nightlyDispatch({ workflow_runs })).toEqual({ passed: true, dispatched: true });
+});
+
+test('a failed or malformed read fails the nightly job without dispatching', () => {
+  for (const fail of ['head', 'runs'])
+    expect(nightlyDispatch({ workflow_runs: [] }, fail)).toEqual({ passed: false, dispatched: false });
+  expect(nightlyDispatch({})).toEqual({ passed: false, dispatched: false });
+});
+
+test('a refused staging dispatch fails the nightly job', () => {
+  expect(nightlyDispatch({ workflow_runs: [] }, 'dispatch')).toEqual({ passed: false, dispatched: true });
 });

@@ -21,10 +21,11 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { endOnCallShift } from '@/lib/on-call/actions';
 import { shiftPhase } from '@/lib/on-call/rules';
 import type { OnCallShift, OnCallWeekView } from '@/lib/on-call/types';
+import { phoneHref } from '@/lib/ui/contact-links';
 
 import { OnCallHandoverDialog } from './on-call-handover-dialog';
 import { OnCallHistoryDialog } from './on-call-history-dialog';
-import { ON_CALL_FAILURE_MESSAGES, PHASE_LABELS, phoneHref, shiftSpanLabel } from './on-call-labels';
+import { ON_CALL_FAILURE_MESSAGES, PHASE_LABELS, shiftSpanLabel } from './on-call-labels';
 import { OnCallShiftDialog } from './on-call-shift-dialog';
 import { OnCallWeekSwitch } from './on-call-week-switch';
 

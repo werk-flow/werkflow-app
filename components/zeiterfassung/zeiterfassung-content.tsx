@@ -1,15 +1,16 @@
 'use client';
 
-import { TabCount } from '@/components/ui/page-tab-label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useState, type ReactElement } from 'react';
 import { EntryHistory, PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
 import { TimeCorrectionRequests } from './time-correction-requests';
+import { TimeViewTabs } from './time-view-tabs';
+import { TimeViews } from './zeiterfassung-dashboard-layout';
 
-import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { type OrgRole } from '@/lib/roles';
+import { timeViewOf, type TimeView } from '@/components/zeiterfassung/time-view';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 
 interface ZeiterfassungContentProps {
@@ -19,7 +20,7 @@ interface ZeiterfassungContentProps {
   canApproveLeave: boolean;
   isAdmin: boolean;
   currentUserRole: OrgRole;
-  initialTab?: 'overview' | 'approvals' | 'history';
+  initialView: TimeView;
   /** Members for the history filter (admin/manager only) */
   members?: MemberListEntry[];
   /** Null when a server read of the overview failed: the day shows the failure with retry. */
@@ -33,68 +34,58 @@ export function ZeiterfassungContent({
   canApproveLeave,
   isAdmin,
   currentUserRole,
-  initialTab = 'overview',
+  initialView,
   members = [],
   initialOverview,
 }: ZeiterfassungContentProps) {
-  // Approvals only: the tab shows time and vacation approvals, so its total
-  // counts exactly those (P1-06's documented undercount is resolved here).
-  const { approvalsCount } = useAttentionCounts();
-
-  const hasApprovalSurface = canApproveTime || canApproveLeave;
-  const activeInitialTab = initialTab === 'approvals' && !hasApprovalSurface ? 'overview' : initialTab;
-
-  return (
-    <Tabs defaultValue={activeInitialTab} className="w-full">
-      <TabsList viewSwitch aria-label="Zeitansichten">
-        <TabsTrigger value="overview">Übersicht</TabsTrigger>
-        {hasApprovalSurface ? (
-          <TabsTrigger value="approvals">
-            Anträge
-            {approvalsCount > 0 && (
-              <>
-                <TabCount aria-hidden>{approvalsCount}</TabCount>
-                <span className="sr-only">{`${approvalsCount} ausstehende Freigaben`}</span>
-              </>
-            )}
-          </TabsTrigger>
-        ) : null}
-        <TabsTrigger value="history">Verlauf</TabsTrigger>
-      </TabsList>
-
-      <TabsContent value="overview" className="mt-4">
-        <ZeiterfassungDashboard
-          organizationId={organizationId}
-          userId={userId}
-          initialOverview={initialOverview}
-        />
-      </TabsContent>
-
-      {hasApprovalSurface ? (
-        <TabsContent value="approvals" className="mt-4 space-y-6">
-          {canApproveLeave ? <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)} /> : null}
-          {canApproveTime ? (
+  const [chosen, setView] = useState(initialView);
+  const approves = canApproveTime || canApproveLeave;
+  // A person can lose the right to approve while „Anträge“ is open.
+  const view = timeViewOf(chosen, approves);
+  const content = {
+    overview: (
+      <ZeiterfassungDashboard
+        organizationId={organizationId}
+        userId={userId}
+        initialOverview={initialOverview}
+      />
+    ),
+    approvals: (
+      <div className="space-y-6">
+        {canApproveLeave ? <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)} /> : null}
+        {canApproveTime ? (
+          <>
             <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
-          ) : null}
-          {canApproveTime ? (
             <PendingApprovals
               organizationId={organizationId}
               isAdmin={isAdmin}
               currentUserRole={currentUserRole}
               currentUserId={userId}
             />
-          ) : null}
-        </TabsContent>
-      ) : null}
-
-      <TabsContent value="history" className="mt-4 space-y-8">
+          </>
+        ) : null}
+      </div>
+    ),
+    history: (
+      <div className="space-y-8">
         <TimeCorrectionRequests organizationId={organizationId} mode="history" />
         <EntryHistory
           organizationId={organizationId}
           members={members}
           showOwnEntryChanges={canDoOfficeWork(currentUserRole)}
         />
-      </TabsContent>
-    </Tabs>
+      </div>
+    ),
+  } satisfies Record<TimeView, ReactElement>;
+
+  return (
+    <TimeViews>
+      <TimeViewTabs
+        approves={approves}
+        value={view}
+        onChange={setView}
+        panel={{ kind: 'ready', content: content[view] }}
+      />
+    </TimeViews>
   );
 }

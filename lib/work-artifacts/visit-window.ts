@@ -1,6 +1,6 @@
 import { isSameLocalDay } from '@werkflow/domain/berlin';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { getEffectiveTimeEntries } from '@/lib/time-tracking/effective-entries';
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
 import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { NO_RECORDED_VISIT, type RecordedVisitWindow } from './types';
 

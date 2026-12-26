@@ -41,7 +41,7 @@ function operationIdOf(value: unknown): string | null {
 }
 
 /** The kinds v1 names. */
-const NAMED_KINDS: ReadonlySet<string> = new Set([
+const KINDS = [
   TIME_TRANSITION_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
   DOCUMENT_REGISTER_KIND,
@@ -49,7 +49,9 @@ const NAMED_KINDS: ReadonlySet<string> = new Set([
   MATERIAL_BOOKING_KIND,
   TIME_CORRECTION_REQUEST_KIND,
   JOB_VISIT_OUTCOME_KIND,
-]);
+] as const;
+export type FieldSyncKind = (typeof KINDS)[number];
+const NAMED_KINDS: ReadonlySet<string> = new Set(KINDS);
 
 /** The verdict, and the envelope once it named a v1 kind of the caller's organization. */
 type RanOperation = {

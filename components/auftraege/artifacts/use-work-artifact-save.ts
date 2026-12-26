@@ -5,13 +5,12 @@ import type { RefObject } from 'react';
 import { useBanner } from '@/components/ui/banner';
 import { focusFirstInvalidField, REASON_MIN_3_MESSAGE } from '@/lib/ui/field-validation';
 import { recordWorkArtifactAction, saveWorkArtifact } from '@/lib/work-artifacts/actions';
-import { workArtifactFieldIssues } from '@/lib/work-artifacts/field-rules';
 import { DRAFT_SEND_BUSY, whileNoDraftSend } from '@/lib/field-sync/device/draft-sync';
 import type { DeviceDraftHandle } from './use-device-drafts';
 import type { WorkArtifactEditor } from './use-work-artifact-editor';
 import type { WorkArtifactTarget } from '@/lib/work-artifacts/types';
-import { contentForKind, iso, savedContent } from './work-artifact-content';
-import { workArtifactFieldErrors } from './work-artifact-field-errors';
+import { iso, savedContent } from './work-artifact-content';
+import { workArtifactDraftErrors } from './work-artifact-field-errors';
 
 type WorkArtifactSaveOptions = WorkArtifactTarget & {
   editor: WorkArtifactEditor;
@@ -175,14 +174,12 @@ export function useWorkArtifactSave({
   }
 
   return function save(submit: boolean) {
-    const draftContent = contentForKind(kind, content);
-    // The save schema's own field rules mark and focus the fields before the request.
-    const issues = workArtifactFieldIssues({ kind, title, submit, content: draftContent });
     const reasonError =
       requiresCorrectionReason && correctionReason.trim().length < 3 ? REASON_MIN_3_MESSAGE : undefined;
     editor.setAttemptedSave({ submit });
     editor.setCorrectionReasonError(reasonError ?? null);
-    const errors = { ...workArtifactFieldErrors(issues), 'artifact-correction-reason': reasonError };
+    // What the save would refuse marks and focuses its field before the request.
+    const errors = { ...workArtifactDraftErrors(editor, submit), 'artifact-correction-reason': reasonError };
     if (focusFirstInvalidField(errors)) return;
     editor.setError(null);
     void editor.runArtifactTask(submit ? 'submit' : 'draft', () => runSave(submit));

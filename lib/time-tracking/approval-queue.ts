@@ -3,6 +3,7 @@ import 'server-only';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { getJobDisplayTitle } from '@/lib/jobs/types';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
+import type { OrgRole } from '@/lib/roles';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { canApproveEntries } from './helpers';
@@ -31,8 +32,9 @@ export async function readPendingSessionQueue(input: {
   admin: AdminClient;
   organizationId: string;
   holder: EffectiveResponsibilityHolder;
+  roleByUser: ReadonlyMap<string, OrgRole>;
 }): Promise<GetPendingSessionsResult> {
-  const { admin, organizationId, holder } = input;
+  const { admin, organizationId, holder, roleByUser } = input;
   const { data: pendingEntries, error: entriesError } = await readCompleteRows(
     (from, to) =>
       admin
@@ -51,20 +53,6 @@ export async function readPendingSessionQueue(input: {
   }
   if (pendingEntries.length === 0) return { success: true, sessions: [] };
 
-  const { data: memberRows, error: memberRowsError } = await readInBatches(
-    [...new Set(pendingEntries.map((entry) => entry.user_id))],
-    (batch) =>
-      admin
-        .from('organization_members')
-        .select('user_id, role')
-        .eq('organization_id', organizationId)
-        .in('user_id', [...batch]),
-  );
-  if (memberRowsError) {
-    logReadFailure('Error fetching pending-entry member roles:', memberRowsError);
-    return { success: false, error: 'fetch_failed' };
-  }
-  const roleByUser = new Map(memberRows.map((member) => [member.user_id, member.role]));
   const approvableEntries: TimeEntryRow[] = pendingEntries.filter((entry) => {
     const targetRole = roleByUser.get(entry.user_id);
     return Boolean(targetRole && canApproveEntries(holder, entry.user_id, targetRole));

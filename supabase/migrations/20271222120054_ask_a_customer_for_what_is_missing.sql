@@ -262,7 +262,7 @@ $$;
 
 -- As in 20271222120045_let_a_customer_add_photos_to_a_case.sql. A sent photo keeps its place, and a photo for a further
 -- request belongs to no topic of the first round.
--- Refusals: photo_link_invalid, photo_case_received, photo_case_withdrawn.
+-- Refusals: photo_link_invalid, photo_case_received, photo_case_withdrawn, photo_missing.
 create or replace function public.store_photo_case_file(
   p_organization_id uuid,
   p_link_hash text,
@@ -282,12 +282,21 @@ begin
     raise exception 'photo_link_invalid';
   end if;
   if exists (
+    select 1 from app_private.photo_case_removals removal
+    where removal.organization_id = p_organization_id and removal.case_id = v_case.id and removal.file_id = p_file_id
+  ) then raise exception 'photo_missing'; end if;
+  if exists (
     select 1 from public.photo_case_files file
     where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
   ) then return; end if;
-  delete from public.photo_case_files file
-  where file.organization_id = p_organization_id and file.case_id = v_case.id
-    and file.topic = p_topic and file.slot = p_slot and file.document_id is null;
+  with replaced as (
+    delete from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = v_case.id
+      and file.topic = p_topic and file.slot = p_slot and file.document_id is null
+    returning file.case_id, file.organization_id, file.id
+  )
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  select replaced.case_id, replaced.organization_id, replaced.id from replaced;
   insert into public.photo_case_files (
     id, organization_id, case_id, topic, slot, title, storage_path, size_bytes
   ) values (p_file_id, p_organization_id, v_case.id, p_topic, p_slot, p_title, p_storage_path, p_size_bytes);
@@ -302,6 +311,14 @@ returns void language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases := app_private.lock_unsent_photo_case(p_organization_id, p_link_hash);
 begin
+  -- A removal can arrive before registration. A sent photo is no longer removable.
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  select v_case.id, p_organization_id, p_file_id
+  where not exists (
+    select 1 from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
+      and file.document_id is not null
+  ) on conflict do nothing;
   delete from public.photo_case_files file
   where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
     and file.document_id is null;
@@ -335,31 +352,31 @@ begin
     order by file.created_at, file.id
   loop
     v_document_id := gen_random_uuid();
-    -- The office may have cleared the Anfrage's number meanwhile.
-    v_name := concat(v_file.title, ' zu ' || p_request_number);
-    -- A name is unique in the library's root; the second attempt carries the document's own id.
-    for v_attempt in 1..2 loop
+    loop
       begin
+        -- The office may have cleared the Anfrage's number meanwhile.
+        v_name := app_private.free_document_name(
+          p_case.organization_id, null, concat(v_file.title, ' zu ' || p_request_number, '.jpg')
+        );
         insert into public.documents (
           id, organization_id, storage_path, original_file_name, display_name, category, mime_type, size_bytes,
           uploaded_by, metadata
         ) values (
-          v_document_id, p_case.organization_id, v_file.storage_path, v_name || '.jpg', v_name || '.jpg', 'photo',
+          v_document_id, p_case.organization_id, v_file.storage_path, v_name, v_name, 'photo',
           'image/jpeg', v_file.size_bytes, v_member_id,
           jsonb_build_object('photoCaseId', p_case.id, 'documentId', v_document_id)
         );
         exit;
       exception when unique_violation then
         get stacked diagnostics v_constraint = constraint_name;
-        if v_constraint is distinct from 'documents_unique_active_folder_name_idx' or v_attempt = 2 then raise; end if;
-        v_name := v_name || ' ' || v_document_id::text;
+        if v_constraint is distinct from 'documents_unique_active_folder_name_idx' then raise; end if;
       end;
     end loop;
     insert into public.document_links (organization_id, document_id, request_id, created_by)
     values (p_case.organization_id, v_document_id, p_request_id, v_member_id);
     insert into public.document_audit_events (organization_id, document_id, event_type, event_payload)
     values (p_case.organization_id, v_document_id, 'uploaded', jsonb_build_object(
-      'source', 'photo_case', 'photoCaseId', p_case.id, 'requestId', p_request_id, 'displayName', v_name || '.jpg',
+      'source', 'photo_case', 'photoCaseId', p_case.id, 'requestId', p_request_id, 'displayName', v_name,
       'sizeBytes', v_file.size_bytes, 'mimeType', 'image/jpeg'
     ));
     update public.photo_case_files file set document_id = v_document_id, storage_path = null

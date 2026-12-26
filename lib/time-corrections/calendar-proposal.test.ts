@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { calendarCorrectionBoundaries } from './calendar-draft';
 import { mergeCorrectionProposal } from './merge-proposal';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import type { TimeCorrectionFact, TimeCorrectionSource } from './types';
 import type { CalendarCorrectionBoundary } from './validation';
+import { resizedBlockUpdates, shiftedBlockUpdates } from '@/lib/calendar/day-layout';
+import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import { applyApprovedTimeCorrections } from './projection';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
@@ -379,5 +383,46 @@ describe('the dragged end of a block that ended in a break', () => {
       ['break_end', '10:30'],
       ['clock_out', '10:30'],
     ]);
+  });
+});
+
+describe('a live evening from 20:00 to 24:00, dragged in the calendar', () => {
+  const context = contextFor('evening', 18, 22);
+  const [block] = calculateCalendarWorkBlocks(
+    projectedTransitionEntries(
+      [{ row: { created_at: version, updated_at: version }, segment: context.segment }],
+      new Map([['person', 'user']]),
+      { from: new Date(dateAt(0)), to: new Date(dateAt(22)), now: new Date(dateAt(23)) },
+    ),
+  );
+  if (!block) throw new Error('The evening has a block.');
+  const { sourceEntries, startEntry, endEntry } = block;
+
+  test.each([
+    [
+      'moved two hours earlier',
+      shiftedBlockUpdates(sourceEntries, -2 * 60 * 60_000, 'user'),
+      [dateAt(16), dateAt(20)],
+    ],
+    [
+      'with its end moved to 23:00',
+      resizedBlockUpdates({
+        sourceEntries,
+        clockInId: startEntry.id,
+        clockOutId: endEntry?.id ?? null,
+        edge: 'end',
+        newTimestamp: dateAt(21),
+        userId: 'user',
+      }),
+      [dateAt(18), dateAt(21)],
+    ],
+  ])('%s is a correction of its recorded times', (_drag, updates, moved) => {
+    const boundaries = calendarCorrectionBoundaries({ sourceEntries, updates }, [
+      { userId: 'user', employeeRecordId: 'person' },
+    ]);
+    const proposal = proposeCalendarCorrection({ contexts: [context], boundaries: boundaries ?? [] });
+    if (!proposal.success) throw new Error(proposal.error);
+    expect(proposal.before.facts.map((fact) => fact.timestamp)).toEqual([dateAt(18), dateAt(22)]);
+    expect(proposal.snapshot.facts.map((fact) => fact.timestamp)).toEqual(moved);
   });
 });

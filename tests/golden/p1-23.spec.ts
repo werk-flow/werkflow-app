@@ -11,27 +11,28 @@ import {
 import { getP123State } from './support/db/time-tracking';
 import { visibleText } from './support/steps/shared';
 import {
-  approveFindingButton,
-  closeMonthButton,
-  confirmDefaultMappingButton,
   confirmDefaultTimePolicy,
   correctOpeningDate,
-  createPayrollExportButton,
-  currentMappingText,
-  expectNoApproveFindingButton,
   fillOpeningBalance,
   openAccountButton,
   openingDateCorrectionText,
+  TIME_ACCOUNT_COPY,
+  timeAccountHeadings,
+} from './support/steps/time-accounts';
+import { timeAccountNavigation, timeAccountSettings } from './support/steps/time-area';
+import {
+  approveFindingButton,
+  closeMonthButton,
+  confirmDefaultMappingButton,
+  createPayrollExportButton,
+  currentMappingText,
+  expectNoApproveFindingButton,
   payrollExportText,
   periodFindingsHeading,
   preparePeriodMonth,
   reopenPeriod,
-  TIME_ACCOUNT_COPY,
-  timeAccountHeadings,
-  timeAccountNavigation,
-  timeAccountSettings,
   timeAccountVersionText,
-} from './support/steps/time-tracking';
+} from './support/steps/time-periods';
 
 // One connected payroll month: configure (with an account opened on the wrong
 // day and corrected), close and export, read as the employee, reopen. Ledger arithmetic, the complete-workforce rule, immutable

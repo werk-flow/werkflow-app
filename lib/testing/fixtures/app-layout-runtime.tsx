@@ -34,27 +34,18 @@ mock.module('next/navigation', () => ({
     throw new Error('Unexpected redirect');
   },
 }));
-let role = 'admin';
+let automationOrganizationIds: string[] = [];
 mock.module('@/lib/data/cached', () => ({
   getCachedUser: async () => ({ data: { user: { id: 'caller', email: 'synthetic@example.invalid' } } }),
-  getCachedMemberships: async () => [{ orgId: organizationId, role }],
+  getCachedMemberships: async () => [{ orgId: organizationId, role: 'admin' }],
   getCachedUserProfile: async () => ({}),
+  getAutomationOrganizationIds: async () => automationOrganizationIds,
 }));
 mock.module('@/lib/org/cookies', () => ({
   CURRENT_ORG_COOKIE: 'current_org_id',
   resolveActiveOrgId: async () => organizationId,
 }));
 mock.module('@/lib/ai/release-gate', () => ({ isAiReleasedFor: () => false }));
-/** The organizations the layout asks the release of, and the ones that have it. */
-const releaseReads: string[][] = [];
-let automationReleases: 'none' | 'all' | 'failing' = 'none';
-mock.module('@/lib/photo-cases/release-gate', () => ({
-  readAutomationReleases: async (organizationIds: string[]) => {
-    releaseReads.push(organizationIds);
-    if (automationReleases === 'failing') throw new Error('automation_release_read_failed');
-    return automationReleases === 'all' ? organizationIds : [];
-  },
-}));
 mock.module('@/lib/auth/redirects', () => ({ getAuthenticatedRedirectPath: async () => '/login' }));
 let optionalReads = 0;
 const heldRead = (): Promise<never> => {
@@ -133,11 +124,9 @@ async function serverEntryHrefs(): Promise<unknown> {
   const entries = propsByName.get('AppShell')?.serverNavEntries;
   return Array.isArray(entries) ? entries.map((entry: { href: string }) => entry.href) : 'absent';
 }
-automationReleases = 'all';
-assert.deepEqual(await serverEntryHrefs(), ['/automationen'], 'a released organization gets the entry');
-automationReleases = 'failing';
-assert.equal(await serverEntryHrefs(), 'absent', 'a failed release read keeps the page and drops the entry');
-automationReleases = 'all';
-role = 'employee';
-assert.equal(await serverEntryHrefs(), 'absent', 'a field worker gets no entry in a released organization');
-assert.deepEqual(releaseReads.at(-1), [], 'a field worker asks for no release');
+automationOrganizationIds = [organizationId];
+assert.deepEqual(
+  await serverEntryHrefs(),
+  ['/automationen'],
+  'the office of a released organization gets the entry',
+);

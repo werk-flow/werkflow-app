@@ -41,6 +41,7 @@ const FURTHER_CASE = '12771000-0000-4000-8000-0000000000c2';
 const ROUND = '12771000-0000-4000-8000-0000000000d1';
 const FURTHER_PHOTO = { id: '12771000-0000-4000-8000-000000000012', topic: 'nachgereicht', slot: 'eins' };
 const FURTHER_STATES = ['asked', 'answered', 'withdrawn'];
+const NEW_PHOTO_ID = '12771000-0000-4000-8000-000000000013';
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -65,7 +66,7 @@ const world = installActionWorld({
     { ...PHOTO, id: ROUND, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE, document_id: ROUND },
     { ...FURTHER_PHOTO, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
     // Another case of the same organization, and the same case id under another organization.
-    { ...PHOTO, id: ATTEMPT, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
+    { ...PHOTO, id: NEW_PHOTO_ID, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
     { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
   ].map((photo) => ({ document_id: null, ...photo })),
 });
@@ -93,6 +94,8 @@ world.rpc = ({ name, args }) => {
       data: [{ state, round_id: ROUND, wanted: state === 'asked' ? 'Ein <b>Foto</b>' : null }],
       error: null,
     };
+  if (name === 'reserve_photo_case_file' && state === 'ready')
+    return { data: args.p_file_id === PHOTO.id, error: null };
   return state === 'withdrawn'
     ? { data: null, error: { code: 'P0001', message: 'photo_case_withdrawn' } }
     : { data: state === 'received', error: null };
@@ -141,7 +144,7 @@ const BODIES = {
   oeffnen: { token: TOKENS.valid },
   code: { code: 'ACDE-FGHJ', attemptKey: ATTEMPT },
   senden: { token: TOKENS.valid, ...ENTRY },
-  'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
+  'foto-ticket': { token: TOKENS.valid, id: NEW_PHOTO_ID, sizeBytes: 1000 },
   'foto-fertig': { token: TOKENS.valid, ...PHOTO },
   'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
   'foto-pruefen': { token: TOKENS.valid, id: PHOTO.id },
@@ -190,15 +193,17 @@ for (const step of STEPS) {
     { 'Sec-Fetch-Site': 'cross-site' },
     { Origin: 'https://example.test' },
     { 'Content-Type': 'text/plain' },
-  ])
+  ]) {
     assert.deepEqual(await call(step, BODIES[step], headers), {
       status: 403,
       body: { error: 'forbidden_origin' },
     });
-  assert.deepEqual(world.rpcCalls, [], 'a foreign page uses up no limit');
-  for (const body of ['no json', {}, 'x'.repeat(40_000)])
+    assert.deepEqual(world.rpcCalls, [], 'a foreign page uses up no limit');
+  }
+  for (const body of ['no json', {}, 'x'.repeat(40_000)]) {
     assert.deepEqual(await call(step, body), { status: 400, body: { error: 'invalid_input' } });
-  assert.deepEqual(storeCalls(), []);
+    assert.deepEqual(storeCalls(), []);
+  }
 }
 for (const change of [{ topic: 'gas' }, { text: 'x'.repeat(2001) }, { answers: 'keine' }])
   assert.equal((await call('senden', { ...BODIES.senden, ...change })).status, 400);
@@ -221,7 +226,25 @@ for (const [step, action, error] of [
   assert.deepEqual(await call(step, BODIES[step]), { status: 429, body: { error } }, `${step}: ${action}`);
   assert.deepEqual(storeCalls(), []);
 }
+// The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
+const recovery = { ...BODIES['foto-ticket'], id: PHOTO.id };
+limits.refused = 'photo_upload_per_link';
+assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
+assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
+  'photo_page_per_ip',
+  'photo_page_per_link',
+  'photo_page_per_organization',
+]);
+assert.deepEqual(await call('foto-ticket', BODIES['foto-ticket']), {
+  status: 429,
+  body: { error: 'too_many_photos_for_link' },
+});
+assert.deepEqual(await call('foto-ticket', { ...recovery, token: TOKENS.closing }), REFUSED);
 limits.refused = '';
+world.failingTables.add('photo_case_files');
+assert.deepEqual(await call('foto-ticket', recovery), { status: 503, body: { error: 'unavailable' } });
+assert.deepEqual(storeCalls(), []);
+world.failingTables.delete('photo_case_files');
 limits.unavailable = true;
 for (const step of STEPS) {
   assert.deepEqual(await call(step, BODIES[step]), { status: 503, body: { error: 'unavailable' } });

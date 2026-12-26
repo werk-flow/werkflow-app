@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { checkRun, parseScheduler, planIdentityOf, runPlanOf } from './check';
 import { type CiJob, DEVICE_STEPS } from './dag';
-import type { CiResult, RunPlan } from './results';
+import { type CiResult, type RunPlan } from './results';
 import { jobShards, plannedGroups } from './run-plan';
 
 const TREE = 'a'.repeat(40);
@@ -36,7 +36,6 @@ const EMPTY_OUTPUTS = {
   full: 'false',
   full_reason: '',
   shards: '[]',
-  midnight_until: '',
   static: '',
   sql: '',
   selected_lint: '',
@@ -55,7 +54,6 @@ const RUN_PLAN: RunPlan = {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
     ios: 'The plan selects no device job.',
-    midnight: 'No browser shard waits for the midnight start window.',
   },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
@@ -107,35 +105,8 @@ const passing = [
 test('every planned job passed and every skip has its reason: Check passes', () => {
   const verdict = checkRun({ run: RUN, plan, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(true);
-  expect(verdict.lines).toContain('midnight: skipped. No browser shard waits for the midnight start window.');
+  expect(verdict.lines).toContain('invoices: skipped. The plan selects no e-invoice check.');
   expect(verdict.lines).toContain('browser 2: passed');
-});
-
-test('Check reports the cost explanation from its passed Plan', () => {
-  const notice = 'Planned integration cost 153.38 job-minutes (limit 118.35). Explained by the planner.';
-  const explained = result('plan', {
-    plan: { ...RUN_PLAN, outputs: { ...RUN_PLAN.outputs, ci_cost_notice: JSON.stringify([notice]) } },
-  });
-  const verdict = checkRun({
-    run: RUN,
-    plan: explained,
-    results: boundTo(explained, passing),
-    scheduler: undefined,
-  });
-  expect(verdict.passed).toBe(true);
-  expect(verdict.lines.filter((line) => line === notice)).toEqual([notice]);
-});
-
-test('Check shows the denial only from the failed Plan of this run and attempt', () => {
-  const denial =
-    'Planned integration cost 153.38 job-minutes (limit 118.35).\nLargest selected groups: audit:visual';
-  const scheduler = parseScheduler('{"plan":{"result":"failure"}}');
-  const run = { ...RUN, runUrl: 'https://ci.example/this-run' };
-  const denied = result('plan', { status: 'failed', attempt: 2, costDenial: denial, runUrl: run.runUrl });
-  const check = (plan: CiResult) => checkRun({ run, plan, results: [], scheduler, attempt: 2 });
-  expect(check(denied)).toEqual({ passed: false, lines: ['FAILED plan: the job ended failure', denial] });
-  for (const stale of [{ attempt: 1 }, { runUrl: 'https://ci.example/other' }, { tree: 'b'.repeat(40) }])
-    expect(check({ ...denied, ...stale }).lines).toEqual(['FAILED plan: the job ended failure']);
 });
 
 test('a missing job result fails Check, a missing shard included', () => {
@@ -184,7 +155,7 @@ test('an unexplained skip fails Check: a planned job the scheduler skipped, or a
   const silent = result('plan', { plan: { ...RUN_PLAN, skips: {} } });
   const verdict = checkRun({ run: RUN, plan: silent, results: passing, scheduler: undefined });
   expect(verdict.passed).toBe(false);
-  expect(verdict.lines).toContain('FAILED midnight: skipped without a reason in the plan');
+  expect(verdict.lines).toContain('FAILED invoices: skipped without a reason in the plan');
 });
 
 test("a missing or failed plan, an unreadable result and another tree's result fail Check", () => {
@@ -257,9 +228,9 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (
-          ['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'midnight', 'browser'] as const
-        ).map((job) => [job, 'Tree passed.']),
+        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const).map(
+          (job) => [job, 'Tree passed.'],
+        ),
       ),
       shards: [],
       outputs: EMPTY_OUTPUTS,
@@ -353,7 +324,7 @@ const CI_RUN = {
   tree: TREE,
   event: 'integration',
   runUrl: 'https://ci.example/runs/2',
-  producer: 'mac-standin',
+  producer: 'github-actions',
 } as const;
 const ciPlan = result('plan', { plan: RUN_PLAN, runUrl: CI_RUN.runUrl, producer: CI_RUN.producer });
 

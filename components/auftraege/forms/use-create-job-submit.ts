@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
@@ -43,18 +43,38 @@ type CreateJobFailureSetters = {
   setJobNumberError: (error: string | null) => void;
   setContentError: (error: string | null) => void;
   setError: (error: string | null) => void;
+  refuseField: (fieldErrors: Record<string, string>) => void;
 };
+
+/**
+ * Only the form can answer a refused field, so the warning over it closes. The field gets the focus
+ * once the save has ended: until then it is disabled.
+ */
+function useRefusedField(isLoading: boolean, closeWarning: () => void) {
+  const refusedFieldRef = useRef<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (isLoading || !refusedFieldRef.current) return;
+    focusFirstInvalidField(refusedFieldRef.current);
+    refusedFieldRef.current = null;
+  }, [isLoading]);
+  return (fieldErrors: Record<string, string>) => {
+    refusedFieldRef.current = fieldErrors;
+    closeWarning();
+  };
+}
 
 /** Shows a refused create at the field it concerns, otherwise as the form-level error. */
 function showCreateJobFailure(
   error: string,
-  { setJobNumberError, setContentError, setError }: CreateJobFailureSetters,
+  { setJobNumberError, setContentError, setError, refuseField }: CreateJobFailureSetters,
 ) {
   const message = describeFailure(error, CREATE_JOB_ERROR_MESSAGES, 'Unbekannter Fehler');
   if (error === 'job_number_required' || error === 'job_number_taken') {
     setJobNumberError(message);
+    refuseField({ 'job-number': message });
   } else if (error === 'title_or_description_required') {
     setContentError(message);
+    refuseField({ 'job-title': message });
   } else {
     setError(message);
   }
@@ -76,6 +96,7 @@ export function useCreateJobSubmit({
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const { showBanner } = useBanner();
   const { retryWithPlanningApproval, planningWarningDialog } = usePlanningApprovalRetry();
+  const refuseField = useRefusedField(isLoading, () => setQualificationWarning(null));
 
   const submitJob = async (approval?: AssignmentApproval) => {
     if (isBlocked) return;
@@ -112,7 +133,7 @@ export function useCreateJobSubmit({
             setQualificationWarning(result.evaluation);
             return;
           }
-          showCreateJobFailure(result.error, { setJobNumberError, setContentError, setError });
+          showCreateJobFailure(result.error, { setJobNumberError, setContentError, setError, refuseField });
           return;
         }
 

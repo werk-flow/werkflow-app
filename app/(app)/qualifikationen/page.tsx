@@ -1,10 +1,12 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { QualifikationenContentSkeleton } from '@/components/loading-states/qualifikationen-page-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import {
+  QUALIFIKATIONEN_HEADER,
+  QualifikationenContentSkeleton,
+} from '@/components/loading-states/qualifikationen-page-skeleton';
+import { ListPage } from '@/components/shared/list-page';
+import { ListContentFrame } from '@/components/shared/list-page-frame';
 import { getCachedUser } from '@/lib/data/cached';
 import { getOwnQualificationProfile } from '@/lib/qualifications/actions';
 
@@ -19,23 +21,21 @@ async function QualificationsData() {
   const result = await getOwnQualificationProfile();
 
   if (!result.success) {
-    return <RegionLoadError title="Deine Qualifikationen konnten nicht geladen werden" />;
+    return (
+      <ListContentFrame
+        results={{ kind: 'failed', message: 'Deine Qualifikationen konnten nicht geladen werden' }}
+      />
+    );
   }
   return <OwnQualificationOverview profile={result.data} />;
 }
 
 export default function QualificationsPage() {
   return (
-    <PageShell>
-      <PageHeader
-        title="Qualifikationen"
-        subtitle="Deine Teams, Fähigkeiten und Zertifizierungen im Überblick."
-      />
-      <PageBody>
-        <Suspense fallback={<QualifikationenContentSkeleton />}>
-          <QualificationsData />
-        </Suspense>
-      </PageBody>
-    </PageShell>
+    <ListPage title={QUALIFIKATIONEN_HEADER.title} summary={QUALIFIKATIONEN_HEADER.summary}>
+      <Suspense fallback={<QualifikationenContentSkeleton />}>
+        <QualificationsData />
+      </Suspense>
+    </ListPage>
   );
 }

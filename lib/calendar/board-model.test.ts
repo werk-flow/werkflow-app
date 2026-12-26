@@ -252,6 +252,12 @@ describe('board items', () => {
       entry({ id: 'out', entryType: 'clock_out', timestamp: '2026-09-15T10:30:00.000Z', status: 'pending' }),
     ]);
     expect(totals.get('u1:2026-09-15')).toEqual({ minutes: 270, pending: true });
+    // 20:00 to 24:00 in Berlin: the end at midnight belongs to the evening and leaves nothing on the next day.
+    const evening = actualMinutesByUserDate([
+      entry({ id: 'in', timestamp: '2026-09-15T18:00:00.000Z' }),
+      entry({ id: 'out', entryType: 'clock_out', timestamp: '2026-09-15T22:00:00.000Z', status: 'pending' }),
+    ]);
+    expect([...evening]).toEqual([['u1:2026-09-15', { minutes: 240, pending: true }]]);
   });
 });
 

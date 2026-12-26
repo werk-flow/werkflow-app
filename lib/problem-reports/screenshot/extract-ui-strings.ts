@@ -8,7 +8,8 @@ import { isCatalogCandidate, normalizeUiText } from './ui-string-catalog';
 // it ships with. It runs under Node, so it uses no Bun API and no `@/` import.
 // docs/technical/problem-report-scrubbing.md owns the rule.
 
-const UI_SOURCE_ROOTS = ['app', 'components', 'lib'] as const;
+// packages/copy holds the German words the web and the phone app share.
+const UI_SOURCE_ROOTS = ['app', 'components', 'lib', 'packages/copy'] as const;
 // Test data is not UI: the harness under lib/testing/ and its fixtures hold
 // made-up names and addresses that a real record could share.
 const EXCLUDED_DIRECTORIES = new Set(['lib/testing', 'node_modules']);

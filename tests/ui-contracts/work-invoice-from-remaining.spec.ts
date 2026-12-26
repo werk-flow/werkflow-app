@@ -101,3 +101,50 @@ for (const failure of ['lost', 'unexpected_error', 'save_failed']) {
     expect(secondDraft?.input).toEqual(firstDraft?.input);
   });
 }
+
+test('after its draft opened, a press after Back is a new press with new keys', async ({ page }) => {
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  await button(page).click();
+  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+
+  await button(page).click();
+  await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 4, 'createInvoiceDraftFromStep');
+  const keys = (await writes(page)).map(
+    ({ input }) => JSON.stringify(input).match(/"attemptKey":"([^"]+)"/)?.[1],
+  );
+  expect(new Set(keys).size).toBe(4);
+});
+
+test('a step keeps its key after a lost answer and takes a new one once its draft opened', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  const press = async () => {
+    await page.getByRole('button', { name: 'Rechnung erstellen', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Rechnung aus diesem Schritt', exact: true }).click();
+  };
+  await press();
+  await expectOpenWrite(page, 1, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, 'lost');
+  await press();
+  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+
+  // The draft may be deleted by now: its key would open it again and draft nothing.
+  await press();
+  await expectOpenWrite(page, 3, 'createInvoiceDraftFromStep');
+  const [first, repeated, afterBack] = (await writes(page)).map(({ input }) => input);
+  expect(repeated).toEqual(first);
+  expect(afterBack).not.toEqual(first);
+});

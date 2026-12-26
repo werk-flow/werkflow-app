@@ -11,6 +11,7 @@ import {
   CLOSE_CASE,
   CONVERT_CASE,
   PHOTO_CHECK_NOTE,
+  ROUTE_TO_CUSTOMER,
 } from './case-frame';
 import { CasePhotosSkeleton } from './case-photos';
 
@@ -50,7 +51,7 @@ export function CasePageSkeleton() {
         customer: true,
         address: true,
         menu: true,
-        quick: [CALL_CUSTOMER],
+        quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
         next: { action: CONVERT_CASE, secondary: [ASK_CUSTOMER, CLOSE_CASE] },
         facts: [
           { id: 'kontakt', title: 'Kontakt', state: { kind: 'loading' } },
