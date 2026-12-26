@@ -135,6 +135,7 @@ export const ACCOUNTING_EXPORT_SQL_FILES: readonly string[] = [
   'accounting_accounts_concurrency.sql',
   'accounting_exports.sql',
   'accounting_exports_concurrency.sql',
+  'accounting_months.sql',
 ];
 
 /**
