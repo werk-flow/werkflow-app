@@ -5,18 +5,7 @@ import { GONE_WORDS, PHOTO_CHECK_NOTE, type CasePhoto, type SentPhotoCase } from
 
 const PHOTO_BUDGET = 48 * 1024 * 1024;
 export type CaseOriginal = { size: number; read: () => Promise<Uint8Array> };
-type PrintableCase = Pick<
-  SentPhotoCase,
-  | 'sentAt'
-  | 'topic'
-  | 'concern'
-  | 'checked'
-  | 'photos'
-  | 'missingMotifs'
-  | 'answers'
-  | 'missing'
-  | 'siteAddress'
-> & {
+type PrintableCase = Omit<SentPhotoCase, 'client' | 'work' | 'deletionBlocker' | 'request'> & {
   request: Pick<SentPhotoCase['request'], 'requestNumber' | 'callerPhone' | 'callerAddress'>;
 };
 

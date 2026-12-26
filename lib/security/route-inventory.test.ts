@@ -24,7 +24,7 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   'app/api/automationen/[caseId]/pdf/route.ts': {
     authorization:
       'active membership from the verified session, Admin or Büro of a released organization, its own sent case only. Each original needs document access. Private no-store.',
-    mustCall: ['resolveActionContext', 'readOfficeCase', 'readCaseOriginal'],
+    mustCall: ['withReadRequest', 'resolveActionContext', 'readOfficeCase', 'readCaseOriginal'],
   },
   'app/api/musterangebot/route.ts': {
     authorization:

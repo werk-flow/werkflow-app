@@ -60,22 +60,28 @@ const world = installActionWorld({
     },
   ],
 });
-world.rpc = () => ({ data: null, error: null });
+const { getReadRequestSignal } = await import('@/lib/data/read-request-cache');
+let caseSignal: AbortSignal | undefined;
+world.rpc = () => {
+  caseSignal = getReadRequestSignal();
+  return { data: null, error: null };
+};
 let reads = 0;
-let missing = false;
-let corrupt = false;
+let photo: Uint8Array | null = null;
 const storage = await import('@/lib/storage/r2');
 mock.module('@/lib/storage/r2', () => ({
   ...storage,
   readStorageObject: async () => {
     reads++;
-    if (missing) throw new Error('missing');
-    return corrupt ? new Uint8Array(BARE_JPEG.length) : Uint8Array.from(BARE_JPEG);
+    if (!photo) throw new Error('missing');
+    return photo;
   },
 }));
 const { GET } = await import('@/app/api/automationen/[caseId]/pdf/route');
 const get = async (caseId = id(1)) => {
-  const response = await GET(new Request('https://example.test/'), { params: Promise.resolve({ caseId }) });
+  const request = new Request('https://example.test/');
+  const response = await GET(request, { params: Promise.resolve({ caseId }) });
+  if (response.ok) assert.equal(caseSignal, request.signal, 'the case read must stop with its GET');
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   return response;
 };
@@ -100,12 +106,10 @@ world.failingTables.add('personnel_documents');
 await refused(id(1), 500);
 world.failingTables.clear();
 assert.equal(reads, 0);
-missing = true;
 await refused(id(1), 500);
-missing = false;
-corrupt = true;
+photo = new Uint8Array(BARE_JPEG.length);
 await refused(id(1), 500);
-corrupt = false;
+photo = Uint8Array.from(BARE_JPEG);
 for (const role of ['admin', 'buero'] as const) {
   signInAs(world, role);
   const response = await get();

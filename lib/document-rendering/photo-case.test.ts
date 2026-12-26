@@ -1,12 +1,7 @@
 import { expect, test } from 'bun:test';
 import { getDocumentProxy } from 'unpdf';
-import {
-  jpegFrame,
-  JPEG_START,
-  JPEG_TABLES,
-  jpegSegment,
-  JPEG_END,
-} from '@/lib/testing/fixtures/synthetic-jpeg';
+import { readPages, stationeryPng } from '@/lib/testing/fixtures/rendered-pages';
+import * as picture from '@/lib/testing/fixtures/synthetic-jpeg';
 import { PHOTO_MAX_BYTES } from '@/lib/photo-cases/customer-motifs';
 import { PHOTO_CHECK_NOTE, type CasePhoto } from '@/lib/photo-cases/case-page';
 import { photoCaseDocument } from '@/lib/photo-cases/case-pdf';
@@ -37,17 +32,12 @@ const sent = {
   answers: [],
   missing: null,
 };
-const jpeg = (width: number, height: number) =>
-  Uint8Array.from(
-    Buffer.concat([
-      JPEG_START,
-      JPEG_TABLES,
-      jpegFrame(width, height),
-      jpegSegment(0xda, Buffer.from([1, 1, 0, 0, 63, 0])),
-      Buffer.from([0x0f]),
-      JPEG_END,
-    ]),
-  );
+const scan = picture.jpegSegment(0xda, Buffer.from([1, 1, 0, 0, 63, 0]));
+const jpeg = (width: number, height: number) => {
+  const { JPEG_START, JPEG_TABLES, jpegFrame, JPEG_END } = picture;
+  const frame = jpegFrame(width, height);
+  return Buffer.concat([JPEG_START, JPEG_TABLES, frame, scan, Buffer.from([0x0f]), JPEG_END]);
+};
 const source = async (id: string) => ({
   size: PHOTO_MAX_BYTES,
   read: async () => (id === '1' ? jpeg(8, 16) : jpeg(16, 8)),
@@ -79,6 +69,18 @@ async function pages(bytes: Uint8Array) {
   return result;
 }
 
+test('the case title clears a wrapped company name and its address beside the logo', async () => {
+  const model = await photoCaseDocument('Erika', sent, letter, source);
+  model.sender = {
+    name: 'Haustechnik '.repeat(15).trim(),
+    addressLines: ['Musterweg 2', '12345 Musterstadt'],
+    logo: { format: 'png', bytes: stationeryPng() },
+  };
+  const [lines] = await readPages(await renderBusinessDocument(model));
+  const top = (text: string) => lines?.find((line) => line.text === text)?.top ?? NaN;
+  expect(top(model.title)).toBeGreaterThan(top('12345 Musterstadt') + 15);
+});
+
 test('the first sending and later answers print in order with the check, date and both orientations', async () => {
   const data = {
     ...sent,
@@ -96,36 +98,22 @@ test('the first sending and later answers print in order with the check, date an
   const bytes = await render(data);
   expect(bytes).toEqual(await render(data));
   const sheets = await pages(bytes);
-  expect(sheets.map((s) => s.text).join(' ')).toMatch(
-    /Typenschild.*Angefordert am.*Nachgereicht am.*Nachgereicht 1/,
-  );
   const text = sheets.map((s) => s.text).join(' ');
-  for (const word of [
-    'Erika',
-    '25.12.2026',
-    'ANF-7',
-    '01234',
-    'Musterweg 1',
-    'Heizung',
-    'Unten links.',
-    PHOTO_CHECK_NOTE,
-    'Modell',
-    'MW 320',
-    'Gut zu erkennen',
-    'Ohne Foto: Gerät',
-    'Bitte die Anzeige.',
-    'Hier ist sie.',
-  ])
-    expect(text).toContain(word);
+  expect(text).toMatch(/Erika.*Musterweg 1.*01234.*25\.12\.2026.*Heizung.*Unten links\./);
+  expect(text).toContain('ANF-7');
+  expect(text).toContain(PHOTO_CHECK_NOTE);
+  expect(text).toMatch(/Typenschild.*Gut zu erkennen.*Modell.*MW 320.*Ohne Foto: Gerät/);
+  expect(text).toMatch(
+    /Angefordert am.*Bitte die Anzeige\..*Nachgereicht am.*Hier ist sie\..*Nachgereicht 1/,
+  );
+  expect(text.indexOf('Typenschild')).toBeLessThan(text.indexOf('Angefordert am'));
   for (const [caption, width, height] of [
     ['Typenschild', 8, 16],
     ['Nachgereicht 1', 16, 8],
-  ] as const)
-    expect(sheets.find((s) => s.text.includes(caption))?.images).toContainEqual([
-      expect.any(String),
-      width,
-      height,
-    ]);
+  ] as const) {
+    const sheet = sheets.find((s) => s.text.includes(caption));
+    expect(sheet?.images).toContainEqual([expect.any(String), width, height]);
+  }
 });
 for (const [note, checked] of [
   ['Nicht geprüft', false],
