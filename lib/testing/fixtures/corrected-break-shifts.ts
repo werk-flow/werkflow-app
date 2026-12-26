@@ -41,11 +41,17 @@ function sourceOf(time: RecordedTime, index: number, startedAt: number): string 
   return time.segments[index]?.id ?? time.entries.find(isSource)?.id;
 }
 
+/** What each part of a shift counts as, and from when to when. */
+type CountedShift = {
+  time: RecordedTime;
+  expected: { kind: Activity; startedAt: number; until: number }[];
+};
+
 /** The shift with its corrections approved, and what each of its parts then counts as. */
 export function correctedShift(
   { localDate, start, startsWithBreak, parts, capture }: CorrectedShift,
-  id = 'shift',
-) {
+  id: string = 'shift',
+): CountedShift {
   const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
   // Each older entry is a source of its own, so a break over midnight there is two.
   const length = parts.reduce((sum, { minutes }) => sum + minutes, 0);
