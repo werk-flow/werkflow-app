@@ -109,8 +109,10 @@ const world = installActionWorld({
 // No one holds the approval responsibility; the due-defect tasks do not depend on it.
 let responsibilitiesReadable = true;
 mock.module('@/lib/responsibilities/server', () => ({
-  loadResponsibilityRuntimeState: async () => (responsibilitiesReadable ? {} : null),
-  getEffectiveResponsibilityHolderForActor: async () => null,
+  loadResponsibilityRuntimeState: async () =>
+    responsibilitiesReadable ? { recordByUser: new Map(), roleByUser: new Map() } : null,
+  effectiveResponsibilityIn: () => ({ holders: [] }),
+  findEffectiveResponsibilityHolder: () => null,
 }));
 const waits = await installRequestWaits(world);
 const { deriveWorkArtifactTasks } = await import('@/lib/attention/work-tasks');
