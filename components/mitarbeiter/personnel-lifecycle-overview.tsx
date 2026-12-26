@@ -175,7 +175,7 @@ export function PersonnelLifecycleOverview({
           title="Organisationszugang"
           details={
             loginDeleted
-              ? 'Die Person hat ihr WerkFlow-Konto gelöscht. Ihr Zugang lässt sich nicht mehr öffnen.'
+              ? 'Die Person hat ihr WerkFlow-Konto gelöscht. Der Zugang lässt sich nicht mehr öffnen.'
               : accessDetails(access)
           }
           state={
