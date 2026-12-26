@@ -562,6 +562,43 @@ if (hasFlock()) {
     expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
   });
 
+  // werk-flow/werkflow-app#1681: on the PC one type check takes the memory its agents have left.
+  test('a type check of the whole repository is refused at once where the agents can never hold it', async () => {
+    const directory = slotDirectory();
+    // A command that is not refused waits for this slot instead of starting a type check.
+    await held(directory, 0, owner().pid);
+    const watch = join(directory, 'watch.py');
+    const room = {
+      available: 5 * GIB,
+      floor: 0.96 * GIB,
+      agentLimit: 9.6 * GIB,
+      blocked: null,
+      alerted: false,
+    };
+    const answer = JSON.stringify(JSON.stringify({ ...room, watching: true }));
+    writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${answer})\n`);
+    const tsc = ['scripts/heavy.ts', '--', 'node', 'node_modules/typescript7/bin/tsc', '--noEmit'];
+    for (const script of [tsc, ['scripts/check-changed.ts']]) {
+      const check = spawn(process.execPath, script, {
+        cwd: resolve(import.meta.dir, '../../..'),
+        env: {
+          ...process.env,
+          CI: '',
+          [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_HEAVY_SLOT_DIR: directory,
+          WERKFLOW_LOAD_WATCH: watch,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      processes.push(check);
+      let refusal = '';
+      check.stderr.on('data', (chunk: Buffer) => (refusal += chunk.toString()));
+      const closed = new Promise((resolveClosed) => check.once('close', resolveClosed));
+      expect(await Promise.race([closed, printed(check, '[heavy-slot] ')])).toBe(1);
+      expect(refusal).toContain('its `Check` runs it');
+    }
+  });
+
   // werk-flow/werkflow-app#1473: two lints of a few files ran beside a Next build and stalled the PC.
   test('bun run lint of one file waits for the slot of a heavy command where the machine has no room for both', async () => {
     const directory = slotDirectory();

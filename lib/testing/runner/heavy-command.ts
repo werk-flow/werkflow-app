@@ -280,24 +280,39 @@ const DELIBERATE =
  */
 export type StartedProgram = { name: string; args: string[]; folder: string; assignments: readonly string[] };
 
+/** Whether a started program is a tsc that checks the whole repository. */
+function isRepositoryTypeCheck({ name, args, folder }: StartedProgram): boolean {
+  if (name !== 'tsc' && name !== 'tsgo') return false;
+  if (args.some((arg) => TSC_INFO.has(arg))) return false;
+  const project = tscProject(args);
+  // Files named on the command line replace the project; `--incremental false` names no file.
+  if (!project && operands(args, TSC_VALUE_FLAGS).some((operand) => LINTED.test(operand))) return false;
+  return checksCheckout(project, folder);
+}
+
+/** Whether a command, given as its words and started in `cwd`, type-checks the whole repository. */
+export const typeChecksRepository = (command: readonly string[], cwd: string): boolean =>
+  startedPrograms(command.map((text) => ({ text, raw: text, globs: false, expands: false }))).some(
+    (started) =>
+      'script' in started
+        ? startedProgramRefusal(started.script, cwd, (nested) =>
+            isRepositoryTypeCheck(nested) ? nested.name : undefined,
+          ) !== undefined
+        : isRepositoryTypeCheck({ ...started, folder: cwd, assignments: [] }),
+  );
+
 /** The refusal of one started program, or undefined when it is light or sanctioned. */
 function programRefusal(started: StartedProgram): string | undefined {
   const cwd = started.folder;
   const { name, args } = started;
   const shown = [name, ...args].join(' ').slice(0, 100);
-  if (name === 'tsc' || name === 'tsgo') {
-    if (args.some((arg) => TSC_INFO.has(arg))) return undefined;
-    const project = tscProject(args);
-    // Files named on the command line replace the project; `--incremental false` names no file.
-    if (!project && operands(args, TSC_VALUE_FLAGS).some((operand) => LINTED.test(operand))) return undefined;
-    if (!checksCheckout(project, cwd)) return undefined;
+  if (isRepositoryTypeCheck(started))
     return [
       `Refused: \`${shown}\` type-checks the whole repository ${SLOT}.`,
       'Type-check through `bun run check:changed` while you work, `bun run typecheck` (TypeScript 7 in a heavy slot),',
       'or `bun run test:verify --group static:typecheck` (Boat or a heavy slot).',
       DELIBERATE,
     ].join(' ');
-  }
   if (name === 'eslint') {
     if (args.some((arg) => arg === '--version' || arg === '-v' || arg === '--help' || arg === '-h'))
       return undefined;

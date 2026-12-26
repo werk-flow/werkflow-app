@@ -14,6 +14,7 @@ import {
   runningHeavyCommands,
   smallLintFits,
   START_COST,
+  typeCheckRefusal,
   UNIT_PHASE_COST,
   type HeavyCommand,
   type RoomReading,
@@ -315,6 +316,27 @@ function watchAnswering(
   return reading;
 }
 
+// The PC's agents share 9.6 GiB, the VM's 25.3, and the Mac's have no limit.
+test("a type check of the whole repository is refused where the agents' limit never holds a heavy command", () => {
+  const limited = (floor: number, agentLimit?: number): string | undefined => {
+    const reading = watched(9, floor);
+    if (!('room' in reading)) throw new Error('The machine has no reading.');
+    return typeCheckRefusal({ room: { ...reading.room, agentLimit: agentLimit && agentLimit * GIB } });
+  };
+  expect(limited(0.96, 9.6)).toContain('Push the draft: its `Check` runs it.');
+  expect(limited(2.53, 25.3)).toBeUndefined();
+  // Its floor while the alert is open.
+  expect(limited(5.06, 25.3)).toBeUndefined();
+  expect(limited(1.8)).toBeUndefined();
+  expect(typeCheckRefusal(UNWATCHED)).toBeUndefined();
+});
+
+function readRoom(answer: string) {
+  const reading = watchAnswering(0, answer);
+  if (!('room' in reading)) throw new Error('The machine has no reading.');
+  return reading;
+}
+
 test('the room is the answer of the load watch', () => {
   expect(
     watchAnswering(
@@ -332,6 +354,10 @@ test('the room is the answer of the load watch', () => {
       normalLoad: 21,
     },
   });
+  const { room } = readRoom(
+    '{"available": 1, "floor": 2, "agentLimit": 3, "blocked": null, "alerted": false, "watching": true}',
+  );
+  expect(room.agentLimit).toBe(3);
   expect(
     watchAnswering(
       0,

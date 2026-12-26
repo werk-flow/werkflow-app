@@ -59,6 +59,8 @@ type WatchAnswer = {
   readonly available: number;
   /** What must stay available after a start. The watch raises it while its alert is open or swap fills. */
   readonly floor: number;
+  /** What all agent work together may use, where the machine limits it. */
+  readonly agentLimit?: number | undefined;
   /** Why the machine takes no start of any kind, or null. */
   readonly blocked: string | null;
   readonly alerted: boolean;
@@ -151,13 +153,15 @@ function parsedRoom(text: string): WatchAnswer | undefined {
   if (!answer || typeof answer !== 'object') return undefined;
   const available: unknown = Reflect.get(answer, 'available');
   const floor: unknown = Reflect.get(answer, 'floor');
+  const agentLimit: unknown = Reflect.get(answer, 'agentLimit') ?? undefined;
   const blocked: unknown = Reflect.get(answer, 'blocked');
   const alerted: unknown = Reflect.get(answer, 'alerted');
   const watching: unknown = Reflect.get(answer, 'watching');
   if (typeof available !== 'number' || typeof floor !== 'number') return undefined;
+  if (agentLimit !== undefined && typeof agentLimit !== 'number') return undefined;
   if (typeof alerted !== 'boolean' || typeof watching !== 'boolean') return undefined;
   if (blocked !== null && typeof blocked !== 'string') return undefined;
-  return { available, floor, blocked, alerted, watching };
+  return { available, floor, agentLimit, blocked, alerted, watching };
 }
 
 // A load that cannot be read counts as above every line.
@@ -217,9 +221,9 @@ export function readMachineRoom(
     return { unwatched: 'the load watch has the script but its timer wrote no sample in 5 minutes', fix };
   const perCore = normalLoadPerCore(script);
   const { load, cores } = measureLoad();
-  const { available, floor, blocked, alerted } = room;
+  const { available, floor, agentLimit, blocked, alerted } = room;
   const normalLoad = perCore === undefined ? null : perCore * cores;
-  return { room: { available, floor, blocked, alerted, load, cores, normalLoad } };
+  return { room: { available, floor, agentLimit, blocked, alerted, load, cores, normalLoad } };
 }
 
 /**
@@ -334,6 +338,19 @@ export function smallLintFits(reading: RoomReading, heavy: readonly HeavyCommand
   const { available, floor, blocked } = reading.room;
   const kept = heavy.length > 0 ? stillReserved(heavy) : UNIT_PHASE_COST;
   return blocked === null && available - kept >= floor + SMALL_LINT_COST;
+}
+
+/**
+ * Why this machine starts no whole-repository type check, or undefined. Where the limit of all agent work
+ * never holds a heavy command above the floor, "the only heavy command runs without measured room" is no
+ * exception but every start. In the PC's four overloads of 2026-12-25 and 26 the largest program was such a
+ * type check, 4.9 to 5.4 of the 9.6 GiB the agents share there (werk-flow/werkflow-app#1681).
+ */
+export function typeCheckRefusal(reading: RoomReading): string | undefined {
+  if (!('room' in reading)) return undefined;
+  const { agentLimit, floor } = reading.room;
+  if (agentLimit === undefined || agentLimit >= floor + START_COST.heavy) return undefined;
+  return `Refused: this machine runs no type check of the whole repository. All agent work here shares ${gib(agentLimit)} GiB, and the check takes about 5 of them. Push the draft: its \`Check\` runs it. Here, run the focused tests and \`bun run lint <files>\`.`;
 }
 
 const START_NOUN = { heavy: 'command', setup: 'setup', device: 'device' } as const;
