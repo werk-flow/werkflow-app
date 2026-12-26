@@ -5,7 +5,7 @@ import { getEntryDetailsPermissions } from '@/components/kalender/entry-details-
 import { useEntryDetailsSession } from '@/components/kalender/use-entry-details-session';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { OrgRole } from '@/lib/roles';
-import { applyApprovedTimeCorrections } from '@/lib/time-corrections/projection';
+import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import {
   calculateCalendarWorkBlocks,
   createSessionFromCalendarBlock,
@@ -97,29 +97,33 @@ test('the notice about corrected time reaches only a person who could edit the b
   expect(permissions(LIVE_SEGMENTS, 'admin').editsByCorrectionOnly).toBe(false);
 });
 
-// werk-flow/werkflow-planning#1241: the end of the corrected hour is stored once, as the start of the work
-// after it. Deleting that work would take the hour's end too: 360 minutes would become 240.
-test('work beside a break that a correction made work is changed only by a new correction', () => {
-  const older = (entryType: TimeEntry['entryType'], time: string): TimeEntry => ({
-    ...entry(entryType, `2026-10-05T${time}:00.000Z`),
+/** 06:00 to 12:00 (UTC) with a break from 10:00 to 11:00, as entries from before live capture. */
+const olderDay = (date: string): TimeEntry[] =>
+  (
+    [
+      ['clock_in', '06:00'],
+      ['break_start', '10:00'],
+      ['break_end', '11:00'],
+      ['clock_out', '12:00'],
+    ] as const
+  ).map(([entryType, time]) => ({
+    ...entry(entryType, `${date}T${time}:00.000Z`),
+    id: `${date}-${entryType}`,
     status: 'approved',
-  });
-  const day = [
-    older('clock_in', '06:00'),
-    older('break_start', '10:00'),
-    older('break_end', '11:00'),
-    older('clock_out', '12:00'),
-  ];
-  const counted = applyApprovedTimeCorrections(
-    day,
+  }));
+
+/** The entries of one day as its read counts them, once a correction made work of the break of 5 October. */
+const readOnceBreakIsWork = (date: string): TimeEntry[] =>
+  correctedEntriesInWindow(
+    olderDay(date),
     [
       {
         applicationId: 'application',
         requestId: 'request',
-        appliedAt: '2026-10-06T06:00:00.000Z',
+        appliedAt: '2026-10-07T06:00:00.000Z',
         appliedBy: 'admin-user',
         sourceFingerprint: 'fingerprint',
-        sources: [{ kind: 'legacy_entry', id: 'break_start', version: 'version' }],
+        sources: [{ kind: 'legacy_entry', id: '2026-10-05-break_start', version: 'version' }],
         snapshot: {
           schemaVersion: 1,
           facts: [
@@ -139,13 +143,28 @@ test('work beside a break that a correction made work is changed only by a new c
       },
     ],
     'organization',
+    { fromMs: Date.parse(`${date}T00:00:00.000Z`), toMs: Date.parse(`${date}T20:00:00.000Z`) },
   );
-  const onlyByCorrection = { canEdit: false, editsByCorrectionOnly: true, canApprove: false };
-  expect(calculateCalendarWorkBlocks(counted)).toHaveLength(3);
-  for (const viewer of ['admin', 'buero'] as const) {
-    expect(permissions(day, viewer)).toMatchObject({ canEdit: true, editsByCorrectionOnly: false });
+
+// werk-flow/werkflow-planning#1241: the end of the corrected hour is stored once, as the start of the work
+// after it. Deleting that work would take the hour's end too: 360 minutes would become 240.
+test.each(['admin', 'buero'] as const)(
+  '%s changes work beside a break that a correction made work only by a new correction',
+  (viewer) => {
+    const counted = readOnceBreakIsWork('2026-10-05');
+    expect(calculateCalendarWorkBlocks(counted)).toHaveLength(3);
     for (const index of [0, 1, 2]) {
-      expect(permissions(counted, viewer, { index })).toEqual(onlyByCorrection);
+      expect(permissions(counted, viewer, { index })).toEqual({
+        canEdit: false,
+        editsByCorrectionOnly: true,
+        canApprove: false,
+      });
     }
-  }
+  },
+);
+
+test('the block of the next day stays one block with its break, and can be edited', () => {
+  const nextDay = readOnceBreakIsWork('2026-10-06');
+  expect(calculateCalendarWorkBlocks(nextDay)).toHaveLength(1);
+  expect(permissions(nextDay, 'admin')).toMatchObject({ canEdit: true, editsByCorrectionOnly: false });
 });

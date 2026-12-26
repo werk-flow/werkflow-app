@@ -32,6 +32,8 @@ export const correctedShiftArbitrary = fc.record({
   capture: fc.constantFrom('live', 'live', 'still running', 'older'),
 });
 
+type CorrectedShift = typeof correctedShiftArbitrary extends fc.Arbitrary<infer Shift> ? Shift : never;
+
 /** The source that a correction of the break at `index` names. */
 function sourceOf(time: RecordedTime, index: number, startedAt: number): string | undefined {
   const isSource = ({ entryType, timestamp }: (typeof time.entries)[number]) =>
@@ -40,13 +42,10 @@ function sourceOf(time: RecordedTime, index: number, startedAt: number): string 
 }
 
 /** The shift with its corrections approved, and what each of its parts then counts as. */
-export function correctedShift({
-  localDate,
-  start,
-  startsWithBreak,
-  parts,
-  capture,
-}: typeof correctedShiftArbitrary extends fc.Arbitrary<infer Shift> ? Shift : never) {
+export function correctedShift(
+  { localDate, start, startsWithBreak, parts, capture }: CorrectedShift,
+  id = 'shift',
+) {
   const from = berlinMidnightMs(localDate) + start * MINUTE_MS;
   // Each older entry is a source of its own, so a break over midnight there is two.
   const length = parts.reduce((sum, { minutes }) => sum + minutes, 0);
@@ -62,8 +61,7 @@ export function correctedShift({
     const runs = capture === 'still running' && index === recorded.length - 1;
     return { kind, until: runs ? null : end };
   });
-  let time =
-    capture === 'older' ? olderShift('shift', from, pieces) : liveShift('shift', from, pieces, until);
+  let time = capture === 'older' ? olderShift(id, from, pieces) : liveShift(id, from, pieces, until);
   const expected = recorded.map(({ kind, becomes, startedAt, until: end }, index) => {
     const source = kind === 'break' && becomes !== 'break' ? sourceOf(time, index, startedAt) : undefined;
     const candidate =

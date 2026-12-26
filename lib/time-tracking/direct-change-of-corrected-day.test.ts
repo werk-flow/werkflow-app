@@ -51,6 +51,8 @@ test('a direct change is checked against the time that counts, and loses none of
     'break made work, the work after it later': ['break_in_corrected_time', 360, 0],
     'break made work, its end removed': ['break_in_corrected_time', 360, 0],
     'break made work, the end of the work after it later': ['saved', 390, 0],
+    'break made work, the break of the next day longer': ['saved', 645, 75],
+    'break made work, the break of the next day removed': ['saved', 720, 0],
     'missing end added, the start later': ['saved', 180, 0],
     'missing end added, the start after it': [NO_START, 240, 0],
     'missing end added, the break and the start after it later': ['saved', 135, 45],

@@ -223,7 +223,8 @@ function withCorrectedBreaks(entries: readonly TimeEntry[]): TimeEntry[] {
       continue;
     }
     const closes = entry.entryType === 'clock_out';
-    if (closes) fromBreak = false;
+    // Any other boundary ends the corrected time, also where a read of one day left its own end out.
+    fromBreak = false;
     result.push(merged.length ? { ...entry, recorded: [...merged, entry] } : entry);
     merged = [];
     open = closes ? null : entry;

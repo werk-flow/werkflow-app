@@ -89,6 +89,13 @@ const breakMadeWork = async (): Promise<[string, string]> => {
   });
   return after;
 };
+/** The day after it, 08:00 to 14:00 with an ordinary break from 12:00 to 13:00. */
+const dayAfterBreakMadeWork = async () => {
+  await breakMadeWork();
+  const start = enter('clock_in', '32:00');
+  const [breakStart, breakEnd] = [enter('break_start', '36:00'), enter('break_end', '37:00')];
+  return { breakStart, breakEnd, block: [start, breakStart, breakEnd, enter('clock_out', '38:00')] };
+};
 /** The same day, once a second correction moved the start of the former break to 11:00. */
 const breakMadeWorkAndMoved = async () => {
   const [, end] = await breakMadeWork();
@@ -194,6 +201,14 @@ const cases: Record<string, () => Promise<string>> = {
   },
   'break made work, the end of the work after it later': async () =>
     saveTime((await breakMadeWork())[1], '14:30'),
+  'break made work, the break of the next day longer': async () => {
+    const { block, breakEnd } = await dayAfterBreakMadeWork();
+    return save(block, { changes: [{ id: breakEnd, timestamp: at('37:15') }] });
+  },
+  'break made work, the break of the next day removed': async () => {
+    const { block, breakStart, breakEnd } = await dayAfterBreakMadeWork();
+    return save(block, { removedIds: [breakStart, breakEnd] });
+  },
   'missing end added, the start later': async () => saveTime(await endAdded(), '09:00'),
   'missing end added, the start after it': async () => saveTime(await endAdded(), '12:30'),
   'missing end added, the break and the start after it later': async () => {
