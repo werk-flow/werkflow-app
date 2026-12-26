@@ -362,22 +362,6 @@ begin
     raise exception 'planning_occurrences_array_required';
   end if;
 
-  -- One source for the whole extension. Lock the visit and its crew before the series,
-  -- in the same order as a reschedule. The horizon check still guards concurrent extensions.
-  if v_expected is not null then
-    select * into v_source
-    from public.planning_occurrences
-    where organization_id = p_organization_id and series_id = p_series_id
-      and not is_exception and status <> 'cancelled'
-    order by original_start_local desc
-    limit 1 for update;
-    if not found or v_source.id is distinct from (v_expected->>'id')::uuid
-       or v_source.version is distinct from (v_expected->>'version')::integer then
-      raise exception 'stale_planning_series';
-    end if;
-    perform app_private.assert_visit_crew_unchanged(p_organization_id, v_source.id, v_expected);
-  end if;
-
   select *
   into v_series
   from public.planning_series
@@ -391,6 +375,23 @@ begin
 
   if v_series.generated_through_local is distinct from p_expected_generated_through_local then
     raise exception 'stale_planning_series';
+  end if;
+
+  -- A reschedule locks its selected visit first, then the series, then the other
+  -- visits. Take the series before the source here so a reschedule from another
+  -- visit cannot hold the series while waiting for our source lock.
+  if v_expected is not null then
+    select * into v_source
+    from public.planning_occurrences
+    where organization_id = p_organization_id and series_id = p_series_id
+      and not is_exception and status <> 'cancelled'
+    order by original_start_local desc
+    limit 1 for update;
+    if not found or v_source.id is distinct from (v_expected->>'id')::uuid
+       or v_source.version is distinct from (v_expected->>'version')::integer then
+      raise exception 'stale_planning_series';
+    end if;
+    perform app_private.assert_visit_crew_unchanged(p_organization_id, v_source.id, v_expected);
   end if;
 
   for v_item in select value from jsonb_array_elements(p_occurrences)
