@@ -71,6 +71,7 @@ begin
     foreach v_function in array array[
       'public.ask_photo_case_customer(uuid,uuid,uuid,uuid,text,uuid,text,text)',
       'public.open_photo_case_round(uuid,text)',
+      'public.withdraw_photo_case_round(uuid,uuid,uuid,uuid)',
       'public.send_photo_case_round(uuid,text,uuid,text,uuid[])',
       'app_private.photo_link_state(public.photo_cases,text)',
       'app_private.add_photo_case_tokens(uuid,uuid,text,text,uuid)'
@@ -166,13 +167,9 @@ create function pg_temp.answer(p_link text, p_wanted text, p_answer text, p_phot
   select public.send_photo_case_round(p_organization, pg_temp.hash(p_link), (pg_temp.round_of(p_wanted)).id, p_answer,
     array(select pg_temp.photo_id(photo) from unnest(p_photos) photo));
 $$;
--- What a request the office took back leaves. No function does it yet, but the customer's functions know the state.
-create function pg_temp.withdraw(p_name text, p_wanted text) returns void language sql as $$
-  update public.photo_case_rounds round set ended_at = now()
-  where round.organization_id = '12810000-0000-4000-8000-000000000010' and round.wanted = p_wanted;
-  delete from public.photo_case_files file
-  where file.organization_id = '12810000-0000-4000-8000-000000000010' and file.case_id = pg_temp.case_of(p_name)
-    and file.document_id is null;
+create function pg_temp.withdraw(p_name text, p_wanted text, p_actor uuid default '12810000-0000-4000-8000-000000000002',
+  p_organization uuid default '12810000-0000-4000-8000-000000000010') returns void language sql as $$
+  select public.withdraw_photo_case_round(p_actor, p_organization, pg_temp.case_of(p_name), (pg_temp.round_of(p_wanted)).id);
 $$;
 
 -- Nothing is asked for before the customer sent, without a text, or with one longer than the page shows.
@@ -188,12 +185,14 @@ select pg_temp.expect_refusal('an empty request', $sql$select pg_temp.ask('rita'
 select pg_temp.expect_refusal('a request that is too long',
   $sql$select pg_temp.ask('rita', 'lang', repeat('x', 501))$sql$, '23514');
 
--- Only Admin and Büro of the released organization ask, and only for their own case.
+-- Only Admin and Büro of the released organization ask and take back, and only for their own case.
 create function pg_temp.expect_office_refusal(p_actor uuid, p_organization uuid, p_refusal text) returns void
 language plpgsql as $$
 begin
   perform pg_temp.expect_refusal(format('a further request by %s', p_actor), format(
     'select pg_temp.ask(''rita'', ''fremd'', ''Fremdes'', null, gen_random_uuid(), %L, %L)', p_actor, p_organization), p_refusal);
+  perform pg_temp.expect_refusal(format('a withdrawal by %s', p_actor), format(
+    'select pg_temp.withdraw(''rita'', ''Fremdes'', %L, %L)', p_actor, p_organization), p_refusal);
 end;
 $$;
 select pg_temp.expect_office_refusal('12810000-0000-4000-8000-000000000003', '12810000-0000-4000-8000-000000000010', 'not_authorized');
@@ -348,6 +347,8 @@ select pg_temp.expect_refusal('a further link without anything open',
     pg_temp.case_of('rita'), pg_temp.hash('unnoetig'), pg_temp.hash('unnoetig-code'))$sql$, 'photo_case_received');
 select pg_temp.expect_refusal('the repeated question after its answer', $sql$select pg_temp.ask('rita', 'spaet', ' Typenschild ',
   null, '12810000-0000-4000-8000-000000000101')$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('taking back what was answered',
+  $sql$select pg_temp.withdraw('rita', 'Typenschild')$sql$, 'photo_case_received');
 
 -- A new request takes the place of the one the caller saw, and of no other.
 select pg_temp.ask('rita', 'dritter', 'Zählerstand');
@@ -360,6 +361,8 @@ select pg_temp.expect_refusal('a repeated question while another one is open', $
 select pg_temp.store_photo('rita', 'dritter', 6, 'eins');
 select pg_temp.ask('rita', 'vierter', 'Heizkörper', 'Zählerstand');
 select pg_temp.expect('the link of the replaced request', pg_temp.state_of('dritter'), 'asked: Heizkörper');
+select pg_temp.expect_refusal('taking back the replaced request',
+  $sql$select pg_temp.withdraw('rita', 'Zählerstand')$sql$, 'photo_case_changed');
 
 -- The customer still answers the old one: it is kept under that request, and the new one stays open with its own photo.
 select pg_temp.store_photo('rita', 'vierter', 9, 'zwei');
@@ -385,6 +388,7 @@ select pg_temp.expect('the new request is untouched', pg_temp.state_of('vierter'
 
 -- Taken back: nothing is missing, and what was uploaded and never sent goes.
 select pg_temp.store_photo('rita', 'vierter', 7, 'eins');
+select pg_temp.withdraw('rita', 'Heizkörper');
 select pg_temp.withdraw('rita', 'Heizkörper');
 select pg_temp.expect('the unsent photo waits for the purge', pg_temp.is_queued(pg_temp.photo_path('rita', 7)), true);
 select pg_temp.expect('the sent photos stay', pg_temp.photos('rita'),

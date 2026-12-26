@@ -1,21 +1,23 @@
 import type { Database } from '@werkflow/database-types';
 
 // The five stages of a customer's case in the automation „Fotos vor der Fahrt“. The database stores when
-// each one was reached, never the stage: this module alone says which time means which stage.
+// each one was reached, never the stage: this module alone says which time means which stage. While the office
+// asks for something further, `photo_case_progress` gives the times of that request.
 
-type CaseRow = Database['public']['Tables']['photo_cases']['Row'];
+type ProgressColumn = keyof Database['public']['Views']['photo_case_progress']['Row'];
 
 export const PHOTO_CASE_STAGES = ['gesendet', 'geoeffnet', 'fotos', 'geprueft', 'bereit'] as const;
 export type PhotoCaseStage = (typeof PHOTO_CASE_STAGES)[number];
 
 const REACHED_AT = {
-  gesendet: 'created_at',
+  gesendet: 'started_at',
   geoeffnet: 'link_opened_at',
   fotos: 'photos_at',
   geprueft: 'checked_at',
   bereit: 'received_at',
-} as const satisfies Record<PhotoCaseStage, keyof CaseRow>;
+} as const satisfies Record<PhotoCaseStage, ProgressColumn>;
 type StageColumn = (typeof REACHED_AT)[PhotoCaseStage];
+type StageTimes = Readonly<Record<StageColumn, string | null>>;
 
 export const PHOTO_CASE_STAGE_LABELS: Readonly<Record<PhotoCaseStage, string>> = {
   gesendet: 'Link gesendet',
@@ -44,25 +46,32 @@ export function stageColumns(stage: PhotoCaseStage): { reached: StageColumn; ope
 }
 
 /** The furthest stage a case reached. */
-export const stageOf = (times: Pick<CaseRow, StageColumn>): PhotoCaseStage =>
+export const stageOf = (times: StageTimes): PhotoCaseStage =>
   PHOTO_CASE_STAGES.findLast((stage) => times[REACHED_AT[stage]] !== null) ?? 'gesendet';
 
 /** The date a row shows for its stage: when the case reached it, or when its latest link was given. */
 export const stageDate = (
   stage: PhotoCaseStage,
-  times: Pick<CaseRow, StageColumn | 'link_issued_at'>,
+  times: StageTimes & { readonly link_issued_at: string },
 ): string => (stage === 'gesendet' ? null : times[REACHED_AT[stage]]) ?? times.link_issued_at;
 
 const REMINDER_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
 
-/** Whether the office should remind the customer: no photo arrived within two days of the latest link. */
+/**
+ * Whether the office should remind the customer: no photo arrived within two days of the latest link, and nobody has
+ * made work of the Anfrage or closed it since.
+ */
 export function isReminderDue(
-  times: Pick<CaseRow, 'photos_at' | 'received_at' | 'link_issued_at'>,
+  progress: Pick<StageTimes, 'photos_at' | 'received_at'> & {
+    readonly link_issued_at: string;
+    readonly request_open: boolean | null;
+  },
   now: Date,
 ): boolean {
   return (
-    times.photos_at === null &&
-    times.received_at === null &&
-    now.getTime() - Date.parse(times.link_issued_at) >= REMINDER_AFTER_MS
+    progress.photos_at === null &&
+    progress.received_at === null &&
+    progress.request_open !== false &&
+    now.getTime() - Date.parse(progress.link_issued_at) >= REMINDER_AFTER_MS
   );
 }

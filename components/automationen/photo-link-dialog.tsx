@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
 import {
   createPhotoCase,
@@ -13,6 +14,8 @@ import {
   type IssuedPhotoLink,
   type PhotoCaseLinkInput,
 } from '@/lib/photo-cases/actions';
+import type { FurtherRequest } from '@/lib/photo-cases/case-page';
+import { WANTED_TEXT_LIMIT } from '@/lib/photo-cases/further-request';
 import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED } from '@/lib/photo-cases/messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -31,6 +34,7 @@ export type PhotoLinkStep =
 
 const NAME_FIELD = 'photo-link-name';
 const PHONE_FIELD = 'photo-link-phone';
+const WANTED_FIELD = 'photo-link-wanted';
 
 async function issued(request: Promise<IssueAnswer>): Promise<IssuedPhotoLink | string> {
   const answer = await request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
@@ -166,6 +170,111 @@ export function NewPhotoLinkDialog({
                     />
                   </Field>
                 </>
+              ),
+            },
+          ],
+        },
+      }}
+    />
+  );
+}
+
+/** What is missing in a case, and its save. `missing` is the open request the page shows, which this one replaces. */
+function useMissing(
+  organizationId: string,
+  caseId: string,
+  missing: FurtherRequest | null,
+  onIssued: (link: IssuedPhotoLink) => void,
+) {
+  const [wanted, setWanted] = useState(missing?.wanted ?? '');
+  // As in `useNewCustomer`: a repeat asks once, a changed text is a new attempt.
+  const [attemptKey, setAttemptKey] = useState(() => crypto.randomUUID());
+  const [attempted, setAttempted] = useState(false);
+  const [seen, setSeen] = useState(missing);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { run, isPending } = useServerAction((input: PhotoCaseLinkInput) =>
+    issued(issuePhotoCaseLink(input)),
+  );
+  // What came while the dialog was open refused the save once. The next press answers to what the page shows by then.
+  const replaced = failure === null ? seen : missing;
+  const invalid = wanted.trim() ? undefined : 'Gib an, was noch fehlt.';
+  return {
+    wanted,
+    replaced,
+    failure,
+    isPending,
+    error: attempted ? invalid : undefined,
+    change: (next: string) => {
+      setWanted(next);
+      if (next.trim() !== wanted.trim()) setAttemptKey(crypto.randomUUID());
+    },
+    submit: async (event: FormEvent) => {
+      event.preventDefault();
+      setAttempted(true);
+      if (invalid) {
+        focusFirstInvalidField({ [WANTED_FIELD]: invalid });
+        return;
+      }
+      setSeen(replaced);
+      setFailure(null);
+      const answer = await run({
+        organizationId,
+        caseId,
+        request: { attemptKey, wanted, replaces: replaced?.id ?? null },
+      });
+      if (typeof answer === 'string') setFailure(answer);
+      else onIssued(answer);
+    },
+  };
+}
+
+/** „Noch etwas anfordern“: what the customer of a sent case should still send. */
+export function AskCustomerDialog({
+  organizationId,
+  caseId,
+  missing,
+  onClose,
+  onIssued,
+}: {
+  organizationId: string;
+  caseId: string;
+  missing: FurtherRequest | null;
+  onClose: () => void;
+  onIssued: (link: IssuedPhotoLink) => void;
+}) {
+  const form = useMissing(organizationId, caseId, missing, onIssued);
+  return (
+    <DialogLayout
+      open
+      onOpenChange={onClose}
+      title="Noch etwas anfordern"
+      description="Der Kunde bekommt einen neuen Link. Dort sieht er deinen Text und kann Fotos und eine Nachricht schicken."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: form.submit,
+          submit: { label: 'Link erstellen', pending: form.isPending },
+          error: form.failure,
+          sections: [
+            {
+              fields: (
+                <Field
+                  density="form"
+                  label="Was fehlt noch?"
+                  htmlFor={WANTED_FIELD}
+                  required
+                  error={form.error}
+                  description={form.replaced && 'Die bisherige Anforderung wird damit ersetzt.'}
+                >
+                  <Textarea
+                    value={form.wanted}
+                    maxLength={WANTED_TEXT_LIMIT}
+                    placeholder="Zum Beispiel: ein Foto vom Typenschild der Heizung"
+                    disabled={form.isPending}
+                    onChange={(event) => form.change(event.target.value)}
+                  />
+                </Field>
               ),
             },
           ],

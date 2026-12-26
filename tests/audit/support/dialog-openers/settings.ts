@@ -31,6 +31,8 @@ import {
   seedWholesalerConnection,
 } from '../../../golden/support/db/wholesaler-connections';
 import {
+  askCustomerButton,
+  askCustomerDialog,
   newPhotoLinkButton,
   newPhotoLinkDialog,
   openPhotoCaseDeletion,
@@ -42,6 +44,7 @@ import {
   photoLinkMessageButton,
 } from '../../../golden/support/steps/automations';
 import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
+import { ensureFurtherRequest } from '../photo-case-fixtures';
 import type { DialogOpener } from '../dialog-opener';
 import { openSurface } from '../surface-routes';
 
@@ -140,6 +143,19 @@ export const SETTINGS_OPENERS = {
     trigger: ({ page }) => openPhotoCaseDeletion(page),
     layer: (page) => page.getByRole('alertdialog', { name: /^(Anfrage von|Link für) „.+“ löschen\?$/ }),
     returnFocus: ({ page }) => page.getByRole('button', { name: 'Weitere Aktionen', exact: true }),
+  },
+  'settings.photo-case-ask': {
+    trigger: async ({ page }) => askCustomerButton(page),
+    layer: askCustomerDialog,
+  },
+  // Only a case that waits for its customer again offers the way back.
+  'settings.photo-case-withdraw': {
+    trigger: async ({ page, world, route }) => {
+      await ensureFurtherRequest(world, route);
+      await openSurface(page, { route });
+      return page.getByRole('button', { name: 'Anforderung zurücknehmen', exact: true });
+    },
+    layer: (page) => page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true }),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),

@@ -21,13 +21,14 @@ const open: PhotoCaseDetail = {
   sent: null,
 };
 const sent: SentPhotoCase = {
+  sentAt: '2026-12-24T08:00:00.000Z',
   topic: 'Heizung',
   photos: [
-    { documentId: 'geraet', title: 'Ganzes Gerät', check: 'Gut zu erkennen', gone: null, url: PHOTO },
+    { documentId: 'geraet', title: 'Ganzes Gerät', note: 'Gut zu erkennen', gone: null, url: PHOTO },
     {
       documentId: 'schild',
       title: 'Typenschild',
-      check: 'Unscharf',
+      note: 'Unscharf',
       gone: null,
       url: 'data:image/gif,x',
     },
@@ -68,6 +69,9 @@ const sent: SentPhotoCase = {
     createdAt: '2026-12-24T08:00:00.000Z',
     updatedAt: '2026-12-24T08:00:00.000Z',
   },
+  concern: 'Bitte <b>schnell</b>: https://boese.example.test/klick',
+  answers: [],
+  missing: null,
   client: null,
   siteAddress: null,
   work: null,
@@ -81,11 +85,64 @@ const sentCase: PhotoCaseDetail = {
   stageDate: '2026-12-24T08:00:00.000Z',
   sent,
 };
+/** The office asked for something further, and the customer has not answered. */
+const asked: PhotoCaseDetail = {
+  ...sentCase,
+  awaitsCustomer: true,
+  stage: 'geoeffnet',
+  stageDate: '2026-12-26T08:00:00.000Z',
+  sent: {
+    ...sent,
+    missing: {
+      id: '12790000-0000-4000-8000-000000000021',
+      wanted: 'Das <b>Typenschild</b>: https://boese.example.test/schild',
+      askedAt: '2026-12-25T08:00:00.000Z',
+    },
+  },
+};
 const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
   open,
   due: { ...open, unsentPhotos: 0, stage: 'gesendet', reminderDue: true },
   expired: { ...open, unsentPhotos: 1, reminderDue: true, linkExpired: true },
   sent: sentCase,
+  asked,
+  'asked-due': { ...asked, stage: 'gesendet', reminderDue: true },
+  'asked-by-another': {
+    ...asked,
+    sent: {
+      ...sent,
+      missing: {
+        id: '12790000-0000-4000-8000-000000000022',
+        wanted: 'Zählerstand',
+        askedAt: '2026-12-26T08:00:00.000Z',
+      },
+    },
+  },
+  answered: {
+    ...sentCase,
+    stageDate: '2026-12-26T08:00:00.000Z',
+    sent: {
+      ...sent,
+      answers: [
+        {
+          id: '12790000-0000-4000-8000-000000000021',
+          wanted: 'Typenschild',
+          askedAt: '2026-12-25T08:00:00.000Z',
+          answeredAt: '2026-12-26T08:00:00.000Z',
+          text: 'Es klebt <i>unten</i>.',
+          photos: [
+            {
+              documentId: 'spaeter',
+              title: 'Nachgereicht 1',
+              note: 'Vom 25.12.2026',
+              gone: null,
+              url: PHOTO,
+            },
+          ],
+        },
+      ],
+    },
+  },
   replaced: {
     ...sentCase,
     sent: { ...sent, photos: sent.photos.map((photo) => ({ ...photo, gone: 'replaced', url: null })) },

@@ -4,13 +4,13 @@
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
-import { photoCaseRow } from './photo-case-rows';
+import { photoCaseProgressRow, photoCaseRow } from './photo-case-rows';
 
 const world = await installPageWorld({
   automation_releases: [{ organization_id: ORGANIZATION_B }],
-  photo_cases: [
-    photoCaseRow('12761000-0000-4000-8000-000000000001', ORGANIZATION_A),
-    photoCaseRow('12761000-0000-4000-8000-000000000009', ORGANIZATION_B),
+  photo_case_progress: [
+    photoCaseProgressRow(photoCaseRow('12761000-0000-4000-8000-000000000001', ORGANIZATION_A)),
+    photoCaseProgressRow(photoCaseRow('12761000-0000-4000-8000-000000000009', ORGANIZATION_B)),
   ],
 });
 const { default: AutomationenPage } = await import('@/app/(app)/automationen/(page)/page');

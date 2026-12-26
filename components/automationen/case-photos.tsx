@@ -122,7 +122,7 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
         <Picture key={address} title={photo.title} address={address} focusKey={focusKey} onFailed={failed} />
       )}
       <p className="mt-2 font-semibold">{photo.title}</p>
-      <p className="mt-0.5 text-action text-muted-foreground">{photo.check}</p>
+      {photo.note && <p className="mt-0.5 text-action text-muted-foreground">{photo.note}</p>}
     </li>
   );
 }
@@ -131,11 +131,11 @@ function CasePhotoTile({ organizationId, photo }: { organizationId: string; phot
 export function CasePhotos({
   organizationId,
   photos,
-  missing,
+  missing = [],
 }: {
   organizationId: string;
   photos: readonly CasePhoto[];
-  missing: readonly string[];
+  missing?: readonly string[];
 }) {
   if (photos.length === 0)
     return <p className="text-sm text-muted-foreground">Zu diesem Fall gibt es kein Foto.</p>;

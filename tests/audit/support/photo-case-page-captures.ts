@@ -1,7 +1,13 @@
 import { expect } from '@playwright/test';
 import { putStorageObject } from '../../../lib/storage/r2';
-import { makeReminderDue, REMINDED_CUSTOMER, seedSentPhotoCase } from '../../golden/support/db/photo-cases';
+import {
+  makeReminderDue,
+  REMINDED_CUSTOMER,
+  seedFurtherRequest,
+  seedSentPhotoCase,
+} from '../../golden/support/db/photo-cases';
 import { createAdminClient } from '../../golden/support/db/shared';
+import { expectDefined } from '../../../lib/testing/spec-support/expect-defined';
 import type { TestWorld } from '../../golden/support/world';
 import { stateCaptureId } from './acceptance-state-plan';
 import type { SetCapture } from './acceptance-sets';
@@ -17,7 +23,10 @@ const DRAWINGS = {
   geraet: PHOTOS.trapBefore,
   typenschild: PHOTOS.risers,
   anzeige: PHOTOS.dampCeiling,
+  eins: PHOTOS.risers,
 } as const;
+
+const DRAWN_SLOTS = ['geraet', 'typenschild', 'anzeige', 'eins'] as const satisfies (keyof typeof DRAWINGS)[];
 
 /** The address of a sent case of its own per name, with drawn photos; `unreadable` breaks the photo of one motif. */
 async function ensureDrawnCase(
@@ -25,18 +34,23 @@ async function ensureDrawnCase(
   name: string,
   input: Parameters<typeof seedSentPhotoCase>[1],
   unreadable?: keyof typeof DRAWINGS,
+  further?: Parameters<typeof seedFurtherRequest>[2],
 ): Promise<string> {
   const id = await surfaceFixture(world, `photo-case.${name}`, async () => {
     const caseId = await seedSentPhotoCase(world, input);
+    if (further) await seedFurtherRequest(world, caseId, further);
     const { data: files } = await createAdminClient()
       .from('photo_case_files')
       .select('slot, documents(storage_path)')
       .eq('organization_id', world.orgId)
       .eq('case_id', caseId)
       .throwOnError();
-    for (const { slot } of input.photos) {
-      const path = files.find((file) => file.slot === slot)?.documents?.storage_path;
-      if (!path) throw new Error(`The photo ${slot} has no document.`);
+    for (const { slot: stored, documents } of files) {
+      const slot = expectDefined(
+        DRAWN_SLOTS.find((name) => name === stored),
+        `a drawing for ${stored}`,
+      );
+      const path = expectDefined(documents?.storage_path, `the document of the photo ${slot}`);
       await putStorageObject({
         organizationId: world.orgId,
         path,
@@ -82,6 +96,30 @@ const manyPhotos: SetCapture['destination'] = async (world) => ({
       { slot: 'anzeige', readability: 'zu_dunkel' },
     ],
   }),
+});
+const WANTED = 'Ein Foto vom Typenschild der Heizung. Es klebt meist unten am Gerät.';
+const ONE_PHOTO = {
+  details: 'Die Heizung wird nur noch lauwarm und verliert Druck.',
+  photos: [{ slot: 'geraet', readability: 'lesbar' }],
+} as const;
+/** The office waits for something the customer still has to send. */
+const askedAgain: SetCapture['destination'] = async (world) => ({
+  route: await ensureDrawnCase(
+    world,
+    'noch-angefordert',
+    { customer: 'Erika Beispiel', requestNumber: 'ANF-2026-0916', ...ONE_PHOTO },
+    undefined,
+    { wanted: WANTED },
+  ),
+});
+const answeredAgain: SetCapture['destination'] = async (world) => ({
+  route: await ensureDrawnCase(
+    world,
+    'nachgereicht',
+    { customer: 'Hausverwaltung Rosengarten', requestNumber: 'ANF-2026-0917', ...ONE_PHOTO },
+    undefined,
+    { wanted: WANTED, answer: { text: 'Das Schild klebt unten am Gerät.', photos: 1 } },
+  ),
 });
 const waiting: SetCapture['destination'] = async (world) => {
   const route = await photoCaseAddress(world, REMINDED_CUSTOMER);
@@ -183,6 +221,34 @@ export const CASE_PAGE_CAPTURES: readonly SetCapture[] = [
     role: 'admin',
     destination: waiting,
     view: { kind: 'dialog', opener: 'settings.photo-case-page-delete' },
+  },
+  { id: 'fall-noch-angefordert', ...screen, destination: askedAgain },
+  {
+    id: 'fall-nachgereicht',
+    ...screen,
+    destination: answeredAgain,
+    act: async (page) => expect(page.getByRole('img')).toHaveCount(2),
+  },
+  {
+    id: 'fall-anfordern',
+    ...screen,
+    role: 'admin',
+    destination: answeredAgain,
+    view: { kind: 'dialog', opener: 'settings.photo-case-ask' },
+  },
+  {
+    id: 'fall-anfordern-vorbelegt',
+    ...screen,
+    role: 'admin',
+    destination: askedAgain,
+    view: { kind: 'dialog', opener: 'settings.photo-case-ask' },
+  },
+  {
+    id: 'fall-anforderung-zuruecknehmen',
+    ...screen,
+    role: 'admin',
+    destination: askedAgain,
+    view: { kind: 'dialog', opener: 'settings.photo-case-withdraw' },
   },
   { id: stateCaptureId('fall', 'loading'), ...screen, destination: manyPhotos, state: 'loading' },
   {

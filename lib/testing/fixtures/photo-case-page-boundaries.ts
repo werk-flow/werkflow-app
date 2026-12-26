@@ -1,16 +1,22 @@
 // The real reader of `/automationen/[caseId]` over the in-memory database: an unsent case gives its stage and the
 // number of photos and nothing of its content; a sent one gives the photos through the document access, but none the
-// office moved to the trash or replaced, what the
-// Anfrage became, and why it cannot be deleted. Another organization's case is none.
+// office moved to the trash or replaced, each further answer on its own, what the office waits for, what the Anfrage
+// became, and why it cannot be deleted. Another organization's case is none.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
-import { photoCaseRow } from './photo-case-rows';
+import { photoCaseProgressRow, photoCaseRow } from './photo-case-rows';
 
 const id = (suffix: string) => `12790000-0000-4000-8000-0000000000${suffix}`;
 const OPEN_CASE = id('01');
 const SENT_CASE = id('02');
 const FOREIGN_CASE = id('09');
+/** The office asked twice: the customer answered the first request, and the second one is open. */
+const ANSWERED = id('51');
+const WAITING = id('52');
+const ASKED_AT = '2026-12-03T08:00:00.000Z';
+const ANSWERED_AT = '2026-12-04T08:00:00.000Z';
+const LATER_PHOTO = id('33');
 const REQUEST = id('10');
 const JOB = id('20');
 const AT = '2026-12-02T08:00:00.000Z';
@@ -23,6 +29,7 @@ const file = (
   title: string,
   readability: string | null,
   documentId: string,
+  roundId: string | null = null,
 ) => ({
   id: documentId,
   organization_id: ORGANIZATION_A,
@@ -31,6 +38,8 @@ const file = (
   slot,
   title,
   readability,
+  round_id: roundId,
+  created_at: AT,
   document_id: caseId === SENT_CASE ? documentId : null,
   documents:
     caseId === SENT_CASE
@@ -61,7 +70,7 @@ const request = {
   caller_phone: '0170 5550109',
   caller_address: 'Musterweg 5, 50667 Köln',
   summary: 'Heizung: Es tropft.',
-  details: 'Es tropft.\nSeit gestern.',
+  details: 'Es tropft.\nSeit gestern.\n\nNachgereicht am 04.12.2026:\nUnten links.',
   status: 'umgewandelt',
   converted_job_id: JOB,
   converted_project_id: null,
@@ -72,27 +81,55 @@ const request = {
 const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
 
 const world = installActionWorld({
-  photo_cases: [
+  photo_case_progress: [
     photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
     photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
     photoCaseRow(FOREIGN_CASE, ORGANIZATION_B, { received_at: AT, request_id: id('11'), topic: 'heizung' }),
-  ],
+  ].map((row) => photoCaseProgressRow(row)),
+  photo_case_rounds: [
+    {
+      id: ANSWERED,
+      wanted: 'Typenschild',
+      asked_at: ASKED_AT,
+      answered_at: ANSWERED_AT,
+      answer: 'Unten links.',
+    },
+    { id: WAITING, wanted: 'Heizkörper', asked_at: ANSWERED_AT, answered_at: null, answer: null },
+  ].map((round) => ({ ...round, organization_id: ORGANIZATION_A, case_id: SENT_CASE })),
   photo_case_files: [
     file(OPEN_CASE, 'geraet', 'Ganzes Gerät', 'lesbar', id('41')),
     file(SENT_CASE, 'typenschild', 'Typenschild', 'nicht_zu_sehen', id('32')),
     ...FORMER.map((documentId, index) => file(SENT_CASE, `frueher${index}`, 'Heizkörper', null, documentId)),
     file(SENT_CASE, 'geraet', 'Ganzes Gerät', null, id('31')),
+    file(SENT_CASE, 'eins', 'Nachgereicht 1', null, LATER_PHOTO, ANSWERED),
   ],
   photo_case_tokens: [
     {
       organization_id: ORGANIZATION_A,
       case_id: OPEN_CASE,
       kind: 'link',
+      round_id: null,
+      expires_at: '2026-12-15T08:00:00.000Z',
+    },
+    // The first round's link outlives the one of the open request, and leads to nothing that is missing.
+    {
+      organization_id: ORGANIZATION_A,
+      case_id: SENT_CASE,
+      kind: 'link',
+      round_id: null,
+      expires_at: '2026-12-31T08:00:00.000Z',
+    },
+    {
+      organization_id: ORGANIZATION_A,
+      case_id: SENT_CASE,
+      kind: 'link',
+      round_id: WAITING,
       expires_at: '2026-12-15T08:00:00.000Z',
     },
   ],
   documents: [
     document(id('31'), null),
+    document(LATER_PHOTO, null),
     document(id('32'), AT),
     ...FORMER.map((documentId) => document(documentId, null)),
   ],
@@ -136,14 +173,14 @@ assert.deepEqual(sent.photos.slice(0, 2), [
   {
     documentId: id('31'),
     title: 'Ganzes Gerät',
-    check: 'Nicht geprüft',
+    note: 'Nicht geprüft',
     gone: null,
     url: `https://storage.example.test/${ORGANIZATION_A}/${id('31')}.jpg`,
   },
   {
     documentId: id('32'),
     title: 'Typenschild',
-    check: 'Das Typenschild ist nicht zu sehen',
+    note: 'Das Typenschild ist nicht zu sehen',
     gone: 'trash',
     url: null,
   },
@@ -158,13 +195,57 @@ assert.deepEqual(
 assert.deepEqual(sent.missingMotifs, ['Anzeige oder nasse Stelle']);
 assert.deepEqual(sent.work, { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' });
 assert.equal(sent.deletionBlocker, 'photo_case_has_work');
-assert.equal(sent.request.details, 'Es tropft.\nSeit gestern.');
+assert.deepEqual([sent.sentAt, sent.concern, sent.missing], [AT, 'Es tropft.\nSeit gestern.', null]);
+// The answer stands under its request. Its photo came two days before it was sent and says so; nothing checks it.
+const answer = {
+  id: ANSWERED,
+  wanted: 'Typenschild',
+  askedAt: ASKED_AT,
+  answeredAt: ANSWERED_AT,
+  text: 'Unten links.',
+  photos: [
+    {
+      documentId: LATER_PHOTO,
+      title: 'Nachgereicht 1',
+      note: 'Vom 02.12.2026',
+      gone: null,
+      url: `https://storage.example.test/${ORGANIZATION_A}/${LATER_PHOTO}.jpg`,
+    },
+  ],
+};
+assert.deepEqual(sent.answers, [answer]);
+
+// While a request is open the case waits for its customer again, and still shows everything that was sent.
+const progress = world.tables.photo_case_progress?.find((row) => row.id === SENT_CASE);
+assert.ok(progress);
+Object.assign(progress, {
+  open_round_id: WAITING,
+  request_open: true,
+  started_at: ANSWERED_AT,
+  received_at: null,
+});
+const waiting = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
+assert.deepEqual(
+  [waiting?.stage, waiting?.awaitsCustomer, waiting?.unsentPhotos, waiting?.linkExpired],
+  ['gesendet', true, 0, true],
+);
+assert.deepEqual(waiting?.sent, {
+  ...sent,
+  missing: { id: WAITING, wanted: 'Heizkörper', askedAt: ANSWERED_AT },
+});
 
 // A photo whose address fails leaves the rest of the page; any other failed read fails it.
 storageAnswers = false;
 const withoutPhoto = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.equal(withoutPhoto?.sent?.photos[0]?.url, null);
-for (const table of ['photo_cases', 'photo_case_files', 'client_requests', 'service_cases', 'jobs']) {
+for (const table of [
+  'photo_case_progress',
+  'photo_case_rounds',
+  'photo_case_files',
+  'client_requests',
+  'service_cases',
+  'jobs',
+]) {
   world.failingTables.add(table);
   await assert.rejects(readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE), Error, table);
   world.failingTables.delete(table);

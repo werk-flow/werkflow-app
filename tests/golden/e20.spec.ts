@@ -4,10 +4,12 @@ import { seedCustomer } from './support/db/customers';
 import { readSentRequest, releaseAutomations, seedSentPhotoCase } from './support/db/photo-cases';
 import { openAufgaben, requestTaskLink } from './support/steps/attention';
 import {
+  askCustomer,
   createPhotoLink,
   onePhotoArrived,
   openPhotoCase,
   photoCaseKeptForWork,
+  photoCaseSection,
   photoCaseStage,
   photoLinkAddress,
   photoLinkCode,
@@ -16,6 +18,7 @@ import {
   viewCasePhoto,
 } from './support/steps/automations';
 import {
+  answerFurtherRequest,
   arrivedPhoto,
   customerAnswer,
   customerStep,
@@ -40,7 +43,7 @@ import {
   convertRequestToJobViaDialog,
   REQUEST_DETAIL_TEXT,
 } from './support/steps/requests';
-import { testData, visibleText } from './support/steps/shared';
+import { testData, textInDom, visibleText } from './support/steps/shared';
 
 // E20 — „Fotos vor der Fahrt“ (@E20): what a customer sends through the office's link becomes an Anfrage. The rules
 // and refusals below the browser belong to supabase/tests/photo_cases.sql and lib/photo-cases/*.test.ts, the states
@@ -156,5 +159,55 @@ test('Aus einem abgeschickten Fall macht das Büro einen Auftrag, und die Fotos 
   await convertedJobLink(bueroPage).click();
   await bueroPage.waitForURL('**/auftraege/*');
   for (const title of ['Ganzes Gerät', 'Typenschild'])
+    await expect(documentOpenButton(bueroPage, `${title} zu ${requestNumber}.jpg`)).toBeVisible();
+});
+
+test('Das Büro fordert ein fehlendes Foto an, und es kommt in denselben Fall und dieselbe Anfrage @E20', async ({
+  bueroPage,
+  browser,
+  baseURL,
+  world,
+}) => {
+  const customer = testData`Hanna Vogelsang ${world.runId}`;
+  const requestNumber = testData`ANF-${world.runId}-21`;
+  const wanted = testData`Ein Foto vom Typenschild der Heizung.`;
+  const words = testData`Das Schild klebt unten am Gerät.`;
+  const details = testData`Die Heizung wird nur noch lauwarm.`;
+  const caseId = await seedSentPhotoCase(world, {
+    customer,
+    requestNumber,
+    details,
+    photos: [{ slot: 'geraet', readability: 'lesbar' }],
+  });
+  await bueroPage.goto(`/automationen/${caseId}`);
+  await hydratedAndSettled(bueroPage);
+  await askCustomer(bueroPage, customer, wanted);
+  const dialog = photoLinkDialog(bueroPage, customer);
+  const address = photoLinkAddress(await photoLinkMessageButton(dialog, 'E-Mail').getAttribute('href'));
+  await dismissDialog(dialog);
+  await expect(photoCaseSection(bueroPage, 'Noch angefordert')).toContainText(wanted);
+
+  await onCustomerPhone(browser, baseURL, async (phone) => {
+    await phone.goto(address);
+    await answerFurtherRequest(phone, wanted, words);
+    // Whoever gets the link later learns nothing of what was sent.
+    await phone.reload();
+    await expect(customerStep(phone, 'Alles ist angekommen')).toBeVisible();
+    for (const text of [words, details]) await expect(textInDom(phone, text)).toHaveCount(0);
+  });
+
+  await test.step('Der Fall zeigt beide Sendungen, ohne Neuladen', async () => {
+    const answer = photoCaseSection(bueroPage, /^Nachgereicht am /);
+    for (const text of [wanted, words]) await expect(answer).toContainText(text);
+    await expect(photoCaseSection(bueroPage, 'Noch angefordert')).toHaveCount(0);
+    await expect(photoCaseSection(bueroPage, 'Anliegen')).toContainText(details);
+    await viewCasePhoto(bueroPage, 'Ganzes Gerät');
+    await viewCasePhoto(bueroPage, 'Nachgereicht 1');
+  });
+
+  const request = await readSentRequest(world.orgId, customer);
+  await bueroPage.goto(`/anfragen/${request.id}`);
+  for (const text of [details, words]) await expect(visibleText(bueroPage, text)).toBeVisible();
+  for (const title of ['Ganzes Gerät', 'Nachgereicht 1'])
     await expect(documentOpenButton(bueroPage, `${title} zu ${requestNumber}.jpg`)).toBeVisible();
 });

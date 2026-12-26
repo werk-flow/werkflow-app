@@ -12,13 +12,21 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 
 type DeletedCase = Pick<PhotoCaseListEntry, 'id' | 'customerName' | 'unsentPhotos'>;
 
+type DeletedContent = Pick<SentPhotoCase, 'client' | 'answers' | 'missing'>;
+
 /** What goes with the case. It never sounds like deleting the customer. */
-function deletionEffect({ unsentPhotos }: DeletedCase, sent: Pick<SentPhotoCase, 'client'> | null): string {
+function deletionEffect({ unsentPhotos }: DeletedCase, sent: DeletedContent | null): string {
   if (!sent)
     return unsentPhotos > 0
       ? 'Der Link funktioniert dann nicht mehr, und die Fotos werden mitgelöscht.'
       : 'Der Link funktioniert dann nicht mehr.';
-  return `Die Angaben und Fotos werden mitgelöscht.${sent.client ? ' Der Kunde bleibt in WerkFlow.' : ''}`;
+  return [
+    'Die Angaben und Fotos werden mitgelöscht.',
+    sent.missing && 'Der Link funktioniert dann nicht mehr.',
+    sent.client && 'Der Kunde bleibt in WerkFlow.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /**
@@ -33,7 +41,7 @@ export function DeletePhotoCaseDialog({
 }: {
   organizationId: string;
   photoCase: DeletedCase;
-  sent: Pick<SentPhotoCase, 'client'> | null;
+  sent: DeletedContent | null;
   onClose: () => void;
   onDeleted: () => void | Promise<never>;
 }) {
@@ -48,7 +56,12 @@ export function DeletePhotoCaseDialog({
       confirmLabel="Endgültig löschen"
       variant="destructive"
       onConfirm={async () => {
-        const result = await run({ organizationId, caseId: photoCase.id, withRequest: sent !== null });
+        const result = await run({
+          organizationId,
+          caseId: photoCase.id,
+          withRequest: sent !== null,
+          answers: sent?.answers.length ?? 0,
+        });
         // Someone else deleted the case first: that is what this press wanted.
         if (!result.success && result.error !== 'photo_case_not_found')
           return describeFailure(result.error, PHOTO_CASE_REFUSALS, PHOTO_CASE_DELETE_FAILED);

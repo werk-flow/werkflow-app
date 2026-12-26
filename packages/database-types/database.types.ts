@@ -31045,6 +31045,15 @@ export type Database = {
         };
         Returns: number;
       };
+      withdraw_photo_case_round: {
+        Args: {
+          p_actor_id: string;
+          p_case_id: string;
+          p_organization_id: string;
+          p_round_id: string;
+        };
+        Returns: undefined;
+      };
       withdraw_problem_report_copy: {
         Args: {
           p_organization_id: string;

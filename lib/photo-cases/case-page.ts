@@ -1,4 +1,5 @@
 import type { ClientRequest } from '@/lib/requests/types';
+import { formatGermanDate } from '@/lib/utils';
 import type { PhotoTopic } from './customer-form';
 import { PHOTO_MOTIFS } from './customer-motifs';
 import type { PhotoCaseListEntry } from './list-page';
@@ -9,16 +10,26 @@ import type { PhotoCaseStage } from './stages';
 export type CasePhoto = {
   documentId: string;
   title: string;
-  /** What the check says about the photo, in the words the office reads. */
-  check: string;
+  /** What the office reads under the title: what the check said, or when a photo came that nothing checks. */
+  note: string | null;
   /** The office moved the photo to the trash or replaced it, so the page shows no picture. */
   gone: 'trash' | 'replaced' | null;
   /** Where the browser loads the original for a short time; null when that address could not be made. */
   url: string | null;
 };
 
+/** What the office asked for after the first sending. */
+export type FurtherRequest = { id: string; wanted: string; askedAt: string };
+/** The customer's answer to it. */
+export type AnsweredRequest = FurtherRequest & {
+  answeredAt: string;
+  text: string | null;
+  photos: CasePhoto[];
+};
+
 /** What the customer sent, and the Anfrage it became. */
 export type SentPhotoCase = {
+  sentAt: string;
   topic: string;
   photos: CasePhoto[];
   /** At least one hint under a photo comes from the KI. */
@@ -26,6 +37,12 @@ export type SentPhotoCase = {
   /** The motifs the customer sent no photo of. */
   missingMotifs: string[];
   request: ClientRequest;
+  /** The Anfrage's description without the further answers, which stand on their own. */
+  concern: string;
+  /** What the customer sent later, the last one first. */
+  answers: AnsweredRequest[];
+  /** What the office waits for. Null when nothing is missing. */
+  missing: FurtherRequest | null;
   /** The customer in „Kunden“ the Anfrage was matched to. */
   client: { id: string; name: string } | null;
   siteAddress: string | null;
@@ -38,7 +55,7 @@ export type SentPhotoCase = {
 /** One customer's case. Before it is sent, nothing of its content is here: only the stage and how many photos came. */
 export type PhotoCaseDetail = PhotoCaseListEntry & {
   stage: PhotoCaseStage;
-  /** Every link of the case ran out, so the customer can open none. */
+  /** Every link for what is still to be sent ran out, so the customer can open none. */
   linkExpired: boolean;
   sent: SentPhotoCase | null;
 };
@@ -63,21 +80,38 @@ export function photoCheckWords(readability: PhotoReadability | null, wanted: st
 export const missingMotifs = (topic: PhotoTopic, slots: readonly string[]): string[] =>
   PHOTO_MOTIFS[topic].filter(({ slot }) => !slots.includes(slot)).map(({ title }) => title);
 
+/** The words before a further answer in the Anfrage's description; public.send_photo_case_round writes the same. */
+const answerInDetails = ({ answeredAt, text }: Pick<AnsweredRequest, 'answeredAt' | 'text'>): string =>
+  `Nachgereicht am ${formatGermanDate(answeredAt)}:\n${text}`;
+
+/** The description without the further answers. One the office changed since stays: it is no longer only the customer's. */
+export const concernOf = (
+  details: string | null,
+  answers: readonly Pick<AnsweredRequest, 'answeredAt' | 'text'>[],
+): string =>
+  answers
+    .filter(({ text }) => text !== null)
+    .reduce((rest, answer) => rest.replace(answerInDetails(answer), () => ''), details ?? '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
 const photosArrived = (photos: number) =>
   photos === 1
     ? 'Ein Foto ist angekommen. Du siehst es, sobald der Kunde alles abgeschickt hat.'
     : `${photos} Fotos sind angekommen. Du siehst sie, sobald der Kunde alles abgeschickt hat.`;
 
-/** Where a case stands that the customer has not sent. */
+/** Where a case stands while something is still to be sent. */
 export function openCaseWords({
   linkExpired,
   unsentPhotos,
   stage,
-}: Pick<PhotoCaseDetail, 'linkExpired' | 'unsentPhotos' | 'stage'>): string {
+  sent,
+}: Pick<PhotoCaseDetail, 'linkExpired' | 'unsentPhotos' | 'stage'> & { sent: unknown }): string {
   const arrived = unsentPhotos > 0 && photosArrived(unsentPhotos);
   if (linkExpired) return ['Der Link ist abgelaufen.', arrived].filter(Boolean).join(' ');
   if (arrived) return arrived;
-  return stage === 'gesendet'
-    ? 'Der Kunde hat den Link noch nicht geöffnet.'
+  if (stage === 'gesendet') return 'Der Kunde hat den Link noch nicht geöffnet.';
+  return sent
+    ? 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'
     : 'Der Kunde hat den Link geöffnet, aber noch kein Foto geschickt.';
 }

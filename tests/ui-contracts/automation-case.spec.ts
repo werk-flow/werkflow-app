@@ -5,7 +5,19 @@ import { textInDom, visibleText } from '../golden/support/steps/shared';
 // One customer's case (docs/features/automations.md): before it is sent only its stage, then what the customer wrote
 // beside the photos, with the next step and the deletion.
 
-type Read = 'open' | 'due' | 'expired' | 'sent' | 'replaced' | 'converted' | 'failed' | 'failed-first';
+type Read =
+  | 'open'
+  | 'due'
+  | 'expired'
+  | 'sent'
+  | 'asked'
+  | 'asked-due'
+  | 'asked-by-another'
+  | 'answered'
+  | 'replaced'
+  | 'converted'
+  | 'failed'
+  | 'failed-first';
 
 async function open(page: Page, read: Read, width = 1280): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
@@ -18,6 +30,12 @@ async function openDeletion(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Löschen', exact: true }).click();
 }
+
+const pressed = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const sectionTitles = (page: Page) =>
+  page.getByRole('main').getByRole('heading', { level: 2 }).filter({ visible: true }).allTextContents();
+const wantedField = (page: Page) => page.getByRole('textbox', { name: 'Was fehlt noch?' });
+const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map(({ input }) => input));
 
 test('an unsent case shows its stage and offers the one link that fits', async ({ page }) => {
   await open(page, 'open');
@@ -162,4 +180,128 @@ test('a failed refresh keeps the case and holds its actions; a failed first read
   await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Umwandeln', exact: true })).toBeEnabled();
+});
+
+test('the office asks for what is missing, and the customer’s link follows in the same press', async ({
+  page,
+}) => {
+  await open(page, 'sent');
+  await pressed(page, 'Noch etwas anfordern').click();
+  const dialog = page.getByRole('dialog', { name: 'Noch etwas anfordern', exact: true });
+  await expect(wantedField(page)).toBeFocused();
+  await expect(dialog).not.toContainText('ersetzt');
+  await pressed(page, 'Link erstellen').click();
+  await expect(dialog).toContainText('Gib an, was noch fehlt.');
+  await wantedField(page).fill('Typenschild');
+  await pressed(page, 'Link erstellen').click();
+  await expectHeldWrite(page, 'further-link');
+  // The answer is lost: the repeat is the same attempt, and the text is still there.
+  await answerHeldWrite(page, 'link_failed');
+  await expect(dialog.getByRole('alert')).toContainText('Der Link konnte nicht erstellt werden.');
+  await expect(wantedField(page)).toHaveValue('Typenschild');
+  await pressed(page, 'Link erstellen').click();
+  await expectHeldWrite(page, 'further-link', 'further-link');
+  const [first, repeat] = await writes(page);
+  expect(first).toMatchObject({ request: { wanted: 'Typenschild', replaces: null } });
+  expect(repeat).toEqual(first);
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  const link = page.getByRole('dialog', { name: 'Link für Erika Beispiel', exact: true });
+  // The office gave no number, so WhatsApp opens at the one the customer left.
+  await expect(link.getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\/491705550109\?/,
+  );
+});
+
+test('a request somebody else asked meanwhile is replaced only once the page shows it', async ({ page }) => {
+  await open(page, 'asked');
+  await pressed(page, 'Noch etwas anfordern').click();
+  const dialog = page.getByRole('dialog', { name: 'Noch etwas anfordern', exact: true });
+  await expect(wantedField(page)).toHaveValue('Das <b>Typenschild</b>: https://boese.example.test/schild');
+  await expect(dialog).toContainText('Die bisherige Anforderung wird damit ersetzt.');
+  await wantedField(page).fill('Heizkörper');
+  await show(page, 'asked-by-another');
+  await pressed(page, 'Link erstellen').click();
+  await expectHeldWrite(page, 'further-link');
+  await answerHeldWrite(page, 'photo_case_changed');
+  await expect(dialog.getByRole('alert')).toContainText('Hier hat sich gerade etwas geändert.');
+  await expect(wantedField(page)).toHaveValue('Heizkörper');
+  await pressed(page, 'Link erstellen').click();
+  await expectHeldWrite(page, 'further-link', 'further-link');
+  expect(await writes(page)).toMatchObject([
+    { request: { replaces: '12790000-0000-4000-8000-000000000021' } },
+    { request: { replaces: '12790000-0000-4000-8000-000000000022', wanted: 'Heizkörper' } },
+  ]);
+});
+
+for (const width of [375, 1280])
+  test(`an open request stands first as text, and only „Umwandeln“ is filled at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, 'asked', width);
+    expect(await sectionTitles(page)).toEqual(
+      expect.arrayContaining(['Noch angefordert', 'Anliegen', 'Fotos']),
+    );
+    await expect(
+      visibleText(page, 'Das <b>Typenschild</b>: https://boese.example.test/schild'),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /boese/ })).toHaveCount(0);
+    await expect(
+      visibleText(page, 'Der Kunde hat den Link geöffnet, aber noch nichts geschickt.'),
+    ).toBeVisible();
+    await show(page, 'asked-due');
+    await expect(pressed(page, 'Erinnern')).toBeVisible();
+    const filled = page.getByRole('main').locator('button.bg-primary:visible');
+    await expect(filled).toHaveCount(1);
+    await expect(filled).toHaveText('Umwandeln');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+
+test('a request that is taken back leaves at once, keeps the focus on the page, and comes back with the reason', async ({
+  page,
+}) => {
+  await open(page, 'asked');
+  const withdraw = async () => {
+    await pressed(page, 'Anforderung zurücknehmen').click();
+    const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
+    await expect(confirmation).toContainText('Was der Kunde schon geschickt hat, bleibt.');
+    await confirmation.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Noch angefordert' })).toHaveCount(0);
+    await expect(pressed(page, 'Noch etwas anfordern')).toBeDisabled();
+    // The pressed button left with its section; the focus stays on the page.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-focus-key')))
+      .toBe('fall-anforderung');
+  };
+  await withdraw();
+  await expectHeldWrite(page, 'withdraw');
+  await answerHeldWrite(page, 'withdraw_failed');
+  await expect(visibleText(page, 'Zurücknehmen hat nicht geklappt. Bitte versuche es erneut.')).toBeVisible();
+  await expect(pressed(page, 'Anforderung zurücknehmen')).toBeEnabled();
+  await withdraw();
+  await expectHeldWrite(page, 'withdraw', 'withdraw');
+  expect((await writes(page))[1]).toMatchObject({ requestId: '12790000-0000-4000-8000-000000000021' });
+  await answerHeldWrite(page, null);
+  await show(page, 'sent');
+  await expect(pressed(page, 'Noch etwas anfordern')).toBeEnabled();
+});
+
+test('a further answer stands above the first sending, with what the office had asked for', async ({
+  page,
+}) => {
+  await open(page, 'answered', 375);
+  const titles = await sectionTitles(page);
+  expect(titles.findIndex((title) => title.startsWith('Nachgereicht am 26.12.2026'))).toBeLessThan(
+    titles.indexOf('Anliegen'),
+  );
+  await expect(visibleText(page, 'Es klebt <i>unten</i>.')).toBeVisible();
+  await expect(visibleText(page, 'Angefordert am 25.12.2026:')).toBeVisible();
+  await expect(visibleText(page, 'Vom 25.12.2026')).toBeVisible();
+  await expect(visibleText(page, 'Abgeschickt am 24.12.2026')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nachgereicht 1 groß ansehen', exact: true })).toBeVisible();
+  await openDeletion(page);
+  await page.getByRole('button', { name: 'Endgültig löschen', exact: true }).click();
+  await expectHeldWrite(page, 'delete');
+  expect((await writes(page))[0]).toMatchObject({ withRequest: true, answers: 1 });
 });
