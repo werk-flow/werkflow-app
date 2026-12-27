@@ -14,10 +14,6 @@ on:
         description: android or ios, or ios-device for just the unsigned build. Empty runs all jobs
         type: string
         default: ''
-      queue:
-        description: Run only the shell with gestures on Android, as in the merge queue
-        type: boolean
-        default: false
       keep_evidence:
         description: Upload the logs and pictures of a passed run too, so a proof never builds twice for them
         type: boolean
@@ -59,7 +55,7 @@ jobs:
         with:
           platform: android
       - name: Build the app and run its flows
-        run: bun apps/mobile/e2e/run.ts android --part=${{ matrix.part }} ${{ inputs.queue && '--queue' || '' }}
+        run: bun apps/mobile/e2e/run.ts android --part=${{ matrix.part }}
       - if: failure() || (success() && inputs.keep_evidence)
         uses: ./.github/actions/upload-evidence
         with:

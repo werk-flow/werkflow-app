@@ -292,16 +292,14 @@ test('both device jobs run every flow of the folder and fail with Maestro', () =
   expect(nightly.at('jobs', 'parts', 'steps', 2, 'run')).toBe(
     'bun apps/mobile/e2e/flow-parts.ts >> "$GITHUB_OUTPUT"',
   );
-  expect(nightly.at('on', 'workflow_call', 'inputs', 'queue', 'default')).toBe(false);
   for (const platform of ['android', 'ios']) {
     expect(nightly.at('jobs', platform, 'strategy')).toEqual({
       'fail-fast': false,
       matrix: { part: '${{ fromJSON(needs.parts.outputs.parts) }}' },
     });
-    const mode = platform === 'android' ? " ${{ inputs.queue && '--queue' || '' }}" : '';
     expect(nightly.step(platform, 'Build the app and run its flows')).toEqual({
       name: 'Build the app and run its flows',
-      run: `bun apps/mobile/e2e/run.ts ${platform} --part=\${{ matrix.part }}${mode}`,
+      run: `bun apps/mobile/e2e/run.ts ${platform} --part=\${{ matrix.part }}`,
     });
     expect(String(nightly.step(platform, 'Keep the compiler caches').if)).toStartWith('matrix.part == 1 && ');
   }

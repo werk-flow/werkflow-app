@@ -15,7 +15,7 @@ import { type CiRun, checkRun, parseScheduler, runPlanOf } from '../../lib/testi
 import { verifyDesignComparison } from '../../lib/testing/ci/design-comparison';
 import { jobCost, measurementInputs } from '../../lib/testing/ci/measurement';
 import { isMidnightProof, onShardClock, shardClock } from '../../lib/testing/ci/midnight-clock';
-import { ANDROID_SHARDS, ANDROID_STEP, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
+import { ANDROID_STEP, CI_EVENTS, CI_JOBS, type CiJob } from '../../lib/testing/ci/dag';
 import { type CiResult, readResult, resultFileName, type RunPlan } from '../../lib/testing/ci/results';
 import { isStep, jobShards, plannedGroups, planRun } from '../../lib/testing/ci/run-plan';
 import { committedFileText } from '../../lib/testing/publication/shrink-only-lists';
@@ -208,12 +208,7 @@ async function plan(): Promise<boolean> {
   for (const [skipped, reason] of Object.entries(planned.skips))
     console.info(`[ci] ${skipped}: skipped. ${reason}`);
   console.info(`[ci] ${ci.event} run of tree ${result.tree} runs ${planned.jobs.join(', ')}.`);
-  const outputs = {
-    ...planned.outputs,
-    android_shards: JSON.stringify(ANDROID_SHARDS),
-    jobs: JSON.stringify(planned.jobs),
-    reused: reusedTree ?? '',
-  };
+  const outputs = { ...planned.outputs, jobs: JSON.stringify(planned.jobs), reused: reusedTree ?? '' };
   if (environment.GITHUB_OUTPUT)
     appendFileSync(
       environment.GITHUB_OUTPUT,

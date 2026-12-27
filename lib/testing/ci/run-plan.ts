@@ -68,11 +68,10 @@ function parseShards(value: string | undefined, key = 'shards'): CiShard[] {
   });
 }
 
-/**
- * Each shard owes Check a result. Android has a fixed matrix, so a truncated plan cannot drop a part.
- */
+/** Read the matrix recorded for this run. Before the split, Android wrote one unnumbered result. */
 export function jobShards(job: CiJob, plan: RunPlan): CiShard[] | undefined {
-  if (job === 'android') return plan.jobs.includes(job) ? ANDROID_SHARDS : [];
+  if (job === 'android' && plan.outputs.android_shards !== undefined)
+    return parseShards(plan.outputs.android_shards, 'android_shards');
   if (job === 'browser') return plan.shards;
   if (job === 'components') return parseShards(plan.outputs.component_shards, 'component_shards');
   return undefined;
@@ -232,6 +231,7 @@ export function planRun(input: {
       browser: shards.length ? 'true' : 'false',
       shards: JSON.stringify(shards),
       component_shards: JSON.stringify(components),
+      android_shards: JSON.stringify(skips.android ? [] : ANDROID_SHARDS),
     },
   };
 }
