@@ -35,83 +35,88 @@ type UserProfileProviderProps = {
   initialProfile?: UserProfile | null;
 };
 
-export function UserProfileProvider({ children, initialProfile = null }: UserProfileProviderProps) {
-  const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
-  // `useClientRead` does not fit: a save waits for `refreshProfile`, and its `reload` cannot be awaited.
-  const [read, setRead] = useState({ loading: initialProfile === null, failed: false });
-  const hydratedRef = useRef(false);
+async function readProfile(): Promise<UserProfile | null> {
+  const supabase = createSupabaseBrowserClient();
+  const {
+    data: { user },
+    error: identityError,
+  } = await supabase.auth.getUser();
+  if (identityError && !isRejectedIdentity(identityError)) throw identityError;
+  if (!user || !user.email) return null;
 
-  // A new server profile is adopted during render, never in an effect
-  // (realtime-and-caching checklist).
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, first_name, last_name, avatar_path')
+    .eq('id', user.id)
+    .single();
+  if (error) throw error;
+
+  return {
+    id: data.id,
+    firstName: data.first_name,
+    lastName: data.last_name,
+    email: user.email,
+    avatarPath: data.avatar_path,
+    avatarUrl: getProfileAvatarUrl(data.avatar_path),
+  };
+}
+
+type ProfileRead = {
+  profile: UserProfile | null;
+  failed: boolean;
+  request: symbol | null;
+};
+
+export function UserProfileProvider({ children, initialProfile = null }: UserProfileProviderProps) {
+  const [read, setRead] = useState<ProfileRead>(() => ({
+    profile: initialProfile,
+    failed: false,
+    request: initialProfile === null ? Symbol() : null,
+  }));
   const [adoptedProfile, setAdoptedProfile] = useState(initialProfile);
   if (initialProfile !== adoptedProfile) {
+    // The latest server read supersedes any browser read, including when the shell lost its profile.
     setAdoptedProfile(initialProfile);
-    if (initialProfile !== null) {
-      setProfile(initialProfile);
-      setRead((current) => ({ ...current, failed: false }));
-    }
+    setRead({ profile: initialProfile ?? read.profile, failed: initialProfile === null, request: null });
   }
 
-  // Self-hydration: fetch profile client-side when no server data was provided
-  useEffect(() => {
-    if (hydratedRef.current || initialProfile !== null) return;
-    hydratedRef.current = true;
-    void refreshProfile();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one self-hydration on mount, guarded by hydratedRef
-  }, []);
-
-  // Fetch profile from Supabase (client-side)
-  const refreshProfile = useCallback(async () => {
-    // A failure stays on screen until its retry answers.
-    setRead((current) => ({ ...current, loading: true }));
-    let failed = false;
+  // A save awaits its refresh. Only the newest request may replace the profile or settle its loading state.
+  const load = useCallback(async (request: symbol) => {
     try {
-      const supabase = createSupabaseBrowserClient();
-      const {
-        data: { user },
-        error: identityError,
-      } = await supabase.auth.getUser();
-
-      // A check that could not complete is a failed read, not a signed-out person.
-      if (identityError && !isRejectedIdentity(identityError)) throw identityError;
-      if (!user || !user.email) {
-        setProfile(null);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, first_name, last_name, avatar_path')
-        .eq('id', user.id)
-        .single();
-
-      if (error) throw error;
-
-      setProfile({
-        id: data.id,
-        firstName: data.first_name,
-        lastName: data.last_name,
-        email: user.email,
-        avatarPath: data.avatar_path,
-        avatarUrl: getProfileAvatarUrl(data.avatar_path),
-      });
+      const profile = await readProfile();
+      setRead((current) =>
+        current.request === request ? { profile, failed: false, request: null } : current,
+      );
     } catch (error) {
-      // Einstellungen → Profil offers the retry; every other consumer keeps its name fallback.
       logError('user_profile.read_failed', error);
-      failed = true;
-    } finally {
-      setRead({ loading: false, failed });
+      setRead((current) =>
+        current.request === request ? { ...current, failed: true, request: null } : current,
+      );
     }
   }, []);
+
+  const refreshProfile = useCallback(() => {
+    const request = Symbol();
+    setRead((current) => ({ ...current, request }));
+    return load(request);
+  }, [load]);
+
+  // A missing initial server result already has a pending read in the first render.
+  const hydrate = useRef(read.request);
+  useEffect(() => {
+    if (!hydrate.current) return;
+    void load(hydrate.current);
+    hydrate.current = null;
+  }, [load]);
 
   const value = useMemo<UserProfileContextValue>(
     () => ({
-      profile,
-      isLoading: read.loading,
+      profile: read.profile,
+      isLoading: read.request !== null,
       readFailed: read.failed,
       refreshProfile,
     }),
-    [profile, read, refreshProfile],
+    [read, refreshProfile],
   );
 
   return <UserProfileContext.Provider value={value}>{children}</UserProfileContext.Provider>;

@@ -15,23 +15,35 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SectionError } from '@/components/ui/section-error';
+import { useUserProfile } from '@/components/user/user-profile-context';
 import { ErrorText } from '@/components/ui/error-text';
 
 /** The person's picture with its buttons, and the dialog that crops a new one. */
 export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
   const upload = useProfileAvatarUpload(profile);
-  const { cropSource, closeCrop, isUploading } = upload;
+  const { cropSource, closeCrop, isUploading, retryCleanup } = upload;
+  const { readFailed, refreshProfile } = useUserProfile();
+  const cleanup = retryCleanup && (
+    <SectionError title="Das ungespeicherte Bild konnte nicht gelöscht werden" onRetry={retryCleanup}>
+      Versuch noch einmal, die hochgeladene Datei zu löschen.
+    </SectionError>
+  );
 
   return (
     <>
-      <ProfilePictureEditor
-        profile={profile}
-        error={cropSource ? null : upload.error}
-        isUploading={isUploading}
-        isRemoving={upload.isRemoving}
-        onFiles={upload.chooseFiles}
-        onRemove={() => void upload.removeAvatar()}
-      />
+      {!cropSource && cleanup ? (
+        cleanup
+      ) : (
+        <ProfilePictureEditor
+          profile={profile}
+          error={cropSource ? null : upload.error}
+          isUploading={isUploading}
+          isRemoving={upload.isRemoving}
+          onFiles={upload.chooseFiles}
+          onRemove={() => void upload.removeAvatar()}
+        />
+      )}
 
       {cropSource !== null && (
         <Dialog
@@ -58,7 +70,13 @@ export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
               setZoom={upload.setZoom}
               setCroppedAreaPixels={upload.setCroppedAreaPixels}
             />
-            <ErrorText>{upload.error}</ErrorText>
+            {readFailed ? (
+              <SectionError title="Dein Profilbild konnte nicht geladen werden" onRetry={refreshProfile}>
+                Dein Ausschnitt bleibt erhalten.
+              </SectionError>
+            ) : (
+              (cleanup ?? <ErrorText>{upload.error}</ErrorText>)
+            )}
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={closeCrop} disabled={isUploading}>
@@ -68,7 +86,7 @@ export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
                 type="button"
                 onClick={() => void upload.uploadAvatar()}
                 pending={isUploading}
-                disabled={!upload.croppedAreaPixels}
+                disabled={readFailed || !!retryCleanup || !upload.croppedAreaPixels}
               >
                 {isUploading ? 'Speichert…' : 'Profilbild speichern'}
               </Button>

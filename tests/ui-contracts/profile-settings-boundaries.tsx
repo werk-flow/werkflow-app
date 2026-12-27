@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
+import { Button } from '@/components/ui/button';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 import type { ProfileSettingsValues } from '@/lib/settings/schemas';
@@ -17,6 +18,9 @@ type ProfileWorld = {
   row: { id: string; first_name: string | null; last_name: string | null; avatar_path: string | null };
   /** Uploaded and removed paths, in order. */
   storage: string[];
+  refuseCleanup?: boolean;
+  holdRead?: boolean;
+  releaseReads: (() => void)[];
 };
 
 declare global {
@@ -31,6 +35,7 @@ window.profileWorld = {
   read: window.profileWithoutServerRead ? 'identity-unavailable' : 'row',
   row: { id: PERSON, first_name: 'Mara', last_name: 'Muster', avatar_path: null },
   storage: [],
+  releaseReads: [],
 };
 
 const IDENTITY_ERRORS = {
@@ -50,10 +55,12 @@ export function createSupabaseBrowserClient() {
     from: () => ({
       select: () => ({
         eq: () => ({
-          single: async () =>
-            world.read === 'row-failed'
+          single: async () => {
+            if (world.holdRead) await new Promise<void>((resolve) => world.releaseReads.push(resolve));
+            return world.read === 'row-failed'
               ? { data: null, error: { code: '57014' } }
-              : { data: { ...world.row }, error: null },
+              : { data: { ...world.row }, error: null };
+          },
         }),
       }),
     }),
@@ -65,7 +72,7 @@ export function createSupabaseBrowserClient() {
         },
         remove: async (paths: string[]) => {
           world.storage.push(`remove ${paths.map((path) => path.split('/')[0]).join()}`);
-          return { error: null };
+          return { error: world.refuseCleanup ? { status: 503 } : null };
         },
       }),
     },
@@ -92,7 +99,7 @@ export async function removeProfileAvatar() {
 }
 
 export function ProfileSettingsContractFixture(): ReactElement {
-  const [initialProfile] = useState(() =>
+  const [initialProfile, setInitialProfile] = useState(() =>
     window.profileWithoutServerRead
       ? null
       : {
@@ -119,6 +126,9 @@ export function ProfileSettingsContractFixture(): ReactElement {
         initialActiveOrgId={ORGANIZATION}
         initialActiveOrgCookieNeedsSync={false}
       >
+        <Button type="button" onClick={() => setInitialProfile(null)}>
+          Profil nicht verfügbar
+        </Button>
         <UserProfileProvider initialProfile={initialProfile}>
           <main>
             <ProfileSettings />
