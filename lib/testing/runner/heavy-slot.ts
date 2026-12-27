@@ -11,8 +11,10 @@ import {
   heavySlotDirectory,
   processTable,
   readMachine,
+  readMachineRoom,
   runningHeavyCommands,
   START_COST,
+  typeCheckRefusal,
   UNIT_PHASE_COST,
   UNIT_PHASE_MARK,
   type Admission,
@@ -147,6 +149,13 @@ export function heavySlotSkip(
   if (environment[HEAVY_SLOT_VARIABLE]) return 'nested';
   return flockAvailable() ? undefined : 'no-flock';
 }
+
+/**
+ * Why a whole-repository type check may not start on this machine, or undefined. CI and a command inside a
+ * slot pass, as at the gate itself.
+ */
+export const typeCheckRefusedHere = (environment: Environment = process.env): string | undefined =>
+  heavySlotSkip(environment) ? undefined : typeCheckRefusal(readMachineRoom(environment));
 
 /** A kernel lock held for a process: `released` settles once it is free again. */
 export type HeldLock = { release(): void; readonly released: Promise<void> };
