@@ -198,3 +198,7 @@ Being wanted sooner is no reason, because a jump restarts every running entry. T
 ## Amendment 2026-12-27: One command queues every PR
 
 Rule 18 now uses `bun scripts/ci/queue-pr.ts <n>` at the [merge gate](../technical/coderabbit.md#the-merge-gate). Authors missed the separate command for text-only PRs, so the command puts those PRs first automatically. The previous amendment still governs jumps with `--reason "<why>"`.
+
+## Amendment 2026-12-27: The review model list names every reviewer
+
+The 4-hour review of a rank 4 PR ("The queue builds 4, the minutes line only warns, and Opus relieves CodeRabbit", 2026-12-25) no longer names Claude Opus. The owner decided on 26 December that Claude usage is the scarcer one and that reviews go back to Astra. `ops/models.md` in `werk-flow/werkflow-planning` names the model, so a change there needs no change here. The review still runs in a fresh thread that took no part in the build or an earlier round.
