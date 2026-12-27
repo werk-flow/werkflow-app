@@ -259,7 +259,10 @@ function SeriesDisclosure(props: SeriesDisclosureProps) {
         key={
           series ? `${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}` : numberYear
         }
-        {...props}
+        organizationId={props.organizationId}
+        series={series}
+        numberYear={numberYear}
+        removal={props.removal}
         run={run}
         isPending={isPending}
         onSaved={() => setSaved((count) => count + 1)}
