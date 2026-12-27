@@ -9,6 +9,7 @@ import { useAttentionCounts } from '@/components/realtime/attention-count-provid
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VacationApprovalsSkeleton } from '@/components/zeiterfassung/vacation-approvals-layout';
 import { EntryHistorySkeleton } from '@/components/zeiterfassung/entry-history-skeleton';
 import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
 import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
@@ -17,12 +18,11 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skeleton';
 
-function TimeApprovalsSkeleton() {
+function TimeApprovalsSkeleton({ office }: { office: boolean }) {
   return (
-    <div className="space-y-6">
-      <Skeleton className="h-24 w-full" />
+    <VacationApprovalsSkeleton plansWork={office}>
       <TimeCorrectionRequestsSkeleton />
-    </div>
+    </VacationApprovalsSkeleton>
   );
 }
 
@@ -61,7 +61,7 @@ export function ZeiterfassungContentSkeleton() {
       {view === 'overview' ? (
         <ZeiterfassungDashboardSkeleton />
       ) : view === 'approvals' ? (
-        <TimeApprovalsSkeleton />
+        <TimeApprovalsSkeleton office={office} />
       ) : (
         <TimeHistorySkeleton office={office} />
       )}

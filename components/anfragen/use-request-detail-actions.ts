@@ -6,7 +6,7 @@ import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { promoteCallerToClient, reopenClientRequest, updateClientRequest } from '@/lib/requests/actions';
-import type { CallerMatch, ClientRequest } from '@/lib/requests/types';
+import { requestCallerKey, type CallerMatch, type ClientRequest } from '@/lib/requests/types';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useAttemptKey } from './use-attempt-key';
 
@@ -14,6 +14,8 @@ const PROMOTE_ERROR_MESSAGES = {
   caller_name_required: 'Zum Anlegen wird mindestens der Name der Anruferin / des Anrufers benötigt.',
   caller_matches_customer:
     'Inzwischen passt ein vorhandener Kunde zur Anruferin / zum Anrufer. Prüf die Treffer oder leg trotzdem neu an.',
+  request_changed:
+    'Die Kontaktdaten der Anfrage haben sich gerade geändert. Prüfe sie und versuche es erneut.',
 } satisfies Record<string, string>;
 
 export type RequestCustomer = { clientId: string; siteId?: string | null; contactId?: string | null };
@@ -102,7 +104,9 @@ function useRequestStatusToggle({
 /**
  * The customer card's actions: assign a matching customer in one press, or
  * create a new one. While the caller matches a customer, the first press only
- * arms the create button; the second creates the customer anyway.
+ * arms the create button; the second creates the customer anyway. A refresh
+ * that brings another caller disarms it, so their matches are checked again;
+ * the server refuses a second press that arrives before that refresh.
  */
 function useCustomerCardActions(
   request: ClientRequest,
@@ -112,8 +116,15 @@ function useCustomerCardActions(
   RequestDetailActions,
   'customerActionError' | 'promoteArmed' | 'assignCustomer' | 'handleAssignMatch' | 'handlePromote'
 > {
-  const [customerActionError, setCustomerActionError] = useState<string | null>(null);
-  const [promoteArmed, setPromoteArmed] = useState(false);
+  // `caller` is set while the message speaks of that caller alone: it leaves the page with them.
+  const [failure, setFailure] = useState<{ message: string; caller?: string | undefined } | null>(null);
+  const [armedCaller, setArmedCaller] = useState<string | null>(null);
+  const caller = requestCallerKey(request);
+  // Another caller ends the confirmation and the message for good: neither comes back with the first one.
+  if (armedCaller !== null && armedCaller !== caller) setArmedCaller(null);
+  if (failure?.caller !== undefined && failure.caller !== caller) setFailure(null);
+  const promoteArmed = armedCaller === caller;
+  const customerActionError = failure?.message ?? null;
   // One promotion until it succeeds: a retry after a lost answer returns its customer.
   const promotion = useAttemptKey();
 
@@ -127,40 +138,40 @@ function useCustomerCardActions(
   }
 
   function handleAssignMatch(match: CallerMatch): void {
-    setCustomerActionError(null);
+    setFailure(null);
     void runPendingTask(async () => {
       if (!(await saveCustomer({ clientId: match.clientId }, `${match.clientName} wurde zugeordnet.`)))
-        setCustomerActionError(
-          `${match.clientName} konnte nicht zugeordnet werden. Bitte versuche es erneut.`,
-        );
+        setFailure({
+          message: `${match.clientName} konnte nicht zugeordnet werden. Bitte versuche es erneut.`,
+        });
     });
   }
 
   function handlePromote(): void {
-    setCustomerActionError(null);
+    setFailure(null);
     if (!request.callerName?.trim()) {
-      setCustomerActionError(PROMOTE_ERROR_MESSAGES.caller_name_required);
+      setFailure({ message: PROMOTE_ERROR_MESSAGES.caller_name_required });
       return;
     }
     if (hasCallerMatches && !promoteArmed) {
-      setPromoteArmed(true);
+      setArmedCaller(caller);
       return;
     }
     void runPendingTask(async () => {
       const result = await promoteCallerToClient(
         request.id,
-        { createDespiteMatches: promoteArmed },
+        { createDespiteMatches: promoteArmed, confirmedCaller: promoteArmed ? caller : undefined },
         promotion.attemptKey,
       ).catch(() => null);
       if (!result?.success) {
-        if (result?.error === 'caller_matches_customer') {
-          setPromoteArmed(true);
-          router.refresh();
-        }
+        const matched = result?.error === 'caller_matches_customer';
+        if (matched) setArmedCaller(caller);
+        if (matched || result?.error === 'request_changed') router.refresh();
         const message = 'Der Kunde konnte nicht angelegt werden.';
-        setCustomerActionError(
-          result ? describeFailure(result.error, PROMOTE_ERROR_MESSAGES, message) : message,
-        );
+        setFailure({
+          message: result ? describeFailure(result.error, PROMOTE_ERROR_MESSAGES, message) : message,
+          caller: matched ? caller : undefined,
+        });
         return;
       }
       promotion.renewAttemptKey();
