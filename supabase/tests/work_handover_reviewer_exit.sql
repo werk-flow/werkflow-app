@@ -89,7 +89,7 @@ begin
   ) values (v_org, 'work_handover_review', v_holder_record, v_substitute_record, v_today - 10, v_today + 10)
   returning id into v_delegation;
 
-  -- The helper chooses configurations effective at transaction start.
+  -- Move the stored defaults into the future to exercise the implicit default.
   update public.organization_responsibility_configurations set effective_from = effective_from + interval '1 day'
   where organization_id = v_org and responsibility = 'work_handover_review';
   perform pg_temp.expect_until_exit('implicit Büro default, delegator leaves', v_substitute, v_holder_record);
@@ -158,6 +158,14 @@ begin
   insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
   values (v_org, v_substitute_record, 'suspended', now());
   perform pg_temp.expect_review('suspended substitute of an active reviewer', v_substitute, false);
+
+  -- The selection was effective at transaction start. The new default takes effect now.
+  perform pg_temp.expect_review('named reviewer before the return to the default', v_holder, true);
+  perform public.apply_responsibility_configuration(
+    v_org, 'work_handover_review', 'role_default', null, v_admin, v_configuration
+  );
+  perform pg_temp.expect_review('the default restored during the transaction excludes the former reviewer',
+    v_holder, false);
 end;
 $$;
 

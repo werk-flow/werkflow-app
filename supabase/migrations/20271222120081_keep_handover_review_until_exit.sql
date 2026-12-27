@@ -11,9 +11,10 @@ returns boolean language sql stable security definer set search_path = '' as $$
   ), latest_configuration as (
     select configuration.id, configuration.mode
     from public.organization_responsibility_configurations configuration
+    cross join call_moment
     where configuration.organization_id = p_organization_id
       and configuration.responsibility = 'work_handover_review'
-      and configuration.effective_from <= now()
+      and configuration.effective_from <= call_moment.called_at
     order by configuration.effective_from desc, configuration.created_at desc,
       configuration.id desc
     limit 1
