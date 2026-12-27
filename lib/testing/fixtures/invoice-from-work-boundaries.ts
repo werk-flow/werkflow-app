@@ -55,6 +55,7 @@ const world = installActionWorld({
     },
   ],
   projects: [],
+  invoices: [],
   billing_steps: [
     {
       id: earlierStep,

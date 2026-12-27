@@ -2,7 +2,7 @@
 // Plan fails it, and a skipped job passes only with the plan's reason (lib/testing/ci/check.ts).
 import { expect, test } from 'bun:test';
 import { checkRun, parseScheduler, planIdentityOf, runPlanOf } from './check';
-import { type CiJob, DEVICE_STEPS } from './dag';
+import { ANDROID_STEP, type CiJob } from './dag';
 import { type CiResult, type RunPlan } from './results';
 import { jobShards, plannedGroups } from './run-plan';
 
@@ -53,7 +53,6 @@ const RUN_PLAN: RunPlan = {
   skips: {
     invoices: 'The plan selects no e-invoice check.',
     android: 'The plan selects no device job.',
-    ios: 'The plan selects no device job.',
   },
   shards: [
     { shard: 1, groups: 'golden:p1-01' },
@@ -228,9 +227,10 @@ test('a push whose tree already passed checks only its plan, and says which run 
     plan: {
       jobs: ['plan', 'check'],
       skips: Object.fromEntries(
-        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'ios', 'browser'] as const).map(
-          (job) => [job, 'Tree passed.'],
-        ),
+        (['lint', 'fast', 'sql', 'components', 'invoices', 'android', 'browser'] as const).map((job) => [
+          job,
+          'Tree passed.',
+        ]),
       ),
       shards: [],
       outputs: EMPTY_OUTPUTS,
@@ -431,17 +431,16 @@ test("a rerun of failed jobs keeps its Plan, so Check passes on the first attemp
   expect(checkRun({ run: RUN, plan: first, results, scheduler: undefined }).passed).toBe(true);
 });
 
-test('a missing, failed or skipped device job fails Check once the plan selects it', () => {
-  const devices = ['android', 'ios'] as const;
+test('a missing, failed or skipped Android job fails Check once the plan selects it', () => {
   const plan: RunPlan = {
     ...RUN_PLAN,
-    jobs: [...RUN_PLAN.jobs, ...devices],
-    skips: omit(RUN_PLAN.skips, devices),
-    outputs: { ...RUN_PLAN.outputs, selected_devices: Object.values(DEVICE_STEPS).join() },
+    jobs: [...RUN_PLAN.jobs, 'android'],
+    skips: omit(RUN_PLAN.skips, ['android']),
+    outputs: { ...RUN_PLAN.outputs, selected_devices: ANDROID_STEP },
   };
   const phonePlan = result('plan', { plan });
-  const ended = (job: 'android' | 'ios', outcome: 'passed' | 'failed') =>
-    result(job, { status: outcome, groups: [{ id: DEVICE_STEPS[job], outcome, durationMs: 1 }] });
+  const ended = (outcome: 'passed' | 'failed') =>
+    result('android', { status: outcome, groups: [{ id: ANDROID_STEP, outcome, durationMs: 1 }] });
   const scheduled = (states: Partial<Record<CiJob, string>>) =>
     parseScheduler(
       JSON.stringify(
@@ -459,13 +458,10 @@ test('a missing, failed or skipped device job fails Check once the plan selects 
       results: boundTo(phonePlan, [...passing, ...results]),
       scheduler: scheduled(states),
     });
-  expect(verdict([ended('android', 'passed'), ended('ios', 'passed')]).passed).toBe(true);
-  for (const job of devices) {
-    const other = ended(job === 'android' ? 'ios' : 'android', 'passed');
-    expect(verdict([other]).lines).toContain(`FAILED ${job}: no result`);
-    expect(verdict([other, ended(job, 'failed')]).lines).toContain(`FAILED ${job}: failed`);
-    const skipped = verdict([other], { [job]: 'skipped' });
-    expect(skipped.passed).toBe(false);
-    expect(skipped.lines).toContain(`FAILED ${job}: the plan runs it, but the scheduler skipped it`);
-  }
+  expect(verdict([ended('passed')]).passed).toBe(true);
+  expect(verdict([]).lines).toContain('FAILED android: no result');
+  expect(verdict([ended('failed')]).lines).toContain('FAILED android: failed');
+  const skipped = verdict([], { android: 'skipped' });
+  expect(skipped.passed).toBe(false);
+  expect(skipped.lines).toContain('FAILED android: the plan runs it, but the scheduler skipped it');
 });

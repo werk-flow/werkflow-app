@@ -63,7 +63,10 @@ export const SERVICE_DIALOG_INVENTORY = {
     },
   "components/on-call/on-call-shift-dialog.tsx#OnCallShiftDialog|{props.shift ? 'Bereitschaft ändern' : 'Bereitschaft planen'}":
     {
-      audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-plan' }],
+      audits: [
+        { route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-plan' },
+        { route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-change' },
+      ],
     },
   'components/on-call/on-call-handover-dialog.tsx#OnCallHandoverDialog|Bereitschaft übergeben': {
     audits: [{ route: '/service/bereitschaft', role: 'admin', opener: 'service.on-call-handover' }],

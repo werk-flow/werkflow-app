@@ -36,7 +36,7 @@ export interface EditRequestForm {
   details: string;
   setDetails: (details: string) => void;
   requestNumber: string;
-  setRequestNumber: (requestNumber: string) => void;
+  handleRequestNumberChange: (requestNumber: string) => void;
   callerName: string;
   setCallerName: (callerName: string) => void;
   callerPhone: string;
@@ -122,7 +122,7 @@ function useEditableRequestFields(request: ClientRequest): {
       details,
       setDetails,
       requestNumber,
-      setRequestNumber,
+      handleRequestNumberChange: setRequestNumber,
       callerName,
       setCallerName,
       callerPhone,
@@ -194,7 +194,7 @@ export function useEditRequestForm({
   request: ClientRequest;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (() => void) | undefined;
+  onSaved: () => void;
 }): EditRequestForm {
   const router = useRouter();
   const { showBanner } = useBanner();
@@ -240,7 +240,7 @@ export function useEditRequestForm({
       }
 
       onOpenChange(false);
-      onSaved?.();
+      onSaved();
       showBanner({ variant: 'success', message: 'Änderungen gespeichert.' });
       router.refresh();
     } catch {

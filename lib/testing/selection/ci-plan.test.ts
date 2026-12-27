@@ -234,11 +234,11 @@ test('an action change runs what the CI jobs that use it run', () => {
   expect(invoices.tooling.invoices).toBe(
     'Tooling input changed: .github/actions/setup/action.yml, used by invoices',
   );
-  // An action only the device jobs use can change nothing a browser shard serves.
+  // An action only the Android job uses can change nothing a browser shard serves.
   const mobile = planFor(['.github/actions/mobile/action.yml'], {
     groups: sampled,
     durations: sampledDurations,
-    actionJobs: { mobile: ['android', 'ios'] },
+    actionJobs: { mobile: ['android'] },
   });
   expect([ids(mobile), mobile.tooling.browser]).toEqual([[], undefined]);
 });
