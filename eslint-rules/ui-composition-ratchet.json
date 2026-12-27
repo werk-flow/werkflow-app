@@ -321,9 +321,7 @@
     "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:757071a1d1c4a86b:1",
     "components/zeiterfassung/time-correction-requests.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/vacation-approvals-cards.tsx:cbfbc7f8472e257e:1",
-    "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1"
+    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1"
   ],
   "nestedCards": []
 }

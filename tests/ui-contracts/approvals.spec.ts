@@ -1,25 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
-import { loadContractBundle, openContractFixture } from './open-fixture';
+import { openContractFixture } from './open-fixture';
 
-// An approval card leaves with the click. Until the server answers, nothing
-// claims success: the confirmation appears only after the accepted write, and
-// a refusal brings the card back with the reason.
 test.beforeEach(async ({ page }) => {
-  assertWorkspaceTestLock();
-  const fixtureUrl = 'http://localhost/ui-contracts';
-  await page.route(fixtureUrl, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><html lang="de"><body><div id="root"></div></body></html>',
-    }),
-  );
-  await page.goto(fixtureUrl);
-  await page.evaluate(() => {
-    window.uiContractFixture = 'approvals';
-  });
-  await loadContractBundle(page);
-  await expect(page.getByRole('heading', { name: 'Komponentenverträge' })).toBeVisible();
+  await openContractFixture(page, 'approvals');
 });
 
 const approveName = 'Urlaubsantrag von Bruno Beispiel genehmigen';
@@ -132,4 +115,81 @@ test('an approver without office work reads nothing about closed months or visit
   await page.evaluate(() => window.uiContractApprovals.answer?.(null));
   await expect(page.getByRole('alert')).toContainText(confirmation);
   await expect(page.getByRole('main').getByText('Urlaub von Bruno Beispiel genehmigt')).toHaveCount(0);
+});
+
+test('the preview names what remains and only the office can open the first day in the calendar', async ({
+  page,
+}) => {
+  const link = page.getByRole('link', { name: 'Im Kalender ansehen' });
+  await expect(link).toHaveAttribute('href', '/kalender?date=2026-11-02');
+  await expect(
+    page.getByRole('region', { name: 'Urlaubsanträge' }).getByText('4 Tage Resturlaub danach'),
+  ).toBeVisible();
+  await openContractFixture(page, 'approvals-earlier-role');
+  await expect(
+    page.getByRole('region', { name: 'Urlaubsanträge' }).getByText('4 Tage Resturlaub danach'),
+  ).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
+test('rejecting needs a reason and a refusal preserves it for correction', async ({ page }) => {
+  await page.getByRole('button', { name: 'Urlaubsantrag von Bruno Beispiel ablehnen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Urlaubsantrag ablehnen' });
+  const field = dialog.getByRole('textbox', { name: 'Grund' });
+  const reject = dialog.getByRole('button', { name: 'Ablehnen' });
+  await reject.click();
+  await expect(field).toBeFocused();
+  await expect(dialog.getByText('Bitte gib einen Grund an.')).toBeVisible();
+  await field.fill('Bitte wähle eine andere Woche.');
+  await reject.click();
+  await expect(field).toBeDisabled();
+  await page.evaluate(() => window.uiContractApprovals.answer?.('update_failed'));
+  await expect(dialog.getByRole('alert')).toContainText('Die Entscheidung konnte nicht gespeichert werden.');
+  await expect(field).toHaveValue('Bitte wähle eine andere Woche.');
+  await reject.click();
+  await expect(field).toBeDisabled();
+  await page.evaluate(() => window.uiContractApprovals.answer?.(null));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Keine offenen Urlaubsanträge.')).toBeVisible();
+});
+
+test('a failed first read keeps its heading, and retry restores the decisions', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.failVacationRead = true;
+  });
+  await openContractFixture(page, 'approvals');
+  const section = page.getByRole('region', { name: 'Urlaubsanträge' });
+  await expect(section.getByRole('heading')).toBeVisible();
+  await expect(section.getByRole('alert')).toContainText('Die Urlaubsanträge konnten nicht geladen werden');
+  await page.evaluate(() => {
+    window.failVacationRead = false;
+    const item = window.uiContractApprovals.pending[0];
+    if (!item?.balance) throw new Error('Missing fixture balance');
+    item.balance.remainingDays = 4.5;
+  });
+  await section.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(section.getByText('Der Antrag überschreitet den Resturlaub um 0,5 Tage.')).toBeVisible();
+  await expect(section.getByRole('button', { name: approveName })).toBeEnabled();
+});
+
+test('after a failed refresh the returned request stays visible but inert until retry', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Urlaubsanträge' });
+  const approve = section.getByRole('button', { name: approveName });
+  await approve.click();
+  await expect.poll(() => page.evaluate(() => window.uiContractApprovals.answer !== null)).toBe(true);
+  await page.evaluate(() => {
+    window.failVacationRead = true;
+    window.uiContractApprovals.answer?.('update_failed');
+  });
+  const retry = section.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  const locked = section.locator('[data-stale] [inert]');
+  await expect(locked.getByText('Bruno Beispiel')).toBeVisible();
+  await expect(locked.getByRole('button', { name: approveName })).toBeVisible();
+  await page.evaluate(() => {
+    window.failVacationRead = false;
+  });
+  await retry.click();
+  await expect(locked).toHaveCount(0);
+  await expect(approve).toBeEnabled();
 });

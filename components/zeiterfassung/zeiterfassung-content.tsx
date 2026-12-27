@@ -42,6 +42,17 @@ export function ZeiterfassungContent({
   const approves = canApproveTime || canApproveLeave;
   // A person can lose the right to approve while „Anträge“ is open.
   const view = timeViewOf(chosen, approves);
+  const timeApprovals = canApproveTime ? (
+    <>
+      <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
+      <PendingApprovals
+        organizationId={organizationId}
+        isAdmin={isAdmin}
+        currentUserRole={currentUserRole}
+        currentUserId={userId}
+      />
+    </>
+  ) : null;
   const content = {
     overview: (
       <ZeiterfassungDashboard
@@ -50,21 +61,10 @@ export function ZeiterfassungContent({
         initialOverview={initialOverview}
       />
     ),
-    approvals: (
-      <div className="space-y-6">
-        {canApproveLeave ? <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)} /> : null}
-        {canApproveTime ? (
-          <>
-            <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
-            <PendingApprovals
-              organizationId={organizationId}
-              isAdmin={isAdmin}
-              currentUserRole={currentUserRole}
-              currentUserId={userId}
-            />
-          </>
-        ) : null}
-      </div>
+    approvals: canApproveLeave ? (
+      <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)}>{timeApprovals}</VacationApprovals>
+    ) : (
+      <div className="flex flex-col gap-7">{timeApprovals}</div>
     ),
     history: (
       <div className="space-y-8">

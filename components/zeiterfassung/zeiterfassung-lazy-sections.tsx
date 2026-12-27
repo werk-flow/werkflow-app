@@ -3,17 +3,14 @@
 import dynamic from 'next/dynamic';
 
 import { lazySection } from '@/components/shared/lazy-section';
+import { VacationApprovalsSkeleton } from './vacation-approvals-layout';
 import { Skeleton } from '@/components/ui/skeleton';
 
 // The sections of the time area that load when they are first shown. The app shell imports this file too;
 // its comment there says why.
 export const VacationApprovals = lazySection((failed) =>
   dynamic(() => import('./vacation-approvals').then((mod) => mod.VacationApprovals).catch(failed), {
-    loading: () => (
-      <div className="space-y-3">
-        <Skeleton className="h-24 w-full" />
-      </div>
-    ),
+    loading: () => <VacationApprovalsSkeleton />,
   }),
 );
 
