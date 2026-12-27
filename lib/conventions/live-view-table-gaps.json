@@ -282,16 +282,6 @@
     "projects",
     "work_template_versions"
   ],
-  "components/service/equipment-open-findings.tsx::useEquipmentOpenFindings::live": [
-    "employee_records",
-    "installed_equipment",
-    "jobs",
-    "maintenance_plans",
-    "organization_members",
-    "personnel_access_lifecycles",
-    "personnel_onboarding_requirements",
-    "profiles"
-  ],
   "components/service/service-case-detail-content.tsx::useServiceCaseDetailLive::read": [
     "clients",
     "document_links",

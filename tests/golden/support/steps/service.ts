@@ -1099,8 +1099,12 @@ export function equipmentCreateButton(page: Page): Locator {
   return page.getByRole('button', { name: EQUIPMENT_FORM_COPY.create, exact: true });
 }
 
+export function equipmentMenuButton(page: Page): Locator {
+  return page.getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
 async function equipmentMenuItem(page: Page, name: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await equipmentMenuButton(page).click();
   return page.getByRole('menuitem', { name, exact: true });
 }
 

@@ -21,6 +21,7 @@ import {
   equipmentArchiveButton,
   equipmentCorrectionButton,
   equipmentCreateButton,
+  equipmentMenuButton,
   equipmentReplaceButton,
   equipmentSourceButton,
   equipmentStateButton,
@@ -428,6 +429,7 @@ export const SERVICE_OPENERS = {
         equipmentReplaceButton,
       ),
     layer: (page) => serviceDialog(page, 'equipmentReplace'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.replacement-result': {
     trigger: replacementSubmit,
@@ -475,11 +477,13 @@ export const SERVICE_OPENERS = {
     trigger: async ({ page, world }) =>
       onDetail(page, `/service/anlagen/${await prepareReplacedEquipment(world)}`, equipmentCorrectionButton),
     layer: (page) => serviceDialog(page, 'equipmentCorrection'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.equipment-archive': {
     trigger: async ({ page, world }) =>
       onDetail(page, `/service/anlagen/${await prepareReplacedEquipment(world)}`, equipmentArchiveButton),
     layer: (page) => serviceDialog(page, 'equipmentArchive'),
+    returnFocus: ({ page }) => equipmentMenuButton(page),
   },
   'service.case-form': {
     trigger: async ({ page }) => serviceCaseCaptureButton(page),

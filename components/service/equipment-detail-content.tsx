@@ -325,13 +325,18 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
       stale={stale}
     />
   );
-  const previous = (
-    <EquipmentPredecessorHistorySection
-      key={item.id}
-      equipmentId={item.id}
-      initial={item.predecessorHistory}
-    />
-  );
+  const previous = {
+    id: 'vorgaenger',
+    title: 'Historie beim Vorgänger',
+    note: 'Was an der ersetzten Anlage passiert ist, neueste zuerst.',
+    state: ready(
+      <EquipmentPredecessorHistorySection
+        key={item.id}
+        equipmentId={item.id}
+        initial={item.predecessorHistory}
+      />,
+    ),
+  };
   return {
     facts: [
       {
@@ -355,7 +360,7 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
     },
     history: [
       { id: 'historie', state: ready(history) },
-      ...(item.predecessorHistory.events.length ? [{ id: 'vorgaenger', state: ready(previous) }] : []),
+      ...(item.predecessorHistory.events.length ? [previous] : []),
     ],
   };
 }

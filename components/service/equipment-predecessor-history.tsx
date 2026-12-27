@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { Section } from '@/components/shared/section';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -22,7 +21,7 @@ export function EquipmentPredecessorHistorySection({
 }: {
   equipmentId: string;
   initial: EquipmentPredecessorHistory;
-}): ReactElement | null {
+}): ReactElement {
   const [loaded, setLoaded] = useState<{
     firstPage: string;
     events: EquipmentPredecessorEvent[];
@@ -34,8 +33,6 @@ export function EquipmentPredecessorHistorySection({
   // first page that differs (a backdated event) starts the paging over.
   const firstPage = initial.events.map((event) => event.id).join(',');
   const older = loaded?.firstPage === firstPage ? loaded : undefined;
-  // Hidden while empty: the replaced Anlage has no history to continue.
-  if (initial.events.length === 0) return null;
   // An event recorded while paging shifts later offsets by one; each event shows once.
   const events = [
     ...new Map([...initial.events, ...(older?.events ?? [])].map((event) => [event.id, event])).values(),
@@ -59,33 +56,24 @@ export function EquipmentPredecessorHistorySection({
   }
 
   return (
-    <Section
-      title="Historie beim Vorgänger"
-      note="Was an der ersetzten Anlage passiert ist, neueste zuerst."
-      state={{
-        kind: 'ready',
-        content: (
-          <>
-            <EquipmentHistoryTimeline
-              events={events}
-              origin={(event) => `beim Vorgänger ${event.equipmentNumber} · ${event.equipmentName}`}
-            />
-            {nextOffset !== null && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-4"
-                pending={isPending}
-                onClick={() => void loadOlder(nextOffset)}
-              >
-                Ältere Einträge laden
-              </Button>
-            )}
-            <ErrorText>{error}</ErrorText>
-          </>
-        ),
-      }}
-    />
+    <>
+      <EquipmentHistoryTimeline
+        events={events}
+        origin={(event) => `beim Vorgänger ${event.equipmentNumber} · ${event.equipmentName}`}
+      />
+      {nextOffset !== null && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-4"
+          pending={isPending}
+          onClick={() => void loadOlder(nextOffset)}
+        >
+          Ältere Einträge laden
+        </Button>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </>
   );
 }

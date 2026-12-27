@@ -30,7 +30,17 @@ export function useEquipmentOpenFindings({
 }): ReactElement | null {
   const { activeOrgId } = useOrganization();
   const live = useLiveView({
-    tables: ['maintenance_due_work'],
+    tables: [
+      'employee_records',
+      'installed_equipment',
+      'jobs',
+      'maintenance_due_work',
+      'maintenance_plans',
+      'organization_members',
+      'personnel_access_lifecycles',
+      'personnel_onboarding_requirements',
+      'profiles',
+    ],
     ...(initial ? { initialData: initial } : {}),
     resetKey: equipmentId,
     read: async ({ signal }) => {
