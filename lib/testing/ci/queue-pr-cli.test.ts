@@ -64,7 +64,7 @@ esac
     { mode: 0o755 },
   );
   return {
-    args: ['scripts/ci/queue-pr.ts', '442', ...(reason ? ['--reason', reason] : [])],
+    args: ['442', ...(reason ? ['--reason', reason] : [])],
     env: {
       NODE_ENV: 'test',
       PATH: stub,
@@ -82,7 +82,7 @@ esac
 
 function runQueue(options?: Parameters<typeof prepareQueue>[0]) {
   const { args, env, readWrites } = prepareQueue(options);
-  const result = spawnSync(process.execPath, args, { encoding: 'utf8', env });
+  const result = spawnSync(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { encoding: 'utf8', env });
   return { ...result, writes: readWrites() };
 }
 
@@ -169,7 +169,7 @@ test('a jump that waits for a cheap moment has written nothing yet', async () =>
     reason: 'Repairs main',
     frontBuildStartedAt: '2026-01-01T00:00:00Z',
   });
-  const command = spawn(process.execPath, args, { env });
+  const command = spawn(process.execPath, ['scripts/ci/queue-pr.ts', ...args], { env });
   try {
     expect(String(await once(command.stdout, 'data'))).toContain('#442 waits');
     expect(readWrites()).toBe('');
