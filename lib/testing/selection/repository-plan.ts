@@ -17,7 +17,12 @@ import type { DependencyChange } from './dependency-change';
 import { deviceGraphRoots, deviceReason } from './device-selection';
 import { E_INVOICE_GRAPH_ROOTS, eInvoiceReason } from './e-invoice-selection';
 import { browserPlannedFiles, FAST_TIER_GRAPH_ROOTS, prepareFastTier, tailwindScan } from './fast-tier';
-import { GROUP_DURATIONS_FILE, readGroupDurations } from './group-durations';
+import {
+  declaredComponentTests,
+  GROUP_DURATIONS_FILE,
+  readGroupDurations,
+  withTestGrowth,
+} from './group-durations';
 import { RUNTIME_LOADED_SUPPORT } from './group-selection';
 import { renderedSurfaceFiles, surfaceRoots } from './surface-closure';
 import { jobCommandInputs, workflowJobCommands } from './job-command-inputs';
@@ -162,7 +167,7 @@ export async function prepareRepositoryPlan(
     })),
     actionJobs,
     runnerModules: runnerModules(graph, ciScripts),
-    durations: readGroupDurations(repository),
+    durations: withTestGrowth(readGroupDurations(repository), declaredComponentTests(repository, groups)),
   };
   const browserPlan = prepareCiPlan(inputs);
   const tailwindScans = await tailwindScan(
