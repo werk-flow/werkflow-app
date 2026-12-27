@@ -38,3 +38,7 @@ test("the job and project time lists count no correction fact of a person's remo
 test('a job counts the work of an added day beside its break as the week does, and nothing of another job', async () => {
   await runFixture('job-time-after-added-day');
 });
+
+test('a job counts the work a break end starts for it, once, as the week does', async () => {
+  await runFixture('job-time-after-break-end');
+});
