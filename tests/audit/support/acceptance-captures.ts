@@ -124,14 +124,12 @@ export function settleAcceptanceEntries(testInfo: TestInfo): void {
 const PROBLEM_REPORT_BUTTONS = 'button[aria-label="Problem melden"], button[aria-keyshortcuts="F2"]';
 
 /**
- * The page settles but for one region that runs on purpose, such as a running answer: it and what it draws
- * while it runs, such as its placeholder lines, are the only busy elements, and no page-wide marker is set.
+ * The page settles but for one running answer: its line and what it draws while it runs, such as its
+ * placeholder lines, are the only busy elements, and no page-wide marker is set.
  */
-export async function settledBut(page: Page, running: Locator): Promise<void> {
+async function settledBut(page: Page, running: Locator): Promise<void> {
   await expect
-    .poll(() => busyBesides(page, running), {
-      message: 'nothing on the page is busy but the region that runs on purpose',
-    })
+    .poll(() => busyBesides(page, running), { message: 'nothing on the page is busy but the running answer' })
     .toEqual([]);
 }
 

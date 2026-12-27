@@ -1,16 +1,23 @@
 import { interactionRoot } from '../../../lib/testing/interaction-audit/measure';
-import { expect, type Browser, type TestInfo } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { standaloneScreen } from '../../../lib/testing/selection/standalone-route-inventory';
+import { busyBesides } from '../../golden/support/busy-besides';
 import { settled } from '../../golden/support/steps/interaction';
 import type { TestWorld } from '../../golden/support/world';
 import { showAppFonts } from './app-fonts';
-import { settledBut, writeCapture } from './acceptance-captures';
+import { writeCapture } from './acceptance-captures';
 import type { StandaloneCaptureSpec } from './acceptance-rounds';
 import { FAILED_REGION_SELECTOR, SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
 import { withStandaloneLoading } from './acceptance-states';
 import { VIEWPORT_HEIGHT } from './open-layer-plan';
 import { openStandaloneScreen } from './standalone-sessions';
 import { switchScheme } from '../../../lib/testing/scheme';
+
+/** A standalone capture that may leave one element running, such as the spinner of a check without an answer yet. */
+export type StandaloneCapture = StandaloneCaptureSpec & {
+  /** The one busy element `visit` leaves on purpose: it stays busy, and nothing else may. */
+  running?: (page: Page) => Locator;
+};
 
 /**
  * Captures a screen outside the app shell at each width and scheme. The screen
@@ -21,7 +28,7 @@ import { switchScheme } from '../../../lib/testing/scheme';
 export async function captureStandalone(
   input: { browser: Browser; baseURL: string | undefined; world: TestWorld; testInfo: TestInfo },
   set: string,
-  capture: StandaloneCaptureSpec,
+  capture: StandaloneCapture,
 ): Promise<void> {
   const screen = standaloneScreen(capture.screen);
   const { context, page, path } = await openStandaloneScreen({ ...input, screen });
@@ -68,7 +75,13 @@ export async function captureStandalone(
       await capture.visit?.(page, input.world);
       const running = capture.running?.(page);
       if (capture.state === undefined)
-        await captureSchemes(width, () => (running ? settledBut(page, running) : settled(page)));
+        await captureSchemes(width, () =>
+          running
+            ? expect
+                .poll(() => busyBesides(page, running), { message: 'only the declared element is busy' })
+                .toEqual([])
+            : settled(page),
+        );
       else
         await captureSchemes(
           width,
