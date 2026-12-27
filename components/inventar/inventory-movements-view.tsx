@@ -1,193 +1,101 @@
 'use client';
 
+import type { ReactElement } from 'react';
+
+import { ListPageRows } from '@/components/shared/list-page-frame';
+import { ListResultRow } from '@/components/shared/list-rows';
 import { DatePicker } from '@/components/ui/date-picker';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListRow } from '@/components/ui/list-row';
-import { SearchInput } from '@/components/ui/search-input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
+import type { InventoryMovementHistoryEntry, InventoryMovementPage } from '@/lib/inventory/types';
+import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
+import { formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { LinkNumber } from './link-number';
+import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import type {
-  InventoryHistoryKind,
-  InventoryLocation,
-  InventoryMovementHistoryEntry,
-  InventoryMovementPage,
-} from '@/lib/inventory/types';
-import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
-import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
-import { cn, formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
-import type { InventoryFilters } from './use-inventory-filters';
 
-const ALL_VALUE = 'all';
-
-/** The kinds the app books today; older kinds still show under „Alle Bewegungen“. */
-const KIND_FILTER_OPTIONS: readonly (InventoryHistoryKind | 'transfer')[] = [
-  'initial_count',
-  'stock_in',
-  'stock_out',
-  'correction',
-  'job_take',
-  'job_use',
-  'job_use_correction',
-  'job_return',
-  'transfer',
-];
-
-/**
- * The movement history of `/inventar`: every stock movement and every use of
- * job material, read page by page on the server with its filters and total.
- */
+/** The office's history, with its own retry. A vanished page keeps just the way back. */
 export function InventoryMovementsView({
   history,
-  filters,
-  locations,
   page,
   busy,
   onPageChange,
+  onReset,
 }: {
   history: InventoryMovementPage;
-  filters: InventoryFilters;
-  locations: InventoryLocation[];
   page: number;
   busy: boolean;
   onPageChange: (page: number) => void;
+  onReset: () => void;
 }) {
+  if (history.status === 'failed')
+    return <RegionLoadError title="Die Bewegungen konnten nicht geladen werden" />;
   return (
-    <div className="space-y-4">
-      <MovementFilterBar
-        filters={filters}
-        locations={locations}
-        people={history.status === 'loaded' ? history.people : []}
-      />
-      {history.status === 'failed' ? (
-        <RegionLoadError title="Die Bewegungen konnten nicht geladen werden" />
+    <div aria-busy={busy} inert={busy}>
+      {history.entries.length ? (
+        <MovementRows entries={history.entries} />
       ) : (
-        <div className="space-y-4" aria-busy={busy} inert={busy}>
-          {history.entries.length === 0 ? (
-            // Past the last page only the pager speaks: the list is not empty.
-            history.total === 0 && (
-              <MovementsEmptyState hasAny={history.hasAny} onReset={filters.resetHistoryFilters} />
-            )
-          ) : (
-            <>
-              <MovementCards entries={history.entries} />
-              <MovementsDesktopTable entries={history.entries} />
-            </>
-          )}
-          <ListPagination
-            page={page}
-            total={history.total}
-            pageSize={LIST_PAGE_SIZE}
-            busy={busy}
-            label="Bewegungsseiten"
-            onPageChange={onPageChange}
-          />
-        </div>
+        history.total === 0 && page === 1 && <MovementsEmptyState hasAny={history.hasAny} onReset={onReset} />
       )}
+      <ListPagination
+        label="Bewegungsseiten"
+        page={page}
+        total={history.total}
+        busy={busy}
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }
-
-function MovementFilterBar({
-  filters,
-  locations,
-  people,
-}: {
-  filters: InventoryFilters;
-  locations: InventoryLocation[];
-  people: Array<{ id: string; name: string }>;
-}) {
+function MovementRows({ entries }: { entries: InventoryMovementHistoryEntry[] }) {
   return (
-    <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
-      <SearchInput
-        wrapperClassName="col-span-2 min-w-0 lg:w-64"
-        value={filters.search}
-        onValueChange={filters.changeSearch}
-        placeholder="Artikel suchen"
-        aria-label="Artikel suchen"
-      />
-      <div className="min-w-0 lg:w-44">
-        <SearchableSelect
-          ariaLabel="Nach Lager filtern"
-          options={[
-            { value: ALL_VALUE, label: 'Alle Lager' },
-            ...locations.map((location) => ({ value: location.id, label: location.name })),
-          ]}
-          value={filters.locationFilter}
-          onChange={filters.changeLocation}
-          searchPlaceholder="Lager suchen …"
-          emptyMessage="Kein Lager gefunden"
-        />
+    <>
+      <ListPageRows composed>
+        <ul className="divide-y" aria-label="Bewegungen">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <MovementPhoneRow entry={entry} />
+            </li>
+          ))}
+        </ul>
+      </ListPageRows>
+      <div className="hidden md:block">
+        <Table list scrollLabel="Bewegungen">
+          <ColumnsTableHeader columns={INVENTORY_MOVEMENT_COLUMNS} />
+          <TableBody>
+            {entries.map((entry) => (
+              <TableRow key={entry.id}>
+                <MovementCells entry={entry} />
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
-      <div className="min-w-0 lg:w-52">
-        <SearchableSelect
-          ariaLabel="Nach Bewegung filtern"
-          options={[
-            { value: ALL_VALUE, label: 'Alle Bewegungen' },
-            ...KIND_FILTER_OPTIONS.map((kind) => ({
-              value: kind,
-              label: kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind],
-            })),
-          ]}
-          value={filters.kindFilter}
-          onChange={filters.changeKind}
-          searchPlaceholder="Bewegung suchen …"
-          emptyMessage="Keine Bewegung gefunden"
-        />
-      </div>
-      <div className="col-span-2 min-w-0 lg:w-48">
-        <SearchableSelect
-          ariaLabel="Nach Person filtern"
-          options={[
-            { value: ALL_VALUE, label: 'Alle Personen' },
-            ...people.map((person) => ({ value: person.id, label: person.name })),
-          ]}
-          value={filters.personFilter}
-          onChange={filters.changePerson}
-          searchPlaceholder="Person suchen …"
-          emptyMessage="Keine Person gefunden"
-        />
-      </div>
-      <DateBound
-        label="Von"
-        ariaLabel="Bewegungen ab"
-        value={filters.fromDate}
-        onChange={filters.changeFromDate}
-      />
-      <DateBound
-        label="Bis"
-        ariaLabel="Bewegungen bis"
-        value={filters.toDate}
-        onChange={filters.changeToDate}
-      />
-    </div>
+    </>
   );
 }
 
-function DateBound({
-  label,
-  ariaLabel,
+/** One bound of the history's date range (`YYYY-MM-DD`, empty for no bound). */
+export function MovementDate({
   value,
   onChange,
+  ...picker
 }: {
-  label: string;
+  id: string;
   ariaLabel: string;
   value: string;
   onChange: (value: string) => void;
-}) {
+}): ReactElement {
   return (
-    <div className="min-w-0 lg:w-40">
-      <DatePicker
-        value={value ? parseIsoLocalDate(value) : undefined}
-        onChange={(date) => onChange(date ? toLocalDateString(date) : '')}
-        placeholder={label}
-        ariaLabel={ariaLabel}
-      />
-    </div>
+    <DatePicker
+      {...picker}
+      value={value ? parseIsoLocalDate(value) : undefined}
+      onChange={(date) => onChange(date ? toLocalDateString(date) : '')}
+    />
   );
 }
 
@@ -208,131 +116,89 @@ function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: ()
 }
 
 function MovementEndLabel({ end }: { end: MovementEnd }) {
-  return end.href ? <TextLink href={end.href}>{end.label}</TextLink> : <>{end.label}</>;
-}
-
-/** A stock movement's signed change, or a use's quantity, which moves no stock. */
-function MovementQuantity({ entry }: { entry: InventoryMovementHistoryEntry }) {
-  const stock = movesStock(entry);
+  if (end.href)
+    return (
+      <TextLink href={end.href}>
+        {end.label
+          .split(/(\s+)/)
+          .map((part, index) => (part.includes('-') ? <LinkNumber key={index}>{part}</LinkNumber> : part))}
+      </TextLink>
+    );
+  const slash = end.label.indexOf('/');
+  if (slash < 0) return end.label;
   return (
-    <span
-      className={cn(
-        'tabular-nums',
-        !stock && 'text-muted-foreground',
-        stock && (entry.quantity < 0 ? 'text-destructive' : 'text-success-text'),
-      )}
-    >
-      {stock && entry.quantity > 0 ? '+' : ''}
-      {formatInventoryQuantity(entry.quantity, entry.unit, 3)}
-    </span>
+    <>
+      {end.label.slice(0, slash + 1)}
+      <wbr />
+      {end.label.slice(slash + 1)}
+    </>
   );
 }
 
-/**
- * A text cell of the history table: words wrap between each other, and only a
- * token longer than the cell's bound (a long article number or address)
- * breaks inside itself, so no column grows past its share.
- */
-function BoundedText({ width, children }: { width: 'wide' | 'narrow'; children: React.ReactNode }) {
-  return (
-    <span className={cn('block break-words', width === 'wide' ? 'max-w-56' : 'max-w-40')}>{children}</span>
-  );
+/** A stock movement's signed change, or a use's quantity, which moves no stock and has no plus. */
+function movementQuantity(entry: InventoryMovementHistoryEntry): string {
+  const sign = movesStock(entry) && entry.quantity > 0 ? '+' : '';
+  return `${sign}${formatInventoryQuantity(entry.quantity, entry.unit, 3)}`;
 }
 
 const formatStockQuantity = (quantity: number | null): string =>
   quantity === null ? '—' : quantity.toLocaleString('de-DE');
 
-function MovementCards({ entries }: { entries: InventoryMovementHistoryEntry[] }) {
+/** The stock around a movement; only a long amount takes a line of its own. A use's „Nach“ already says that the stock stays the same. */
+function stockChange(entry: InventoryMovementHistoryEntry): ReactElement | null {
+  if (!movesStock(entry)) return null;
   return (
-    <ul className="space-y-2 md:hidden" aria-label="Bewegungen">
-      {entries.map((entry) => {
-        const target = formatMovementTarget(entry);
-        return (
-          <ListRow asChild key={entry.id} className="items-start">
-            <li>
-              <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 text-sm font-medium wrap-anywhere">{entry.itemName}</p>
-                  <span className="shrink-0 text-sm font-medium">
-                    <MovementQuantity entry={entry} />
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {INVENTORY_HISTORY_KIND_LABELS[entry.kind]} · {formatBerlinDateTime(entry.createdAt)}
-                </p>
-                <p className="text-xs text-muted-foreground wrap-anywhere">
-                  <MovementEndLabel end={target.from} /> → <MovementEndLabel end={target.to} />
-                </p>
-                {/* A use's „Nach“ already says that the stock stays the same. */}
-                {movesStock(entry) && (
-                  <p className="text-xs tabular-nums text-muted-foreground">
-                    Vorher {formatStockQuantity(entry.quantityBefore)} · Danach{' '}
-                    {formatStockQuantity(entry.quantityAfter)}
-                  </p>
-                )}
-                {entry.actorName && <p className="text-xs text-muted-foreground">Von {entry.actorName}</p>}
-                {entry.reason && <p className="text-xs text-muted-foreground">Grund: {entry.reason}</p>}
-              </div>
-            </li>
-          </ListRow>
-        );
-      })}
-    </ul>
+    <span className="tabular-nums">
+      <span className="inline-block">Vorher {formatStockQuantity(entry.quantityBefore)}</span> ·{' '}
+      <span className="inline-block">Danach {formatStockQuantity(entry.quantityAfter)}</span>
+    </span>
   );
 }
 
-function MovementsDesktopTable({ entries }: { entries: InventoryMovementHistoryEntry[] }) {
+function MovementPhoneRow({ entry }: { entry: InventoryMovementHistoryEntry }): ReactElement {
+  const { from, to } = formatMovementTarget(entry);
+  const change = stockChange(entry);
   return (
-    <div className="hidden overflow-hidden rounded-lg border bg-card md:block">
-      <Table scrollLabel="Bewegungen">
-        <TableHeader>
-          <TableRow>
-            {INVENTORY_MOVEMENT_COLUMNS.map((column) => (
-              <TableHead key={column.id} className={column.className} numeric={column.numeric}>
-                {column.header}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entries.map((entry) => {
-            const target = formatMovementTarget(entry);
-            return (
-              <TableRow key={entry.id}>
-                {/* Text wraps between words (the table's wrap-normal); time and quantities stay on one line. */}
-                <TableCell className="whitespace-nowrap text-muted-foreground">
-                  {formatBerlinDateTime(entry.createdAt)}
-                </TableCell>
-                <TableCell className="font-medium">
-                  <BoundedText width="wide">{entry.itemName}</BoundedText>
-                </TableCell>
-                <TableCell>
-                  <BoundedText width="narrow">
-                    <MovementEndLabel end={target.from} />
-                  </BoundedText>
-                </TableCell>
-                <TableCell>
-                  <BoundedText width="narrow">
-                    <MovementEndLabel end={target.to} />
-                  </BoundedText>
-                </TableCell>
-                <TableCell>{INVENTORY_HISTORY_KIND_LABELS[entry.kind]}</TableCell>
-                <TableCell numeric>{formatStockQuantity(entry.quantityBefore)}</TableCell>
-                <TableCell numeric>
-                  <MovementQuantity entry={entry} />
-                </TableCell>
-                <TableCell numeric>{formatStockQuantity(entry.quantityAfter)}</TableCell>
-                <TableCell>
-                  <BoundedText width="narrow">{entry.actorName ?? '—'}</BoundedText>
-                </TableCell>
-                <TableCell>
-                  <BoundedText width="wide">{entry.reason ?? '—'}</BoundedText>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </div>
+    <ListResultRow
+      title={entry.itemName}
+      status={<span className="shrink-0 text-sm font-semibold tabular-nums">{movementQuantity(entry)}</span>}
+      meta={
+        <div className="min-w-0 space-y-0.5 wrap-anywhere">
+          <p>
+            {INVENTORY_HISTORY_KIND_LABELS[entry.kind]} · {formatBerlinDateTime(entry.createdAt)}
+          </p>
+          <p>
+            <MovementEndLabel end={from} /> → <MovementEndLabel end={to} />
+          </p>
+          {change && <p>{change}</p>}
+          {entry.actorName && <p>Von {entry.actorName}</p>}
+          {entry.reason && <p>Grund: {entry.reason}</p>}
+        </div>
+      }
+    />
+  );
+}
+
+function MovementCells({ entry }: { entry: InventoryMovementHistoryEntry }) {
+  const { from, to } = formatMovementTarget(entry);
+  return (
+    <>
+      <TableCell className="text-muted-foreground">{formatBerlinDateTime(entry.createdAt)}</TableCell>
+      <TableCell identity className="sticky left-0 max-w-56 bg-background font-semibold break-words">
+        {entry.itemName}
+      </TableCell>
+      <TableCell className="max-w-40 text-muted-foreground break-words">
+        <MovementEndLabel end={from} />
+      </TableCell>
+      <TableCell className="max-w-40 text-muted-foreground break-words">
+        <MovementEndLabel end={to} />
+      </TableCell>
+      <TableCell>{INVENTORY_HISTORY_KIND_LABELS[entry.kind]}</TableCell>
+      <TableCell numeric>{formatStockQuantity(entry.quantityBefore)}</TableCell>
+      <TableCell numeric>{movementQuantity(entry)}</TableCell>
+      <TableCell numeric>{formatStockQuantity(entry.quantityAfter)}</TableCell>
+      <TableCell className="max-w-40 break-words">{entry.actorName ?? '—'}</TableCell>
+      <TableCell className="max-w-56 break-words">{entry.reason ?? '—'}</TableCell>
+    </>
   );
 }

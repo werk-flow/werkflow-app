@@ -120,23 +120,21 @@ describe('a file that is damaged behind its first page', () => {
   });
 });
 
-test('a wipe takes a store it cannot read along while the key is there, and makes none', async () => {
+test('a wipe leaves a store it cannot read as it is, with its key, and makes none', async () => {
   const wipe = (parts: DatabaseParts) =>
     createDeviceStore(parts, FIRST).wipe((database) => database.exec('DELETE FROM notes'));
   for (const spoil of [
     (phone: Phone) => phone.file && (phone.file.damage = DAMAGES[1]),
     (phone: Phone) => (phone.key = 'ab'.repeat(32)),
+    (phone: Phone) => (phone.key = null),
   ]) {
     const { phone, parts } = await phoneWithNote();
     spoil(phone);
+    const before = { key: phone.key, file: phone.file };
     await wipe(parts);
-    expect([phone.key, phone.file]).toEqual([null, null]);
+    expect(phone.key).toBe(before.key);
+    expect(phone.file).toBe(before.file);
   }
-  // Nobody can read a file without its key, so the person still hears of it.
-  const { phone, parts } = await phoneWithNote();
-  phone.key = null;
-  await wipe(parts);
-  expect(phone.file).not.toBeNull();
   const empty = memoryDatabase();
   await wipe(empty.parts);
   expect([empty.phone.key, empty.phone.file]).toEqual([null, null]);

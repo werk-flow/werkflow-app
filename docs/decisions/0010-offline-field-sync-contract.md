@@ -693,3 +693,29 @@ Decided for werk-flow/werkflow-planning#721. It gives the office settlement of [
 ## Amendment 2026-12-25: a refused material booking keeps its job
 
 Decided for werk-flow/werkflow-planning#721. It changes one column of [the refusal record](#amendment-2026-12-11-the-refusal-record), and so the sentence above that what is recorded is unchanged. A use or a return names only its material line. The record now also keeps that line's job in `job_id`, so the office reads the job from the record like for every other kind. Older records stay as they are.
+
+## Amendment 2026-12-26: the clock's start follows the approved corrections
+
+Decided for werk-flow/werkflow-planning#1254. It replaces "`clockInTime` stays the recorded start of the shift, as on the web" in the [own clock's amendment](#amendment-2026-12-24-reading-the-callers-own-clock).
+
+- **Meaning.** On a `canonical` clock, `clockInTime` says since when the time has run without a gap, with the approved corrections, as „Eingestempelt seit“ on the web does. A shift that began before the previous Berlin day keeps its recorded start.
+- **Use.** The field is for display. No client counts minutes from it: those come from the counted minutes and `statusStartedAt`, as before.
+- **Shape.** No field, version or status changes. A corrected start gives the answer a new content version, as before.
+
+## Amendment 2026-12-25: the clock a phone keeps
+
+Decided for werk-flow/werkflow-planning#700. The native app keeps the server's last clock, so a person can clock in or out at a start without signal. This adds one item to [device data](#device-data) and replaces the "Device" point of [reading the caller's own clock](#amendment-2026-12-24-reading-the-callers-own-clock). The web keeps its own rules.
+
+- **One clock.** Without unsent time the phone keeps one clock: that of the live session's person in their organization. Each read of the outbox deletes every other clock that no unsent time stands on. So a deletion that failed at a sign-out is repeated at the next sign-in, and a change of organization leaves none behind. A clock with unsent time stays for its person.
+- **Not deleted at midnight.** Somebody who clocked out yesterday must be able to clock in at seven in a cellar without signal, and a shift over midnight goes on. What ends with the Berlin day are its minutes: on a later day than the clock was confirmed, its closed minutes and its timeline count as zero, and the running activity counts from midnight.
+- **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
+- **Content.** The clock holds no job, customer or project name, only the job's id.
+- **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
+## Amendment 2026-12-26: a correction request names the opened live entry by its time
+
+Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request names the source version it was built on](#amendment-2026-12-10-a-correction-request-names-the-source-version-it-was-built-on).
+
+- **The payload.** The payload's `source` may carry `originalTimestamp`: the recorded time of the live entry that an `edit` opened. A live source has no `factId`, and over midnight it holds several entries of one type. A phone takes the time from the entry's `timestamp` in the own-time read, whose shape does not change.
+- **An entry without that time.** When the source holds no entry of the proposed type at `originalTimestamp`, or the request proposes more than one fact, the request answers `conflict` with `version_conflict` and files nothing.
+- **Without the field.** A payload without it files as before, with one exception. When the source already has an entry of that type at the proposed time and the server would change another one, the request does not say which it means. It answers `conflict` with `version_conflict`. A phone that lets a person correct an entry at 00:00 therefore sends the field.

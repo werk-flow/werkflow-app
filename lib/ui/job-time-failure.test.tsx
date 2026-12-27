@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { JobDetailTimeCard } from '@/components/auftraege/job-detail/job-detail-time-card';
@@ -77,6 +77,36 @@ function jobSection(recordedTime: JobRecordedTime | undefined, stale = false, ta
 }
 
 describe('the job page time section', () => {
+  test("yesterday's missing end stays listed with zero minutes in both totals while today's work counts live", () => {
+    const yesterday = entry('clock_in', '2026-11-24T10:30:00+01:00');
+    const today = { ...entry('clock_in', '2026-11-25T17:15:00+01:00'), id: 'running', userId: 'user-2' };
+
+    function Probe() {
+      const summary = useJobDetailTimeSummary({
+        jobId: JOB,
+        assignments: [],
+        members: [],
+        recordedTime: { entries: [yesterday, today], participants: [] },
+      });
+      const orphan = summary?.allSessions.find((session) => session.clockIn.id === yesterday.id);
+      expect(orphan?.isOrphan).toBe(true);
+      expect(summary?.totalMinutes).toBe(45);
+      expect(summary?.perEmployeeMinutes).toMatchObject([
+        { userId: today.userId, minutes: 45, isLive: true },
+        { userId: yesterday.userId, minutes: 0, isLive: false },
+      ]);
+      expect(orphan && summary?.getSessionDurationMinutes(orphan)).toBe(0);
+      return null;
+    }
+
+    setSystemTime(new Date('2026-11-25T18:00:00+01:00'));
+    try {
+      renderToStaticMarkup(<Probe />);
+    } finally {
+      setSystemTime();
+    }
+  });
+
   test('a failed first read shows the failure with its retry, never „keine Zeiten“', () => {
     const markup = jobSection(undefined);
     expect(markup).toContain(FAILED);

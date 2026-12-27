@@ -28,7 +28,21 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
       workflow_call: ANY,
       workflow_dispatch: ANY,
     },
-    jobs: ['plan', 'lint', 'fast', 'components', 'invoices', 'android', 'sql', 'browser', 'check'],
+    jobs: [
+      'plan',
+      'lint',
+      'fast',
+      'components',
+      'invoices',
+      'android',
+      'sql',
+      'browser',
+      'stop-components',
+      'stop-sql',
+      'stop-android',
+      'stop-invoices',
+      'check',
+    ],
   },
   'date-lookahead.yml': {
     on: { workflow_dispatch: ANY },
@@ -49,7 +63,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     jobs: ['cleanup'],
   },
   'merge-queue-notice.yml': { on: completed('CI', 'gh-readonly-queue/**'), jobs: ['notice'] },
-  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios'] },
+  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios', 'ios-device'] },
   'mustang-cache.yml': { on: { push: { branches: ['main'] }, workflow_dispatch: ANY }, jobs: ['seed'] },
   'native-change-label.yml': { on: completed('Native fingerprint'), jobs: ['label'] },
   'native-fingerprint.yml': {
@@ -60,6 +74,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     on: { workflow_dispatch: ANY },
     jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
   },
+  'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {
     on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
@@ -125,6 +140,28 @@ test('every workflow that calls the CI asks for the full tier', () => {
   for (const { call, full } of calls) expect(full, call).toMatch(/\S/);
 });
 
+// GitHub now and then leaves a fetch of the whole history unanswered until the job's limit, which
+// failed main and threw pull requests out of the merge queue (#1791).
+test('a CI checkout of the whole history has a time limit and one fresh try', () => {
+  const jobsSchema = z.record(z.string(), z.object({ steps: z.array(recordSchema) }));
+  const historySchema = z.object({ with: z.object({ 'fetch-depth': z.literal(0) }) });
+  const whole = Object.entries(jobsSchema.parse(readWorkflow('ci.yml').at('jobs'))).flatMap(
+    ([job, { steps }]) => {
+      const checkouts = steps.filter((step) => historySchema.safeParse(step).success);
+      return checkouts.length > 0 ? [{ job, steps, checkouts }] : [];
+    },
+  );
+  expect(whole.map(({ job }) => job)).toEqual(['plan', 'fast', 'check']);
+  for (const { job, steps, checkouts } of whole) {
+    const checkout = { uses: checkouts[0]?.uses, with: { 'fetch-depth': 0 } };
+    expect(checkouts, job).toEqual([
+      { id: 'checkout', ...checkout, 'timeout-minutes': 2, 'continue-on-error': true },
+      { if: "steps.checkout.outcome != 'success'", ...checkout, 'timeout-minutes': 4 },
+    ]);
+    expect(steps.slice(0, 2), job).toEqual(checkouts);
+  }
+});
+
 /** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */
 const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> = {
   'supabase-access-token-dev': { job: 'repository', keyed: true },
@@ -134,6 +171,7 @@ const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> =
   'vercel-token': { job: 'repository', keyed: true },
   'vercel-build-step': { job: 'repository', keyed: true },
   'pr-asset-branches': { job: 'repository', keyed: false },
+  'staging-door': { job: 'repository', keyed: false },
   'sibling-repositories-token': { job: 'repository', keyed: true },
   'app-staging': { job: 'repository', keyed: true },
   'app-production': { job: 'repository', keyed: true },

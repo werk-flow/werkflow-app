@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import { useBanner } from '@/components/ui/banner';
-import { DialogBody } from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { FormBody } from '@/components/shared/form-body';
 import { createPlanningEntry } from '@/lib/planning/actions';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
 import type { PlanningConflict } from '@/lib/planning/types';
@@ -27,7 +26,6 @@ import {
   PlanningEntryConflictWarning,
   PlanningEntryInternalDetails,
   PlanningEntryKindFields,
-  PlanningEntrySubmitFooter,
 } from './planning-entry-fields';
 import { PlanningEntryRecurrenceFields, PlanningEntryScheduleFields } from './planning-entry-schedule-fields';
 import { useReportPending } from '@/hooks/use-report-pending';
@@ -259,6 +257,16 @@ function PlanningEntryCoreFields({
         onTeamIdsChange={set.setTeamIds}
         onConflictsChange={set.setConflicts}
       />
+      <PlanningEntryRecurrence draft={draft} />
+
+      {values.entryKind === 'internal' && (
+        <PlanningEntryInternalDetails
+          location={values.location}
+          onLocationChange={set.setLocation}
+          description={values.description}
+          onDescriptionChange={set.setDescription}
+        />
+      )}
     </>
   );
 }
@@ -312,8 +320,7 @@ export function PlanningEntryForm({
   const jobSearch = usePlanningOptions('jobs', values.jobId ? [values.jobId] : []);
   const teamSearch = usePlanningOptions('teams', values.teamIds);
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleSubmit() {
     await submitPlanningEntry({
       draft,
       employeeRecordIds: employeeSearch.selectedIds,
@@ -326,45 +333,42 @@ export function PlanningEntryForm({
     });
   }
 
-  return (
-    <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <DialogBody className="space-y-5 pt-2">
-        <PlanningEntryCoreFields
-          draft={draft}
-          fieldErrors={fieldErrors}
-          jobSearch={jobSearch}
-          employeeSearch={employeeSearch}
-          teamSearch={teamSearch}
-        />
-
-        <PlanningEntryRecurrence draft={draft} />
-
-        {values.entryKind === 'internal' && (
-          <PlanningEntryInternalDetails
-            location={values.location}
-            onLocationChange={set.setLocation}
-            description={values.description}
-            onDescriptionChange={set.setDescription}
-          />
-        )}
-
-        {conflicts.length > 0 && (
-          <PlanningEntryConflictWarning
-            conflicts={conflicts}
-            overrideReason={values.overrideReason}
-            overrideError={fieldErrors.override}
-            onOverrideReasonChange={set.setOverrideReason}
-          />
-        )}
-
-        <ErrorText>{submitError}</ErrorText>
-      </DialogBody>
-
-      <PlanningEntrySubmitFooter
-        submitting={submitting}
-        resolvingDefaults={employeeSearch.resolvingDefaults}
-        shownWarnings={conflicts.length > 0 ? draft.fingerprint : null}
+  const fields = (
+    <>
+      <PlanningEntryCoreFields
+        draft={draft}
+        fieldErrors={fieldErrors}
+        jobSearch={jobSearch}
+        employeeSearch={employeeSearch}
+        teamSearch={teamSearch}
       />
-    </form>
+
+      {conflicts.length > 0 && (
+        <PlanningEntryConflictWarning
+          conflicts={conflicts}
+          overrideReason={values.overrideReason}
+          overrideError={fieldErrors.override}
+          onOverrideReasonChange={set.setOverrideReason}
+        />
+      )}
+    </>
+  );
+  return (
+    <FormBody
+      dialog={{ fullSubmit: true }}
+      state={{
+        kind: 'ready',
+        onSubmit: handleSubmit,
+        error: submitError,
+        submit: {
+          pending: submitting,
+          disabled: employeeSearch.resolvingDefaults,
+          pendingLabel: 'Planung wird geprüft …',
+          label: conflicts.length ? 'Mit Begründung planen' : 'Planung prüfen und speichern',
+          ...(conflicts.length && draft.fingerprint ? { value: draft.fingerprint } : {}),
+        },
+        sections: [{ fields }],
+      }}
+    />
   );
 }

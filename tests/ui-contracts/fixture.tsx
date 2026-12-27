@@ -35,7 +35,7 @@ import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
-import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
+import { ApprovalSections } from '@/components/zeiterfassung/approval-sections';
 import {
   AbsencePickerContractFixture,
   OwnVacationContractFixture,
@@ -162,6 +162,7 @@ import {
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
 import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
+import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
@@ -970,6 +971,8 @@ createRoot(root).render(
     <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
+  ) : window.uiContractFixture === 'personnel-settings' ? (
+    <PersonnelSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
     <InvoiceDeliveriesContractFixture cancelled={false} />
   ) : window.uiContractFixture === 'invoice-deliveries-cancelled' ? (
@@ -997,7 +1000,14 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
+        <ApprovalSections
+          organizationId="contract-organization"
+          userId="contract-admin"
+          canApproveLeave
+          canApproveTime={Boolean(window.holdApprovalDownloads)}
+          isAdmin={window.uiContractFixture === 'approvals'}
+          currentUserRole={window.uiContractFixture === 'approvals' ? 'admin' : 'employee'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (

@@ -117,7 +117,7 @@ export function ReleaseQueue({
       'organization_members',
       'personnel_access_lifecycles',
       'personnel_onboarding_requirements',
-      'profiles',
+      'profile_signals',
       'projects',
       'service_cases',
     ],
