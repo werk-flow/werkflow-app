@@ -361,13 +361,20 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     const dock = arrangement.docked?.includes(region) ? holder.getBoundingClientRect() : null;
     const drawn = (element: Element): boolean =>
       (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
-      helpers.box(element) !== null;
-    // A fixed child can cover the shell clock even when another control stays in the dock.
+      // A fixed child escapes overflow clipping and can cover the clock beside a second, in-bounds control.
+      (dock
+        ? element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        : helpers.box(element) !== null);
     const insideDock = (element: Element): boolean => {
       if (!dock) return true;
       const box = element.getBoundingClientRect();
       return (
-        box.top >= dock.top && box.bottom <= dock.bottom && box.left >= dock.left && box.right <= dock.right
+        box.width > 0 &&
+        box.height > 0 &&
+        box.top >= dock.top &&
+        box.bottom <= dock.bottom &&
+        box.left >= dock.left &&
+        box.right <= dock.right
       );
     };
     for (const slot of slots) {
