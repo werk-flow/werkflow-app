@@ -1,13 +1,5 @@
-import Image from 'next/image';
-
+import { LogoImage } from '@/components/shared/logo-image';
 import { Skeleton } from '@/components/ui/skeleton';
-
-/** The product's name on the rail, whose ground is dark in both themes. */
-export function SidebarLogoImage() {
-  return (
-    <Image src="/logo-text-dark.svg" alt="WerkFlow" width={160} height={35} className="h-6 w-auto" priority />
-  );
-}
 
 export function ProfileCardSkeleton() {
   return (
@@ -23,7 +15,7 @@ export function SidebarSkeleton({ search }: { search: boolean }) {
   return (
     <>
       <div className="flex h-8 items-center px-2">
-        <SidebarLogoImage />
+        <LogoImage ground="dark" className="h-6" />
       </div>
       <Skeleton className="h-11 w-full" />
       {search && <Skeleton className="h-8 w-full" />}
