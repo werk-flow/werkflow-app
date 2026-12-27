@@ -52,6 +52,8 @@ export function PhotoCaseRows({
               meta={[
                 entry.customerPhone,
                 `${PHOTO_CASE_STAGE_DATE_WORDS[stage]} ${formatGermanDate(entry.stageDate)}`,
+                entry.unsentPhotos > 0 &&
+                  `${entry.unsentPhotos === 1 ? 'Ein Foto' : `${entry.unsentPhotos} Fotos`} angekommen`,
               ]
                 .filter(Boolean)
                 .join(' · ')}

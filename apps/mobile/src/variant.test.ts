@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
+import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import type { AndroidConfig } from 'expo/config-plugins';
 import appConfig, { allowCleartextForTest } from '../app.config';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './variant';
@@ -16,15 +19,25 @@ describe('app variants', () => {
     expect(production.applicationId).toBe('app.werkflow.mobile');
     expect(production.backendUrl).toBe('https://app.werk-flow.app');
     expect(staging.applicationId).toBe('app.werkflow.mobile.staging');
-    expect(development.backendUrl).toBe(staging.backendUrl);
+    expect(development.backendUrl).toBe(staging.webUrl);
     expect(staging.backendUrl).not.toBe(production.backendUrl);
     expect(new Set(Object.values(APP_VARIANTS).map((variant) => variant.applicationId)).size).toBe(4);
   });
 
+  test('staging sends every field request through the phone firewall and opens web links on browser staging', () => {
+    const { backendUrl, webUrl } = APP_VARIANTS.staging;
+    expect(backendUrl).toBe('https://werkflow-staging-app.vercel.app');
+    expect(webUrl).toBe('https://werkflow-app-git-main-werkflows-projects.vercel.app');
+    for (const path of [FIELD_SYNC_ME_PATH, FIELD_SYNC_TODAY_PATH, FIELD_SYNC_OPERATIONS_PATH])
+      expect(new URL(path, backendUrl).href).toStartWith(`${backendUrl}/api/field-sync/v1/`);
+  });
+
   test('only the test app talks to the stand-in, and only it may talk without TLS', () => {
-    for (const [name, { backendUrl, supabaseUrl }] of Object.entries(APP_VARIANTS))
+    for (const [name, { backendUrl, webUrl, supabaseUrl }] of Object.entries(APP_VARIANTS)) {
+      if (name !== 'staging') expect(backendUrl).toBe(webUrl);
       for (const url of [backendUrl, supabaseUrl])
         expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
+    }
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
   });
 

@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { CALENDAR_WEEK_SCROLL_STYLE } from '@/components/shared/calendar-grid';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
@@ -101,6 +102,7 @@ export function CalendarBody({
             focusable={{ label: 'Kalenderansicht' }}
             className={cn('flex-1 overscroll-none transition-opacity', isReloading && 'opacity-60')}
             data-calendar-scroll-container=""
+            style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
             inert={isReloading || calendarStale || undefined}
             ref={scrollContainerRef}
