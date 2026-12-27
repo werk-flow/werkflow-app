@@ -65,8 +65,9 @@ async function giveRequestItsFirstEntry({ world }: SurfaceContext): Promise<void
 
 /**
  * The loading frame leaves room for the sentence that names the last save and for the accounts of the usual
- * tax rates. A company sees the page without them only until its first save. Every role's case shares the
- * world, and the fixed attempt key makes a later case's save the same one.
+ * tax rates. A company sees the page without them only until its first save. The sentence also names who
+ * saved, so the admin gets an ordinary name: the world's longest one takes a line more. Every role's case
+ * shares the world, and the fixed attempt key makes a later case's save the same one.
  */
 async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<void> {
   const usual = [0, 1, 2, 3, 4, 6];
@@ -84,7 +85,15 @@ async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<vo
     { customer_payments_from: null, supplier_payments_from: null, supplier_invoices_from: null },
     [],
   );
-  await createAdminClient()
+  const server = createAdminClient();
+  await server
+    .from('profiles')
+    .update({ first_name: 'Greta', last_name: 'Golden' })
+    .eq('id', world.users.admin.id)
+    .select('id')
+    .single()
+    .throwOnError();
+  await server
     .rpc('save_accounting_mapping', {
       p_actor_id: world.users.admin.id,
       p_organization_id: world.orgId,
