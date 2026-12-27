@@ -119,7 +119,11 @@ async function runFixture(): Promise<void> {
   );
   const { EntryHistorySkeleton } = await import('@/components/zeiterfassung/entry-history-skeleton');
   const overview = renderToStaticMarkup(<ZeiterfassungDashboardSkeleton />);
-  const requests = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton />);
+  const approvals = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="approvals" />);
+  const own = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="history" />);
+  assert.match(own, />Zeitkorrekturen<\/h2>/);
+  assert.match(own, />Vorschläge ändern die wirksame Zeit erst nach der Freigabe\.<\/p>/);
+  assert.doesNotMatch(approvals, />Zeitkorrekturen prüfen<\/h2>|>Vorschläge ändern [^<]+<\/p>/);
 
   const table = renderToStaticMarkup(<EntryHistorySkeleton layout="entries" />);
   const cards = renderToStaticMarkup(<EntryHistorySkeleton layout="activities" />);
@@ -131,11 +135,13 @@ async function runFixture(): Promise<void> {
     const words = JSON.stringify(entry);
     assert.equal(screen.includes('Anträge'), entry.tab, `the tab „Anträge“: ${words}`);
     assert.equal(screen.includes(overview), entry.view === 'overview', `the overview: ${words}`);
-    assert.equal(screen.includes(requests), entry.view !== 'overview', `the requests: ${words}`);
+    assert.equal(screen.includes(approvals), entry.view === 'approvals', `the review queue: ${words}`);
+    assert.equal(screen.includes(own), entry.view === 'history', `the own corrections: ${words}`);
     if (entry.view === 'approvals') {
       assert.ok(screen.includes('Urlaubsanträge') && screen.includes('Genehmigter Urlaub'), words);
-      assert.equal(screen.match(/data-slot="list-row"/g)?.length, 6, words);
-      for (const action of ['Ablehnen', 'Genehmigen', 'Stornieren']) {
+      assert.equal(screen.match(/data-slot="list-row"/g)?.length, 8, words);
+      assert.equal(screen.split('Ablehnen').length, 6, words);
+      for (const action of ['Genehmigen', 'Stornieren']) {
         assert.equal(screen.split(action).length, 4, words);
       }
     }
