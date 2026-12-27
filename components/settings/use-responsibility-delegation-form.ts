@@ -230,6 +230,17 @@ function useAbsentSubstituteChoice({
   };
 }
 
+/** Once the page confirms a refusal, current eligibility takes over, including a later reinstatement. */
+function usePersonErrors({ delegator, substitute }: DelegationEntries, problems: DelegationPersonErrors) {
+  const state = useState<DelegationPersonErrors>({});
+  const [errors, setErrors] = state;
+  if (delegator && errors.delegator && problems.delegator === errors.delegator)
+    setErrors({ ...errors, delegator: undefined });
+  else if (substitute && errors.substitute && problems.substitute === errors.substitute)
+    setErrors({ ...errors, substitute: undefined });
+  return state;
+}
+
 /** Field state, validation and submission of one responsibility's delegation dialog. */
 export function useResponsibilityDelegationForm({
   data,
@@ -247,8 +258,8 @@ export function useResponsibilityDelegationForm({
   const { delegator, substitute, validFrom, validUntil } = entries;
   const { run: runSave, isPending: isSaving } = useServerAction(createResponsibilityDelegation);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [personErrors, setPersonErrors] = useState<DelegationPersonErrors>({});
   const problems = personProblems(entries, baseHolders, data.people);
+  const [personErrors, setPersonErrors] = usePersonErrors(entries, problems);
   const dateRangeError = validUntil < validFrom ? 'Das Enddatum darf nicht vor dem Startdatum liegen.' : null;
   const canSave = !problems.delegator && !problems.substitute && dateRangeError === null;
   const absentChoice = useAbsentSubstituteChoice({

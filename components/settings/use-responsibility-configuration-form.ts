@@ -43,7 +43,7 @@ const withPerson = (ids: string[], employeeRecordId: string, checked: boolean | 
 type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] };
 
 type PreviewRequest = {
-  membershipAndDelegations: string;
+  effectInputs: string;
   configurationId: string | null;
   selection: Selection;
   effect: ResponsibilityPreview;
@@ -57,15 +57,17 @@ function usePreviewResult(
   isSaving: boolean,
 ) {
   const { people, businessDate, delegations } = data;
-  // A promotion or a substitution can change the effect without a new rule version.
-  const membershipAndDelegations = useMemo(
+  const { holders } = data.effective[responsibility];
+  // A promotion, a suspension or a substitution can change the effect without a new rule version.
+  const effectInputs = useMemo(
     () =>
       JSON.stringify([
         businessDate,
+        holders.map(({ employeeRecordId, isLastingHolder }) => [employeeRecordId, isLastingHolder]),
         people.map(({ employeeRecordId, role }) => [employeeRecordId, role]),
         delegations.filter((entry) => entry.responsibility === responsibility),
       ]),
-    [businessDate, people, delegations, responsibility],
+    [businessDate, holders, people, delegations, responsibility],
   );
   const [result, setResult] = useState<PreviewRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,13 +81,13 @@ function usePreviewResult(
     result &&
     !isSaving &&
     (result.selection !== chosen ||
-      result.membershipAndDelegations !== membershipAndDelegations ||
+      result.effectInputs !== effectInputs ||
       (configurationId !== result.configurationId &&
         configurationId !== result.effect.expectedConfigurationId))
   ) {
     outdated();
   }
-  return { membershipAndDelegations, preview: result?.effect ?? null, setResult, error, setError, outdated };
+  return { effectInputs, preview: result?.effect ?? null, setResult, error, setError, outdated };
 }
 
 function useChosenHolders(people: ResponsibilityPerson[]) {
@@ -119,7 +121,7 @@ function useHolderSelection({
   const { chosen, setChosen } = useChosenHolders(data.people);
   const { mode, selectedIds } = chosen ?? saved;
   const result = usePreviewResult(configurationId, data, responsibility, chosen, isSaving);
-  const { setError, setResult, membershipAndDelegations } = result;
+  const { setError, setResult, effectInputs } = result;
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [holderError, setHolderError] = useState<string | null>(null);
   const revision = useRef(0);
@@ -165,7 +167,7 @@ function useHolderSelection({
         setError(responsibilityErrorMessage(result.error));
         return;
       }
-      setResult({ configurationId, membershipAndDelegations, selection, effect: result.preview });
+      setResult({ configurationId, effectInputs, selection, effect: result.preview });
     } catch {
       if (requestedRevision === revision.current) setError(ERROR_MESSAGES.save_failed);
     } finally {
