@@ -43,17 +43,17 @@ export const ORDER_FILTERS = {
 export function OrderTools({
   phone,
   desktop,
-  actions,
+  children,
 }: {
   phone: ReactNode;
   desktop: ReactNode;
-  actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <>
       <div className="md:hidden">{phone}</div>
       <div className="hidden min-w-0 flex-wrap gap-2.5 md:flex">{desktop}</div>
-      {actions ?? (
+      {children ?? (
         <>
           <ButtonSkeleton variant="outline">
             <ShoppingCart /> Im Shop bestellen

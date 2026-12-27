@@ -168,13 +168,13 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
         ...inventoryPrimary(filters.tab),
         kind: 'action',
         onClick: filters.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
-        pending: filters.tab === 'orders' && layers.orderPending,
+        pending: filters.tab === 'orders' ? layers.orderPending : !!editing.item.pendingDraft,
       }}
     >
       <InventoryTabFrame
         overview={overview}
         history={props.history}
-        onCreateItem={editing.item.openCreate}
+        item={editing.item}
         stale={stale}
         navigation={navigation}
         filters={filters}
@@ -367,7 +367,7 @@ function tabTools(
   history: InventoryMovementPage | null,
   filters: Filters,
   busy: boolean,
-  onCreateItem: () => void,
+  item: Editing['item'],
 ) {
   const { tab } = filters;
   const orders = tab === 'orders';
@@ -398,18 +398,12 @@ function tabTools(
     return {
       chips,
       filters: (
-        <OrderTools
-          phone={phone}
-          desktop={desktop}
-          actions={
-            <>
-              <IdsShopAction locations={overview.locations} />
-              <Button variant="outline" onClick={onCreateItem}>
-                Artikel anlegen
-              </Button>
-            </>
-          }
-        />
+        <OrderTools phone={phone} desktop={desktop}>
+          <IdsShopAction locations={overview.locations} />
+          <Button variant="outline" onClick={item.openCreate} pending={!!item.pendingDraft}>
+            Artikel anlegen
+          </Button>
+        </OrderTools>
       ),
     };
   return {
@@ -424,7 +418,7 @@ function tabTools(
 function InventoryTabFrame({
   overview,
   history,
-  onCreateItem,
+  item,
   stale,
   navigation,
   filters,
@@ -432,7 +426,7 @@ function InventoryTabFrame({
 }: {
   overview: InventoryOverview;
   history: InventoryMovementPage | null;
-  onCreateItem: () => void;
+  item: Editing['item'];
   /** The last refresh failed, so the lists may be out of date. */
   stale: boolean;
   navigation: Navigation;
@@ -466,7 +460,7 @@ function InventoryTabFrame({
   return (
     <InventoryResults
       {...frame}
-      {...tabTools(overview, history, filters, navigation.busy, onCreateItem)}
+      {...tabTools(overview, history, filters, navigation.busy, item)}
       results={results(
         hasOwnFilters(tab) ? (
           <>{children}</>

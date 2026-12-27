@@ -166,6 +166,18 @@ test('a tab whose read was given up does not come back with the next filter', as
   await expect(tab(/^Alle Artikel/)).toHaveAttribute('aria-selected', 'true');
 });
 
+test('a timed-out order reset restores the status and supplier of the visible list', async ({ page }) => {
+  const supplier = 'b0000000-0000-4000-8000-000000000001';
+  const url = `/ui-contracts?tab=orders&orderState=bestellt&supplier=${supplier}`;
+  await page.evaluate((href) => window.listNavigationContract.commit(href), url);
+  const filters = page.getByLabel('Bestellfilter', { exact: true });
+  await expect(filters).toHaveText(`bestellt ${supplier}`);
+  await page.getByRole('button', { name: 'Alle Bestellungen zeigen' }).click();
+  await expect(filters).toHaveText('all all');
+  await page.clock.runFor(15_001);
+  await expect(filters).toHaveText(`bestellt ${supplier}`);
+});
+
 test('a queued return to the current URL stays pending until dispatched and then settles', async ({
   page,
 }) => {

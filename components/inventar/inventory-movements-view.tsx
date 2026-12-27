@@ -9,13 +9,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
-import type { InventoryMovementHistoryEntry } from '@/lib/inventory/types';
+import type { InventoryMovementHistoryEntry, InventoryMovementPage } from '@/lib/inventory/types';
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import type { InventoryMovementPage } from '@/lib/inventory/types';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
 
 /** The office's history, with its own retry. A vanished page keeps just the way back. */
@@ -99,7 +98,7 @@ export function MovementDate({
   );
 }
 
-function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: () => void }): ReactElement {
+function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: () => void }) {
   return hasAny ? (
     <EmptyState
       title="Keine Bewegungen gefunden"
@@ -132,9 +131,8 @@ function MovementEndLabel({ end }: { end: MovementEnd }) {
       </TextLink>
     );
   const slash = end.label.indexOf('/');
-  return slash < 0 ? (
-    <>{end.label}</>
-  ) : (
+  if (slash < 0) return end.label;
+  return (
     <>
       {end.label.slice(0, slash + 1)}
       <wbr />
