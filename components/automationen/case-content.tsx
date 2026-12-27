@@ -65,7 +65,7 @@ const LIVE_TABLES = [
   'offers',
   'personnel_document_releases',
   'personnel_documents',
-  'profiles',
+  'profile_signals',
   'projects',
   'service_cases',
 ] as const;

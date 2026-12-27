@@ -5,6 +5,8 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
+import { recordingTimeLimit } from '@/lib/time-tracking/action-schemas';
+import { keepsRecordedTime } from './recorded-time';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {
   CROSSES_MIDNIGHT,
@@ -12,6 +14,7 @@ import {
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  mergeLiveEdit,
   movesStartOfRunningBreak,
   splitSource,
 } from './merge-proposal';
@@ -331,11 +334,14 @@ async function mergeProposal(
     });
   }
   if (submission.kind === 'split') return splitSource(before, proposed, end, submission.operationId);
+  if (submission.kind === 'edit') {
+    const edited = mergeLiveEdit(before, proposed, submission.source?.originalTimestamp);
+    return edited.success && movesStartOfRunningBreak(before.facts, edited.snapshot.facts)
+      ? CROSSES_MIDNIGHT
+      : edited;
+  }
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
-  if (!snapshot) return { success: false, error: 'activity_context_required' };
-  if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
-    return CROSSES_MIDNIGHT;
-  return { success: true, snapshot };
+  return snapshot ? { success: true, snapshot } : { success: false, error: 'activity_context_required' };
 }
 
 /**
@@ -401,6 +407,14 @@ export async function proposeSubmission(input: {
   if (!merged.success) return merged;
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };
+  }
+  // A deletion can turn a recorded break boundary into a clock-in or clock-out without setting a time.
+  if (submission.kind !== 'delete') {
+    const tooOld = recordingTimeLimit();
+    if (
+      merged.snapshot.facts.some((fact) => tooOld(fact.timestamp) && !keepsRecordedTime(before.facts, fact))
+    )
+      return { success: false, error: 'recorded_time_too_old' };
   }
   if (exceedsLongestOpenTime(merged.snapshot.facts)) {
     return { success: false, error: 'correction_open_time_too_long' };

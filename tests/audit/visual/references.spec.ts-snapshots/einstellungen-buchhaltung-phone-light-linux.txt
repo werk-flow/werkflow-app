@@ -1,0 +1,43 @@
+Buchhaltung
+Für die DATEV-Dateien an deine Steuerberatung.
+Dokumente & Briefpapier
+Rechnungen
+Buchhaltung
+Großhändler
+Angaben der Steuerberatung
+Frag sie nach diesen Angaben.
+Beraternummer
+*
+Pflichtfeld
+Mandantennummer
+*
+Pflichtfeld
+Kontenrahmen
+*
+Pflichtfeld
+SKR03
+SKR04
+Stornorechnungen buchen als
+*
+Pflichtfeld
+Generalumkehr
+Gegenbuchung
+Stellen der Sachkonten
+*
+Pflichtfeld
+Debitorennummern haben eine Stelle mehr.
+Wirtschaftsjahr beginnt im
+*
+Pflichtfeld
+Monat wählen
+Rechnungen übergeben ab
+*
+Pflichtfeld
+Datum wählen
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
+Nicht eingestempelt

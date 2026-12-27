@@ -83,6 +83,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     ...config,
     name,
     slug: 'werkflow',
+    owner: 'werk-flow',
     version: '0.1.0',
     scheme: applicationId,
     orientation: 'portrait',
@@ -106,6 +107,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       // expo-secure-store adds biometrics and expo-network declares Wi-Fi access it never uses.
       // Expo's template adds storage (also in expo-file-system), overlays and vibration.
       // The debug manifests declare the performance monitor's overlay separately.
+      // expo-application asks Google Play who referred the install; the app never reads that.
       blockedPermissions: [
         'android.permission.USE_BIOMETRIC',
         'android.permission.USE_FINGERPRINT',
@@ -114,6 +116,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.VIBRATE',
+        'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
       ],
     },
     plugins: [
@@ -141,9 +144,13 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],
     experiments: { typedRoutes: true },
-    // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).
-    updates: { enabled: false },
-    extra: { variant },
+    runtimeVersion: { policy: 'fingerprint' },
+    updates: {
+      enabled: variant === 'test',
+      ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
+      requestHeaders: { 'expo-channel-name': variant },
+    },
+    extra: { variant, eas: { projectId: 'bf08a3e9-a3ef-4ce4-bb22-8f9573a9cb79' } },
   };
   return forBuild(app, variant);
 }

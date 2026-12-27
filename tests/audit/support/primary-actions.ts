@@ -33,7 +33,7 @@ export async function expectPrimaryActions(
   page: Page,
   identity: string,
   testInfo: TestInfo,
-  options: { soft?: boolean; mainIdentity?: string } = {},
+  options: { soft?: boolean; mainIdentity?: string; limits?: Partial<Record<string, number>> } = {},
 ): Promise<void> {
   await nextFrames(page);
   const regions = await page.evaluate(filledPrimaryActions, null);
@@ -47,7 +47,7 @@ export async function expectPrimaryActions(
         ? (options.mainIdentity ?? identity.replace(/:dialog:[^:]+:[^:]+:/, ':page::ready:'))
         : identity;
     const key = `${regionIdentity}:${region}`;
-    const accepted = baseline[key];
+    const accepted = (options.limits ?? baseline)[key];
     const check = options.soft ? expect.soft : expect;
     check(actions.length, `${key}: ${actions.join(', ')}; keep one filled primary`).toBeLessThanOrEqual(
       accepted ?? 1,

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('a manual entry refused for a session open elsewhere names that organization only to its members', async () => {
+test('manual starts need an end in the future, ignore midnight ends and name an open organization only to members', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/manual-entry-other-organization.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

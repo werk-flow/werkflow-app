@@ -1,30 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { CalendarView } from './calendar-container';
 
 /** True below the `sm` breakpoint, where the calendar draws lists instead of grids. */
 export function usePhoneQuery(): boolean {
   return useMediaQuery('(max-width: 639px)');
-}
-
-/** The rendered height of the element, following resizes. */
-export function useObservedHeight(
-  elementRef: React.RefObject<HTMLElement | null>,
-  initialHeight: number,
-): number {
-  const [height, setHeight] = useState(initialHeight);
-  useEffect(() => {
-    const headerEl = elementRef.current;
-    if (!headerEl) return;
-    const updateHeights = () => setHeight(headerEl.getBoundingClientRect().height);
-    updateHeights();
-    const observer = new ResizeObserver(updateHeights);
-    observer.observe(headerEl);
-    return () => observer.disconnect();
-  }, [elementRef]);
-  return height;
 }
 
 /**

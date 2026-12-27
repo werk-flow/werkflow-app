@@ -58,7 +58,9 @@ function endWithoutClockOut(
   const lastBreak = editedBreaks.find((workBreak) => workBreak.breakEndEntry?.id === end.id);
   if (lastBreak?.breakEnd) return lastBreak.breakEnd;
   const recordedEnd = new Date(end.timestamp);
-  return editedBlockDate ? applyDatePart(recordedEnd, editedBlockDate) : recordedEnd;
+  return editedBlockDate
+    ? applyDatePart(recordedEnd, editedBlockDate, end.timestamp, end.entryType)
+    : recordedEnd;
 }
 
 /**
@@ -78,7 +80,7 @@ export function useEntryDetailsDisplayedBreaks(
     entryUserId,
     entryOrganizationId,
   } = snapshot;
-  const { breakPolicy, breakDayPosition, clockOut: endEntry } = interactiveSession;
+  const { breakPolicy, breakDayPosition, clockOut: endEntry, boundaryAt } = interactiveSession;
   const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = draft;
 
   const blockStart = editedClockIn ?? clockInDate;
@@ -87,8 +89,8 @@ export function useEntryDetailsDisplayedBreaks(
       editedClockOut ??
       clockOutDate ??
       endWithoutClockOut(endEntry, editedBreaks, editedBlockDate) ??
-      new Date(),
-    [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate],
+      (boundaryAt ? new Date(boundaryAt) : new Date()),
+    [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate, boundaryAt],
   );
 
   const automaticDisplayBreaks = useMemo(
@@ -110,7 +112,12 @@ export function useEntryDetailsDisplayedBreaks(
       isAutomaticBreakMode,
     ],
   );
-  const displayedBreaks = isAutomaticBreakMode ? automaticDisplayBreaks : editedBreaks;
+  // A delegate gets the computed breaks alone, without the rest of the day's minutes.
+  const displayedBreaks = !isAutomaticBreakMode
+    ? editedBreaks
+    : !draft.isEditing && !breakDayPosition && interactiveSession.breaks
+      ? buildEditableBreaks(interactiveSession.breaks)
+      : automaticDisplayBreaks;
   const breakMinutes = (workBreak: EditableBreak) => getBreakMinutesInBlock(workBreak, blockStart, blockEnd);
   const totalBreakMinutes = displayedBreaks.reduce((total, workBreak) => total + breakMinutes(workBreak), 0);
   const totalWorkMinutes = blockStart ? getBlockWorkMinutes(blockStart, blockEnd, displayedBreaks) : null;
