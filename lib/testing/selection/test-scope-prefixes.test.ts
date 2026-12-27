@@ -48,6 +48,8 @@ test('every hook is either registered under one feature scope or listed as share
     'use-code-failure.ts',
     // The draft of forms that stay editable while they save: inventory, settings, job and personnel forms.
     'use-form-draft.ts',
+    // Settings forms and „Offene Posten“ keep the last successful read when a refresh fails.
+    'use-group-read.ts',
     'use-hydrated.ts',
     'use-list-navigation.ts',
     'use-live-view.ts',
