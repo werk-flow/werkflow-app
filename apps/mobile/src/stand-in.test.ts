@@ -492,14 +492,15 @@ test('a ticket renewal preserves uploaded bytes and cannot replace a registered 
     organizationId = crypto.randomUUID(),
     jobId = crypto.randomUUID(),
     documentId = crypto.randomUUID();
-  const reports = createStandInReports('https://example.test', { userId, organizationId }, () => true);
+  let assigned = true;
+  const reports = createStandInReports('https://example.test', { userId, organizationId }, () => assigned);
   const ticket = () => reports.ticket({ jobId, documentId, contentType: 'image/jpeg', sizeBytes: 3 });
   ticket();
   reports.store(documentId, new Uint8Array([0xff, 0xd8, 0xff]));
   ticket();
   expect(reports.stateOf(documentId)?.state).toBe('uploaded');
   const capturedAt = '2026-12-24T11:00:00Z';
-  const register = (uploaderId: string) =>
+  const register = (uploaderId: string, changes: { fileName?: string; jobId?: string } = {}) =>
     reports.take({
       operations: [
         {
@@ -508,12 +509,17 @@ test('a ticket renewal preserves uploaded bytes and cannot replace a registered 
           capturedAt,
           sentAt: capturedAt,
           organizationId,
-          payload: { documentId, jobId, uploaderId, fileName: 'Foto.jpg' },
+          payload: { documentId, jobId, uploaderId, fileName: 'Foto.jpg', ...changes },
         },
       ],
     }).results[0];
   expect(register(crypto.randomUUID())).toMatchObject({ outcome: 'retry', code: 'unauthenticated' });
   expect(register(userId)?.code).toBe('accepted');
-  expect(ticket()).toMatchObject({ code: 'idempotency_conflict' });
-  expect(reports.stateOf(documentId)?.state).toBe('registered');
+  for (assigned of [true, false]) {
+    expect(register(userId, { fileName: ' Foto.jpg ' })?.code).toBe('replayed');
+    expect(register(userId, { fileName: 'Neu.jpg' })?.code).toBe('idempotency_conflict');
+    expect(register(userId, { jobId: crypto.randomUUID() })?.code).toBe('idempotency_conflict');
+    expect(ticket()).toMatchObject({ outcome: 'rejected', code: 'idempotency_conflict' });
+    expect(reports.stateOf(documentId).state).toBe('registered');
+  }
 });

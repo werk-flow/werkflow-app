@@ -161,8 +161,6 @@ export function createOutboxStore(device: DeviceStore) {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   };
-  const holdsAny = (): Promise<boolean> =>
-    device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null);
 
   return {
     /**
@@ -214,28 +212,6 @@ export function createOutboxStore(device: DeviceStore) {
         }
         return false;
       }),
-    /** Whether anybody's events wait on this phone. */
-    holdsAny,
-    /**
-     * Tells `show` that now and after each change. A store that does not answer says nothing. Answers the call
-     * that ends it.
-     */
-    watchAny(show: (waits: boolean) => void): () => void {
-      let latest = 0;
-      const look = (): void => {
-        const turn = (latest += 1);
-        holdsAny().then(
-          (waits) => turn === latest && show(waits),
-          () => undefined,
-        );
-      };
-      const end = subscribe(look);
-      look();
-      return () => {
-        latest = -1;
-        end();
-      };
-    },
   };
 }
 

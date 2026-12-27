@@ -4,7 +4,7 @@ import { createUnsentWork, type UnsentCount, type WorkKind } from './unsent-work
 import { expect, test } from 'bun:test';
 import { newReportForm } from '../reports/report-form';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
-import { anna, app, BREAK, quiet } from './fixtures';
+import { accepted, anna, app, BREAK, quiet } from './fixtures';
 
 const JOB = 'c0000000-0000-4000-8000-000000000001';
 const REPORT = 'f0000000-0000-4000-8000-000000000001';
@@ -178,4 +178,31 @@ test('a failed notice read is visible and can be retried while blocked', async (
   await notice.retry();
   expect(seen.at(-1)).toEqual(['time', 'reports']);
   notice.end();
+});
+
+test('whoever watches the phone hears that time waits, that it no longer does, and nothing after the end', async () => {
+  const { server, signIn, press, outbox, work } = app();
+  server.reply = () => 'cut';
+  await signIn('anna');
+  const heard: (WorkKind[] | null)[] = [];
+  const { end } = work.watch(
+    () => () => undefined,
+    (kinds) => heard.push(kinds),
+  );
+  await quiet();
+  expect(heard.at(-1)).toEqual([]);
+  await outbox.save(press('end'));
+  await quiet();
+  expect(heard.at(-1)).toEqual(['time']);
+  server.reply = () => accepted(4);
+  await outbox.send();
+  await quiet();
+  expect(heard.at(-1)).toEqual([]);
+  const until = heard.length;
+  end();
+  server.reply = () => 'cut';
+  await outbox.save(press('switch', BREAK));
+  await quiet();
+  expect(await work.held()).toEqual(['time']);
+  expect(heard).toHaveLength(until);
 });

@@ -1495,12 +1495,12 @@ describe('a damaged store, in which unsent time may lie', () => {
     session.signOutHere();
     await quiet();
     await signIn('ben');
-    const { store, device } = app(phone);
+    const { store, device, work } = app(phone);
     expect(await failureOf(store.read(ben))).toMatchObject({ reason: 'unreadable' });
     await expectKept();
     if (phone.database.phone.file) phone.database.phone.file.damage = DAMAGES[0];
     await device.replace();
-    expect(await store.holdsAny()).toBe(false);
+    expect(await work.held()).toEqual([]);
   });
 
   test('a change of organization asks too, and leaves it as it is', async () => {

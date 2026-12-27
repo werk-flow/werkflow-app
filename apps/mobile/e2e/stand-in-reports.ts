@@ -19,7 +19,7 @@ import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 // The photos and Arbeitsnachweise of one person in one organization. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
 
-type Upload = { jobId: string; contentType: string; start: string | null; registered: boolean };
+type Upload = { jobId: string; contentType: string; start: string | null; registeredName: string | null };
 const CONFLICT: FieldSyncVerdict = { outcome: 'rejected', code: 'idempotency_conflict' };
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 const ACCEPTED: FieldSyncVerdict = { outcome: 'accepted', code: 'accepted' };
@@ -44,13 +44,17 @@ export function createStandInReports(
     const wrongPerson = { operationId, ...UNAUTHENTICATED };
     if (actorUserId && actorUserId.toLowerCase() !== owner.userId.toLowerCase()) return wrongPerson;
     if (kind === DOCUMENT_REGISTER_KIND) {
-      const { documentId, jobId, uploaderId } = documentRegisterPayloadSchema.parse(payload);
+      const { documentId, jobId, uploaderId, fileName } = documentRegisterPayloadSchema.parse(payload);
       const upload = uploads.get(documentId);
       if (uploaderId !== owner.userId) return wrongPerson;
+      if (upload?.registeredName)
+        return {
+          operationId,
+          ...(upload.jobId === jobId && upload.registeredName === fileName ? REPLAYED : CONFLICT),
+        };
       if (!allowed(jobId) || (upload && upload.jobId !== jobId)) return denied;
       if (!upload?.start) return { operationId, outcome: 'retry', code: 'upload_missing' };
-      if (upload.registered) return { operationId, ...REPLAYED };
-      upload.registered = true;
+      upload.registeredName = fileName;
       return { operationId, ...ACCEPTED };
     }
     if (kind !== WORK_ARTIFACT_DRAFT_KIND) throw new Error(`The stand-in writes no ${kind}.`);
@@ -63,7 +67,8 @@ export function createStandInReports(
     if (!allowed(jobId)) return denied;
     if (
       !photos.every(
-        ({ documentId }) => uploads.get(documentId)?.registered && uploads.get(documentId)?.jobId === jobId,
+        ({ documentId }) =>
+          uploads.get(documentId)?.registeredName && uploads.get(documentId)?.jobId === jobId,
       )
     )
       return { operationId, ...INVALID };
@@ -74,10 +79,10 @@ export function createStandInReports(
   return {
     ticket(body: unknown) {
       const { documentId, contentType, jobId } = jobPhotoUploadTicketRequestSchema.parse(body);
-      if (!allowed(jobId)) return null;
       const existing = uploads.get(documentId);
-      if (existing?.registered) return CONFLICT;
-      if (!existing) uploads.set(documentId, { jobId, contentType, start: null, registered: false });
+      if (existing?.registeredName) return CONFLICT;
+      if (!allowed(jobId)) return null;
+      if (!existing) uploads.set(documentId, { jobId, contentType, start: null, registeredName: null });
       return {
         documentId,
         contentType,
@@ -89,16 +94,15 @@ export function createStandInReports(
     store(documentId: string, bytes: Uint8Array): boolean {
       const upload = uploads.get(documentId);
       if (upload && !allowed(upload.jobId)) return false;
-      if (upload?.registered) return false;
+      if (upload?.registeredName) return false;
       if (upload) upload.start = Buffer.from(bytes.subarray(0, 3)).toString('hex');
       return upload !== undefined;
     },
     stateOf(documentId: string) {
       const upload = uploads.get(documentId);
-      if (upload && !allowed(upload.jobId)) return null;
       const state = !upload
         ? 'none'
-        : upload.registered
+        : upload.registeredName
           ? 'registered'
           : upload.start
             ? 'uploaded'
@@ -128,7 +132,7 @@ export function createStandInReports(
         title,
         photos: photos.length,
       })),
-      photos: [...uploads.values()].filter(({ registered }) => registered).length,
+      photos: [...uploads.values()].filter(({ registeredName }) => registeredName).length,
       jpeg: [...uploads.values()].every(
         ({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff',
       ),
