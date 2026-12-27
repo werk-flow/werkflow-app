@@ -15,10 +15,11 @@ const boundaryIn = '20000000-0000-4000-8000-000000000005';
 const closedDelete = '20000000-0000-4000-8000-000000000006';
 const movedEdit = '20000000-0000-4000-8000-000000000007';
 const openDelete = '20000000-0000-4000-8000-000000000008';
+const employee = '40000000-0000-4000-8000-000000000001';
 const entry = (id: string, entryType: string, timestamp: string) => ({
   id,
   organization_id: organization,
-  user_id: 'employee',
+  user_id: employee,
   entry_type: entryType,
   timestamp,
   job_id: null,
@@ -40,7 +41,7 @@ const changeRequest = (
   organization_id: organization,
   entry_id: entryId,
   paired_entry_id: pairedEntryId,
-  requested_by: 'employee',
+  requested_by: employee,
   change_type: changeType,
   proposed_timestamp: null,
   original_timestamp: originalTimestamp,
@@ -53,7 +54,7 @@ const changeRequest = (
 const tables: InMemoryTables = {
   organization_members: [
     { user_id: 'caller', organization_id: organization, role: 'admin' },
-    { user_id: 'employee', organization_id: organization, role: 'employee' },
+    { user_id: employee, organization_id: organization, role: 'employee' },
   ],
   time_entries: [
     entry(closedIn, 'clock_in', '2026-03-10T07:00:00.000Z'),
@@ -115,24 +116,40 @@ mock.module('@/lib/data/cached', () => ({
 const { updateEntry, deleteEntry, deleteEntriesBatch } = await import(
   '@/lib/time-tracking/entry-write-actions'
 );
+const { saveEntryBlock } = await import('@/lib/time-tracking/entry-block-actions');
 const { reviewChangeRequest } = await import('@/lib/time-tracking/review-actions');
 const refused = { success: false, error: 'period_closed' };
+/** Moves one recorded time, as the calendar's details save it. */
+const moveTime = (id: string, timestamp: string) => {
+  const version = String((tables.time_entries ?? []).find((row) => row.id === id)?.updated_at);
+  return saveEntryBlock({
+    organizationId: organization,
+    userId: employee,
+    entries: [{ id, version }],
+    changes: [{ id, timestamp }],
+    addedBreaks: [],
+    removedIds: [],
+  });
+};
 
 // An entry of the closed month keeps its time, also when the new time lies in an open month.
-assert.deepEqual(await updateEntry(closedIn, { timestamp: '2026-03-10T07:30:00.000Z' }), refused);
-assert.deepEqual(await updateEntry(closedOut, { timestamp: '2026-04-03T15:00:00.000Z' }), refused);
+assert.deepEqual(await moveTime(closedIn, '2026-03-10T07:30:00.000Z'), refused);
+assert.deepEqual(await moveTime(closedOut, '2026-04-03T15:00:00.000Z'), refused);
 assert.deepEqual(await updateEntry(closedIn, { jobId: null }), refused);
+assert.deepEqual(await updateEntry(closedIn, { entryType: 'break_end' }), refused);
 assert.equal(timestampOf(closedIn), '2026-03-10T07:00:00.000Z');
 assert.equal(timestampOf(closedOut), '2026-03-10T15:00:00.000Z');
 
 // An entry of an open month never moves into the closed month.
-assert.deepEqual(await updateEntry(openIn, { timestamp: '2026-03-20T07:00:00.000Z' }), refused);
+assert.deepEqual(await moveTime(openIn, '2026-03-20T07:00:00.000Z'), refused);
 assert.equal(timestampOf(openIn), '2026-04-02T07:00:00.000Z');
 
 // The period boundary is the Europe/Berlin date, and a closed period of
 // another organization does not lock this one.
-assert.equal((await updateEntry(boundaryIn, { timestamp: '2026-03-31T22:45:00.000Z' })).success, true);
-assert.equal((await updateEntry(openOut, { timestamp: '2026-04-02T15:30:00.000Z' })).success, true);
+assert.equal((await moveTime(boundaryIn, '2026-03-31T22:45:00.000Z')).success, true);
+assert.equal((await moveTime(openOut, '2026-04-02T15:30:00.000Z')).success, true);
+assert.equal((await updateEntry(boundaryIn, { jobId: null })).success, true);
+assert.equal((await updateEntry(openOut, { jobId: null })).success, true);
 assert.equal(timestampOf(openOut), '2026-04-02T15:30:00.000Z');
 
 // A direct delete refuses as soon as one named entry lies in the closed month.

@@ -16,7 +16,7 @@ import {
   submitSignupForm,
 } from '../golden/support/steps/organization';
 import { visibleText, textInDom } from '../golden/support/steps/shared';
-import { clockInOnJob, clockOut } from '../golden/support/steps/time-tracking';
+import { clockInOnJob, clockOut } from '../golden/support/steps/time-clock';
 import { createJob } from '../golden/support/steps/work';
 import { createSignedDownloadUrl } from '../../lib/storage/r2';
 import { goldenTestEmail } from '../golden/support/seed';

@@ -19,7 +19,6 @@ import {
   weekEntries,
   weekMissesEnd,
   weekSeconds,
-  workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
@@ -199,28 +198,27 @@ if (ownProcess)
             expect({ work, rest }).toEqual(weekSeconds(time, days));
             // The preparation reads from the day before the period on.
             const read = { ...days, start: addLocalDays(days.start, -1) };
-            const missesEnd = weekMissesEnd(time, read) || workAfterBreakMissesEnd(time, read);
+            const missesEnd = weekMissesEnd(time, read);
             expect(blocked).toEqual(missesEnd ? ['missing_clock'] : []);
           },
         ),
       );
     });
 
-    test('older break starts that wait or were refused: the approved entries count as in the week, or a missing end blocks', async () => {
+    test('older break starts and ends that wait or were refused: the approved entries count as in the week, or a missing end blocks', async () => {
       const status = fc.constantFrom('approved' as const, 'pending' as const, 'rejected' as const);
       const shift = fc.record({
         minutes: fc.uniqueArray(fc.integer({ min: 0, max: 24 * 60 }), { minLength: 6, maxLength: 6 }),
-        first: status,
-        second: status,
+        breaks: fc.tuple(status, status, status, status),
       });
       await fc.assert(
-        fc.asyncProperty(shift, async ({ minutes, first, second }) => {
+        fc.asyncProperty(shift, async ({ minutes, breaks }) => {
           const shiftOf = [
             ['clock_in', 'approved'],
-            ['break_start', first],
-            ['break_end', 'approved'],
-            ['break_start', second],
-            ['break_end', 'approved'],
+            ['break_start', breaks[0]],
+            ['break_end', breaks[1]],
+            ['break_start', breaks[2]],
+            ['break_end', breaks[3]],
             ['clock_out', 'approved'],
           ] as const;
           const instants = minutes.toSorted((a, b) => a - b).map((minute) => at('00:00') + minute * 60_000);

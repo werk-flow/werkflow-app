@@ -7,7 +7,12 @@ import { resolveManagerContext } from '@/lib/org/manager-context';
 import { readProfileNamesById } from '@/lib/orders/billing-time-reads';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
+import {
+  LIST_ROW_CAP,
+  RANGE_NOT_SATISFIABLE,
+  readCompleteRows,
+  readInBatches,
+} from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { readOrderGoodsReceipts } from './goods-receipt-reads';
@@ -27,8 +32,6 @@ import { toNumber } from './types';
 
 const ORDER_COLUMNS =
   'id, state, supplier_order_number, kommission, created_at, created_by, cancelled_at, cancelled_by, supplier:inventory_suppliers(name), job:jobs(id, job_number, title), project:projects(id, project_number, name), location:inventory_locations(id, name)';
-/** PostgREST's answer to a range past the last row. */
-const RANGE_NOT_SATISFIABLE = 'PGRST103';
 
 const ORDER_LINE_COLUMNS =
   'id, position, supplier_article_number, short_text, item_id, quantity, unit, unit_text, quantity_in_base_unit, base_unit, received_quantity_in_base_unit, price_cents, price_quantity';
@@ -142,16 +145,16 @@ export async function readPurchaseOrderPage(
   );
   if (error?.code === RANGE_NOT_SATISFIABLE) {
     const counted = await orderListQuery(
-      // One row at most: only the count is read.
+      // One row, never `head: true`: an answer without a body names no error.
       admin
         .from('inventory_purchase_orders')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
         .eq('organization_id', auth.context.orgId)
         .limit(1),
       filter,
     );
-    if (!counted.error)
-      return { success: true, orders: { status: 'loaded', rows: [], total: counted.count ?? 0 } };
+    if (!counted.error && counted.count !== null)
+      return { success: true, orders: { status: 'loaded', rows: [], total: counted.count } };
     logError('readPurchaseOrderPage: count failed', counted.error);
     return { success: true, orders: { status: 'failed' } };
   }

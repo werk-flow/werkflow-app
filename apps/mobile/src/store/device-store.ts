@@ -1,0 +1,220 @@
+import { z } from '@werkflow/contracts/zod';
+
+/** An open database, as far as the store uses one. */
+export type Database = {
+  exec: (sql: string) => Promise<void>;
+  run: (sql: string, values: (string | number)[]) => Promise<void>;
+  /** The first row, or null. */
+  first: (sql: string, values?: (string | number)[]) => Promise<unknown>;
+  all: (sql: string, values: (string | number)[]) => Promise<unknown[]>;
+  close: () => Promise<void>;
+};
+
+/** The parts of the phone the store uses. `phone-database.ts` fills them with the real ones. */
+export type DatabaseParts = {
+  readKey: () => Promise<string | null>;
+  writeKey: (key: string) => Promise<void>;
+  deleteKey: () => Promise<void>;
+  /** 32 random bytes as hexadecimal digits. */
+  createKey: () => Promise<string>;
+  fileExists: () => Promise<boolean>;
+  /** Opens the file, and creates it when there is none. */
+  open: () => Promise<Database>;
+  deleteFile: () => Promise<void>;
+};
+
+/**
+ * Why nobody can read what the store holds. `unreadable`: the file or its key is gone, they do not fit
+ * each other, or the file is damaged. `unencrypted`: this build has no SQLCipher, so the store wrote
+ * nothing. Every other failure, such as a key store that is locked, passes and says nothing about the data.
+ */
+export class StoreRefusedError extends Error {
+  constructor(readonly reason: 'unreadable' | 'unencrypted') {
+    super(`The phone's store is ${reason}.`);
+  }
+}
+
+/**
+ * Each entry leads from the schema version before it to its own, counted from 1. An older app version
+ * may run on a newer schema after an update was taken back, so an entry only adds what the older code
+ * can leave alone (decision 0013, "Local store versions"). Never change an entry that shipped.
+ */
+const MIGRATIONS: readonly string[] = [
+  `CREATE TABLE day_snapshots (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    valid_until INTEGER NOT NULL,
+    snapshot TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
+  // `position` is the order of the taps. The formats of `record` and their version are
+  // @werkflow/domain's (time-outbox-schema). A record this app cannot read still names its time here.
+  `CREATE TABLE time_events (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    record TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE time_clocks (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
+];
+
+/** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
+const UNFINISHED = 'new:';
+const cipherSchema = z.object({ cipher_version: z.string().min(1) });
+const checkSchema = z.object({ quick_check: z.string() });
+const versionSchema = z.object({ user_version: z.number().int() });
+
+/** SQLite's own words for a file that a wrong key opens, and for a damaged one. */
+const saysUnreadable = (error: unknown): boolean =>
+  error instanceof Error && /file is not a database|database disk image is malformed/.test(error.message);
+
+/**
+ * What a failure on `database` means: a store nobody can read, or the failure itself. SQLCipher checks each
+ * page as it is read. A damaged one comes back as zeros, so the statement ends as `malformed`, as `SQL logic
+ * error` or even well. From then on the connection takes its own file for no database, and that is asked here.
+ */
+async function meaningOf(error: unknown, database: Database): Promise<unknown> {
+  // Without SQLCipher every encrypted file looks damaged, and the right build still reads it.
+  if (error instanceof StoreRefusedError) return error;
+  const unreadable =
+    saysUnreadable(error) || (await database.first('PRAGMA user_version').then(() => false, saysUnreadable));
+  return unreadable ? new StoreRefusedError('unreadable') : error;
+}
+
+/** Reads every page, also those behind the first one, which is all that opening a file reads. */
+async function checkWhole(database: Database): Promise<void> {
+  const { quick_check: found } = checkSchema.parse(await database.first('PRAGMA quick_check(1)'));
+  if (found !== 'ok') throw new StoreRefusedError('unreadable');
+}
+
+/** Runs `work` as one step: all of it is in the file afterwards, or none. */
+export async function inTransaction(database: Database, work: () => Promise<void>): Promise<void> {
+  await database.exec('BEGIN IMMEDIATE');
+  try {
+    await work();
+    await database.exec('COMMIT');
+  } catch (error) {
+    // SQLite may have rolled back by itself. The first error is the one that says why.
+    await database.exec('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}
+
+async function migrate(database: Database, from: number, migrations: readonly string[]): Promise<void> {
+  if (from >= migrations.length) return;
+  await inTransaction(database, async () => {
+    for (const migration of migrations.slice(from)) await database.exec(migration);
+    await database.exec(`PRAGMA user_version = ${migrations.length}`);
+  });
+}
+
+/**
+ * The phone's one encrypted database (decision 0013, "Local data on a lost phone"). It never replaces
+ * a store it cannot read with an empty one: only `replace` does, when the person asks for it. `wipe`, at a
+ * session's end, deletes it.
+ */
+export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
+  let opened: Database | null = null;
+  /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const done = queue.then(work);
+    queue = done.catch(() => undefined);
+    return done;
+  }
+
+  async function unlock(database: Database, key: string, finished: boolean): Promise<void> {
+    await database.exec(`PRAGMA key = "x'${key}'"`);
+    // SQLite without SQLCipher ignores the key without a word and would write plain text.
+    if (!cipherSchema.safeParse(await database.first('PRAGMA cipher_version')).success)
+      throw new StoreRefusedError('unencrypted');
+    // A deleted row leaves nothing behind in the file.
+    await database.exec('PRAGMA secure_delete = ON');
+    const { user_version: version } = versionSchema.parse(await database.first('PRAGMA user_version'));
+    // A finished store has a schema. Without one, something emptied the file.
+    if (finished && version === 0) throw new StoreRefusedError('unreadable');
+    await migrate(database, version, migrations);
+    if (!finished) await parts.writeKey(key);
+  }
+
+  async function open(): Promise<Database> {
+    const stored = await parts.readKey();
+    const finished = stored !== null && !stored.startsWith(UNFINISHED);
+    // A key without its file is a reinstall on the iPhone, a file without its key a restored backup.
+    if ((await parts.fileExists()) ? stored === null : finished) throw new StoreRefusedError('unreadable');
+    const key = stored?.replace(UNFINISHED, '') ?? (await parts.createKey());
+    if (stored === null) await parts.writeKey(`${UNFINISHED}${key}`);
+    const database = await parts.open();
+    try {
+      await unlock(database, key, finished);
+      return database;
+    } catch (error) {
+      const meaning = await meaningOf(error, database);
+      await database.close().catch(() => undefined);
+      throw meaning;
+    }
+  }
+
+  async function run<T>(work: (database: Database) => Promise<T>): Promise<T> {
+    const database = (opened ??= await open());
+    try {
+      return await work(database);
+    } catch (error) {
+      const meaning = await meaningOf(error, database);
+      if (meaning instanceof StoreRefusedError) {
+        opened = null;
+        await database.close().catch(() => undefined);
+      }
+      throw meaning;
+    }
+  }
+
+  /** Runs `work`, or `instead` when nobody can read the store. */
+  const runOr = (work: (database: Database) => Promise<void>, instead: () => Promise<void>): Promise<void> =>
+    run(work).catch((error: unknown) => {
+      if (!(error instanceof StoreRefusedError) || error.reason !== 'unreadable') throw error;
+      return instead();
+    });
+  /**
+   * If the file goes and the key does not, a repeated wipe finds no file and leaves the key. The next reader
+   * then hears once that the store is unreadable, and the person's tap deletes the key.
+   */
+  async function discard(): Promise<void> {
+    await parts.deleteFile();
+    await parts.deleteKey();
+  }
+
+  return {
+    /** Runs `work` alone on the open database. Throws `StoreRefusedError` when nobody can read the store. */
+    use: <T>(work: (database: Database) => Promise<T>): Promise<T> => inTurn(() => run(work)),
+    /**
+     * Runs `deletion`. A store it cannot read goes as a whole while its key is there, because the key opens
+     * what is not damaged. Without its key nobody can read the file, so that one stays.
+     */
+    wipe: (deletion: (database: Database) => Promise<void>): Promise<void> =>
+      inTurn(async () => {
+        if (!opened && !(await parts.fileExists())) return;
+        await runOr(deletion, async () => {
+          if ((await parts.readKey()) !== null) await discard();
+        });
+      }),
+    /** Deletes a store nobody can read and starts an empty one. A readable store stays as it is. */
+    replace: (): Promise<void> =>
+      inTurn(() =>
+        runOr(checkWhole, async () => {
+          await discard();
+          opened = await open();
+        }),
+      ),
+  };
+}
+
+export type DeviceStore = ReturnType<typeof createDeviceStore>;

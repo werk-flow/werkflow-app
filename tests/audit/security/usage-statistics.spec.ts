@@ -4,7 +4,7 @@ import {
   clockOut,
   clockStartSheet,
   clockStatus,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-clock';
 import { startWorkAction } from '../support/time-outbox';
 
 // Usage statistics leave only from WerkFlow's server (werk-flow/werkflow-planning#280,

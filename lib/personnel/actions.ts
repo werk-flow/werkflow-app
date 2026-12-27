@@ -147,6 +147,8 @@ export type PersonnelDetail = {
   events: EmployeeRecordEvent[];
   hasPendingInvite: boolean;
   // Present when the record is linked to a login.
+  /** The person deleted their login; the record still names them. */
+  loginDeleted: boolean;
   profileName: string | null;
   profileEmail: string | null;
 };
@@ -241,7 +243,11 @@ export async function getPersonnelDetail(
         .order('created_at', { ascending: false })
         .limit(50),
       row.user_id
-        ? admin.from('profiles').select('first_name, last_name, email').eq('id', row.user_id).maybeSingle()
+        ? admin
+            .from('profiles')
+            .select('first_name, last_name, email, login_deleted_at')
+            .eq('id', row.user_id)
+            .maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
 
@@ -268,6 +274,7 @@ export async function getPersonnelDetail(
         schedules: (schedulesResult.data ?? []).map(toWorkSchedule),
         events: (eventsResult.data ?? []).map(toEmployeeRecordEvent),
         hasPendingInvite: hasPendingInviteEmbed(row.organization_invites),
+        loginDeleted: profile !== null && profile.login_deleted_at !== null,
         profileName: profile ? formatProfileName(profile) : null,
         profileEmail: profile?.email ?? null,
       },

@@ -73,9 +73,8 @@ readonly full_run_row='if .status == "completed" then
 # A full run is ci.yml called with `full` from a job named `Full run`, so its aggregate
 # job is `Full run / Check` (.github/workflows/nightly.yml). Only a nightly, release or
 # main-full-run run on main counts: their workflow files come from the commit itself, so no
-# other branch can stand in for one, and no pull request starts them. A runner off GitHub
-# Actions posts a full run's `Full run / Check` as the CI App (check-app.sh,
-# scripts/ci/publish-check.ts), which only that runner can; another app's check run or a commit
+# other branch can stand in for one, and no pull request starts them. A
+# `Full run / Check` of the CI App (check-app.sh) counts too; another app's check run or a commit
 # status of that name counts for nothing. Every source must name this commit as its head, so a
 # run of another commit never stands in for it. Every attempt of a run counts, so a rerun still
 # running never hides its failed attempt. The newest completed full run decides; a later failure

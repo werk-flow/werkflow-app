@@ -70,8 +70,13 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     android: {
       package: applicationId,
       allowBackup: false,
-      // expo-secure-store brings them for keys behind a face or a finger, which this app does not use.
-      blockedPermissions: ['android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT'],
+      // expo-secure-store brings the first two for keys behind a face or a finger, expo-network the third,
+      // which its code never needs. This app uses none of them.
+      blockedPermissions: [
+        'android.permission.USE_BIOMETRIC',
+        'android.permission.USE_FINGERPRINT',
+        'android.permission.ACCESS_WIFI_STATE',
+      ],
     },
     plugins: [
       'expo-router',
@@ -82,8 +87,10 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       // no veil of the system over it, and light buttons in both themes.
       ['expo-navigation-bar', { enforceContrast: false, style: 'light' }],
       ['expo-font', fontFiles()],
-      // The key of the stored session (src/session/phone-vault.ts). It asks for no face or finger.
+      // The keys of the stored session and the store (src/session/phone-vault.ts, src/store/phone-database.ts). It asks for no face or finger.
       ['expo-secure-store', { faceIDPermission: false }],
+      // The store is encrypted (src/store/device-store.ts), and it searches no text.
+      ['expo-sqlite', { useSQLCipher: true, enableFTS: false }],
     ],
     experiments: { typedRoutes: true },
     // Over-the-air updates arrive with the release lanes (werk-flow/werkflow-planning#705).

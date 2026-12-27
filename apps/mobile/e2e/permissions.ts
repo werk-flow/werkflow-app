@@ -6,6 +6,8 @@
 type Allowed = Readonly<Record<string, string>>;
 
 export const ALLOWED_ANDROID_PERMISSIONS: Allowed = {
+  'android.permission.ACCESS_NETWORK_STATE':
+    'expo-network says when a connection is back, so that unsent time goes out at once.',
   'android.permission.INTERNET': 'The app talks to the WerkFlow server.',
   'android.permission.READ_EXTERNAL_STORAGE': "Expo's template adds it; no screen uses it.",
   'android.permission.SYSTEM_ALERT_WINDOW':

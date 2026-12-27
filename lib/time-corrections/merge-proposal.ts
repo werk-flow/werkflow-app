@@ -3,6 +3,7 @@ import { getLocalDayStart } from '@werkflow/domain/berlin';
 import { isSameActivitySelection } from '@/lib/time-tracking/clock-actions';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { atMidnight, canEndAtLastBreak, isSession, partsOfShiftEnd } from './shift-end';
+import { countedKindOf } from './snapshot-segments';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 import type { SubmitTimeCorrectionInput } from './validation';
@@ -102,6 +103,19 @@ export function splitSource(
   return splitPair(stored, closing, { schemaVersion: 1, facts });
 }
 
+/**
+ * The activity that a correction makes of a break from before live capture. A real break there may
+ * carry the kind „work“, so only a stored activity tells that it is a break no more. It may also name a
+ * job, which the time does not count on, as a live break names none.
+ */
+function activityOfOlderBreak(
+  { entryType }: TimeCorrectionFact,
+  kind: TimeCorrectionFact['activityKind'],
+): Partial<TimeCorrectionFact> {
+  if (entryType !== 'break_start' || (kind !== 'work' && kind !== 'callout')) return {};
+  return { jobId: null, activity: { kind, allocationKind: 'unallocated', jobId: null } };
+}
+
 export function mergeCorrectionProposal(
   kind: Exclude<SubmitTimeCorrectionInput['kind'], 'split'>,
   before: TimeCorrectionSnapshot,
@@ -113,10 +127,15 @@ export function mergeCorrectionProposal(
     const facts: TimeCorrectionFact[] = [];
     for (const fact of before.facts) {
       if (!fact.activity) {
-        facts.push({
-          ...fact,
-          ...(kind === 'reclassify' ? { activityKind: patch.activityKind } : { jobId: patch.jobId }),
-        });
+        facts.push(
+          kind === 'reclassify'
+            ? {
+                ...fact,
+                activityKind: patch.activityKind,
+                ...activityOfOlderBreak(fact, patch.activityKind),
+              }
+            : { ...fact, jobId: patch.jobId },
+        );
         continue;
       }
       const activityKind = kind === 'reclassify' ? patch.activityKind : fact.activity.kind;
@@ -239,13 +258,13 @@ function joinsBreakAtMidnight(facts: readonly TimeCorrectionFact[], index: numbe
   );
 }
 
-/** Whether the break start at `index` and the clock-in before it are one start of a break. */
+/** Whether the break start at `index` and the clock-in before it are one start of a break, or of what it became. */
 function startsInBreak(facts: readonly TimeCorrectionFact[], index: number): boolean {
   const [lead, start] = [facts[index - 1], facts[index]];
   return (
     start?.entryType === 'break_start' &&
     lead?.entryType === 'clock_in' &&
-    lead.activityKind === 'break' &&
+    (lead.activityKind === 'break' || countedKindOf(start) !== 'break') &&
     lead.userId === start.userId &&
     atOneInstant(lead, start)
   );

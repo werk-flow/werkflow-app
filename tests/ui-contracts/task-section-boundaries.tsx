@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { AufgabenTaskSection } from '@/components/aufgaben/aufgaben-task-section';
 import { toWorkHandoverTasks } from '@/lib/attention/handover-tasks';
+import type { AttentionTask } from '@/lib/attention/types';
+import type { RefusedPhoneSettlement } from '@/components/aufgaben/use-refused-phone-settlement';
 
 /** Five finished jobs wait for handover review: three show, two wait behind „Alle anzeigen“. */
 const HANDOVER_TASKS = toWorkHandoverTasks(
@@ -20,8 +22,20 @@ const HANDOVER_TASKS = toWorkHandoverTasks(
   [],
 );
 
+/** A colleague asked Admin for their account to be deleted. */
+const ACCOUNT_DELETION: AttentionTask = {
+  sourceType: 'account_deletion_request',
+  sourceId: '00000000-0000-4000-8000-000000000011',
+  userId: '00000000-0000-4000-8000-000000000012',
+  personName: 'Erika Musterfrau',
+  requestedAt: '2026-10-05T08:00:00Z',
+};
+
+/** No task here is refused phone work; the 'aufgaben' fixture settles one. */
+const NO_SETTLEMENT: RefusedPhoneSettlement = { settle: () => Promise.resolve(), failures: new Map() };
+
 export function TaskSectionsContractFixture() {
-  return <AufgabenTaskSection tasks={HANDOVER_TASKS} />;
+  return <AufgabenTaskSection tasks={[...HANDOVER_TASKS, ACCOUNT_DELETION]} settlement={NO_SETTLEMENT} />;
 }
 
 /**
@@ -37,7 +51,7 @@ export function TaskSectionsAnchorContractFixture() {
   return (
     <>
       <div style={{ height: 3000 }} />
-      <AufgabenTaskSection tasks={tasks} />
+      <AufgabenTaskSection tasks={tasks} settlement={NO_SETTLEMENT} />
     </>
   );
 }

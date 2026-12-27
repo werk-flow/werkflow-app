@@ -108,9 +108,9 @@ async function partTooLarge(scope: Locator): Promise<void> {
   await expect(amount).toBeFocused();
 }
 
-/** The note of the version „nach Aufwand“ above its empty sources. */
+/** The note of the version „nach Aufwand“ among the facts of the work. */
 async function aufwandNote(scope: Locator): Promise<void> {
-  await expect(scope.getByText(/^Abrechnungsgrundlage, Fassung 1: nach Aufwand\./)).toBeVisible();
+  await expect(scope.getByText(/^Fassung 1: nach Aufwand\./)).toBeVisible();
   await expect(scope.getByText('Noch keine freigegebene Zeit.')).toBeVisible();
 }
 

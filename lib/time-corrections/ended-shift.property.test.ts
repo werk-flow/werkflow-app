@@ -11,15 +11,17 @@ import {
   liveShift,
   olderShift,
   refusalOf,
+  storedEntries,
   storedSplit,
   together,
   type Candidate,
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
-import { MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
+import { AFTER_ALL, MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { correctedStart, openFactOf } from '@/lib/time-corrections/projection';
+import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { openFactOf, runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { validateDayEntrySequence } from '@/lib/time-tracking/validation';
@@ -35,8 +37,12 @@ const dayOf = ({ entryType, timestamp }: Pick<TimeEntry, 'entryType' | 'timestam
   oracleBerlinDate(Date.parse(timestamp) - (entryType === 'clock_out' || entryType === 'break_end' ? 1 : 0));
 
 /** The entries of each person and day, in the order they count. */
-const daysOf = (time: RecordedTime, tookAwayEnd?: ReadonlySet<string>): TimeEntry[][] => [
-  ...Map.groupBy(effectiveEntries(time, tookAwayEnd), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
+const daysOf = (
+  time: RecordedTime,
+  tookAwayEnd?: ReadonlySet<string>,
+  read: typeof effectiveEntries = effectiveEntries,
+): TimeEntry[][] => [
+  ...Map.groupBy(read(time, tookAwayEnd), (entry) => `${entry.userId} ${dayOf(entry)}`).values(),
 ];
 
 /** Pieces of a shift that adjoin each other: work first, then break and work in turn. */
@@ -206,6 +212,27 @@ function correct(time: RecordedTime, draws: readonly Draw[], batch: boolean): Re
 const drawsArbitrary = (kinds?: readonly Draw['kind'][]) =>
   fc.array(drawArbitrary(kinds), { minLength: 1, maxLength: 4 });
 
+type Minutes = { work: number; rest: number };
+
+/** What the week counts for a day. */
+function weekMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
+    sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
+  return { work: minutes(calculateWorkSessions(day)), rest: minutes(calculateBreakSessions(day)) };
+}
+
+/** What the Zeitkonto counts for a day of time from before live capture. */
+function accountMinutes(day: TimeEntry[]): Minutes {
+  const minutes = (onBreak: boolean) =>
+    buildLegacyIntervals(day, 'person-record')
+      .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
+      .reduce(
+        (sum, { startedAt, endedAt }) => sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
+        0,
+      );
+  return { work: minutes(false), rest: minutes(true) };
+}
+
 describe('Accepted corrections of ended shifts', () => {
   test('leave every day of every person with the end of its last shift, and every shift with its own', () => {
     fc.assert(
@@ -228,22 +255,63 @@ describe('Accepted corrections of ended shifts', () => {
         drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
         fc.boolean(),
         (time, draws, batch) => {
-          for (const day of daysOf(correct(time, draws, batch))) {
-            const minutes = (sessions: readonly { durationMinutes: number | null }[]) =>
-              sessions.reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0);
-            const account = (onBreak: boolean) =>
-              buildLegacyIntervals(day, 'person-record')
-                .filter(({ activityKind }) => (activityKind === 'break') === onBreak)
-                .reduce(
-                  (sum, { startedAt, endedAt }) =>
-                    sum + (Date.parse(endedAt) - Date.parse(startedAt)) / MINUTE_MS,
-                  0,
-                );
-            expect({
-              work: minutes(calculateWorkSessions(day)),
-              rest: minutes(calculateBreakSessions(day)),
-            }).toEqual({ work: account(false), rest: account(true) });
-          }
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+});
+
+/** Older shifts of which some lost their clock-out, so that a later clock-in follows open time. */
+const forgottenEndsArbitrary = fc
+  .tuple(endedTimeArbitrary('older'), fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }))
+  .map(([time, forgotten]) => {
+    const ends = time.entries.filter(({ entryType }) => entryType === 'clock_out');
+    const lost = new Set(ends.filter((_, index) => forgotten[index]));
+    return { ...time, entries: time.entries.filter((entry) => !lost.has(entry)) };
+  });
+
+/** The clock-ins of a day that follow time without its end, one that goes on after a break aside. */
+const startsInOpenTime = (day: readonly TimeEntry[]): number =>
+  day.filter((entry, index) => {
+    const previous = day[index - 1];
+    if (entry.entryType !== 'clock_in' || !previous || previous.entryType === 'clock_out') return false;
+    const distance = Date.parse(entry.timestamp) - Date.parse(previous.timestamp);
+    return previous.entryType !== 'break_end' || distance >= MINUTE_MS;
+  }).length;
+
+describe('Accepted corrections of days that miss an end', () => {
+  test('count the same in the week and the Zeitkonto, or a missing end blocks the month', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['delete', 'edit', 'reassign', 'add']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          for (const day of daysOf(correct(time, draws, batch)))
+            if (!hasUnclosedLegacySequence(day, AFTER_ALL))
+              expect(weekMinutes(day)).toEqual(accountMinutes(day));
+        },
+      ),
+    );
+  });
+
+  test('never add a clock-in inside open time to a day', () => {
+    fc.assert(
+      fc.property(
+        forgottenEndsArbitrary,
+        drawsArbitrary(['add', 'add', 'edit', 'delete']),
+        fc.boolean(),
+        (time, draws, batch) => {
+          const keyOf = (day: readonly TimeEntry[]) =>
+            day
+              .slice(0, 1)
+              .map((entry) => `${entry.userId} ${dayOf(entry)}`)
+              .join();
+          const before = new Map(daysOf(time).map((day) => [keyOf(day), startsInOpenTime(day)]));
+          for (const day of daysOf(correct(time, draws, batch)))
+            expect(startsInOpenTime(day)).toBeLessThanOrEqual(before.get(keyOf(day)) ?? 0);
         },
       ),
     );
@@ -293,7 +361,7 @@ const startsAtBreakEnd = (time: RecordedTime) =>
 /** Whether the person is still in the activity the clock runs for: at work, or on a break. */
 const runsOn = (time: RecordedTime) => {
   const running = time.segments.find(({ endedAt }) => endedAt === null);
-  const last = effectiveEntries(time).findLast(({ userId }) => userId === 'person');
+  const last = storedEntries(time).findLast(({ userId }) => userId === 'person');
   return (
     last !== undefined &&
     last.entryType !== 'clock_out' &&
@@ -302,6 +370,7 @@ const runsOn = (time: RecordedTime) => {
 };
 
 describe('One correction beside a shift that still runs', () => {
+  // On the entries as stored: a break that a correction made work still runs as the break it was.
   // Read as if the clock ended now: what its end would break is refused before the end.
   test('is refused only when a day would hold no valid order or one more open shift, or the shift no longer ran', () => {
     fc.assert(
@@ -319,9 +388,13 @@ describe('One correction beside a shift that still runs', () => {
         // An edit past another boundary or midnight changes which shift is open, which no count tells.
         if (draw.kind === 'edit' && !isDeepStrictEqual(orderOf(time), orderOf(after))) return;
         const knewItsEnd = candidate.before.length > 0 && !openFactOf(candidate.before);
-        const daysAfter = daysOf(after, new Set(knewItsEnd ? [candidate.application.applicationId] : []));
+        const daysAfter = daysOf(
+          after,
+          new Set(knewItsEnd ? [candidate.application.applicationId] : []),
+          storedEntries,
+        );
         const inOrder = daysAfter.every((day) => validateDayEntrySequence(day).valid);
-        const before = openShifts(daysOf(recordedNow));
+        const before = openShifts(daysOf(recordedNow, undefined, storedEntries));
         const noneReopened = [...openShifts(daysAfter)].every(
           ([day, open]) => open <= (before.get(day) ?? 0),
         );
@@ -406,9 +479,34 @@ describe('A correction of the activity that runs', () => {
           const corrected = changeStart(running, activity, changes);
           if (!corrected) return;
           const last = Date.parse(activity.startedAt) + (starts.at(-1) ?? 0) * MINUTE_MS;
-          expect(correctedStart(activity, corrected.applications)).toBe(new Date(last).toISOString());
+          expect(runningActivity(corrected.segments, corrected.applications)?.startedAt).toBe(
+            new Date(last).toISOString(),
+          );
         },
       ),
     );
+  });
+
+  test('is not taken for the activity before it, whose correction left its end open', () => {
+    const start = berlinMidnightMs('2026-11-04') + 8 * 60 * MINUTE_MS;
+    const [until, now] = [start + 60 * MINUTE_MS, start + 120 * MINUTE_MS];
+    const working = liveShift('running', start, [{ kind: 'work', until: null }], until);
+    const activity = working.segments[0];
+    const corrected = activity && changeStart(working, activity, [{ kind: 'edit', minutes: -30 }]);
+    if (!corrected) throw new Error('The submission takes the correction.');
+    const { segments } = liveShift(
+      'running',
+      start,
+      [
+        { kind: 'work', until },
+        { kind: 'work', until: null },
+      ],
+      now,
+    );
+    const removed = candidateFor({ ...corrected, segments, now }, { kind: 'delete', source: 'running-1' });
+    if (!removed) throw new Error('The deletion names the running activity.');
+    // A deletion of running work, as it could be approved before the rule against it.
+    const { applications } = approved({ ...corrected, segments, now }, removed);
+    expect(runningActivity(segments, applications)).toBeNull();
   });
 });

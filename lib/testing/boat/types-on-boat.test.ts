@@ -8,13 +8,14 @@ import { join, resolve } from 'node:path';
 
 import {
   acceptedCiTypes,
+  comparableWithDev,
   typesHereReason,
   typesInputDigest,
   typesOnBoat,
   typesUnavailableNotice,
 } from './types-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
-import { workflowsFolder } from '../ci-workflow';
+import { WORKFLOWS_FOLDER } from '../ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const noDrift = { stackOnly: [], treeOnly: [], changed: [], unverified: [], unknownVersions: [] };
@@ -94,6 +95,18 @@ test("CI's file is accepted only for the tree it was generated from", () => {
   expect(typesInputDigest(repository)).not.toBe(before);
 });
 
+test("DEV's types match when only a view column's nullability or a blank line differs, never a table's column", () => {
+  const types = (table: string, view: string, blank = ''): string =>
+    `export type Database = {\n  // header\n${blank}  public: {\n    Tables: {\n      documents: { Row: { id: ${table}; }; };\n    };\n    Views: {\n      ordinary_documents: { Row: { ${view} }; };\n    };\n  };\n};\n`;
+  const pinned = types('string', 'id: string; metadata: NonNullable<Json>; class:\n| "a"\n| null;', '\n');
+  const dev = types('string', 'id: string | null; metadata: Json | null; class: "a" | null;');
+  expect(comparableWithDev(pinned)).toBe(comparableWithDev(dev));
+  const differs = (other: string) => expect(comparableWithDev(other)).not.toBe(comparableWithDev(dev));
+  differs(types('string | null', 'id: string | null; metadata: Json | null; class: "a" | null;'));
+  differs(types('string', 'id: number | null; metadata: Json | null; class: "a" | null;'));
+  differs(types('string', 'id: string | null; metadata: Json | null;'));
+});
+
 test('the notice says nothing was written and names the way through CI', () => {
   const notice = typesUnavailableNotice('this workstation has no Boat key.', 'CI has no run for abc.');
   expect(notice).toContain('BOAT IS UNAVAILABLE: this workstation has no Boat key.');
@@ -107,7 +120,7 @@ test('the machine and CI leave the generated file where the workstation reads it
   const remote = readFileSync(resolve(repositoryRoot, 'scripts/boat/remote-verify.sh'), 'utf8');
   expect(remote).toContain('bun run types:generate -- --local && mkdir -p .agent-logs/types/generated');
   expect(remote).toContain('cp packages/database-types/database.types.ts .agent-logs/types/generated/');
-  const ci = read(`${workflowsFolder()}/ci.yml`);
+  const ci = read(`${WORKFLOWS_FOLDER}/ci.yml`);
   expect(ci).toContain('WERKFLOW_TYPES_ARTIFACT: ${{ runner.temp }}/database-types/database.types.ts');
   expect(ci).toContain('name: database-types');
 });

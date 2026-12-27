@@ -30,11 +30,22 @@ export function OverviewPart({ place, children }: { place?: keyof typeof PLACES;
   return <div className={cn('min-w-0 empty:hidden', place && PLACES[place])}>{children}</div>;
 }
 
-/** The ring with its words: beside it where both fit, else under it. */
+/**
+ * The views under the area's tabs. The body's inset is made for a page without a second row of tabs, so
+ * this row moves up into it.
+ */
+export function TimeViews({ children }: { children: ReactNode }) {
+  return <div className="-mt-3 flex min-w-0 flex-col gap-4">{children}</div>;
+}
+
+/**
+ * The ring with its words: beside it where both fit, else under it. The ring's box keeps room around it for
+ * the overtime ring; the margin takes most of it out of the distances, so they count from the ring itself.
+ */
 export function DayColumns({ ring, children }: { ring: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-wrap justify-center gap-x-6 gap-y-3">
-      {ring}
+      <div className="-my-1.5 shrink-0">{ring}</div>
       <div className="max-w-sm grow basis-64">{children}</div>
     </div>
   );

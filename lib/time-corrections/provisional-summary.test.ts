@@ -192,7 +192,80 @@ describe('the pending corrections in sum', () => {
   });
 });
 
+test('a break that a correction makes work, or work that it makes a break, changes the sum by its minutes', () => {
+  const atEnd = (activityKind: 'work' | 'break') => {
+    const activity =
+      activityKind === 'break'
+        ? ({ kind: 'break', allocationKind: 'none' } as const)
+        : ({ kind: 'work', allocationKind: 'unallocated', jobId: null } as const);
+    const recorded = (entryType: TimeCorrectionFact['entryType'], timestamp: string) => ({
+      ...fact(entryType, timestamp),
+      activityKind,
+      activity,
+    });
+    return (start: 'break_start' | 'clock_in') =>
+      snapshot(
+        recorded(start, '2026-10-28T11:00:00.000Z'),
+        ...(start === 'break_start' ? [recorded('break_end', '2026-10-28T12:00:00.000Z')] : []),
+        recorded('clock_out', '2026-10-28T12:00:00.000Z'),
+      );
+  };
+  const minutesOf = (start: 'break_start' | 'clock_in', from: 'work' | 'break', to: 'work' | 'break') => {
+    const pending = [request(atEnd(from)(start), atEnd(to)(start))];
+    const { beforeMinutes, proposedMinutes } = summarizePendingCorrections(pending, 'user');
+    return { beforeMinutes, proposedMinutes };
+  };
+  expect(minutesOf('break_start', 'break', 'work')).toEqual({ beforeMinutes: 0, proposedMinutes: 60 });
+  expect(minutesOf('clock_in', 'work', 'break')).toEqual({ beforeMinutes: 60, proposedMinutes: 0 });
+});
+
+test('a new end of a break that became work changes the sum by the minutes it moves', () => {
+  const work = { kind: 'work', allocationKind: 'unallocated', jobId: null } as const;
+  const recorded = (entryType: TimeCorrectionFact['entryType'], timestamp: string) => ({
+    ...fact(entryType, timestamp),
+    activity: work,
+  });
+  // The shift ended in the break from 12:00, which an approved correction made work.
+  const until = (end: string) =>
+    snapshot(
+      recorded('break_start', '2026-10-28T11:00:00.000Z'),
+      recorded('break_end', end),
+      recorded('clock_out', end),
+    );
+  const pending = [request(until('2026-10-28T12:00:00.000Z'), until('2026-10-28T12:20:00.000Z'))];
+  expect(summarizePendingCorrections(pending, 'user')).toMatchObject({
+    beforeMinutes: 60,
+    proposedMinutes: 80,
+  });
+});
+
+test('a new start of a shift that runs since the day before counts up to midnight', () => {
+  // Read at 01:00 in Berlin: midnight ends the first day's part, and the second one still runs.
+  const since = (start: string) =>
+    snapshot(
+      fact('clock_in', start),
+      fact('clock_out', '2026-10-27T23:00:00.000Z'),
+      fact('clock_in', '2026-10-27T23:00:00.000Z'),
+    );
+  const pending = [request(since('2026-10-27T21:00:00.000Z'), since('2026-10-27T20:30:00.000Z'))];
+  expect(summarizePendingCorrections(pending, 'user')).toMatchObject({
+    beforeMinutes: 120,
+    proposedMinutes: 150,
+  });
+});
+
 describe('pending manual submissions in the sum', () => {
+  test('count no time between two starts that both miss their end', () => {
+    const startAt = (timestamp: string) => [
+      { entryType: 'clock_in' as const, timestamp, activityKind: null },
+    ];
+    const summary = summarizePendingCorrections([], 'user', {
+      pending: [startAt('2026-10-27T07:00:00.000Z'), startAt('2026-10-28T07:00:00.000Z')],
+      acceptedOnTheirDays: [],
+    });
+    expect(summary).toMatchObject({ submissionCount: 2, beforeMinutes: 0, proposedMinutes: 0 });
+  });
+
   test('count as time they would add, beside the corrections, on their own days', () => {
     // 27.10. in Berlin: a correction adds 06:00 to 08:00 local; a submission
     // of the 28th adds 09:00 to 17:00 local, an open clock-in of the 29th none.
@@ -210,10 +283,10 @@ describe('pending manual submissions in the sum', () => {
       {
         pending: [
           [
-            { entryType: 'clock_out', timestamp: '2026-10-28T16:00:00.000Z' },
-            { entryType: 'clock_in', timestamp: '2026-10-28T08:00:00.000Z' },
+            { entryType: 'clock_out', timestamp: '2026-10-28T16:00:00.000Z', activityKind: null },
+            { entryType: 'clock_in', timestamp: '2026-10-28T08:00:00.000Z', activityKind: null },
           ],
-          [{ entryType: 'clock_in', timestamp: '2026-10-29T06:00:00.000Z' }],
+          [{ entryType: 'clock_in', timestamp: '2026-10-29T06:00:00.000Z', activityKind: null }],
         ],
         acceptedOnTheirDays: [],
       },
@@ -231,8 +304,8 @@ describe('pending manual submissions in the sum', () => {
     // 28.10. in Berlin: a forgotten start at 07:00 and a forgotten end at 15:00 local, submitted apart.
     const summary = summarizePendingCorrections([], 'user', {
       pending: [
-        [{ entryType: 'clock_in', timestamp: '2026-10-28T06:00:00.000Z' }],
-        [{ entryType: 'clock_out', timestamp: '2026-10-28T14:00:00.000Z' }],
+        [{ entryType: 'clock_in', timestamp: '2026-10-28T06:00:00.000Z', activityKind: null }],
+        [{ entryType: 'clock_out', timestamp: '2026-10-28T14:00:00.000Z', activityKind: null }],
       ],
       acceptedOnTheirDays: [],
     });
@@ -249,11 +322,11 @@ describe('pending manual submissions in the sum', () => {
     // 28.10. in Berlin: an accepted clock-in at 09:00 and a forgotten clock-out at
     // 17:00 local; an accepted 06:00 to 07:00 stays as it was.
     const summary = summarizePendingCorrections([], 'user', {
-      pending: [[{ entryType: 'clock_out', timestamp: '2026-10-28T16:00:00.000Z' }]],
+      pending: [[{ entryType: 'clock_out', timestamp: '2026-10-28T16:00:00.000Z', activityKind: null }]],
       acceptedOnTheirDays: [
-        { entryType: 'clock_in', timestamp: '2026-10-28T05:00:00.000Z' },
-        { entryType: 'clock_out', timestamp: '2026-10-28T06:00:00.000Z' },
-        { entryType: 'clock_in', timestamp: '2026-10-28T08:00:00.000Z' },
+        { entryType: 'clock_in', timestamp: '2026-10-28T05:00:00.000Z', activityKind: null },
+        { entryType: 'clock_out', timestamp: '2026-10-28T06:00:00.000Z', activityKind: null },
+        { entryType: 'clock_in', timestamp: '2026-10-28T08:00:00.000Z', activityKind: null },
       ],
     });
     expect(summary).toEqual({
@@ -263,5 +336,22 @@ describe('pending manual submissions in the sum', () => {
       proposedMinutes: 60 + 480,
       days: ['2026-10-28'],
     });
+  });
+
+  test('count an accepted break of the day as no work, before and after', () => {
+    // 28.10. in Berlin: accepted 08:00 to 10:00 changed to Pause, and a forgotten 10:00 to 12:00 local.
+    const summary = summarizePendingCorrections([], 'user', {
+      pending: [
+        [
+          { entryType: 'clock_in', timestamp: '2026-10-28T09:00:00.000Z', activityKind: null },
+          { entryType: 'clock_out', timestamp: '2026-10-28T11:00:00.000Z', activityKind: null },
+        ],
+      ],
+      acceptedOnTheirDays: [
+        { entryType: 'clock_in', timestamp: '2026-10-28T07:00:00.000Z', activityKind: 'break' },
+        { entryType: 'clock_out', timestamp: '2026-10-28T09:00:00.000Z', activityKind: null },
+      ],
+    });
+    expect(summary).toMatchObject({ beforeMinutes: 0, proposedMinutes: 120 });
   });
 });

@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef } from 'react';
+import { isKeyboardReachable, isShown, KEYBOARD_CONTROL } from '@/components/ui/keyboard-controls';
+import { isTextField } from '@/lib/ui/interaction-hold';
 
 /**
  * Focus goes back to the control that opened a layer when the layer closes.
@@ -15,18 +17,47 @@ import { useRef } from 'react';
  * without a focusout event, and Radix's trap on to the layer container), and a calendar card renders anew after a move is
  * taken back. So every focusin records its opening chain: the focused control,
  * the controls that opened the containers around it (the button whose
- * `aria-controls` names a menu or popover, or that labels a menu) and their
- * `data-focus-key`, a stable name a component gives a control it may render
+ * `aria-controls` names a dialog, a popover, a menu or an option list, or that
+ * labels a menu) and their `data-focus-key`, a stable name a component gives a control it may render
  * anew (a popover on a virtual anchor names its anchor's key in
  * `data-focus-return`). A layer that opens while focus sits on the body takes the last record;
- * on close it focuses the first control of the chain still on the page, or the
- * control that now carries a remembered key, waiting for a disabled one to be
- * enabled again and for a re-rendered one to appear.
+ * on close it focuses the first control of the chain still shown on the page, or
+ * the shown control that now carries a remembered key, waiting for a disabled one
+ * to be enabled again and for a re-rendered one to appear. A tab or the button of
+ * an expanded section names its panel in `aria-controls` too, but opened no layer:
+ * the panel stays, so its next control is the way on. A control that CSS
+ * hides doesn't count: a list that turned from table to stacked rows meanwhile
+ * keeps the table's button in the document.
+ *
+ * A dialog can take the place of another one: a form replaces the window that
+ * showed while it downloaded. When the focused control went with that window,
+ * the form takes over the window's own way back. A press after the window closed
+ * ends that: the next dialog opens from somewhere else.
+ *
+ * What the dialog deleted or moved out of view has no control left. Then the
+ * next control on the same page takes the focus, else the one before it. In a
+ * popover that closed too, that is the control next to its button or card. Also
+ * when the control disappears only with the refresh that follows the close. A
+ * field to type in is passed over: focusing it opens a phone's keyboard.
+ *
+ * A press after the close means the user has moved on, also on an empty spot,
+ * which leaves the focus on the body as a removed control does. Nothing takes
+ * the focus back after it.
+ *
+ * The focus moves without scrolling after a press or a turn of the wheel: the
+ * page stays where the user scrolled it. After a key it scrolls to its control,
+ * because the keyboard's place is where the focus is.
  */
 
 type Origin = { controls: HTMLElement[]; keys: string[] };
 
 const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
+
+/** A layer's way back: its opening chain, the controls around the chain, nearest first, and when the layer closed. */
+type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string; closedAt: number | null };
+
+/** What a control opens and what closes again, told by its role: a dialog or popover, a menu, an option list. */
+const CLOSING_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 function originOf(focused: HTMLElement): Origin {
   const controls: HTMLElement[] = [focused];
@@ -34,7 +65,8 @@ function originOf(focused: HTMLElement): Origin {
     if (control && !controls.includes(control)) controls.push(control);
   };
   for (let element: HTMLElement | null = focused.parentElement; element; element = element.parentElement) {
-    if (element.id) add(document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(element.id)}"]`));
+    if (element.id && element.matches(CLOSING_LAYER))
+      add(document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(element.id)}"]`));
     const labelledBy =
       element.getAttribute('role') === 'menu' ? element.getAttribute('aria-labelledby') : null;
     if (labelledBy) add(document.getElementById(labelledBy));
@@ -55,6 +87,9 @@ function isLayerContainer(element: Element): boolean {
 
 /** The opening chain of the last focused control (never a layer's own container). */
 let lastFocusOrigin: Origin = EMPTY_ORIGIN;
+let lastPressAt = Number.NEGATIVE_INFINITY;
+/** The last input was a key, not a press or the wheel. */
+let usesKeyboard = true;
 
 if (typeof document !== 'undefined') {
   document.addEventListener(
@@ -65,6 +100,16 @@ if (typeof document !== 'undefined') {
     },
     true,
   );
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      lastPressAt = performance.now();
+      usesKeyboard = false;
+    },
+    true,
+  );
+  document.addEventListener('wheel', () => (usesKeyboard = false), { capture: true, passive: true });
+  document.addEventListener('keydown', () => (usesKeyboard = true), true);
 }
 
 /**
@@ -80,36 +125,113 @@ function openingControls(): Origin {
   return lastFocusOrigin;
 }
 
-/** The first remembered control on the page, or the control that now carries a remembered focus key. */
+/** The way back of each layer that has opened, for the one that takes its place. */
+const pathOfLayer = new WeakMap<Element, ReturnPath>();
+
+/** The way back of the layer that left the page together with the focused control. */
+function pathOfReplacedLayer({ controls }: Origin): ReturnPath | undefined {
+  const layer = controls[0]?.closest('[role="dialog"], [role="alertdialog"]');
+  const path = layer && !layer.isConnected ? pathOfLayer.get(layer) : undefined;
+  if (!path || (path.closedAt !== null && lastPressAt > path.closedAt)) return undefined;
+  return { ...path, closedAt: null };
+}
+
+/** The shown controls that carry a remembered focus key now. */
+function keyedControls(keys: string[]): HTMLElement[] {
+  return keys.flatMap((key) =>
+    [...document.querySelectorAll<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)].filter(isShown),
+  );
+}
+
+/** The controls after the opener on its page or in its dialog, then those before it. */
+function neighboursOf(opener: HTMLElement): HTMLElement[] {
+  const scope = opener.closest('main, [role="dialog"], [role="alertdialog"]');
+  if (!scope) return [];
+  const others = [...scope.querySelectorAll<HTMLElement>(KEYBOARD_CONTROL)].filter(
+    (control) => control !== opener && !opener.contains(control),
+  );
+  const follows = (control: HTMLElement): boolean =>
+    Boolean(opener.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return [...others.filter(follows), ...others.filter((control) => !follows(control)).reverse()];
+}
+
+/**
+ * The neighbours of the whole opening chain, those of the focused control first:
+ * a popover closes with its own controls, and the page around its button or
+ * around the card it is anchored to stays.
+ */
+function neighboursOfChain({ controls, keys }: Origin): HTMLElement[] {
+  return [...new Set([...controls, ...keyedControls(keys)])].flatMap(neighboursOf);
+}
+
+/** The first remembered control shown on the page, or the shown control that now carries a remembered focus key. */
 function returnTarget({ controls, keys }: Origin): HTMLElement | null {
-  const connected = controls.find((control) => control.isConnected);
-  if (connected) return connected;
-  for (const key of keys) {
-    const replacement = document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
-    if (replacement) return replacement;
-  }
-  return null;
+  return controls.find(isShown) ?? keyedControls(keys)[0] ?? null;
+}
+
+/** The nearest control that can take the focus; none once the page changed, whose shell is no neighbour. */
+function neighbourTarget({ neighbours, pathname }: ReturnPath): HTMLElement | null {
+  if (window.location.pathname !== pathname) return null;
+  return neighbours.find((control) => isKeyboardReachable(control) && !isTextField(control)) ?? null;
 }
 
 const RESTORE_DEADLINE_MS = 10_000;
 const STABLE_FRAMES = 3;
+/** A card that renders anew after a move is taken back appears well within this time. */
+const MISSING_BEFORE_NEIGHBOUR_MS = 1_000;
+
+/** The return started too long ago, or the user has pressed somewhere since. */
+function movedOnSince(startedAt: number): boolean {
+  return lastPressAt > startedAt || performance.now() - startedAt > RESTORE_DEADLINE_MS;
+}
+
+/**
+ * The refresh after a deletion or a move takes the focused control away only
+ * after the layer closed; the browser then drops the focus without an event.
+ * Watching ends when the user moves on, or after ten seconds.
+ */
+function returnAgainWhenRemoved(path: ReturnPath, focused: HTMLElement): void {
+  const startedAt = performance.now();
+  const observer = new MutationObserver(() => {
+    const active = document.activeElement;
+    const waiting = !movedOnSince(startedAt);
+    if (active === focused && waiting) return;
+    observer.disconnect();
+    // In an open dialog, its focus trap has moved the lost focus on to the dialog itself.
+    if (waiting && !focused.isConnected && active && (active === document.body || isLayerContainer(active)))
+      restoreFocus(path, { closing: null, startedAt: performance.now() });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
 
 /**
  * Focuses the return target frame by frame until it holds focus for a few
  * frames: it waits while the target is missing (a card renders anew) or
- * disabled (its request still ends), and finds the replacement by key when
- * the focused target is removed. It stops when the user moved focus to
- * another control outside the closing layer, or after ten seconds.
+ * disabled (its request still ends), finds the replacement by key when the
+ * focused target is removed, and takes a neighbour when the target stays
+ * missing. It stops when the user moved focus to another control outside the
+ * closing layer or pressed anywhere, or after ten seconds.
  */
-function restoreFocus(origin: Origin, closing: Element | null, deadline: number, stableFrames = 0): void {
-  if (Date.now() > deadline) return;
-  const target = returnTarget(origin);
+function restoreFocus(
+  path: ReturnPath,
+  wait: { closing: Element | null; startedAt: number; stableFrames?: number; missingSince?: number | null },
+): void {
+  const { closing, startedAt, stableFrames = 0 } = wait;
+  if (movedOnSince(startedAt)) return;
+  const now = performance.now();
+  const opener = returnTarget(path);
+  const missingSince = opener ? null : (wait.missingSince ?? now);
+  const stayedMissing = missingSince !== null && now - missingSince >= MISSING_BEFORE_NEIGHBOUR_MS;
+  const target = opener ?? (stayedMissing ? neighbourTarget(path) : null);
   const active = document.activeElement;
   const next = (frames: number): void => {
-    requestAnimationFrame(() => restoreFocus(origin, closing, deadline, frames));
+    requestAnimationFrame(() =>
+      restoreFocus(path, { closing, startedAt, stableFrames: frames, missingSince }),
+    );
   };
   if (target && active === target) {
     if (stableFrames < STABLE_FRAMES) next(stableFrames + 1);
+    else returnAgainWhenRemoved(path, target);
     return;
   }
   if (active instanceof HTMLElement && active !== document.body) {
@@ -124,7 +246,7 @@ function restoreFocus(origin: Origin, closing: Element | null, deadline: number,
     const parkedInHolder = active === activeLayer && (target === null || activeLayer.contains(target));
     if (!inClosingLayer && !parkedInHolder) return;
   }
-  if (target && !target.matches(':disabled')) target.focus();
+  if (target && !target.matches(':disabled')) target.focus({ preventScroll: !usesKeyboard });
   next(0);
 }
 
@@ -136,21 +258,29 @@ export function useReturnFocus(handlers: {
   onCloseAutoFocus: AutoFocusHandler | undefined;
 }): { onOpenAutoFocus: AutoFocusHandler; onCloseAutoFocus: AutoFocusHandler } {
   const { onOpenAutoFocus, onCloseAutoFocus } = handlers;
-  const origin = useRef<Origin>(EMPTY_ORIGIN);
+  const path = useRef<ReturnPath | null>(null);
   return {
     onOpenAutoFocus: (event) => {
-      origin.current = openingControls();
+      const origin = openingControls();
+      path.current = pathOfReplacedLayer(origin) ?? {
+        ...origin,
+        neighbours: neighboursOfChain(origin),
+        pathname: window.location.pathname,
+        closedAt: null,
+      };
+      if (event.currentTarget instanceof Element) pathOfLayer.set(event.currentTarget, path.current);
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
+      if (path.current) path.current.closedAt = performance.now();
       onCloseAutoFocus?.(event);
       if (event.defaultPrevented) return;
-      const remembered = origin.current;
-      origin.current = EMPTY_ORIGIN;
-      if (remembered.controls.length === 0 && remembered.keys.length === 0) return;
+      const remembered = path.current;
+      path.current = null;
+      if (!remembered || (remembered.controls.length === 0 && remembered.keys.length === 0)) return;
       event.preventDefault();
       const closing = event.currentTarget instanceof Element ? event.currentTarget : null;
-      restoreFocus(remembered, closing, Date.now() + RESTORE_DEADLINE_MS);
+      restoreFocus(remembered, { closing, startedAt: performance.now() });
     },
   };
 }

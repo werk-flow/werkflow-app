@@ -52,10 +52,10 @@ export function EntryHistoryFilters({
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:flex-wrap">
-      <Field label="Von" className="flex-1 min-w-[140px] gap-1">
+      <Field label="Von" className="flex-1 min-w-44 gap-1">
         <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="Von" ariaLabel="Von" />
       </Field>
-      <Field label="Bis" className="flex-1 min-w-[140px] gap-1">
+      <Field label="Bis" className="flex-1 min-w-44 gap-1">
         <DatePicker value={dateTo} onChange={setDateTo} placeholder="Bis" ariaLabel="Bis" />
       </Field>
       {members.length > 0 && (

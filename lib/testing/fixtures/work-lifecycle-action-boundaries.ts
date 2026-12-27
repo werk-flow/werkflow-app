@@ -1,5 +1,5 @@
 // Actual work-lifecycle actions over the in-memory database: an employee
-// searches no predecessors, reads no approvals and links none, and is
+// reads no predecessors, reads no approvals and links none, and is
 // refused before the database; every lifecycle read and write names the
 // caller's organization and the caller, so the function's org-scoped lookup
 // refuses a job, project, blocker or dependency of organization B with one
@@ -26,6 +26,8 @@ const foreignArtifactId = '88000000-0000-4000-8000-000000000005';
 const foreignRevisionId = '88000000-0000-4000-8000-000000000006';
 const foreignActionId = '88000000-0000-4000-8000-000000000007';
 const ownRecordId = '88000000-0000-4000-8000-000000000008';
+const foreignItemId = '88000000-0000-4000-8000-00000000000a';
+const ownItemId = '88000000-0000-4000-8000-00000000000b';
 
 const world = installActionWorld({
   employee_records: [{ id: ownRecordId, organization_id: ORGANIZATION_A, user_id: CALLER_ID }],
@@ -44,6 +46,22 @@ const world = installActionWorld({
     },
   ],
   work_dependencies: [{ id: foreignDependencyId, organization_id: ORGANIZATION_B }],
+  job_instruction_items: [
+    {
+      id: foreignItemId,
+      organization_id: ORGANIZATION_B,
+      job_id: foreignJobId,
+      content: 'Fremde Heizung',
+      created_at: '2026-10-01T08:00:00.000Z',
+    },
+    {
+      id: ownItemId,
+      organization_id: ORGANIZATION_A,
+      job_id: null,
+      content: 'Heizung entlüften',
+      created_at: '2026-10-02T08:00:00.000Z',
+    },
+  ],
   work_artifacts: [
     {
       id: foreignArtifactId,
@@ -138,9 +156,11 @@ const reopen = () =>
 assert.deepEqual(await reopen(), { success: false, error: 'no_active_org' });
 assert.equal(world.adminClientRequests, 0);
 
-// An employee searches no predecessors, reads no approvals and links none, before any database access.
+// An employee reads no predecessors, neither the first ones nor a search, reads no approvals and links none, before any database access.
 signInAs(world, 'employee');
-assert.deepEqual(await searchWorkPredecessors({ type: 'job', query: 'Heizung' }), notAuthorized);
+for (const type of ['job', 'project', 'instruction'] as const)
+  for (const query of ['', 'Heizung'])
+    assert.deepEqual(await searchWorkPredecessors({ type, query }), notAuthorized);
 assert.deepEqual(await getApprovedArtifactActionsForTarget(foreignJob), notAuthorized);
 assert.deepEqual(await link(), notAuthorized);
 assert.equal(world.adminClientRequests, 0);
@@ -151,6 +171,23 @@ assert.deepEqual(await getWorkLifecycleSnapshot({ targetType: 'project', targetI
   error: 'work_action_failed',
 });
 assertCallerScopedCalls(world);
+
+// The office's snapshot reads no predecessor choice: a job or project page and each live event send it.
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  world.rpcCalls.length = 0;
+  world.failingTables.add('job_instruction_items');
+  assert.deepEqual(await getWorkLifecycleSnapshot({ targetType: 'project', targetId: foreignProjectId }), {
+    success: false,
+    error: 'work_action_failed',
+  });
+  world.failingTables.clear();
+  assert.deepEqual(
+    world.rpcCalls.map((call) => call.name),
+    ['get_work_lifecycle_snapshot'],
+    `${role}: the snapshot reads the dependency dialog's choices`,
+  );
+}
 
 // An Admin of organization A reaches no job, project, blocker or dependency of organization B.
 signInAs(world, 'admin');
@@ -208,17 +245,39 @@ for (const [index, write] of writes.entries()) {
   assertCallerScopedCalls(world);
 }
 
-// The approval list of a foreign target is empty, and the predecessor search names the caller's organization.
+// The approval list of a foreign target is empty, and the predecessor reads name the caller's organization.
 world.rpcCalls.length = 0;
 assert.deepEqual(await getApprovedArtifactActionsForTarget(foreignJob), { success: true, options: [] });
 assert.deepEqual(await searchWorkPredecessors({ type: 'job', query: 'Heizung' }), {
   success: true,
   options: [],
 });
+assert.deepEqual(await searchWorkPredecessors({ type: 'project', query: '' }), {
+  success: true,
+  options: [],
+});
 assert.deepEqual(
-  world.rpcCalls.map((call) => [call.name, call.args.p_organization_id]),
-  [['search_work_predecessor_options', ORGANIZATION_A]],
+  world.rpcCalls.map(({ name, args }) => [
+    name,
+    args.p_organization_id,
+    args.p_kind,
+    args.p_search,
+    args.p_limit,
+  ]),
+  [
+    ['search_work_predecessor_options', ORGANIZATION_A, 'job', 'Heizung', 50],
+    ['search_work_predecessor_options', ORGANIZATION_A, 'project', '', 25],
+  ],
 );
+for (const query of ['', 'Heizung'])
+  assert.deepEqual(await searchWorkPredecessors({ type: 'instruction', query }), {
+    success: true,
+    options: [{ value: ownItemId, label: 'Heizung entlüften', description: 'Projekteintrag' }],
+  });
+assert.deepEqual(await searchWorkPredecessors({ type: 'job', query: 'H' }), {
+  success: false,
+  error: 'invalid_input',
+});
 assert.equal(databaseSnapshot(world), initialDatabase, 'no refused call may write');
 
 // A failure no screen has a sentence for is logged once with its code; a refusal the database names is not.
@@ -231,11 +290,7 @@ const calls = [
   () => getWorkLifecycleSnapshot({ targetType: 'project', targetId: foreignProjectId }),
 ];
 for (const [index, call] of calls.entries()) {
-  // The snapshot's own option search answers, so only the snapshot read fails.
-  world.rpc = ({ name }) =>
-    name === 'search_work_predecessor_options'
-      ? { data: [], error: null }
-      : { data: null, error: { code: '08006', message: 'connection failure' } };
+  world.rpc = () => ({ data: null, error: { code: '08006', message: 'connection failure' } });
   assert.deepEqual(await call(), { success: false, error: 'work_action_failed' }, `call ${index}`);
   assert.equal(logged.length, 1, `call ${index}: the failure is logged once`);
   assert.deepEqual(logged[0]?.[1], { code: '08006' }, `call ${index}: the log names the code`);

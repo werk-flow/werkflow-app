@@ -126,6 +126,32 @@ test('„Zurück“ leads to the page of a link that a code just became', async 
   await expect(heading(page, 'Datenschutz')).toBeHidden();
 });
 
+test('a code refused while the customer reads „Datenschutz“ can be corrected and sent again on return', async ({
+  page,
+}) => {
+  await open(page);
+  const code = page.getByRole('textbox', { name: 'Code' });
+  const submit = button(page, 'Weiter');
+  await code.fill('ABCD2345');
+  await submit.click();
+  await expectHeldWrite(page, 'redeem');
+  await expect(code).not.toBeEditable();
+  await expect(submit).toBeDisabled();
+  await openPrivacy(page);
+  await answerHeldWrite(page, 'photo_link_invalid');
+  await expect(textInDom(page, 'Dieser Code passt nicht.')).toHaveCount(1);
+  await button(page, 'Zurück').click();
+  await expect(code).toBeEditable();
+  await expect(submit).toBeEnabled();
+  await code.fill('ABCD2346');
+  await submit.click();
+  await expectHeldWrite(page, 'redeem', 'redeem');
+  await answerHeldWrite(page, null);
+  await expectHeldWrite(page, 'redeem', 'redeem', 'open');
+  await answerHeldWrite(page, null);
+  await expect(button(page, 'Los geht’s')).toBeVisible();
+});
+
 test('a code that becomes a link while the customer reads opens it on the way back', async ({ page }) => {
   await open(page);
   await page.getByRole('textbox', { name: 'Code' }).fill('ABCD2345');

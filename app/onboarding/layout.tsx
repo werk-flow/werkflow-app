@@ -3,9 +3,10 @@ import { redirect } from 'next/navigation';
 
 import { StandaloneScreen } from '@/components/shared/standalone-screen';
 import { BannerProvider } from '@/components/ui/banner';
-import { Skeleton } from '@/components/ui/skeleton';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { memberLeavesOnboarding } from '@/lib/subscription/helpers';
+
+import { GuardLoading } from './guard-loading';
 
 // The prestart page's own-task section confirms and reports through the
 // banner, so onboarding provides it as the app layout does: without it the
@@ -15,7 +16,7 @@ export default function OnboardingLayout({ children }: { children: React.ReactNo
   return (
     <BannerProvider>
       <StandaloneScreen>
-        <Suspense fallback={<Skeleton className="h-64 w-full max-w-md rounded-lg" />}>
+        <Suspense fallback={<GuardLoading />}>
           <OnboardingGuard>{children}</OnboardingGuard>
         </Suspense>
       </StandaloneScreen>

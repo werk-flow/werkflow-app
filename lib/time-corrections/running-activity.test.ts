@@ -82,7 +82,7 @@ test('a running activity keeps its later clock-out after an approved correction'
       'an earlier start before midnight, and then an earlier end that evening': [runs(240, '00:00')],
       'an earlier start before midnight, and then the end': [runs(240, '19:30')],
       'work that was a break': [runs(441, '12:30')],
-      'work before midnight that was a break': [runs(60, '23:30')],
+      'work before midnight that was a break': [{ ...runs(60, '23:30'), breakSince: '23:30' }],
       'a corrected start on both days': [runs(471, '07:30'), runs(270, '07:30')],
       // The clock keeps counting work whose deletion was approved while it ran.
       'work deleted while it ran, before this rule, and a corrected start on the next day': [

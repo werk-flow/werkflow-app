@@ -1,17 +1,16 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
 import { ID_BATCH_SIZE, LIST_ROW_CAP, ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
-// The correction timeline and the calendar pass every affected user to this
-// reader. Both id lists (users, then their employee records) went into one
-// query string each; the gateway rejects that with 414 at about 200 ids.
-// Without a user list the reader pages the organization's employee records,
-// because PostgREST answers at most 1,000 rows and reports no error.
+// The correction timeline and the calendar pass every affected user to the
+// first reader; the second passes the organization's employee records on. One
+// query string holds each list; the gateway rejects that with 414 at about 200
+// ids. The employee records are paged, because PostgREST answers at most 1,000
+// rows and reports no error.
 let organizationEmployees = 0;
 let batchSizes: Record<string, number[]>;
 let employeePages: number[];
 const admin = {
   from: (table: string) => {
-    let batch: readonly string[] | null = null;
     const query = {
       select: () => query,
       eq: () => query,
@@ -20,14 +19,11 @@ const admin = {
       or: () => query,
       order: () => query,
       in: (_column: string, ids: readonly string[]) => {
-        batch = ids;
         (batchSizes[table] ??= []).push(ids.length);
         return query;
       },
       range: async (from: number, to: number) => {
         if (table !== 'employee_records') return { data: [], error: null };
-        if (batch)
-          return { data: batch.map((userId) => ({ id: `record-${userId}`, user_id: userId })), error: null };
         employeePages.push(from);
         const length = Math.max(0, Math.min(to + 1, organizationEmployees) - from);
         return {
@@ -45,7 +41,8 @@ const admin = {
 
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => admin }));
 
-const { getCanonicalTimeEntries } = await import('./canonical-entries');
+const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
+const { getCanonicalEntriesOfUsers, getCanonicalTimeEntries } = await import('./canonical-entries');
 const window = { organizationId: 'org', from: '2026-10-01T00:00:00.000Z', to: '2026-10-02T00:00:00.000Z' };
 
 function expectGatewaySafeBatches(table: string, total: number): void {
@@ -62,15 +59,15 @@ beforeEach(() => {
   employeePages = [];
 });
 
-test('205 users and their employee records are read in gateway-safe batches', async () => {
+test("205 users' segments are read in gateway-safe batches, without a read of their employee records", async () => {
   const userIds = Array.from({ length: 205 }, (_, index) => `user-${index}`);
-  expect(await getCanonicalTimeEntries({ ...window, userIds })).toEqual({
-    success: true,
+  const read = { ...window, userIds, endRunningAt: new Date(window.to) };
+  expect(await getCanonicalEntriesOfUsers(createSupabaseAdminClient(), read)).toEqual({
     entries: [],
-    recordByUser: new Map(userIds.map((userId) => [userId, `record-${userId}`])),
     runningSegments: new Map(),
   });
-  expectGatewaySafeBatches('employee_records', 205);
+  expect(batchSizes['employee_records']).toBeUndefined();
+  expect(employeePages).toEqual([]);
   expectGatewaySafeBatches('time_segments', 205);
 });
 

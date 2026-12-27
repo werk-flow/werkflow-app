@@ -22,8 +22,13 @@ const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_e
 
 export const addManualEntryInputSchema = z.object({
   organizationId: uuidSchema,
-  targetUserId: uuidSchema,
-  entries: z.array(z.object({ entryType: entryTypeSchema, timestamp: timestampSchema })).max(100),
+  // Normalized once, for every check behind it.
+  targetUserId: uuidSchema.toLowerCase(),
+  entries: z
+    .array(
+      z.object({ entryType: entryTypeSchema.extract(['clock_in', 'clock_out']), timestamp: timestampSchema }),
+    )
+    .max(100),
   jobId: uuidSchema.optional(),
 });
 
@@ -32,10 +37,10 @@ export const reviewEntriesInputSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
 });
 
+/** A time is no field here: only the block save moves one, and it checks the time that counts. */
 export const updateEntryInputSchema = z.object({
   entryId: uuidSchema,
-  fields: z.object({
-    timestamp: timestampSchema.optional(),
+  fields: z.strictObject({
     entryType: entryTypeSchema.optional(),
     jobId: uuidSchema.nullable().optional(),
   }),

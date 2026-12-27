@@ -25,6 +25,8 @@ export function getEntryDetailsPermissions({
   approvalHolder: EffectiveResponsibilityHolder | null;
 }): {
   canEdit: boolean;
+  /** The viewer could edit the block, but an approved correction moved, added or shares time in it: only a new one changes it. */
+  editsByCorrectionOnly: boolean;
   canApprove: boolean;
   pendingEntries: TimeEntry[];
   hasPendingEntry: boolean;
@@ -36,7 +38,7 @@ export function getEntryDetailsPermissions({
   const isOwnEntry = currentUserId && entryUserId === currentUserId;
   const inClosedPeriod = sessionEntriesForReview.some((entry) => isEntryInClosedPeriod(entry, closedPeriods));
 
-  const canEdit = (() => {
+  const canEditRecordedTime = (() => {
     if (hasCanonicalSegment || inClosedPeriod) return false;
     if (canAdminister(currentUserRole)) return true;
     if (currentUserRole === 'buero') {
@@ -49,6 +51,11 @@ export function getEntryDetailsPermissions({
     }
     return false;
   })();
+  // The server refuses a direct change of an entry a correction replaced, and time from a correction is no entry.
+  // An entry with `recorded` also starts or ends a break that a correction made work.
+  const isCorrected = sessionEntriesForReview.some(
+    (entry) => entry.correctionApplicationId || entry.recorded,
+  );
   const pendingEntries = sessionEntriesForReview.filter((entry) => entry.status === 'pending');
   const hasPendingEntry = pendingEntries.length > 0;
   // The server's own predicate: no self-approval, and a Büro source approves employees only.
@@ -60,5 +67,12 @@ export function getEntryDetailsPermissions({
     effectiveEntryUserRole !== undefined &&
     canApproveEntries(approvalHolder, entryUserId, effectiveEntryUserRole);
 
-  return { canEdit, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod };
+  return {
+    canEdit: canEditRecordedTime && !isCorrected,
+    editsByCorrectionOnly: canEditRecordedTime && isCorrected,
+    canApprove,
+    pendingEntries,
+    hasPendingEntry,
+    inClosedPeriod,
+  };
 }

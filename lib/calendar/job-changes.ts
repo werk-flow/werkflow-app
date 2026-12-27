@@ -27,10 +27,11 @@ export function daysBetween(startDate: string, endDateExclusive: string | null |
   );
 }
 
-/** The visit as it looks after the gesture. */
+/** The visit as it looks after the gesture. Its version is unknown until the save answers with the new one. */
 export function applyChanges(job: CalendarJob, changes: MoveJobChanges): CalendarJob {
   return {
     ...job,
+    version: undefined,
     ...(changes.plannedDate !== undefined ? { plannedDate: changes.plannedDate } : {}),
     ...(changes.plannedTime !== undefined ? { plannedTime: changes.plannedTime } : {}),
     ...(changes.estimatedDurationMinutes !== undefined
@@ -104,6 +105,15 @@ export function jobInputFrom(changes: MoveJobChanges): UpdateJobInput {
       : {}),
     ...(changes.assignedUserIds !== undefined ? { selectedUserIds: changes.assignedUserIds } : {}),
   };
+}
+
+/** What the card shows of its visit, for the save to compare; nothing while an unsaved gesture is on it. */
+export function shownVisit(
+  job: Pick<CalendarJob, 'version' | 'assignedEmployeeRecordIds'>,
+): Pick<UpdatePlanningCalendarInput, 'shown'> {
+  return job.version === undefined || !job.assignedEmployeeRecordIds
+    ? {}
+    : { shown: { version: job.version, employeeRecordIds: job.assignedEmployeeRecordIds } };
 }
 
 /** The planning write's input for a gesture on a planning occurrence. */

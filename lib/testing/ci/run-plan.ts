@@ -1,7 +1,6 @@
 // Which jobs a CI run executes, and why each other job does not (scripts/ci/job.ts plan).
 import { CI_DAG, CI_JOBS, type CiEvent, type CiJob, DEVICE_STEPS, isDeviceJob } from './dag';
 import type { CiShard, RunPlan } from './results';
-import type { ReuseKey } from './reuse';
 
 const PR_BROWSER_SKIP =
   "A pull request's run is the fast tier. Its browser groups run once, in the integration run (owner decision D1, werk-flow/werkflow-planning#503).";
@@ -11,9 +10,9 @@ const groupList = (value: string | undefined): string[] => (value ? value.split(
 
 /**
  * The groups a job's result holds, in its order: the planner's selection for the job
- * (lib/testing/selection/fast-tier.ts), then the steps it runs beside them (`step:` ids), so a
- * reused result covers both and `Check` can require every one. A browser or component shard's
- * groups come from its plan entry. Plan, midnight and check hold none.
+ * (lib/testing/selection/fast-tier.ts), then the steps it runs beside them (`step:` ids), so
+ * `Check` can require every one. A browser or component shard's
+ * groups come from its plan entry. Plan and check hold none.
  */
 export function plannedGroups(
   job: CiJob,
@@ -41,7 +40,6 @@ export function plannedGroups(
     case 'browser':
       return [...groupList(shardGroups), 'step:server'];
     case 'plan':
-    case 'midnight':
     case 'check':
       return [];
   }
@@ -108,7 +106,6 @@ const PLANNER_OUTPUTS = [
   'full',
   'full_reason',
   'shards',
-  'midnight_until',
   'static',
   'sql',
   'selected_lint',
@@ -133,7 +130,7 @@ export const missingPlannerOutputs = (outputs: Readonly<Record<string, string>>)
 const WORK_JOBS = CI_JOBS.filter((job) => job !== 'plan' && job !== 'check');
 
 /** A push's plan whose tree `passedTree` passed: no job runs, and every planner key stays, empty. */
-function reusedTreePlan(passedTree: string, work: string[]): RunPlan {
+function reusedTreePlan(passedTree: string): RunPlan {
   const reason = `The integration run ${passedTree} passed this exact tree.`;
   const empty: Readonly<Record<string, string>> = {
     browser: 'false',
@@ -147,7 +144,6 @@ function reusedTreePlan(passedTree: string, work: string[]): RunPlan {
     skips: Object.fromEntries(WORK_JOBS.map((job) => [job, reason])),
     shards: [],
     outputs: Object.fromEntries(PLANNER_OUTPUTS.map((key) => [key, empty[key] ?? ''])),
-    work,
   };
 }
 
@@ -177,26 +173,6 @@ function plannedShards(outputs: Readonly<Record<string, string>>): {
   };
 }
 
-/**
- * The work `event` requires of the planner's selection, before any reuse: `job:group` for every
- * group of every job the event runs and the selection does not skip, each shard's included,
- * sorted. Two runs of one tree stand for each other only when they require the same work
- * (lib/testing/ci/reuse.ts).
- */
-export function plannedWork(event: CiEvent, outputs: Readonly<Record<string, string>>): string[] {
-  const shards = plannedShards(outputs);
-  const skips = selectionSkips(event, outputs);
-  return WORK_JOBS.filter((job) => CI_DAG[job].events.includes(event) && !skips[job])
-    .flatMap((job) => {
-      const split = job === 'browser' || job === 'components' ? shards[job] : undefined;
-      const groups = split
-        ? split.flatMap((shard) => plannedGroups(job, outputs, shard.groups))
-        : plannedGroups(job, outputs);
-      return [...new Set(groups)].map((group) => `${job}:${group}`);
-    })
-    .toSorted();
-}
-
 /** Why Lint and the SQL, e-invoice and device jobs skip: the planner selected nothing for them, or the event runs no device. */
 function selectionSkips(
   event: CiEvent,
@@ -222,82 +198,33 @@ function selectionSkips(
 }
 
 /**
- * The run's plan, with the work its event requires. A push to main whose landing an integration
- * run passed runs no job and cites that run. Otherwise every job of the event runs, except a job whose selection is empty, a midnight
- * hold that no shard waits for, and a job or shard whose passed result `reused` finds for the same
- * key.
+ * The run's plan. A push to main whose commit the merge queue passed runs no job and cites that run.
+ * Otherwise every job of the event runs, except a job whose selection is empty.
  */
 export function planRun(input: {
   event: CiEvent;
-  tree: string;
-  /** The commit the Plan diffs against, resolved; null for a full run. Part of every reuse key. */
-  base: string | null;
-  listGrowthApproved: boolean;
   /** The planner's `$GITHUB_OUTPUT` keys. */
   outputs: Readonly<Record<string, string>>;
-  /** The integration run that passed this landing (same tree, base and work), for a push to main. */
+  /** The merge-queue run that passed this commit, for a push to main. */
   passedTree: string | undefined;
-  /** The receipt that stands for a job with this key, or undefined. */
-  reused: (key: ReuseKey) => string | undefined;
 }): RunPlan {
   const outputs = input.outputs;
-  const work = plannedWork(input.event, outputs);
-  if (input.event === 'main' && input.passedTree) return reusedTreePlan(input.passedTree, work);
-  const { browser: browserShards, components: componentShards } = plannedShards(outputs);
-  /** The receipt that stands for the job or shard, when the DAG lets it be reused. */
-  const reusedBy = (job: CiJob, shard?: CiShard): string | undefined =>
-    CI_DAG[job].reusable
-      ? input.reused({
-          job,
-          shard: shard?.shard ?? null,
-          tree: input.tree,
-          base: input.base,
-          groups: plannedGroups(job, outputs, shard?.groups),
-          listGrowthApproved: input.listGrowthApproved,
-        })
-      : undefined;
+  // Checked before a reused tree too: a planner answer that lacks a key fails Plan either way.
+  const planned = plannedShards(outputs);
+  if (input.event === 'main' && input.passedTree) return reusedTreePlan(input.passedTree);
   const skips = selectionSkips(input.event, outputs);
-  const reusedJobs: NonNullable<RunPlan['reused']> = [];
-  /** The planned shards that no passed result stands for, and why the job skips when none is left. */
-  const shardsToRun = (job: CiJob, planned: CiShard[], none: string): CiShard[] => {
-    const reused = planned.flatMap((shard) => {
-      const receipt = reusedBy(job, shard);
-      return receipt ? [{ shard, receipt }] : [];
-    });
-    for (const entry of reused) reusedJobs.push({ job, shard: entry.shard.shard, runUrl: entry.receipt });
-    const left = planned.filter((shard) => !reused.some((entry) => entry.shard === shard));
-    if (!planned.length) skips[job] = none;
-    else if (!left.length)
-      skips[job] =
-        `Every shard reused a passed result: ${reused.map((entry) => `shard ${entry.shard.shard} by ${entry.receipt}`).join(', ')}.`;
-    return left;
-  };
   const runsBrowser = CI_DAG.browser.events.includes(input.event);
-  const shards = runsBrowser
-    ? shardsToRun('browser', browserShards, 'The plan selects no browser group.')
-    : [];
+  const shards = runsBrowser ? planned.browser : [];
   if (!runsBrowser) skips.browser = PR_BROWSER_SKIP;
-  const midnightUntil = shards.length ? (outputs.midnight_until ?? '') : '';
-  if (!runsBrowser) skips.midnight = PR_BROWSER_SKIP;
-  else if (!midnightUntil) skips.midnight = 'No browser shard waits for the midnight start window.';
+  else if (!shards.length) skips.browser = 'The plan selects no browser group.';
   const runsComponents = CI_DAG.components.events.includes(input.event);
-  const componentsToRun = runsComponents
-    ? shardsToRun(
-        'components',
-        componentShards,
-        'The plan selects no component area: no change reaches a contract, its bundle or a stylesheet (lib/testing/selection/fast-tier.ts).',
-      )
-    : [];
+  const components = runsComponents ? planned.components : [];
   if (!runsComponents)
     skips.components =
       'Component contracts run in the integration run, before merge (owner decision 2026-11-27, werk-flow/werkflow-planning#503).';
-  for (const job of WORK_JOBS) {
-    if (skips[job] || job === 'browser' || job === 'components') continue;
-    const receipt = reusedBy(job);
-    if (!receipt) continue;
-    skips[job] = `Reused the passed result ${receipt} of this tree, group list and approval.`;
-    reusedJobs.push({ job, shard: null, runUrl: receipt });
-  }
+  else if (!components.length)
+    skips.components =
+      'The plan selects no component area: no change reaches a contract, its bundle or a stylesheet (lib/testing/selection/fast-tier.ts).';
   return {
     jobs: CI_JOBS.filter((job) => !skips[job]),
     skips,
@@ -306,21 +233,7 @@ export function planRun(input: {
       ...outputs,
       browser: shards.length ? 'true' : 'false',
       shards: JSON.stringify(shards),
-      component_shards: JSON.stringify(componentsToRun),
-      midnight_until: midnightUntil,
+      component_shards: JSON.stringify(components),
     },
-    reused: reusedJobs,
-    work,
   };
-}
-
-/**
- * The notice that the run's browser shards wait for the midnight start window, from the final plan
- * after reuse; undefined when no shard left to run waits.
- */
-export function midnightNotice(plan: RunPlan, proofRun: boolean): string | undefined {
-  const until = plan.outputs.midnight_until;
-  return until
-    ? `This run waits on purpose${proofRun ? ' (proof run)' : ''}: the browser shards start at ${until}. No browser group starts from 23:40 to 00:10 Berlin time, and a Browser job that started now could reach that window within its timeout. The other jobs run meanwhile; Check reports after the shards.`
-    : undefined;
 }

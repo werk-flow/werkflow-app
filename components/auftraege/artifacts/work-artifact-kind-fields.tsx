@@ -15,7 +15,11 @@ import {
   WORK_ARTIFACT_UNIT_LABELS,
   type MeasurementLineInput,
 } from '@/lib/work-artifacts/types';
-import { measurementLineDescriptionId, measurementLineQuantityId } from './work-artifact-field-errors';
+import {
+  measurementLineDescriptionId,
+  measurementLineQuantityId,
+  type WorkArtifactFieldErrors,
+} from './work-artifact-field-errors';
 import { DateField, TextField, type WorkArtifactContentFieldsProps } from './work-artifact-form-fields';
 
 export function WorkArtifactSiteDiaryFields({
@@ -89,6 +93,7 @@ export function WorkArtifactWorkReportFields({
 }: WorkArtifactContentFieldsProps) {
   const start = fieldState('visitStartedAt');
   const end = fieldState('visitEndedAt');
+  const nextVisit = fieldState('nextVisitAt');
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -130,7 +135,7 @@ export function WorkArtifactWorkReportFields({
         onChange={(value) => patchContent({ materialsSummary: value })}
         textarea
       />
-      <Field label="Nächster Besuch" htmlFor="artifact-next-visit-date">
+      <Field label="Nächster Besuch" htmlFor={nextVisit.id} error={nextVisit.error}>
         <DateTimeField
           value={content.nextVisitAt ?? ''}
           onChange={(value) => patchContent({ nextVisitAt: value })}
@@ -145,7 +150,7 @@ type WorkArtifactMeasurementFieldsProps = WorkArtifactContentFieldsProps & {
   measurementLines: MeasurementLineInput[];
   setMeasurementLines: (lines: MeasurementLineInput[]) => void;
   /** The form's errors by control id; a line's description error sits under its id. */
-  fieldErrors: Readonly<Record<string, string>>;
+  fieldErrors: Readonly<WorkArtifactFieldErrors>;
 };
 
 export function WorkArtifactMeasurementFields({
@@ -324,7 +329,7 @@ export function WorkArtifactDefectFields({
         />
         <DefectSeverityField content={content} patchContent={patchContent} fieldState={fieldState} />
         <DateField
-          id="artifact-due-date"
+          {...fieldState('dueDate')}
           label="Fällig am"
           value={content.dueDate}
           onChange={(value) => patchContent({ dueDate: value })}

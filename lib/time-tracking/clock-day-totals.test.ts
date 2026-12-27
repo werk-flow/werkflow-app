@@ -50,7 +50,6 @@ describe('today’s clock totals', () => {
       liveDayEntriesOf([
         segment('overnight', 'work', '2026-09-06T21:30:00.000Z', '2026-09-06T22:30:00.000Z'),
       ]),
-      NOW,
       true,
     );
     expect(totals.presenceMinutes).toBe(30);
@@ -64,7 +63,6 @@ describe('today’s clock totals', () => {
         segment('closed', 'work', '2026-09-07T06:00:00.000Z', '2026-09-07T06:20:00.000Z'),
         segment('running', 'travel', '2026-09-07T06:20:00.000Z', null),
       ]),
-      NOW,
       true,
     );
     expect(totals.presenceMinutes).toBe(20);
@@ -84,7 +82,6 @@ describe('today’s clock totals', () => {
         manualEntry('manual-in', 'clock_in', '2026-09-07T05:00:00.000Z'),
         manualEntry('manual-out', 'clock_out', '2026-09-07T05:30:00.000Z'),
       ],
-      NOW,
       true,
     );
     expect(totals).toMatchObject({ presenceMinutes: 135, breakMinutes: 15, travelMinutes: 30 });
@@ -93,6 +90,38 @@ describe('today’s clock totals', () => {
       { type: 'work', minutes: 60 },
       { type: 'break', minutes: 15 },
       { type: 'work', minutes: 30 },
+    ]);
+  });
+
+  test('draw no time without an end, as the week counts none', () => {
+    setSystemTime(NOW);
+    const totals = clockDayTotals(
+      [
+        manualEntry('without-end', 'clock_in', '2026-09-07T06:00:00.000Z'),
+        manualEntry('in', 'clock_in', '2026-09-07T07:00:00.000Z'),
+        manualEntry('out', 'clock_out', '2026-09-07T08:00:00.000Z'),
+      ],
+      true,
+    );
+    expect(totals.presenceMinutes).toBe(60);
+    expect(totals.timelineSegments).toEqual([{ type: 'work', minutes: 60 }]);
+  });
+
+  test('leave a running break to the client, after the work and the break before it', () => {
+    setSystemTime(NOW);
+    const totals = clockDayTotals(
+      liveDayEntriesOf([
+        segment('work', 'work', '2026-09-07T06:00:00.000Z', '2026-09-07T07:00:00.000Z'),
+        segment('break', 'break', '2026-09-07T07:00:00.000Z', '2026-09-07T07:15:00.000Z'),
+        segment('travel', 'travel', '2026-09-07T07:15:00.000Z', '2026-09-07T09:00:00.000Z'),
+        segment('running', 'break', '2026-09-07T09:00:00.000Z', null),
+      ]),
+      true,
+    );
+    expect(totals.timelineSegments).toEqual([
+      { type: 'work', minutes: 60 },
+      { type: 'break', minutes: 15 },
+      { type: 'work', minutes: 105 },
     ]);
   });
 });

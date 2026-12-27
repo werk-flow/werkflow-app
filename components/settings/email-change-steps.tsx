@@ -2,6 +2,7 @@
 
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 
+import { CODE_FIELD_ID } from '@/components/settings/email-change-wizard-state';
 import { type EmailChangeWizard } from '@/components/settings/use-email-change-wizard';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -11,18 +12,9 @@ import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { PlainButton } from '@/components/ui/plain-button';
 
-function OtpCodeInput({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
+function OtpCodeInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <InputOTP
-      id={id}
       value={value}
       onChange={onChange}
       maxLength={6}
@@ -74,8 +66,8 @@ export function VerifyCurrentEmailStep({ wizard }: { wizard: EmailChangeWizard }
       </div>
 
       <div className="space-y-3">
-        <Field label="Bestätigungscode" htmlFor="current-email-otp" required>
-          <OtpCodeInput id="current-email-otp" value={currentOtpCode} onChange={setCurrentOtpCode} />
+        <Field label="Bestätigungscode" htmlFor={CODE_FIELD_ID} required error={wizard.codeError}>
+          <OtpCodeInput value={currentOtpCode} onChange={setCurrentOtpCode} />
         </Field>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <span>Code gültig für {currentOtpExpiryCountdown ?? '00:00'}</span>
@@ -225,8 +217,8 @@ export function VerifyNewEmailStep({ wizard }: { wizard: EmailChangeWizard }) {
       </div>
 
       <div className="space-y-3">
-        <Field label="Bestätigungscode" htmlFor="new-email-otp" required>
-          <OtpCodeInput id="new-email-otp" value={newEmailOtpCode} onChange={setNewEmailOtpCode} />
+        <Field label="Bestätigungscode" htmlFor={CODE_FIELD_ID} required error={wizard.codeError}>
+          <OtpCodeInput value={newEmailOtpCode} onChange={setNewEmailOtpCode} />
         </Field>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <PlainButton

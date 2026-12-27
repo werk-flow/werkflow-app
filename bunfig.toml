@@ -12,3 +12,15 @@ preload = ["./scripts/unit-test-preload.ts"]
 # node_modules (Playwright's playwright-core, for one) no longer find it.
 [install]
 linker = "hoisted"
+
+# The release-age gate (docs/technical/security.md, "Supply chain"): Bun resolves no npm version
+# published less than 3 days ago, direct or transitive. Three gaps stay open:
+# - `bun install --frozen-lockfile` installs what bun.lock holds, whatever its age.
+# - `bunx` of a package that is not installed here ignores the gate.
+# - `--minimum-release-age 0` switches it off.
+# A security fix that cannot wait gets an age exception: add one exact version to the list below, as
+# "name@1.2.3", and its reason under "ageExceptions" in lib/security/dependency-reasons.json. Never a
+# bare name, which exempts every future version. Remove both once bun.lock holds another version.
+# lib/security/dependency-reasons.test.ts checks the gate, the exceptions and their reasons.
+minimumReleaseAge = 259200 # seconds
+minimumReleaseAgeExcludes = []

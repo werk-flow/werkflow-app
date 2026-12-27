@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { RegionLoadError } from '@/components/shared/region-load-error';
 import { SettingsFrame } from '@/components/settings/settings-frame';
+import { SettingsLoadError } from '@/components/settings/settings-load-error';
 import { EinstellungenContentSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
 import { getCachedMemberships, getCachedUser } from '@/lib/data/cached';
 import { logError } from '@/lib/logging';
@@ -35,7 +35,7 @@ async function SettingsAccessGuard({ children }: { children: React.ReactNode }) 
     // A failed organization read is not "no organization": the settings stay
     // closed and say so, with a retry, instead of sending the user away.
     logError('settings.layout.organization_read_failed', error);
-    return <RegionLoadError title="Einstellungen konnten nicht geladen werden" />;
+    return <SettingsLoadError />;
   }
 
   const activeMembership =

@@ -11,7 +11,7 @@ function goBack(): void {
   else window.location.replace(`/fotos${window.location.hash}`);
 }
 
-export function BackButton() {
+export function BackToPhotoLinkButton() {
   return (
     <Button variant="outline" size="form-submit" onClick={goBack}>
       Zurück
