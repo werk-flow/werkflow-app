@@ -792,7 +792,7 @@
     "reason": "baseline"
   },
   "components/kalender/planning-entry-form.tsx::createPlanningEntry": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "baseline"
   },
   "components/kalender/planning-occurrence-edit-dialog.tsx::reschedulePlanningSeries": {
