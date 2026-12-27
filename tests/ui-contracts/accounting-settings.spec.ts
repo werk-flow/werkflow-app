@@ -484,6 +484,23 @@ test('a failed post-save refresh keeps the rows and prevents a second edit until
   await expect(edit('Hafenkontor Nord GmbH')).toBeEnabled();
 });
 
+test('a background read leaves a row ready for the keyboard', async ({ page }) => {
+  await open(page, 'saved');
+  await numberSearch(page).fill('Segelclub');
+  const edit = page.getByRole('button', { name: 'Nummer eintragen' });
+  await expect(edit).toBeEnabled();
+  await page.evaluate(() => {
+    window.holdNumberRead = true;
+    window.calendarContract.emit('clients');
+  });
+  await page.waitForFunction(() => window.releaseNumberRead !== undefined);
+  await edit.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Debitorennummer eintragen' });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.releaseNumberRead?.());
+  await expect(dialog).toBeVisible();
+});
+
 test('a second office save refreshes the count and account through the customer signal', async ({ page }) => {
   await open(page, 'saved');
   await numberSearch(page).fill('Segelclub');

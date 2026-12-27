@@ -125,7 +125,6 @@ export function useCustomerNumbers(
                   total={data.total}
                   length={length}
                   organizationId={organizationId}
-                  refreshing={live.isRefreshing}
                   invalidate={live.invalidate}
                   reload={live.refresh}
                 />
@@ -204,14 +203,12 @@ function NumberResults({
   total,
   length,
   organizationId,
-  refreshing,
   invalidate,
   reload,
 }: {
   rows: Row[];
   total: number;
   length: number | null;
-  refreshing: boolean;
   invalidate: () => void;
   organizationId: string;
   reload: () => void;
@@ -228,6 +225,8 @@ function NumberResults({
     select(null);
     reload();
   });
+  // Only an own save locks the rows until its read lands: a background read would swallow a press.
+  const saving = list.items.some(({ isOptimistic }) => isOptimistic);
   async function save(draft: NumberDraft, refused: Refused) {
     if (!customer || length === null) return;
     invalidate();
@@ -253,7 +252,7 @@ function NumberResults({
             <CustomerRow
               row={item}
               pending={isOptimistic}
-              disabled={refreshing || length === null}
+              disabled={saving || length === null}
               open={() => select(item)}
             />
           </div>
