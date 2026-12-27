@@ -15,6 +15,7 @@ type CellRect = { date: string; top: number; bottom: number; left: number; right
 
 type SlotMap = {
   cells: CellRect[];
+  viewport: DOMRect | undefined;
   scroller: HTMLElement | null;
   scrollTop: number;
   scrollLeft: number;
@@ -52,6 +53,7 @@ function measureMonthSlotMap(root: HTMLElement, scroller: HTMLElement | null): S
   });
   return {
     cells,
+    viewport: scroller?.getBoundingClientRect(),
     scroller,
     scrollTop: scroller?.scrollTop ?? 0,
     scrollLeft: scroller?.scrollLeft ?? 0,
@@ -61,6 +63,16 @@ function measureMonthSlotMap(root: HTMLElement, scroller: HTMLElement | null): S
 }
 
 function cellAt(map: SlotMap, point: { x: number; y: number }): CellRect | null {
+  // Clipped cells can lie behind the parking panel when the month scrolls horizontally.
+  const { viewport } = map;
+  if (
+    viewport &&
+    (point.x < viewport.left ||
+      point.x >= viewport.right ||
+      point.y < viewport.top ||
+      point.y >= viewport.bottom)
+  )
+    return null;
   const dy = (map.scroller?.scrollTop ?? 0) - map.scrollTop;
   const dx = (map.scroller?.scrollLeft ?? 0) - map.scrollLeft;
   const x = point.x + dx;

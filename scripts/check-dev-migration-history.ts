@@ -5,7 +5,7 @@ async function main(): Promise<void> {
   try {
     loadEnvLocal();
     await assertDevMigrationHistoryParity();
-    console.log('[migrations:check] DEV history matches committed migration versions.');
+    console.log('[migrations:check] Staging matches the committed migration versions.');
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

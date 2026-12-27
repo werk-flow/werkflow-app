@@ -2,32 +2,43 @@ Kunden
 Familie Hoffmann
 Familie Hoffmann
 Privat
-Rechnung erstellen
-Kundendetails
-Name
-Familie Hoffmann
-Typ
-Privat
-Kundennummer
-—
-Kundennummer im Altsystem
-—
-E-Mail
-—
-Telefon
-—
-Adresse
 Lindenstraße 4, 71032 Böblingen
-Notizen
-—
-Erstellt am
+Anrufen
+Route
+Zugeordnete Aufträge & Projekte
+1
+Alle
+1
+Nicht begonnen
+1
+In Ausführung
+0
+Unterbrochen
+0
+Erstellen
+Filter
+Gastherme warten und Abgasmessung
+Nicht begonnen
+Familie Hoffmann
+A-2026-0101
+·
+Mittel
+KS
+Offene Anfragen
+1
 12.01.2026
-Ansprechpartner
-Ansprechpartner hinzufügen
-Jürgen Hoffmann
-Hauptkontakt
-Ansprechpartner bearbeiten
-Ansprechpartner archivieren
+Heizung im Dachgeschoss bleibt kalt
+ANF-2026-0301
+Offen
+Nachfassaktionen
+Anlegen
+Keine offenen Nachfassaktionen.
+Bei diesem Kunden ist gerade nichts nachzufassen.
+Angebote
+1
+Austausch Gas-Brennwerttherme
+Entwurf
+ANG-2026-001 · gültig bis 12.01.2026
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

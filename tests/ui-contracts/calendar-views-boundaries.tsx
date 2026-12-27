@@ -2,6 +2,7 @@ import { Profiler, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
+import { ParkplatzPanel } from '@/components/kalender/parkplatz-panel';
 import { MonthView } from '@/components/kalender/month-view/month-view';
 import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-popover';
 import { CalendarDragProvider } from '@/components/kalender/drag-engine/drag-engine';
@@ -28,6 +29,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { toLocalDateString } from '@/lib/utils';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { contractJob, CalendarOrganizationContext } from './calendar-service-boundaries';
+import { closedHour } from './return-focus-fixture';
 
 /**
  * The three calendar views against the real range owner, the real drag
@@ -747,36 +749,148 @@ const monthJobs = [
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
+  const [panel, setPanel] = useState(false);
+  const [overlap, setOverlap] = useState(false);
+  const parked = contractJob('Geparkter Auftrag');
+  const parkingContexts = new Map([
+    [
+      parked.id,
+      {
+        jobId: parked.id,
+        blockerId: 'blocker',
+        version: 1,
+        reason: 'material' as const,
+        note: null,
+        responsibleEmployeeRecordId: null,
+        responsibleName: null,
+        nextReviewDate: null,
+        updatedAt: '2026-06-01T10:00:00Z',
+      },
+    ],
+  ]);
+  const [day, setDay] = useState<Date>();
+  const [loading, setLoading] = useState<'known' | 'unknown'>();
+  const [march, setMarch] = useState(false);
+  const [crowded, setCrowded] = useState(false);
+  const [personal, setPersonal] = useState(false);
+  const phone = usePhoneQuery();
+  const date = march ? calendarAnchorDate('2026-03-15') : monthAnchor;
+  const school = overlap
+    ? ['A', 'B', 'C'].map((personName) => ({
+        employeeRecordId: personName,
+        personName,
+        startDate: '2026-06-08',
+        endDate: '2026-06-09',
+      }))
+    : crowded
+      ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
+      : [];
+  const board = boardFor(['2026-06-15', '2026-06-16']);
   return (
     <Providers now={Date.parse('2026-06-15T06:00:00.000Z')}>
-      <ViewHarness jobs={monthJobs} board={boardFor([])} needed={getCalendarFetchRange(monthAnchor, 'month')}>
-        {({ jobs, mutations, actions, scroller }) => (
-          <MonthView
-            date={monthAnchor}
-            todayIso="2026-06-15"
-            jobs={jobs}
-            entries={[]}
-            members={members}
-            vacation={[]}
-            sickness={[]}
-            school={[]}
-            holidays={holidays}
-            organizationSettings={settings}
-            currentUserId="manager"
-            currentUserRole="admin"
-            isAdminOrManager
-            mutations={mutations}
-            actions={actions}
-            parkingContexts={new Map()}
-            onParkedContextMissing={() => {}}
-            onOpenDay={(day) => {
-              window.calendarViewContract.opened.push(`Tag ${toLocalDateString(day)}`);
-            }}
-            onSessionClick={() => {}}
-            verticalScroller={scroller}
+      <button onClick={() => setPanel(true)}>Parkplatz öffnen</button>
+      <button onClick={() => setOverlap(true)}>Überschneidung</button>
+      <button onClick={() => setLoading('unknown')}>Ohne Datum laden</button>
+      <button onClick={() => setLoading('known')}>Monat laden</button>
+      <button onClick={() => setLoading(undefined)}>Monat zeigen</button>
+      <button onClick={() => setCrowded(true)}>Mit Abwesenheit</button>
+      <button onClick={() => setMarch(true)}>März</button>
+      <button onClick={() => setPersonal(true)}>Persönlich</button>
+      <div className="flex">
+        <CalendarColumn>
+          <WithBoardAbsences board={board}>
+            <ViewHarness
+              cardsOpen={phone}
+              jobs={[
+                ...monthJobs.map((job) => (job.id === 'm-0' ? { ...job, jobNumber: 'A-125' } : job)),
+                {
+                  ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'A-126',
+                },
+                {
+                  ...visit('Heizkreis', 'numbered', '2026-06-04', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'AUF-2026-001',
+                },
+                {
+                  ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
+                  endDateExclusive: '2026-06-13',
+                },
+              ]}
+              entries={closedHour('month', '2026-06-03', 6).sourceEntries}
+              board={board}
+              needed={getCalendarFetchRange(monthAnchor, 'month')}
+            >
+              {({ jobs, entries, mutations, actions, scroller }) => {
+                if (loading)
+                  return (
+                    <KalenderContentSkeleton
+                      view="month"
+                      isAdminOrManager
+                      monthAnchor={loading === 'known' ? toLocalDateString(date) : undefined}
+                    />
+                  );
+                const shared = {
+                  todayIso: '2026-06-15',
+                  jobs,
+                  entries,
+                  members,
+                  holidays: crowded
+                    ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
+                    : holidays,
+                  organizationSettings: settings,
+                  currentUserId: personal ? 'worker' : 'manager',
+                  currentUserRole: personal ? ('employee' as const) : ('admin' as const),
+                  isAdminOrManager: !personal,
+                  mutations,
+                  actions: { ...actions, isManager: !personal },
+                  parkingContexts,
+                  onParkedContextMissing: () => {},
+                  onSessionClick: () => {},
+                  verticalScroller: scroller,
+                };
+                if (day)
+                  return (
+                    <DayView
+                      {...shared}
+                      date={day}
+                      phone={phone}
+                      board={board}
+                      zoom={1}
+                      onZoomChange={() => {}}
+                      changeRequestMap={{}}
+                      onResetFilters={() => {}}
+                    />
+                  );
+                return (
+                  <MonthView
+                    {...shared}
+                    date={date}
+                    vacation={[]}
+                    sickness={[]}
+                    school={school}
+                    onOpenDay={(opened) => {
+                      window.calendarViewContract.opened.push(`Tag ${toLocalDateString(opened)}`);
+                      if (phone) setDay(opened);
+                    }}
+                  />
+                );
+              }}
+            </ViewHarness>
+          </WithBoardAbsences>
+        </CalendarColumn>
+        {panel && (
+          <ParkplatzPanel
+            jobs={[contractJob('Ersatzteil'), parked]}
+            parkingContexts={parkingContexts}
+            error={null}
+            memberNames={{}}
+            onClose={() => setPanel(false)}
+            onEditContext={() => {}}
+            onScheduleJob={() => {}}
+            onDispatchJob={() => {}}
           />
         )}
-      </ViewHarness>
+      </div>
     </Providers>
   );
 }
