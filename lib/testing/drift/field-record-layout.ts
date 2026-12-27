@@ -8,7 +8,11 @@ type FieldLayout = Required<Omit<Extract<Layout, { pattern: 'record-page' }>, 's
 export function fieldRecordLayout(state: 'ready' | 'loading' | 'no-step'): FieldLayout {
   const hasStep = state !== 'no-step';
   const actions = state === 'loading' ? ['skeleton'] : ['button'];
-  const components = hasStep ? { quick: actions, next: actions } : { quick: actions };
+  const components = {
+    main: state === 'loading' ? actions : ['tabs-list'],
+    quick: actions,
+    ...(hasStep && { next: actions }),
+  };
   const inside: FieldLayout[1280]['inside'] = { facts: ['quick'], ...(hasStep && { header: ['next'] }) };
   return {
     pattern: 'record-page',
@@ -46,6 +50,7 @@ export function fieldRecordProblems(
     );
   if (!isDeepStrictEqual(plan.docked ?? [], expected.docked ?? []))
     problems.push(width === 375 ? 'only next docks on the phone' : 'no field region docks on desktop');
+  if (!plan.components?.main?.includes('tabs-list')) problems.push('main needs its tab strip');
   for (const region of ['quick', 'next', 'side'] as const)
     if (expected.components?.[region] && !plan.components?.[region]?.includes('button'))
       problems.push(`${region} needs a button`);

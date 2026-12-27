@@ -1,3 +1,4 @@
+import { PageTabs } from '@/components/ui/page-tabs';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type RecordExample, StandardRecord } from './foundation-record';
@@ -75,6 +76,19 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
           {phone && quick}
           <div className="flex">
             <div data-pattern-region="main" className="flex-1">
+              {loading ? (
+                <Skeleton className="h-9 w-32" />
+              ) : (
+                <PageTabs
+                  label="Einsatz"
+                  value="work"
+                  items={[
+                    { value: 'work', label: 'Arbeitsnachweis' },
+                    { value: 'details', label: 'Details' },
+                  ]}
+                  onChange={() => {}}
+                />
+              )}
               Arbeitsschritte
               <div style={{ minHeight: 960 }}>
                 <Rows count={2} />

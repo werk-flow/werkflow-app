@@ -359,11 +359,12 @@ function checkComponents({ path, arrangement }: PartCheck): void {
       [...shown].flatMap(([name, elements]) => elements.map((element) => [element, name])),
     );
     const dock = arrangement.docked?.includes(region) ? holder.getBoundingClientRect() : null;
-    const drawn = (element: Element): boolean => {
-      if ((holders.get(element) ?? helpers.regionAround(part, element)) !== region || !helpers.box(element))
-        return false;
+    const drawn = (element: Element): boolean =>
+      (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
+      helpers.box(element) !== null;
+    // A fixed child can cover the shell clock even when another control stays in the dock.
+    const insideDock = (element: Element): boolean => {
       if (!dock) return true;
-      // A fixed child can leave its dock and cover the shell clock even when the dock ends above it.
       const box = element.getBoundingClientRect();
       return (
         box.top >= dock.top && box.bottom <= dock.bottom && box.left >= dock.left && box.right <= dock.right
@@ -375,7 +376,8 @@ function checkComponents({ path, arrangement }: PartCheck): void {
         ...(holder.matches(selector) ? [holder] : []),
         ...holder.querySelectorAll(selector),
       ];
-      if (!candidates.some(drawn))
+      const visible = candidates.filter(drawn);
+      if (!visible.length || !visible.every(insideDock))
         helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
     }
   }
