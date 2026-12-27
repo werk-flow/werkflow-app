@@ -13499,11 +13499,16 @@ export type Database = {
       };
       photo_case_files: {
         Row: {
+          built_year: number | null;
           case_id: string;
           created_at: string;
           document_id: string | null;
+          error_code: string | null;
           id: string;
+          manufacturer: string | null;
+          model: string | null;
           organization_id: string;
+          readability: string | null;
           size_bytes: number;
           slot: string;
           storage_path: string | null;
@@ -13512,11 +13517,16 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          built_year?: number | null;
           case_id: string;
           created_at?: string;
           document_id?: string | null;
+          error_code?: string | null;
           id: string;
+          manufacturer?: string | null;
+          model?: string | null;
           organization_id: string;
+          readability?: string | null;
           size_bytes: number;
           slot: string;
           storage_path?: string | null;
@@ -13524,11 +13534,16 @@ export type Database = {
           topic: string;
         };
         Update: {
+          built_year?: number | null;
           case_id?: string;
           created_at?: string;
           document_id?: string | null;
+          error_code?: string | null;
           id?: string;
+          manufacturer?: string | null;
+          model?: string | null;
           organization_id?: string;
+          readability?: string | null;
           size_bytes?: number;
           slot?: string;
           storage_path?: string | null;
@@ -13615,6 +13630,7 @@ export type Database = {
       photo_cases: {
         Row: {
           answers: Json | null;
+          asked_again: string[];
           attempt_key: string;
           checked_at: string | null;
           created_at: string;
@@ -13634,6 +13650,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           answers?: Json | null;
+          asked_again?: string[];
           attempt_key: string;
           checked_at?: string | null;
           created_at?: string;
@@ -13652,6 +13669,7 @@ export type Database = {
         };
         Update: {
           answers?: Json | null;
+          asked_again?: string[];
           attempt_key?: string;
           checked_at?: string | null;
           created_at?: string;
@@ -28751,6 +28769,19 @@ export type Database = {
         };
         Returns: string;
       };
+      save_photo_check: {
+        Args: {
+          p_built_year: number;
+          p_error_code: string;
+          p_file_id: string;
+          p_link_hash: string;
+          p_manufacturer: string;
+          p_model: string;
+          p_organization_id: string;
+          p_readability: string;
+        };
+        Returns: string;
+      };
       save_standby_allowance_rule: {
         Args: {
           p_actor_id: string;
@@ -29791,6 +29822,21 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string;
+      };
+      start_photo_check: {
+        Args: {
+          p_file_id: string;
+          p_link_hash: string;
+          p_organization_id: string;
+          p_reserve_micro_usd: number;
+        };
+        Returns: {
+          run_id: string;
+          slot: string;
+          storage_path: string;
+          topic: string;
+          verdict: string;
+        }[];
       };
       store_photo_case_file: {
         Args: {
