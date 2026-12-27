@@ -89,6 +89,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/(auth\/actions|supabase\/(transient-client|client))$/ },
+              (args) => {
+                if (args.importer.endsWith('use-password-change-flow.ts'))
+                  return { path: join(import.meta.dir, 'password-change-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
               if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
                 return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };

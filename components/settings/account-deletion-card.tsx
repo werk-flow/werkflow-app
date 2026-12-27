@@ -7,7 +7,6 @@ import {
   ACCOUNT_DELETION_BUTTONS,
   ADMIN_DELETES_ORGANIZATION_FIRST,
   AccountDeletionFacts,
-  AccountDeletionFrame,
   AdminAccountDeletionNote,
 } from '@/components/settings/account-deletion-parts';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -18,7 +17,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { requestAccountDeletion, withdrawAccountDeletionRequest } from '@/lib/account-deletion/actions';
 import type { AccountDeletionState } from '@/lib/account-deletion/own-state';
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { FormStepActions, FormStepResult } from '@/components/shared/form-steps';
 import { formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
 
@@ -39,20 +38,16 @@ export function AccountDeletionCard({
   organizationName: string;
   state: AccountDeletionState | 'load_failed';
 }) {
+  if (state === 'load_failed')
+    return <RegionLoadError title="Der Stand deiner Kontolöschung konnte nicht geladen werden" />;
+  if (state.kind === 'admin')
+    return <AdminWay organizationName={organizationName} deletable={state.organizationDeletable} />;
   return (
-    <AccountDeletionFrame>
-      {state === 'load_failed' ? (
-        <RegionLoadError title="Der Stand deiner Kontolöschung konnte nicht geladen werden" />
-      ) : state.kind === 'admin' ? (
-        <AdminWay organizationName={organizationName} deletable={state.organizationDeletable} />
-      ) : (
-        <MemberRequest
-          organizationId={organizationId}
-          organizationName={organizationName}
-          serverRequestedAt={state.requestedAt}
-        />
-      )}
-    </AccountDeletionFrame>
+    <MemberRequest
+      organizationId={organizationId}
+      organizationName={organizationName}
+      serverRequestedAt={state.requestedAt}
+    />
   );
 }
 
@@ -63,12 +58,14 @@ function AdminWay({ organizationName, deletable }: { organizationName: string; d
       {deletable ? (
         <>
           <p className="text-sm text-muted-foreground">{ADMIN_DELETES_ORGANIZATION_FIRST}</p>
-          <Button asChild variant="outline">
-            <Link href="/einstellungen/organisation">{ACCOUNT_DELETION_BUTTONS.organization}</Link>
-          </Button>
+          <FormStepActions>
+            <Button asChild variant="outline">
+              <Link href="/einstellungen/organisation">{ACCOUNT_DELETION_BUTTONS.organization}</Link>
+            </Button>
+          </FormStepActions>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           {organizationName} kann zurzeit nicht gelöscht werden, weil die Organisation Unterlagen enthält, die
           du gesetzlich aufbewahren musst. Wenn du Fragen dazu hast, erreichst du den Support über „Problem
           melden“.
@@ -142,9 +139,9 @@ function MemberRequest({
   return (
     <>
       <AccountDeletionFacts organizationName={organizationName} />
-      <div className="space-y-3" {...unconfirmedMarker(busy)}>
+      <FormStepResult unconfirmed={busy}>
         {requested ? (
-          <div className="space-y-1" role="status">
+          <div role="status">
             <p className="text-sm font-medium text-foreground">
               Löschung angefragt am {formatGermanDate(serverRequestedAt ?? askedAt)}
             </p>
@@ -154,11 +151,13 @@ function MemberRequest({
             </p>
           </div>
         ) : null}
-        <Button variant="outline" pending={busy} onClick={() => void run(requested ? withdraw : ask)}>
-          {requested ? ACCOUNT_DELETION_BUTTONS.withdraw : ACCOUNT_DELETION_BUTTONS.request}
-        </Button>
+        <FormStepActions>
+          <Button variant="outline" pending={busy} onClick={() => void run(requested ? withdraw : ask)}>
+            {requested ? ACCOUNT_DELETION_BUTTONS.withdraw : ACCOUNT_DELETION_BUTTONS.request}
+          </Button>
+        </FormStepActions>
         <ErrorText>{error}</ErrorText>
-      </div>
+      </FormStepResult>
     </>
   );
 }

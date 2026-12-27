@@ -1,3 +1,6 @@
+import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
+import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
+import { emailChangeState } from './email-change-service-boundaries';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
@@ -38,6 +41,8 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
+    accountMail?: 'verify_current' | 'failed';
+    failMailRead?: (failed: boolean) => void;
     refreshAccounting: (result?: 'failed') => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
@@ -230,11 +235,36 @@ const DOCUMENTS = (
   />
 );
 
+function AccountRoute() {
+  const [failed, fail] = useState(window.accountMail === 'failed');
+  const [mail] = useState(() =>
+    emailChangeState(window.accountMail === 'verify_current' ? 'verify_current' : 'idle'),
+  );
+  useEffect(() => {
+    window.failMailRead = fail;
+  }, []);
+  return (
+    <AccountSecuritySettings
+      initialEmailChangeState={failed ? null : mail}
+      accountDeletion={{
+        organizationId: ORGANIZATION,
+        organizationName: 'Musterbetrieb Haustechnik GmbH',
+        state:
+          window.sidebarFitRole === 'admin'
+            ? { kind: 'admin', organizationDeletable: true }
+            : { kind: 'member', requestedAt: null },
+      }}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
   if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
+  if (ownsFrame && section.slug === 'konto-sicherheit')
+    return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;

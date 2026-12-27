@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 
-import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
+import { EMAIL_START, EmailSummary } from '@/components/settings/account-security-parts';
 import { EmailChangeStepIndicator } from '@/components/settings/email-change-step-indicator';
 import {
   EmailChangeCompletedNotice,
@@ -17,13 +17,23 @@ import { focusLateArrival } from '@/lib/ui/focus-on-mount';
 
 type EmailChangeCardProps = {
   initialState: EmailChangeWizardState;
+  onActiveChange?: (active: boolean) => void;
 };
 
-export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
+export function EmailChangeCard({ initialState, onActiveChange }: EmailChangeCardProps) {
   const wizard = useEmailChangeWizard(initialState);
   const { wizardState, completionState, formError } = wizard;
   const startButton = useRef<HTMLButtonElement>(null);
   const shownStep = useRef(wizardState.step);
+
+  // Both forms stay open. Only a step with a submit takes priority over the password form.
+  const active =
+    wizardState.step !== 'idle' &&
+    wizardState.step !== 'completion_pending' &&
+    !(wizardState.step === 'enter_new' && wizard.timers.currentEmailVerificationWindowExpired);
+  useLayoutEffect(() => {
+    onActiveChange?.(active);
+  }, [active, onActiveChange]);
 
   // The person's own action ended the steps, and the control that had the focus is gone with them.
   // A page that opens and a refreshed one (`initialState`) keep their focus.
@@ -34,7 +44,7 @@ export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
   }, [wizardState, initialState]);
 
   return (
-    <AccountSecurityCard card="email">
+    <>
       {wizardState.step === 'completion_pending' ? (
         <EmailChangeCompletionPendingNotice wizardState={wizardState} />
       ) : completionState ? (
@@ -44,39 +54,37 @@ export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
       {/* A refused start, or a code refused so often that the server ended the change. */}
       {wizardState.step === 'idle' && <ErrorText>{formError}</ErrorText>}
 
-      <AccountSecurityPanel
-        card="email"
-        value={wizard.currentEmail || '—'}
+      <EmailSummary
+        email={wizard.currentEmail}
         action={
           wizardState.step === 'idle' ? (
             <Button
+              variant="outline"
               ref={startButton}
               type="button"
               onClick={wizard.handleStartFlow}
               pending={wizard.isStarting}
               disabled={!wizard.currentEmail}
             >
-              {wizard.isStarting ? 'Startet…' : 'E-Mail-Adresse ändern'}
+              {wizard.isStarting ? 'Startet…' : EMAIL_START}
             </Button>
           ) : null
         }
       />
 
       {wizardState.step !== 'idle' && wizardState.step !== 'completion_pending' ? (
-        <div className="grid grid-cols-1 gap-4">
+        <>
           <EmailChangeStepIndicator currentStep={wizardState.step} />
 
-          <div className="grid grid-cols-1 gap-4">
-            <ErrorText>{formError}</ErrorText>
+          <ErrorText>{formError}</ErrorText>
 
-            {wizardState.step === 'enter_new' ? (
-              <EnterNewEmailStep wizard={wizard} />
-            ) : (
-              <VerifyEmailStep key={wizardState.step} wizard={wizard} />
-            )}
-          </div>
-        </div>
+          {wizardState.step === 'enter_new' ? (
+            <EnterNewEmailStep wizard={wizard} />
+          ) : (
+            <VerifyEmailStep key={wizardState.step} wizard={wizard} />
+          )}
+        </>
       ) : null}
-    </AccountSecurityCard>
+    </>
   );
 }
