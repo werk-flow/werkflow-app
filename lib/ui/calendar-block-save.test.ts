@@ -332,6 +332,16 @@ const CASES: Record<string, () => Promise<void>> = {
         assert.equal(message, SAVED);
         assert.equal(calls(), 1);
         assert.deepEqual(times(recorded()), times(EVENING));
+        // The break still belongs to this block. It can end before midnight again.
+        const reopened = await setUp(
+          rows.map((row) => (row.id === breakEndId ? { ...row, timestamp: midnight } : row)),
+        );
+        const back = reopened.recordedBreaks.map((shown) => ({
+          ...shown,
+          breakEnd: new Date('2026-07-15T21:45:00.000Z'),
+        }));
+        assert.equal(await reopened.save({ editedBreaks: back }), SAVED);
+        assert.deepEqual(times(reopened.recorded()), times(rows));
         continue;
       }
       const refusal = { error: 'entry_minute_taken', at: midnight };

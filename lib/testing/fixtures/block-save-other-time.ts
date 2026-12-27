@@ -32,7 +32,7 @@ async function counted() {
 async function refused(
   ids: string[],
   edits: [string, string | { entryType: 'break_start' }][],
-  removedIds: string[] = [],
+  breaks: Pick<Parameters<typeof save>[1], 'removedIds' | 'addedBreaks'> = {},
 ) {
   const changes = edits.map(([id, edit]) =>
     typeof edit === 'string' ? { id, timestamp: at(edit) } : { id, ...edit },
@@ -40,7 +40,7 @@ async function refused(
   const rows = structuredClone(rowsOf('time_entries'));
   const before = await counted();
   world.rpcCalls.length = 0;
-  const result = await save(ids, { changes, removedIds });
+  const result = await save(ids, { changes, ...breaks });
   assert.equal(result, 'validation_failed', JSON.stringify(changes));
   assert.ok(!world.rpcCalls.some((call) => call.name === 'save_time_entry_block'));
   assert.deepEqual(rowsOf('time_entries'), rows);
@@ -52,7 +52,9 @@ for (const remove of [true, false]) {
   enter('clock_in', '08:00', jobId);
   const start = enter('clock_in', '12:00', otherJobId);
   const pause = [enter('break_start', '13:00'), enter('break_end', '13:30', otherJobId)];
-  await refused([start, ...pause, enter('clock_out', '16:00')], [[start, '07:00']], remove ? pause : []);
+  await refused([start, ...pause, enter('clock_out', '16:00')], [[start, '07:00']], {
+    removedIds: remove ? pause : [],
+  });
 
   begin();
   const first = enter('clock_in', '08:00', jobId);
@@ -61,7 +63,7 @@ for (const remove of [true, false]) {
   const shared = enter('break_end', '12:30', otherJobId);
   const block = [first, ...early, late, shared];
   const end = enter('clock_out', '16:00');
-  await refused(block, [[shared, '13:30']], remove ? early : []);
+  await refused(block, [[shared, '13:30']], { removedIds: remove ? early : [] });
   if (!remove) {
     await refused(block, [[shared, '15:59']]);
     await refused([shared, end], [[shared, '13:30']]);
@@ -94,12 +96,27 @@ for (const trailing of [true, false]) {
   }
 }
 
+// A separate clock-in moved to the break end resumes the shift and still has its clock-out.
+begin();
+enter('clock_in', '08:00', jobId);
+enter('break_start', '12:00');
+enter('break_end', '12:30', jobId);
+const resumed = work('13:00', '16:00', otherJobId);
+assert.equal(await save(resumed, { changes: [{ id: resumed[0], timestamp: at('12:30') }] }), 'saved');
+assert.deepEqual(await counted(), {
+  jobs: [240, 210],
+  week: { work: 450, break: 30 },
+  zeitkonto: { work: 450, break: 30 },
+});
+
 begin();
 enter('clock_in', '08:00', jobId);
 const pending = work('12:00', '16:00', otherJobId);
 for (const row of rowsOf('time_entries')) if (row.id === pending[0]) row.status = 'pending';
 assert.equal((await counted()).zeitkonto.work, 480);
 await refused(pending, [[pending[1], '17:00']]);
+// A new break would interrupt B in the week but take 30 minutes from A in the Zeitkonto.
+await refused(pending, [], { addedBreaks: [{ start: at('13:00'), end: at('13:30') }] });
 
 begin();
 enter('clock_in', '20:00', jobId);

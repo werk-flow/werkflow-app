@@ -92,33 +92,29 @@ export async function readTouchedDays(
     if (range?.at(-1)?.window.toMs === day.window.fromMs - 1) range.push(day);
     else ranges.push([day]);
   }
+  const periods = ranges.map((range) => {
+    const stamped = range.flatMap((day) => day.segments);
+    const corrections = range.flatMap((day) => day.applications);
+    const segments = [...new Map(stamped.map((item) => [item.segment.id, item])).values()];
+    const applications = [...new Map(corrections.map((item) => [item.applicationId, item])).values()];
+    const from = new Date(Math.min(...range.map((day) => day.window.fromMs)));
+    const to = new Date(Math.max(...range.map((day) => day.window.toMs)) + 1);
+    const userByEmployee = new Map(segments.map(({ segment }) => [segment.employeeRecordId, person.userId]));
+    const window = { from, to, now: new Date() };
+    return (entries: TimeEntry[]) =>
+      readCorrectedSessions({
+        segments,
+        applications,
+        organizationId: person.organizationId,
+        olderEntries: entries.filter((entry) => !handOvers.has(entry.id)),
+        handOvers: entries.filter((entry) => handOvers.has(entry.id)),
+        userByEmployee,
+        window,
+      }).entries.filter((entry) => entry.userId === person.userId);
+  });
   return {
     dates,
-    period: (time) =>
-      ranges.map((range) => {
-        const entries = [...time, ...beside];
-        const segments = [
-          ...new Map(
-            range.flatMap((day) => day.segments.map((item) => [item.segment.id, item] as const)),
-          ).values(),
-        ];
-        const applications = [
-          ...new Map(
-            range.flatMap((day) => day.applications.map((item) => [item.applicationId, item] as const)),
-          ).values(),
-        ];
-        const from = new Date(Math.min(...range.map((day) => day.window.fromMs)));
-        const to = new Date(Math.max(...range.map((day) => day.window.toMs)) + 1);
-        return readCorrectedSessions({
-          segments,
-          applications,
-          organizationId: person.organizationId,
-          olderEntries: entries.filter((entry) => !handOvers.has(entry.id)),
-          handOvers: entries.filter((entry) => handOvers.has(entry.id)),
-          userByEmployee: new Map(segments.map(({ segment }) => [segment.employeeRecordId, person.userId])),
-          window: { from, to, now: new Date() },
-        }).entries.filter((entry) => entry.userId === person.userId);
-      }),
+    period: (time) => periods.map((read) => read([...time, ...beside])),
     recorded,
     stampedDays,
     entered: enteredTimeThatCounts(person, stampedDays),

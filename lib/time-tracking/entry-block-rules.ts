@@ -240,9 +240,11 @@ function ownStarts(edit: BlockEdit, shown: TimeEntry[][]): Set<string> {
   }
   const starts = new Set(blocks.filter((block) => block !== own).map((block) => block.startEntry.id));
   return new Set(
-    own?.sourceEntries.flatMap((entry) =>
-      entry.canonicalSegmentId || starts.has(entry.id) || closesDayBefore(entry) ? [] : [entry.id],
-    ),
+    own?.sourceEntries.flatMap((entry) => {
+      // A break end followed by the block's clock-out is internal even at midnight.
+      const midnightEnd = entry.id === own.endEntry?.id && closesDayBefore(entry);
+      return entry.canonicalSegmentId || starts.has(entry.id) || midnightEnd ? [] : [entry.id];
+    }),
   );
 }
 
@@ -257,17 +259,36 @@ export function preservesOtherTime(
 ): boolean {
   const own = ownStarts(edit, before.week);
   const saved = new Set([...own, ...newBreaks.flat().map((entry) => entry.id)]);
-  // An edit of the block itself can leave its shift open without changing any other minutes.
+  // A clock-in moved to a break end still has its end when it resumes a completed shift.
   const ended = (time: Counted) => {
     const shifts = time.week.flatMap((day) => shiftsOf(countingInOrder(day), () => true));
-    return new Set(shifts.flatMap(({ entries, ended }) => (ended && entries[0] ? [entries[0].id] : [])));
+    const closed = shifts.flatMap(({ entries, ended }) => (ended ? entries : []));
+    return new Set(closed.filter((entry) => entry.entryType === 'clock_in').map((entry) => entry.id));
   };
-  const week = (time: Counted) => time.week.flatMap(weekTime);
+  const week = after.week.flatMap(weekTime);
+  // A new break explicitly interrupts the work at its time, even when a correction
+  // moved that work there. Compare through the break to the original end. In the
+  // Zeitkonto the break must interrupt the same start as in the week.
+  const resumes = new Map(newBreaks.map(([pause, resume]) => [pause?.id, resume?.id]));
+  const throughBreaks = (time: Stretch[]) => {
+    if (!resumes.size) return time;
+    return time.map<Stretch>(([start, end, kind]) => {
+      if (kind !== 'work' || saved.has(start.id)) return [start, end, kind];
+      let current = start;
+      while (end && resumes.has(end.id)) {
+        const pause = end.id;
+        const next = time.find(([entry]) => entry.id === resumes.get(pause));
+        if (!next || !week.some(([entry, stop]) => entry.id === current.id && stop?.id === pause)) break;
+        [current, end] = next;
+      }
+      return [start, end, kind];
+    });
+  };
   return (
     ended(before).isSubsetOf(ended(after)) &&
-    otherTime(week(before), own) === otherTime(week(after), saved) &&
+    otherTime(before.week.flatMap(weekTime), own) === otherTime(throughBreaks(week), saved) &&
     otherTime(before.period.flatMap(approvedTime), own) ===
-      otherTime(after.period.flatMap(approvedTime), saved)
+      otherTime(throughBreaks(after.period.flatMap(approvedTime)), saved)
   );
 }
 
