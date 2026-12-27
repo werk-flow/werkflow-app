@@ -11,6 +11,7 @@ import {
   SeriesActions,
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
+import { useSavedValues } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
@@ -117,18 +118,26 @@ const FIELD_OF_REFUSAL: Readonly<Record<string, string>> = {
   invoice_series_prefix_taken: 'prefix',
 };
 
+type SeriesDisclosureProps = {
+  organizationId: string;
+  series: InvoiceNumberSeries | null;
+  numberYear: number;
+  /** Only for a series that never issued a number and serves no kind. */
+  removal?: ReturnType<typeof useSeriesRemoval> | undefined;
+};
+
+type SeriesEditorProps = SeriesDisclosureProps & {
+  run: typeof saveInvoiceNumberSeries;
+  isPending: boolean;
+  onSaved: () => void;
+};
+
 /** The form's text, its errors, and the save of one series, or of a new one (`series` null). */
-function useSeriesSave(
-  organizationId: string,
-  series: InvoiceNumberSeries | null,
-  numberYear: number,
-  onSaved: () => void,
-) {
+function useSeriesSave({ organizationId, series, numberYear, run, isPending, onSaved }: SeriesEditorProps) {
   const { showBanner } = useBanner();
   const [form, setForm] = useState(() => (series ? seriesFormOf(series) : NEW_SERIES));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
-  const { run, isPending } = useServerAction(saveInvoiceNumberSeries);
   const idOf = (field: string) => `invoice-series-${series?.id ?? 'new'}-${field}`;
   const showErrors = (fieldErrors: Record<string, string>) => {
     setErrors(fieldErrors);
@@ -233,31 +242,35 @@ function SeriesFields({ form, update, idOf, errors, saving, fixed }: SeriesField
   );
 }
 
-/**
- * The form of one series, or of a new one (`series` null). A series with an
- * issued invoice keeps prefix, year, digits and number; its name and whether
- * it is active still change.
- */
-function SeriesEditor({
-  organizationId,
-  series,
-  numberYear,
-  removal,
-  onSaved,
-}: {
-  organizationId: string;
-  series: InvoiceNumberSeries | null;
-  numberYear: number;
-  /** Only for a series that never issued a number and serves no kind. */
-  removal?: ReturnType<typeof useSeriesRemoval> | undefined;
-  onSaved: () => void;
-}) {
-  const { form, update, idOf, errors, failure, isPending, submit } = useSeriesSave(
-    organizationId,
-    series,
-    numberYear,
-    onSaved,
+/** Closing would discard a pending draft before a refusal could return focus to its field. */
+function SeriesDisclosure(props: SeriesDisclosureProps) {
+  const { series, numberYear } = props;
+  const [saved, setSaved] = useState(0);
+  const { run, isPending } = useServerAction(saveInvoiceNumberSeries);
+  return (
+    <FormDisclosure
+      key={saved}
+      label={series ? 'Bearbeiten' : ADD_SERIES}
+      labelSuffix={series ? `, Nummernkreis ${series.name}` : ''}
+      disabled={isPending}
+    >
+      {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
+      <SeriesEditor
+        key={
+          series ? `${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}` : numberYear
+        }
+        {...props}
+        run={run}
+        isPending={isPending}
+        onSaved={() => setSaved((count) => count + 1)}
+      />
+    </FormDisclosure>
   );
+}
+
+function SeriesEditor(props: SeriesEditorProps) {
+  const { series, removal } = props;
+  const { form, update, idOf, errors, failure, isPending, submit } = useSeriesSave(props);
   return (
     <form method="post" aria-label={series?.name ?? ADD_SERIES} onSubmit={submit} noValidate>
       <SeriesFields
@@ -279,22 +292,27 @@ function SeriesEditor({
 }
 
 /** Removes a series. The row holds it, so a refusal outlives a closed editor. */
-function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries) {
+function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries, eligible: boolean) {
   const { showBanner } = useBanner();
-  const [failure, setFailure] = useState<string | null>(null);
+  const { values, change } = useSavedValues<{ failure: string | null }>(
+    `${series.version}:${eligible}`,
+    () => ({ failure: null }),
+  );
   const { run, isPending } = useServerAction(deleteInvoiceNumberSeries);
   const remove = async () => {
-    setFailure(null);
+    change({ failure: null });
     const result = await run({ organizationId, seriesId: series.id, expectedVersion: series.version }).catch(
       () => null,
     );
     if (!result?.success) {
-      setFailure(describeFailure(result?.error ?? 'delete_failed', MESSAGES, MESSAGES.delete_failed ?? ''));
+      change({
+        failure: describeFailure(result?.error ?? 'delete_failed', MESSAGES, MESSAGES.delete_failed ?? ''),
+      });
       return;
     }
     showBanner({ variant: 'success', message: `Nummernkreis „${series.name}“ entfernt.` });
   };
-  return { pending: isPending, failure, onClick: () => void remove() };
+  return { pending: isPending, failure: values.failure, onClick: () => void remove() };
 }
 
 function SeriesRow({
@@ -310,8 +328,8 @@ function SeriesRow({
   numberYear: number;
   canEdit: boolean;
 }) {
-  const [editing, setEditing] = useState(0);
-  const removal = useSeriesRemoval(organizationId, series);
+  const eligible = canEdit && !series.numbersFixed && kinds.length === 0;
+  const removal = useSeriesRemoval(organizationId, series, eligible);
   return (
     <NumberSeriesRow
       name={series.name}
@@ -327,17 +345,12 @@ function SeriesRow({
     >
       {canEdit && (
         <>
-          <FormDisclosure label="Bearbeiten" labelSuffix={`, Nummernkreis ${series.name}`} key={editing}>
-            {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
-            <SeriesEditor
-              key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
-              organizationId={organizationId}
-              series={series}
-              numberYear={numberYear}
-              removal={!series.numbersFixed && kinds.length === 0 ? removal : undefined}
-              onSaved={() => setEditing((count) => count + 1)}
-            />
-          </FormDisclosure>
+          <SeriesDisclosure
+            organizationId={organizationId}
+            series={series}
+            numberYear={numberYear}
+            removal={eligible ? removal : undefined}
+          />
           <ErrorText>{removal.failure}</ErrorText>
         </>
       )}
@@ -349,7 +362,6 @@ type NumberSeriesProps = { organizationId: string; numbering: InvoiceNumbering; 
 
 /** The organization's series, each with the number its next invoice takes. Admin adds, edits and removes them. */
 function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps) {
-  const [added, setAdded] = useState(0);
   const { numberYear } = numbering;
   return (
     <NumberSeriesList
@@ -364,17 +376,7 @@ function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps)
         />
       ))}
       add={
-        canEdit && (
-          <FormDisclosure label={ADD_SERIES} key={added}>
-            <SeriesEditor
-              key={numberYear}
-              organizationId={organizationId}
-              series={null}
-              numberYear={numberYear}
-              onSaved={() => setAdded((count) => count + 1)}
-            />
-          </FormDisclosure>
-        )
+        canEdit && <SeriesDisclosure organizationId={organizationId} series={null} numberYear={numberYear} />
       }
     />
   );

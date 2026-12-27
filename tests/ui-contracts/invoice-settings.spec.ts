@@ -46,7 +46,10 @@ test('a taken name is refused at its field, keeps the draft, and the next save s
   await name.press('Enter');
   await name.press('Enter');
   await expectHeldWrite(page, 'saveInvoiceNumberSeries');
+  const edit = page.getByRole('button', { name: 'Bearbeiten' });
+  await expect(edit).toBeDisabled();
   await answerHeldWrite(page, 'invoice_series_name_taken');
+  await expect(edit).toBeEnabled();
   await expect(name).toHaveAccessibleDescription('Es gibt schon einen Nummernkreis mit diesem Namen.');
   await expect(name).toBeFocused();
   await expect(name).toHaveValue(' Notdienst ');
@@ -110,13 +113,32 @@ test('only an unused series without an invoice can be removed, from its editor, 
   await expect(remove).toHaveCount(0);
   await answerHeldWrite(page, 'invoice_series_in_use');
   await expect(row.getByRole('alert')).toContainText('Eine Rechnungsart nutzt diesen Nummernkreis.');
+  const assign = (rechnung: string) =>
+    page.evaluate(
+      ({ rechnung, standard }) =>
+        window.uiContractInvoiceNumbering?.({
+          kinds: {
+            rechnung,
+            anzahlungsrechnung: standard,
+            abschlagsrechnung: standard,
+            schlussrechnung: standard,
+          },
+        }),
+      { rechnung, standard: STANDARD_ID },
+    );
+  await assign(OTHER_ID);
+  await expect(row).toContainText('Für Rechnung');
+  await assign(STANDARD_ID);
+  await expect(row).toContainText('Für keine Rechnungsart');
+  await expect(row.getByRole('alert')).toHaveCount(0);
 });
 
 test('a new series starts with the year and the number 1, and invalid input is marked and sends nothing', async ({
   page,
 }) => {
   await openContractFixture(page, 'invoice-settings');
-  await page.getByRole('button', { name: 'Nummernkreis hinzufügen' }).click();
+  const add = page.getByRole('button', { name: 'Nummernkreis hinzufügen' });
+  await add.click();
   const editor = page.getByRole('form', { name: 'Nummernkreis hinzufügen' });
   await editor.getByRole('textbox', { name: 'Präfix' }).fill('K D');
   await editor.getByRole('button', { name: 'Nummernkreis anlegen' }).click();
@@ -132,6 +154,7 @@ test('a new series starts with the year and the number 1, and invalid input is m
   await editor.getByRole('textbox', { name: 'Präfix' }).fill('KD-');
   await name.press('Enter');
   await expectHeldWrite(page, 'saveInvoiceNumberSeries');
+  await expect(add).toBeDisabled();
   expect(await inputs(page)).toEqual([
     {
       organizationId: ORGANIZATION_ID,
@@ -147,6 +170,13 @@ test('a new series starts with the year and the number 1, and invalid input is m
       },
     },
   ]);
+  await answerHeldWrite(page, 'invoice_series_name_taken');
+  await expect(name).toHaveValue('Kundendienst');
+  await expect(name).toHaveAccessibleDescription('Es gibt schon einen Nummernkreis mit diesem Namen.');
+  await expect(add).toBeEnabled();
+  await name.fill('Montage');
+  await name.press('Enter');
+  await expectHeldWrite(page, 'saveInvoiceNumberSeries', 'saveInvoiceNumberSeries');
   await answerHeldWrite(page, null);
   await expect(editor).toHaveCount(0);
 });
