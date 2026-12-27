@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 
 import {
   acceptedCiTypes,
-  comparableWithDev,
+  comparableWithStaging,
   typesHereReason,
   typesInputDigest,
   typesOnBoat,
@@ -95,13 +95,14 @@ test("CI's file is accepted only for the tree it was generated from", () => {
   expect(typesInputDigest(repository)).not.toBe(before);
 });
 
-test("DEV's types match when only a view column's nullability or a blank line differs, never a table's column", () => {
+test("Staging types match when only a view column's nullability or a blank line differs, never a table's column", () => {
   const types = (table: string, view: string, blank = ''): string =>
     `export type Database = {\n  // header\n${blank}  public: {\n    Tables: {\n      documents: { Row: { id: ${table}; }; };\n    };\n    Views: {\n      ordinary_documents: { Row: { ${view} }; };\n    };\n  };\n};\n`;
   const pinned = types('string', 'id: string; metadata: NonNullable<Json>; class:\n| "a"\n| null;', '\n');
-  const dev = types('string', 'id: string | null; metadata: Json | null; class: "a" | null;');
-  expect(comparableWithDev(pinned)).toBe(comparableWithDev(dev));
-  const differs = (other: string) => expect(comparableWithDev(other)).not.toBe(comparableWithDev(dev));
+  const staging = types('string', 'id: string | null; metadata: Json | null; class: "a" | null;');
+  expect(comparableWithStaging(pinned)).toBe(comparableWithStaging(staging));
+  const differs = (other: string) =>
+    expect(comparableWithStaging(other)).not.toBe(comparableWithStaging(staging));
   differs(types('string | null', 'id: string | null; metadata: Json | null; class: "a" | null;'));
   differs(types('string', 'id: number | null; metadata: Json | null; class: "a" | null;'));
   differs(types('string', 'id: string | null; metadata: Json | null;'));
