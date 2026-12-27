@@ -116,28 +116,29 @@ export async function runSessionCommand(
   if (options.onStderr) child.stderr?.on('data', options.onStderr);
   else child.stderr?.resume();
   let termination: Promise<void> | undefined;
-  const onAbort = (): void => {
-    if (!ownsGroup) {
-      // The outer session owns the group, including this process.
-      child.kill('SIGKILL');
-      return;
-    }
+  const endGroup = (): void => {
     termination ??= terminateTree(child);
     void termination.catch(() => {
       // eslint-disable-next-line no-restricted-syntax -- The awaiting caller receives this same termination rejection.
       return;
     });
   };
+  const onAbort = (): void => {
+    // Without a group of its own, the outer session owns the group, including this process.
+    if (ownsGroup) endGroup();
+    else child.kill('SIGKILL');
+  };
   options.signal.addEventListener('abort', onAbort, { once: true });
   if (options.signal.aborted) onAbort();
   try {
     const code = await new Promise<number>((resolveExit, reject) => {
       child.once('error', reject);
-      child.once('close', (exitCode, killedBy) => {
-        // A launcher killed alone, by the kernel out of memory for example, leaves its children running.
-        if (killedBy && ownsGroup) termination ??= terminateTree(child);
-        resolveExit(exitCode ?? 1);
+      // A launcher killed alone, by the kernel out of memory for example, leaves its children running.
+      // They may hold its output open, and `close` waits for that.
+      child.once('exit', (_exitCode, killedBy) => {
+        if (killedBy && ownsGroup) endGroup();
       });
+      child.once('close', (exitCode) => resolveExit(exitCode ?? 1));
     });
     if (termination) await termination;
     if (options.signal.aborted) throw abortReason(options.signal);
