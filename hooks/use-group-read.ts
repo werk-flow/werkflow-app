@@ -1,23 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 
-import type { FormGroupProps } from '@/components/shared/form-body';
+import type { StaleRegion } from '@/components/shared/stale-region';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 
 /** A refresh whose answer never comes gives the button back after this time. */
 const RETRY_LIMIT_MS = 15_000;
 
-/**
- * What a group of a settings page read from the server; null when the read failed. A failed refresh keeps the
- * last values and the person's draft, and the group offers the retry.
- */
-export function useGroupRead<T>(read: T | null): {
+/** Keep the last successful server read for this key. A first failure has no data to show. */
+export function useGroupRead<T>(
+  read: T | null,
+  resetKey?: string,
+): {
   shown: T | null;
-  stale: NonNullable<FormGroupProps['stale']>;
+  stale: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
 } {
-  const [last, setLast] = useState(read);
-  if (read !== null && read !== last) setLast(read);
+  const [last, setLast] = useState({ resetKey, read });
+  const changed = resetKey !== last.resetKey;
+  if (changed || (read !== null && read !== last.read)) setLast({ resetKey, read });
   const { refresh, isPending } = useRouterRefresh();
   const endRetry = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -29,6 +30,6 @@ export function useGroupRead<T>(read: T | null): {
       window.setTimeout(resolve, RETRY_LIMIT_MS);
       refresh();
     });
-  const shown = read ?? last;
+  const shown = changed ? read : (read ?? last.read);
   return { shown, stale: { stale: read === null && shown !== null, onRetry } };
 }

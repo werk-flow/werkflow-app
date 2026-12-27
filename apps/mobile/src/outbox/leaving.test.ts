@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { deletionScope } from '@werkflow/domain/time-outbox';
-import { ANNA, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { ANNA, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
 import {
@@ -14,6 +14,7 @@ import {
   clockOf,
   CONFIRMED,
   quiet,
+  tooOld,
   type Reply,
 } from './fixtures';
 import {
@@ -80,7 +81,7 @@ describe('the sign-out', () => {
     const { leaves, signedIn, questions, operationsOf } = await leavingPhone('stay');
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     expect(await operationsOf()).toHaveLength(1);
   });
 
@@ -111,6 +112,68 @@ describe('the sign-out', () => {
     expect(await operationsOf()).toEqual([]);
   });
 
+  test('says that a send cannot help once the server finds the app too old, and still signs out', async () => {
+    const { leaves, signedIn, server, questions, operationsOf } = await leavingPhone('send', 'leave');
+    server.reply = tooOld;
+    server.me = tooOld;
+    expect(await leaves()).toBe(true);
+    expect(questions.map(({ outdated }) => outdated)).toEqual([false, true]);
+    expect(signedIn()).toBe(false);
+    expect(await operationsOf()).toHaveLength(1);
+  });
+
+  test('asks again when the version of the app was refused, or accepted again, behind the open question', async () => {
+    const running = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        running.server.me = tooOld;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      async (): Promise<LeavingChoice> => {
+        running.server.me = me;
+        await running.client.checkAccess();
+        return 'leave';
+      },
+      'stay',
+    );
+    const { me } = running.server;
+    expect(await running.leaves()).toBe(false);
+    expect(running.questions.map(({ outdated }) => outdated)).toEqual([false, true, false]);
+    expect(running.signedIn()).toBe(true);
+  });
+
+  test('asks again when the server refused the time behind the open question, which promised a later send', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions } = await leavingPhone(async (): Promise<LeavingChoice> => {
+      answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+      await quiet();
+      return 'leave';
+    }, 'stay');
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ stopped }) => stopped)).toEqual([false, true]);
+    expect(signedIn()).toBe(true);
+  });
+
+  test('asks again when the store does not say whether the server refused the time behind the open question', async () => {
+    const answered = Promise.withResolvers<Reply>();
+    const { leaves, server, signedIn, questions, phone } = await leavingPhone(
+      async (): Promise<LeavingChoice> => {
+        answered.resolve({ outcome: 'rejected', code: 'closed_period' });
+        await quiet();
+        phone.database.phone.meddle = () => {
+          throw new Error('database is locked');
+        };
+        return 'leave';
+      },
+      'stay',
+    );
+    server.reply = () => answered.promise;
+    expect(await leaves()).toBe(false);
+    expect(questions.map(({ counts }) => counts)).toEqual([here(1), null]);
+    expect(signedIn()).toBe(true);
+  });
+
   test('the question opens while a send hangs', async () => {
     const { leaves, server, signedIn } = await leavingPhone('stay');
     server.reply = () => new Promise<Reply>(() => undefined);
@@ -123,7 +186,7 @@ describe('the sign-out', () => {
     refused.server.reply = () => ({ outcome: 'rejected', code: 'invalid_transition' });
     await refused.outbox.send();
     await refused.leaves();
-    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(refused.questions).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
 
     // Behind the clock's record alone nothing is sent either.
     for (const table of ['time_events', 'time_clocks']) {
@@ -132,7 +195,9 @@ describe('the sign-out', () => {
         `UPDATE ${table} SET record = json_set(record, '$.version', 2)`,
       );
       await newer.leaves();
-      expect(newer.questions, table).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+      expect(newer.questions, table).toEqual([
+        { counts: here(1), stopped: true, outdated: false, tried: false },
+      ]);
     }
   });
 
@@ -140,7 +205,9 @@ describe('the sign-out', () => {
     const { leaves, client, questions } = await leavingPhone('stay');
     expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
     await leaves();
-    expect(questions).toEqual([{ counts: { here: 0, elsewhere: 1 }, stopped: false, tried: false }]);
+    expect(questions).toEqual([
+      { counts: { here: 0, elsewhere: 1 }, stopped: false, outdated: false, tried: false },
+    ]);
   });
 
   test('a store that does not answer is asked about, never taken for an empty one', async () => {
@@ -150,7 +217,7 @@ describe('the sign-out', () => {
     };
     expect(await leaves()).toBe(false);
     expect(signedIn()).toBe(true);
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
@@ -170,7 +237,7 @@ describe('the sign-out', () => {
     } finally {
       jest.useRealTimers();
     }
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
     expect(signedIn()).toBe(false);
   });
 
@@ -298,11 +365,32 @@ describe('the sign-out', () => {
     expect(session.binding()?.organizationId).toBeNull();
     expect(await leaves()).toBe(true);
     expect(questions).toEqual([
-      { counts: here(1), stopped: false, tried: false },
-      { counts: here(1), stopped: false, tried: true },
+      { counts: here(1), stopped: false, outdated: false, tried: false },
+      { counts: here(1), stopped: false, outdated: false, tried: true },
     ]);
     expect(server.sent.at(-1)?.organization).toBe(ORGANIZATION);
     expect(signedIn()).toBe(false);
+  });
+
+  test('without an answer about the organization a stopped time is still named as one', async () => {
+    for (const outdated of [true, false]) {
+      const phone = await leavingPhone('stay', 'stay');
+      phone.server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+      await phone.outbox.send();
+      phone.session.signOutHere();
+      phone.server.me = outdated ? tooOld : () => Promise.reject(new Error('no connection'));
+      await phone.signIn('anna');
+      await quiet();
+      expect(phone.session.binding()?.organizationId).toBeNull();
+      await phone.leaves();
+      // A version that cannot read the record sends nothing either.
+      phone.phone.database.phone.file?.sqlite.run(
+        `UPDATE time_events SET record = json_set(record, '$.version', 2)`,
+      );
+      await phone.leaves();
+      const stopped = { counts: here(1), stopped: true, outdated, tried: false };
+      expect(phone.questions).toEqual([stopped, stopped]);
+    }
   });
 
   test('a build without SQLCipher could not check, and says so', async () => {
@@ -313,7 +401,7 @@ describe('the sign-out', () => {
     expect(await leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere })).toBe(
       false,
     );
-    expect(questions).toEqual([{ counts: null, stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: null, stopped: false, outdated: false, tried: false }]);
   });
 });
 
@@ -407,7 +495,7 @@ describe('the running clock at the sign-out', () => {
     const { leaves, server, unsentTime, operationsOf } = await clockedIn('end');
     server.reply = () => 'cut';
     expect(await leaves()).toBe(true);
-    expect(unsentTime).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     expect(await operationsOf()).toHaveLength(1);
   });
 
@@ -475,6 +563,20 @@ describe('the running clock at the sign-out', () => {
     await clock.refresh();
     expect(await leaves()).toBe(true);
     expect(running).toEqual([{ canEnd: false, failed: false }]);
+  });
+
+  test('an end that becomes possible behind the question is offered before the person goes', async () => {
+    const phone = await clockedIn(async (): Promise<RunningChoice> => {
+      phone.server.me = me;
+      await phone.client.checkAccess();
+      return 'leave';
+    }, 'stay');
+    const { me } = phone.server;
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    expect(await phone.leaves()).toBe(false);
+    expect(phone.running.map(({ canEnd }) => canEnd)).toEqual([false, true]);
+    expect(phone.status()).toBe('signedIn');
   });
 
   test('an end the server would refuse for the phone’s clock is not offered', async () => {
@@ -653,7 +755,7 @@ describe('the running clock at the sign-out', () => {
         read === 'fails' ? new Response('', { status: 503 }) : new Promise<Response>(() => undefined);
       expect(await leaves()).toBe(true);
       expect(running).toEqual([first, { canEnd: false, failed: false }]);
-      expect(unsentTime).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+      expect(unsentTime).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
       expect(server.sent.map(({ payload }) => payload.action)).toEqual(['end']);
       expect(status()).toBe('signedOut');
     },
@@ -665,7 +767,7 @@ describe('the running clock at the sign-out', () => {
     server.clock = async (...asked) => (await quiet(), clockOf(...asked, 4, CLOCKED_OUT));
     expect(await leaves()).toBe(true);
     expect(running).toEqual([first]);
-    expect(unsentTime).toEqual([{ counts: here(1), stopped: true, tried: false }]);
+    expect(unsentTime).toEqual([{ counts: here(1), stopped: true, outdated: false, tried: false }]);
     expect(status()).toBe('signedOut');
   });
 
@@ -1155,6 +1257,29 @@ describe('a tap the phone did not store', () => {
     }
   });
 
+  test('stays when the change was refused and the next person works in the organization it was for', async () => {
+    const { changes, client, clock, server, session, signIn } = await unsavedBreak('leave');
+    const tap = clock.state().unsaved;
+    const { me } = server;
+    const expires = () => {
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+    };
+    expect(await changes()).toBe(true);
+    server.me = tooOld;
+    expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('failed');
+    expires();
+    server.me = (userId) => Response.json(meOf(userId, OTHER_ORGANIZATION));
+    await signIn('ben');
+    expect(session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+    expires();
+    server.me = me;
+    await signIn('anna');
+    expect(tap).not.toBeNull();
+    expect(clock.state().unsaved).toBe(tap);
+  });
+
   test('stays for the return when it was made while the server was asked for the chosen organization', async () => {
     const { client, server, clock, disk, changes } = await unsavedBreak();
     disk.meddle = () => undefined;
@@ -1275,6 +1400,44 @@ describe('a tap the phone did not store', () => {
     expect(questions).toHaveLength(2);
   });
 
+  describe('after a new sign-in, whose organization the server no longer names', () => {
+    async function signedInAgain(...choices: UnsavedChoice[]) {
+      const phone = await unsavedBreak(...choices);
+      const { session, server, signIn } = phone;
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      session.end(binding, 'expired');
+      const { me } = server;
+      server.me = tooOld;
+      await signIn('anna');
+      await quiet();
+      expect(session.binding()?.organizationId).toBeNull();
+      return { ...phone, me };
+    }
+
+    test('is asked about before a sign-out, and gone once its person left in spite of it', async () => {
+      const { signsOut, clock, questions, server, me, signIn } = await signedInAgain('stay', 'leave');
+      expect(await signsOut()).toBe(false);
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(await signsOut()).toBe(true);
+      expect(questions).toEqual([{ canSave: true }, { canSave: true }]);
+      server.me = me;
+      await signIn('anna');
+      await quiet();
+      expect(clock.state()).toMatchObject({ unsaved: null, ready: true });
+    });
+
+    test('is not lost by a choice of its own organization, so nobody is asked', async () => {
+      const { changes, clock, client, server, me, questions } = await signedInAgain();
+      expect(await changes(ORGANIZATION)).toBe(true);
+      server.me = me;
+      expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+      await quiet();
+      expect(clock.state().unsaved).not.toBeNull();
+      expect(questions).toEqual([]);
+    });
+  });
+
   test('is not offered for saving while the server would refuse it for the phone’s clock', async () => {
     const { signsOut, questions, server, client } = await unsavedBreak('stay');
     server.phoneAhead = 60 * 60_000;
@@ -1290,7 +1453,7 @@ describe('the change of organization', () => {
     const change = (to: string) =>
       leaving({ scope: 'organization', to, ask, askUnsaved, leave: () => undefined });
     expect(await change(OTHER_ORGANIZATION)).toBe(true);
-    expect(questions).toEqual([{ counts: here(1), stopped: false, tried: false }]);
+    expect(questions).toEqual([{ counts: here(1), stopped: false, outdated: false, tried: false }]);
     await client.chooseOrganization(OTHER_ORGANIZATION);
     expect(await change(ORGANIZATION)).toBe(true);
     expect(questions).toHaveLength(1);
@@ -1313,7 +1476,7 @@ describe('a damaged store, in which unsent time may lie', () => {
     };
     return { ...running, expectKept };
   }
-  const unreadable = { counts: 'unreadable', stopped: false, tried: false } as const;
+  const unreadable = { counts: 'unreadable', stopped: false, outdated: false, tried: false } as const;
   const signedOut = { status: 'signedOut', wipeFailed: false };
 
   test('a sign-out by a tap asks first, and leaves it where it is', async () => {
@@ -1363,7 +1526,7 @@ describe('a damaged store, in which unsent time may lie', () => {
     const change = { scope: 'organization', to: OTHER_ORGANIZATION } as const;
     expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(true);
     expect(await leaving({ ...change, ask, askUnsaved, leave: () => undefined })).toBe(false);
-    const question = { counts: 'unreadable', stopped: false, tried: false } as const;
+    const question = { counts: 'unreadable', stopped: false, outdated: false, tried: false } as const;
     expect(questions).toEqual([question, question]);
     await expectKept();
   });

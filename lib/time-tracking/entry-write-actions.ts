@@ -6,7 +6,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { getAuthenticatedUser } from '@/lib/data/cached';
 import { uuidSchema } from '@/lib/validation/uuid';
-import { addManualEntryInputSchema } from './action-schemas';
+import { addManualEntryInputSchema, recordingTimeLimit } from './action-schemas';
 import {
   type AddManualEntryParams,
   type AddManualEntryResult,
@@ -80,8 +80,9 @@ export async function addManualEntry(rawParams: AddManualEntryParams): Promise<A
     if (!canAddEntriesFor(callerRole, targetRole, user.id, targetUserId)) {
       return { success: false, error: 'not_authorized' };
     }
-    // A closed month gains no entries; the database refuses them as well.
     const entryTimestamps = entries.map((entry) => entry.timestamp);
+    if (entryTimestamps.some(recordingTimeLimit())) return { success: false, error: 'recorded_time_too_old' };
+    // A closed month gains no entries; the database refuses them as well.
     if (await touchesClosedTimePeriod(admin, organizationId, entryTimestamps)) {
       return { success: false, error: 'period_closed' };
     }
