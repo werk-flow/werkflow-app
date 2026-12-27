@@ -27,7 +27,10 @@ async function openerWith(answer: Answer<unknown>, { opens = true, leaves = fals
       if (leaves) session.signOutHere();
       return answer.kind === 'ok' ? { kind: 'ok', value: schema.parse(answer.value) } : answer;
     },
-    packs: { reload: async (jobId) => void did.push(`reload ${jobId}`) },
+    packs: {
+      refuse: async (jobId) => void did.push(`refuse ${jobId}`),
+      reload: async (jobId) => void did.push(`reload ${jobId}`),
+    },
     openAddress: async (address) => {
       did.push(address);
       if (!opens) throw new Error('No app opens it.');
@@ -57,7 +60,7 @@ test('without signal, a server that fails and a phone that cannot open it are na
   );
 });
 
-test('a document or a job that is gone loads the pack anew', async () => {
+test('only a missing document reloads the pack, a job refusal hides it immediately', async () => {
   const forbidden = {
     kind: 'refused',
     status: 403,
@@ -66,7 +69,7 @@ test('a document or a job that is gone loads the pack anew', async () => {
   for (const answer of [forbidden, { kind: 'ok', value: { items: [], overflow: false } } as const]) {
     const { did, open } = await openerWith(answer);
     expect(await open(JOB, 'plan')).toBe('gone');
-    expect(did).toEqual([asked, `reload ${JOB}`]);
+    expect(did).toEqual([asked, answer.kind === 'refused' ? `refuse ${JOB}` : `reload ${JOB}`]);
   }
 });
 
