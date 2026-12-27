@@ -23,6 +23,7 @@ export function FormDisclosure({
   label = 'Weitere Angaben',
   labelSuffix,
   defaultOpen = false,
+  disabled,
   children,
   className,
 }: {
@@ -30,6 +31,7 @@ export function FormDisclosure({
   /** Hidden text after the label, for a list where every row has the same one. */
   labelSuffix?: string;
   defaultOpen?: boolean;
+  disabled?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
@@ -40,6 +42,7 @@ export function FormDisclosure({
     <div className={className}>
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-controls={contentId}
