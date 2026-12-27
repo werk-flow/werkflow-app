@@ -8,6 +8,7 @@ import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals
 
 declare global {
   interface Window {
+    holdApprovalDownloads?: Array<() => void>;
     uiContractLazySections: {
       signal: boolean;
       /** Downloads the sections started. */
@@ -33,6 +34,10 @@ function then(
   resolve: (sections: typeof real | typeof loaded) => void,
   reject: (error: Error) => void,
 ): void {
+  if (window.holdApprovalDownloads) {
+    window.holdApprovalDownloads.push(() => resolve(real));
+    return;
+  }
   if (window.uiContractFixture !== 'lazy-sections') return resolve(real);
   const state = window.uiContractLazySections;
   state.loads += 1;

@@ -24,6 +24,7 @@ import {
   workArtifactActionSchema,
   workArtifactTargetSchema,
 } from './validation';
+import { discardSignatureUpload } from './signature-discard';
 import { buildWorkArtifactExport } from './export';
 import { mapArtifactError } from './errors';
 import { authorizeLeadRead, authorizeWorkArtifactSave, authorizeWorkArtifactTarget } from './target-access';
@@ -510,19 +511,13 @@ export async function discardUnlinkedWorkArtifactSignature(
   if (!uuidSchema.safeParse(documentId).success) return { success: false, error: 'invalid_input' };
   const auth = await authenticateAndAuthorize();
   if (!auth.success) return auth;
-  const { data: storagePath, error } = await createSupabaseAdminClient().rpc(
-    'discard_work_artifact_signature_upload',
-    { p_actor_id: auth.context.userId, p_organization_id: auth.context.orgId, p_document_id: documentId },
-  );
-  if (error) {
-    if (error.message === 'work_artifact_signature_in_use') return { success: false, error: error.message };
-    if (error.message === 'work_artifact_signature_not_discardable')
-      return { success: false, error: 'not_authorized' };
-    logError('discardUnlinkedWorkArtifactSignature: discard failed', error);
-    return { success: false, error: 'work_artifact_signature_cleanup_failed' };
-  }
-  // The row is gone, so a storage failure leaves only an orphaned object, which discardStorageObjects logs.
-  if (storagePath) await discardStorageObjects({ organizationId: auth.context.orgId, paths: [storagePath] });
+  const result = await discardSignatureUpload(auth.context, documentId);
+  if (!result.success)
+    return result.error === 'document_retained'
+      ? { success: false, error: 'work_artifact_signature_cleanup_failed' }
+      : result;
+  if (result.storagePath)
+    await discardStorageObjects({ organizationId: auth.context.orgId, paths: [result.storagePath] });
   revalidateWorkEvidenceViews();
   return { success: true };
 }
