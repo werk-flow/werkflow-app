@@ -350,7 +350,7 @@ switch (process.argv[2] ?? '') {
       assert.deepEqual(await read(), { status: 200, body: expected });
       world.tables.job_assignments = [{ ...assignment, user_id: coworker }];
       assert.deepEqual(await read(), forbidden, `unassigned ${role}`);
-      assert.equal((await requestArtifact(artifactId, jobId, '*')).status, 403);
+      assert.equal((await requestArtifact(artifactId, jobId, { 'If-None-Match': '*' })).status, 403);
     }
     world.tables.job_assignments = [assignment];
     membership(null);
