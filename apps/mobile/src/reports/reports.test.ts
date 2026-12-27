@@ -847,3 +847,108 @@ test('a future field inside texts holds the whole draft', async () => {
   expect(running.phone.server.documents).toEqual([]);
   expect((await running.reportStore.read(anna))[0]?.form).toBeNull();
 });
+
+test('a cut registration holds the next photo until the first is answered', async () => {
+  const running = await saved(2);
+  const { phone, store } = running;
+  const [first] = await store.read(anna);
+  if (!first) throw new Error('No photo');
+  let registrations = 0;
+  phone.server.reply = (what) => {
+    if (what !== 'operations') return undefined;
+    if (++registrations === 1) return 'cut';
+    return answer(first.documentId, { code: 'forbidden' });
+  };
+  await signalBack(running);
+  await running.comeBack();
+  expect(registrations).toBe(2);
+  expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
+  expect(phone.server.asked.filter(({ what }) => what === 'PUT')).toHaveLength(1);
+});
+
+test('an expired refused draft cannot return through an import retry', async () => {
+  const running = await writing(0);
+  const { phone, reports, report, id, cached, client, signIn } = running;
+  phone.disk.meddle = (step) => {
+    if (step === 'keep') throw new Error('busy');
+  };
+  const { left } = await reports.addPhotos(report, [cached()], true);
+  expect(left).toHaveLength(1);
+  phone.disk.meddle = () => undefined;
+  phone.server.away = false;
+  phone.server.members.delete(anna.userId);
+  await client.checkAccess();
+  await quiet();
+  expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
+  setSystemTime(new Date(+NOW + 8 * DAY_MS));
+  phone.server.members.add(anna.userId);
+  await signIn('anna');
+  expect(await stands(running)).toEqual([]);
+  const opened = reports.opening(WORK);
+  if (opened?.reportId === id) {
+    await reports.write(opened);
+    await reports.savePhotos(left);
+    await reports.finish(opened);
+    await quiet();
+  }
+  expect(phone.server.documents).toEqual([]);
+  expect(phone.server.drafts.size).toBe(0);
+  expect(opened?.reportId).not.toBe(id);
+  expect(reports.importOf(report)).toBeUndefined();
+  expect(phone.disk.cache.size).toBe(0);
+  expect(await reports.write(report)).toBe(false);
+  await reports.savePhotos(left);
+  expect(reports.importOf(report)).toBeUndefined();
+  expect(await reports.finish(report)).toBe(false);
+});
+
+test('a rejected conversion stays visible after reopening and waits for removal or replacement', async () => {
+  for (const replace of [false, true]) {
+    const running = await writing(0);
+    const { phone, report, reports, cached, id } = running;
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<null>();
+    const keep = phone.files.keep;
+    phone.files.keep = () => {
+      started.resolve();
+      return resume.promise;
+    };
+    const adding = reports.addPhotos(report, [cached()], true);
+    await started.promise;
+    await reports.left();
+    const reopened = reports.opening(WORK);
+    if (!reopened) throw new Error('Missing open report');
+    resume.resolve(null);
+    expect((await adding).problem).toBe('unsafe_photo');
+    expect(reports.importOf(reopened)).toMatchObject({ pending: 0, rejected: 'unsafe_photo', left: [] });
+    expect(await reports.finish(reopened)).toBe(false);
+    expect(await reports.resend(id)).toBe(false);
+    expect(phone.disk.cache.size).toBe(0);
+    if (replace) {
+      phone.files.keep = keep;
+      await reports.addPhotos(reopened, [], true);
+      expect(await reports.finish(reopened)).toBe(false);
+      await reports.addPhotos(reopened, [cached()], true);
+    } else expect(await reports.discardPhotos(reopened)).toBe(true);
+    expect(await reports.finish(reopened)).toBe(true);
+    await signalBack(running);
+    await arrivedOnce(running, id, Number(replace));
+  }
+});
+
+test('retrying a second picture does not replace an earlier rejected one', async () => {
+  const { phone, report, reports, cached } = await writing(0);
+  const keep = phone.files.keep;
+  let first = true;
+  phone.files.keep = async () => {
+    if (!first) throw new Error('full');
+    first = false;
+    return null;
+  };
+  const failed = await reports.addPhotos(report, [cached(), cached()], true);
+  expect(failed.left).toHaveLength(1);
+  phone.files.keep = keep;
+  expect((await reports.savePhotos(failed.left)).problem).toBeNull();
+  expect(reports.importOf(report)?.rejected).toBe('unsafe_photo');
+  expect(await reports.finish(report)).toBe(false);
+});

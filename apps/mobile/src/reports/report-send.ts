@@ -43,7 +43,12 @@ async function eligible(
 export async function maySendPhoto(database: Database, owner: Owner, id: string): Promise<boolean> {
   const photo = photoParent.safeParse(
     await database.first(
-      'SELECT report_id FROM photos WHERE document_id = ? AND user_id = ? AND organization_id = ?',
+      // A pending registration can still stop the entire report. Let it settle before
+      // another upload, without blocking the registration itself or unrelated reports.
+      `SELECT report_id FROM photos WHERE document_id = ? AND user_id = ? AND organization_id = ?
+         AND (state NOT IN ('saved','uploading') OR NOT EXISTS (
+           SELECT 1 FROM photos AS sibling WHERE sibling.report_id = photos.report_id AND sibling.state = 'uploaded'
+         ))`,
       [id, owner.userId, owner.organizationId],
     ),
   ).data;

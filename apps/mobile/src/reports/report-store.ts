@@ -283,17 +283,23 @@ export function createReportStore(device: DeviceStore) {
     },
     revoke: device.revokeReports,
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
-    forgetLost: (now: Date): Promise<void> =>
-      changing(async (database) => {
+    async forgetLost(now: Date, sourcesFor: (id: string) => readonly string[]): Promise<string[]> {
+      const expired: string[] = [];
+      await changing(async (database) => {
         const rows = goneSchema.parse(
           await database.all(`SELECT report_id, since FROM reports WHERE state = 'stopped' AND reason = ?`, [
             NO_ACCESS,
           ]),
         );
         for (const { report_id: id, since } of rows)
-          if (noAccessTimeOver({ refusal: { kind: 'no_access', at: since } }, now))
+          if (noAccessTimeOver({ refusal: { kind: 'no_access', at: since } }, now)) {
+            for (const source of sourcesFor(id)) await schedulePhotoCleanup(database, source);
             await forget(database, id);
-      }),
+            expired.push(id);
+          }
+      });
+      return expired;
+    },
   };
 }
 
