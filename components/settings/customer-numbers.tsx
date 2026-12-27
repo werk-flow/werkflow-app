@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useLiveView } from '@/hooks/use-live-view';
 import { useOptimisticList, type OptimisticList } from '@/hooks/use-optimistic-list';
@@ -25,31 +24,13 @@ import {
   accountHolderLabel,
   type NumberDraft,
 } from '@/lib/settings/customer-number';
-import { DescriptionSkeleton } from './accounting-fields';
+import { customerNumberGroup, customerNumberSkeleton } from './accounting-fields';
 import { CustomerNumberDialog } from './customer-number-dialog';
 
-const group = { id: 'debitorennummern', title: 'Debitorennummern' };
 const label = 'Kunde oder Debitorennummer';
 const failed = 'Die Angaben konnten nicht gespeichert werden. Versuche es erneut.';
 const empty = 'Noch kein Kunde hat eine Nummer. Du kannst sie bei der ersten Übergabe vergeben.';
 
-export const customerNumberSkeleton: FormGroupProps = {
-  ...group,
-  state: {
-    kind: 'loading',
-    sections: [
-      {
-        fields: (
-          // The gap between title and description: here no part of the description stands above the placeholder.
-          <div className="pt-1">
-            <DescriptionSkeleton />
-            <Skeleton className="h-9" />
-          </div>
-        ),
-      },
-    ],
-  },
-};
 function description(count: number): string {
   if (!count) return empty;
   return (
@@ -98,7 +79,7 @@ export function useCustomerNumbers(
   }
   const message = 'Die Angaben konnten nicht geladen werden.';
   return {
-    ...group,
+    ...customerNumberGroup,
     ...(typeof next === 'number' && { description: description(next) }),
     state: {
       kind: 'read',

@@ -1,3 +1,4 @@
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { FieldRow, FieldTable } from '@/components/shared/field-table';
 import { FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -23,6 +24,30 @@ export function DescriptionSkeleton() {
     </div>
   );
 }
+
+export const customerNumberGroup = { id: 'debitorennummern', title: 'Debitorennummern' };
+
+/**
+ * Here, not in customer-numbers.tsx: the app shell loads every settings skeleton, and that
+ * group's dialog and live view would split the shell's scripts on every cold start.
+ */
+export const customerNumberSkeleton: FormGroupProps = {
+  ...customerNumberGroup,
+  state: {
+    kind: 'loading',
+    sections: [
+      {
+        fields: (
+          // The gap between title and description: here no part of the description stands above the placeholder.
+          <div className="pt-1">
+            <DescriptionSkeleton />
+            <Skeleton className="h-9" />
+          </div>
+        ),
+      },
+    ],
+  },
+};
 
 type Editor = {
   draft: AccountingDraft;
