@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ExternalLink, History, LinkIcon, MapPin, Phone, Wrench } from 'lucide-react';
 
-import { WorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-loaders';
+import { BareWorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-bare-loader';
 import { FormPair } from '@/components/shared/form-pair';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
@@ -236,7 +236,7 @@ export function ServiceCaseBilling({
   retryStale: (() => Promise<void>) | undefined;
 }) {
   return (
-    <WorkBillingPartiesSection
+    <BareWorkBillingPartiesSection
       kind="service_case"
       id={item.id}
       workClientId={item.clientId}

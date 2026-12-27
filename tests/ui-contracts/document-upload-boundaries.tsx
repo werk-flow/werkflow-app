@@ -52,6 +52,7 @@ declare global {
     uiContractFiles?: string[];
     uiContractFailFileContext: () => void;
     uiContractAttached: string[];
+    uiContractRenamed: string[];
     /** Another person deletes a file, and the page's next read arrives without it. */
     uiContractLoseFile: (name: string) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
@@ -201,7 +202,10 @@ export const deleteDocument: LibraryActions['deleteDocument'] = async (documentI
   window.uiContractLoseFile(documentId);
   return { success: true };
 };
-export const renameDocument: LibraryActions['renameDocument'] = unexpectedDocumentAction;
+export const renameDocument: LibraryActions['renameDocument'] = async ({ documentId, displayName }) => {
+  window.uiContractRenamed.push(displayName);
+  return { success: true, document: { ...contractDocument(documentId, documentId), displayName } };
+};
 export const restoreDocument: LibraryActions['restoreDocument'] = unexpectedDocumentAction;
 export const createDocumentFolder: FolderActions['createDocumentFolder'] = unexpectedDocumentAction;
 export const createWorkArtifactSignatureUploadTicket: SignatureActions['createWorkArtifactSignatureUploadTicket'] =
@@ -321,6 +325,7 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
   useEffect(() => {
     window.uiContractFailFileContext = () => setStale(true);
     window.uiContractAttached = [];
+    window.uiContractRenamed = [];
   }, []);
   return (
     <BannerProvider>

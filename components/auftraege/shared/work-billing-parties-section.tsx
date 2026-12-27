@@ -162,21 +162,7 @@ function billingCard(input: {
   );
 }
 
-/**
- * Who commissioned a job, project or Servicefall and who receives its
- * invoice, with the Einsatzort and its access contacts. Office-only: the
- * server refuses the read to a field worker.
- */
-export function WorkBillingPartiesSection({
-  kind,
-  id,
-  initialParties,
-  site,
-  workClient = null,
-  workClientId,
-  workStale,
-  bare = false,
-}: {
+export type WorkBillingPartiesSectionProps = {
   kind: Exclude<BillingWorkKind, 'request'>;
   id: string;
   /** Undefined: the page's read failed, and the section reads after mount. */
@@ -191,7 +177,23 @@ export function WorkBillingPartiesSection({
   workStale?: WorkBillingPartiesDialogProps['workStale'];
   /** One group of a record among others: no card, one column, the heading of its neighbours. */
   bare?: boolean;
-}) {
+};
+
+/**
+ * Who commissioned a job, project or Servicefall and who receives its
+ * invoice, with the Einsatzort and its access contacts. Office-only: the
+ * server refuses the read to a field worker.
+ */
+export function WorkBillingPartiesSection({
+  kind,
+  id,
+  initialParties,
+  site,
+  workClient = null,
+  workClientId,
+  workStale,
+  bare = false,
+}: WorkBillingPartiesSectionProps) {
   const view = useWorkBillingParties(kind, id, initialParties);
   const [editing, setEditing] = useState(false);
   const openEditor = useCallback(() => setEditing(true), []);

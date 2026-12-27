@@ -399,13 +399,15 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
       <lazyLinkDialog.Dialog
         key={section.linkDialogDocument?.id ?? 'closed-context-link-dialog'}
         document={section.linkDialogDocument}
-        open={!retryStale && !!section.linkDialogDocument}
+        retryStale={retryStale}
+        open={!!section.linkDialogDocument}
         onOpenChange={closeLinks}
         onComplete={section.showFeedback}
       />
 
       <lazyRenameDialog.Dialog
-        open={!retryStale && !!rowActions.renameDocument}
+        retryStale={retryStale}
+        open={!!rowActions.renameDocument}
         onOpenChange={closeRename}
         value={rowActions.renameValue}
         error={rowActions.renameError}
@@ -416,7 +418,8 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
 
       <lazyDeleteDialog.Dialog
         target={section.deleteDocumentTarget}
-        open={!retryStale && !!section.deleteDocumentTarget}
+        retryStale={retryStale}
+        open={!!section.deleteDocumentTarget}
         onOpenChange={closeDelete}
         onConfirm={rowActions.handleTrash}
       />

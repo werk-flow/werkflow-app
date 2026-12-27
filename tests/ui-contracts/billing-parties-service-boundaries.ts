@@ -1,4 +1,5 @@
 import type { ResolvedBillingVersion } from '@/lib/billing-parties/resolve';
+import type { BillingWorkKind } from '@/lib/billing-parties/types';
 
 const weg = {
   id: 'contract-client-weg',
@@ -25,7 +26,7 @@ export function readCaseBillingContract() {
 }
 
 // The billing parties dialog's Server Action and its Einsatzort read in the
-// contract fixture: a save from version 1 finds that another save landed
+// contract fixture: a job's save from version 1 finds that another save landed
 // first, as set_work_billing_parties refuses it; any other save succeeds.
 // Every save the dialog sends is counted with its recipient, so a contract can
 // prove a press sent none or which recipient it sent. The Einsatzort records
@@ -41,12 +42,15 @@ window.uiContractBillingSaves = 0;
 window.uiContractBillingRecipients = [];
 
 export async function setWorkBillingParties(input: {
+  kind: BillingWorkKind;
   expectedVersion: number;
   recipientClientId: string;
 }): Promise<{ success: true } | { success: false; error: string }> {
   window.uiContractBillingSaves += 1;
   window.uiContractBillingRecipients.push(input.recipientClientId);
-  return input.expectedVersion === 1 ? { success: false, error: 'parties_changed' } : { success: true };
+  return input.kind === 'job' && input.expectedVersion === 1
+    ? { success: false, error: 'parties_changed' }
+    : { success: true };
 }
 
 export async function readSiteBillingRecipientContract(): Promise<{

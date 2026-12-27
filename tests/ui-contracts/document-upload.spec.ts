@@ -481,6 +481,80 @@ test('a failed record refresh keeps the document selection and blocks linking un
   expect(await page.evaluate(() => window.uiContractAttached)).toEqual(['plan']);
 });
 
+test('a failed record refresh keeps the new name and saves it only after the retry', async ({ page }) => {
+  await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf'] });
+  await page.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Umbenennen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Datei umbenennen' });
+  const name = dialog.getByRole('textbox', { name: 'Dateiname' });
+  await name.fill('Angebot Bad.pdf');
+  await page.evaluate(() => window.uiContractFailFileContext());
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await name.press('Enter');
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => window.uiContractRenamed)).toEqual([]);
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(name).toHaveValue('Angebot Bad.pdf');
+  await dialog.getByRole('button', { name: 'Umbenennen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractRenamed)).toEqual(['Angebot Bad.pdf']);
+});
+
+test('a failed record refresh keeps the chosen links and saves them only after the retry', async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf'] });
+  await page.evaluate(() => {
+    window.documentLinkWrites = [];
+  });
+  await page.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Verknüpfungen verwalten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Verknüpfungen verwalten' });
+  const jobRead = () =>
+    page.evaluate(() => window.optionContract.requests.findIndex((request) => request.kind === 'jobs'));
+  await expect.poll(jobRead).toBeGreaterThanOrEqual(0);
+  await page.evaluate(
+    (index) => window.optionContract.resolve(index, [{ value: 'job-1', label: 'Heizung tauschen' }]),
+    await jobRead(),
+  );
+  await dialog.getByRole('button', { name: /Heizung tauschen/ }).click();
+  await page.evaluate(() => window.uiContractFailFileContext());
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => window.documentLinkWrites)).toEqual([]);
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.documentLinkWrites.map((write) => write.addJobIds))).toEqual([
+    ['job-1'],
+  ]);
+});
+
+test('a failed record refresh keeps the delete question open and deletes only after the retry', async ({
+  page,
+}) => {
+  await openUploadDialog(page, { fixture: 'office-files', files: ['Angebot.pdf'] });
+  const files = page.getByRole('region', { name: 'Dokumente & Bilder' });
+  const file = files.getByRole('button', { name: /^Angebot/, includeHidden: true });
+  await page.getByRole('button', { name: 'Dateiaktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'In Papierkorb verschieben' }).click();
+  const confirm = page.getByRole('button', { name: 'In Papierkorb verschieben' });
+  await expect(confirm).toBeEnabled();
+  await page.evaluate(() => window.uiContractFailFileContext());
+  await expect(confirm).toBeDisabled();
+  const retry = page.getByRole('alertdialog').getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await confirm.click();
+  await expect(file).toHaveCount(0);
+});
+
 test('a record counts a fresh upload while the server list is still empty', async ({ page }) => {
   await openUploadDialog(page, { fixture: 'office-files' });
   const files = page.getByRole('region', { name: 'Dokumente & Bilder' });

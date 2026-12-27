@@ -38,6 +38,10 @@ test('a stale service case keeps the billing retry available but locks editing u
   expect(await page.evaluate(() => window.uiContractBillingRecipients)).toEqual([
     'contract-client-lindenhof',
   ]);
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Auftraggeber und Rechnungsempfänger gespeichert.' }),
+  ).toBeVisible();
 });
 
 // Two office users opened the same Auftraggeber and Rechnungsempfänger: a
