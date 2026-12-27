@@ -1162,17 +1162,17 @@ test('after a reload the photos that arrived are ticked off', async ({ page }) =
   await expect(photoStep(page, 2)).toBeVisible();
 });
 
-test('a tab that still holds an entry says so when everything had been sent elsewhere', async ({ page }) => {
-  await page.addInitScript(() =>
-    window.sessionStorage.setItem(
-      'werkflow:fotos:firstLink',
-      JSON.stringify({ step: 'questions', topic: 'bad' }),
-    ),
-  );
-  await openLink(page, 'sent');
-  await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
-  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
-});
+// The customer may have gone back to the first screen, which keeps the entry.
+for (const step of ['questions', 'start'])
+  test(`a tab that still holds an entry at „${step}“ says so when everything had been sent elsewhere`, async ({
+    page,
+  }) => {
+    await openLink(page, 'sent', undefined, { step, topic: 'bad' });
+    await expect(
+      visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.'),
+    ).toBeVisible();
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+  });
 
 for (const width of [375, 1280]) {
   test(`nothing moves at ${width} px once the link has opened`, async ({ page }) => {

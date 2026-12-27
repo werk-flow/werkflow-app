@@ -98,7 +98,7 @@ type PhotoWays = {
 
 /**
  * What helps stands filled on top, what concerns the photo below it, then the ways on and back. An upload ends while a
- * finger is on its way: „Foto entfernen“ only ever stands where it was locked before, never where another button was.
+ * finger is on its way: „Foto entfernen“ never stands where a button could be pressed until then.
  */
 function PhotoActions({
   photo,
