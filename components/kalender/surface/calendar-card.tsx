@@ -147,19 +147,22 @@ type CardFacts = {
   alert: string | undefined;
 };
 
-/** The title line: kind icon, title and the marks for locked, series, inactive and the month's job number. */
-function cardTitleLine(
+/** The signs behind the title: a warning, the lock, the series and the status of an inactive visit. */
+function cardTitleMarks(
   job: CalendarJob,
-  { size, compact, note, inactive, locked, oneLine, alert }: CardFacts,
+  {
+    size,
+    inactive,
+    locked,
+    oneLine,
+    alert,
+  }: Pick<CardFacts, 'size' | 'inactive' | 'locked' | 'oneLine' | 'alert'>,
+  markedDay: boolean,
 ): React.JSX.Element {
   const statusLabel = job.occurrenceStatus
     ? PLANNING_OCCURRENCE_STATUS_LABELS[job.occurrenceStatus]
     : undefined;
-  const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
-  // On the timeline the marks can move together to a second line. Reserve a
-  // readable title beside the kind icon even when a status needs the full width.
-  const markedDay = size === 'day' && !oneLine && (inactive || locked || alert || job.seriesId);
-  const marks = (
+  return (
     <>
       {/* A day timeline card can be too short for its warning chip: its title line always carries the icon,
           clear of the end resize handle that covers the card's last 16 px. */}
@@ -188,6 +191,18 @@ function cardTitleLine(
       )}
     </>
   );
+}
+
+/** The title line: kind icon, title and the marks for locked, series, inactive and the month's job number. */
+function cardTitleLine(
+  job: CalendarJob,
+  { size, compact, note, inactive, locked, oneLine, alert }: CardFacts,
+): React.JSX.Element {
+  const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
+  // On the timeline the marks can move together to a second line. Reserve a
+  // readable title beside the kind icon even when a status needs the full width.
+  const markedDay = size === 'day' && !oneLine && Boolean(inactive || locked || alert || job.seriesId);
+  const marks = cardTitleMarks(job, { size, inactive, locked, oneLine, alert }, markedDay);
   const number = size === 'month' ? job.jobNumber : null;
   const title = (
     <span
