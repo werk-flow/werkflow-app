@@ -167,7 +167,7 @@ export function SettingsNavColumn(props: GroupedNav) {
       aria-label={props.ariaLabel}
       className="relative hidden w-56 shrink-0 border-r lg:flex lg:flex-col"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto py-4 md:pt-7 2xl:pt-8">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 py-4 md:pt-7 2xl:pt-8">
         <SettingsNavGroups groups={props.groups} />
       </div>
       {/* Reserve the last two lines for the focused link's description. */}
@@ -217,10 +217,8 @@ const GroupLink = memo(function GroupLink({
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) select?.(item.href);
       }}
       className={cn(
-        'group flex rounded-md text-sm font-medium wrap-anywhere',
-        select
-          ? 'min-h-11 items-start gap-2 p-2 focus-control'
-          : 'min-h-9 items-center gap-1 p-1 focus-surface',
+        'group flex rounded-md text-sm font-medium wrap-anywhere focus-control',
+        select ? 'min-h-11 items-start gap-2 p-2' : 'min-h-9 items-center gap-1.5 py-1 pl-1',
         PRESS_FEEDBACK_CLASS,
         active
           ? 'bg-accent text-accent-foreground'

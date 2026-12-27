@@ -249,20 +249,36 @@ const visibleInStrip = (link: Locator) =>
     return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
   });
 
-async function expectOneLineLabels(links: Locator) {
-  const wrapped = await links.evaluateAll((items) =>
-    items
-      .filter((link) => {
-        // Measure the label itself, without the description positioned at the foot of the rail.
-        const label = link.querySelector('span');
-        if (!label?.firstChild) throw new Error('Missing settings label');
-        const text = document.createRange();
-        text.selectNodeContents(label.firstChild);
-        return text.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth;
-      })
-      .map((link) => link.getAttribute('aria-label')),
+async function expectLabelsToFit(links: Locator, layout: 'one line' | 'allow wrapping') {
+  const failures = await links.evaluateAll(
+    (items, layout) =>
+      items
+        .filter((link) => {
+          // Measure the label itself, without the description positioned at the foot of the rail.
+          const label = link.querySelector('span');
+          if (!label?.firstChild) throw new Error('Missing settings label');
+          const text = document.createRange();
+          text.selectNodeContents(label.firstChild);
+          const lines = [...text.getClientRects()];
+          const row = link.getBoundingClientRect();
+          return (
+            !lines.length ||
+            (layout === 'one line' && lines.length !== 1) ||
+            label.scrollWidth > label.clientWidth ||
+            label.scrollHeight > label.clientHeight ||
+            lines.some(
+              (line) =>
+                line.left < row.left ||
+                line.right > row.right ||
+                line.top < row.top ||
+                line.bottom > row.bottom,
+            )
+          );
+        })
+        .map((link) => link.getAttribute('aria-label')),
+    layout,
   );
-  expect(wrapped, 'Every settings label fits one line').toEqual([]);
+  expect(failures, `Every settings label fits (${layout})`).toEqual([]);
 }
 
 for (const role of Constants.public.Enums.org_role) {
@@ -276,7 +292,18 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(links).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
     if (role === 'admin')
       await expect(column.getByRole('link', { name: 'Abonnement & Abrechnung', exact: true })).toBeVisible();
-    await expectOneLineLabels(links);
+    const current = column.getByRole('link', { name: ACCOUNT });
+    await expect(current).toHaveAttribute('aria-current', 'page');
+    // The active background leaves room for the keyboard focus outline on both sides.
+    const inset = await current.evaluate((link) => {
+      const rail = link.closest('aside');
+      if (!rail) throw new Error('Missing settings column');
+      const left = rail.getBoundingClientRect().left;
+      const row = link.getBoundingClientRect();
+      return [row.left - left, left + rail.clientWidth - row.right];
+    });
+    expect(inset).toEqual([4, 4]);
+    await expectLabelsToFit(links, 'one line');
     if (role === 'admin') {
       await page.setViewportSize({ width: 1280, height: 680 });
       // Headless Chromium hides scrollbars. Reserve the missing part of the 10 px desktop scrollbar.
@@ -287,9 +314,8 @@ for (const role of Constants.public.Enums.org_role) {
         const gutter = scroller.offsetWidth - scroller.clientWidth;
         if (gutter < 10) scroller.style.marginRight = `${10 - gutter}px`;
       });
-      await expectOneLineLabels(links);
+      await expectLabelsToFit(links, 'allow wrapping');
     }
-    await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
     await expect(people).toHaveAccessibleDescription('Freigaben und Vertretungen');
