@@ -4,6 +4,9 @@ import { isTextOnly } from '../selection/fast-tier';
 export type QueueCandidate = {
   state: string;
   isDraft: boolean;
+  baseRefName: string;
+  /** Another open PR builds on it, or it builds on one. GitHub cannot jump such a PR. */
+  stacked: boolean;
   changedFiles: number;
   /** Its place in the merge queue, counted from 1; undefined outside the queue. */
   queuePosition: number | undefined;
@@ -32,9 +35,16 @@ export function queueDecision(
   );
   if (paths.includes('AGENTS.md'))
     return { kind: 'refuse', message: 'the owner merges a change to AGENTS.md' };
+  if (pull.baseRefName !== 'main')
+    return { kind: 'refuse', message: `its base is ${pull.baseRefName}: queue the PR below it first` };
   if (pull.queuePosition === 1) return { kind: 'unchanged', message: 'already first' };
+  if (reason?.trim() && pull.stacked)
+    return {
+      kind: 'refuse',
+      message: 'GitHub cannot move a stacked PR to the front: dissolve its stack first',
+    };
   if (reason?.trim()) return { kind: 'front', reason: reason.trim() };
-  if (isTextOnly(paths, tailwindScans)) return { kind: 'front' };
+  if (!pull.stacked && isTextOnly(paths, tailwindScans)) return { kind: 'front' };
   if (pull.queuePosition !== undefined)
     return { kind: 'unchanged', message: `already queued at position ${pull.queuePosition}` };
   return { kind: 'ordinary' };

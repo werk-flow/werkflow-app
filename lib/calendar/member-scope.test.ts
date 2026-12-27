@@ -90,12 +90,23 @@ describe('member scope', () => {
   test('a selection keeps unassigned jobs; an employee sees only own jobs and no Parkplatz', () => {
     const jobs = [job('own', ['me']), job('open', []), job('foreign', ['third'])];
     const selection = { ...manager, selectedMemberIds: ['me'] };
-    expect(scopedJobs(jobs, false, manager)).toEqual([]);
-    expect(scopedJobs(jobs, true, selection).map((item) => item.id)).toEqual(['own', 'open']);
-    expect(scopedJobs(jobs, true, employee).map((item) => item.id)).toEqual(['own']);
+    expect(scopedJobs(jobs, false, { ...manager, view: 'day' })).toEqual([]);
+    expect(scopedJobs(jobs, true, { ...selection, view: 'week' }).map((item) => item.id)).toEqual([
+      'own',
+      'open',
+    ]);
+    expect(scopedJobs(jobs, true, { ...employee, view: 'week' }).map((item) => item.id)).toEqual(['own']);
     expect(scopedParkedJobs(jobs, selection).map((item) => item.id)).toEqual(['own', 'open']);
     expect(scopedParkedJobs(jobs, manager)).toBe(jobs);
     expect(scopedParkedJobs(jobs, employee)).toEqual([]);
+  });
+
+  test('hiding visits keeps the week’s capacity inputs within the member selection', () => {
+    const own = job('own', ['me']);
+    const jobs = [own, job('foreign', ['third'])];
+    expect(scopedJobs(jobs, false, { ...manager, selectedMemberIds: ['me'], view: 'week' })).toEqual([own]);
+    expect(scopedJobs(jobs, false, { ...employee, view: 'week' })).toEqual([own]);
+    expect(scopedJobs(jobs, false, { ...manager, view: 'month' })).toEqual([]);
   });
 
   test('board teams appear once each in German order', () => {
