@@ -39,7 +39,15 @@ function RuleFields() {
 
 /** Reserve a default and an exception with one version each, one person and an open account. */
 export function TimeAccountSettingsPlaceholder({ admin }: { admin: boolean }) {
-  const account = <AreaActionRow loading stacked="center" action="Zeitkonto korrigieren" />;
+  // Both buttons are drawn: on a narrow phone the second one wraps onto its own line.
+  const account = (
+    <AreaActionRow
+      loading
+      stacked="center"
+      action="Zeitkonto korrigieren"
+      quietAction={admin ? 'Datum korrigieren' : undefined}
+    />
+  );
   return (
     <AreaForm description={SETTINGS_DESCRIPTION}>
       {admin && (

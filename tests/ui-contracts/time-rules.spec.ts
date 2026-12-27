@@ -27,7 +27,8 @@ test('Büro sees the account and can request a correction without admin settings
   await expect(page.getByRole('textbox')).toHaveCount(0);
 });
 
-for (const width of [375, 1280]) {
+// At 320 px the account's two buttons wrap in any font.
+for (const width of [320, 375, 1280]) {
   test(`time settings keep their headings within 8 px while loading at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const positions = () =>
@@ -46,6 +47,9 @@ for (const width of [375, 1280]) {
         JSON.stringify({ loading, ready }),
       ).toBeLessThanOrEqual(8);
   });
+}
+
+for (const width of [375, 1280]) {
   test(`one code per wage type at ${width}, with focused errors and a retained draft on stale refusal`, async ({
     page,
   }) => {

@@ -110,7 +110,7 @@ export function AreaVersionList(
 /** Short actions stay beside the value. Longer ones go below it on a phone. */
 export function AreaActionRow(
   props: { stacked?: 'start' | 'center' } & (
-    | { loading: true; action: string }
+    | { loading: true; action: string; quietAction?: string | undefined }
     | { loading?: false; title: string; detail: string; action: ReactNode }
   ),
 ) {
@@ -138,9 +138,16 @@ export function AreaActionRow(
         </div>
       )}
       {props.loading ? (
-        <ButtonSkeleton variant="outline" size="sm">
-          {props.action}
-        </ButtonSkeleton>
+        <div className="flex flex-wrap gap-2 md:shrink-0">
+          <ButtonSkeleton variant="outline" size="sm">
+            {props.action}
+          </ButtonSkeleton>
+          {props.quietAction && (
+            <ButtonSkeleton variant="ghost" size="sm">
+              {props.quietAction}
+            </ButtonSkeleton>
+          )}
+        </div>
       ) : (
         props.action
       )}
