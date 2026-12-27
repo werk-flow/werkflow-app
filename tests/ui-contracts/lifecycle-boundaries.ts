@@ -192,6 +192,7 @@ declare global {
       | 'maintenance-follow-up'
       | 'maintenance-create'
       | 'maintenance-settings'
+      | 'time-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'
