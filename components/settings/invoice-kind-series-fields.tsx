@@ -17,7 +17,7 @@ export function KindSeriesFields({
   disabled: boolean;
   onChange: (kinds: Partial<KindSeries>) => void;
 }) {
-  const choices = series.filter((one) => one.active).map((one) => ({ value: one.id, label: one.name }));
+  const choices = series.map((one) => ({ value: one.id, label: one.name }));
   return (
     <KindSeriesPairs
       field={(kind, label) => (

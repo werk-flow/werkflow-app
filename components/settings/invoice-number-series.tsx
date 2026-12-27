@@ -14,6 +14,7 @@ import {
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
+import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
@@ -325,17 +326,20 @@ function SeriesRow({
       kinds={kinds}
     >
       {canEdit && (
-        <FormDisclosure label="Bearbeiten" labelSuffix={`, Nummernkreis ${series.name}`} key={editing}>
-          {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
-          <SeriesEditor
-            key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
-            organizationId={organizationId}
-            series={series}
-            numberYear={numberYear}
-            removal={!series.numbersFixed && kinds.length === 0 ? removal : undefined}
-            onSaved={() => setEditing((count) => count + 1)}
-          />
-        </FormDisclosure>
+        <>
+          <FormDisclosure label="Bearbeiten" labelSuffix={`, Nummernkreis ${series.name}`} key={editing}>
+            {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
+            <SeriesEditor
+              key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
+              organizationId={organizationId}
+              series={series}
+              numberYear={numberYear}
+              removal={!series.numbersFixed && kinds.length === 0 ? removal : undefined}
+              onSaved={() => setEditing((count) => count + 1)}
+            />
+          </FormDisclosure>
+          <ErrorText>{removal.failure}</ErrorText>
+        </>
       )}
     </NumberSeriesRow>
   );

@@ -15,6 +15,7 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceNumbering } from '@/lib/invoices/settings';
 import { setInvoiceKindSeries } from '@/lib/invoices/settings-actions';
+import { INVOICE_KINDS } from '@/lib/invoices/types';
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 
 // The fields' SearchableSelect loads in its own chunk group. Imported
@@ -46,10 +47,18 @@ export function useKindSeriesGroup({
   const { showBanner } = useBanner();
   const saved = JSON.stringify(numbering.kinds);
   const { values, change } = useSavedValues<{ kinds: InvoiceNumbering['kinds']; failure: string | null }>(
-    `${organizationId}:${saved}`,
+    `${organizationId}:${canEdit}:${saved}`,
     () => ({ kinds: numbering.kinds, failure: null }),
   );
-  const { kinds, failure } = values;
+  const active = numbering.series.filter((series) => series.active);
+  // A series can disappear while another assignment is still being edited.
+  let kinds = values.kinds;
+  for (const kind of INVOICE_KINDS) {
+    if (kinds[kind] !== numbering.kinds[kind] && !active.some((series) => series.id === kinds[kind])) {
+      kinds = { ...kinds, [kind]: numbering.kinds[kind] };
+    }
+  }
+  if (kinds !== values.kinds) change({ kinds });
   const { run, isPending } = useServerAction(setInvoiceKindSeries);
   const submit = async () => {
     if (JSON.stringify(kinds) === saved) {
@@ -68,7 +77,7 @@ export function useKindSeriesGroup({
   };
   const fields = (
     <KindSeriesFields
-      series={numbering.series}
+      series={active}
       kinds={kinds}
       disabled={!canEdit || isPending}
       onChange={(part) => change({ kinds: { ...kinds, ...part } })}
@@ -81,7 +90,7 @@ export function useKindSeriesGroup({
       kind: 'ready',
       sections: [{ fields }],
       submit: { ...KINDS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
-      error: failure,
+      error: values.failure,
       onSubmit: () => void submit(),
     },
   };
