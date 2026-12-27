@@ -35,15 +35,15 @@ import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
-import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
+import { ApprovalSections } from '@/components/zeiterfassung/approval-sections';
 import {
   AbsencePickerContractFixture,
+  OwnVacationContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
   SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
-import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -988,19 +988,26 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
+        <ApprovalSections
+          organizationId="contract-organization"
+          userId="contract-admin"
+          canApproveLeave
+          canApproveTime={Boolean(window.holdApprovalDownloads)}
+          isAdmin={window.uiContractFixture === 'approvals'}
+          currentUserRole={window.uiContractFixture === 'approvals' ? 'admin' : 'employee'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
     <SicknessRecordContractFixture />
   ) : window.uiContractFixture === 'sickness-sections' ? (
     <SicknessSectionsContractFixture />
+  ) : window.uiContractFixture === 'own-vacation' ? (
+    <OwnVacationContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
-  ) : window.uiContractFixture === 'vacation-request' ? (
-    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (

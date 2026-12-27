@@ -15,12 +15,14 @@ import type {
   DocumentOrigin,
   OrganizationDocument,
 } from '@/lib/documents/types';
+import { customerActorLabel, customerUploaderLabel } from '@/lib/photo-cases/customer-document';
 import { formatGermanDate } from '@/lib/utils';
 
 /** How the document library names a file: icon, type, uploader, links and audit events. */
 
+/** A photo a customer sent names the customer; a later version of it names the member who uploaded that one. */
 export function getUploaderName(document: OrganizationDocument): string {
-  return getUserDisplayName(document.uploader);
+  return customerUploaderLabel(document) ?? getUserDisplayName(document.uploader);
 }
 
 export function getUserDisplayName(
@@ -32,9 +34,16 @@ export function getUserDisplayName(
   return fullName || uploader.email || 'Unbekannt';
 }
 
-/** The audit history names a member by email; a former member keeps no email and is named instead. */
-export function getAuditActorLabel(actor: DocumentAuditEvent['actor']): string | null {
-  if (!actor) return null;
+/**
+ * The audit history names a member by email; a former member keeps no email and is named instead. A photo that came
+ * through a photo link has no actor, also once the document has later versions.
+ */
+export function getAuditActorLabel({
+  actor,
+  eventPayload,
+}: Pick<DocumentAuditEvent, 'actor' | 'eventPayload'>): string | null {
+  const customer = customerActorLabel(eventPayload);
+  if (customer || !actor) return customer;
   return actor.email ?? getUserDisplayName(actor);
 }
 

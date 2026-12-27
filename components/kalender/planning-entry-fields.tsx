@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { DialogFooter } from '@/components/ui/dialog';
+import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,7 @@ import type { usePlanningOptions } from '@/hooks/use-planning-options';
 import { absencesNotLoadedHint, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import type { PlanningEntryKind } from '@/lib/calendar/planning-entry-draft';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { formatGermanDate } from '@/lib/utils';
+import { PlanningConflicts } from './planning-conflicts';
 import { useBoardAbsences } from './board-absences-context';
 
 /** The searchable select props one `usePlanningOptions` picker provides. */
@@ -69,6 +69,7 @@ export function PlanningEntryKindFields({
 
       {entryKind === 'job_visit' ? (
         <Field
+          density="form"
           label="Auftrag"
           htmlFor="planning-job"
           required
@@ -85,8 +86,8 @@ export function PlanningEntryKindFields({
           />
         </Field>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Art" htmlFor="planning-internal-type">
+        <FormPair>
+          <Field density="form" label="Art" htmlFor="planning-internal-type">
             <Select value={internalType} onValueChange={onInternalTypeChange}>
               <SelectTrigger>
                 <SelectValue />
@@ -99,14 +100,14 @@ export function PlanningEntryKindFields({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Titel" htmlFor="planning-title" required error={titleError}>
+          <Field density="form" label="Titel" htmlFor="planning-title" required error={titleError}>
             <Input
               value={title}
               onChange={(event) => onTitleChange(event.target.value)}
               placeholder="z. B. Teamrunde"
             />
           </Field>
-        </div>
+        </FormPair>
       )}
     </>
   );
@@ -137,8 +138,9 @@ export function PlanningEntryAssignmentFields({
 }: PlanningEntryAssignmentFieldsProps) {
   const absences = useBoardAbsences();
   return (
-    <>
+    <FormPair>
       <Field
+        density="form"
         label="Mitarbeiter"
         htmlFor="planning-employees"
         error={employeeSelect.loadFailure?.message}
@@ -159,7 +161,7 @@ export function PlanningEntryAssignmentFields({
         />
       </Field>
 
-      <Field label="Teams" htmlFor="planning-teams" error={teamSelect.loadFailure?.message}>
+      <Field density="form" label="Teams" htmlFor="planning-teams" error={teamSelect.loadFailure?.message}>
         <SearchableMultiSelect
           {...teamSelect}
           selectedIds={teamIds}
@@ -172,7 +174,7 @@ export function PlanningEntryAssignmentFields({
           emptyMessage="Kein Team gefunden"
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -192,14 +194,14 @@ export function PlanningEntryInternalDetails({
 }: PlanningEntryInternalDetailsProps) {
   return (
     <FormDisclosure className="text-sm">
-      <div className="grid gap-3">
-        <Field label="Ort" htmlFor="planning-location">
+      <FormPair>
+        <Field density="form" label="Ort" htmlFor="planning-location">
           <Input value={location} onChange={(event) => onLocationChange(event.target.value)} />
         </Field>
-        <Field label="Beschreibung" htmlFor="planning-description">
+        <Field density="form" label="Beschreibung" htmlFor="planning-description">
           <Textarea value={description} onChange={(event) => onDescriptionChange(event.target.value)} />
         </Field>
-      </div>
+      </FormPair>
     </FormDisclosure>
   );
 }
@@ -219,33 +221,16 @@ export function PlanningEntryConflictWarning({
   onOverrideReasonChange,
 }: PlanningEntryConflictWarningProps) {
   return (
-    <div
-      data-planning-warning
-      className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3"
-      role="status"
-    >
+    <div data-planning-warning className="space-y-4" role="status">
       <div>
         <p className="font-medium">Planungshinweise prüfen</p>
         <p className="text-xs text-muted-foreground">
           Die Hinweise blockieren berechtigte Ausnahmen nicht. Eine bewusste Abweichung benötigt einen Grund.
         </p>
       </div>
-      <ul className="space-y-1.5 text-sm">
-        {conflicts.map((conflict, index) => (
-          <li
-            key={`${conflict.kind}-${conflict.employeeRecordId}-${conflict.localDate}-${index}`}
-            className="flex gap-2"
-          >
-            <span aria-hidden="true">•</span>
-            <span>
-              {conflict.employeeName ? `${conflict.employeeName}: ` : ''}
-              {conflict.message}
-              {conflict.localDate ? ` (${formatGermanDate(conflict.localDate)})` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <PlanningConflicts conflicts={conflicts} />
       <Field
+        density="form"
         label="Begründung der Abweichung"
         htmlFor="planning-override"
         required
@@ -259,38 +244,5 @@ export function PlanningEntryConflictWarning({
         />
       </Field>
     </div>
-  );
-}
-
-interface PlanningEntrySubmitFooterProps {
-  submitting: boolean;
-  /** The default recipient is still resolving; planning before that would drop it. */
-  resolvingDefaults: boolean;
-  /** The fingerprint of the shown warnings, which the submit confirms; null without warnings. */
-  shownWarnings: string | null;
-}
-
-/** The one submit; it names the reason step once the check returned warnings. */
-export function PlanningEntrySubmitFooter({
-  submitting,
-  resolvingDefaults,
-  shownWarnings,
-}: PlanningEntrySubmitFooterProps) {
-  return (
-    <DialogFooter className="pt-4">
-      <Button
-        pending={submitting}
-        type="submit"
-        value={shownWarnings ?? undefined}
-        className="w-full"
-        disabled={submitting || resolvingDefaults}
-      >
-        {submitting
-          ? 'Planung wird geprüft …'
-          : shownWarnings !== null
-            ? 'Mit Begründung planen'
-            : 'Planung prüfen und speichern'}
-      </Button>
-    </DialogFooter>
   );
 }

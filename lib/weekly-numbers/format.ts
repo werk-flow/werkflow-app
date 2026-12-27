@@ -1,4 +1,4 @@
-import { formatGermanDate } from '@/lib/utils';
+import { dayMonth } from '@/lib/utils';
 
 // The admin's weekly company numbers as the page shows them. One row list
 // feeds the desktop table, the phone cards and their skeleton. Every number
@@ -150,11 +150,6 @@ export const WEEKLY_NUMBER_SECTIONS: readonly WeeklyNumberSection[] = [
 
 function utcDate(isoDate: string): Date {
   return new Date(`${isoDate}T00:00:00Z`);
-}
-
-/** „23.02.“: the calendar day without its year. */
-function dayMonth(isoDate: string): string {
-  return formatGermanDate(isoDate).slice(0, 6);
 }
 
 /**
