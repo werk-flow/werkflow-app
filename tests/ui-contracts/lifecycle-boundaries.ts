@@ -193,6 +193,7 @@ declare global {
       | 'maintenance-create'
       | 'maintenance-settings'
       | 'profile-settings'
+      | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'
