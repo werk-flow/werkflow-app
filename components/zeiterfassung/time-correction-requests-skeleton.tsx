@@ -9,12 +9,11 @@ import { cn } from '@/lib/utils';
 
 export type CorrectionMode = 'approvals' | 'history';
 
-export function correctionHeading(mode: CorrectionMode) {
-  return {
-    title: mode === 'approvals' ? 'Zeitkorrekturen prüfen' : 'Zeitkorrekturen',
-    note: 'Vorschläge ändern die wirksame Zeit erst nach der Freigabe.',
-  };
-}
+const note = 'Vorschläge ändern die wirksame Zeit erst nach der Freigabe.';
+export const CORRECTION_HEADINGS = {
+  history: { title: 'Zeitkorrekturen', note },
+  approvals: { title: 'Zeitkorrekturen prüfen', note },
+};
 
 export function CorrectionRow({
   id,
@@ -60,7 +59,6 @@ export type ReviewAction = 'approve' | 'reject' | 'clarify' | 'comment';
 
 export function ReviewButtons({ review, busy }: { review?: (action: ReviewAction) => void; busy?: boolean }) {
   function action(label: string, decision: ReviewAction, icon?: ReactNode) {
-    const variant = decision !== 'comment' ? 'outline' : 'ghost';
     const words = (
       <>
         {icon}
@@ -68,11 +66,11 @@ export function ReviewButtons({ review, busy }: { review?: (action: ReviewAction
       </>
     );
     return review ? (
-      <Button variant={variant} size="sm" disabled={busy} onClick={() => review(decision)}>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => review(decision)}>
         {words}
       </Button>
     ) : (
-      <ButtonSkeleton variant={variant} size="sm" className="w-full md:w-auto">
+      <ButtonSkeleton variant="outline" size="sm" className="w-full md:w-auto">
         {words}
       </ButtonSkeleton>
     );
@@ -123,5 +121,11 @@ export function TimeCorrectionRequestsSkeleton({ mode }: { mode: CorrectionMode 
       </ul>
     </div>
   );
-  return <Section {...correctionHeading(mode)} count={null} state={{ kind: 'loading', skeleton }} />;
+  return (
+    <Section
+      {...CORRECTION_HEADINGS[mode]}
+      count={null}
+      state={approvals ? { kind: 'loading', skeleton } : { kind: 'ready', content: skeleton }}
+    />
+  );
 }

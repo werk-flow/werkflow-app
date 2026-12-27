@@ -121,6 +121,9 @@ async function runFixture(): Promise<void> {
   const overview = renderToStaticMarkup(<ZeiterfassungDashboardSkeleton />);
   const approvals = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="approvals" />);
   const own = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="history" />);
+  assert.match(own, />Zeitkorrekturen<\/h2>/);
+  assert.match(own, />Vorschläge ändern die wirksame Zeit erst nach der Freigabe\.<\/p>/);
+  assert.doesNotMatch(approvals, />Zeitkorrekturen prüfen<\/h2>|>Vorschläge ändern [^<]+<\/p>/);
 
   const table = renderToStaticMarkup(<EntryHistorySkeleton layout="entries" />);
   const cards = renderToStaticMarkup(<EntryHistorySkeleton layout="activities" />);

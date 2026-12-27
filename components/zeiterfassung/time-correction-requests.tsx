@@ -17,7 +17,7 @@ import { approvalWorkWithoutEnd, type TimeCorrectionRequest } from '@/lib/time-c
 import { DecisionReasonDialog } from './decision-reason-dialog';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
 import {
-  correctionHeading,
+  CORRECTION_HEADINGS,
   TimeCorrectionRequestsSkeleton,
   type CorrectionMode,
   type ReviewAction,
@@ -193,7 +193,7 @@ export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCo
   const { rows, bar, dialog } = useCorrectionRows(view, list, mode);
 
   if (view.isLoading) return <TimeCorrectionRequestsSkeleton mode={mode} />;
-  const heading = correctionHeading(mode);
+  const heading = CORRECTION_HEADINGS[mode];
   if (!view.data)
     return (
       <Section
