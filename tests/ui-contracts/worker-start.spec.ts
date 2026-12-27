@@ -172,7 +172,7 @@ test('a day with two Einsätze shows each one’s time, customer, place and next
   await expect(second).toContainText('Ganztägig');
   await expect(second.getByText('Erika Musterfrau', { exact: true })).toBeVisible();
   await expect(second.getByText('Wohnung Musterfrau', { exact: true })).toBeVisible();
-  await expect(second).toContainText('Alle Anweisungen erledigt');
+  await expect(second).toContainText('Alle Arbeitsschritte erledigt');
   await expect(second).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   // Every clock action refreshes the start page; a prefetch in view would read each work pack again.
   await expect(first).toHaveAttribute('data-automatic-prefetch', 'false');
@@ -422,10 +422,10 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
   const onCall = MAIN(page).getByText('Bereitschaft jetzt', { exact: true });
   await expect(onCall).toBeVisible();
   await expect(MAIN(page)).toContainText('Max Mustermann');
-  await expect(MAIN(page).getByRole('link', { name: /0711 9876543/ })).toHaveAttribute(
-    'href',
-    'tel:07119876543',
-  );
+  const phone = MAIN(page).getByRole('link', { name: /0711 9876543/ });
+  await expect(phone).toHaveAttribute('href', 'tel:07119876543');
+  // This page renders without the stylesheet: the registry's contract proves what the class paints.
+  await expect(phone).toHaveClass(/(^| )press-feedback( |$)/);
   await expect(MAIN(page).getByText('Deine nächste Bereitschaft')).toBeVisible();
   // Below today's Einsätze, the clock and the Aufgaben: the day comes first on a field worker's phone.
   const tasks = await MAIN(page).getByTestId('worker-start-tasks').boundingBox();

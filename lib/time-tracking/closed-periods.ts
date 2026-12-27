@@ -48,7 +48,7 @@ const TIME_ENTRY_BATCH_REFUSALS: ReadonlySet<string> = new Set([
   'job_not_found',
 ]);
 
-/** The action failure of a refused or failed review_time_entries or delete_time_entries call. */
+/** The action failure of a refused or failed call that writes several entries. */
 export function timeEntryBatchFailure(
   label: string,
   error: { message: string },

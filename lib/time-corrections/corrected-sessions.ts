@@ -1,14 +1,26 @@
 import 'server-only';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { type CanonicalSegment, projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
-import { toTimeActivitySelection } from '@/lib/time-tracking/segments';
+import {
+  type CanonicalSegment,
+  projectedTransitionEntries,
+  withSegmentActivity,
+} from '@/lib/time-tracking/canonical-entries';
+import { readOnceStarted, splitSegmentAtLocalDayBoundaries } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctedEntriesInWindow } from './projection';
+import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionApplicationProjection } from './types';
 
-/** The person and the Berlin day a segment starts on. */
-const startDayOfPerson = ({ employeeRecordId, startedAt }: CanonicalSegment['segment']): string =>
-  `${employeeRecordId}:${formatBerlinLocalDate(startedAt)}`;
+const dayOfPerson = (employeeRecordId: string, instant: Date | string): string =>
+  `${employeeRecordId}:${formatBerlinLocalDate(instant)}`;
+
+/** The person and each Berlin day a segment has time on. */
+function daysOfPerson({ segment }: CanonicalSegment, now: Date): string[] {
+  const until = new Date(segment.endedAt ?? readOnceStarted(segment.startedAt, now));
+  return splitSegmentAtLocalDayBoundaries(segment, new Date(0), until, until).map(({ startedAt }) =>
+    dayOfPerson(segment.employeeRecordId, startedAt),
+  );
+}
 
 type SessionsInput<Segment extends CanonicalSegment> = {
   segments: readonly Segment[];
@@ -26,13 +38,10 @@ type SessionsInput<Segment extends CanonicalSegment> = {
  */
 export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): TimeEntry[] {
   const { segments, applications, window } = input;
-  const activityBySegment = new Map(
-    segments.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
+  const live = withSegmentActivity(
+    projectedTransitionEntries(segments, input.userByEmployee, window),
+    segments,
   );
-  const live = projectedTransitionEntries(segments, input.userByEmployee, window).map((entry) => ({
-    ...entry,
-    activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
-  }));
   return correctedEntriesInWindow([...input.olderEntries, ...live], applications, input.organizationId, {
     fromMs: window.from.getTime() - 1,
     toMs: window.to.getTime() - 1,
@@ -44,9 +53,9 @@ export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): TimeE
  * segment. A corrected segment stores only its own boundaries: work before a break is one clock-in,
  * and the break that follows ends it. So a session with a corrected segment is read whole: all its
  * segments become the entries the week shows, the corrections replace those of the corrected ones,
- * and each corrected boundary meets its neighbours. The person's other sessions that start on a day
- * of a corrected one are read the same way: a corrected break runs on to their clock-in
- * (`readSessionsWhole`).
+ * and each corrected boundary meets its neighbours. The person's other sessions on the days of a
+ * corrected one or of a correction's fact are read the same way: a corrected break runs on to their
+ * clock-in, and an added break names no segment.
  *
  * `entries` holds these sessions, the older entries and the correction facts in one time order. An
  * end at the window's first midnight is among them, since a break end there starts work; other times
@@ -76,14 +85,18 @@ export function readCorrectedSessions<Segment extends CanonicalSegment>(
   const correctedSessionIds = new Set(
     segments.flatMap(({ segment }) => (correctedSegmentIds.has(segment.id) ? [segment.sessionId] : [])),
   );
-  const correctedDays = new Set(
-    segments.flatMap(({ segment }) =>
-      correctedSessionIds.has(segment.sessionId) ? [startDayOfPerson(segment)] : [],
+  const { now } = input.window;
+  const correctedDays = new Set([
+    ...segments.flatMap((segment) =>
+      correctedSessionIds.has(segment.segment.sessionId) ? daysOfPerson(segment, now) : [],
     ),
-  );
+    ...applications.flatMap(({ snapshot }) =>
+      snapshot.facts.map((fact) => dayOfPerson(fact.employeeRecordId, correctionDayOwner(fact))),
+    ),
+  ]);
   const readWholeIds = new Set(
-    segments.flatMap(({ segment }) =>
-      correctedDays.has(startDayOfPerson(segment)) ? [segment.sessionId] : [],
+    segments.flatMap((segment) =>
+      daysOfPerson(segment, now).some((day) => correctedDays.has(day)) ? [segment.segment.sessionId] : [],
     ),
   );
   const { corrected = [], uncorrected = [] } = Object.groupBy(segments, ({ segment }) =>

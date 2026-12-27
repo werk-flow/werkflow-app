@@ -156,8 +156,9 @@ if (ownProcess)
     );
 
     test.each(['pending', 'rejected'] as const)(
-      'a %s clock-out without a start raises nothing',
+      'a %s clock-out without a start raises no missing booking',
       async (status) => {
+        const finding = status === 'pending' ? 'pending_time' : '';
         const time = older(
           ['clock_in', at('07:00', 1)],
           ['clock_out', at('10:00', 1)],
@@ -165,13 +166,13 @@ if (ownProcess)
         );
         expect(await bothPeriods(withStatus(time, 'older-2', status))).toEqual([
           [0, 0, ''],
-          [180, 0, ''],
+          [180, 0, finding],
         ]);
         expect(
           await bothPeriods(withStatus(older(['clock_out', at('10:00', 1)]), 'older-0', status)),
         ).toEqual([
           [0, 0, ''],
-          [0, 0, ''],
+          [0, 0, finding],
         ]);
       },
     );

@@ -62,6 +62,7 @@ export function useMitarbeiterDetailLiveTime({
     organizationId,
     memberIds,
     breakPolicy,
+    includeShiftStart: true,
   });
   const status = statusMap[userId];
 
@@ -100,6 +101,7 @@ export function useMitarbeiterDetailLiveTime({
   const dailyPercentage = progressPercent(memberBreakdown.workMinutes, todayTargetMinutes);
 
   return {
+    now: new Date(nowMs),
     status,
     statusError,
     statusStale,

@@ -14,14 +14,19 @@ function focusDone(summary: HTMLDivElement | null) {
   focusOnMount(done);
 }
 
+/** What a saved sickness dialog leaves to read, in place of its form. */
+export function SavedSicknessSummary({ children }: { children: ReactNode }) {
+  return (
+    <div ref={focusDone} className="grid gap-4">
+      {children}
+    </div>
+  );
+}
+
 /** A saved sickness dialog: what the office should read, and the way out, until the office closes it. */
 export function savedSicknessContent(content: ReactNode, onDone: () => void) {
   return {
-    content: (
-      <div ref={focusDone} className="grid gap-4">
-        {content}
-      </div>
-    ),
+    content: <SavedSicknessSummary>{content}</SavedSicknessSummary>,
     secondaryActions: [{ label: 'Fertig', onClick: onDone }],
   };
 }

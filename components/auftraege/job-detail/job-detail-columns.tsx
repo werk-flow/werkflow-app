@@ -18,6 +18,8 @@ import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { WorkBillingPartiesSection } from '../shared/work-billing-parties-loaders';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { recordedVisitWindow } from '@/lib/work-artifacts/visit-window';
+import { resolveChildState } from '@/lib/work-handover/project-state';
+import { isTerminalWorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
   type JobWithDetails,
   type JobInstructionItemWithDetails,
@@ -33,7 +35,7 @@ import { WorkArtifactsSection } from '../artifacts/work-artifacts-section';
 import { JobDetailAssigneesCard } from './job-detail-assignees-card';
 import { JobDetailTimeCard } from './job-detail-time-card';
 import type { JobDetailTimeSummary } from './use-job-detail-time-summary';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { workArtifactTimeOptions } from '@/lib/work-artifacts/time-options';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
 
 type JobDetailMainColumnProps = {
@@ -102,14 +104,7 @@ function useJobDetailMainColumnOptions({
     [instructionItems],
   );
   const artifactTimeEntryOptions = useMemo(
-    () =>
-      timeEntries
-        .filter((entry) => entry.jobId === liveJob.id && entry.entryType === 'clock_in')
-        .map((entry) => ({
-          id: entry.canonicalSegmentId ?? entry.id,
-          label: formatBerlinDateTime(entry.timestamp),
-          sourceType: entry.canonicalSegmentId ? ('time_segment' as const) : ('time_entry' as const),
-        })),
+    () => workArtifactTimeOptions(timeEntries, { jobId: liveJob.id }),
     [liveJob.id, timeEntries],
   );
   const artifactRecordedVisit = useMemo(
@@ -240,7 +235,9 @@ export function JobDetailMainColumn({
         <RegionLoadError title="Arbeitsnachweise konnten nicht geladen werden" />
       )}
 
-      {isAdminOrManager && <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />}
+      {isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
+        <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
+      )}
 
       <JobDetailClientCard
         client={liveJob.client}
