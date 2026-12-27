@@ -4,6 +4,7 @@ import { keptClockAt } from '@werkflow/domain/kept-clock';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NEEDS_REVIEW, OPEN_ON_WEB, WEB_OPEN_FAILED, WITHOUT_JOB } from './clock-messages';
+import { STORE_OPEN_FAILED, UPDATE_APP } from './messages';
 import { settled } from './session/fixtures';
 import { APP_VARIANTS } from './variant';
 
@@ -53,6 +54,7 @@ mock.module('./session/phone-session', () => ({
   useUnsentTime: () => ({ view: null }),
 }));
 const { default: ClockSheet } = await import('./app/uhr');
+const { StoreButton } = await import('./components/store-button');
 const { UpdateScreen } = await import('./components/update-screen');
 const { RUNNING_APP } = await import('./running-app');
 const { openTimeOnWeb } = await import('./components/web-pages');
@@ -108,6 +110,29 @@ test('the update screen shows a rejected browser launch beside the way to try ag
     const retry = renderToStaticMarkup(React.createElement(UpdateScreen));
     expect(retry).toContain(WEB_OPEN_FAILED);
     expect(retry).toContain(OPEN_ON_WEB);
+  } finally {
+    state.mockRestore();
+  }
+});
+
+test('a store page that does not open says so beside the button', async () => {
+  const state = spyOn(React, 'useState');
+  const setError = mock();
+  const button = () => renderToStaticMarkup(React.createElement(StoreButton, { page: 'https://store/app' }));
+  try {
+    presses.clear();
+    state.mockReturnValueOnce([null, setError]);
+    button();
+    openURL.mockRejectedValueOnce(new Error('No store'));
+    presses.get(UPDATE_APP)?.();
+    await settled();
+    expect(openURL).toHaveBeenLastCalledWith('https://store/app');
+    expect(setError).toHaveBeenLastCalledWith(STORE_OPEN_FAILED);
+    presses.get(UPDATE_APP)?.();
+    await settled();
+    expect(setError).toHaveBeenLastCalledWith(null);
+    state.mockReturnValueOnce([STORE_OPEN_FAILED, setError]);
+    expect(button()).toContain(STORE_OPEN_FAILED);
   } finally {
     state.mockRestore();
   }
