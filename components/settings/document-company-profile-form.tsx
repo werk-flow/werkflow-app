@@ -215,11 +215,11 @@ export function useCompanyProfileGroup(profile: Profile): FormGroupProps<typeof 
   // answer gets that save's result; a changed draft is a new attempt, so it
   // never takes an earlier draft's success for its own.
   const attempt = useRef<{ key: string; submitted: string } | null>(null);
-  const mounted = useRef(false);
+  const visible = useRef(false);
   useEffect(() => {
-    mounted.current = true;
+    visible.current = true;
     return () => {
-      mounted.current = false;
+      visible.current = false;
     };
   }, []);
 
@@ -242,15 +242,16 @@ export function useCompanyProfileGroup(profile: Profile): FormGroupProps<typeof 
       details: parsed.details,
       attemptKey: thisAttempt.key,
     }).catch(() => ({ success: false, error: 'save_failed' }) as const);
-    // A save that answers after a switch to another organization says nothing there.
-    if (!mounted.current) return;
-    // The answer renders the route with the saved profile, whose version starts the form anew.
-    if (result.success) showBanner({ variant: 'success', message: 'Die Firmenangaben wurden gespeichert.' });
-    else if (result.error === 'no_changes') showBanner(NOTHING_TO_SAVE);
-    else {
+    // A refusal belongs to this draft even while Activity hides the page. A new version ignores it.
+    if (!result.success && result.error !== 'no_changes') {
       const reason = describeFailure(result.error, SAVE_FAILURES, SAVE_FAILED);
       change(() => ({ failure: reason }));
+      return;
     }
+    // A banner must not follow the user to another page or organization.
+    if (!visible.current) return;
+    if (result.success) showBanner({ variant: 'success', message: 'Die Firmenangaben wurden gespeichert.' });
+    else showBanner(NOTHING_TO_SAVE);
   };
 
   const controls: Controls = {

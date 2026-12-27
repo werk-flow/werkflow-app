@@ -168,6 +168,22 @@ test('a refused save answers above its button and keeps the draft', async ({ pag
   await expect(page.getByLabel('Ort')).toHaveValue('Sonnenstadt');
 });
 
+test('a refusal that arrives while away stays with the draft on return', async ({ page }) => {
+  await openContractFixture(page, 'company-profile');
+  const navigate = page.getByRole('button', { name: 'Seite wechseln' });
+  await page.getByLabel('Ort').fill('Sonnenstadt');
+  await page.getByRole('button', { name: 'Angaben speichern' }).click();
+  await expectHeldWrite(page, 'save-company-profile');
+  await navigate.click();
+  await expect(page.getByRole('main')).toBeHidden();
+  await answerHeldWrite(page, 'save_failed');
+  await navigate.click();
+  await expect(page.getByLabel('Ort')).toHaveValue('Sonnenstadt');
+  await expect(page.getByRole('form', { name: 'Firmenangaben' }).getByRole('alert')).toHaveText(
+    'Die Firmenangaben konnten nicht gespeichert werden. Versuch es noch einmal.',
+  );
+});
+
 test('a failed refresh holds the details with their draft and the files, and leaves the sample alone', async ({
   page,
 }) => {

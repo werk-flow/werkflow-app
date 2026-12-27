@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { Activity, useState, type ReactElement } from 'react';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { DocumentSettings } from '@/components/settings/document-settings';
@@ -34,6 +34,7 @@ function DocumentSettingsFixture({ initialFiles }: { initialFiles: Files }): Rea
   const [organizationId, setOrganizationId] = useState<keyof typeof COMPANY_NAMES>(ORGANIZATION_A);
   const [files, setFiles] = useState(initialFiles);
   const [version, setVersion] = useState(3);
+  const [hidden, setHidden] = useState(false);
   const [failed, setFailed] = useState(false);
   const refreshes = {
     'Organisation wechseln': () => {
@@ -43,6 +44,7 @@ function DocumentSettingsFixture({ initialFiles }: { initialFiles: Files }): Rea
     'Erste Seite weg': () => setFiles({ ...files, stationery_first: null }),
     'Anderes Logo': () => setFiles({ ...files, logo: fileOf('contract-other-logo/logo') }),
     'Neue Version': () => setVersion(version + 1),
+    'Seite wechseln': () => setHidden(!hidden),
     'Lesen scheitert': () => setFailed(!failed),
   };
   return (
@@ -66,21 +68,26 @@ function DocumentSettingsFixture({ initialFiles }: { initialFiles: Files }): Rea
             {name}
           </Button>
         ))}
-        <main>
-          <DocumentSettings
-            organizationId={organizationId}
-            profile={
-              failed
-                ? null
-                : {
-                    version,
-                    updatedAt: null,
-                    details: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: COMPANY_NAMES[organizationId] },
-                    files,
-                  }
-            }
-          />
-        </main>
+        <Activity mode={hidden ? 'hidden' : 'visible'}>
+          <main>
+            <DocumentSettings
+              organizationId={organizationId}
+              profile={
+                failed
+                  ? null
+                  : {
+                      version,
+                      updatedAt: null,
+                      details: {
+                        ...EMPTY_COMPANY_PROFILE_DETAILS,
+                        companyName: COMPANY_NAMES[organizationId],
+                      },
+                      files,
+                    }
+              }
+            />
+          </main>
+        </Activity>
       </OrganizationProvider>
     </BannerProvider>
   );

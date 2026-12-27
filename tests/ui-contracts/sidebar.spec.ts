@@ -249,6 +249,22 @@ const visibleInStrip = (link: Locator) =>
     return bounds && row.left >= bounds.left - 1 && row.right <= bounds.right + 1;
   });
 
+async function expectOneLineLabels(links: Locator) {
+  const wrapped = await links.evaluateAll((items) =>
+    items
+      .filter((link) => {
+        // Measure the label itself, without the description positioned at the foot of the rail.
+        const label = link.querySelector('span');
+        if (!label?.firstChild) throw new Error('Missing settings label');
+        const text = document.createRange();
+        text.selectNodeContents(label.firstChild);
+        return text.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth;
+      })
+      .map((link) => link.getAttribute('aria-label')),
+  );
+  expect(wrapped, 'Every settings label fits one line').toEqual([]);
+}
+
 for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings column keeps Mitarbeiter in reach and shows only permitted entries`, async ({
     page,
@@ -260,19 +276,19 @@ for (const role of Constants.public.Enums.org_role) {
     await expect(links).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
     if (role === 'admin')
       await expect(column.getByRole('link', { name: 'Abonnement & Abrechnung', exact: true })).toBeVisible();
-    const wrapped = await links.evaluateAll((items) =>
-      items
-        .filter((link) => {
-          // Measure the label itself, without the description positioned at the foot of the rail.
-          const label = link.querySelector('span');
-          if (!label?.firstChild) throw new Error('Missing settings label');
-          const text = document.createRange();
-          text.selectNodeContents(label.firstChild);
-          return text.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth;
-        })
-        .map((link) => link.getAttribute('aria-label')),
-    );
-    expect(wrapped, 'Every settings label fits one line').toEqual([]);
+    await expectOneLineLabels(links);
+    if (role === 'admin') {
+      await page.setViewportSize({ width: 1280, height: 680 });
+      // Headless Chromium hides scrollbars. Reserve the missing part of the 10 px desktop scrollbar.
+      await column.evaluate((rail) => {
+        const scroller = rail.firstElementChild;
+        if (!(scroller instanceof HTMLElement) || scroller.scrollHeight <= scroller.clientHeight)
+          throw new Error('Expected the settings list to scroll');
+        const gutter = scroller.offsetWidth - scroller.clientWidth;
+        if (gutter < 10) scroller.style.marginRight = `${10 - gutter}px`;
+      });
+      await expectOneLineLabels(links);
+    }
     await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
