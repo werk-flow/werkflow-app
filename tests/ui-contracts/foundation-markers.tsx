@@ -1,14 +1,31 @@
 import {
+  AlarmClock,
+  Bot,
+  CalendarClock,
+  CalendarCog,
+  CheckCheck,
   CircleDashed,
+  ClipboardCheck,
   Clock,
   CreditCard,
+  Euro,
+  FileCheck,
   House,
+  KeyRound,
   ListChecks,
   ListTodo,
+  MessageSquare,
+  Palmtree,
+  ParkingSquare,
+  PhoneCall,
   Receipt,
+  Send,
   Shield,
+  Smartphone,
+  TriangleAlert,
   Truck,
   User,
+  UserMinus,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
@@ -48,6 +65,27 @@ const FREE: Readonly<Record<StatusFamily, string>> = {
   parked: 'Zurückgestellt',
   problem: '2 Fotos fehlen',
 };
+
+/** The signs of the office's task list. A screen may only show an icon that this page shows. */
+const TASKS: readonly (readonly [LucideIcon, string])[] = [
+  [PhoneCall, 'Rückruf'],
+  [Bot, 'Änderungen der KI'],
+  [AlarmClock, 'Überfälliger Auftrag'],
+  [CalendarCog, 'Fällige Wartung'],
+  [CalendarClock, 'Nachfassaktion'],
+  [ClipboardCheck, 'Zu prüfen'],
+  [Send, 'Einsatz bestätigen'],
+  [MessageSquare, 'Offene Rückfrage'],
+  [ParkingSquare, 'Wiedervorlage'],
+  [Palmtree, 'Urlaubsantrag'],
+  [Smartphone, 'Vom Handy'],
+  [TriangleAlert, 'Fälliger Mangel'],
+  [UserMinus, 'Kontolöschung'],
+  [FileCheck, 'Übergabe'],
+  [Euro, 'Nachtrag'],
+  [KeyRound, 'Zugang prüfen'],
+  [CheckCheck, 'Alle gelesen'],
+];
 
 const KINDS: Readonly<Record<KindName, string>> = {
   vacation: 'Urlaub',
@@ -187,6 +225,15 @@ export function MarkerBlock(): ReactNode {
           {keys(KINDS).map((kind) => (
             <Example key={kind} label={KINDS[kind]}>
               <KindIcon kind={kind} />
+            </Example>
+          ))}
+        </Row>
+      </Group>
+      <Group title="Aufgaben" note="Vor einer Aufgabe. Das Symbol sagt, worum es geht.">
+        <Row>
+          {TASKS.map(([Icon, label]) => (
+            <Example key={label} label={label}>
+              <KindIcon action={Icon} />
             </Example>
           ))}
         </Row>
