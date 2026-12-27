@@ -10,7 +10,7 @@ import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/qu
 import { getTimeEntriesForJob, getTimeEntriesForProjectJobs } from '@/lib/time-tracking/entry-read-actions';
 import { z } from '@/lib/zod';
 import type { CostBasis } from './billing-quantities';
-import { approvedTimeOfJob, type ApprovedTime } from './billing-time';
+import { approvedTimeOfJob, omittedTimeOfJobs, type ApprovedTime } from './billing-time';
 import type { BillingPrice, BillingWork, TimeSourceKind } from './billing-types';
 import type { ChargingPricing } from './charging-basis';
 
@@ -71,22 +71,26 @@ async function readOpenSegmentIds(orgId: string): Promise<Set<string> | null> {
  * The approved time of the work's jobs as the job reads correct it; null when
  * a read fails or misses one of `jobIds`, whose time would otherwise count as 0.
  */
-async function readApprovedTime(
+async function readJobTime(
   orgId: string,
   work: BillingWork,
   jobIds: readonly string[],
-): Promise<ApprovedTime[] | null> {
-  if (jobIds.length === 0) return [];
+): Promise<Pick<WorkTime, 'approved' | 'omitted'> | null> {
+  if (jobIds.length === 0) return { approved: [], omitted: null };
   const now = new Date();
   const open = await readOpenSegmentIds(orgId);
   if (!open) return null;
+  const summarize = (jobs: Parameters<typeof omittedTimeOfJobs>[0]) => ({
+    approved: jobs.flatMap(({ jobId, entries }) => approvedTimeOfJob(jobId, entries, now, open)),
+    omitted: omittedTimeOfJobs(jobs, open),
+  });
   if (work.targetType === 'job') {
     const read = await getTimeEntriesForJob(work.targetId);
-    return read.success ? approvedTimeOfJob(work.targetId, read.entries, now, open) : null;
+    return read.success ? summarize([{ jobId: work.targetId, entries: read.entries }]) : null;
   }
   const read = await getTimeEntriesForProjectJobs(work.targetId);
   if (!read.success || jobIds.some((jobId) => !read.jobs.some((job) => job.jobId === jobId))) return null;
-  return read.jobs.flatMap((job) => approvedTimeOfJob(job.jobId, job.entries, now, open));
+  return summarize(read.jobs);
 }
 
 /**
@@ -225,6 +229,7 @@ export type WorkTime = {
   /** The time revision read before the approved time. */
   revision: number;
   approved: ApprovedTime[];
+  omitted: ReturnType<typeof omittedTimeOfJobs>;
   rates: Record<TimeSourceKind, TimeRate | null>;
 };
 
@@ -246,11 +251,11 @@ export async function readWorkTime(
     'frozen' in pricing
       ? readFrozenTimeRate(kind, pricing.frozen, day)
       : readTimeRate(orgId, kind, pricing.offerId, day);
-  const [approved, time, travel] = await Promise.all([
-    readApprovedTime(orgId, work, jobIds),
+  const [jobs, time, travel] = await Promise.all([
+    readJobTime(orgId, work, jobIds),
     rateOf('time'),
     rateOf('travel'),
   ]);
-  if (!approved || time === 'load_failed' || travel === 'load_failed') return null;
-  return { revision, approved, rates: { time, travel } };
+  if (!jobs || time === 'load_failed' || travel === 'load_failed') return null;
+  return { revision, ...jobs, rates: { time, travel } };
 }
