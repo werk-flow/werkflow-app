@@ -21,7 +21,7 @@ import {
 } from '@/reports/report-fields';
 import { shownMoment, typedDay, typedInstant } from '@/reports/typed-moment';
 
-const lineSchema = z.object({
+const lineSchema = z.strictObject({
   id: z.string(),
   description: z.string(),
   location: z.string(),
@@ -29,7 +29,8 @@ const lineSchema = z.object({
   unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
 });
 /** What the form holds and the phone stores: each text as it was typed, also one that is no date yet. */
-export const reportFormSchema = z.object({
+export const reportFormSchema = z.strictObject({
+  version: z.literal(1).optional(),
   revisionId: z.string(),
   /** The job's number and title (`jobLine`), also once it is none of today's. The server gets none of it. */
   jobLabel: z.string(),
@@ -55,6 +56,7 @@ export function newReportForm(
   };
   const today = shownMoment(now).day;
   return {
+    version: 1,
     revisionId,
     jobLabel,
     kind: 'work_report',
@@ -137,7 +139,7 @@ type CheckedForm =
   | { saved: null; problems: ReportProblems };
 
 /** The content a form stands for, under the rules of a saved draft, which the server applies again. */
-export function checkedForm(form: ReportForm): CheckedForm {
+export function checkedForm(form: ReportForm, savedAt?: string): CheckedForm {
   const { instructionItemId } = form.texts;
   const problems: Record<string, string> = {};
   const values: Record<string, unknown> = {};
@@ -152,7 +154,7 @@ export function checkedForm(form: ReportForm): CheckedForm {
     title: titled,
     kind: form.kind,
     visibility: form.visibility,
-    capturedAt: captured ?? new Date().toISOString(),
+    capturedAt: captured ?? savedAt ?? new Date().toISOString(),
     content: {
       ...contents,
       ...(instructionItemId ? { instructionItemId } : {}),
@@ -180,11 +182,16 @@ export function checkedForm(form: ReportForm): CheckedForm {
 
 /** The payload of `work_artifact.draft` for a report whose photos are all registered; null when the form breaks a rule. */
 export function reportDraft(
-  { reportId, jobId, form }: { reportId: string; jobId: string; form: ReportForm },
+  {
+    reportId,
+    jobId,
+    form,
+    changedAt,
+  }: { reportId: string; jobId: string; form: ReportForm; changedAt?: string },
   authorId: string,
   photos: readonly { linkId: string; documentId: string }[],
 ): WorkArtifactDraftInput | null {
-  const { saved } = checkedForm(form);
+  const { saved } = checkedForm(form, changedAt);
   const draft = {
     ...saved,
     artifactId: reportId,

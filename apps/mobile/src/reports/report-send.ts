@@ -4,7 +4,7 @@ import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import type { StoredOperation } from '@/operations/operation-store';
 import { reportFormSchema, type ReportForm } from '@/reports/report-form';
 import type { Owner } from '@/store/day-store';
-import type { Database } from '@/store/device-store';
+import type { Database, DeviceStore } from '@/store/device-store';
 
 export function readForm(form: string): ReportForm | null {
   try {
@@ -51,12 +51,13 @@ export async function maySendPhoto(database: Database, owner: Owner, id: string)
 }
 
 export async function maySendOperation(
-  database: Database,
+  device: DeviceStore,
   owner: Owner,
   operation: StoredOperation,
 ): Promise<boolean> {
-  if (operation.kind === DOCUMENT_REGISTER_KIND) return maySendPhoto(database, owner, operation.operationId);
+  if (operation.kind === DOCUMENT_REGISTER_KIND)
+    return device.useReports((database) => maySendPhoto(database, owner, operation.operationId));
   if (operation.kind !== WORK_ARTIFACT_DRAFT_KIND) return true;
   const report = draft.safeParse(operation.payload).data;
-  return !!report && eligible(database, owner, report.artifactId, 'sent');
+  return !!report && device.useReports((database) => eligible(database, owner, report.artifactId, 'sent'));
 }

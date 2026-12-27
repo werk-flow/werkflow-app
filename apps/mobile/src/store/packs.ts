@@ -222,11 +222,12 @@ export function createPacks({
   async function tidy(owner: Owner): Promise<Map<string, KeptPack> | null> {
     try {
       const kept = await store.kept(owner);
-      const { day: today, loading } = day.state();
+      const { day: today, loading, storage } = day.state();
       const stays = ({ jobId, validUntil }: KeptPack): boolean => {
         if (refused(jobId)) return false;
         if (belongsHere(jobId)) return true;
-        if (!today) return loading || runningJob(clock) === undefined;
+        // A transient read failure leaves assignments unknown. Expired and foreign rows already left in kept().
+        if (!today) return loading || storage === 'failed' || runningJob(clock) === undefined;
         return runningJob(clock) === undefined && validUntil > Date.parse(today.validUntil);
       };
       const leaving = kept.filter((pack) => !stays(pack));

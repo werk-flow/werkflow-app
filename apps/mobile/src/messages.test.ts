@@ -49,7 +49,7 @@ test('the question says that something waits only when the phone counted it', ()
 });
 
 test('the notice of a store nobody can read and the question before a sign-out say the same about unsent time', () => {
-  const loss = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
+  const loss = 'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.';
   const question = leavingWords('signOut', {
     counts: 'unreadable',
     stopped: false,

@@ -1,6 +1,6 @@
 import type { WorkKind, UnsentCount } from '@/outbox/unsent-work';
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
+import { TAP_NOT_SAVED, TIME_STOPPED, WORK_MAY_BE_LOST } from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
@@ -57,8 +57,7 @@ export const NO_DAY: Record<NoAnswer, string> = {
 /** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
 const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
 /** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
-const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
-export const STORE_UNREADABLE = `${NOT_READABLE} ${TIME_MAY_BE_LOST}`;
+export const STORE_UNREADABLE = `${NOT_READABLE} ${WORK_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
 
 // Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
@@ -124,8 +123,7 @@ const SETTLE_AFTER_UPDATE =
 /** The question before somebody leaves unsent time behind. */
 function timeWords(way: LeavingWay, { counts, stopped, outdated, tried }: LeavingQuestion): LeavingWords {
   const unknown = 'Vielleicht nicht alles übertragen';
-  if (counts === 'unreadable')
-    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, propose: null };
+  if (counts === 'unreadable') return { title: unknown, message: STORE_UNREADABLE, propose: null };
   if (!counts)
     return {
       title: unknown,

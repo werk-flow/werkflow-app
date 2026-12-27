@@ -106,9 +106,9 @@ test('the update notice sees a picker that finishes after the block without a re
   const binding = session.binding();
   if (!binding || !report) throw new Error('No session');
   session.checked(binding, 'outdated');
-  const seen: WorkKind[][] = [];
+  const seen: (WorkKind[] | null)[] = [];
   const work = createUnsentWork(device, createOutboxStore(device));
-  const end = work.watch(reports.subscribe, (kinds) => seen.push(kinds));
+  const { end } = work.watch(reports.subscribe, (kinds) => seen.push(kinds));
   await reportsQuiet();
   expect(seen.at(-1)).toEqual([]);
   await reports.addPhotos(report, [cached()], true);
@@ -129,4 +129,46 @@ test('handover counts unreadable and expired envelopes without suggesting a send
   expect(await work.count(anna)).toEqual(stopped);
   await device.use((db) => db.run("UPDATE reports SET form='{', since=?", [released.since]));
   expect(await work.count(anna)).toEqual(stopped);
+});
+
+test('one refused photo does not hide a sibling that can still go', async () => {
+  const { reports, signIn, phone, cached, device, store } = reportApp();
+  await signIn('anna');
+  phone.server.away = true;
+  const report = reports.start({ jobId: JOB, jobLabel: 'Auftrag 1', startedAt: null });
+  if (!report) throw new Error('No session');
+  await reports.addPhotos(report, [cached(), cached()]);
+  await reports.finish(report);
+  await reportsQuiet();
+  const [first] = await store.read(anna);
+  if (!first) throw new Error('Missing photo');
+  await store.stop(anna, first.documentId, 'invalid');
+  const work = createUnsentWork(device, createOutboxStore(device));
+  expect(await work.count(anna)).toEqual([
+    { kind: 'reports', here: 1, elsewhere: 0, sendable: 0 },
+    { kind: 'photos', here: 2, elsewhere: 0, sendable: 1 },
+  ]);
+});
+
+test('a failed notice read is visible and can be retried while blocked', async () => {
+  const { phone, work, reportStore } = app();
+  await reportStore.write(anna, {
+    reportId: REPORT,
+    jobId: JOB,
+    form: newReportForm(REPORT, 'Auftrag 1', new Date(0), null),
+  });
+  phone.database.phone.meddle = () => {
+    throw new Error('busy');
+  };
+  const seen: (WorkKind[] | null)[] = [];
+  const notice = work.watch(
+    () => () => undefined,
+    (kinds) => seen.push(kinds),
+  );
+  await quiet();
+  expect(seen).toEqual([null]);
+  phone.database.phone.meddle = () => undefined;
+  await notice.retry();
+  expect(seen).toEqual([null, ['reports']]);
+  notice.end();
 });

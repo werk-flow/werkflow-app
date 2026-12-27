@@ -3,7 +3,7 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
@@ -227,11 +227,30 @@ function useUnsentTimeWaits(): boolean {
 }
 
 /** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
-export function useHeldWork(): readonly WorkKind[] {
+export function useHeldWork() {
   const time = useUnsentTimeWaits();
   const [held, setHeld] = useState<readonly WorkKind[]>([]);
-  useEffect(() => unsentWork.watch(reports.subscribe, setHeld), []);
-  return [...(time ? ['time' as const] : []), ...held.filter((kind) => kind !== 'time')];
+  const [failed, setFailed] = useState(false);
+  const retry = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    const notice = unsentWork.watch(reports.subscribe, (kinds) => {
+      setFailed(!kinds);
+      if (kinds) setHeld(kinds);
+    });
+    retry.current = notice.retry;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void notice.retry();
+    });
+    return () => {
+      notice.end();
+      subscription.remove();
+    };
+  }, []);
+  return {
+    held: [...(time ? ['time' as const] : []), ...held.filter((kind) => kind !== 'time')],
+    failed,
+    retry: () => retry.current(),
+  };
 }
 
 /** Who is signed in, as the server last said; null before its first answer. */

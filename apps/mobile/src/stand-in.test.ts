@@ -1,11 +1,15 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
-import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import {
+  FIELD_SYNC_OPERATIONS_PATH,
+  DOCUMENT_REGISTER_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { fieldJobDocumentsSchema, fieldWorkPackSchema } from '@werkflow/contracts/work-pack';
-import type { z } from '@werkflow/contracts/zod';
+import { z } from '@werkflow/contracts/zod';
 import { readOwnClock } from './clock/own-clock';
 import { sendCorrection } from './own-time/correction';
 import { correctionPayload } from './own-time/correction-payload';
@@ -422,4 +426,51 @@ test('the log says how a refused password differs, and never what was typed', ()
     ['geheim', '6 of 12 letters, wrong from letter 1, other letters'],
   ] as const)
     expect(passwordDifference(typed)).toBe(difference);
+});
+
+test('the stand-in rejects a foreign author, another organization and a revoked report job', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const binding = session.binding();
+  if (!binding) throw new Error('No session');
+  const { userId, organizationId } = binding;
+  const capturedAt = '2026-12-24T11:00:00Z';
+  const save = (authorId: string, organization: string | null) =>
+    client.request(
+      binding,
+      {
+        path: FIELD_SYNC_OPERATIONS_PATH,
+        method: 'POST',
+        body: JSON.stringify({
+          operations: [
+            {
+              kind: WORK_ARTIFACT_DRAFT_KIND,
+              operationId: crypto.randomUUID(),
+              capturedAt,
+              sentAt: capturedAt,
+              actorUserId: userId,
+              organizationId: organization,
+              payload: {
+                authorId,
+                jobId: 'c0000000-0000-4000-8000-000000000001',
+                artifactId: crypto.randomUUID(),
+                revisionId: crypto.randomUUID(),
+                title: 'Pumpe getauscht',
+                content: { performedWork: 'Pumpe ersetzt.' },
+                kind: 'work_report',
+                visibility: 'internal_only',
+                capturedAt,
+                photos: [],
+              },
+            },
+          ],
+        }),
+      },
+      z.unknown(),
+    );
+  const refused = { value: { results: [FORBIDDEN] } };
+  expect(await save(crypto.randomUUID(), organizationId)).toMatchObject(refused);
+  expect(await save(userId, crypto.randomUUID())).toMatchObject(refused);
+  await network(true, '&revoked=true');
+  expect(await save(userId, organizationId)).toMatchObject(refused);
 });

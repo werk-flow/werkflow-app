@@ -4,7 +4,7 @@ import {
   fieldSyncEnvelopeSchema,
   WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
-import type { FieldSyncVerdict } from '@werkflow/contracts/outcomes';
+import { FORBIDDEN, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import {
   documentRegisterPayloadSchema,
   jobPhotoUploadTicketRequestSchema,
@@ -15,13 +15,17 @@ import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 // The photos and Arbeitsnachweise of one person in one organization. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
 
-type Upload = { contentType: string; start: string | null; registered: boolean };
+type Upload = { jobId: string; contentType: string; start: string | null; registered: boolean };
 const ACCEPTED: FieldSyncVerdict = { outcome: 'accepted', code: 'accepted' };
 const REPLAYED: FieldSyncVerdict = { outcome: 'replayed', code: 'replayed' };
 const INVALID: FieldSyncVerdict = { outcome: 'rejected', code: 'invalid' };
 
 /** `storage` is where a photo's bytes go, without its id. */
-export function createStandInReports(storage: string) {
+export function createStandInReports(
+  storage: string,
+  owner: { userId: string; organizationId: string },
+  allowed: (jobId: string) => boolean,
+) {
   const uploads = new Map<string, Upload>();
   const reports = new Map<
     string,
@@ -29,18 +33,36 @@ export function createStandInReports(storage: string) {
   >();
 
   function write(operation: unknown): FieldSyncVerdict & { operationId: string } {
-    const { operationId, kind, payload } = fieldSyncEnvelopeSchema.parse(operation);
+    const { operationId, kind, payload, actorUserId, organizationId } =
+      fieldSyncEnvelopeSchema.parse(operation);
+    const denied = { operationId, ...FORBIDDEN };
+    if (organizationId !== owner.organizationId || (actorUserId && actorUserId !== owner.userId))
+      return denied;
     if (kind === DOCUMENT_REGISTER_KIND) {
-      const upload = uploads.get(documentRegisterPayloadSchema.parse(payload).documentId);
+      const { documentId, jobId, uploaderId } = documentRegisterPayloadSchema.parse(payload);
+      const upload = uploads.get(documentId);
+      if (uploaderId !== owner.userId || !allowed(jobId) || (upload && upload.jobId !== jobId)) return denied;
       if (!upload?.start) return { operationId, outcome: 'retry', code: 'upload_missing' };
       if (upload.registered) return { operationId, ...REPLAYED };
       upload.registered = true;
       return { operationId, ...ACCEPTED };
     }
     if (kind !== WORK_ARTIFACT_DRAFT_KIND) throw new Error(`The stand-in writes no ${kind}.`);
+    const {
+      jobId,
+      artifactId,
+      kind: artifact,
+      title,
+      photos,
+      authorId,
+    } = workArtifactDraftSchema.parse(payload);
+    if (authorId !== owner.userId || !allowed(jobId)) return denied;
     if (reports.has(operationId)) return { operationId, ...REPLAYED };
-    const { jobId, artifactId, kind: artifact, title, photos } = workArtifactDraftSchema.parse(payload);
-    if (!photos.every(({ documentId }) => uploads.get(documentId)?.registered))
+    if (
+      !photos.every(
+        ({ documentId }) => uploads.get(documentId)?.registered && uploads.get(documentId)?.jobId === jobId,
+      )
+    )
       return { operationId, ...INVALID };
     reports.set(operationId, { jobId, artifactId, kind: artifact, title, photos: photos.length });
     return { operationId, ...ACCEPTED };
@@ -48,8 +70,9 @@ export function createStandInReports(storage: string) {
 
   return {
     ticket(body: unknown) {
-      const { documentId, contentType } = jobPhotoUploadTicketRequestSchema.parse(body);
-      uploads.set(documentId, { contentType, start: null, registered: false });
+      const { documentId, contentType, jobId } = jobPhotoUploadTicketRequestSchema.parse(body);
+      if (!allowed(jobId)) return null;
+      uploads.set(documentId, { jobId, contentType, start: null, registered: false });
       return {
         documentId,
         contentType,
@@ -60,11 +83,13 @@ export function createStandInReports(storage: string) {
     /** Takes the bytes of a photo. Answers whether it has a ticket. */
     store(documentId: string, bytes: Uint8Array): boolean {
       const upload = uploads.get(documentId);
+      if (upload && !allowed(upload.jobId)) return false;
       if (upload) upload.start = Buffer.from(bytes.subarray(0, 3)).toString('hex');
       return upload !== undefined;
     },
     stateOf(documentId: string) {
       const upload = uploads.get(documentId);
+      if (upload && !allowed(upload.jobId)) return null;
       const state = !upload
         ? 'none'
         : upload.registered

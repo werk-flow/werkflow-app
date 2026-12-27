@@ -80,8 +80,7 @@ export function createOperationStore(device: DeviceStore) {
             return { ...row, payload };
           }),
       ),
-    maySend: (owner: Owner, operation: StoredOperation) =>
-      device.use((database) => maySendOperation(database, owner, operation)),
+    maySend: (owner: Owner, operation: StoredOperation) => maySendOperation(device, owner, operation),
     /** Applies the server's answer to one operation of `owner`, with what `rule` changes beside it. */
     settle: (
       owner: Owner,

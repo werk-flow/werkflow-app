@@ -163,6 +163,7 @@ export function createPhotos({
     const { documentId, jobId, contentType, sizeBytes } = photo;
     // Bytes may have left before a restart, or a transfer broke off and its answer is lost.
     if (photo.state === 'uploading') {
+      if (!(await store.maySend(owner, documentId))) return 'next';
       const step = await learn(binding, owner, photo);
       if (step !== 'upload') return step;
     }

@@ -257,7 +257,8 @@ describe('a report without signal', () => {
     await reports.write(typed(report, { title: 'Anders' }));
     await reports.remove(id);
     const [photo] = (await running.reportStore.read(anna))[0]?.photos ?? [];
-    await reports.removePhoto(photo?.documentId ?? '');
+    expect(await reports.removePhoto(photo?.documentId ?? '')).toBe(false);
+    expect(await reports.retryPhoto(photo?.documentId ?? '')).toBe(false);
     expect(await running.reportStore.read(anna)).toMatchObject([
       { state: 'sent', form: { texts: { title: 'Pumpe getauscht' } }, photos: [{ state: 'registered' }] },
     ]);
@@ -606,4 +607,73 @@ test('only the last picker on the phone can recover a pending Android result', a
   await reports.write({ ...second, form: { ...second.form, picking: true } });
   expect((await reportStore.read(anna))[0]?.form?.picking).toBeUndefined();
   expect((await reportStore.read(ben))[0]?.form?.picking).toBe(true);
+});
+
+test('neither a second removal nor acceptance lets an editor write the draft again', async () => {
+  for (const deleted of [true, false]) {
+    const running = await saved(0);
+    const { reports, report, id } = running;
+    if (deleted) await Promise.all([reports.remove(id), reports.remove(id)]);
+    else await signalBack(running);
+    expect(await reports.write(report)).toBe(false);
+    expect(await stands(running)).toEqual([]);
+  }
+});
+
+test.each(['unknown', 'busy', 'restart'])('confirmed membership loss survives %s', async (mode) => {
+  const running = await saved(1);
+  const { phone, session, client, signIn } = running;
+  if (mode === 'unknown') session.signOutHere();
+  phone.server.members.delete(anna.userId);
+  phone.server.away = false;
+  if (mode !== 'unknown')
+    phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('UPDATE reports SET state')) throw new Error('full');
+    };
+  if (mode === 'unknown') await signIn('anna');
+  else await client.checkAccess();
+  await quiet();
+  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  phone.server.members.add(anna.userId);
+  const next = mode === 'restart' ? await restarted(phone) : running;
+  await next.signIn('anna');
+  phone.database.phone.meddle = () => undefined;
+  await next.comeBack();
+  expect(phone.server.documents).toEqual([]);
+  expect(phone.server.drafts.size).toBe(0);
+  expect(await stands(next)).toEqual([['stopped', 'forbidden']]);
+});
+
+test('one forbidden ticket stops all further uploads of its report', async () => {
+  const running = await saved(2);
+  let asked = 0;
+  running.phone.server.reply = (what) =>
+    what === 'POST uploads' && ++asked === 1
+      ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+      : undefined;
+  await signalBack(running);
+  expect(asked).toBe(1);
+  expect(running.phone.server.documents).toEqual([]);
+});
+
+test.each(['ready', 'sealed'])(
+  'a future %s form never loses new fields through an older sender',
+  async (step) => {
+    const running = step === 'ready' ? await saved(1) : await queued();
+    await running.device.use((db) =>
+      db.exec("UPDATE reports SET form=json_set(form,'$.version',2,'$.extraWork','Neue Leistung')"),
+    );
+    await signalBack(running);
+    expect(running.phone.server.drafts.size).toBe(0);
+    expect(running.phone.server.documents).toEqual([]);
+    expect((await running.reportStore.read(anna))[0]?.form).toBeNull();
+  },
+);
+
+test('empty capture time means the explicit save even if the draft goes later', async () => {
+  const running = await writing(0);
+  await running.reports.finish(typed(running.report, { capturedAt: '', 'capturedAt.time': '' }));
+  setSystemTime(new Date(+NOW + 60000));
+  await signalBack(running);
+  expect([...running.phone.server.drafts.values()][0]?.capturedAt).toBe(NOW.toISOString());
 });

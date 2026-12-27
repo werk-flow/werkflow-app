@@ -1,4 +1,3 @@
-import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
@@ -26,8 +25,11 @@ async function readRefusals(database: Database, { userId, organizationId }: Owne
   return refusedRows.parse(rows).map((row) => row.job_id);
 }
 
-function writeDay(database: Database, owner: Owner, kept: KeptDay | null, refusedJobs: readonly string[]) {
-  const until = kept ? Date.parse(kept.day.validUntil) : getLocalDayEnd(new Date(Date.now())).getTime() + 1;
+type DaySnapshot = KeptDay | { until: number };
+
+function writeDay(database: Database, owner: Owner, snapshot: DaySnapshot, refusedJobs: readonly string[]) {
+  const kept = 'day' in snapshot ? snapshot : null;
+  const until = 'until' in snapshot ? snapshot.until : Date.parse(snapshot.day.validUntil);
   return database.run(
     'INSERT OR REPLACE INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
     [
@@ -89,17 +91,18 @@ export function createDayStore(device: DeviceStore) {
     );
 
   /** Redact both sources before attempting physical deletion. Failed cleanup must not restore either. */
-  const refuseJob = (owner: Owner, jobId: string, kept: KeptDay | null, refusedJobs: readonly string[]) =>
+  const refuseJob = (owner: Owner, jobId: string, snapshot: DaySnapshot, refusedJobs: readonly string[]) =>
     device.use((database) =>
       inTransaction(database, async () => {
         await database.run(
           "UPDATE work_packs SET valid_until = 0, pack = 'null' WHERE user_id = ? AND organization_id = ? AND job_id = ?",
           [owner.userId, owner.organizationId, jobId],
         );
-        const ids = kept
-          ? refusedJobs
-          : [...new Set([...(await readRefusals(database, owner)), ...refusedJobs])];
-        await writeDay(database, owner, kept, ids);
+        const ids =
+          'day' in snapshot
+            ? refusedJobs
+            : [...new Set([...(await readRefusals(database, owner)), ...refusedJobs])];
+        await writeDay(database, owner, snapshot, ids);
       }),
     );
 

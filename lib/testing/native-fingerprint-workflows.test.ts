@@ -59,19 +59,28 @@ test("one label job at a time writes a branch's labels, and none is cut off", ()
   });
 });
 
-test('a patch of a package that builds the app counts, though its version stays', async () => {
+async function extraSources() {
   const config: unknown = await import('../../apps/mobile/fingerprint.config.js');
-  const sources = z
+  return z
     .object({
       default: z.object({
-        extraSources: z.array(z.object({ type: z.literal('dir'), filePath: z.string() })),
+        extraSources: z.array(
+          z.union([
+            z.object({ type: z.literal('dir'), filePath: z.string() }),
+            z.object({ type: z.literal('contents'), id: z.string(), contents: z.string() }),
+          ]),
+        ),
       }),
     })
     .parse(config).default.extraSources;
+}
+
+test('a patch of a package that builds the app counts, though its version stays', async () => {
+  const sources = await extraSources();
   const app = join(import.meta.dir, '../../apps/mobile');
-  const hashed = sources.map(({ filePath }): unknown =>
-    JSON.parse(readFileSync(join(app, filePath, 'package.json'), 'utf8')),
-  );
+  const hashed = sources
+    .filter(({ type }) => type === 'dir')
+    .map(({ filePath }): unknown => JSON.parse(readFileSync(join(app, filePath, 'package.json'), 'utf8')));
   for (const name of ['react-native', '@react-native/gradle-plugin', '@expo/prebuild-config', 'xcode'])
     expect(hashed).toContainEqual(expect.objectContaining({ name }));
 });
@@ -100,4 +109,8 @@ test('a rerun replaces its own artifact, so one result is left', () => {
     archive: false,
     overwrite: true,
   });
+});
+
+test('a rollback cannot run the pre-report photo sender against held report photos', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'reportPhotoStore', contents: '1' });
 });

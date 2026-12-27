@@ -36,8 +36,14 @@ const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platfor
 
 /** Where the screen shows no time of the person's own: the phone may hold somebody's all the same. */
 function WorkKept({ showTime }: { showTime: boolean }) {
-  const held = useHeldWork().filter((kind) => showTime || kind !== 'time');
-  return held.length > 0 ? <Banner tone="info" message={unsentWorkNotice(held, true)} /> : null;
+  const notice = useHeldWork();
+  const held = notice.held.filter((kind) => showTime || kind !== 'time');
+  return (
+    <>
+      {notice.failed && <RetryBanner tone="error" message={STORAGE_FAILED} retry={notice.retry} />}
+      {held.length > 0 && <Banner tone="info" message={unsentWorkNotice(held, true)} />}
+    </>
+  );
 }
 
 /** All that is left of an app the server no longer answers: the way to the update, what the phone keeps, and the sign-out. */

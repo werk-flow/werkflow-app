@@ -1,3 +1,4 @@
+import { NO_ACCESS } from '@/reports/report-access';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
@@ -19,7 +20,7 @@ type ReportState = 'draft' | 'ready' | 'sent' | 'stopped';
 export const PAST_LIMIT = 'past_limit';
 const REFERENCE_GONE = 'reference_gone';
 /** The person lost the job: the report is never sent again. */
-export const NO_ACCESS = 'forbidden';
+export { NO_ACCESS };
 
 type ReportPhoto = {
   documentId: string;
@@ -166,13 +167,19 @@ export const reportAnswered: AnswerRule = async (database, owner, operation, ans
 /** The reports on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
 export function createReportStore(device: DeviceStore) {
   const changing = (work: (database: Database) => Promise<void>): Promise<void> =>
-    device.use((database) => inTransaction(database, () => work(database)));
+    device.useReports((database) => inTransaction(database, () => work(database)));
 
   return {
-    read: (owner: Owner): Promise<StoredReport[]> => device.use((database) => readReports(database, owner)),
+    read: (owner: Owner): Promise<StoredReport[]> =>
+      device.useReports((database) => readReports(database, owner)),
     /** Keeps what the person wrote, as a draft. The first change of a new report makes its row. */
-    write: (owner: Owner, { reportId, jobId, form }: Pick<StoredReport, 'reportId' | 'jobId' | 'form'>) =>
+    write: (
+      owner: Owner,
+      { reportId, jobId, form }: Pick<StoredReport, 'reportId' | 'jobId' | 'form'>,
+      current?: () => boolean,
+    ) =>
       changing(async (database) => {
+        if (current && !current()) throw new Error('Report already removed');
         // Android has one pending picker result for the entire app, also across handovers.
         if (form?.picking)
           await database.run(
@@ -194,7 +201,7 @@ export function createReportStore(device: DeviceStore) {
       }),
     /** Its person wants to change it: it and its photos stay until it is saved again. */
     open: (owner: Owner, id: string): Promise<void> =>
-      device.use((database) => move(database, owner, id, 'draft')),
+      device.useReports((database) => move(database, owner, id, 'draft')),
     /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
     release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
       changing(async (database) => {
@@ -217,7 +224,7 @@ export function createReportStore(device: DeviceStore) {
         );
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
-      device.use((database) => move(database, owner, id, 'stopped', reason)),
+      device.useReports((database) => move(database, owner, id, 'stopped', reason)),
     /** Deletes a report its person gives up. One that lies in the box stays: the server may hold it. */
     remove: (owner: Owner, id: string): Promise<void> =>
       changing(async (database) => {
@@ -237,7 +244,12 @@ export function createReportStore(device: DeviceStore) {
         const draft =
           report.form &&
           reportDraft(
-            { reportId: report.reportId, jobId: report.jobId, form: report.form },
+            {
+              reportId: report.reportId,
+              jobId: report.jobId,
+              form: report.form,
+              changedAt: report.changedAt,
+            },
             owner.userId,
             report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
           );
@@ -254,15 +266,7 @@ export function createReportStore(device: DeviceStore) {
       });
       return attached;
     },
-    /** Loss of membership applies to this organization only. Retain the original refusal date. */
-    revoke: ({ userId, organizationId }: Owner): Promise<void> =>
-      changing(async (database) => {
-        await database.run(
-          `UPDATE reports SET state = 'stopped', reason = ?, since = ?
-          WHERE user_id = ? AND organization_id = ? AND reason IS NOT ?`,
-          [NO_ACCESS, new Date().toISOString(), userId, organizationId, NO_ACCESS],
-        );
-      }),
+    revoke: device.revokeReports,
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     forgetLost: (now: Date): Promise<void> =>
       changing(async (database) => {

@@ -12,13 +12,7 @@ export type WorkKind = (typeof KINDS)[number];
 /** The rows of each kind that no server has, and which of them a send can still take along. */
 const PLACES: Record<WorkKind, { from: string; sendable: string }> = {
   time: { from: 'time_events WHERE TRUE', sendable: 'TRUE' },
-  // One that is still being written goes only once its person saves it.
-  reports: {
-    from: 'reports WHERE TRUE',
-    sendable: `state IN ('ready', 'sent') AND NOT EXISTS (
-    SELECT 1 FROM photos WHERE photos.report_id = reports.report_id AND photos.state = 'stopped'
-  )`,
-  },
+  reports: { from: 'reports WHERE TRUE', sendable: "state IN ('ready','sent')" },
   // A photo goes with its report.
   photos: { from: "photos WHERE state <> 'registered'", sendable: 'FALSE' },
 };
@@ -26,7 +20,9 @@ const placeOfEach = (query: (kind: WorkKind, place: (typeof PLACES)[WorkKind]) =
   KINDS.map((kind) => query(kind, PLACES[kind])).join(' UNION ALL ');
 
 const kindSchema = z.enum(KINDS);
-const candidateReports = z.array(z.object({ since: z.string(), form: z.string() }));
+const candidateReports = z.array(
+  z.object({ since: z.string(), form: z.string(), stopped: z.number(), siblings: z.number() }),
+);
 const countSchema = z.object({
   kind: kindSchema,
   /** In the organization the person is in, and in their others. */
@@ -59,7 +55,7 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
     /** What `owner` has unsent, only the kinds of which something waits. */
     async count(owner: Owner): Promise<UnsentCount[]> {
       const [rows, timeStopped] = await Promise.all([
-        device.use(async (database) => {
+        device.useReports(async (database) => {
           const values = [owner.userId, owner.organizationId];
           const counts = z.array(countSchema).parse(await database.all(COUNT, values));
           const reports = counts.find(({ kind }) => kind === 'reports');
@@ -67,14 +63,21 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
             // A sealed operation may now need its author. Its stored state alone cannot tell.
             const candidates = candidateReports.parse(
               await database.all(
-                `SELECT since, form FROM reports WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2)
+                `SELECT since, form,
+                  EXISTS(SELECT 1 FROM photos WHERE photos.report_id=reports.report_id AND photos.state='stopped') AS stopped,
+                  (SELECT count(*) FROM photos WHERE photos.report_id=reports.report_id AND photos.state IN ('saved','uploading','uploaded')) AS siblings
+                FROM reports WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2)
                AND ${PLACES.reports.sendable}`,
                 values,
               ),
             );
-            reports.sendable = candidates.filter(
-              ({ since, form }) => !isPastUnsentLimit({ updatedAt: since }) && readForm(form),
-            ).length;
+            const photos = counts.find(({ kind }) => kind === 'photos');
+            reports.sendable = 0;
+            for (const { since, form, stopped, siblings } of candidates) {
+              if (isPastUnsentLimit({ updatedAt: since }) || !readForm(form)) continue;
+              if (!stopped) reports.sendable++;
+              else if (photos) photos.sendable += siblings;
+            }
           }
           return counts;
         }),
@@ -87,20 +90,20 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
     },
     held,
     /** A picker can still finish after sign-out or while the update screen is showing. */
-    watch(subscribe: (look: () => void) => () => void, show: (kinds: WorkKind[]) => void) {
+    watch(subscribe: (look: () => void) => () => void, show: (kinds: WorkKind[] | null) => void) {
       let active = true;
-      const look = () => {
-        // Reads share the store queue. A failed read leaves the last notice visible.
-        held().then(
-          (kinds) => active && show(kinds),
-          () => undefined,
-        );
+      const retry = async () => {
+        const kinds = await held().catch(() => null);
+        if (active) show(kinds);
       };
-      const end = subscribe(look);
-      look();
-      return () => {
-        active = false;
-        end();
+      const unsubscribe = subscribe(retry);
+      void retry();
+      return {
+        retry,
+        end: () => {
+          active = false;
+          unsubscribe();
+        },
       };
     },
   };

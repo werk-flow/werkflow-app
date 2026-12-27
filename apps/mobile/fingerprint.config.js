@@ -33,11 +33,15 @@ const config = {
   // Expo's default reads a native module by its version, and a patch does not change the version.
   nativeModuleSourceType: 'files',
   configPluginSourceType: 'files',
-  extraSources: builders.map((file) => ({
-    type: 'dir',
-    filePath: relative(__dirname, dirname(file)).split(sep).join('/'),
-    reasons: ['nativeBuilder'],
-  })),
+  extraSources: [
+    // The previous sender would upload a draft's photos before its author released them.
+    { type: 'contents', id: 'reportPhotoStore', contents: '1', reasons: ['storeCompatibility'] },
+    ...builders.map((file) => ({
+      type: /** @type {const} */ ('dir'),
+      filePath: relative(__dirname, dirname(file)).split(sep).join('/'),
+      reasons: ['nativeBuilder'],
+    })),
+  ],
   // The balanced preset's skips, then two files that only a committed android/ or ios/ reads.
   sourceSkips: [
     'PackageJsonAndroidAndIosScriptsIfNotContainRun',

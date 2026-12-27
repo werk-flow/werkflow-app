@@ -19,6 +19,7 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.',
   'Deine Zeit ist noch nicht gespeichert.',
   'Diese Erfassung kannst du nur im Browser prüfen',
   'Im Browser öffnen',

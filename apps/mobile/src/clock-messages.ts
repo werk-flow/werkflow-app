@@ -212,3 +212,6 @@ export function deletionQuestion(
       chainIsOnlyNotes(view) || chainSessionRuns(view, confirmed) ? [said, '', ...times].join('\n') : said,
   };
 }
+
+export const WORK_MAY_BE_LOST =
+  'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.';

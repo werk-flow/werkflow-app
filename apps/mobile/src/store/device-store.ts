@@ -1,3 +1,5 @@
+import { createReportAccess } from '@/reports/report-access';
+import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
 
@@ -13,6 +15,8 @@ export type Database = {
 
 /** The parts of the phone the store uses. `phone-database.ts` fills them with the real ones. */
 export type DatabaseParts = {
+  readRefusals: () => Promise<string | null>;
+  writeRefusals: (value: string | null) => Promise<void>;
   readKey: () => Promise<string | null>;
   writeKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -176,6 +180,7 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
+  const reports = createReportAccess(parts);
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
   const inTurn = createQueue();
 
@@ -240,6 +245,19 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
   }
 
   return {
+    revokeReports: (binding: Binding) =>
+      inTurn(async () => {
+        // A locked secure store still leaves the in-memory refusal for this process.
+        await reports.revoke(binding).catch(() => undefined);
+        await run(reports.apply);
+      }),
+    useReports: <T>(work: (database: Database) => Promise<T>) =>
+      inTurn(() =>
+        run(async (database) => {
+          await reports.apply(database);
+          return work(database);
+        }),
+      ),
     /** Runs `work` alone on the open database. Throws `StoreRefusedError` when nobody can read the store. */
     use: <T>(work: (database: Database) => Promise<T>): Promise<T> => inTurn(() => run(work)),
     /**
