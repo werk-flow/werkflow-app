@@ -23,7 +23,7 @@ import { signIn, useUnsentTimeWaits, wipe } from '@/session/phone-session';
 import type { EndReason } from '@/session/session';
 import { APP_VARIANTS } from '@/variant';
 
-const FORGOT_PASSWORD_URL = new URL('/forgot-password', APP_VARIANTS[EMBEDDED_VARIANT].backendUrl).href;
+const FORGOT_PASSWORD_URL = new URL('/forgot-password', APP_VARIANTS[EMBEDDED_VARIANT].webUrl).href;
 
 /**
  * The web's sign-in page (app/(auth)/login/) without what creates an account. `reason` says why the app closed,
