@@ -33,7 +33,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/auftraege/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
-    skeleton: 'components/auftraege/work-pack/job-detail-loading.tsx',
+    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
   },
   {
     route: '/auftraege/projekt/[projectNumber]',
@@ -120,8 +120,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
-  if (source.includes('<FieldRecordFrame') && !source.includes('<DetailColumns'))
-    return layoutsOf(read(FIELD_RECORD));
   if (source.includes('<RecordPage')) {
     const available = layoutsOf(read(RECORD));
     const layouts: string[] = [];
@@ -149,7 +147,11 @@ function layoutsOf(source: string): string[] {
     visit(tree);
     return layouts;
   }
-  return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"/g)].map((match) => match[1] ?? '');
+  if (source.includes('detailGridClass(') && !source.includes('className={DETAIL_CONTAINER}'))
+    throw new Error('The grid needs the detail size container.');
+  return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"|detailGridClass\('([a-z-]+)'\)/g)].map(
+    (match) => match[1] ?? match[2] ?? '',
+  );
 }
 
 function read(file: string): string {
@@ -187,7 +189,9 @@ test('every file that renders DetailColumns is a paired page, its skeleton or a 
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
     ...Object.keys(VARIANT_PAGES),
   ]);
-  const unpaired = sourceFiles().filter((file) => !known.has(file) && read(file).includes('<DetailColumns'));
+  const unpaired = sourceFiles().filter(
+    (file) => !known.has(file) && /<DetailColumns|detailGridClass\(/.test(read(file)),
+  );
   expect(unpaired).toEqual([]);
   for (const file of Object.keys(VARIANT_PAGES))
     expect(layoutsOf(read(file)).length, file).toBeGreaterThan(0);
@@ -218,4 +222,11 @@ test('a loading boundary cannot silently fall back to the original record column
   expect(layoutsOf('<RecordPage />')).toEqual(['record']);
   expect(() => layoutsOf('<RecordPage {...standard} />')).toThrow('Declare the RecordPage variant');
   expect(layoutsOf('<RecordPage {...props} variant="standard" />')).toEqual(['standard']);
+});
+
+test('the first screen of the visit uses the live field tracks in their size container', () => {
+  expect(
+    layoutsOf(`<div className={DETAIL_CONTAINER}><div className={detailGridClass('field')} /></div>`),
+  ).toEqual(['field']);
+  expect(() => layoutsOf(`<div className={detailGridClass('field')} />`)).toThrow('size container');
 });

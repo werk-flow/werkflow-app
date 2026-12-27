@@ -1,1 +1,1 @@
-export { default } from '@/components/auftraege/work-pack/job-detail-loading';
+export { JobDetailLoading as default } from '@/app/(app)/auftraege/[jobNumber]/loading';

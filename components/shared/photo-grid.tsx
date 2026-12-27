@@ -18,16 +18,14 @@ type PhotoTile = {
   onOpen: () => void;
 };
 
-// Four tiles shrink on a phone and stop at 112 px, including while loading.
-export const photoGridProps = {
-  className: 'grid gap-2 md:gap-2.5',
-  style: { gridTemplateColumns: 'repeat(4, minmax(0, 7rem))', hyphens: 'auto' },
-} satisfies React.ComponentProps<'ul'>;
-
 /** Photos as square tiles, four in a row at every width. A press opens the photo. */
 export function PhotoGrid({ photos }: { photos: readonly PhotoTile[] }): ReactElement {
   return (
-    <ul {...photoGridProps}>
+    <ul
+      className="grid gap-2 md:gap-2.5"
+      // One screen's own tracks: four tiles that shrink on a phone and stop at 112 px.
+      style={{ gridTemplateColumns: 'repeat(4, minmax(0, 7rem))', hyphens: 'auto' }}
+    >
       {photos.map((photo) => (
         <li key={photo.id} className="min-w-0" data-focus-return={photo.focusReturn}>
           <PlainButton

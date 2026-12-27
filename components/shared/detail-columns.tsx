@@ -33,11 +33,18 @@ const DETAIL_COLUMN_LAYOUTS = {
 
 export type DetailColumnLayout = keyof typeof DETAIL_COLUMN_LAYOUTS;
 
+export const DETAIL_CONTAINER = '@container/detail';
+
+/** A first-view skeleton can use the same tracks without constructing every column. */
+export function detailGridClass(layout: DetailColumnLayout) {
+  return cn('grid grid-cols-1 wrap-anywhere', DETAIL_COLUMN_LAYOUTS[layout]);
+}
+
 /** The `detail` size container and the column grid of a detail page or its skeleton. */
 export function DetailColumns({ layout, children }: { layout: DetailColumnLayout; children: ReactNode }) {
   return (
-    <div className="@container/detail">
-      <div className={cn('grid grid-cols-1 wrap-anywhere', DETAIL_COLUMN_LAYOUTS[layout])}>{children}</div>
+    <div className={DETAIL_CONTAINER}>
+      <div className={detailGridClass(layout)}>{children}</div>
     </div>
   );
 }
