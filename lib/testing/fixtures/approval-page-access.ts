@@ -49,6 +49,7 @@ const submission = (userId: string, index: number) =>
     entry_type: entryType,
     status: 'pending',
     timestamp: `2026-10-13T0${6 + offset}:00:00.000Z`,
+    updated_at: '2026-10-13T09:00:00.000Z',
     created_at: `2026-10-13T09:00:00.00${index}Z`,
     job_id: null,
     notes: null,
@@ -142,7 +143,9 @@ world.rpc = ({ name, args }) => ({
       : null,
   error: null,
 });
-const { getPendingSessions, reviewEntries } = await import('@/lib/time-tracking/review-actions');
+const { getPendingSessions, getPendingSessionDetails, reviewEntries } = await import(
+  '@/lib/time-tracking/review-actions'
+);
 const { decideVacationRequest, getPendingVacationRequestsForApprover } = await import(
   '@/lib/vacation/actions'
 );
@@ -303,12 +306,30 @@ assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
 assert.equal(delegationReads, 1);
 world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+// A substitute may open the submitted block, never the unrelated work on that day.
+const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
+world.tables.time_entries?.push(
+  ...submission(bueroId, 3).map((row, i) => ({
+    ...row,
+    status: 'approved',
+    timestamp: `2026-10-13T0${8 + i}:00:00.000Z`,
+  })),
+);
+const details = await getPendingSessionDetails(selection);
+assert.ok(details.success);
+assert.deepEqual(
+  details.blocks.map((block) => block.sourceEntries?.map((entry) => entry.id)),
+  [bueroEntries],
+);
+assert.equal(details.blocks[0]?.dayEntries, undefined);
+assert.equal(details.blocks[0]?.breakDayPosition, undefined);
 await review(bueroEntries, 'decided');
 world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
 assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });
 world.tables.organization_responsibility_delegations = [{ ...delegation, revoked_from: today }];
 assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 assert.deepEqual(await queuedTimeUsers(), []);
 world.tables.organization_responsibility_delegations = [
   { ...delegation, valid_from: '2026-10-01', valid_until: '2026-10-13' },
@@ -362,5 +383,6 @@ await decideVacation(employeeRequestId, 'decided');
 
 // An admin of another organization decides nothing of this one.
 actAs(adminId, 'admin', ORGANIZATION_B);
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 await review(employeeEntries, 'entry_not_found');
 await decideVacation(employeeRequestId, 'request_not_found');

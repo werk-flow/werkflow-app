@@ -112,7 +112,12 @@ export function useEntryDetailsDisplayedBreaks(
       isAutomaticBreakMode,
     ],
   );
-  const displayedBreaks = isAutomaticBreakMode ? automaticDisplayBreaks : editedBreaks;
+  // A delegate gets the computed breaks alone, without the rest of the day's minutes.
+  const displayedBreaks = !isAutomaticBreakMode
+    ? editedBreaks
+    : !draft.isEditing && !breakDayPosition && interactiveSession.breaks
+      ? buildEditableBreaks(interactiveSession.breaks)
+      : automaticDisplayBreaks;
   const breakMinutes = (workBreak: EditableBreak) => getBreakMinutesInBlock(workBreak, blockStart, blockEnd);
   const totalBreakMinutes = displayedBreaks.reduce((total, workBreak) => total + breakMinutes(workBreak), 0);
   const totalWorkMinutes = blockStart ? getBlockWorkMinutes(blockStart, blockEnd, displayedBreaks) : null;

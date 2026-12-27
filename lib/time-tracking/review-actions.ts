@@ -1,5 +1,5 @@
 'use server';
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
 import { constrainedValue } from '@/lib/validation/constrained-value';
@@ -8,11 +8,14 @@ import { rpcArgs } from '@/lib/supabase/rpc-args';
 import { getAuthenticatedUser, getCachedMemberships } from '@/lib/data/cached';
 import {
   calendarEntryIdListSchema,
+  saveEntryBlockInputSchema,
   optionalOrganizationIdSchema,
   reviewChangeRequestInputSchema,
   reviewEntriesInputSchema,
 } from './action-schemas';
 import {
+  submittedEntries,
+  type InteractiveCalendarSession,
   type ReviewEntryResult,
   type GetPendingSessionsResult,
   type ChangeRequest,
@@ -23,7 +26,16 @@ import {
 } from './types';
 import { canViewChangeRequest } from './change-request-visibility';
 import { readPendingChangeRequestData } from './change-request-reader';
-import { readPendingChangeRequestQueue, readPendingSessionQueue } from './approval-queue';
+import { correctedBreaksAsTheyCount } from '@/lib/time-corrections/projection';
+import { canViewEntries } from './helpers';
+import { approvalBlocks } from './pending-sessions';
+import { readOrganizationSettings } from './organization-settings-read';
+import type { BlockEdit } from './entry-block-rules';
+import {
+  readApprovalJobTitles,
+  readPendingChangeRequestQueue,
+  readPendingSessionQueue,
+} from './approval-queue';
 import {
   entriesTouchClosedTimePeriod,
   timeEntryBatchFailure,
@@ -206,6 +218,61 @@ export async function getPendingSessions(organizationId?: string): Promise<GetPe
     });
   } catch (error) {
     logError('Unexpected error in getPendingSessions:', error);
+    return { success: false, error: 'unexpected_error' };
+  }
+}
+
+/** Resolve the card again before reading its person's day. Never send another block to a delegate. */
+export async function getPendingSessionDetails(
+  entries: BlockEdit['entries'],
+): Promise<ActionResult<{ blocks: (InteractiveCalendarSession & { jobTitle: string | null })[] }>> {
+  try {
+    const parsed = saveEntryBlockInputSchema.shape.entries.safeParse(entries);
+    if (!parsed.success) return { success: false, error: 'invalid_input' };
+    const caller = await resolveActionContext();
+    if (!caller.success) return caller;
+    const { orgId, role, userId } = caller.context;
+    const queue = await getPendingSessions(orgId);
+    if (!queue.success) return queue;
+    const session = queue.sessions.find((item) => item.id === parsed.data[0]?.id);
+    if (
+      !session ||
+      session.entryIds.length !== parsed.data.length ||
+      session.entryIds.some((id, index) => id !== parsed.data[index]?.id)
+    ) {
+      return { success: false, error: 'stale_version' };
+    }
+    const admin = createSupabaseAdminClient();
+    const [day, settings] = await Promise.all([
+      readDaysOfEntries(admin, orgId, submittedEntries(session)),
+      readOrganizationSettings(orgId),
+    ]);
+    if (!day || !settings) return { success: false, error: 'fetch_failed' };
+    if (
+      !parsed.data.every(({ id, version }) =>
+        day.some((entry) => entry.id === id && entry.status === 'pending' && entry.updatedAt === version),
+      )
+    )
+      return { success: false, error: 'stale_version' };
+    const blocks = approvalBlocks(session, correctedBreaksAsTheyCount(day), settings);
+    if (!blocks.length) return { success: false, error: 'stale_version' };
+    const primaryJob = session.clockIn?.jobId ?? session.clockOut?.jobId;
+    const jobIds = blocks.flatMap(({ jobId }) => (jobId && jobId !== primaryJob ? [jobId] : []));
+    const titles = await readApprovalJobTitles(admin, orgId, [...new Set(jobIds)]);
+    if (!titles) return { success: false, error: 'fetch_failed' };
+    if (primaryJob && session.jobTitle) titles.set(primaryJob, session.jobTitle);
+    return {
+      success: true,
+      blocks: blocks.map((block) => {
+        if (!canViewEntries(role, session.userId, userId)) {
+          delete block.dayEntries;
+          delete block.breakDayPosition;
+        }
+        return { ...block, jobTitle: block.jobId ? (titles.get(block.jobId) ?? null) : null };
+      }),
+    };
+  } catch (error) {
+    logError('getPendingSessionDetails failed', error);
     return { success: false, error: 'unexpected_error' };
   }
 }

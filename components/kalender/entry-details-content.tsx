@@ -130,18 +130,14 @@ function EntryDetailsNotices({
 
   return (
     <>
-      {!actualClockOutEntry &&
-        !interactiveSession.isOnBreakBlock &&
-        !isOrphan &&
-        !hasActualBreaks &&
-        !isEditing && (
-          <div className="space-y-2 rounded-md border px-3 py-3">
-            <div className="flex items-center justify-between">
-              <Label>Arbeitsende</Label>
-            </div>
-            <p className="text-sm text-muted-foreground">Noch aktiv</p>
+      {snapshot.isActiveBlock && !interactiveSession.isOnBreakBlock && !hasActualBreaks && !isEditing && (
+        <div className="space-y-2 rounded-md border px-3 py-3">
+          <div className="flex items-center justify-between">
+            <Label>Arbeitsende</Label>
           </div>
-        )}
+          <p className="text-sm text-muted-foreground">Noch aktiv</p>
+        </div>
+      )}
 
       {showBoundaryExplanation && (
         <div className="rounded-md border border-info-line bg-info-soft px-3 py-3">
@@ -185,7 +181,11 @@ function EntryDetailsBreakCards({ snapshot, draft, breaks, canEdit }: EntryDetai
       index={index}
       isClockedOut={snapshot.isClockedOut}
       isEditing={draft.isEditing}
-      canEdit={canEdit}
+      canRemove={
+        canEdit &&
+        (!workBreak.breakEndEntry ||
+          workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
+      }
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}

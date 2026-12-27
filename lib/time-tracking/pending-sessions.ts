@@ -1,4 +1,12 @@
-import type { TimeEntryRow } from './types';
+import {
+  submittedEntries,
+  type InteractiveCalendarSession,
+  type PendingSession,
+  type TimeEntry,
+  type TimeEntryRow,
+} from './types';
+import { calculateCalendarWorkBlocks, createSessionFromCalendarBlock } from './calendar-blocks';
+import type { OrganizationTimeTrackingSettings } from './settings';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
 /**
@@ -94,4 +102,30 @@ export function groupPendingEntries(rows: TimeEntryRow[]): PendingEntryGroup[] {
     }
   }
   return groups.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
+/** A decision covers the submission. Each edit covers one of its calendar blocks. */
+export function approvalBlocks(
+  session: PendingSession,
+  day: TimeEntry[],
+  settings: OrganizationTimeTrackingSettings,
+): InteractiveCalendarSession[] {
+  const submitted = new Set(session.entryIds);
+  const blocks = calculateCalendarWorkBlocks(day).filter((block) =>
+    block.sourceEntries.some((entry) => submitted.has(entry.id)),
+  );
+  if (!blocks.length && submitted.size === 1) {
+    const { clockIn, clockOut } = session;
+    return [
+      {
+        clockIn,
+        clockOut,
+        sourceEntries: submittedEntries(session),
+        durationMinutes: null,
+        jobId: clockIn?.jobId ?? clockOut?.jobId ?? null,
+        isOrphan: true,
+      },
+    ];
+  }
+  return blocks.map((block) => createSessionFromCalendarBlock(block, undefined, settings));
 }
