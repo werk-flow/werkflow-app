@@ -80,6 +80,16 @@ test('the fit measure catches a sidebar that scrolls its links and one that runs
   expect(await page.getByRole('complementary').evaluate(sidebarOverflow)).toBe(0);
 });
 
+test('the sidebar labels a profile without a name as Benutzerkonto', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.sidebarFitRole = 'employee';
+    window.sidebarWithoutName = true;
+  });
+  await openContractFixture(page, 'sidebar-fit', { stylesheet: true });
+  const card = page.getByRole('button', { name: 'Kontomenü öffnen' });
+  await expect(card).toContainText('Benutzerkonto');
+});
+
 /** Every link of the role, WerkFlow KI and, for the office, „Automationen“. */
 const linkCount = (role: OrgRole) => navItemsFor(role).length + (canDoOfficeWork(role) ? 2 : 1);
 
