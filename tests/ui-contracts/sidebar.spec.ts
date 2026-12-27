@@ -882,6 +882,13 @@ test('Büro reads the organization and is offered neither a save, the switch nor
   await expect(main.getByRole('button', { name: /speichern|löschen/ })).toHaveCount(0);
 });
 
+test('the settings redirect already has a single profile title and scroll region', async ({ page }) => {
+  await openSettings(page, 'admin', 375, '/einstellungen', 'section', 'Anzeigename');
+  const main = page.getByRole('main');
+  await expect(main.locator('h1')).toHaveText(['Profil']);
+  await expect(main.locator('[data-page-body]')).toHaveCount(1);
+});
+
 test('the settings loading screen of an organization switch shows its navigation without taking input', async ({
   page,
 }) => {

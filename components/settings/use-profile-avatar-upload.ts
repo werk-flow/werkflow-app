@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createCroppedAvatarBlob } from '@/components/settings/profile-avatar-crop';
 import { useBanner } from '@/components/ui/banner';
 import { useUserProfile } from '@/components/user/user-profile-context';
+import { logError } from '@/lib/logging';
 import type { UserProfile } from '@/lib/profile-reference';
 import { usePendingTask } from '@/hooks/use-server-action';
 import {
@@ -32,43 +33,15 @@ function avatarFileProblem(files: readonly File[]): string | null {
   return null;
 }
 
-/**
- * Uploads the cropped image, saves it as the profile picture and drops the upload when the save fails.
- * Returns the sentence of a failure, or null once the picture is saved.
- */
-async function uploadCroppedAvatar({
-  supabase,
-  profile,
-  cropSource,
-  croppedAreaPixels,
-}: {
-  supabase: ReturnType<typeof createSupabaseBrowserClient>;
-  profile: UserProfile;
-  cropSource: string;
-  croppedAreaPixels: Area;
-}): Promise<string | null> {
-  const nextAvatarPath = `${profile.id}/${Date.now()}-${crypto.randomUUID()}.jpg`;
+/** Only a refused save leaves a known unused file. A lost answer may have made it the active picture. */
+async function discardUpload(supabase: ReturnType<typeof createSupabaseBrowserClient>, path: string) {
   try {
-    const croppedBlob = await createCroppedAvatarBlob(cropSource, croppedAreaPixels);
-
-    const { error: uploadError } = await supabase.storage
-      .from(PROFILE_AVATAR_BUCKET)
-      .upload(nextAvatarPath, croppedBlob, {
-        contentType: 'image/jpeg',
-        cacheControl: '3600',
-      });
-    if (uploadError) return 'Das Profilbild konnte nicht hochgeladen werden.';
-
-    const result = await updateProfileAvatar({
-      avatarPath: nextAvatarPath,
-      previousAvatarPath: profile.avatarPath,
-    });
-    if (result.success) return null;
-
-    await supabase.storage.from(PROFILE_AVATAR_BUCKET).remove([nextAvatarPath]);
-    return 'Das Profilbild konnte nicht gespeichert werden.';
-  } catch {
-    return PROCESSING_FAILED;
+    const { error } = await supabase.storage.from(PROFILE_AVATAR_BUCKET).remove([path]);
+    if (error) throw error;
+    return true;
+  } catch (error) {
+    logError('profile_avatar.cleanup_failed', error);
+    return false;
   }
 }
 
@@ -98,12 +71,13 @@ function useAvatarCrop() {
 /** File selection, crop state, upload and removal of the signed-in user's profile picture. */
 export function useProfileAvatarUpload(profile: UserProfile) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
-  const { refreshProfile } = useUserProfile();
+  const { refreshProfile, readFailed } = useUserProfile();
   const { showBanner } = useBanner();
   const { openCrop, ...cropping } = useAvatarCrop();
   const { cropSource, croppedAreaPixels } = cropping;
   /** What went wrong last. It shows in the crop dialog while that is open, beside the buttons otherwise. */
   const [error, setError] = useState<string | null>(null);
+  const [unusedPath, setUnusedPath] = useState<string | null>(null);
   const { run: runUpload, isPending: isUploading } = usePendingTask();
   const { run: runRemove, isPending: isRemoving } = usePendingTask();
 
@@ -120,15 +94,31 @@ export function useProfileAvatarUpload(profile: UserProfile) {
   }
 
   async function uploadAvatar() {
+    if (readFailed || unusedPath) return;
     if (!cropSource || !croppedAreaPixels) {
       setError('Das Profilbild konnte nicht vorbereitet werden.');
       return;
     }
     setError(null);
     await runUpload(async () => {
-      const failure = await uploadCroppedAvatar({ supabase, profile, cropSource, croppedAreaPixels });
-      if (failure !== null) {
-        setError(failure);
+      const avatarPath = `${profile.id}/${Date.now()}-${crypto.randomUUID()}.jpg`;
+      try {
+        const blob = await createCroppedAvatarBlob(cropSource, croppedAreaPixels);
+        const { error: uploadError } = await supabase.storage
+          .from(PROFILE_AVATAR_BUCKET)
+          .upload(avatarPath, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
+        if (uploadError) {
+          setError('Das Profilbild konnte nicht hochgeladen werden.');
+          return;
+        }
+        const result = await updateProfileAvatar({ avatarPath, previousAvatarPath: profile.avatarPath });
+        if (!result.success) {
+          if (!(await discardUpload(supabase, avatarPath))) setUnusedPath(avatarPath);
+          setError('Das Profilbild konnte nicht gespeichert werden.');
+          return;
+        }
+      } catch {
+        setError(PROCESSING_FAILED);
         return;
       }
       // The action's response renders the route; the profile context reads its own copy.
@@ -153,6 +143,11 @@ export function useProfileAvatarUpload(profile: UserProfile) {
 
   return {
     ...cropping,
+    retryCleanup: unusedPath
+      ? async () => {
+          if (await discardUpload(supabase, unusedPath)) setUnusedPath(null);
+        }
+      : null,
     error,
     isUploading,
     isRemoving,

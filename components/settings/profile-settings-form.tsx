@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
@@ -56,7 +56,7 @@ function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id
     });
   });
 
-  const nameField = (name: keyof ProfileSettingsValues, placeholder: string) => (
+  const nameField = (name: keyof ProfileSettingsValues) => (
     <FormField
       control={form.control}
       name={name}
@@ -69,7 +69,7 @@ function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id
             onBlur={field.onBlur}
             onChange={field.onChange}
             readOnly={isPending}
-            placeholder={placeholder}
+            placeholder={name === 'firstName' ? 'Max' : 'Mustermann'}
           />
         </Field>
       )}
@@ -77,8 +77,8 @@ function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id
   );
   const fields = (
     <FormPair>
-      {nameField('firstName', 'Max')}
-      {nameField('lastName', 'Mustermann')}
+      {nameField('firstName')}
+      {nameField('lastName')}
     </FormPair>
   );
   return {
@@ -127,6 +127,14 @@ function LoadedProfile({ profile }: { profile: UserProfile }) {
 }
 
 function FailedProfile({ onRetry }: { onRetry: () => Promise<void> }) {
+  // Both groups retry the same read. A second press joins the first one.
+  const pending = useRef<Promise<void> | null>(null);
+  function retry() {
+    pending.current ??= onRetry().finally(() => {
+      pending.current = null;
+    });
+    return pending.current;
+  }
   const header = useSettingsHeader('profil');
   return (
     <FormGroupsLayout
@@ -134,11 +142,11 @@ function FailedProfile({ onRetry }: { onRetry: () => Promise<void> }) {
       groups={[
         {
           ...PICTURE_GROUP,
-          state: { kind: 'failed', message: 'Dein Profilbild konnte nicht geladen werden', retry: onRetry },
+          state: { kind: 'failed', message: 'Dein Profilbild konnte nicht geladen werden', retry },
         },
         {
           ...NAME_GROUP,
-          state: { kind: 'failed', message: 'Dein Name konnte nicht geladen werden', retry: onRetry },
+          state: { kind: 'failed', message: 'Dein Name konnte nicht geladen werden', retry },
         },
       ]}
     />

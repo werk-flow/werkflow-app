@@ -208,3 +208,104 @@ test('a refresh whose session was refused empties the profile', async ({ page })
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await expect(page.getByRole('button', RETRY)).toHaveCount(2);
 });
+
+test('both retries of a failed profile share one browser read', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.profileWithoutServerRead = true;
+  });
+  await openProfile(page);
+  const retry = page.getByRole('button', RETRY);
+  await expect(retry).toHaveCount(2);
+  await page.evaluate(() => {
+    window.profileWorld.read = 'row';
+    window.profileWorld.holdRead = true;
+  });
+  const picture = page.getByRole('alert').filter({ hasText: 'Dein Profilbild' }).getByRole('button', RETRY);
+  const name = page.getByRole('alert').filter({ hasText: 'Dein Name' }).getByRole('button', RETRY);
+  await picture.click();
+  await name.click();
+  await expect(picture).toBeDisabled();
+  await expect(name).toBeDisabled();
+  expect(await page.evaluate(() => window.profileWorld.releaseReads.length)).toBe(1);
+  await page.evaluate(() => window.profileWorld.releaseReads[0]?.());
+  await expect(firstName(page)).toHaveValue('Mara');
+});
+
+test('a failed shell refresh keeps the draft inert even after an older browser read succeeds', async ({
+  page,
+}) => {
+  await openProfile(page);
+  await firstName(page).fill('Marlene');
+  await saveNames(page).click();
+  await expectHeldWrite(page, 'profile-names');
+  await page.evaluate(() => {
+    window.profileWorld.holdRead = true;
+  });
+  await answerHeldWrite(page, null);
+  await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
+  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
+  const retry = page.getByRole('button', RETRY);
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    window.profileWorld.holdRead = false;
+    window.profileWorld.releaseReads[0]?.();
+  });
+  await expect(banner(page, 'Dein Profil wurde gespeichert.')).toBeVisible();
+  await expect(main(page).locator('[inert]').getByLabel('Vorname')).toHaveValue('Marlene');
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(firstName(page)).toHaveValue('Marlene');
+});
+
+test('a failed refresh holds an open crop until the profile is current again', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await firstName(page).fill('Marie');
+  await saveNames(page).click();
+  await expectHeldWrite(page, 'profile-names');
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
+  await expect(save).toBeEnabled();
+  await page.evaluate(() => {
+    window.profileWorld.read = 'row-failed';
+  });
+  await answerHeldWrite(page, null);
+  await expect(save).toBeDisabled();
+  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
+  await page.evaluate(() => {
+    window.profileWorld.read = 'row';
+  });
+  await cropDialog(page).getByRole('button', RETRY).click();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expectHeldWrite(page, 'profile-names', 'profile-picture');
+  await answerHeldWrite(page, null);
+  await expect(cropDialog(page)).toHaveCount(0);
+});
+
+test('a refused picture with a failed cleanup can be deleted after closing the crop', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
+  await save.click();
+  await expectHeldWrite(page, 'profile-picture');
+  await page.evaluate(() => {
+    window.profileWorld.refuseCleanup = true;
+  });
+  await answerHeldWrite(page, 'update_failed');
+  await expect(
+    cropDialog(page).getByText('Das ungespeicherte Bild konnte nicht gelöscht werden'),
+  ).toBeVisible();
+  await expect(save).toBeDisabled();
+  await cropDialog(page).getByRole('button', { name: 'Abbrechen' }).click();
+  const person = await page.evaluate(() => {
+    window.profileWorld.refuseCleanup = false;
+    return window.profileWorld.row.id;
+  });
+  await main(page).getByRole('button', RETRY).click();
+  await expect(main(page).getByRole('button', { name: 'Profilbild hochladen' })).toBeVisible();
+  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([
+    `upload ${person}`,
+    `remove ${person}`,
+    `remove ${person}`,
+  ]);
+});
