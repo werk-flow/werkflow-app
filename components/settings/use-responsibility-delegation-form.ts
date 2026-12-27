@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { ERROR_MESSAGES, responsibilityErrorMessage } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
@@ -96,7 +96,7 @@ type DelegationSaveContext = {
  * The delegation dialog's submit: validation, then the save. Rebuilt on every
  * render like the inline handler it replaced, so it always reads the current fields.
  */
-function createDelegationSave({
+function useDelegationSave({
   responsibility,
   entries,
   problems,
@@ -111,8 +111,11 @@ function createDelegationSave({
   handleOpenChange,
   showBanner,
 }: DelegationSaveContext): (event: React.FormEvent) => Promise<void> {
+  const current = useRef(entries);
+  useLayoutEffect(() => {
+    current.current = entries;
+  }, [entries]);
   const showInvalid = (errors: DelegationPersonErrors, dates: string | null) => {
-    setPersonErrors(errors);
     return focusFirstInvalidField({
       [`${responsibility}-delegator`]: errors.delegator,
       [`${responsibility}-substitute`]: errors.substitute,
@@ -122,6 +125,11 @@ function createDelegationSave({
   return async (event: React.FormEvent) => {
     event.preventDefault();
     if (isSaving) return;
+    // Eligibility depends on both current choices. Only empty fields need a submit to show an error.
+    setPersonErrors({
+      delegator: entries.delegator ? undefined : problems.delegator,
+      substitute: entries.substitute ? undefined : problems.substitute,
+    });
     if (showInvalid(problems, dateRangeError)) return;
     setSaveError(null);
     try {
@@ -142,7 +150,11 @@ function createDelegationSave({
       if (!result.success) {
         const refused = refusedPerson(result.error);
         if (refused) {
-          showInvalid(refused, null);
+          const field = refused.delegator ? 'delegator' : 'substitute';
+          if (current.current[field]?.employeeRecordId === entries[field]?.employeeRecordId) {
+            setPersonErrors(refused);
+            showInvalid(refused, null);
+          }
           refresh();
         } else setSaveError(responsibilityErrorMessage(result.error));
         return;
@@ -266,7 +278,7 @@ export function useResponsibilityDelegationForm({
     setPersonErrors((current) => ({ ...current, [field]: undefined }));
   };
 
-  const handleSave = createDelegationSave({
+  const handleSave = useDelegationSave({
     responsibility,
     entries,
     problems,

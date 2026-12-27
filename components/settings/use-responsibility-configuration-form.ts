@@ -43,17 +43,35 @@ const withPerson = (ids: string[], employeeRecordId: string, checked: boolean | 
 type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] };
 
 type PreviewRequest = {
+  membershipAndDelegations: string;
   configurationId: string | null;
   selection: Selection;
   effect: ResponsibilityPreview;
 };
 
-function usePreviewResult(configurationId: string | null, chosen: Selection | null, isSaving: boolean) {
+function usePreviewResult(
+  configurationId: string | null,
+  data: ResponsibilitySettingsData,
+  responsibility: OrganizationResponsibility,
+  chosen: Selection | null,
+  isSaving: boolean,
+) {
+  const { people, businessDate, delegations } = data;
+  // A promotion or a substitution can change the effect without a new rule version.
+  const membershipAndDelegations = useMemo(
+    () =>
+      JSON.stringify([
+        businessDate,
+        people.map(({ employeeRecordId, role }) => [employeeRecordId, role]),
+        delegations.filter((entry) => entry.responsibility === responsibility),
+      ]),
+    [businessDate, people, delegations, responsibility],
+  );
   const [result, setResult] = useState<PreviewRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const outdated = () => {
+  const outdated = (message = ERROR_MESSAGES.responsibility_configuration_changed) => {
     setResult(null);
-    setError(ERROR_MESSAGES.responsibility_configuration_changed);
+    setError(message);
   };
   // The preview may already know a newer version than the page. Once the page changes, only
   // a matching answer still applies, even if it arrived after the refresh.
@@ -61,12 +79,13 @@ function usePreviewResult(configurationId: string | null, chosen: Selection | nu
     result &&
     !isSaving &&
     (result.selection !== chosen ||
+      result.membershipAndDelegations !== membershipAndDelegations ||
       (configurationId !== result.configurationId &&
         configurationId !== result.effect.expectedConfigurationId))
   ) {
     outdated();
   }
-  return { preview: result?.effect ?? null, setResult, error, setError, outdated };
+  return { membershipAndDelegations, preview: result?.effect ?? null, setResult, error, setError, outdated };
 }
 
 function useChosenHolders(people: ResponsibilityPerson[]) {
@@ -86,21 +105,21 @@ function useChosenHolders(people: ResponsibilityPerson[]) {
 function useHolderSelection({
   configurationId,
   saved,
-  people,
+  data,
   responsibility,
   isSaving,
 }: {
   configurationId: string | null;
   saved: Selection;
-  people: ResponsibilityPerson[];
+  data: ResponsibilitySettingsData;
   /** The answer of an own save brings its rule along; that one outdates nothing. */
   isSaving: boolean;
   responsibility: OrganizationResponsibility;
 }) {
-  const { chosen, setChosen } = useChosenHolders(people);
+  const { chosen, setChosen } = useChosenHolders(data.people);
   const { mode, selectedIds } = chosen ?? saved;
-  const result = usePreviewResult(configurationId, chosen, isSaving);
-  const { setError, setResult } = result;
+  const result = usePreviewResult(configurationId, data, responsibility, chosen, isSaving);
+  const { setError, setResult, membershipAndDelegations } = result;
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [holderError, setHolderError] = useState<string | null>(null);
   const revision = useRef(0);
@@ -146,7 +165,7 @@ function useHolderSelection({
         setError(responsibilityErrorMessage(result.error));
         return;
       }
-      setResult({ configurationId, selection, effect: result.preview });
+      setResult({ configurationId, membershipAndDelegations, selection, effect: result.preview });
     } catch {
       if (requestedRevision === revision.current) setError(ERROR_MESSAGES.save_failed);
     } finally {
@@ -191,7 +210,7 @@ export function useResponsibilityConfigurationForm({
   const selection = useHolderSelection({
     configurationId: current.configurationId,
     saved: { mode: current.mode, selectedIds: baseHolderIds },
-    people: data.people,
+    data,
     responsibility,
     isSaving,
   });
@@ -215,8 +234,11 @@ export function useResponsibilityConfigurationForm({
     if (!result?.success) {
       const message = result ? responsibilityErrorMessage(result.error) : ERROR_MESSAGES.save_failed;
       if (!isScopeActive()) showBanner({ variant: 'error', message });
-      else if (result?.error === 'responsibility_configuration_changed') {
-        outdated();
+      else if (
+        result?.error === 'responsibility_configuration_changed' ||
+        result?.error === 'responsibility_holder_not_active_member'
+      ) {
+        outdated(message);
         refresh();
       } else setError(message);
       return;
