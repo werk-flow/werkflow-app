@@ -1,8 +1,14 @@
-import type { TimeEntry } from '@/lib/time-tracking/types';
-import { ENTRY_TYPE_LABELS } from './own-entry-changes';
+import type { TimeEntry, TimeEntryType } from '@/lib/time-tracking/types';
 import type { EntryWithProfile } from './entry-history-read';
 
 // The labels of the Verlauf's entry rows (entry-history.tsx).
+
+export const ENTRY_TYPE_LABELS: Readonly<Record<TimeEntryType, string>> = {
+  clock_in: 'Einstempeln',
+  clock_out: 'Ausstempeln',
+  break_start: 'Pause starten',
+  break_end: 'Pause beenden',
+};
 
 export function getEntryTypeLabel(entry: TimeEntry): string {
   const activityLabels = {

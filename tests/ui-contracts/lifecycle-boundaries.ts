@@ -29,7 +29,7 @@ declare global {
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
     uiContractDriftLayout?: {
-      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      page: import('./drift-layout-fixture').LayoutPage;
       example?: import('./foundation-record').RecordExample;
       fault?: string;
       selected?: boolean;
@@ -142,9 +142,9 @@ declare global {
       | 'billing-parties'
       | 'sickness-record'
       | 'sickness-sections'
+      | 'own-vacation'
       | 'absence-picker'
       | 'schedule-parked-picker'
-      | 'vacation-request'
       | 'problem-report'
       | 'own-problem-reports'
       | 'support-triage'

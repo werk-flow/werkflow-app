@@ -41,8 +41,6 @@ export interface ManualEntryFormContentProps {
   prefetchedJobs?: JobOption[] | undefined;
   lockEntryMode?: boolean | undefined;
   onDraftChange?: ((draft: CalendarEntryDraft | null) => void) | undefined;
-  /** Whether the form is active/visible. Controls data-fetching effects. Defaults to true. */
-  isActive?: boolean | undefined;
   /** Reports the save's pending state so the hosting dialog stays open while it runs. */
   onPendingChange?: ((pending: boolean) => void) | undefined;
 }
@@ -124,16 +122,15 @@ function useManualEntryForm({
   prefetchedMembers,
   prefetchedJobs,
   onDraftChange,
-  isActive,
   onPendingChange,
-}: Omit<ManualEntryFormContentProps, 'lockEntryMode' | 'isActive'> & { isActive: boolean }) {
+}: Omit<ManualEntryFormContentProps, 'lockEntryMode'>) {
   const form = useManualEntryFormState({
     preselectedUserId,
     preselectedDate,
     preselectedClockInTime,
     preselectedClockOutTime,
   });
-  const closedPeriods = useClosedTimePeriods(form.activeOrgId, isActive);
+  const closedPeriods = useClosedTimePeriods(form.activeOrgId);
   // The earlier day's timeline section, once loaded, and the span it reports for the calendar draft.
   const timelineRef = useRef<CorrectionTimelineHandle | null>(null);
   const [timelineSpan, setTimelineSpan] = useState({ start: '', end: '' });
@@ -159,14 +156,12 @@ function useManualEntryForm({
   });
   useReportPending(submit.isPending, onPendingChange);
   const members = useManualEntryMembers({
-    isActive,
     isAdminOrManager: form.isAdminOrManager,
     activeOrgId: form.activeOrgId,
     prefetchedMembers,
   });
 
   useManualEntryDraftReport({
-    isActive,
     onDraftChange,
     isAdminOrManager: form.isAdminOrManager,
     selectedUserId: form.selectedUserId,
@@ -195,7 +190,6 @@ function useManualEntryForm({
       preselectedClockInTime && preselectedClockOutTime
         ? { start: preselectedClockInTime, end: preselectedClockOutTime }
         : undefined,
-    enabled: isActive,
     closedPeriods,
   };
   return { ...form, ...submit, ...members, jobSearch, isOwnBueroEntry, timeline };
@@ -210,7 +204,7 @@ function EarlierDayFields({ form }: { form: ReturnType<typeof useManualEntryForm
         handleRef={form.timeline.ref}
         organizationId={form.activeOrgId}
         dateIso={form.selectedDate ? toLocalDateString(form.selectedDate) : null}
-        enabled={form.timeline.enabled}
+        enabled
         initialTimes={form.timeline.initialTimes}
         showErrors={form.showTimelineErrors}
         closedPeriods={form.timeline.closedPeriods}
@@ -235,7 +229,6 @@ export function ManualEntryFormContent({
   prefetchedJobs,
   lockEntryMode,
   onDraftChange,
-  isActive = true,
   onPendingChange,
 }: ManualEntryFormContentProps) {
   const form = useManualEntryForm({
@@ -247,7 +240,6 @@ export function ManualEntryFormContent({
     prefetchedMembers,
     prefetchedJobs,
     onDraftChange,
-    isActive,
     onPendingChange,
   });
 

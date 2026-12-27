@@ -161,6 +161,24 @@ describe('period findings', () => {
     expect(sessions).toContain('seit 30.09.26, 08:00 · muss vor dem Abschluss beendet werden');
   });
 
+  test('time that waits for approval names the person and the days and links to the approvals', () => {
+    const markup = renderToStaticMarkup(
+      <BannerProvider>
+        <TimePeriodFindings
+          periodId={PERIOD_ID}
+          findings={[finding(0, 'pending_time', 'close_blocked', { dates: ['2026-09-07', '2026-09-08'] })]}
+          liveSessions={[]}
+          monthDifferences={undefined}
+          viewer={{ isAdmin: false, isOffice: true }}
+        />
+      </BannerProvider>,
+    );
+    const waiting = card(markup, 'Nachgetragene Zeit wartet auf Freigabe');
+    expect(waiting).toContain(PEOPLE[0]?.name ?? 'missing');
+    expect(waiting).toContain('07.09.2026, 08.09.2026');
+    expect(waiting).toContain('href="/zeiterfassung?tab=approvals"');
+  });
+
   test('„Zeit ohne Zuordnung“ names the day, the minutes and the entry, and labels its reason field', () => {
     const unallocated = card(render({ isAdmin: true, isOffice: true }), 'Zeit ohne Zuordnung');
     expect(unallocated).toContain('Mo., 07.09.2026 · 08:00–09:15 · Arbeit · 1 Std. 15 Min.');

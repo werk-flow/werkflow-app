@@ -1,3 +1,4 @@
+import { REQUEST_DETAILS_MAX_LENGTH } from '@/lib/requests/types';
 import { z } from '@/lib/zod';
 import { nullableTrimmedText } from '@/lib/validation/text';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -18,7 +19,7 @@ export const serviceCaseCreateSchema = z
     contactId: uuidSchema.optional().nullable(),
     siteId: uuidSchema.optional().nullable(),
     originalStatement: nullableTrimmedText(2, 5000),
-    originalDetails: nullableTrimmedText(1, 10000),
+    originalDetails: nullableTrimmedText(1, REQUEST_DETAILS_MAX_LENGTH),
     summary: nullableTrimmedText(2, 300),
     urgency: z.enum(SERVICE_CASE_URGENCIES).optional(),
     chargeContext: z.enum(SERVICE_CASE_CHARGE_CONTEXTS),

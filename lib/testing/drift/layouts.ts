@@ -7,6 +7,8 @@
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { fieldRecordLayout, fieldRecordProblems } from './field-record-layout';
+import { SCREEN_TABLE } from './screen-table';
 import { PEOPLE_LAYOUTS } from './people-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
@@ -393,8 +395,11 @@ const ORDER_RULES: Record<LayoutPattern, { phone: Rule[]; desktop: Rule[]; wide?
 };
 
 /** Where a layout breaks its pattern's order rules, or its own shape. Empty when it keeps them. */
-export function layoutProblems(layout: Layout): string[] {
-  return layoutWidths(layout).flatMap((width) => {
+export function layoutProblems(layout: Layout, screen?: string): string[] {
+  const row = screen ? SCREEN_TABLE[screen] : undefined;
+  const field =
+    row?.pattern === 'record-page' && row.mockup === 'einsatz' ? fieldRecordLayout('ready') : null;
+  return layoutWidths(field ?? layout).flatMap((width) => {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
     const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
@@ -416,7 +421,9 @@ export function layoutProblems(layout: Layout): string[] {
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
     return [
-      ...own.map((rule) => rule(arrangement, width)),
+      ...(field
+        ? fieldRecordProblems(layout, width, field[width])
+        : own.map((rule) => rule(arrangement, width))),
       ...nested,
       ...nesting,
       ...twice,

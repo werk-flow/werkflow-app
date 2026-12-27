@@ -34,6 +34,7 @@ type ShiftDialogProps = {
   shift: OnCallShift | null;
   people: readonly OnCallPerson[];
   settle: SettleOnChange;
+  staleNotice?: ReactElement | null;
   onClose: () => void;
 };
 
@@ -214,13 +215,19 @@ export function OnCallShiftDialog(props: ShiftDialogProps): ReactElement {
           kind: 'ready',
           sections: [{ fields: <ShiftFields form={form} people={props.people} /> }],
           onSubmit: form.submit,
-          submit: { label: form.overlapAsked ? 'Trotzdem speichern' : 'Speichern', pending: form.isPending },
-          feedback: form.overlapAsked && (
-            <OverlapNotice
-              label={form.label}
-              confirmation="Speichere noch einmal, wenn beide gelten sollen."
-            />
-          ),
+          submit: {
+            label: form.overlapAsked ? 'Trotzdem speichern' : 'Speichern',
+            disabled: Boolean(props.staleNotice),
+            pending: form.isPending,
+          },
+          feedback:
+            props.staleNotice ??
+            (form.overlapAsked && (
+              <OverlapNotice
+                label={form.label}
+                confirmation="Speichere noch einmal, wenn beide gelten sollen."
+              />
+            )),
           error: form.error,
         },
       }}

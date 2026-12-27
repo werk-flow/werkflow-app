@@ -55,7 +55,7 @@ test('a focused run may run on Boat unless asked local or bound to this workstat
     'WERKFLOW_VERIFY_LOCAL',
   );
   expect(focusedLocalReason(['--grep', '@ACCEPT x', '--reuse-run', 'run-1'], {})).toContain('retained world');
-  expect(focusedLocalReason(['--grep', '@ACCEPT x', '--target=cloud'], {})).toContain('DEV');
+  expect(focusedLocalReason(['--grep', '@ACCEPT x', '--target=cloud'], {})).toContain('staging');
   expect(focusedLocalReason([], { CI: 'true' })).toBe('');
   expect(focusedLocalReason([], { WERKFLOW_BOAT_MACHINE: '1' })).toBe('');
 });

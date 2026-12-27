@@ -75,14 +75,14 @@ test('a late photo_missing after removal leaves no failed photo to show or retry
   const { photos, calls, answer, unsettled } = open();
   photos.choose(DEVICE, picture);
   await flush();
-  const id = photos.photoOf(DEVICE)?.id;
-  if (!id) throw new Error('The chosen photo must have an id before removal');
+  const photo = photos.photoOf(DEVICE);
+  if (!photo) throw new Error('The chosen photo is missing before removal.');
   photos.remove(DEVICE);
   await answer(0, { success: false, error: 'photo_missing' });
   expect(photos.photoOf(DEVICE)).toBeUndefined();
   expect(calls()).toEqual([
-    ['store', id],
-    ['remove', id],
+    ['store', photo.id],
+    ['remove', photo.id],
   ]);
   await answer(1, { success: true });
   photos.reconnect();

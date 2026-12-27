@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { CI_JOBS, type CiJob, isDeviceJob } from '../ci/dag';
+import { CI_JOBS, type CiJob } from '../ci/dag';
 import { UNKNOWN_IMPORT_DEPENDENCY } from '../evidence/group-evidence';
 import type { DependencyChange } from './dependency-change';
 import type { FastTierPlan } from './fast-tier';
@@ -191,7 +191,8 @@ export function scriptsCiRuns(
  */
 export const EVERY_DECLARATION = 'every declaration';
 export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
-  'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-groups.ts': ['auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-scope-prefixes.ts': EVERY_DECLARATION,
   'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
   'lib/testing/selection/skeleton-groups.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
@@ -361,7 +362,7 @@ function toolingClass(input: {
       // Any other job's setup can change the build the browser shards serve, so the sample runs too.
       runs(
         `Tooling input changed: ${file}, used by ${jobs.join(', ')}`,
-        jobs.every(isDeviceJob) ? jobs : [...jobs, 'browser'],
+        jobs.every((job) => job === 'android') ? jobs : [...jobs, 'browser'],
       );
     } else if (TOOLING_INPUTS.test(file) || input.runnerModules.has(file))
       runs(`Tooling input changed: ${file}`, CI_JOBS);
@@ -642,7 +643,7 @@ export function plannerOutputs(input: {
   fast: FastTierPlan;
   /** `step:e-invoices` when the run checks the reference e-invoices, else empty. */
   selectedInvoices: string;
-  /** Both device jobs' steps (dag.ts `DEVICE_STEPS`) when a change reaches the phone app, else empty. */
+  /** `step:android-app` when a change reaches the phone app, else empty. */
   selectedDevices: string;
   componentShards: readonly CiShard[];
 }): Record<string, string> {
