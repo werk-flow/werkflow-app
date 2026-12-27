@@ -1,13 +1,33 @@
+import { CircleAlert } from 'lucide-react';
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { ListRow } from '@/components/ui/list-row';
+import { Marker } from '@/components/ui/marker';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { TextLink } from '@/components/ui/text-link';
 import { cn } from '@/lib/utils';
+import { omissionNotice, type OmittedTime } from './omission-notice';
 
 // The parts „Abrechnung prüfen“ draws itself. They hold its layout; the files that compose them set none
 // (docs/technical/drift-guard.md, rule 1).
+
+export function OmittedTimeNotice({ time, empty }: { time: OmittedTime; empty: boolean }) {
+  const { message, actionLabel } = omissionNotice(time, 'hier');
+  return (
+    <p className={cn('text-warning-text', empty && 'mb-2.5')}>
+      <Marker family={null} glyph={CircleAlert} wrap>
+        <span>
+          {message}{' '}
+          <TextLink href={time.href} prefetch={false}>
+            {actionLabel}
+          </TextLink>
+        </span>
+      </Marker>
+    </p>
+  );
+}
 
 /** The page's read: stale after a refresh that failed, or while it lacks a step this page saved. */
 export type ReviewRead = Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry' | 'notice'>;

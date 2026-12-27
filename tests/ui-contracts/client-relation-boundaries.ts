@@ -11,11 +11,13 @@ const createdAt = '2026-10-01T08:00:00.000Z';
 declare global {
   interface Window {
     uiContractClientRelations: { contacts: ClientContact[]; sites: ClientSite[] };
+    uiContractClientRelationsReadFails: boolean;
     /** The roles the next route read returns; null when that read fails. */
     uiContractClientSiteRoles: ClientSiteRole[] | null;
   }
 }
 
+window.uiContractClientRelationsReadFails = false;
 window.uiContractClientRelations = {
   contacts: [
     {

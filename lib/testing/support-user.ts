@@ -3,9 +3,8 @@
 // can watch one support person's change reach the other's open page.
 // Synthetic: they exist only on a test backend, belong to no organization,
 // and have no password; a test signs one in through a one-time link the Auth
-// admin API issues (tests/golden/support/support-session.ts). No deployed
-// environment reads this file: DEV and PROD take their allowlist from the
-// server setting.
+// admin API issues (tests/golden/support/support-session.ts). Staging and
+// production read their allowlists from the server setting.
 export type TestSupportUser = { id: string; email: string; firstName: string; lastName: string };
 
 export const TEST_SUPPORT_USER = {

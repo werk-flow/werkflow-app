@@ -139,6 +139,7 @@ const SETTINGS_SECTIONS = [
   'abonnement-abrechnung',
   'mitarbeiter',
   'auftraege-projekte',
+  'buchhaltung',
   'datenexport',
   'dokumente',
   'rechnungen',
@@ -275,7 +276,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/rechnungen/freigabe'],
     route: fixed('/rechnungen/freigabe'),
     heading: 'Freigabe',
-    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig \(\d+\))$/,
+    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig)$/,
   },
   {
     id: 'rechnungen-eingang',

@@ -1,4 +1,4 @@
-// What a staging journey reads besides the page: DEV rows of its own organization, and Stripe sandbox
+// A staging journey reads only its own organization's rows and Stripe sandbox
 // objects (.claude/skills/staging-journey/SKILL.md). A reader returns ids, states, amounts and times
 // only, so nothing it hands a journey can print personal data (Tier 1).
 

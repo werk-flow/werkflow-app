@@ -107,9 +107,12 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
       await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
     else
-      await softly(`${at}: the active tab stays in its strip's view`, () =>
-        expect(trigger).toBeInViewport({ ratio: 0.95 }),
-      );
+      await softly(`${at}: the active tab stays in its strip's view`, async () => {
+        // A new width moves a strip far down the page off the screen. Scrolling the strip, not the
+        // tab, brings it back and leaves the strip's own sideways position as the page set it.
+        await trigger.locator('xpath=ancestor::*[@data-slot="tabs-list"]').scrollIntoViewIfNeeded();
+        await expect(trigger).toBeInViewport({ ratio: 0.95 });
+      });
     if (viewport.width === PHONE.width || viewport.width === DESKTOP.width)
       await axeBothThemes(page, at, { fieldWorker: role === 'employee' });
     if (viewport.width === PHONE.width && role === 'employee')

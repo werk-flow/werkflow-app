@@ -1,5 +1,5 @@
 import type { ActionResult } from '@/lib/action-result';
-import type { SaveBillingStepInput } from '@/lib/orders/billing-types';
+import type { BillingReview, SaveBillingStepInput } from '@/lib/orders/billing-types';
 import { holdWrite } from './held-write-boundary';
 
 /** The id of a step the spec accepted, which the fixture's refreshed review shows. */
@@ -25,12 +25,22 @@ export async function saveBillingStep(
   return { success: true, ...step, signalId: '95500000-0000-4000-8000-000000000991' };
 }
 
-// „Alles Offene abrechnen“ saves its step at the write gate too.
+declare global {
+  interface Window {
+    uiContractOmittedTime?: BillingReview['omittedTime'];
+  }
+}
+
+// A repeated step key skips the review, even if the first answer named omitted time.
 export async function saveRemainingBillingStep(input: {
   work: { targetType: string; targetId: string };
   attemptKey: string;
-}): Promise<ActionResult<{ stepId: string; number: number }>> {
+}): Promise<ActionResult<{ stepId: string; number: number } & Pick<BillingReview, 'omittedTime'>>> {
   const refusal = await holdWrite('saveRemainingBillingStep', input);
   if (refusal !== null) return { success: false, error: refusal };
-  return { success: true, stepId: '95600000-0000-4000-8000-000000000402', number: 2 };
+  const earlier = savedSteps.get(input.attemptKey);
+  if (earlier) return { success: true, ...earlier, omittedTime: null };
+  const step = { stepId: '95600000-0000-4000-8000-000000000402', number: 2 };
+  savedSteps.set(input.attemptKey, step);
+  return { success: true, ...step, omittedTime: window.uiContractOmittedTime ?? null };
 }

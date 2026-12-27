@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { CalendarCheck, MessageSquare } from 'lucide-react';
 
-import { Button, BUTTON_TEXT_CLASS } from '@/components/ui/button';
+import { Button, BUTTON_TEXT_CLASS, BUTTON_VARIANTS } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { skeletonProps } from '@/components/ui/skeleton';
@@ -38,10 +38,11 @@ type JobDispatchCardProps = {
   onChallenge: () => void;
 };
 
+/** One visit of the list, set apart by a rule. */
 function dispatchCardFrame(children: ReactNode, card?: EmployeeDispatchCard) {
   return (
     <div
-      className="rounded-md border px-4 py-3"
+      className="border-b py-3 last:border-b-0"
       data-dispatch-id={card?.dispatchId}
       data-dispatch-state={card?.myState}
     >
@@ -59,12 +60,12 @@ export const JOB_DISPATCH_CARD_SKELETON = dispatchCardFrame(
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <div
         {...skeletonProps(
-          cn(BUTTON_TEXT_CLASS, 'flex min-h-11 flex-1 items-center justify-center px-4 sm:flex-none'),
+          cn(BUTTON_TEXT_CLASS, BUTTON_VARIANTS.size['form-submit'], 'flex items-center justify-center'),
         )}
       >
         <span className="invisible whitespace-nowrap">{ACKNOWLEDGE_LABEL}</span>
       </div>
-      <div {...skeletonProps(cn(BUTTON_TEXT_CLASS, 'flex min-h-11 items-center gap-2 px-4'))}>
+      <div {...skeletonProps(cn(BUTTON_TEXT_CLASS, BUTTON_VARIANTS.size.default, 'flex items-center gap-2'))}>
         <span className="invisible size-4" />
         <span className="invisible whitespace-nowrap">{CHALLENGE_LABEL}</span>
       </div>
@@ -109,14 +110,14 @@ export function JobDispatchCard({
                 card.dispatchId === primaryPendingDispatchId ? 'field-primary-next-action' : undefined
               }
               variant={card.dispatchId === primaryPendingDispatchId ? 'default' : 'outline'}
-              className="flex-1 sm:flex-none"
+              size={card.dispatchId === primaryPendingDispatchId ? 'form-submit' : 'default'}
               disabled={isCardBusy(card.dispatchId)}
               onClick={() => void handleAcknowledge(card)}
             >
               {ACKNOWLEDGE_LABEL}
             </Button>
             <Button variant="outline" disabled={isCardBusy(card.dispatchId)} onClick={() => onChallenge()}>
-              <MessageSquare className="size-4" />
+              <MessageSquare />
               {CHALLENGE_LABEL}
             </Button>
             <InlinePending active={isCardBusy(card.dispatchId)} label="Einsatz wird bestätigt" />

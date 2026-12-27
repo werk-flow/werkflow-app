@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from 'react';
 import { useWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { liveMinutes } from '@/lib/time-tracking/helpers';
-import { collectJobWorkSessions } from '@/lib/time-tracking/job-work-sessions';
+import { collectJobWorkSessions, type JobWorkSession } from '@/lib/time-tracking/job-work-sessions';
 import type { JobTimeParticipant, TimeEntry } from '@/lib/time-tracking/types';
 import type { JobAssignmentWithProfile } from '@/lib/jobs/types';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
@@ -53,9 +53,10 @@ export function useJobDetailTimeSummary({
   const nowTick = useWallClockTick(60_000, activeWorkSessions.length > 0);
 
   const getSessionDurationMinutes = useCallback(
-    (session: { clockIn: TimeEntry | null; clockOut: TimeEntry | null; durationMinutes: number | null }) => {
+    (session: JobWorkSession) => {
+      if (session.isOrphan) return 0;
       if (session.durationMinutes !== null) return session.durationMinutes;
-      if (!session.clockIn || session.clockOut) return 0;
+      if (session.clockOut) return 0;
 
       return Math.floor(liveMinutes(0, session.clockIn.timestamp, nowTick));
     },
