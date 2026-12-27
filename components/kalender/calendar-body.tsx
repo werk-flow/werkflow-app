@@ -164,6 +164,7 @@ function LoadingSurface({
   return (
     <KalenderContentSkeleton
       view={viewState.view}
+      monthAnchor={toLocalDateString(viewState.currentDate)}
       isAdminOrManager={isAdminOrManager}
       density={density}
       columns={
