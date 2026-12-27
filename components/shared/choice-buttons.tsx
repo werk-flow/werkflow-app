@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +25,7 @@ export function ChoiceButtons({
   look,
 }: {
   submit: ChoiceSubmit;
-  look: Pick<ComponentProps<typeof Button>, 'size' | 'variant' | 'className'>;
+  look: { size: 'form-submit' | 'dialog-action' | 'default'; variant?: 'outline'; className?: string };
 }) {
   const { choices } = submit;
   const variable = choices.some((choice) => choice.selected !== undefined);
