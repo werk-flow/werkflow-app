@@ -77,7 +77,7 @@
       "stepId": "lab.office.entry-open",
       "fromDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
       "toDigest": "41643f8ddca4ae7b3b50344393cd7617ed7141fed7b8be5a8cbdf9da6bc94d0b",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. None is off its reference. After them werk-flow/werkflow-app#1742 lowered componentRenders to 299 (floor 254, ceiling 344) by its own change of the calendar; these runs measured 2170, so they do not prove that band."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build before werk-flow/werkflow-app#1742, kept all 7 gated values in the bands that commit recorded. They counted componentRenders 2170 each time, exactly the reference of that build, so they prove that the new recorder repeats this count. They do not prove the band of today: #1742 then lowered componentRenders to 299 (floor 254, ceiling 344) by its own change of the calendar, ratcheted from one run. One Boat run of the merged head checks that band; its result is in the pull request. The default stays five runs on one build inside every band (docs/technical/performance.md)."
     },
     {
       "stepId": "lab.office.visit-move",
