@@ -12,7 +12,12 @@ const repositoryRoot = resolve(import.meta.dir, '../../..');
 test('packing puts the longest group first onto the lightest shard, and packs a selection alike in any order', () => {
   const seconds = { a: 500, b: 400, c: 300, d: 300, e: 200, f: 100 };
   const ids = Object.keys(seconds);
-  const recorded: GroupDurations = { source: 'test', defaultSeconds: 60, groups: seconds };
+  const recorded: GroupDurations = {
+    source: 'test',
+    defaultSeconds: 60,
+    groups: seconds,
+    componentTests: {},
+  };
   const shards = componentShards(ids, recorded);
   // 1,800 s fill three 600 s jobs. a → 1 (500), b → 2 (400), c → 3 (300), d → 3 (600), e → 2 (600), f → 1 (600).
   expect(shards).toEqual([
@@ -62,6 +67,7 @@ test('component areas take the fewest jobs whose longest holds a job, at most on
     source: 'test',
     defaultSeconds: 60,
     groups,
+    componentTests: {},
   });
   const alike = (seconds: number): GroupDurations =>
     recorded({ a: seconds, b: seconds, c: seconds, d: seconds });
@@ -73,4 +79,9 @@ test('component areas take the fewest jobs whose longest holds a job, at most on
   expect(componentShards(areas, alike(COMPONENT_SHARD_SECONDS + 100))).toHaveLength(4);
   // 1,200 s would fill two jobs, but no two of three 400 s areas share one.
   expect(componentShards(['a', 'b', 'c'], recorded({ a: 400, b: 400, c: 400 }))).toHaveLength(3);
+  // An area above a job's seconds has one of its own, and the others still share.
+  expect(componentShards(areas, recorded({ a: 700, b: 150, c: 150, d: 150 }))).toEqual([
+    { shard: 1, groups: 'a' },
+    { shard: 2, groups: 'b,c,d' },
+  ]);
 });

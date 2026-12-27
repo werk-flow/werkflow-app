@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { readResults } from '../lib/testing/ci/results';
 import { groupResultSchema } from '../lib/testing/evidence/group-evidence';
 import {
+  declaredComponentTests,
   fullRunGroupResults,
   GROUP_DURATIONS_FILE,
   readGroupDurations,
@@ -13,7 +14,8 @@ import {
 import { getTestGroups } from '../lib/testing/selection/test-groups';
 
 // Rewrites lib/testing/selection/group-durations.json from CI runs: each browser group and component
-// area takes the median of its passed results in them. Commit the file through a pull request.
+// area takes the median of its passed results in them, and each area the tests this checkout declares.
+// Commit the file through a pull request.
 // Usage: bun scripts/refresh-group-durations.ts --results <folder> [--last <n>] [--source "<which runs>"]
 //        bun scripts/refresh-group-durations.ts --source "<which runs>" <report.json>...
 //   --results  A folder with the `ci-result-*` artifacts of full runs, one folder per run: `gh run
@@ -59,13 +61,14 @@ const { results, source }: { results: Result[]; source: string } = values.result
       source: values.source ?? '',
     };
 if (!source) throw new Error(usage);
-const registered = getTestGroups(repository)
-  .filter((group) => ['golden', 'audit', 'ui'].includes(group.kind))
-  .map((group) => group.id);
+const registered = getTestGroups(repository).filter((group) =>
+  ['golden', 'audit', 'ui'].includes(group.kind),
+);
 const refreshed = refreshGroupDurations({
   current: readGroupDurations(repository),
   results,
-  registered,
+  registered: registered.map((group) => group.id),
+  declared: declaredComponentTests(repository, registered),
   source,
 });
 writeFileSync(resolve(repository, GROUP_DURATIONS_FILE), `${JSON.stringify(refreshed, null, 2)}\n`);
