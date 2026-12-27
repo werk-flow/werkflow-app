@@ -1,26 +1,33 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-
+import { Check, MessageSquare, X } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BulkBar } from '@/components/shared/bulk-bar';
 import { ListPagination } from '@/components/shared/list-pagination';
-import { Button } from '@/components/ui/button';
+import { Section } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Field } from '@/components/ui/field';
-import { SectionError } from '@/components/ui/section-error';
-import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewState, type UseLiveViewOptions } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { readInBackground } from '@/lib/data/background-read-client';
 import type { RealtimeChangeEvent, RealtimeTable } from '@/components/realtime/realtime-provider';
 import { approvalWorkWithoutEnd, type TimeCorrectionRequest } from '@/lib/time-corrections/types';
+import { DecisionReasonDialog } from './decision-reason-dialog';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
-import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
+import {
+  correctionHeading,
+  TimeCorrectionRequestsSkeleton,
+  type CorrectionMode,
+  type ReviewAction,
+} from './time-correction-requests-skeleton';
 import { useTimeCorrectionRequestActions } from './use-time-correction-requests';
 
 type TimeCorrectionRequestsProps = {
   organizationId: string;
-  mode: 'approvals' | 'history';
+  mode: CorrectionMode;
+  barSlot?: HTMLDivElement | null;
 };
 
 const getCorrectionRequestId = (request: TimeCorrectionRequest) => request.id;
@@ -78,71 +85,31 @@ function visibleCorrectionRequests(
     : all;
 }
 
-function TimeCorrectionRequestsLoadError({
-  view,
-}: {
-  view: Pick<LiveViewState<CorrectionList>, 'replace' | 'isRefreshing'>;
-}) {
-  return <SectionError title="Die Zeitkorrekturen konnten nicht geladen werden" onRetry={view.replace} />;
-}
+type CommentPrompt = {
+  action: Exclude<ReviewAction, 'approve'>;
+  description: string;
+  draftKey: string;
+  batch: boolean;
+  confirm: (text: string) => void;
+};
 
-function TimeCorrectionRequestsHeading({ mode }: { mode: TimeCorrectionRequestsProps['mode'] }) {
-  return (
-    <div>
-      <h2 id={`time-corrections-${mode}`} className="font-semibold">
-        {mode === 'approvals' ? 'Zeitkorrekturen prüfen' : 'Zeitkorrekturen'}
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        Vorschläge ändern die wirksame Zeit erst nach der Freigabe.
-      </p>
-    </div>
-  );
-}
+const commentCopy = {
+  clarify: { title: 'Rückfrage stellen', confirmLabel: 'Rückfrage stellen' },
+  reject: { title: 'Zeitkorrektur ablehnen', confirmLabel: 'Ablehnen' },
+  comment: { title: 'Mit Kommentar freigeben', confirmLabel: 'Freigeben' },
+};
 
-/** The batch comment and decision for the selected requests of the approval queue. */
-function TimeCorrectionBatchBar({
-  comments,
-  setComments,
-  reviewBatch,
-  disabled,
-}: {
-  comments: Record<string, string>;
-  setComments: Dispatch<SetStateAction<Record<string, string>>>;
-  reviewBatch: (decision: 'approve' | 'reject') => Promise<void>;
-  disabled: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-panel p-3 sm:flex-row sm:items-end">
-      <Field label="Kommentar für Auswahl" htmlFor="batch-correction-comment" className="min-w-0 flex-1">
-        <Textarea
-          value={comments.batch ?? ''}
-          onChange={(event) => setComments((current) => ({ ...current, batch: event.target.value }))}
-          placeholder="Nur bei Ablehnung erforderlich"
-        />
-      </Field>
-      <Button size="sm" onClick={() => void reviewBatch('approve')} disabled={disabled}>
-        Auswahl freigeben
-      </Button>
-      <Button size="sm" variant="destructive" onClick={() => void reviewBatch('reject')} disabled={disabled}>
-        Auswahl ablehnen
-      </Button>
-    </div>
-  );
+function toggleRequest(selected: Set<string>, id: string) {
+  const next = new Set(selected);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
 }
-
-const NO_CORRECTIONS = (
-  <EmptyState
-    size="compact"
-    title="Noch keine Zeitkorrekturen vorhanden."
-    reason="Du hast noch keine Korrektur beantragt."
-    nextStep="Stimmt eine Zeit nicht, korrigiere sie oben am Eintrag."
-  />
-);
 
 /**
  * In the approval list a decided request leaves at once. The overlay expires
  * when the authoritative read no longer lists the request and rolls back
- * when the server refuses. The history list keeps the card and its spinner.
+ * when the server refuses. The history list keeps the row and its spinner.
  */
 function useCorrectionOverlay(mode: TimeCorrectionRequestsProps['mode'], data: CorrectionList | undefined) {
   const visibleRequests = useMemo(() => visibleCorrectionRequests(mode, data), [mode, data]);
@@ -153,12 +120,65 @@ function useCorrectionOverlay(mode: TimeCorrectionRequestsProps['mode'], data: C
   });
 }
 
-export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionRequestsProps) {
+function useCorrectionRows(
+  view: LiveViewState<CorrectionList>,
+  list: ReturnType<typeof useCorrectionOverlay>,
+  mode: CorrectionMode,
+) {
   const [comments, setComments] = useState<Record<string, string>>({});
-  // Row-scoped pending for the actions that keep their card (history view,
-  // withdraw, resubmit); the other cards keep their buttons.
+  // In history a pending row stays in place. Other rows remain usable.
   const busy = useBusyIds();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const requests = list.items;
+  const leavesOnDecision = mode === 'approvals';
+  const selectedRequests = requests.filter(({ item }) => selected.has(item.id)).map(({ item }) => item);
+
+  const actions = useTimeCorrectionRequestActions({
+    view,
+    list,
+    busy,
+    comments,
+    selectedRequests,
+    setSelected,
+    leavesOnDecision,
+  });
+
+  const { decide, bar, dialog } = useReviewControls(actions, selectedRequests, busy.anyBusy, () =>
+    setSelected(new Set()),
+  );
+
+  const rows = (
+    <ul className="divide-y">
+      {requests.map((row) => {
+        const request = row.item;
+        const id = request.id;
+        return (
+          <TimeCorrectionRequestCard
+            key={id}
+            row={row}
+            busy={busy.isBusy(id)}
+            selection={
+              leavesOnDecision
+                ? {
+                    checked: selected.has(id),
+                    toggle: () => setSelected((current) => toggleRequest(current, id)),
+                  }
+                : undefined
+            }
+            answer={comments[id] ?? ''}
+            onAnswer={(text) => setComments((current) => ({ ...current, [id]: text }))}
+            withdraw={() => void actions.withdraw(request)}
+            resubmit={() => void actions.resubmit(request)}
+            review={(action) => decide(request, action)}
+          />
+        );
+      })}
+    </ul>
+  );
+  return { rows, bar, dialog };
+}
+
+export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCorrectionRequestsProps) {
   // The history pages on the server, newest first; the approval queue reads
   // only submitted requests and stays one list.
   const [page, setPage] = useState(1);
@@ -170,80 +190,126 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
     resetKey: `${organizationId}:${mode}:${page}`,
   });
   const list = useCorrectionOverlay(mode, view.data);
-  const requests = list.items.map((row) => row.item);
-  const leavesOnDecision = mode === 'approvals';
-  const selectedRequests = requests.filter((request) => selected.has(request.id));
+  const { rows, bar, dialog } = useCorrectionRows(view, list, mode);
 
-  const { review, withdraw, resubmit, reviewBatch } = useTimeCorrectionRequestActions({
-    view,
-    list,
-    busy,
-    comments,
-    selectedRequests,
-    setSelected,
-    leavesOnDecision,
-  });
-
-  const loadError = <TimeCorrectionRequestsLoadError view={view} />;
-
-  if (view.isLoading) return <TimeCorrectionRequestsSkeleton />;
-  // A failed first read is a failure, never an empty list.
-  if (!view.data) return loadError;
-  const heading = <TimeCorrectionRequestsHeading mode={mode} />;
-
-  if (requests.length === 0 && view.data.total === 0 && !view.isStale) {
-    // The history keeps its section, so the note reads as the state of the corrections.
-    return mode === 'approvals' ? null : (
-      <section className="space-y-3" aria-labelledby={`time-corrections-${mode}`}>
-        {heading}
-        {NO_CORRECTIONS}
-      </section>
+  if (view.isLoading) return <TimeCorrectionRequestsSkeleton mode={mode} />;
+  const heading = correctionHeading(mode);
+  if (!view.data)
+    return (
+      <Section
+        {...heading}
+        state={{
+          kind: 'failed',
+          message: 'Die Zeitkorrekturen konnten nicht geladen werden',
+          retry: view.replace,
+        }}
+      />
     );
-  }
 
-  return (
-    <section className="space-y-3" aria-labelledby={`time-corrections-${mode}`}>
-      {heading}
-
-      {/* A failed refresh keeps the last list; decisions wait for a fresh read. */}
-      {view.isStale ? loadError : null}
-
-      {mode === 'approvals' && selectedRequests.length > 0 ? (
-        <TimeCorrectionBatchBar
-          comments={comments}
-          setComments={setComments}
-          reviewBatch={reviewBatch}
-          disabled={busy.anyBusy || view.isStale}
+  // Hidden while empty: the time entries section covers an empty approval queue.
+  if (mode === 'approvals' && !list.items.length && !view.isStale) return null;
+  const count = mode === 'approvals' ? list.items.length : view.data.total;
+  const content = (
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
+      {count === 0 && mode === 'history' && (
+        <EmptyState
+          size="compact"
+          title="Noch keine Zeitkorrekturen vorhanden."
+          reason="Du hast noch keine Korrektur beantragt."
+          nextStep="Stimmt eine Zeit nicht, korrigiere sie am Eintrag."
         />
-      ) : null}
-
-      <div className="space-y-3">
-        {requests.map((request) => (
-          <TimeCorrectionRequestCard
-            key={request.id}
-            request={request}
-            mode={mode}
-            requestBusy={busy.isBusy(request.id)}
-            stale={view.isStale}
-            selected={selected}
-            setSelected={setSelected}
-            comments={comments}
-            setComments={setComments}
-            withdraw={withdraw}
-            resubmit={resubmit}
-            review={review}
-          />
-        ))}
-      </div>
-      {mode === 'history' ? (
+      )}
+      {rows}
+      {mode === 'history' && count > 0 && (
         <ListPagination
           label="Zeitkorrekturen"
           page={page}
-          total={view.data.total}
+          total={count}
           busy={view.isRefreshing}
           onPageChange={setPage}
         />
-      ) : null}
-    </section>
+      )}
+    </StaleRegion>
   );
+
+  return (
+    <>
+      <Section {...heading} count={count} state={{ kind: 'ready', content }} />
+      {!view.isStale && bar && (barSlot ? createPortal(bar, barSlot) : bar)}
+      {!view.isStale && dialog}
+    </>
+  );
+}
+
+// Keep the exact requests and revisions from the click. A later read must not change the decision's target.
+function useReviewControls(
+  { review, reviewBatch }: ReturnType<typeof useTimeCorrectionRequestActions>,
+  selection: TimeCorrectionRequest[],
+  disabled: boolean,
+  clear: () => void,
+) {
+  const count = selection.length;
+  const [prompt, setPrompt] = useState<CommentPrompt>();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  function decide(request: TimeCorrectionRequest, action: ReviewAction) {
+    if (action === 'approve') return void review(request, action);
+    setPrompt({
+      action,
+      batch: false,
+      description: `${request.subjectName} · Version ${request.currentRevision}`,
+      draftKey: `${request.id}:${request.currentRevision}:${action}`,
+      confirm: (text) => void review(request, action === 'comment' ? 'approve' : action, text),
+    });
+  }
+
+  function batch(action: 'reject' | 'comment') {
+    setPrompt({
+      action,
+      batch: true,
+      description: `${count} ausgewählt`,
+      draftKey: JSON.stringify([action, selection.map(({ id, currentRevision }) => [id, currentRevision])]),
+      confirm: (text) => void reviewBatch(action === 'comment' ? 'approve' : action, text),
+    });
+  }
+
+  const bar = count > 0 && (
+    <BulkBar
+      label="Ausgewählte Zeitkorrekturen"
+      onClear={clear}
+      state={{
+        kind: 'ready',
+        count,
+        actions: [
+          {
+            label: 'Auswahl freigeben',
+            icon: Check,
+            disabled,
+            onClick: () => void reviewBatch('approve'),
+          },
+          { label: 'Auswahl ablehnen', icon: X, disabled, onClick: () => batch('reject') },
+          { label: 'Kommentar', icon: MessageSquare, disabled, onClick: () => batch('comment') },
+        ],
+      }}
+    />
+  );
+  const dialog = prompt && (
+    <DecisionReasonDialog
+      {...commentCopy[prompt.action]}
+      {...(prompt.batch && prompt.action === 'reject' && { title: 'Auswahl ablehnen' })}
+      description={prompt.description}
+      fieldId="correction-decision-comment"
+      label={prompt.batch ? 'Kommentar für Auswahl' : 'Kommentar'}
+      missing="Bitte gib einen Kommentar ein."
+      initialReason={drafts[prompt.draftKey] ?? ''}
+      isBusy={false}
+      submitError={null}
+      onClose={() => setPrompt(undefined)}
+      onConfirm={(text) => {
+        setDrafts((current) => ({ ...current, [prompt.draftKey]: text }));
+        setPrompt(undefined);
+        prompt.confirm(text);
+      }}
+    />
+  );
+  return { decide, bar, dialog };
 }

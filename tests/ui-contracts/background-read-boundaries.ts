@@ -5,7 +5,7 @@ import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
 import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
-import { readTimeApprovalContract } from './time-approval-boundaries';
+import { readOwnCorrectionContract, readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
@@ -93,6 +93,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
+  if (kind === 'time-correction-history') return readOwnCorrectionContract();
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);

@@ -626,7 +626,7 @@ export const DIALOG_INVENTORY = {
       { route: '/zeiterfassung', role: 'employee', opener: 'field.time-correction' },
     ],
   },
-  'components/zeiterfassung/vacation-approvals.tsx#VacationDecisionReasonDialog|{title}': {
+  'components/zeiterfassung/decision-reason-dialog.tsx#DecisionReasonDialog|{title}': {
     audits: [{ route: '/zeiterfassung', role: 'admin', opener: 'time.vacation-reason' }],
   },
   'components/zeiterfassung/vacation-section-request-dialog.tsx#OwnVacationRequestDialog|Urlaub beantragen': {

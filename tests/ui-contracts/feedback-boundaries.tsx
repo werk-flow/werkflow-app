@@ -65,6 +65,7 @@ import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-bound
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
+  'correction-history',
   'time-approvals',
   'time-approval-echo',
   'entry-details',
@@ -582,6 +583,8 @@ function CorrectionTimelineHost(): React.JSX.Element {
 
 function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Element {
   switch (name) {
+    case 'correction-history':
+      return <TimeCorrectionRequests organizationId="contract-organization" mode="history" />;
     case 'time-approvals':
       return (
         <>

@@ -152,6 +152,7 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
+    correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
       sessions: PendingSession[];
       changeRequests: ChangeRequestWithDetails[];
@@ -176,6 +177,7 @@ window.uiContractTimeApprovals = {
 export function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
+  | { success: false; error: 'fetch_failed' }
   | { success: true; sessions: PendingSession[] }
   | { success: true; requests: ChangeRequestWithDetails[] }
   | { success: true; requests: TimeCorrectionRequest[] } {
@@ -186,7 +188,23 @@ export function readTimeApprovalContract(
   }
   if (kind === 'pending-change-requests')
     return { success: true, requests: structuredClone(state.changeRequests) };
-  return { success: true, requests: structuredClone(state.corrections) };
+  if (window.correctionRead === 'fail') return { success: false, error: 'fetch_failed' };
+  const requests = structuredClone(state.corrections);
+  if (window.correctionRead === 'pair')
+    requests.push({ ...correctionRequest, id: 'second', currentRevision: 2, subjectName: 'Max Muster' });
+  return { success: true, requests };
+}
+
+export function readOwnCorrectionContract() {
+  const request: TimeCorrectionRequest = {
+    ...correctionRequest,
+    canReview: false,
+    canWithdraw: true,
+    canResubmit: true,
+    status: 'clarification_required',
+    decisionComment: 'Um wie viel Uhr?',
+  };
+  return { success: true, page: { requests: [request], total: 1 } };
 }
 
 export async function reviewEntriesContract(
