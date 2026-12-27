@@ -42,9 +42,13 @@ export const refuseCustomer = (error: Refusal): Response =>
 export const answerCustomer = (body: Record<string, unknown>): Response =>
   Response.json(body, { headers: privateHeaders });
 
-/** The answer to a failed database call: the one for every token that opens nothing, a sent case, or a retryable failure. */
+/** Pass on the database's refusals. Keep unexpected errors on the server. */
 export function refuseCall(error: { message: string }, label: string): Response {
-  if (error.message === 'photo_link_invalid' || error.message === 'photo_case_received')
+  if (
+    error.message === 'photo_link_invalid' ||
+    error.message === 'photo_case_received' ||
+    error.message === 'photo_missing'
+  )
     return refuseCustomer(error.message);
   logError(label, error);
   return refuseCustomer('unavailable');
