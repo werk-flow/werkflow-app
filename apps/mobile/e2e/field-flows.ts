@@ -47,6 +47,12 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
       'handover.yaml',
     ],
   },
+  'E16-F03': {
+    does: 'Sees the required update and the unsent time, which goes out once the server accepts the app',
+    platforms: BOTH,
+    screens: { '_layout.tsx': 'screen-aktualisieren', '(app)/(heute)/index.tsx': 'screen-heute' },
+    flows: ['update-required.yaml'],
+  },
   'E16-F04': {
     does: 'Sees how many visits they have today and taps their clock, also without signal and after a restart',
     platforms: BOTH,

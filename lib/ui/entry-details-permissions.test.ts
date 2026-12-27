@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { getEntryDetailsPermissions } from '@/components/kalender/entry-details-permissions';
+import { useEntryDetailsDisplayedBreaks } from '@/components/kalender/use-entry-details-displayed-breaks';
+import { useEntryDetailsDraft } from '@/components/kalender/use-entry-details-draft';
 import { useEntryDetailsSession } from '@/components/kalender/use-entry-details-session';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import type { OrgRole } from '@/lib/roles';
@@ -74,6 +76,27 @@ function permissions(
   const { canEdit, editsByCorrectionOnly, canApprove } = result;
   return { canEdit, editsByCorrectionOnly, canApprove };
 }
+
+test('a delegate sees a closed block and its working time with only the boundary time of the next job', () => {
+  const session = {
+    clockIn: START,
+    clockOut: null,
+    jobId: null,
+    durationMinutes: 45,
+    boundaryAt: '2026-10-05T06:45:00.000Z',
+  };
+  renderToStaticMarkup(
+    createElement(function Reader() {
+      const snapshot = useEntryDetailsSession(session);
+      const draft = useEntryDetailsDraft({ open: true, startInEditMode: false, snapshot });
+      const { totalWorkMinutes } = useEntryDetailsDisplayedBreaks(snapshot, draft);
+      expect(snapshot.isActiveBlock).toBe(false);
+      expect(snapshot.actualClockOutEntry).toBeNull();
+      expect(totalWorkMinutes).toBe(45);
+      return null;
+    }),
+  );
+});
 
 test.each(['admin', 'buero'] as const)('%s reviews a corrected block but edits it no more', (viewer) => {
   expect(permissions(RECORDED, viewer)).toEqual({

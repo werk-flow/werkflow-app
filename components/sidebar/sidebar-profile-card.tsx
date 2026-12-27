@@ -105,7 +105,7 @@ export function SidebarProfileCard({
     return <ProfileCardSkeleton />;
   }
 
-  const fullName = `${profile.firstName} ${profile.lastName}`.trim() || 'Benutzerkonto';
+  const fullName = `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || 'Benutzerkonto';
   const initials = `${profile.firstName?.[0] ?? ''}${profile.lastName?.[0] ?? ''}`.trim();
   const isIn = (section: string): boolean => pathname === section || pathname.startsWith(`${section}/`);
   const isActive = isIn('/meldungen') || isMenuOpen;

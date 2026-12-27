@@ -8,7 +8,7 @@ import {
   type PlaywrightTarget,
 } from '../lib/testing/runner/run-policy';
 import { getR2Endpoint } from '../lib/storage/r2';
-import { assertDevMigrationHistoryParity } from '../lib/testing/local-stack/dev-migration-history';
+import { assertStagingMigrationsMatch } from '../lib/testing/local-stack/staging-migrations';
 import { getAppListener } from '../lib/testing/runner/app-listener';
 import { workspaceAppOrigin, workspacePorts } from '../lib/testing/runner/app-port';
 import {
@@ -278,7 +278,7 @@ export async function runBackendPreflight(input: {
   assertRouting(input.target);
   await assertSupabaseReachable(input.target);
   if (input.target === 'cloud') {
-    await assertDevMigrationHistoryParity(repositoryRoot);
+    await assertStagingMigrationsMatch(repositoryRoot);
   }
   await assertStorageReachable(input.target);
   if (input.target === 'local') {

@@ -4,7 +4,7 @@ import { Output, asSchema, streamText } from 'ai';
 
 import { acceptedByProvider, classifyAttemptFailure } from '@/lib/ai/attempt-failure';
 import { type AiTokenUsage, reportedUsage } from '@/lib/ai/cost';
-import { AI_EXTRACT_LIMITS } from '@/lib/ai/limits';
+import { AI_EXTRACT_LIMITS, type AiExtractLimits } from '@/lib/ai/limits';
 import {
   type AiDocument,
   type AiModel,
@@ -31,7 +31,11 @@ export type ExtractionSpec = {
   schema: z.ZodType;
   /** Recorded with the call's ledger row, like the chat's prompt version (B18). */
   promptVersion: string;
+  /** Tighter caps than `AI_EXTRACT_LIMITS`, for a caller who waits. */
+  limits?: AiExtractLimits;
 };
+
+const limitsOf = (spec: ExtractionSpec): AiExtractLimits => spec.limits ?? AI_EXTRACT_LIMITS;
 
 export type ExtractionResult =
   | { status: 'read'; answer: unknown }
@@ -65,6 +69,7 @@ async function streamExtraction(
   document: AiDocument,
   run: Pick<AiToolRun, 'signal' | 'progress'>,
 ): Promise<Streamed> {
+  const limits = limitsOf(spec);
   const result = streamText({
     model,
     instructions: spec.instructions,
@@ -78,14 +83,14 @@ async function streamExtraction(
       },
     ],
     output: Output.object({ schema: spec.schema }),
-    maxOutputTokens: AI_EXTRACT_LIMITS.maxOutputTokens,
+    maxOutputTokens: limits.maxOutputTokens,
     maxRetries: 0,
     abortSignal: run.signal,
-    timeout: { stepMs: AI_EXTRACT_LIMITS.stepTimeoutMs, chunkMs: AI_EXTRACT_LIMITS.chunkTimeoutMs },
+    timeout: { stepMs: limits.stepTimeoutMs, chunkMs: limits.chunkTimeoutMs },
     providerOptions: {
       anthropic: {
         thinking: { type: 'adaptive' },
-        effort: AI_EXTRACT_LIMITS.effort,
+        effort: limits.effort,
         // The provider's own structured output, never a tool that carries the answer.
         structuredOutputMode: 'outputFormat',
       },
@@ -130,10 +135,10 @@ async function ledgeredExtraction(
   const { text, usage, started, error, cut } = await streamExtraction(model, spec, document, run);
   const billed = error === null || started || acceptedByProvider(error);
   const charged = usage ?? {
-    inputTokens: billed ? AI_EXTRACT_LIMITS.maxInputTokens : 0,
+    inputTokens: billed ? limitsOf(spec).maxInputTokens : 0,
     cacheReadTokens: 0,
     cacheWriteTokens: 0,
-    outputTokens: billed ? AI_EXTRACT_LIMITS.maxOutputTokens : 0,
+    outputTokens: billed ? limitsOf(spec).maxOutputTokens : 0,
   };
   const stopped = run.signal.aborted;
   const outcome = stopped
@@ -179,7 +184,7 @@ export async function runExtraction(
   if (run.signal.aborted) return { status: 'stopped' };
   if (counted === 'failed') return { status: 'failed' };
   if (counted === 'refused') return { status: 'unreadable' };
-  if (counted + COUNT_MARGIN_TOKENS > AI_EXTRACT_LIMITS.maxInputTokens) return { status: 'too_long' };
+  if (counted + COUNT_MARGIN_TOKENS > limitsOf(spec).maxInputTokens) return { status: 'too_long' };
   const called = await run.modelCall((record) => ledgeredExtraction(model, spec, document, run, record));
   if (called === 'over_cap' || called === 'stopped') return { status: called };
   return called;
