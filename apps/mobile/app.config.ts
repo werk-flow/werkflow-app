@@ -1,5 +1,6 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { AndroidConfig, withAndroidManifest, withInfoPlist, type ExportedConfig } from 'expo/config-plugins';
+import backgrounds from './assets/launch/backgrounds.json';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './src/variant.ts';
 
 /** One family per font, with the weights the design uses. iOS reads both names from the file. */
@@ -77,6 +78,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
   if (raw !== undefined && (!/^\d+$/.test(raw) || buildNumber < 1 || buildNumber > 2_100_000_000))
     throw new Error('APP_BUILD_NUMBER must be a whole number from 1 to 2,100,000,000.');
   const { applicationId, name } = APP_VARIANTS[variant];
+  const icon = `./assets/launch/${variant}`;
   const app: ExpoConfig = {
     ...config,
     name,
@@ -84,6 +86,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     version: '0.1.0',
     scheme: applicationId,
     orientation: 'portrait',
+    icon: `${icon}.png`,
     userInterfaceStyle: 'automatic',
     ios: {
       bundleIdentifier: applicationId,
@@ -93,6 +96,11 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
     // Nothing of the app belongs in a backup: a new phone signs in.
     android: {
       package: applicationId,
+      adaptiveIcon: {
+        foregroundImage: `${icon}-foreground.png`,
+        monochromeImage: `${icon}-monochrome.png`,
+        backgroundColor: backgrounds.light,
+      },
       ...(raw === undefined ? {} : { versionCode: buildNumber }),
       allowBackup: false,
       // expo-secure-store adds biometrics and expo-network declares Wi-Fi access it never uses.
@@ -109,7 +117,17 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       ],
     },
     plugins: [
-      'expo-router',
+      // Its generated list of all routes is no screen of the app and would keep the start screen up.
+      ['expo-router', { sitemap: false }],
+      [
+        'expo-splash-screen',
+        {
+          image: './assets/launch/splash.png',
+          imageWidth: 120,
+          backgroundColor: backgrounds.light,
+          dark: { backgroundColor: backgrounds.dark },
+        },
+      ],
       // Without its generated `exp+<slug>` scheme the development client opens through each
       // variant's own scheme, so two installed variants never answer the same link.
       ['expo-dev-client', { addGeneratedScheme: false }],

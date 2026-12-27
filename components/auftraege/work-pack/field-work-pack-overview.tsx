@@ -2,6 +2,7 @@ import { FieldLiveOverview, CopyFieldAddress } from './field-live-overview';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 
+import { phoneHref, routeHref } from '@/lib/ui/contact-links';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { CalendarClock, KeyRound, MapPin, Navigation, Phone, UserRound } from 'lucide-react';
 import { type ReactElement } from 'react';
@@ -126,13 +127,13 @@ function FieldWorkPackOverviewFacts({
 
 /** Call, route and copy-address actions for the job's contact and site. */
 function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): ReactElement {
-  const { phone, telephoneHref } = calling(job);
+  const phone = job.contactPhone ?? job.customerPhone;
   return (
     <div className="mt-3 flex gap-2 border-t pt-3 sm:mt-4 sm:pt-4">
       {phone && (
         <Button asChild className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4">
           <a
-            href={`tel:${telephoneHref}`}
+            href={phoneHref(phone)}
             aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
           >
             <Phone className="size-4" />
@@ -148,7 +149,7 @@ function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): React
             className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
           >
             <a
-              href={`geo:0,0?q=${encodeURIComponent(job.siteAddress)}`}
+              href={routeHref(job.siteAddress)}
               aria-label={`Navigation zu ${job.siteAddress} öffnen`}
             >
               <Navigation className="size-4" />
@@ -162,20 +163,12 @@ function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): React
   );
 }
 
-function calling(job: FieldWorkPackJob) {
-  const phone = job.contactPhone ?? job.customerPhone;
-  const telephoneHref = phone
-    ? `${phone.trimStart().startsWith('+') ? '+' : ''}${phone.replace(/\D/g, '')}`
-    : null;
-  return { phone, telephoneHref };
-}
-
 export function fieldVisit(
   job: FieldWorkPackJob,
   cards: EmployeeDispatchCard[] | undefined,
   siteAccess: FieldSiteAccessSlots | undefined,
 ) {
-  const { phone, telephoneHref } = calling(job);
+  const phone = job.contactPhone ?? job.customerPhone;
   const schedule = fieldSchedule(job, cards);
   const name = job.contactName ?? job.customerName ?? 'Nicht hinterlegt';
   const customer = contactCustomerLine(job.contactName, job.customerName);
@@ -187,7 +180,7 @@ export function fieldVisit(
         {job.siteAddress && (
           <Button asChild variant="outline" className="min-w-0 flex-1">
             <a
-              href={`geo:0,0?q=${encodeURIComponent(job.siteAddress)}`}
+              href={routeHref(job.siteAddress)}
               aria-label={`Navigation zu ${job.siteAddress} öffnen`}
             >
               <Navigation />
@@ -198,7 +191,7 @@ export function fieldVisit(
         {phone && (
           <Button asChild variant="outline" className="min-w-0 flex-1">
             <a
-              href={`tel:${telephoneHref}`}
+              href={phoneHref(phone)}
               aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
             >
               <Phone />
@@ -216,7 +209,7 @@ export function fieldVisit(
         {customer && <p>{customer}</p>}
         {phone && (
           <Button variant="link" size="sm" flushStart asChild>
-            <a href={`tel:${telephoneHref}`}>
+            <a href={phoneHref(phone)}>
               <Phone />
               {phone}
             </a>
