@@ -2,6 +2,7 @@ import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { uuidSchema } from '@werkflow/contracts/uuid';
 import { fieldWorkPackSchema, type FieldWorkPack } from '@werkflow/contracts/work-pack';
+import { isSameLocalDay } from '@werkflow/domain/berlin';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { createClock } from '@/clock/clock';
 import type { NoAnswer } from '@/session/auth';
@@ -22,6 +23,8 @@ export type PackState = {
 };
 
 const NO_PACK: PackState = { pack: null, loading: true, noAnswer: null, notStored: false };
+
+const GONE: PackState = { ...NO_PACK, loading: false, noAnswer: 'gone' };
 
 /**
  * A kept pack older than this is asked for again with the next day the server answers. The day's own
@@ -110,21 +113,33 @@ export function createPacks({
     set(jobId, { pack });
   }
 
+  /** Forget even an in-flight answer from before the loss of access. */
+  function clear(jobId: string, state: PackState): void {
+    asking.delete(jobId);
+    clearTimeout(open.get(jobId)?.ending);
+    set(jobId, state);
+  }
+
+  async function refuse(jobId: string): Promise<void> {
+    const held = holder();
+    if (!held) return;
+    refused.set(jobId, dayVersion());
+    clear(jobId, GONE);
+    await store.remove(held.owner, [jobId]).catch(() => undefined);
+  }
+
   async function askServer(
     jobId: string,
     { binding, owner }: NonNullable<ReturnType<typeof holder>>,
+    current: () => boolean,
   ): Promise<Outcome> {
     const version = dayVersion();
     const visit = session.visit();
     set(jobId, { loading: true });
     const answer = await request(binding, { path: `/api/field-sync/v1/jobs/${jobId}` }, fieldWorkPackSchema);
-    if (answer.kind === 'ended' || !session.isLive(binding)) return 'ended';
+    if (answer.kind === 'ended' || !session.isLive(binding) || !current()) return 'ended';
     if (answer.kind === 'refused' && answer.verdict.code === FORBIDDEN.code) {
-      refused.set(jobId, dayVersion());
-      clearTimeout(open.get(jobId)?.ending);
-      set(jobId, { pack: null, loading: false, noAnswer: 'gone', notStored: false });
-      // If that fails, the next round deletes it, or its end does.
-      await store.remove(owner, [jobId]).catch(() => undefined);
+      await refuse(jobId);
       return 'gone';
     }
     const pack = answer.kind === 'ok' ? answer.value : null;
@@ -133,7 +148,8 @@ export function createPacks({
     // Another person's pack is a fault of the server, and one that ended by this phone's clock cannot show.
     if (!pack || !isTheirs || Date.parse(pack.validUntil) <= Date.now()) {
       const noAnswer = answer.kind === 'offline' ? 'offline' : 'failed';
-      set(jobId, { loading: false, noAnswer });
+      if (refused.has(jobId)) set(jobId, GONE);
+      else set(jobId, { loading: false, noAnswer });
       return noAnswer;
     }
     refused.delete(jobId);
@@ -161,7 +177,7 @@ export function createPacks({
     if (now?.binding === held.binding) return now.done;
     const asked = {
       binding: held.binding,
-      done: askServer(jobId, held).finally(() => {
+      done: askServer(jobId, held, (): boolean => asking.get(jobId) === asked).finally(() => {
         if (asking.get(jobId) === asked) asking.delete(jobId);
       }),
     };
@@ -174,10 +190,17 @@ export function createPacks({
     const held = holder();
     if (!held) return;
     const answered = ask(jobId, held);
-    const pack = await store.read(held.owner, jobId).catch(() => null);
+    const pack = refused.has(jobId) ? null : await store.read(held.owner, jobId).catch(() => null);
     const state = open.get(jobId)?.state;
     // The server may have been faster.
-    if (pack && state && !state.pack && state.noAnswer !== 'gone' && session.isLive(held.binding))
+    if (
+      pack &&
+      state &&
+      !state.pack &&
+      !refused.has(jobId) &&
+      session.isLive(held.binding) &&
+      (belongsHere(jobId) || (!day.state().day && isSameLocalDay(new Date(pack.confirmedAt), new Date())))
+    )
       show(jobId, pack);
     await answered;
   }
@@ -190,9 +213,12 @@ export function createPacks({
     try {
       const kept = await store.kept(owner);
       const today = day.state().day;
-      if (!today) return new Map(kept.map((pack) => [pack.jobId, pack]));
-      const stays = ({ jobId, validUntil }: KeptPack): boolean =>
-        belongsHere(jobId) || (runningJob(clock) === undefined && validUntil > Date.parse(today.validUntil));
+      const stays = ({ jobId, validUntil, savedAt }: KeptPack): boolean => {
+        if (refused.has(jobId)) return false;
+        if (belongsHere(jobId)) return true;
+        if (!today) return runningJob(clock) === undefined || isSameLocalDay(new Date(savedAt), new Date());
+        return runningJob(clock) === undefined && validUntil > Date.parse(today.validUntil);
+      };
       const leaving = kept.filter((pack) => !stays(pack));
       if (leaving.length > 0)
         await store.remove(
@@ -209,7 +235,8 @@ export function createPacks({
   function isDue(jobId: string, kept: Map<string, KeptPack> | null): boolean {
     if (refused.get(jobId) === dayVersion()) return false;
     const shown = open.get(jobId);
-    if (shown && (shown.state.noAnswer !== null || shown.visit !== session.visit())) return true;
+    if (shown && (!shown.state.pack || shown.state.noAnswer !== null || shown.visit !== session.visit()))
+      return true;
     // A store that does not answer would take none of them.
     if (!kept || !belongsHere(jobId)) return false;
     const pack = kept.get(jobId);
@@ -244,10 +271,16 @@ export function createPacks({
     const now = runningJob(clock);
     if (now === running || now === undefined) return;
     running = now;
+    const pending = now && asking.get(now);
     const kept = await tidy(held.owner);
     if (now === null || !kept || !session.isLive(held.binding)) return;
     const outlivesDay = (kept.get(now)?.validUntil ?? 0) > Date.parse(day.state().day?.validUntil ?? '');
-    if (!outlivesDay && (await ask(now, held)) === 'offline') running = undefined;
+    if (outlivesDay) return;
+    if (pending) await pending.done;
+    if (!session.isLive(held.binding) || running !== now || runningJob(clock) !== now || refused.has(now))
+      return;
+    if ((await ask(now, held)) === 'offline' && session.isLive(held.binding) && running === now)
+      running = undefined;
   }
 
   /** Follows the session, the day and the clock. Another person or organization starts with nothing. */
@@ -259,6 +292,7 @@ export function createPacks({
       running = undefined;
       latest += 1;
       refused.clear();
+      asking.clear();
       for (const [jobId, shown] of open) {
         clearTimeout(shown.ending);
         delete shown.visit;
@@ -270,9 +304,15 @@ export function createPacks({
     }
     if (!held) return;
     // The timer of an app that slept past a pack's end comes late.
-    for (const [jobId, { state }] of open)
-      if (state.pack && Date.parse(state.pack.validUntil) <= Date.now()) set(jobId, { pack: null });
     const { day: today, loading, noAnswer } = day.state();
+    for (const [jobId, { state }] of open) {
+      if (state.pack && Date.parse(state.pack.validUntil) <= Date.now()) set(jobId, { pack: null });
+      if (belongsHere(jobId) || refused.has(jobId)) continue;
+      const removed = seenDay !== today && seenDay?.assignments.some((job) => job.jobId === jobId);
+      const overnight = state.pack && !isSameLocalDay(new Date(state.pack.confirmedAt), new Date());
+      if (removed || (overnight && runningJob(clock) !== undefined))
+        clear(jobId, today ? NO_PACK : { ...NO_PACK, loading: false, noAnswer: 'offline' });
+    }
     const answered = today !== null && !loading && noAnswer === null && today !== fetchedFor;
     if (answered) {
       seenDay = fetchedFor = today;
@@ -292,10 +332,11 @@ export function createPacks({
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    state: (jobId: string): PackState => open.get(jobId)?.state ?? NO_PACK,
+    refuse,
+    state: (jobId: string): PackState => open.get(jobId)?.state ?? (refused.has(jobId) ? GONE : NO_PACK),
     /** Shows the pack of `jobId` while a screen is open. The returned function ends that. */
     watch(jobId: string): () => void {
-      const shown = open.get(jobId) ?? { state: NO_PACK, watchers: 0 };
+      const shown = open.get(jobId) ?? { state: refused.has(jobId) ? GONE : NO_PACK, watchers: 0 };
       shown.watchers += 1;
       open.set(jobId, shown);
       if (shown.watchers === 1) void load(jobId);
