@@ -7,6 +7,7 @@ import { KalenderContentSkeleton } from '@/components/loading-states/kalender-co
 import { useOrganization } from '@/components/organization/organization-context';
 import { CalendarPage, CalendarColumn, CalendarPageHeader } from '@/components/shared/calendar-page';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -30,9 +31,10 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
     <CalendarPage embedded={embedded}>
       <CalendarHeaderSkeleton office={office} />
       <CalendarColumn>
-        <div className="flex-1 overflow-hidden">
+        {/* The live calendar's own region, so a week wider than the column stays inside it. */}
+        <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
           <KalenderContentSkeleton view={view} isAdminOrManager={office} columns={columns} />
-        </div>
+        </ScrollRegion>
       </CalendarColumn>
     </CalendarPage>
   );
