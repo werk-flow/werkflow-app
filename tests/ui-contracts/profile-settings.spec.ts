@@ -255,6 +255,9 @@ test('a failed shell refresh keeps the draft inert even after an older browser r
   await retry.click();
   await expect(retry).toHaveCount(0);
   await expect(firstName(page)).toHaveValue('Marlene');
+  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
+  await expect(retry).toBeVisible();
+  await expect(main(page).locator('[inert]').getByLabel('Vorname')).toHaveValue('Marlene');
 });
 
 test('a failed refresh holds an open crop until the profile is current again', async ({ page }) => {
@@ -296,7 +299,22 @@ test('a refused picture with a failed cleanup can be deleted after closing the c
     cropDialog(page).getByText('Das ungespeicherte Bild konnte nicht gelöscht werden'),
   ).toBeVisible();
   await expect(save).toBeDisabled();
-  await cropDialog(page).getByRole('button', { name: 'Abbrechen' }).click();
+  await page.evaluate(() => {
+    window.profileWorld.holdCleanup = true;
+  });
+  const retry = cropDialog(page).getByRole('button', RETRY);
+  await retry.click();
+  await page.waitForFunction(() => !!window.profileWorld.releaseCleanup);
+  await expect(retry).toBeDisabled();
+  const cancel = cropDialog(page).getByRole('button', { name: 'Abbrechen' });
+  await expect(cancel).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(cropDialog(page)).toBeVisible();
+  await page.evaluate(() => {
+    window.profileWorld.holdCleanup = false;
+    window.profileWorld.releaseCleanup?.();
+  });
+  await cancel.click();
   const person = await page.evaluate(() => {
     window.profileWorld.refuseCleanup = false;
     return window.profileWorld.row.id;
@@ -307,5 +325,22 @@ test('a refused picture with a failed cleanup can be deleted after closing the c
     `upload ${person}`,
     `remove ${person}`,
     `remove ${person}`,
+    `remove ${person}`,
   ]);
+});
+
+test('returning to an open crop keeps the picture usable', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  const save = cropDialog(page).getByRole('button', { name: 'Profilbild speichern' });
+  await expect(save).toBeEnabled();
+  const navigate = page.getByRole('button', { name: 'Seite wechseln', includeHidden: true });
+  await navigate.dispatchEvent('click');
+  await expect(page.getByRole('main', { includeHidden: true })).toBeHidden();
+  await navigate.dispatchEvent('click');
+  await expect(page.getByRole('main', { includeHidden: true })).toBeVisible();
+  await save.click();
+  await expectHeldWrite(page, 'profile-picture');
+  await answerHeldWrite(page, null);
+  await expect(banner(page, 'Dein Profilbild wurde aktualisiert.')).toBeVisible();
 });

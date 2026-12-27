@@ -32,7 +32,8 @@ const UserProfileContext = createContext<UserProfileContextValue | null>(null);
 // Provider props
 type UserProfileProviderProps = {
   children: ReactNode;
-  initialProfile?: UserProfile | null;
+  /** Each shell failure has its own identity, even after a successful browser retry. */
+  initialProfile?: UserProfile | { failed: true } | null;
 };
 
 async function readProfile(): Promise<UserProfile | null> {
@@ -67,16 +68,17 @@ type ProfileRead = {
   request: symbol | null;
 };
 
-export function UserProfileProvider({ children, initialProfile = null }: UserProfileProviderProps) {
+export function UserProfileProvider({ children, initialProfile: result = null }: UserProfileProviderProps) {
+  const initialProfile = result && 'failed' in result ? null : result;
   const [read, setRead] = useState<ProfileRead>(() => ({
     profile: initialProfile,
     failed: false,
     request: initialProfile === null ? Symbol() : null,
   }));
-  const [adoptedProfile, setAdoptedProfile] = useState(initialProfile);
-  if (initialProfile !== adoptedProfile) {
+  const [adopted, setAdopted] = useState(result);
+  if (result !== adopted) {
     // The latest server read supersedes any browser read, including when the shell lost its profile.
-    setAdoptedProfile(initialProfile);
+    setAdopted(result);
     setRead({ profile: initialProfile ?? read.profile, failed: initialProfile === null, request: null });
   }
 

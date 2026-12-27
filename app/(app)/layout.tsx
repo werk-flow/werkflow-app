@@ -77,7 +77,7 @@ async function AppProviders({ children }: { children: React.ReactNode }) {
       >
         <OrganizationClientScope organizationId={activeOrgId}>
           <RealtimeProvider>
-            <UserProfileProvider initialProfile={profile}>
+            <UserProfileProvider initialProfile={profile ?? { failed: true }}>
               <OpenDialogProvider>
                 <OrganizationRealtimeBridge />
                 {/* Optional runtime reads must not hold every route refresh. */}

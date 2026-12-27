@@ -22,22 +22,27 @@ import { ErrorText } from '@/components/ui/error-text';
 /** The person's picture with its buttons, and the dialog that crops a new one. */
 export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
   const upload = useProfileAvatarUpload(profile);
-  const { cropSource, closeCrop, isUploading, retryCleanup } = upload;
+  const { mountCrop, cropOpen, cropSource, closeCrop, isUploading, retryCleanup } = upload;
+  const pending = isUploading || upload.isCleaning;
   const { readFailed, refreshProfile } = useUserProfile();
   const cleanup = retryCleanup && (
-    <SectionError title="Das ungespeicherte Bild konnte nicht gelöscht werden" onRetry={retryCleanup}>
+    <SectionError
+      title="Das ungespeicherte Bild konnte nicht gelöscht werden"
+      onRetry={retryCleanup}
+      retryPending={upload.isCleaning}
+    >
       Versuch noch einmal, die hochgeladene Datei zu löschen.
     </SectionError>
   );
 
   return (
     <>
-      {!cropSource && cleanup ? (
+      {!cropOpen && cleanup ? (
         cleanup
       ) : (
         <ProfilePictureEditor
           profile={profile}
-          error={cropSource ? null : upload.error}
+          error={cropOpen ? null : upload.error}
           isUploading={isUploading}
           isRemoving={upload.isRemoving}
           onFiles={upload.chooseFiles}
@@ -45,13 +50,13 @@ export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
         />
       )}
 
-      {cropSource !== null && (
+      {cropOpen && (
         <Dialog
           open
           onOpenChange={(open) => {
             if (!open) closeCrop();
           }}
-          pending={isUploading}
+          pending={pending}
         >
           {/* The crop area becomes focusable only once the image has loaded. */}
           <DialogContent size="2xl" initialFocus="dialog">
@@ -62,14 +67,16 @@ export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
               </DialogDescription>
             </DialogHeader>
 
-            <ProfileAvatarCropControls
-              cropSource={cropSource}
-              crop={upload.crop}
-              zoom={upload.zoom}
-              setCrop={upload.setCrop}
-              setZoom={upload.setZoom}
-              setCroppedAreaPixels={upload.setCroppedAreaPixels}
-            />
+            <div ref={mountCrop}>
+              <ProfileAvatarCropControls
+                cropSource={cropSource}
+                crop={upload.crop}
+                zoom={upload.zoom}
+                setCrop={upload.setCrop}
+                setZoom={upload.setZoom}
+                setCroppedAreaPixels={upload.setCroppedAreaPixels}
+              />
+            </div>
             {readFailed ? (
               <SectionError title="Dein Profilbild konnte nicht geladen werden" onRetry={refreshProfile}>
                 Dein Ausschnitt bleibt erhalten.
@@ -79,7 +86,7 @@ export function ProfileAvatarSection({ profile }: { profile: UserProfile }) {
             )}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={closeCrop} disabled={isUploading}>
+              <Button type="button" variant="outline" onClick={closeCrop} disabled={pending}>
                 Abbrechen
               </Button>
               <Button
