@@ -347,7 +347,11 @@ reset role;
 insert into public.clients (id, organization_id, name, client_type, customer_number, address)
 values (pg_temp.id(40), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-25', null),
        (pg_temp.id(41), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12'),
-       (pg_temp.id(42), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12');
+       (pg_temp.id(42), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', null, 'Wiesenweg 12'),
+       (pg_temp.id(62), pg_temp.id(10), 'Sonnenhof GmbH', 'gewerblich', null, null),
+       (pg_temp.id(63), pg_temp.id(10), 'Sonnenhof  GmbH', 'gewerblich', null, null),
+       (pg_temp.id(64), pg_temp.id(10), 'Seeblick GmbH', 'gewerblich', null, 'Kanalweg 12'),
+       (pg_temp.id(65), pg_temp.id(10), 'Seeblick GmbH', 'gewerblich', null, 'Kanalweg  12');
 insert into public.clients (id, organization_id, name, client_type, customer_number)
 select pg_temp.id(n), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-' || n from generate_series(43, 61) n;
 -- Give the transaction's later root touch a distinguishable stamp.
@@ -360,6 +364,10 @@ begin
   perform pg_temp.expect('namesakes beyond the first page count', pg_temp.search('Nordwind', 1) #> '{rows,0,customer_number}', '"K-25"');
   perform pg_temp.expect('same address with no identifying number',
     pg_temp.search('Nordwind') #> '{rows,1,ambiguous}', 'true');
+  perform pg_temp.expect('internal spaces in a name do not distinguish customers',
+    pg_temp.search('Sonnenhof') #> '{rows,0,ambiguous}', 'true');
+  perform pg_temp.expect('internal spaces in an address do not distinguish customers',
+    pg_temp.search('Seeblick') #> '{rows,1,ambiguous}', 'true');
   perform pg_temp.expect('a customer beyond the first 20 by exact CRM number',
     pg_temp.search('k-61') #> '{rows,0,client_id}', to_jsonb(pg_temp.id(61)));
   perform pg_temp.save(pg_temp.number(40, 0, '10042'));

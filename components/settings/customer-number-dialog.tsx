@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FormPair } from '@/components/shared/form-pair';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
@@ -16,6 +17,8 @@ import {
   numberProblem,
   numberHint,
   detailErrors,
+  detailLimits,
+  type DetailField,
   type NumberDraft,
 } from '@/lib/settings/customer-number';
 
@@ -24,10 +27,12 @@ type Editor = {
   edit: (change: Partial<NumberDraft>) => void;
   errors: Record<string, string>;
   pending: boolean;
+  onInvalid: (key: string, message: string) => void;
 };
-function DatevFields({ draft, edit, errors, pending }: Editor) {
+function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
   const person = draft.holder_kind === 'person';
-  function field(key: Exclude<keyof NumberDraft, 'holder_kind' | 'number'>, label: string) {
+  const limits = detailLimits(draft.holder_kind);
+  function field(key: DetailField, label: string) {
     return (
       <Field
         density="form"
@@ -38,6 +43,11 @@ function DatevFields({ draft, edit, errors, pending }: Editor) {
       >
         <Input
           value={draft[key]}
+          maxLength={limits[key]}
+          onBlur={() => {
+            const message = detailErrors(draft)[key];
+            if (message) onInvalid(key, message);
+          }}
           disabled={pending}
           onChange={(event) => edit({ [key]: event.target.value })}
         />
@@ -80,17 +90,13 @@ function NumberFields({
   customer,
   length,
   expanded,
-  draft,
-  edit,
-  errors,
-  pending,
-  onInvalid,
+  ...editor
 }: Editor & {
   customer: AccountingCustomer;
   length: number;
   expanded: number;
-  onInvalid: (message: string) => void;
 }) {
+  const { draft, edit, errors, pending, onInvalid } = editor;
   const previous = customer.account?.account_number;
   const number = draft.number.trim();
   const problem = numberProblem(number, length);
@@ -111,7 +117,7 @@ function NumberFields({
           disabled={pending}
           onChange={(event) => edit({ number: event.target.value })}
           onBlur={() => {
-            if (problem) onInvalid(problem);
+            if (problem) onInvalid('number', problem);
           }}
         />
       </Field>
@@ -129,13 +135,14 @@ function NumberFields({
         defaultOpen={expanded > 0}
         label="Anderer Name oder andere Adresse für DATEV"
       >
-        <DatevFields draft={draft} edit={edit} errors={errors} pending={pending} />
+        <DatevFields {...editor} />
       </FormDisclosure>
     </>
   );
 }
 
 type DialogProps = {
+  mappingFailed: boolean;
   customer: AccountingCustomer;
   length: number;
   pending: boolean;
@@ -143,7 +150,13 @@ type DialogProps = {
   save: (draft: NumberDraft, refused: (message: string, field?: string) => void) => Promise<void>;
 };
 
-export function CustomerNumberDialog({ customer, length, pending, close, save }: DialogProps) {
+const mappingFailure = (
+  <RegionLoadError title="Die Kontoeinstellungen konnten nicht geladen werden">
+    Deine Eingaben bleiben erhalten. Speichern kannst du erst, wenn die Einstellungen wieder geladen sind.
+  </RegionLoadError>
+);
+
+export function CustomerNumberDialog({ customer, length, pending, close, save, mappingFailed }: DialogProps) {
   const form = useFormDraft(() => numberDraft(customer));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -156,10 +169,8 @@ export function CustomerNumberDialog({ customer, length, pending, close, save }:
     focusFirstInvalidField(errors);
   }, [errors, pending]);
   const { draft } = form;
-  const number = draft.number.trim();
-  const previous = customer.account?.account_number;
-  const problem = numberProblem(number, length);
-  const title = previous ? 'Debitorennummer ändern' : 'Debitorennummer eintragen';
+  const title = customer.account ? 'Debitorennummer ändern' : 'Debitorennummer eintragen';
+  const problem = numberProblem(draft.number.trim(), length);
   function invalid(messages: Record<string, string>) {
     setErrors(messages);
     if (Object.keys(messages).some((key) => key !== 'number')) setExpanded((value) => value + 1);
@@ -178,9 +189,16 @@ export function CustomerNumberDialog({ customer, length, pending, close, save }:
   function edit(change: Partial<NumberDraft>) {
     form.edit(change);
     setError(null);
-    setErrors((current) =>
-      Object.fromEntries(Object.entries(current).filter(([field]) => !(field in change))),
-    );
+    setErrors((current) => {
+      const next = Object.fromEntries(Object.entries(current).filter(([field]) => !(field in change)));
+      if (change.holder_kind) {
+        delete next.name;
+        delete next.first_name;
+        const problem = detailErrors({ ...draft, ...change }).name;
+        if (draft.name && problem) next.name = problem;
+      }
+      return next;
+    });
   }
   const fields = (
     <NumberFields
@@ -191,7 +209,7 @@ export function CustomerNumberDialog({ customer, length, pending, close, save }:
       edit={edit}
       errors={errors}
       pending={pending}
-      onInvalid={(message) => setErrors((current) => ({ ...current, number: message }))}
+      onInvalid={(key, message) => setErrors((current) => ({ ...current, [key]: message }))}
     />
   );
   return (
@@ -209,7 +227,8 @@ export function CustomerNumberDialog({ customer, length, pending, close, save }:
           sections: [{ fields }],
           error,
           onSubmit: submit,
-          submit: { label: 'Speichern', pending, pendingLabel: 'Speichert…' },
+          feedback: mappingFailed && mappingFailure,
+          submit: { label: 'Speichern', pending, disabled: mappingFailed, pendingLabel: 'Speichert…' },
         },
       }}
     />

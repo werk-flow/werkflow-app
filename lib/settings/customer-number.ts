@@ -50,11 +50,27 @@ function hasAddress(draft: NumberDraft): boolean {
   );
 }
 
+export type DetailField = Exclude<keyof NumberDraft, 'holder_kind' | 'number'>;
+
+export function detailLimits(kind: NumberDraft['holder_kind']): Record<DetailField, number> {
+  return {
+    name: kind === 'person' ? 30 : 50,
+    first_name: 30,
+    street: 36,
+    address_addition: 36,
+    postal_code: 10,
+    city: 30,
+    country_code: 2,
+  };
+}
+
 export function detailErrors(draft: NumberDraft): Record<string, string> {
   const errors: Record<string, string> = {};
   const person = draft.holder_kind === 'person';
+  const limits = detailLimits(draft.holder_kind);
   if (person && !draft.name.trim()) errors.name = 'Gib den Nachnamen an.';
-  function check(field: 'name' | 'first_name' | 'street' | 'address_addition' | 'city', limit: number) {
+  function check(field: 'name' | 'first_name' | 'street' | 'address_addition' | 'city') {
+    const limit = limits[field];
     const refusal = textRefusal(draft[field], limit);
     if (refusal)
       errors[field] =
@@ -62,13 +78,15 @@ export function detailErrors(draft: NumberDraft): Record<string, string> {
           ? 'Gib höchstens ' + limit + ' Zeichen ein.'
           : 'DATEV kann eines der Zeichen nicht lesen.';
   }
-  check('name', person ? 30 : 50);
-  if (person) check('first_name', 30);
-  check('street', 36);
-  check('address_addition', 36);
-  if (!/^\d{0,10}$/.test(draft.postal_code)) errors.postal_code = 'Gib höchstens 10 Ziffern an.';
-  check('city', 30);
-  if (hasAddress(draft) && !/^[a-zA-Z]{2}$/.test(draft.country_code.trim()))
+  check('name');
+  if (person) check('first_name');
+  check('street');
+  check('address_addition');
+  if (!/^\d*$/.test(draft.postal_code) || draft.postal_code.length > limits.postal_code)
+    errors.postal_code = 'Gib höchstens ' + limits.postal_code + ' Ziffern an.';
+  check('city');
+  const country = draft.country_code.trim();
+  if (hasAddress(draft) && (country.length !== limits.country_code || !/^[a-zA-Z]+$/.test(country)))
     errors.country_code = countryError;
   return errors;
 }

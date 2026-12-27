@@ -215,6 +215,8 @@ function NumberResults({
   reload: () => void;
 }) {
   const [customer, select] = useState<Row | null>(null);
+  const [lastLength, setLastLength] = useState(length);
+  if (length !== null && length !== lastLength) setLastLength(length);
   const list = useOptimisticList({
     items: rows,
     getId: (row) => row.client_id,
@@ -255,10 +257,11 @@ function NumberResults({
           </div>
         ))}
       </div>
-      {customer && length !== null && (
+      {customer && lastLength !== null && (
         <CustomerNumberDialog
           customer={customer}
-          length={length}
+          length={lastLength}
+          mappingFailed={length === null}
           close={() => select(null)}
           save={save}
           pending={isPending}

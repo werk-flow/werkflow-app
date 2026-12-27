@@ -44,21 +44,15 @@ export function AccountingSettings({
       mapping={mapping}
     />
   ) : (
-    <ReadFailure numbers={numbers} header={header} />
+    <FormGroupsLayout header={header} groups={[failedMapping, numbers]} />
   );
 }
 
-function ReadFailure({ header, numbers }: { header: Header; numbers: FormGroupProps }) {
-  return (
-    <FormGroupsLayout
-      header={header}
-      groups={[
-        { ...group, state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' } },
-        numbers,
-      ]}
-    />
-  );
-}
+// Keep the same layout and keyed customer group through a failed mapping refresh.
+const failedMapping: FormGroupProps = {
+  ...group,
+  state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' },
+};
 
 type EditorProps = {
   numbers: FormGroupProps;
@@ -79,7 +73,7 @@ function Editor({ numbers, header, organizationId, initial, mapping }: EditorPro
   const [error, setError] = useState<string | null>(null);
   const [disclosureKey, setDisclosureKey] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  if (!mapping) return <ReadFailure numbers={numbers} header={header} />;
+  if (!mapping) return <FormGroupsLayout header={header} groups={[failedMapping, numbers]} />;
   // A refresh never advances the base of an unsaved draft. An accepted write alone can
   // advance that base while the person is already typing the next change.
   if (mapping !== last) {

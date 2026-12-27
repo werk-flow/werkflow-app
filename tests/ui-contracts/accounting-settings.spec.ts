@@ -525,3 +525,86 @@ test('identical unnumbered customers need a distinguishing customer number befor
   await expect(main.getByRole('button', { name: 'Nummer eintragen' })).toHaveCount(0);
   await captureNumberReview(page, info, 'identical', numberSearch(page));
 });
+
+async function openNumberDetails(page: Page) {
+  await open(page, 'saved');
+  await numberSearch(page).fill('hafen');
+  await page.getByRole('button', { name: 'Nummer eintragen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Debitorennummer', exact: true }).fill('10107');
+  await dialog.getByRole('button', { name: /Anderer Name/ }).click();
+  return dialog;
+}
+
+test('a failed mapping refresh preserves the number dialog and blocks saving until recovery', async ({
+  page,
+}, info) => {
+  const dialog = await openNumberDetails(page);
+  const name = dialog.getByLabel('Name', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await name.fill('Segelclub Nord');
+  await page.evaluate(() => window.refreshAccounting('failed'));
+  await expect(name).toHaveValue('Segelclub Nord');
+  await expect(dialog.getByText(/Fünf Ziffern/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await captureNumberReview(page, info, 'mapping-retry', name);
+  await name.press('Enter');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+  await page.evaluate(() => window.refreshAccounting());
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expectHeldWrite(page, 'number');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input)).toMatchObject({
+    number: '10107',
+    details: { name: 'Segelclub Nord' },
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toBeHidden();
+  await expect(numberSearch(page)).toHaveValue('hafen');
+  await expect(page.getByRole('main').getByText('Hafenkontor Nord GmbH')).toBeVisible();
+});
+
+test('DATEV counts characters and keeps an overlong company name when switching to a surname', async ({
+  page,
+}, info) => {
+  const dialog = await openNumberDetails(page);
+  const name = dialog.getByLabel('Name', { exact: true });
+  const value = 'A'.repeat(41);
+  await name.fill(value);
+  await expect(name).toHaveAccessibleDescription('Noch 9 Zeichen');
+  await dialog.getByRole('radio', { name: 'Nachname und Vorname' }).check();
+  const surname = dialog.getByRole('textbox', { name: 'Nachname', exact: true });
+  await expect(surname).toHaveValue(value);
+  await expect(surname).toHaveAccessibleDescription(/höchstens 30 Zeichen/);
+  await captureNumberReview(page, info, 'surname');
+  await dialog.getByRole('radio', { name: 'Name in einem Feld' }).check();
+  await expect(name).toHaveValue(value);
+  await expect(name).toHaveAccessibleDescription('Noch 9 Zeichen');
+});
+
+test('DATEV blur only marks the field just left and submit still focuses the first error', async ({
+  page,
+}, info) => {
+  const dialog = await openNumberDetails(page);
+  await dialog.getByRole('radio', { name: 'Nachname und Vorname' }).check();
+  const postal = dialog.getByLabel('PLZ');
+  const surname = dialog.getByRole('textbox', { name: 'Nachname', exact: true });
+  await postal.fill('12B');
+  await postal.press('Tab');
+  await expect(postal).toHaveAccessibleDescription(/höchstens 10 Ziffern/);
+  await expect(dialog.getByText(/Nachnamen an|gültiges Länderkürzel/)).toHaveCount(0);
+  await captureNumberReview(page, info, 'datev-blur');
+  await postal.fill('12345');
+  await postal.press('Tab');
+  await expect(postal).toHaveAccessibleDescription('');
+  await surname.focus();
+  await surname.press('Tab');
+  await expect(surname).toHaveAccessibleDescription(/Nachnamen an/);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(surname).toBeFocused();
+  await expect(dialog.getByLabel('Land', { exact: true })).toHaveAccessibleDescription(
+    /gültiges Länderkürzel/,
+  );
+});

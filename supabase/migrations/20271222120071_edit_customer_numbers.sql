@@ -16,16 +16,20 @@ begin
   perform app_private.lock_office_actor(p_organization_id, p_actor_id);
   if coalesce(p_limit, 0) not between 1 and 100 then raise exception 'invalid_input'; end if;
   return (
-    with customers as (
+    with keyed as (
       select c.id, lower(c.name) as name, c.customer_number, c.address, own.account_number,
-        count(*) over (partition by lower(c.name)) as namesakes,
-        own.account_number is null and c.customer_number is null and
-          count(*) filter (where own.account_number is null and c.customer_number is null)
-            over (partition by lower(c.name), lower(btrim(coalesce(c.address, '')))) > 1 as ambiguous
+        lower(btrim(regexp_replace(c.name, '[[:space:]]+', ' ', 'g'))) as name_key,
+        lower(btrim(regexp_replace(coalesce(c.address, ''), '[[:space:]]+', ' ', 'g'))) as address_key
       from public.clients c
       left join public.accounting_partner_accounts own
         on own.client_id = c.id and own.organization_id = p_organization_id
       where c.organization_id = p_organization_id and v_search <> ''
+    ), customers as (
+      select keyed.*, count(*) over (partition by name_key) as namesakes,
+        account_number is null and customer_number is null and
+          count(*) filter (where account_number is null and customer_number is null)
+            over (partition by name_key, address_key) > 1 as ambiguous
+      from keyed
     ), matching as materialized (
       select customers.*, row_number() over (order by
         account_number is not distinct from v_search desc, lower(customer_number) is not distinct from v_search desc,
