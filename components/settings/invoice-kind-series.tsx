@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useLayoutEffect, useRef } from 'react';
 
 import {
   KINDS_GROUP,
@@ -48,10 +49,19 @@ export function useKindSeriesGroup({
 }): FormGroupProps<typeof KINDS_GROUP.id> {
   const { showBanner } = useBanner();
   const saved = JSON.stringify(numbering.kinds);
-  const { values, change } = useSavedValues<{ kinds: InvoiceNumbering['kinds']; failure: string | null }>(
-    `${organizationId}:${canEdit}:${saved}`,
-    () => ({ kinds: numbering.kinds, failure: null }),
-  );
+  const editor = `${organizationId}:${canEdit}`;
+  const { values, change } = useSavedValues(`${editor}:${saved}`, () => ({ kinds: numbering.kinds }));
+  // A new assignment replaces the draft, but the pending save still needs to show its answer.
+  const { values: answer, change: respond } = useSavedValues<{ failure: string | null }>(editor, () => ({
+    failure: null,
+  }));
+  const currentEditor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    currentEditor.current = editor;
+    return () => {
+      currentEditor.current = null;
+    };
+  }, [editor]);
   const active = numbering.series.filter((series) => series.active);
   // A series can disappear while another assignment is still being edited.
   let kinds = values.kinds;
@@ -63,16 +73,16 @@ export function useKindSeriesGroup({
   if (kinds !== values.kinds) change({ kinds });
   const { run, isPending } = useServerAction(setInvoiceKindSeries);
   const submit = async () => {
+    respond({ failure: null });
     if (JSON.stringify(kinds) === saved) {
       showBanner(NOTHING_TO_SAVE);
       return;
     }
-    change({ failure: null });
     const result = await run({ organizationId, kinds }).catch(() => null);
     if (!result?.success) {
-      change({
-        failure: describeFailure(result?.error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? ''),
-      });
+      const message = describeFailure(result?.error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? '');
+      if (currentEditor.current === editor) respond({ failure: message });
+      else showBanner({ variant: 'error', message });
       return;
     }
     showBanner({ variant: 'success', message: 'Nummernkreise der Rechnungsarten gespeichert.' });
@@ -96,7 +106,7 @@ export function useKindSeriesGroup({
       kind: 'ready',
       sections: [{ fields }],
       submit: { ...KINDS_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
-      error: values.failure,
+      error: answer.failure,
       onSubmit: () => void submit(),
     },
   };

@@ -30,6 +30,12 @@ const STANDARD = series({
   nextInvoiceNumber: 'RE-2037-057',
   version: 1,
 });
+const REASSIGNED = {
+  rechnung: OTHER_ID,
+  anzahlungsrechnung: STANDARD_ID,
+  abschlagsrechnung: STANDARD_ID,
+  schlussrechnung: STANDARD_ID,
+};
 const showSeries = (page: Page, ...shown: ReturnType<typeof series>[]) =>
   page.evaluate((next) => window.uiContractInvoiceNumbering?.({ series: next }), shown);
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
@@ -208,6 +214,53 @@ test('a kind chooses among the active series, and a refused save keeps the choic
   await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
   await expect(page.getByRole('combobox', { name: 'Abschlagsrechnung' })).toHaveText('Standard');
 });
+
+test('a refresh replaces saved assignments before reconciling an inactive draft series', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  const extra = series({ id: '00000000-0000-4000-8000-0000000000c1', name: 'Montage' });
+  await showSeries(page, STANDARD, series({}), extra);
+  const form = page.getByRole('form', { name: 'Nummernkreis je Rechnungsart' });
+  const invoice = form.getByRole('combobox', { name: 'Rechnung', exact: true });
+  const progress = form.getByRole('combobox', { name: 'Abschlagsrechnung' });
+  await progress.click();
+  await page.getByRole('option', { name: 'Montage' }).click();
+  await page.evaluate((read) => window.uiContractInvoiceNumbering?.(read), {
+    series: [STANDARD, series({}), { ...extra, active: false }],
+    kinds: REASSIGNED,
+  });
+  await expect(progress).toHaveText('Standard');
+  await expect(invoice).toHaveText(LONG_NAME);
+  await progress.click();
+  await page.getByRole('option', { name: LONG_NAME }).click();
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'setInvoiceKindSeries');
+  expect(await inputs(page)).toEqual([
+    { organizationId: ORGANIZATION_ID, kinds: { ...REASSIGNED, abschlagsrechnung: OTHER_ID } },
+  ]);
+  await answerHeldWrite(page, null);
+});
+
+for (const refresh of ['saved assignments', 'edit permission'] as const)
+  test(`a refused kind save stays visible after the ${refresh} change`, async ({ page }) => {
+    await openContractFixture(page, 'invoice-settings');
+    await showSeries(page, STANDARD, series({}));
+    const form = page.getByRole('form', { name: 'Nummernkreis je Rechnungsart' });
+    await form.getByRole('combobox', { name: 'Abschlagsrechnung' }).click();
+    await page.getByRole('option', { name: LONG_NAME }).click();
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expectHeldWrite(page, 'setInvoiceKindSeries');
+    if (refresh === 'saved assignments') {
+      await page.evaluate((kinds) => window.uiContractInvoiceNumbering?.({ kinds }), REASSIGNED);
+      await expect(form.getByRole('combobox', { name: 'Rechnung', exact: true })).toHaveText(LONG_NAME);
+    } else {
+      await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
+      await expect(form).toHaveCount(0);
+    }
+    await answerHeldWrite(page, 'save_failed');
+    const message = 'Die Zuordnung konnte nicht gespeichert werden.';
+    if (refresh === 'saved assignments') await expect(form.getByRole('alert')).toContainText(message);
+    else await expect(visibleText(page, message)).toBeVisible();
+  });
 
 test('a removed series drops out of the draft and the save while other choices stay', async ({ page }) => {
   await openContractFixture(page, 'invoice-settings');
