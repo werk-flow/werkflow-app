@@ -235,7 +235,7 @@ export function createReportStore(device: DeviceStore) {
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
       device.useReports((database) => move(database, owner, id, 'stopped', reason)),
-    discardSources: (sources: readonly string[]) =>
+    queueSourceCleanup: (sources: readonly string[]) =>
       changing(async (database) => {
         for (const source of sources) await schedulePhotoCleanup(database, source);
       }),
