@@ -38,13 +38,20 @@ const COUNT = placeOfEach(
   (kind, { from, sendable }) =>
     `SELECT '${kind}' AS kind, count(*) FILTER (WHERE organization_id = ?2) AS here,
        count(*) FILTER (WHERE organization_id <> ?2) AS elsewhere,
-       count(*) FILTER (WHERE organization_id = ?2 AND ${sendable}) AS sendable
+       count(*) FILTER (WHERE (?2 = '' OR organization_id = ?2) AND ${sendable}) AS sendable
      FROM ${from} AND user_id = ?1`,
 );
 const HELD = placeOfEach((kind, { from }) => `SELECT '${kind}' AS kind WHERE EXISTS (SELECT 1 FROM ${from})`);
 
 /** What waits on this phone, of every kind in one shape. A new kind of work gets its place here. */
 export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'isStopped'>) {
+  const held = (): Promise<WorkKind[]> =>
+    device.use(async (database) =>
+      z
+        .array(z.object({ kind: kindSchema }))
+        .parse(await database.all(HELD, []))
+        .map(({ kind }) => kind),
+    );
   return {
     /** What `owner` has unsent, only the kinds of which something waits. */
     async count(owner: Owner): Promise<UnsentCount[]> {
@@ -59,14 +66,24 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
         .filter(({ here, elsewhere }) => here + elsewhere > 0)
         .map((count) => (count.kind === 'time' && timeStopped ? { ...count, sendable: 0 } : count));
     },
-    /** The kinds of which something waits, of anybody. It names nobody: the phone may be shared. */
-    held: (): Promise<WorkKind[]> =>
-      device.use(async (database) =>
-        z
-          .array(z.object({ kind: kindSchema }))
-          .parse(await database.all(HELD, []))
-          .map(({ kind }) => kind),
-      ),
+    held,
+    /** A picker can still finish after sign-out or while the update screen is showing. */
+    watch(subscribe: (look: () => void) => () => void, show: (kinds: WorkKind[]) => void) {
+      let active = true;
+      const look = () => {
+        // Reads share the store queue. A failed read leaves the last notice visible.
+        held().then(
+          (kinds) => active && show(kinds),
+          () => undefined,
+        );
+      };
+      const end = subscribe(look);
+      look();
+      return () => {
+        active = false;
+        end();
+      };
+    },
   };
 }
 

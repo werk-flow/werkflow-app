@@ -37,7 +37,10 @@ afterAll(() => standIn.close());
 
 const network = (connected: boolean, more = '') =>
   fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}${more}`);
-beforeEach(() => network(false));
+beforeEach(async () => {
+  await fetch(`${supabaseOf('test').url}/stand-in/reset-reports`);
+  await network(false);
+});
 
 /** The app of a person who just signed in with the right password. */
 async function phoneOf(name: string) {
@@ -374,6 +377,13 @@ test('a report with a photo arrives once, and the flow can count it', async () =
     jpeg: true,
   });
   expect(reports.state()).toMatchObject({ reports: [], arrived: [{ title: 'Pumpe getauscht' }] });
+  // The office still has the photo and the report when the same person comes back.
+  session.signOutHere();
+  await phoneOf('zweibetriebe');
+  expect(await arrived()).toEqual({ reports: [], photos: 0, jpeg: true });
+  await session.signIn('funkloch@example.com', PASSWORD);
+  await client.checkAccess();
+  expect(await arrived()).toMatchObject({ reports: [{ title: 'Pumpe getauscht', photos: 1 }], photos: 1 });
   // The Einsatz lists it from now on.
   const binding = session.binding();
   if (!binding) throw new Error('Nobody is signed in.');

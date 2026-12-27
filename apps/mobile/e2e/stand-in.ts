@@ -171,7 +171,6 @@ type SignedIn = {
   /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
   clock: ReturnType<typeof createStandInClock>;
   corrections: ReturnType<typeof createStandInCorrections>;
-  reports: ReturnType<typeof createStandInReports>;
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
@@ -186,6 +185,14 @@ const bodyOf = async (request: IncomingMessage): Promise<unknown> =>
 /** Starts both origins. `close` ends them. */
 export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHERE_PORT) {
   const sessions = new Map<string, SignedIn>();
+  const evidence = new Map<string, ReturnType<typeof createStandInReports>>();
+  function reportsFor({ userId, organizationId }: ReturnType<typeof meOf>) {
+    const key = `${userId}-${organizationId}`;
+    const reports =
+      evidence.get(key) ?? createStandInReports(`http://localhost:${port}/stand-in/storage/${key}`);
+    evidence.set(key, reports);
+    return reports;
+  }
   /** What the redirect did: how often it was sent, and how many requests followed it. */
   const redirects = { sent: 0, followed: 0 };
   let connected = false;
@@ -229,7 +236,6 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       tokens: 0,
       clock: createStandInClock(titleOf),
       corrections: createStandInCorrections(),
-      reports: createStandInReports(`http://localhost:${port}/stand-in/storage/${id}`),
     };
     sessions.set(id, session);
     latest = session;
@@ -251,14 +257,15 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     path: string,
     response: ServerResponse,
     owner: ReturnType<typeof meOf>,
-    { name, reports }: SignedIn,
+    { name }: SignedIn,
   ): void {
     const [, id, documents] = JOB_PATH.exec(path) ?? [];
     const jobs = JOBS_OF[name] === owner.organizationId && !revoked ? JOBS : [];
     const job = jobs.find(({ jobId }) => jobId === id);
     if (!job) return json(response, 403, FORBIDDEN);
     const full = job === JOBS[0];
-    if (!documents) return json(response, 200, packOf(job, owner, full, reports.evidenceOf(job.jobId)));
+    if (!documents)
+      return json(response, 200, packOf(job, owner, full, reportsFor(owner).evidenceOf(job.jobId)));
     documentsAsked += 1;
     json(response, 200, documentsOf(`http://localhost:${port}`, full));
   }
@@ -273,9 +280,11 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (path === FIELD_SYNC_ME_PATH) session.asked += 1;
     const given = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
     if (given === 'person') {
+      const organization = request.headers['x-werkflow-organization'];
+      const reports = reportsFor(meOf(session.name, organization));
       if (path === FIELD_SYNC_OPERATIONS_PATH) {
         const body = await bodyOf(request);
-        const { reports, clock, corrections } = session;
+        const { clock, corrections } = session;
         return json(
           response,
           200,
@@ -289,9 +298,9 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         return json(
           response,
           200,
-          documentId ? session.reports.stateOf(documentId) : session.reports.ticket(await bodyOf(request)),
+          documentId ? reports.stateOf(documentId) : reports.ticket(await bodyOf(request)),
         );
-      const organization = request.headers['x-werkflow-organization'];
+
       if (path === FIELD_SYNC_CLOCK_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
         return json(response, 200, session.clock.read({ userId, organizationId }));
@@ -337,10 +346,15 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         return answer(pathname, request, response);
       const [, owner, documentId] = STORAGE_PATH.exec(pathname) ?? [];
       if (owner && documentId) {
-        const stored = sessions.get(owner)?.reports.store(documentId, await bytesOf(request));
+        const stored = evidence.get(owner)?.store(documentId, await bytesOf(request));
         return void response.writeHead(stored ? 200 : 403).end();
       }
-      if (pathname === '/stand-in/reports') return json(response, 200, latest?.reports.arrived() ?? {});
+      if (pathname === '/stand-in/reset-reports') {
+        evidence.clear();
+        return json(response, 200, {});
+      }
+      if (pathname === '/stand-in/reports')
+        return json(response, 200, latest ? reportsFor(meOf(latest.name, undefined)).arrived() : {});
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {

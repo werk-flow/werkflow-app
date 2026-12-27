@@ -230,15 +230,7 @@ function useUnsentTimeWaits(): boolean {
 export function useHeldWork(): readonly WorkKind[] {
   const time = useUnsentTimeWaits();
   const [held, setHeld] = useState<readonly WorkKind[]>([]);
-  useEffect(() => {
-    let shown = true;
-    // A store that does not answer says nothing, and the sign-in needs no answer.
-    unsentWork.held().then(
-      (kinds) => shown && setHeld(kinds),
-      () => undefined,
-    );
-    return () => void (shown = false);
-  }, []);
+  useEffect(() => unsentWork.watch(reports.subscribe, setHeld), []);
   return [...(time ? ['time' as const] : []), ...held.filter((kind) => kind !== 'time')];
 }
 

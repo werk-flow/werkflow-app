@@ -72,3 +72,15 @@ test('a stopped clock here never hides reports waiting in another organization',
   expect(question.message).toContain('Uhr');
   expect(question.propose).toBeNull();
 });
+
+test('a failed send names what still waits before handover', () => {
+  const retry = leavingWords('handOver', {
+    counts: { here: 0, elsewhere: 0 },
+    stopped: false,
+    outdated: false,
+    tried: true,
+    work: [waits('reports', 1), waits('photos', 1, 0)],
+  });
+  expect(retry.message).toContain('Arbeitsnachweise und Fotos');
+  expect(retry.propose).toBe('Jetzt senden');
+});

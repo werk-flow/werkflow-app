@@ -254,9 +254,8 @@ export function leavingWords(way: LeavingWay, question: LeavingQuestion): Leavin
   return {
     title,
     message: [
-      tried && helps
-        ? 'Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'
-        : `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`,
+      ...(tried && helps ? ['Noch nicht alles ist übertragen. Prüfe dein Netz und versuche es erneut.'] : []),
+      `Auf diesem Gerät warten noch ${what}, die das Büro nicht erreicht haben.`,
       stuck.length === 0 && named.every(({ kind }) => WORK[kind].goesByItself)
         ? `Sie werden erst gesendet, ${SENT_LATER[way]}.`
         : `Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, ${KEPT_WHILE[way]}.`,

@@ -1,3 +1,6 @@
+import { app as reportApp, quiet as reportsQuiet } from '../photos/fixtures';
+import { createOutboxStore } from './outbox-store';
+import { createUnsentWork, type WorkKind } from './unsent-work';
 import { expect, test } from 'bun:test';
 import { newReportForm } from '../reports/report-form';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
@@ -82,4 +85,34 @@ test('a refused picture prevents the question from offering a send that cannot h
     { kind: 'reports', here: 1, elsewhere: 0, sendable: 0 },
     { kind: 'photos', here: 1, elsewhere: 0, sendable: 0 },
   ]);
+});
+
+test('before the organization is known only a released report can be sent', async () => {
+  const { reportStore, work } = app();
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  const unknown = { ...anna, organizationId: '' };
+  await reportStore.write(anna, { reportId: REPORT, jobId: JOB, form });
+  expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 0 }]);
+  await reportStore.release(anna, REPORT);
+  expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 1 }]);
+  await reportStore.stop(anna, REPORT, 'forbidden');
+  expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 0 }]);
+});
+
+test('the update notice sees a picker that finishes after the block without a remount', async () => {
+  const { device, reports, signIn, session, cached } = reportApp();
+  await signIn('anna');
+  const report = reports.start({ jobId: JOB, jobLabel: 'Auftrag 1', startedAt: null });
+  const binding = session.binding();
+  if (!binding || !report) throw new Error('No session');
+  session.checked(binding, 'outdated');
+  const seen: WorkKind[][] = [];
+  const work = createUnsentWork(device, createOutboxStore(device));
+  const end = work.watch(reports.subscribe, (kinds) => seen.push(kinds));
+  await reportsQuiet();
+  expect(seen.at(-1)).toEqual([]);
+  await reports.addPhotos(report, [cached()], true);
+  await reportsQuiet();
+  expect(seen.at(-1)).toEqual(['reports', 'photos']);
+  end();
 });

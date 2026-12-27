@@ -12,7 +12,7 @@ import {
 import { workArtifactDraftSchema } from '@werkflow/contracts/work-artifact-draft';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 
-// The photos and Arbeitsnachweise of one session of the stand-in server. The rules are the server's in
+// The photos and Arbeitsnachweise of one person in one organization. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
 
 type Upload = { contentType: string; start: string | null; registered: boolean };
