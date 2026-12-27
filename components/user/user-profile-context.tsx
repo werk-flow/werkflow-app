@@ -20,6 +20,8 @@ import type { UserProfile } from '@/lib/profile-reference';
 export type UserProfileContextValue = {
   profile: UserProfile | null;
   isLoading: boolean;
+  /** A new shell read supersedes retries of the previous failure. */
+  shellVersion: number;
   /** The last read failed. `profile` keeps what an earlier read gave, or null. */
   readFailed: boolean;
   /** Never throws: a failed read shows in `readFailed`. */
@@ -76,10 +78,10 @@ export function UserProfileProvider({ children, initialProfile: result = null }:
     failed: false,
     request: initialProfile === null ? Symbol() : null,
   }));
-  const [adopted, setAdopted] = useState(result);
-  if (result !== adopted) {
+  const [shell, setShell] = useState({ result, version: 0 });
+  if (result !== shell.result) {
     // The latest server read supersedes any browser read, including when the shell lost its profile.
-    setAdopted(result);
+    setShell({ result, version: shell.version + 1 });
     const retained = read.profile?.id === result?.id ? read.profile : null;
     setRead({ profile: initialProfile ?? retained, failed: initialProfile === null, request: null });
   }
@@ -124,10 +126,11 @@ export function UserProfileProvider({ children, initialProfile: result = null }:
     () => ({
       profile: read.profile,
       isLoading: read.request !== null,
+      shellVersion: shell.version,
       readFailed: read.failed,
       refreshProfile,
     }),
-    [read, refreshProfile],
+    [read, refreshProfile, shell.version],
   );
 
   return <UserProfileContext.Provider value={value}>{children}</UserProfileContext.Provider>;
