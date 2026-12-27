@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { RecordPage } from '@/components/shared/record-page';
-import { equipmentPath } from '@/components/service/equipment-record';
+import { equipmentBack } from '@/components/service/equipment-record';
 import { getEquipmentDocuments } from '@/lib/documents/actions';
 import { getInstalledEquipmentDetailByNumber } from '@/lib/installed-equipment/actions';
 import { getEquipmentOpenFindings } from '@/lib/installed-equipment/open-findings-reads';
@@ -31,8 +31,7 @@ export default async function InstalledEquipmentDetailPage({ params }: Installed
         <LiveRouteRefresh tables={['installed_equipment', 'client_contacts', 'client_sites']} />
         <RecordPage
           variant="standard"
-          back={equipmentPath.back}
-          crumbs={equipmentPath.crumbs}
+          back={equipmentBack}
           number={decodeURIComponent(equipmentNumber)}
           fallback="Anlage"
           state={{

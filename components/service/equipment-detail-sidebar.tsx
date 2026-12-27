@@ -26,6 +26,7 @@ export function EquipmentCustomer({ item, stale }: { item: EquipmentDetail; stal
         <br />
         {route ? <TextLink href={route}>{item.siteAddress}</TextLink> : item.siteAddress}
       </p>
+      {!stale && item.contactPhone && item.contactName && <p>Ansprechpartner: {item.contactName}</p>}
       {phone ? (
         <TextLink href={phone}>
           <Phone aria-hidden className="inline size-4" /> {item.contactPhone}

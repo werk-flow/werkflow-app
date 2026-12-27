@@ -229,7 +229,11 @@ async function equipmentSite(context: ManagerContext, row: EquipmentRow) {
     throw new Error('installed_equipment_detail_failed');
   }
   const facts = serviceContactFacts(site, contact.data);
-  return { ...facts, siteAddress: facts.siteAddress || 'Adresse nicht erfasst' };
+  return {
+    ...facts,
+    contactName: facts.contactPhone ? (contact.data?.name ?? null) : null,
+    siteAddress: facts.siteAddress || 'Adresse nicht erfasst',
+  };
 }
 
 /** The related equipment, events and work links of one equipment; a failed read throws after logging. */

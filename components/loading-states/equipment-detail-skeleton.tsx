@@ -5,7 +5,7 @@ import { RecordPage } from '@/components/shared/record-page';
 import { Section } from '@/components/shared/section';
 import { FormPair } from '@/components/shared/form-pair';
 import { Skeleton } from '@/components/ui/skeleton';
-import { equipmentPath, changeState } from '@/components/service/equipment-record';
+import { equipmentBack, changeState } from '@/components/service/equipment-record';
 import {
   callContact,
   routeToSite,
@@ -59,8 +59,7 @@ export function EquipmentDetailSkeleton() {
       <span className="sr-only">Anlage wird geladen.</span>
       <RecordPage
         variant="standard"
-        back={equipmentPath.back}
-        crumbs={equipmentPath.crumbs}
+        back={equipmentBack}
         number={number ?? 'Anlage'}
         state={{
           kind: 'loading',

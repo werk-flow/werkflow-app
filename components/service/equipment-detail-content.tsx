@@ -13,7 +13,7 @@ import { RecordPage } from '@/components/shared/record-page';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import { callContact, routeToSite, editCase, CaseFiles, caseDocumentNote } from './service-case-record';
-import { changeState, equipmentPath } from './equipment-record';
+import { changeState, equipmentBack } from './equipment-record';
 import { ErrorText } from '@/components/ui/error-text';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Field } from '@/components/ui/field';
@@ -378,8 +378,7 @@ function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement 
   return (
     <RecordPage
       variant="standard"
-      back={equipmentPath.back}
-      crumbs={equipmentPath.crumbs}
+      back={equipmentBack}
       number={item.equipmentNumber}
       state={{
         kind: 'ready',

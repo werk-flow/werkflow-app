@@ -268,7 +268,14 @@ const site = {
   city: 'Kassel',
   primary_contact_id: 'chosen',
 };
-const primary = { ...client, id: site.primary_contact_id, site_id: site.id, is_active: true, phone: '01234' };
+const primary = {
+  ...client,
+  id: site.primary_contact_id,
+  site_id: site.id,
+  is_active: true,
+  name: 'Kim Beispiel',
+  phone: '030 5550100',
+};
 const number = 'ANL-0002';
 world.rpc = () => ({ data: [], error: null });
 world.tables.clients = [{ organization_id: ORGANIZATION_A, id: ownClientId, name: 'Testbetrieb' }];
@@ -306,6 +313,7 @@ for (const role of ['admin', 'buero'] as const) {
   });
   const item = await readPrimary({});
   assert.equal(item.contactPhone, primary.phone, role);
+  assert.equal(item.contactName, primary.name, role);
   assert.equal(item.routeAddress, 'Testweg 1, Kassel', role);
   assert.equal((await readPrimary({ site_id: null })).contactPhone, primary.phone);
   for (const mismatch of [
@@ -315,8 +323,10 @@ for (const role of ['admin', 'buero'] as const) {
     { is_active: false },
     { phone: ' ' },
     { id: 'other' },
-  ])
-    assert.equal((await readPrimary(mismatch)).contactPhone, null, JSON.stringify(mismatch));
+  ]) {
+    const { contactPhone, contactName } = await readPrimary(mismatch);
+    assert.deepEqual([contactPhone, contactName], [null, null], JSON.stringify(mismatch));
+  }
 }
 world.tables.client_sites = [{ ...site, street: ' ' }];
 assert.equal((await readPrimary({})).routeAddress, null);

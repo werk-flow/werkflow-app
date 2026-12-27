@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { visibleText } from '../golden/support/steps/shared';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
@@ -71,6 +72,11 @@ test('the Anlage offers a direct call and directions on the phone and in the des
   await openContractFixture(page, 'equipment-actions', { stylesheet: true });
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toHaveAttribute(
+      'href',
+      '/service/anlagen',
+    );
+    await expect(visibleText(page, 'Ansprechpartner: Kim Beispiel')).toBeVisible();
     await expect(page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 5550100' })).toHaveAttribute(
       'href',
       'tel:0305550100',
