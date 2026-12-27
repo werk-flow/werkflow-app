@@ -20,7 +20,8 @@ import {
 import type { TimeCorrectionFact } from './types';
 
 // docs/features/time-tracking.md, "Corrections": a split changes no recorded minute. The activity
-// keeps its start and end, and its two pieces meet at one time between them.
+// keeps its start and end, and its two pieces meet at one time between them. A piece under a minute
+// counts on no job, so a split that leaves one is refused.
 
 const ORGANIZATION = '8b000000-0000-4000-8000-000000000001';
 const RECORD = '8b000000-0000-4000-8000-000000000002';
@@ -197,6 +198,25 @@ describe('A split of recorded time without a break', () => {
     }
   });
 
+  test('that leaves 59 seconds before the split time is refused, and one that leaves a minute is not', async () => {
+    const change = { ...wholeMorning, firstEnd: at('05:01'), secondStart: at('05:01') };
+    for (const [start, isAccepted] of [
+      ['05:00:01', false],
+      ['05:00:00', true],
+    ] as const) {
+      const live = await split('canonical_segment', liveFacts(at(start), at('10:00'), work), change);
+      const approved = await split(
+        'correction_application',
+        approvedFacts(at(start), at('10:00'), work),
+        change,
+      );
+      for (const facts of [live, approved]) {
+        if (isAccepted) expect(facts).toHaveLength(4);
+        else expect(facts).toEqual(KEEPS_BOUNDS);
+      }
+    }
+  });
+
   test('over midnight keeps the start and end of the whole time, not of one day', async () => {
     // Berlin is UTC+2 on this date, so midnight is 22:00 here.
     const night = liveFacts(at('20:00'), at('02:00', '15'), work);
@@ -358,7 +378,8 @@ const splitArbitrary = fc
     seconds: fc.tuple(fc.integer({ min: 0, max: 59 }), fc.integer({ min: 0, max: 59 })),
     minutes: fc.integer({ min: 5, max: DAY_MINUTES - 1 }),
     later: fc.boolean(),
-    splitDraw: fc.nat(),
+    // The first minute inside is drawn often: after a start with seconds it leaves too short a piece.
+    splitDraw: fc.oneof({ weight: 1, arbitrary: fc.constant(0) }, { weight: 4, arbitrary: fc.nat() }),
     // Most drawings keep a time, so accepted splits are common.
     moved: fc.record({
       start: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, fc.integer({ min: -90, max: 90 })),
@@ -388,7 +409,8 @@ const splitArbitrary = fc
         secondStart: splitAt + moved.gap * MINUTE_MS,
         end: toMinute + moved.end * MINUTE_MS,
       },
-      keepsBounds: moved.start === 0 && moved.gap === 0 && moved.end === 0,
+      isAccepted:
+        moved.start === 0 && moved.gap === 0 && moved.end === 0 && splitAt - source.from >= MINUTE_MS,
     };
   });
 
@@ -396,10 +418,10 @@ test('an accepted split keeps the minutes of the week and of the Zeitkonto, and 
   await fc.assert(
     fc.asyncProperty(
       splitArbitrary,
-      async ({ kind, activity, recorded, named, recordedMinutes, proposal, keepsBounds }) => {
+      async ({ kind, activity, recorded, named, recordedMinutes, proposal, isAccepted }) => {
         setSystemTime(new Date(proposal.end + 2 * 24 * 60 * MINUTE_MS));
         const facts = await split(kind, recorded, proposal, activity, named);
-        expect(Array.isArray(facts)).toBe(keepsBounds);
+        expect(Array.isArray(facts)).toBe(isAccepted);
         if (!Array.isArray(facts)) return;
         for (const minutes of Object.values(readerMinutes(facts))) {
           expect(minutes.work).toBeCloseTo(recordedMinutes, 6);
