@@ -291,7 +291,7 @@ for (const [token, state] of [
 // The office takes the request back while the page opens, and the next one already has a photo: the page names nothing of it.
 const answersOf = world.rpc;
 const files = world.tables.photo_case_files ?? [];
-const NEXT_PHOTO = '12771000-0000-4000-8000-000000000013';
+const NEXT_PHOTO = '12771000-0000-4000-8000-000000000014';
 world.rpc = (call) => {
   const answer = answersOf(call);
   if (call.name === 'open_photo_case_round')
