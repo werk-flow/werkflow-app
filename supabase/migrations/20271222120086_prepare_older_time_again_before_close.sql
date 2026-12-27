@@ -1,7 +1,8 @@
 -- Add one part to 20271222120037 so an open month prepared under the old
 -- rule needs a fresh calculation. Use the preparation window instead of
--- pairing entries in SQL. A night on the last day has its start there,
--- and last_midnight_ends already covers ends at the closing midnight.
+-- pairing entries in SQL. Include approved ends at the closing midnight:
+-- last_midnight_ends already held them under the old rule, even when
+-- the only entry was a clock-out without a start.
 create or replace function app_private.compute_p1_23_source_fingerprint(
   p_organization_id uuid,
   p_period_start_date date,
@@ -98,7 +99,9 @@ returns text language sql stable security definer set search_path = '' as $$
       where entry.organization_id = p_organization_id
         and entry.status = 'approved'
         and entry.timestamp >= ((p_period_start_date - 1)::timestamp at time zone 'Europe/Berlin')
-        and entry.timestamp < ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+        and (entry.timestamp < ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+          or (entry.timestamp = ((p_period_end_date + 1)::timestamp at time zone 'Europe/Berlin')
+            and entry.entry_type in ('clock_out', 'break_end')))
       union all
       select application.id
       from public.time_correction_applications application
