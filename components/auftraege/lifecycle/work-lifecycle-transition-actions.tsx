@@ -245,16 +245,16 @@ export function FieldTransitionActions({
     />
   );
 
+  const refusal = clockStepRefusal && <ErrorText key="refusal">{clockStepRefusal}</ErrorText>;
   return (
     <>
-      {/* The next action stands first. The keys keep the running clock step while the two change places. */}
-      {clockEndIsPrimary ? [openGates, steps] : [steps, openGates]}
+      {/* The keys keep the running clock step while the actions change places. */}
+      {clockEndIsPrimary ? [openGates, refusal, steps] : [steps, openGates, refusal]}
       {rules.startBlocked && (
         <p id={START_BLOCKED_REASON_ID} className="text-sm text-muted-foreground">
           Kläre zuerst die angezeigten offenen Punkte.
         </p>
       )}
-      {clockStepRefusal && <ErrorText>{clockStepRefusal}</ErrorText>}
     </>
   );
 }

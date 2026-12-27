@@ -263,6 +263,10 @@ test('a refused clock end shows inline and the worker retries at the same button
     page,
     'Deine Zeit konnte nicht beendet werden. Prüfe sie unter „Meine Zeit“ und versuche es erneut.',
   );
+  // On a phone the other transition buttons can push the refusal below the fold.
+  expect(await openGates(page).evaluate((gates) => gates.nextElementSibling?.getAttribute('role'))).toBe(
+    'alert',
+  );
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(0);
   await page.evaluate(() => {
     window.clockContract.refuse = false;
