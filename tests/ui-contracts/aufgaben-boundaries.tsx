@@ -1,8 +1,9 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
-import { useState, useEffect } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 import { AufgabenContent } from '@/components/aufgaben/aufgaben-content';
 import { BannerProvider } from '@/components/ui/banner';
+import { countAttentionItems } from '@/lib/attention/resolution';
 import type { AttentionOverview, AttentionTask } from '@/lib/attention/types';
 import { holdWrite } from './held-write-boundary';
 
@@ -48,12 +49,34 @@ export async function readAttentionOverviewContract(): Promise<
   return { success: true, overview: EMPTY_OVERVIEW };
 }
 
-export function useAttentionCounts() {
-  return { approvalsCount: 0 };
+let badge = { approvalsCount: 0 };
+const badgeReaders = new Set<() => void>();
+function setBadge(counts: { approvalsCount: number }) {
+  badge = counts;
+  for (const read of badgeReaders) read();
 }
 
-/** The badge provider takes the counts once the overview arrives. */
-export function useAttentionCountsFromOverview(): void {}
+/** The shell's badge, which the loading view reads. */
+export function useAttentionCounts() {
+  return useSyncExternalStore(
+    (onChange) => {
+      badgeReaders.add(onChange);
+      return () => badgeReaders.delete(onChange);
+    },
+    () => badge,
+  );
+}
+
+/**
+ * The badge takes the overview's counts, as the provider does: an overview that is new in every render sets
+ * the badge the page itself reads, and the page never settles.
+ */
+export function useAttentionCountsFromOverview(overview: AttentionOverview | null): void {
+  useEffect(() => {
+    if (overview) setBadge({ approvalsCount: countAttentionItems(overview).approvalsCount });
+  }, [overview]);
+  useEffect(() => () => setBadge({ approvalsCount: 0 }), []);
+}
 
 /** Stand-ins for marking notifications read; the overview holds the bulk write. */
 export async function markAttentionNotificationRead(): Promise<{ success: true }> {
