@@ -8,7 +8,7 @@ export const TIME_ACCOUNT_DIALOG_INVENTORY = {
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
     },
-  'components/zeiterfassung/time-account-settings-sections.tsx#EmployeeRuleDialog|{employee.employeeName}': {
+  'components/zeiterfassung/time-account-settings-sections.tsx#EmployeeRuleDialog|Regel ändern': {
     audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.employee-rule' }],
   },
 } as const satisfies Readonly<Record<string, DialogInventoryEntry>>;

@@ -31,7 +31,7 @@ export function TimeAreaFrame({ nav, children }: { nav: ReactNode; children: Rea
 
 const NAV_LABEL = 'Arbeitszeitmanagement';
 
-/** The tabs every member sees; the access read adds the others. */
+/** All tabs stay inside /zeiterfassung. Settings only links here, so the area keeps its header. */
 const MEMBER_TABS: readonly AreaNavItem[] = [
   { href: '/zeiterfassung', label: 'Zeiterfassung', exact: true },
   { href: '/zeiterfassung/zeitkonto', label: 'Zeitkonto' },
@@ -42,7 +42,10 @@ type Access = Pick<
   'canManage' | 'managementReadFailed' | 'isAdmin' | 'canProposeAdjustments'
 >;
 
-/** The first paint has the member links. A later read keeps the last set in the same strip until it answers. */
+/**
+ * The access read streams behind the member tabs so the header and loading view paint together
+ * (lib/conventions/layout-loading-boundary.test.ts). A later read keeps the last set in the same strip.
+ */
 export function TimeAreaTabs({ access }: { access: Promise<Access> }) {
   const reading = useDeferredValue(access, null);
   const items = [...MEMBER_TABS];

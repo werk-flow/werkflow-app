@@ -1,5 +1,6 @@
 'use client';
 
+import { mappingDescription } from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent } from 'react';
 
 import { AreaFieldRow, AreaFormGroup } from '@/components/shared/area-form';
@@ -18,7 +19,6 @@ import {
   type PayrollMappingDraft,
 } from '@/lib/time-accounts/payroll-mapping';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
-import { formatBerlin } from '@/lib/utils';
 
 const CODE_ERROR = `Gib einen Lohnart-Code mit höchstens ${PAYROLL_CODE_MAX_LENGTH} Zeichen an.`;
 
@@ -86,14 +86,7 @@ export function PayrollMapping({ settings }: { settings: TimeAccountSettingsData
   return (
     <AreaFormGroup
       title="Lohnarten-Zuordnung"
-      description={
-        <>
-          {current
-            ? `Aktuell: Version ${current.version}, bestätigt am ${formatBerlin(current.confirmedAt, 'date')}. Eine Änderung speichert eine neue Version, frühere Lohnexporte behalten ihre.`
-            : 'Noch nicht bestätigt. Prüfe die vorgeschlagenen Codes, passe sie an deine Lohnabrechnung an und bestätige sie. Ohne Zuordnung gibt es keinen Lohnexport.'}{' '}
-          Jede Version übernimmt die Personalnummern aus den Personalien.
-        </>
-      }
+      description={mappingDescription(current)}
       state={{
         kind: 'ready',
         onSubmit: handleSubmit,

@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  POLICY_DESCRIPTION,
+  POLICY_NAME,
+  POLICY_DATE,
+} from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { AreaFormGroup } from '@/components/shared/area-form';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -34,7 +39,7 @@ export function StarterTimePolicyForm({ startDate, children }: { startDate: stri
   return (
     <AreaFormGroup
       title="Arbeitszeitregel"
-      description="Der Startsatz nutzt die sechs Aktivitätsarten und 0, 50 oder 100 Prozent. Weitere Sätze und Prozentwerte können später ergänzt werden. Jeder Tag gilt nach der Version mit dem spätesten Beginn bis zu diesem Tag."
+      description={POLICY_DESCRIPTION}
       state={{
         kind: 'ready',
         error,
@@ -66,12 +71,12 @@ export function StarterTimePolicyForm({ startDate, children }: { startDate: stri
               <>
                 {children}
                 <FormPair>
-                  <Field density="form" label="Name" htmlFor={nameId} required error={errors[nameId]}>
+                  <Field density="form" label={POLICY_NAME} htmlFor={nameId} required error={errors[nameId]}>
                     <Input name="name" defaultValue="Standard-Arbeitszeit" onChange={() => edit(nameId)} />
                   </Field>
                   <Field
                     density="form"
-                    label="Gültig ab"
+                    label={POLICY_DATE}
                     htmlFor={dateId}
                     required
                     description={startDateHint(startDate)}
@@ -81,7 +86,7 @@ export function StarterTimePolicyForm({ startDate, children }: { startDate: stri
                       id={dateId}
                       name="effectiveFrom"
                       initialValue={startDate}
-                      ariaLabel="Gültig ab"
+                      ariaLabel={POLICY_DATE}
                       onPick={() => edit(dateId)}
                     />
                   </Field>

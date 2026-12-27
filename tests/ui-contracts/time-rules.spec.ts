@@ -28,6 +28,24 @@ test('Büro sees the account and can request a correction without admin settings
 });
 
 for (const width of [375, 1280]) {
+  test(`time settings keep their headings within 8 px while loading at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const positions = () =>
+      page
+        .getByRole('heading', { level: 2, includeHidden: true })
+        .evaluateAll((headings) => headings.map((heading) => heading.getBoundingClientRect().top));
+    await openContractFixture(page, 'time-rules-loading', { stylesheet: true });
+    const loading = await positions();
+    await openContractFixture(page, 'time-rules-admin', { stylesheet: true });
+    const ready = await positions();
+    expect(loading).toHaveLength(4);
+    expect(ready).toHaveLength(4);
+    for (const [index, top] of ready.entries())
+      expect(
+        Math.abs(top - (loading[index] ?? Infinity)),
+        JSON.stringify({ loading, ready }),
+      ).toBeLessThanOrEqual(8);
+  });
   test(`one code per wage type at ${width}, with focused errors and a retained draft on stale refusal`, async ({
     page,
   }) => {

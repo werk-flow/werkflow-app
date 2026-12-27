@@ -96,7 +96,7 @@ export type FormGroupProps<Id extends string = string> = {
   id: Id;
   /** Names the form and heads its first section, unless that section has a title of its own. */
   title: string;
-  description?: ReactNode;
+  description?: string;
   state: GroupState;
   /** The group's own failed refresh: its content stays and turns inert, the other groups stay usable. */
   stale?: Edit['stale'];
@@ -235,7 +235,7 @@ function ChoiceButtons({
       className={cn(
         'grid gap-2',
         choices.length > 1 && (choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'),
-        variable && 'min-w-0 max-h-48 overflow-y-auto p-1',
+        variable && '-mx-1 min-w-0 max-h-48 overflow-y-auto p-1',
       )}
     >
       {choices.map(({ label, value, selected }) => {
@@ -371,7 +371,7 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
  * The group's heading: its title, or its first section's own, with the description right below. Both are
  * known before the read answers, so they are words in every state.
  */
-function GroupHeading({ title, description }: { title: string; description: ReactNode }) {
+function GroupHeading({ title, description }: { title: string; description: string | undefined }) {
   return (
     <div className="mb-3.5">
       <SectionTitle as="h2" className="text-foreground">

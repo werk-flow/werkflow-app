@@ -1,5 +1,6 @@
 'use client';
 
+import { accountDescription } from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent } from 'react';
 
 import { FormPair } from '@/components/shared/form-body';
@@ -345,13 +346,7 @@ export function MissingTimeAccountsCard({
   return (
     <AreaFormGroup
       title="Zeitkonten"
-      description={
-        <>
-          {settings.openAccountCount} von {settings.employeeCount} Zeitkonten sind eröffnet. Ein Monat umfasst
-          jede Person, die in ihm beschäftigt ist: Eintritt spätestens an seinem letzten Tag, Austritt
-          frühestens an seinem ersten. Jeder Anfangssaldo wird mit Datum und Grund ausdrücklich bestätigt.
-        </>
-      }
+      description={accountDescription(settings.openAccountCount, settings.employeeCount)}
       state={{
         kind: 'read',
         content: (

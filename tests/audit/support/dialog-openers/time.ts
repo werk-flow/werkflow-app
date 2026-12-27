@@ -319,8 +319,7 @@ export const TIME_OPENERS = {
       });
       return enabled(employeeRuleButton(settings, employeeName(world)));
     },
-    layer: (page) =>
-      page.getByRole('dialog').filter({ has: page.getByRole('group', { name: /^Regel für / }) }),
+    layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
   },
   'time.account-adjustment': {
     trigger: (context) => timeAccountCorrection(context, 'correctAccount'),

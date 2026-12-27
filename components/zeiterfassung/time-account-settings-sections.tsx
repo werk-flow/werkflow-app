@@ -1,5 +1,6 @@
 'use client';
 
+import { ASSIGNMENT_DESCRIPTION, POLICY_DATE } from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent } from 'react';
 import { AreaFormGroup } from '@/components/shared/area-form';
 import { DialogLayout } from '@/components/shared/dialog-layout';
@@ -69,8 +70,8 @@ function EmployeeRuleDialog({
     <DialogLayout
       open={open}
       onOpenChange={onOpenChange}
-      title={employee.employeeName}
-      description="Ein Klick auf eine Regel weist sie zu."
+      title="Regel ändern"
+      description={`${employee.employeeName} · Ein Klick auf eine Regel weist sie zu.`}
       state={{
         kind: 'form',
         form: {
@@ -94,7 +95,7 @@ function EmployeeRuleDialog({
               fields: (
                 <>
                   <input type="hidden" name="employeeRecordId" value={employee.employeeRecordId} />
-                  <Field density="form" label="Gültig ab" htmlFor={dateId} required error={errors[dateId]}>
+                  <Field density="form" label={POLICY_DATE} htmlFor={dateId} required error={errors[dateId]}>
                     <TimeAccountDateField
                       id={dateId}
                       name="validFrom"
@@ -136,7 +137,7 @@ export function EmployeeTimePolicyAssignments({
   return (
     <AreaFormGroup
       title="Individuelle Regeln"
-      description="Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine datumswirksame Ausnahme festgelegt werden."
+      description={ASSIGNMENT_DESCRIPTION}
       state={{
         kind: 'read',
         content:

@@ -48,26 +48,10 @@ export function AreaFieldRow({
 }
 
 /** The area has its own primary action. Each group saves with an outlined button. */
-export function AreaFormGroup({
-  title,
-  description,
-  state,
-}: Pick<FormGroupProps, 'title' | 'description' | 'state'>) {
+export function AreaFormGroup(props: Pick<FormGroupProps, 'title' | 'description' | 'state'>) {
   return (
     <div className="min-w-0 not-first:mt-7.5">
-      <FormGroupBody
-        primary={false}
-        id={title}
-        title={title}
-        description={
-          description && (
-            <span className="block" style={{ maxWidth: '72ch' }}>
-              {description}
-            </span>
-          )
-        }
-        state={state}
-      />
+      <FormGroupBody primary={false} id={props.title} {...props} />
     </div>
   );
 }

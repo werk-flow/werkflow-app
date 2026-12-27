@@ -134,7 +134,10 @@ export async function assignTimePolicy(
 ): Promise<void> {
   const dateName = `Regel gültig ab für ${employeeName}`;
   await employeeRuleButton(settings, employeeName).click();
-  const dialog = settings.page().getByRole('dialog', { name: employeeName, exact: true });
+  const dialog = settings
+    .page()
+    .getByRole('dialog', { name: 'Regel ändern', exact: true })
+    .filter({ has: settings.page().getByRole('group', { name: dateName, exact: true }) });
   await typeIntoDatePicker(dialog, dateName, datePickerDigits(input.validFrom));
   await dialog.getByRole('button', { name: input.policyLabel }).click();
 }
