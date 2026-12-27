@@ -17,6 +17,8 @@ const contractEquipment: EquipmentDetail = {
   clientName: 'Familie Hoffmann',
   siteId: 'contract-site',
   siteName: 'Wohnhaus',
+  contactPhone: '030 5550100',
+  routeAddress: 'Lindenweg 4, 34260 Kaufungen',
   siteAddress: 'Lindenweg 4, 34260 Kaufungen',
   parentEquipmentId: null,
   archivedAt: null,

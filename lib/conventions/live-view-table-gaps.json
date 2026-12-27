@@ -268,7 +268,6 @@
     "personnel_onboarding_requirements"
   ],
   "components/service/use-equipment-detail-actions.ts::useEquipmentDetailActions::live": [
-    "client_sites",
     "clients",
     "documents",
     "employee_records",
@@ -283,7 +282,7 @@
     "projects",
     "work_template_versions"
   ],
-  "components/service/equipment-open-findings.tsx::EquipmentOpenFindingsSection::live": [
+  "components/service/equipment-open-findings.tsx::useEquipmentOpenFindings::live": [
     "employee_records",
     "installed_equipment",
     "jobs",
@@ -875,10 +874,8 @@
   ],
   "app/(app)/service/anlagen/[equipmentNumber]/page.tsx": [
     "client_requests",
-    "client_sites",
     "clients",
     "employee_records",
-    "installed_equipment",
     "job_assignments",
     "jobs",
     "maintenance_coverages",

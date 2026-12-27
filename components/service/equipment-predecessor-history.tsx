@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { History } from 'lucide-react';
+import { Section } from '@/components/shared/section';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -59,33 +59,33 @@ export function EquipmentPredecessorHistorySection({
   }
 
   return (
-    <section className="rounded-lg border p-4" aria-labelledby="equipment-predecessor-history">
-      <div className="flex items-center gap-2">
-        <History className="size-4 text-muted-foreground" />
-        <h2 id="equipment-predecessor-history" className="text-base font-semibold">
-          Historie beim Vorgänger
-        </h2>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Was an der ersetzten Anlage passiert ist, neueste zuerst.
-      </p>
-      <EquipmentHistoryTimeline
-        events={events}
-        origin={(event) => `beim Vorgänger ${event.equipmentNumber} · ${event.equipmentName}`}
-      />
-      {nextOffset !== null && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mt-4"
-          pending={isPending}
-          onClick={() => void loadOlder(nextOffset)}
-        >
-          Ältere Einträge laden
-        </Button>
-      )}
-      <ErrorText>{error}</ErrorText>
-    </section>
+    <Section
+      title="Historie beim Vorgänger"
+      note="Was an der ersetzten Anlage passiert ist, neueste zuerst."
+      state={{
+        kind: 'ready',
+        content: (
+          <>
+            <EquipmentHistoryTimeline
+              events={events}
+              origin={(event) => `beim Vorgänger ${event.equipmentNumber} · ${event.equipmentName}`}
+            />
+            {nextOffset !== null && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                pending={isPending}
+                onClick={() => void loadOlder(nextOffset)}
+              >
+                Ältere Einträge laden
+              </Button>
+            )}
+            <ErrorText>{error}</ErrorText>
+          </>
+        ),
+      }}
+    />
   );
 }

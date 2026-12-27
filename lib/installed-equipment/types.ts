@@ -441,6 +441,8 @@ export type EquipmentWorkLink = {
 };
 
 export type EquipmentDetail = EquipmentListItem & {
+  contactPhone: string | null;
+  routeAddress: string | null;
   sourceNumber: string | null;
   technicalNotes: string | null;
   installationDate: string | null;

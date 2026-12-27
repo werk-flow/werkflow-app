@@ -256,3 +256,74 @@ for (const write of writes.slice(1)) {
     `${write[0]}: not the caller's organization`,
   );
 }
+
+// A site's designated contact can serve that site or the whole client.
+// A different primary contact at the client never substitutes for it.
+const client = { organization_id: ORGANIZATION_A, client_id: ownClientId };
+const site = {
+  ...client,
+  id: 'site',
+  name: 'Werk',
+  street: 'Testweg 1',
+  city: 'Kassel',
+  primary_contact_id: 'chosen',
+};
+const primary = { ...client, id: site.primary_contact_id, site_id: site.id, is_active: true, phone: '01234' };
+const number = 'ANL-0002';
+world.rpc = () => ({ data: [], error: null });
+world.tables.clients = [{ organization_id: ORGANIZATION_A, id: ownClientId, name: 'Testbetrieb' }];
+world.tables.client_sites = [site];
+world.tables.installed_equipment?.push({
+  ...client,
+  id: newEquipmentId,
+  equipment_number: number,
+  site_id: site.id,
+  predecessor_equipment_id: null,
+});
+
+async function readPrimary(
+  overrides: Partial<Omit<typeof primary, 'site_id'>> & { site_id?: string | null },
+) {
+  world.tables.client_contacts = [
+    { ...primary, id: 'fallback', phone: '99999', is_primary: true },
+    { ...primary, ...overrides },
+  ];
+  const result = await getInstalledEquipmentDetailByNumber(number);
+  assert.ok(result.success, JSON.stringify(result));
+  return result.equipment;
+}
+
+signInAs(world, 'employee');
+assert.deepEqual(await getInstalledEquipmentDetailByNumber(number), {
+  success: false,
+  error: 'not_authorized',
+});
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await getInstalledEquipmentDetailByNumber('ANL-0001'), {
+    success: false,
+    error: 'installed_equipment_not_found',
+  });
+  const item = await readPrimary({});
+  assert.equal(item.contactPhone, primary.phone, role);
+  assert.equal(item.routeAddress, 'Testweg 1, Kassel', role);
+  assert.equal((await readPrimary({ site_id: null })).contactPhone, primary.phone);
+  for (const mismatch of [
+    { organization_id: ORGANIZATION_B },
+    { client_id: foreignClientId },
+    { site_id: foreignSiteId },
+    { is_active: false },
+    { phone: ' ' },
+    { id: 'other' },
+  ])
+    assert.equal((await readPrimary(mismatch)).contactPhone, null, JSON.stringify(mismatch));
+}
+world.tables.client_sites = [{ ...site, street: ' ' }];
+assert.equal((await readPrimary({})).routeAddress, null);
+world.tables.client_sites = [{ ...site, primary_contact_id: null }];
+assert.equal((await readPrimary({})).contactPhone, null);
+world.tables.client_sites = [{ ...site, client_id: foreignClientId }];
+assert.deepEqual(await getInstalledEquipmentDetailByNumber(number), {
+  success: false,
+  error: 'installed_equipment_load_failed',
+});
