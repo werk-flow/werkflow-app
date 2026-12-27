@@ -263,6 +263,8 @@ const TSC_VALUE_FLAGS = new Set([
   '--outDir',
   '--rootDir',
   '--jsx',
+  '--generateTrace',
+  '--generateCpuProfile',
 ]);
 
 const SLOT = 'outside the machine-wide heavy slots (lib/testing/runner/heavy-slot.ts)';

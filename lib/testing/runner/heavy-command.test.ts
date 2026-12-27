@@ -36,6 +36,7 @@ test('a whole-repository type check is refused through every launcher, prefix an
     // In build mode `-v` means verbose, and every operand is a project.
     'tsc -b -v --force',
     'tsc -b apps/mobile .',
+    'tsc -b --generateTrace /tmp/trace --force',
     'tsc --explainFiles --noEmit',
     'tsgo --noEmit',
     'bunx tsc --noEmit',
