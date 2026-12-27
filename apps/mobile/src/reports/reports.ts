@@ -194,8 +194,42 @@ export function createReports({
     return done;
   }
 
+  // The editor can unmount while a photo is being converted. Keep its outstanding
+  // files with the draft until they are stored or its owner deletes the draft.
+  const imports = new Map<string, { pending: number; left: readonly TakenPhoto[] }>();
+  const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
+  function importOf({ owner, reportId }: OpenReport) {
+    return imports.get(importKey(owner, reportId));
+  }
+
+  async function savePhotos(
+    taken: readonly TakenPhoto[],
+    report?: OpenReport,
+    picking = false,
+  ): Promise<PhotosTaken> {
+    const first = taken[0];
+    if (!first?.reportId) {
+      const ok = report && (await write(report, picking));
+      return { problem: ok ? null : 'not_saved', left: [] };
+    }
+    const key = importKey(first.owner, first.reportId);
+    const batch = imports.get(key) ?? { pending: 0, left: [] };
+    batch.pending++;
+    imports.set(key, batch);
+    set({});
+    const result =
+      report && !(await write(report, picking))
+        ? { problem: 'not_saved' as const, left: taken }
+        : await keepPhotos(taken);
+    batch.pending--;
+    batch.left = [...batch.left.filter((photo) => !taken.includes(photo)), ...result.left];
+    if (!batch.pending && !batch.left.length) imports.delete(key);
+    set({});
+    return result;
+  }
+
   /** Saves photos one after the other, and stops at the first the phone has no room for. */
-  async function savePhotos(taken: readonly TakenPhoto[]): Promise<PhotosTaken> {
+  async function keepPhotos(taken: readonly TakenPhoto[]): Promise<PhotosTaken> {
     let problem: PhotosTaken['problem'] = null;
     for (const [index, photo] of taken.entries()) {
       const result = await photos.save(photo);
@@ -239,6 +273,22 @@ export function createReports({
       return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
     },
     write,
+    importOf,
+    async discardPhotos(report: OpenReport): Promise<boolean> {
+      const batch = importOf(report);
+      if (!batch || batch.pending || session.isOutdated() || keyOf(ownerNow()) !== keyOf(report.owner))
+        return false;
+      const discarded = await store.discardSources(batch.left.map((photo) => photo.source)).then(
+        () => true,
+        () => false,
+      );
+      if (discarded) {
+        imports.delete(importKey(report.owner, report.reportId));
+        set({});
+        await photos.tidy();
+      }
+      return discarded;
+    },
     /** The person left a form: the lists show what was written last. */
     async left(): Promise<void> {
       await writing;
@@ -250,7 +300,9 @@ export function createReports({
       if (
         !binding ||
         keyOf(ownerOf(binding)) !== keyOf(report.owner) ||
+        importOf(report) ||
         !(await write(report)) ||
+        importOf(report) ||
         !session.isLive(binding)
       )
         return false;
@@ -258,22 +310,44 @@ export function createReports({
     },
     /** Opens a report to change it. Answers it, or null when it lies in the box or the store did not answer. */
     async open(reportId: string): Promise<OpenReport | null> {
-      if (!(await change((owner) => store.open(owner, reportId)))) return null;
-      const owner = ownerNow();
-      const report = state.reports?.find((candidate) => candidate.reportId === reportId);
-      return owner && report?.form && report.state === 'draft'
-        ? { owner, reportId, jobId: report.jobId, form: report.form }
-        : null;
+      const current = session.binding();
+      await writing;
+      if (!current || !session.isLive(current) || session.isOutdated()) return null;
+      const owner = ownerOf(current);
+      if (!owner) return null;
+      const reports = await store.open(owner, reportId).catch(() => null);
+      if (!session.isLive(current)) return null;
+      if (!reports) {
+        await refresh();
+        return null;
+      }
+      set({ reports, failed: false });
+      const report = reports.find((candidate) => candidate.reportId === reportId);
+      return report?.form ? { owner, reportId, jobId: report.jobId, form: report.form } : null;
     },
     resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
     async remove(reportId: string): Promise<boolean> {
       const binding = session.binding();
       if (!binding || session.isOutdated() || deleted.has(reportId)) return false;
+      const owner = ownerOf(binding);
+      if (!owner) return false;
+      const key = importKey(owner, reportId);
+      const batch = imports.get(key);
+      if (batch?.pending) return false;
       deleted.add(reportId);
       unwritten.delete(reportId);
       await writing;
-      const removed = session.isLive(binding) && (await change((owner) => store.remove(owner, reportId)));
-      if (!removed) deleted.delete(reportId);
+      const removed =
+        session.isLive(binding) &&
+        (await change((owner) =>
+          store.remove(
+            owner,
+            reportId,
+            batch?.left.map((photo) => photo.source),
+          ),
+        ));
+      if (removed) imports.delete(key);
+      else deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },
@@ -289,8 +363,7 @@ export function createReports({
         if (!photo) return { problem: 'not_saved', left: [] };
         taken.push(photo);
       }
-      if (!(await write(report, picking))) return { problem: 'not_saved', left: taken };
-      return savePhotos(taken);
+      return savePhotos(taken, report, picking);
     },
     savePhotos,
     removePhoto: (documentId: string): Promise<boolean> =>

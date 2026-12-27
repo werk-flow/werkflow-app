@@ -65,7 +65,7 @@ const rowsSchema = z.array(
     })),
 );
 const sources = z.array(z.object({ source: z.string() }));
-const schedule = (database: Database, source: string): Promise<void> =>
+export const schedulePhotoCleanup = (database: Database, source: string): Promise<void> =>
   database.run('INSERT OR IGNORE INTO photo_cleanup (source) VALUES (?)', [source]);
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
 
@@ -113,7 +113,7 @@ export function createPhotoStore(device: DeviceStore) {
       device.use(async (database) =>
         sources.parse(await database.all('SELECT source FROM photo_cleanup', [])),
       ),
-    discard: (source: string) => device.use((database) => schedule(database, source)),
+    discard: (source: string) => device.use((database) => schedulePhotoCleanup(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
     maySend: (owner: Owner, id: string) => device.useReports((database) => maySendPhoto(database, owner, id)),
@@ -130,7 +130,7 @@ export function createPhotoStore(device: DeviceStore) {
             ))
           )
             throw new Error('Photo no longer belongs to an open report');
-          await schedule(database, source);
+          await schedulePhotoCleanup(database, source);
           if (
             photo.reportId &&
             (await database.first('SELECT 1 FROM photos WHERE report_id = ? LIMIT 1 OFFSET ?', [
@@ -230,6 +230,7 @@ export function createPhotoStore(device: DeviceStore) {
     /** Lets a photo that stopped go again. It asks the server first where it stands. */
     retry: (owner: Owner, documentId: string): Promise<void> =>
       device.useReports(async (database) => {
+        if (!(await maySendPhoto(database, owner, documentId))) throw new Error('Photo held by report');
         await database.run(
           `UPDATE photos SET state='uploading',reason=NULL WHERE ${editable} AND state='stopped' AND reason IS NOT 'file_missing'`,
           [documentId, owner.userId, owner.organizationId, NO_ACCESS],
