@@ -164,10 +164,13 @@ export function OrganizationExportParts({
   const { download, isDownloading, refusals } = usePartDownload();
   const buildable = (part: OrganizationExportPartView) => isBuildable(part, partRefusals.get(part.id));
   const missing = parts.filter((part) => buildable(part) && !isBuilding(part.id));
-  const refusalText = (partId: string) => {
-    const refusal = partRefusals.get(partId);
+  const partError = (part: OrganizationExportPartView) => {
+    // Another session can finish a part after this page's build was refused.
+    if (part.state === 'ready') return refusals.get(part.id);
+    if (part.state === 'expired') return null;
+    const refusal = partRefusals.get(part.id);
     return refusal === undefined
-      ? undefined
+      ? failureText(part)
       : describeFailure(refusal, ORGANIZATION_EXPORT_MESSAGES, PART_FAILED);
   };
   return (
@@ -185,7 +188,7 @@ export function OrganizationExportParts({
                 <InlinePending active={building} label={`Teil ${part.partNumber} wird erstellt`} />
               </>
             }
-            error={building ? null : (refusalText(part.id) ?? refusals.get(part.id) ?? failureText(part))}
+            error={building ? null : partError(part)}
             action={
               <PartAction
                 part={part}

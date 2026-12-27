@@ -171,6 +171,37 @@ test('each part shows its state and offers only the step that state allows', asy
   await answerHeldWrite(page, null);
 });
 
+test('a ready part reports its own refused download after a build elsewhere', async ({ page }) => {
+  const part = { ...PARTS.data, state: 'pending', expiresAt: null, failureReason: null } as const;
+  await renderRead(page, [{ ...EXPORT, parts: [part] }]);
+  await page.getByRole('button', { name: 'Fehlende Teile erstellen' }).click();
+  await expectHeldWrites(page, [['build-part', part.id]]);
+  await answerHeldWrite(page, 'export_part_ready');
+  const rows = page.getByTestId('organization-export').getByRole('listitem');
+  const first = rows.filter({ hasText: 'Teil 1:' });
+  await expect(first.getByRole('alert')).toHaveText('Dieser Teil ist schon fertig.');
+
+  await renderRead(page, [
+    {
+      ...EXPORT,
+      parts: [
+        { ...PARTS.data, ...READY },
+        { ...PARTS.files, ...READY },
+      ],
+    },
+  ]);
+  await first.getByRole('button', { name: 'Herunterladen' }).click();
+  await expect(first.getByRole('alert')).toHaveText(
+    'Der Download konnte nicht vorbereitet werden. Versuche es erneut.',
+  );
+  await expect(rows.filter({ hasText: 'Teil 2:' }).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Fehlende Teile erstellen' })).toHaveCount(0);
+
+  await renderRead(page, [{ ...EXPORT, parts: [{ ...part, state: 'expired' }] }]);
+  await expect(first).toContainText('Gelöscht');
+  await expect(first.getByRole('alert')).toHaveCount(0);
+});
+
 test('without an export the page says why and points to the start above', async ({ page }) => {
   await renderRead(page, []);
   await expect(page.getByRole('heading', { name: 'Exporte' })).toBeVisible();
