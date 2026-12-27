@@ -117,6 +117,24 @@ assert.deepEqual(await counted(), {
   zeitkonto: { work: 450, break: 30 },
 });
 
+// Moving the afternoon block to tomorrow keeps the 90 minutes that started at the break end today.
+begin();
+enter('clock_in', '08:00', jobId);
+enter('break_start', '10:00');
+enter('break_end', '10:30', otherJobId);
+enter('clock_out', '12:00');
+const afternoon = work('13:00', '16:00', otherJobId);
+const beforeMove = await counted();
+assert.deepEqual(beforeMove.jobs, [120, 270]);
+const tomorrow = [
+  { id: afternoon[0], timestamp: at('37:00') },
+  { id: afternoon[1], timestamp: at('40:00') },
+];
+assert.equal(await save(afternoon, { changes: tomorrow }), 'saved');
+for (const { id, timestamp } of tomorrow)
+  assert.equal(rowsOf('time_entries').find((row) => row.id === id)?.timestamp, timestamp);
+assert.deepEqual(await counted(), beforeMove, 'moving the afternoon block keeps the morning work on its job');
+
 begin();
 enter('clock_in', '08:00', jobId);
 const pending = work('12:00', '16:00', otherJobId);
