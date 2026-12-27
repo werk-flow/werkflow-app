@@ -13,14 +13,13 @@ export type FilterButton = {
   value: string | number;
 };
 
-export const FILTER_SHEET_TRIGGER = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
-/** The label steps back behind its semibold value; a button that shows only a word keeps the button's weight. */
-export const FILTER_TRIGGER = `${FILTER_SHEET_TRIGGER} font-medium`;
+export const FILTER_TRIGGER = 'max-w-full gap-1.5 border-input text-muted-foreground has-[>svg]:px-2.5';
 
 // The button sizes and spaces its SVG children. An empty SVG measures the hidden
 // label just as well, without sending the icon paths again in the loading view.
 const ICON_SPACE = <svg aria-hidden="true" />;
 
+/** The label steps back behind its value, which keeps the button's own weight. */
 export function FilterWords({
   label,
   icon: Icon,
@@ -30,7 +29,8 @@ export function FilterWords({
   return (
     <>
       {loading ? ICON_SPACE : <Icon />}
-      {label}: <span className="truncate font-semibold text-foreground">{value}</span>
+      <span className="font-medium">{label}: </span>
+      <span className="truncate text-foreground">{value}</span>
       {loading ? ICON_SPACE : <ChevronDown />}
     </>
   );
@@ -56,7 +56,7 @@ export function ListFiltersSkeleton({ filters }: { filters: readonly FilterButto
 
 export function ListFilterSheetSkeleton({ count = 0 }: { count?: number }): ReactElement {
   return (
-    <ButtonSkeleton variant="outline" buttonClassName={FILTER_SHEET_TRIGGER}>
+    <ButtonSkeleton variant="outline" buttonClassName={FILTER_TRIGGER}>
       <FilterSheetWords count={count} loading />
     </ButtonSkeleton>
   );

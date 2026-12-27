@@ -3,7 +3,6 @@
 import { X } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
-  FILTER_SHEET_TRIGGER,
   FILTER_TRIGGER,
   FilterSheetWords,
   FilterWords,
@@ -85,7 +84,7 @@ export function ListFilterSheet({ filters }: Props) {
       <Button
         type="button"
         variant="outline"
-        className={FILTER_SHEET_TRIGGER}
+        className={FILTER_TRIGGER}
         data-list-filter=""
         data-focus-key={focusKey}
         {...(!started && firstPress(() => setStarted(true)))}
