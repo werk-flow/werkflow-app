@@ -55,10 +55,11 @@ const UPLOAD_TRIES = 2;
 const BREAKS_THAT_END_A_PASS = 2;
 
 /**
+ * `held`: waiting on its report or a previous registration.
  * Whether the next photo may still get through. `wait`: nothing does before the next trigger.
  * `broke_off`: this photo's transfer did not end, which says nothing sure about the next one.
  */
-type Step = 'next' | 'broke_off' | 'wait';
+type Step = 'next' | 'broke_off' | 'wait' | 'held';
 
 /**
  * A photo's way from the camera to the server (decision 0013, „Photos on the device“ and „Background upload
@@ -82,6 +83,7 @@ export function createPhotos({
 }) {
   /** Saves and clean-ups run one after the other: a file is in place before its row, and must not look left over. */
   const inTurn = createQueue();
+  let inUse: ((source: string) => boolean) | undefined;
 
   async function discard(source: string): Promise<void> {
     await files.removeSource(source);
@@ -94,7 +96,8 @@ export function createPhotos({
    */
   async function clean(): Promise<void> {
     await files.clearRenders().catch(() => undefined);
-    for (const { source } of await store.pendingSources()) await discard(source).catch(() => undefined);
+    for (const { source } of await store.pendingSources())
+      if (!inUse?.(source)) await discard(source).catch(() => undefined);
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)
@@ -163,7 +166,7 @@ export function createPhotos({
     const { documentId, jobId, contentType, sizeBytes } = photo;
     // Bytes may have left before a restart, or a transfer broke off and its answer is lost.
     if (photo.state === 'uploading') {
-      if (!(await store.maySend(owner, documentId))) return 'next';
+      if (!(await store.maySend(owner, documentId))) return 'held';
       const step = await learn(binding, owner, photo);
       if (step !== 'upload') return step;
     }
@@ -172,7 +175,7 @@ export function createPhotos({
       return 'next';
     }
     for (let attempt = 0; attempt < UPLOAD_TRIES; attempt += 1) {
-      if (!(await store.maySend(owner, documentId))) return 'next';
+      if (!(await store.maySend(owner, documentId))) return 'held';
       const ticket = await client.request(
         binding,
         {
@@ -211,12 +214,21 @@ export function createPhotos({
   const send = createPasses(session, async (binding, owner) => {
     await tidy();
     let breaks = 0;
+    let retried = false;
     const photos = await store.read(owner);
     // A previous registration can stop the whole report, including its next picture.
     if (photos.some((photo) => photo.state === 'uploaded' && !photo.held)) await sendOperations();
     for (const photo of photos.sort((a, b) => turnOf(a) - turnOf(b))) {
       if (photo.held || (photo.state !== 'saved' && photo.state !== 'uploading')) continue;
-      const step = await sendOne(binding, owner, photo);
+      let step = await sendOne(binding, owner, photo);
+      if (step === 'held' && !retried) {
+        // A cut registration can hold the next picture. Give it one more chance
+        // before passing over that picture, even on a report with many photos.
+        retried = true;
+        await sendOperations();
+        step = await sendOne(binding, owner, photo);
+      }
+      if (step === 'held') continue;
       brokeOff.delete(photo.documentId);
       if (step === 'broke_off') brokeOff.add(photo.documentId);
       breaks = step === 'broke_off' ? breaks + 1 : 0;
@@ -280,6 +292,10 @@ export function createPhotos({
     save,
     send,
     tidy,
+    /** A failed picker file is due for cleanup on restart, but a live editor can still retry it. */
+    protectImports(using: (source: string) => boolean) {
+      inUse = using;
+    },
     /** Takes a photo out of its report, with its file. */
     remove: (owner: Owner, documentId: string): Promise<void> => store.remove(owner, documentId).then(tidy),
     retry: store.retry,

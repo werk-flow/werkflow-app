@@ -62,7 +62,7 @@ export function createReports({
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
   store: ReportStore;
-  photos: Pick<ReturnType<typeof createPhotos>, 'take' | 'save' | 'send' | 'tidy' | 'remove' | 'retry'>;
+  photos: ReturnType<typeof createPhotos>;
   sendOperations: () => Promise<void>;
   createId: () => string;
   /** The server has a report of this job. */
@@ -214,10 +214,16 @@ export function createReports({
     reportId: string;
     pending: number;
     left: readonly TakenPhoto[];
+    replacing: boolean;
     rejected: Exclude<PhotosTaken['problem'], 'not_saved'>;
     unsaved: OpenReport | undefined;
   };
   const imports = new Map<string, PhotoImport>();
+  photos.protectImports((source) => {
+    for (const batch of imports.values())
+      if (batch.left.some((photo) => photo.source === source)) return true;
+    return false;
+  });
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
   function importOf({ owner, reportId }: OpenReport) {
     return imports.get(importKey(owner, reportId));
@@ -239,10 +245,12 @@ export function createReports({
       reportId: first.reportId,
       pending: 0,
       left: [],
+      replacing: false,
       rejected: null,
       unsaved: isListed(first.reportId) ? undefined : report,
     };
-    const replacing = report && batch.rejected;
+    // A new selection replaces a rejected photo. A retry continues that same selection.
+    if (report) batch.replacing = Boolean(batch.rejected);
     batch.pending++;
     // Include in-flight sources in expiry cleanup even if conversion finishes later.
     batch.left = [...batch.left.filter((photo) => !taken.includes(photo)), ...taken];
@@ -252,7 +260,12 @@ export function createReports({
       report && !(await write(report, picking))
         ? { problem: 'not_saved' as const, left: taken }
         : await keepPhotos(taken, batch);
-    if (replacing && !result.problem) batch.rejected = null;
+    if (result.left.length) {
+      // The retry lives in this process only. Leave its originals for the next start
+      // to clean up. If the store is full, removal and expiry also queue them.
+      await store.queueSourceCleanup(result.left.map((photo) => photo.source)).catch(() => undefined);
+    }
+    if (batch.replacing && !result.problem) batch.rejected = null;
     batch.pending--;
     batch.left = [...batch.left.filter((photo) => !taken.includes(photo)), ...result.left];
     if (!batch.pending && !batch.left.length && !batch.rejected) imports.delete(key);
@@ -268,6 +281,7 @@ export function createReports({
       await refresh();
       if (result === 'not_saved') return { problem: result, left: taken.slice(index) };
       if (result !== 'on_device') {
+        batch.replacing = false;
         batch.rejected = result;
         problem = result;
       }
@@ -317,7 +331,7 @@ export function createReports({
       const batch = importOf(report);
       if (!batch || batch.pending || session.isOutdated() || keyOf(ownerNow()) !== keyOf(report.owner))
         return false;
-      const discarded = await store.discardSources(batch.left.map((photo) => photo.source)).then(
+      const discarded = await store.queueSourceCleanup(batch.left.map((photo) => photo.source)).then(
         () => true,
         () => false,
       );

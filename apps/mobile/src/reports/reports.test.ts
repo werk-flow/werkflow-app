@@ -952,3 +952,78 @@ test('retrying a second picture does not replace an earlier rejected one', async
   expect(reports.importOf(report)?.rejected).toBe('unsafe_photo');
   expect(await reports.finish(report)).toBe(false);
 });
+
+test('a successful registration retry lets the second photo through in the same send', async () => {
+  const running = await saved(2);
+  const { phone, reports, id } = running;
+  let cut = false;
+  phone.server.reply = (what) => {
+    if (what !== 'operations' || cut) return undefined;
+    cut = true;
+    return 'cut';
+  };
+  phone.server.away = false;
+  await reports.send();
+  await quiet();
+  expect(cut).toBe(true);
+  await arrivedOnce(running, id, 2);
+});
+
+test('failed picker sources survive live retries but leave with an expired report after restart', async () => {
+  const running = await writing(0);
+  const { phone, reports, report, cached, client, photos } = running;
+  phone.disk.meddle = (step) => {
+    if (step === 'keep') throw new Error('busy');
+  };
+  const { left } = await reports.addPhotos(report, [cached(), cached()], true);
+  expect(left).toHaveLength(2);
+  phone.disk.meddle = () => undefined;
+  await photos.tidy();
+  expect(phone.disk.cache.size).toBe(2);
+  phone.server.away = false;
+  phone.server.members.delete(anna.userId);
+  await client.checkAccess();
+  await quiet();
+  expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
+  const again = app(phone);
+  setSystemTime(new Date(+NOW + 8 * DAY_MS));
+  phone.server.members.add(anna.userId);
+  await again.signIn('anna');
+  await again.photos.tidy();
+  expect(await stands(again)).toEqual([]);
+  expect(phone.disk.cache.size).toBe(0);
+  expect(await again.store.pendingSources()).toEqual([]);
+  expect(phone.server.documents).toEqual([]);
+});
+
+test('retrying a replacement clears the rejection of the photo it replaces', async () => {
+  const running = await writing(0);
+  const { phone, report, reports, cached, id } = running;
+  const keep = phone.files.keep;
+  phone.files.keep = async () => null;
+  expect((await reports.addPhotos(report, [cached()], true)).problem).toBe('unsafe_photo');
+  phone.files.keep = async () => {
+    throw new Error('full');
+  };
+  const failed = await reports.addPhotos(report, [cached()], true);
+  expect(failed.left).toHaveLength(1);
+  expect(await reports.finish(report)).toBe(false);
+  phone.files.keep = keep;
+  expect((await reports.savePhotos(failed.left)).problem).toBeNull();
+  expect(await reports.finish(report)).toBe(true);
+  await signalBack(running);
+  await arrivedOnce(running, id, 1);
+});
+
+test('one unresolved registration is retried once per photo pass, not once per sibling', async () => {
+  const { phone, photos } = await saved(5);
+  phone.server.away = false;
+  phone.server.reply = (what) => (what === 'operations' ? 'cut' : undefined);
+  await photos.send();
+  expect(phone.server.asked.map(({ what }) => what)).toEqual([
+    'POST uploads',
+    'PUT',
+    'operations',
+    'operations',
+  ]);
+});
