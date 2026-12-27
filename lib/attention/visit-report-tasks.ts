@@ -10,18 +10,9 @@ import { formatProfileName } from '@/lib/members/profile-name';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
-import {
-  JOB_VISIT_NOT_POSSIBLE_REASONS,
-  type JobVisitNotPossibleReason,
-} from '@werkflow/contracts/visit-outcome';
+import { JOB_VISIT_NOT_POSSIBLE_REASONS } from '@werkflow/contracts/visit-outcome';
+import { visitNotPossibleLine } from '@werkflow/copy/visit-outcome';
 import type { AttentionTask } from './types';
-
-const NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
-  customer_absent: 'Kunde nicht angetroffen',
-  no_access: 'Kein Zutritt',
-  customer_declined: 'Kunde lehnt ab',
-  other: 'Anderer Grund',
-};
 
 // The job, visit and reporter of a report, with the job's project for its link and
 // the plan of a maintenance visit's due item.
@@ -58,9 +49,7 @@ type VisitReportRow = z.infer<typeof visitReportRowSchema>;
 
 /** What is left, or why the visit was not possible, as the worker said it. */
 function reportDetail(row: VisitReportRow): string {
-  if (row.outcome === 'partial') return row.open_point;
-  const reason = NOT_POSSIBLE_LABELS[row.not_possible_reason];
-  return row.note ? `${reason}: ${row.note}` : reason;
+  return row.outcome === 'partial' ? row.open_point : visitNotPossibleLine(row.not_possible_reason, row.note);
 }
 
 /** One task per reported visit, oldest report first; the visit is the identity, else the report itself. */

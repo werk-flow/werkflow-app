@@ -996,6 +996,15 @@ test('beside each other the buttons keep their places too, and a keyboard keeps 
   await openLink(page, null, 1280, { step: 'contact', topic: 'heizung', ...CONTACT });
   const send = page.getByRole('button', { name: 'Absenden', exact: true });
   const [before] = await placesOf(page);
+  // The next Playwright call can miss a gap that opens one frame after the spinner appears.
+  const firstFrame = await send.evaluateHandle((button) => {
+    const tops: number[] = [];
+    new MutationObserver((_, observer) => {
+      tops.push(button.getBoundingClientRect().top);
+      observer.disconnect();
+    }).observe(button, { attributeFilter: ['aria-busy'] });
+    return tops;
+  });
   await send.focus();
   await page.keyboard.press('Enter');
   await expectHeldWrite(page, 'open', 'send');
@@ -1004,6 +1013,9 @@ test('beside each other the buttons keep their places too, and a keyboard keeps 
   await answerHeldWrite(page, 'unavailable');
   await unlocked(page);
   expect(await placesOf(page)).toEqual(places);
+  expect(await firstFrame.jsonValue()).toEqual([
+    await send.evaluate((button) => button.getBoundingClientRect().top),
+  ]);
   await expect(send).toBeFocused();
 });
 
@@ -1195,17 +1207,17 @@ test('after a reload the photos that arrived are ticked off', async ({ page }) =
   await expect(photoStep(page, 2)).toBeVisible();
 });
 
-test('a tab that still holds an entry says so when everything had been sent elsewhere', async ({ page }) => {
-  await page.addInitScript(() =>
-    window.sessionStorage.setItem(
-      'werkflow:fotos:firstLink',
-      JSON.stringify({ step: 'questions', topic: 'bad' }),
-    ),
-  );
-  await openLink(page, 'sent');
-  await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
-  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
-});
+// The customer may have gone back to the first screen, which keeps the entry.
+for (const step of ['questions', 'start'])
+  test(`a tab that still holds an entry at „${step}“ says so when everything had been sent elsewhere`, async ({
+    page,
+  }) => {
+    await openLink(page, 'sent', undefined, { step, topic: 'bad' });
+    await expect(
+      visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.'),
+    ).toBeVisible();
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+  });
 
 for (const width of [375, 1280]) {
   test(`nothing moves at ${width} px once the link has opened`, async ({ page }) => {

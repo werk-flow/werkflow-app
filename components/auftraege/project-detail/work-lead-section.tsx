@@ -238,7 +238,7 @@ function WorkLeadDialog({
           <DialogHeader>
             <DialogTitle>{current ? 'Projektleitung ändern' : 'Projektleitung benennen'}</DialogTitle>
             <DialogDescription>
-              Die Projektleitung sieht Umfang, Anweisungen und Nachweise und prüft die Regie- und
+              Die Projektleitung sieht Umfang, Arbeitsschritte und Nachweise und prüft die Regie- und
               Änderungsnachweise. Preise, Kosten und Kundendaten sieht sie nicht.
               {current &&
                 ' Beendest du sie, bleiben offene Prüfungen bei den Zuständigen für Arbeitsnachweise.'}

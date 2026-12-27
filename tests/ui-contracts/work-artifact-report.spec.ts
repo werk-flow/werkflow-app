@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 import { settleTransitions } from '../../lib/testing/scheme';
@@ -43,6 +44,8 @@ test('a submit with an empty Beginn marks Beginn and Ende and focuses Beginn', a
 });
 
 test('a draft refuses each date before 1900 at its field and sends nothing', async ({ page }) => {
+  // Half past midnight in Berlin, still the day before in UTC.
+  await page.clock.setFixedTime('2026-12-26T23:30:00Z');
   const dialog = await openNewReport(page);
   const draft = page.getByRole('button', { name: 'Als Entwurf speichern', exact: true });
   const saves = () => page.evaluate(() => window.uiContractWorkArtifacts.saves);
@@ -68,7 +71,7 @@ test('a draft refuses each date before 1900 at its field and sends nothing', asy
   await page.keyboard.type('20112026');
   await draft.click();
   await expect(page.getByRole('dialog', { name: 'Wartung Heizung', exact: true })).toBeVisible();
-  expect((await saves()).map((save) => save.capturedAt.slice(0, 10))).toEqual(['2026-11-15']);
+  expect((await saves()).map((save) => formatBerlinLocalDate(save.capturedAt))).toEqual(['2026-11-15']);
 });
 
 test('a refused draft focuses the first invalid field on the screen, a year before 1900 included', async ({

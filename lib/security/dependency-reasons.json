@@ -1,5 +1,6 @@
 {
   "packages": {
+    "expo-splash-screen": "Expo's native splash screen keeps the WerkFlow mark on the phone's light or dark background until the app restores the session.",
     "expo-network": "The phone sends unsent times as soon as a network returns. Expo's own module reports that and follows the Expo SDK we use.",
     "expo-sqlite": "The phone keeps today's visits for work without signal, and only encrypted. Expo's own SQLite module builds with SQLCipher and follows the Expo SDK we use."
   },

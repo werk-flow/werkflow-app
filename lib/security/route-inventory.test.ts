@@ -130,6 +130,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; readFieldWorkPack checks the caller's assignment and projects only field data, with own time and material bookings; known assignment refusals remain forbidden during the read; bounded lists report overflow; private no-store responses and ETag checks after authorization",
     mustCall: ['resolveFieldSyncContext', 'readFieldWorkPack', 'fieldWorkPackSchema', 'withReadRequest'],
   },
+  'app/api/field-sync/v1/jobs/[jobId]/artifacts/[artifactId]/route.ts': {
+    authorization:
+      'Verified bearer or same-origin JSON cookie session and current membership. A requested organization other than the selected one is refused. Every role needs the job assignment. Only the current customer-facing revision and shared attachment names and kinds leave the server. Private, no-store.',
+    mustCall: ['resolveFieldSyncContext', 'readFieldArtifact', 'fieldArtifactSchema', 'withReadRequest'],
+  },
   'app/api/field-sync/v1/jobs/[jobId]/documents/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; the job document reader requires the caller's assignment for every role and signs only the bounded field work pack list; private no-store responses without an ETag",
@@ -191,6 +196,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
     authorization:
       "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, selected by the X-WerkFlow-Organization hint only among them; the shared upload core checks the job in that organization and a field worker's assignment; a document id registered or staged by another person gets no ticket; the key comes from the organization, the id and the caller, never from input; validated body with image content types, private no-store responses",
     mustCall: ['resolveFieldSyncContext', 'jobPhotoUploadTicketRequestSchema', 'reserveJobPhotoUpload'],
+  },
+  'app/api/field-sync/v1/uploads/discard-signature/route.ts': {
+    authorization:
+      "Verified bearer or same-origin JSON cookie session and current membership. Checks access to the reservation's job. Only the caller's unused phone signature in this organization can be discarded. A repeat requires that caller's deletion event. Private no-store responses.",
+    mustCall: ['resolveFieldSyncContext', 'discardSignatureRequestSchema', 'discardPhoneSignature'],
   },
   'app/api/field-sync/v1/uploads/[documentId]/route.ts': {
     authorization:
