@@ -178,7 +178,9 @@ test('a change in office membership invalidates the role preview even with the s
   await expect(mode).toContainText('Standardrollen: Admin und Büro');
 });
 
-test('a refused holder cannot be confirmed again and the remaining choices survive', async ({ page }) => {
+test('a refused holder stays explained through a failed refresh and the remaining choices survive', async ({
+  page,
+}) => {
   await openPage(page);
   const dialog = await openHolderChecklist(page);
   await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
@@ -187,8 +189,13 @@ test('a refused holder cannot be confirmed again and the remaining choices survi
   const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
   await confirm.click();
   await answerHeldWrite(page, 'responsibility_holder_not_active_member');
-  await expect(dialog).toContainText('Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.');
+  const refusal = 'Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.';
+  await expect(dialog).toContainText(refusal);
   await expect(confirm).toHaveCount(0);
+  await show(page, { data: null });
+  await expect(dialog).toContainText(STALE);
+  await expect(visibleText(dialog, refusal)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await show(page, { data: { people: WITHOUT_EMIL } });
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   expect((await inputs(page)).at(-1)).toMatchObject({ employeeRecordIds: [ADA, BERTA] });
@@ -814,6 +821,77 @@ test('failed templates leave the responsibilities usable, and every table of the
     'organization_responsibility_delegations',
     'personnel_onboarding_templates',
   ]);
+});
+
+async function submitDialog(dialog: Locator) {
+  await dialog.locator('form').evaluate((form) => {
+    if (!(form instanceof HTMLFormElement)) throw new Error('Missing dialog form');
+    form.requestSubmit();
+  });
+}
+
+test('a stale read blocks an open confirmation and needs another preview after recovery', async ({
+  page,
+}) => {
+  await openPage(page);
+  const dialog = await openHolderChecklist(page);
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
+  await preview.click();
+  await answerHeldWrite(page, null);
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(confirm).toBeVisible();
+  await show(page, { data: null });
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).not.toContainText(OUTDATED);
+  await expect(preview).toBeDisabled();
+  await submitDialog(dialog);
+  expect(await inputs(page)).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await show(page, { data: {} });
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+  await expect(confirm).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+});
+
+test('a stale read blocks a substitution in its dialog without losing the choice or note', async ({
+  page,
+}) => {
+  await openPage(page);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await note.fill('Urlaub');
+  await show(page, { data: null });
+  await expect(save).toBeDisabled();
+  await submitDialog(dialog);
+  expect(await inputs(page)).toHaveLength(0);
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await show(page, { data: {} });
+  await expect(substitute).toContainText('Emil Einsatz');
+  await expect(note).toHaveValue('Urlaub');
+  await expect(save).toBeEnabled();
+});
+
+test('two substitutions with the same name and dates still have two lines after one name changes', async ({
+  page,
+}) => {
+  await openPage(page);
+  const other = id('b4');
+  const people = [...WITHOUT_EMIL, person(other, 'Leo', 'Bach', 'employee')];
+  await show(page, {
+    data: {
+      people: [...people, person(EMIL, 'Leo', 'Bach', 'employee')],
+      delegations: [delegation({}), delegation({ id: id('d2'), substituteEmployeeRecordId: other })],
+    },
+  });
+  const rows = page.getByRole('main').getByText(/^Vertreten durch Leo/);
+  await expect(rows).toHaveCount(2);
+  await show(page, { data: { people: [...people, person(EMIL, 'Leo', 'Koch', 'employee')] } });
+  await expect(rows).toHaveText([/Leo Koch/, /Leo Bach/]);
 });
 
 test('failed responsibilities leave the templates usable, and a failed refresh keeps an open change', async ({

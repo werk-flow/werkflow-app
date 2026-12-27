@@ -54,7 +54,7 @@ function OrganizationPersonnelSettings({
   const { shown, stale } = useGroupRead(responsibilities);
   const rules = shown ? (
     <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-      <ResponsibilitySettings data={shown} />
+      <ResponsibilitySettings data={shown} stale={stale} />
     </StaleRegion>
   ) : (
     <RegionContent

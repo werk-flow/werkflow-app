@@ -3,6 +3,8 @@
 import { useMemo } from 'react';
 import { TriangleAlert } from 'lucide-react';
 
+import type { ResponsibilityDialogProps } from '@/components/settings/responsibility-settings';
+import { ResponsibilityFields } from '@/components/settings/personnel-settings-parts';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-pair';
 import { delegationPeriodText } from '@/lib/responsibilities/delegation-window';
@@ -29,15 +31,11 @@ function isoToDate(value: string): Date | undefined {
 
 export function DelegationDialog({
   data,
+  stale,
   responsibility,
   open,
   onOpenChange,
-}: {
-  data: ResponsibilitySettingsData;
-  responsibility: OrganizationResponsibility;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+}: ResponsibilityDialogProps) {
   const substituteAbsences = useSubstituteAbsences(open);
   const withAbsences = useMemo(() => ({ ...data, substituteAbsences }), [data, substituteAbsences]);
   const form = useResponsibilityDelegationForm({ data: withAbsences, responsibility, onOpenChange });
@@ -57,16 +55,17 @@ export function DelegationDialog({
           sections: [
             {
               fields: (
-                <>
+                <ResponsibilityFields stale={stale}>
                   <DelegationPeopleFields data={withAbsences} responsibility={responsibility} form={form} />
                   <DelegationPeriodFields responsibility={responsibility} form={form} />
                   <DelegationNoteField responsibility={responsibility} form={form} />
-                </>
+                </ResponsibilityFields>
               ),
             },
           ],
           onSubmit: (event) => void form.handleSave(event),
           submit: {
+            disabled: stale.stale,
             label: substituteAbsent ? 'Trotzdem speichern' : 'Vertretung speichern',
             requiresSeparateClick: substituteAbsent,
             pending: form.isSaving,
