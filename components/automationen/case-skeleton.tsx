@@ -1,17 +1,11 @@
 'use client';
 
+import { CALL_CUSTOMER, ROUTE_TO_CUSTOMER } from '@/components/shared/contact-actions';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
-import {
-  CALL_CUSTOMER,
-  caseBack,
-  CLOSE_CASE,
-  CONVERT_CASE,
-  PHOTO_CHECK_NOTE,
-  ROUTE_TO_CUSTOMER,
-} from './case-frame';
+import { caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
 import { CasePhotosSkeleton } from './case-photos';
 
 /** The topic above what the customer wrote. */
