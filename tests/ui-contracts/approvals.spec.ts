@@ -194,18 +194,36 @@ test('after a failed refresh the returned request stays visible but inert until 
   await expect(approve).toBeEnabled();
 });
 
-test('corrections load while the vacation and submission chunks are still pending', async ({ page }) => {
+test('corrections load and approved leave holds its place while the lazy sections download', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     window.holdApprovalDownloads = [];
   });
-  await openContractFixture(page, 'approvals');
+  await openContractFixture(page, 'approvals', { stylesheet: true });
   await expect(page.getByRole('main').getByText('Baustelle früher verlassen')).toBeVisible();
   expect(await page.evaluate(() => window.holdApprovalDownloads?.length)).toBe(2);
   await expect(page.getByRole('button', { name: approveName })).toHaveCount(0);
+  const approved = page.getByRole('region', { name: 'Genehmigter Urlaub' });
+  const placeholders = approved.locator('[data-slot="list-row"][data-skeleton]');
+  await expect(placeholders.filter({ visible: true })).toHaveCount(3);
   await page.evaluate(() => {
+    const item = window.uiContractApprovals.pending[0];
+    if (!item) throw new Error('Missing fixture request');
+    window.uiContractApprovals.approved = [
+      {
+        ...item,
+        personName: 'Mira Muster',
+        request: { ...item.request, id: 'approved', status: 'approved' },
+      },
+    ];
     for (const release of window.holdApprovalDownloads ?? []) release();
   });
   await expect(page.getByRole('button', { name: approveName })).toBeEnabled();
+  await expect(
+    approved.getByRole('button', { name: 'Genehmigten Urlaub von Mira Muster stornieren' }),
+  ).toBeEnabled();
+  await expect(placeholders).toHaveCount(0);
 });
 
 test('both reason dialogs keep Abbrechen in view on a phone', async ({ page }) => {

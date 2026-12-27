@@ -2,8 +2,7 @@
 
 import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type ReactNode } from 'react';
 import { Section } from '@/components/shared/section';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -73,11 +72,11 @@ function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mod
 /** The approver's vacation queue; `plansWork` (Admin, Büro) also shows the visits an approval affects. */
 export function VacationApprovals({
   plansWork,
-  approvedSlot,
+  placeApproved,
 }: {
   plansWork: boolean;
-  /** Inline for leave alone. With time approvals the slot mounts after their lists. */
-  approvedSlot?: HTMLDivElement | null | undefined;
+  /** The combined queue places approved leave after the time decisions. */
+  placeApproved?: ((section: ReactNode) => ReactNode) | undefined;
 }) {
   // Guards a second decision on the same request while its write runs.
   const busy = useBusyIds();
@@ -122,7 +121,7 @@ export function VacationApprovals({
           pending={pending}
           decisions={decisions}
           plansWork={plansWork}
-          showEmpty={!approved.length && (approvedSlot === undefined || view.isStale)}
+          showEmpty={!approved.length && (!placeApproved || view.isStale)}
         />
       ) : (
         <Section
@@ -134,8 +133,7 @@ export function VacationApprovals({
           }}
         />
       )}
-      {approvedSlot !== null &&
-        (approvedSlot ? createPortal(approvedSection, approvedSlot) : approvedSection)}
+      {placeApproved ? placeApproved(approvedSection) : approvedSection}
       {reasonDialog.mode !== 'closed' && (
         <VacationDecisionReasonDialog
           {...reasonDialogCopy(reasonDialog)}

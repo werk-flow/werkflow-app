@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
 import { ApprovalListSkeleton } from './vacation-approvals-layout';
@@ -27,12 +28,26 @@ export function ApprovalSections({
   // Start the three reads independently. The single vacation view places its approved rows
   // after the time decisions in the DOM, so keyboard and reading order match the screen.
   const [approvedSlot, setApprovedSlot] = useState<HTMLDivElement | null>(null);
+  const [approvedContent, setApprovedContent] = useState<HTMLDivElement | null>(null);
+
+  // The slot mounts before the download finishes. Keep its placeholder until the portal
+  // commits, even when the loaded section has no approved rows to show.
+  function placeApproved(section: ReactNode) {
+    if (!approvedSlot) return null;
+    return createPortal(
+      <div className="contents" ref={setApprovedContent}>
+        {section}
+      </div>,
+      approvedSlot,
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 md:gap-7">
       {canApproveLeave && (
         <VacationApprovals
           plansWork={canDoOfficeWork(currentUserRole)}
-          approvedSlot={canApproveTime ? approvedSlot : undefined}
+          placeApproved={canApproveTime ? placeApproved : undefined}
         />
       )}
       {canApproveTime && (
@@ -48,7 +63,7 @@ export function ApprovalSections({
       )}
       {canApproveTime && canApproveLeave && (
         <div className="contents" ref={setApprovedSlot}>
-          {!approvedSlot && <ApprovalListSkeleton pending={false} />}
+          {!approvedContent && <ApprovalListSkeleton pending={false} />}
         </div>
       )}
     </div>
