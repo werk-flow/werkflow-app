@@ -82,10 +82,10 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   const { showBanner } = useBanner();
   const [attempt, setAttempt] = useState(newAttempt);
   const [error, setError] = useState<string | null>(null);
-  const { run, isPending } = usePendingTask();
+  const { runWithWaitLine, isPending } = usePendingTask();
 
   const create = () =>
-    void run(async () => {
+    void runWithWaitLine(async (endWaitLine) => {
       setError(null);
       const step = await saveRemainingBillingStep({
         work: { targetType: work.targetType, targetId: work.targetId },
@@ -107,6 +107,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         setError(draftFailed(step.number, draft?.error ?? null));
         return;
       }
+      endWaitLine();
       setAttempt(newAttempt());
       const page = `/rechnungen/${draft.invoiceId}`;
       if (omittedTime) {
