@@ -107,13 +107,14 @@ test('movement history keeps ten ordered cells and distinguishes stock from use 
   );
 });
 
-test('the phone order filters leave waiting baskets in reach and reset only the order query', async ({
+test('the phone keeps the basket in reach and shows the order number on one line after reset', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openMovementsFixture(page);
-  const orders = page.getByRole('region', { name: 'Bestellungen ohne Treffer' });
-  await expect(orders.getByRole('link', { name: 'Warenkorb von Nordrohr' })).toHaveAttribute(
+  await page.addStyleTag({ content: appFonts() });
+  const orders = page.getByRole('region', { name: 'Bestellungen' });
+  await expect(orders.getByRole('link', { name: 'Warenkorb von Großhandel Nordrohr' })).toHaveAttribute(
     'href',
     '/inventar/warenkoerbe/basket',
   );
@@ -128,6 +129,17 @@ test('the phone order filters leave waiting baskets in reach and reset only the 
     { orderState: 'bestellt', page: 1 },
     { orderState: null, supplier: null, page: 1 },
   ]);
+  const link = orders.getByRole('link', { name: 'Großhandel Nordrohr · GM-20413' });
+  const lines = await link.evaluate(async (element) => {
+    await document.fonts.ready;
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).lastChild();
+    if (!text?.textContent) throw new Error('Missing order number');
+    const range = document.createRange();
+    range.setStart(text, text.textContent.indexOf('GM-20413'));
+    range.setEnd(text, text.textContent.length);
+    return range.getClientRects().length;
+  });
+  expect(lines).toBe(1);
 });
 
 test('a stock row gives the article its full first line on a phone and one line on the desktop', async ({

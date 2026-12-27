@@ -17,7 +17,8 @@ import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { formatGermanDate } from '@/lib/utils';
 import { IdsWaitingBasketList } from './ids-basket-list';
 import { PURCHASE_ORDER_COLUMNS } from './order-columns';
-import { orderTitle, PurchaseOrderStateBadge, OrderTarget, positionCount } from './order-state-badge';
+import { LinkNumber } from './link-number';
+import { PurchaseOrderStateBadge, OrderTarget, positionCount } from './order-state-badge';
 
 /** The orders of `/inventar`: newest first, 50 to a page, by state and supplier. */
 export function PurchaseOrderListView({
@@ -112,7 +113,17 @@ function OrdersEmptyState({
 }
 
 function OrderLink({ row }: { row: PurchaseOrderListRow }) {
-  return <TextLink href={`/inventar/bestellungen/${row.id}`}>{orderTitle(row)}</TextLink>;
+  return (
+    <TextLink href={`/inventar/bestellungen/${row.id}`}>
+      {row.supplierName}
+      {row.supplierOrderNumber && (
+        <>
+          {' '}
+          · <LinkNumber>{row.supplierOrderNumber}</LinkNumber>
+        </>
+      )}
+    </TextLink>
+  );
 }
 
 function OrderPhoneRows({ rows }: { rows: PurchaseOrderListRow[] }) {
