@@ -119,15 +119,23 @@ function billingCard(input: {
       className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
       data-testid="work-billing-parties"
     >
-      <div className={cn('flex items-start justify-between gap-3', bare && 'flex-wrap')}>
-        <SectionTitle
-          as="h2"
-          id={`work-billing-parties-${id}`}
-          fact={bare}
-          icon={bare ? undefined : <ReceiptEuro className="size-4" />}
-        >
-          Auftraggeber und Rechnung
-        </SectionTitle>
+      <div
+        // A record's narrow column sets its headings by this name.
+        data-pattern-region={bare ? 'heading' : undefined}
+        className={cn('flex items-start justify-between gap-3', bare && 'flex-wrap')}
+      >
+        <div>
+          <div>
+            <SectionTitle
+              as="h2"
+              id={`work-billing-parties-${id}`}
+              fact={bare}
+              icon={bare ? undefined : <ReceiptEuro className="size-4" />}
+            >
+              Auftraggeber und Rechnung
+            </SectionTitle>
+          </div>
+        </div>
         {parties.hasClient && (
           <Button
             type="button"

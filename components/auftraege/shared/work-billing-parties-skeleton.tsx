@@ -13,7 +13,7 @@ export function WorkBillingPartiesSkeleton({ bare = false }: { bare?: boolean })
       aria-label="Auftraggeber und Rechnung werden geladen"
     >
       <span className="sr-only">Auftraggeber und Rechnung werden geladen.</span>
-      <Skeleton className="h-5 w-48" />
+      <Skeleton className={bare ? 'h-4 w-40' : 'h-5 w-48'} />
       <div className="mt-4 space-y-3">
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-3/4" />
