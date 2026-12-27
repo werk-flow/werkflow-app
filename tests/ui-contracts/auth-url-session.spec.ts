@@ -294,6 +294,41 @@ for (const { fixture, confirm, busy, wrong, spent } of [
   wrong: string;
   spent: string;
 }[]) {
+  test(`${fixture}: all six digits fit below the steps on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openContractFixture(page, fixture, { stylesheet: true });
+    const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+    await expect(code).toBeEditable();
+    await code.focus();
+    expect(
+      await code.evaluate((node) => {
+        const form = node.closest('form');
+        return form && form.scrollWidth <= form.clientWidth;
+      }),
+    ).toBe(true);
+    const cells = page.getByRole('main').locator('[data-slot="input-otp-slot"]');
+    await expect(cells).toHaveCount(6);
+    const boxes = await cells.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { height, left, right, top } = element.getBoundingClientRect();
+        return { height, left, right, top };
+      }),
+    );
+    for (const box of boxes) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(375);
+      expect(box.top).toBe(boxes[0]?.top);
+    }
+    const first = boxes[0];
+    if (!first) throw new Error('Missing first digit');
+    const steps = page.getByRole('list');
+    await expect(steps.getByRole('listitem')).toHaveCount(3);
+    await expect(steps.locator('[aria-current="step"]')).toHaveCount(1);
+    expect(await steps.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    expect(await steps.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThan(first.top);
+  });
+
   test(`${fixture}: a wrong code marks its field, any other refusal stays with the step`, async ({
     page,
   }) => {

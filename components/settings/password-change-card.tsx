@@ -1,6 +1,6 @@
 'use client';
 
-import { ShieldCheck } from 'lucide-react';
+import { FormStepActions } from '@/components/shared/form-steps';
 
 import { NewPasswordFieldsForm } from '@/components/password/new-password-fields-form';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
@@ -44,10 +44,10 @@ export function PasswordChangeCard() {
       />
 
       {step !== 'idle' ? (
-        <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4">
           <PasswordStepIndicator currentStep={step} />
 
-          <div className="space-y-5 rounded-lg border bg-background p-5">
+          <div className="grid grid-cols-1 gap-4">
             {emailUnavailable ? (
               <SectionError
                 title="Deine E-Mail-Adresse konnte nicht geladen werden"
@@ -58,6 +58,7 @@ export function PasswordChangeCard() {
 
             {step === 'verify_current' ? (
               <VerifyCurrentPasswordStep
+                primary
                 currentPasswordForm={currentPasswordForm}
                 isCurrentPasswordSubmitting={isCurrentPasswordSubmitting}
                 isForgotPasswordRedirecting={isForgotPasswordRedirecting}
@@ -69,6 +70,7 @@ export function PasswordChangeCard() {
 
             {step === 'set_new' ? (
               <SetNewPasswordStep
+                primary
                 formError={formError}
                 isPasswordSubmitting={isPasswordSubmitting}
                 onPasswordSubmit={onPasswordSubmit}
@@ -85,34 +87,47 @@ export function PasswordChangeCard() {
 type PasswordFlowState = ReturnType<typeof usePasswordChangeFlow>;
 
 function SetNewPasswordStep({
+  primary,
   formError,
   isPasswordSubmitting,
   onPasswordSubmit,
   backToVerificationStep,
-}: Pick<
+}: { primary: boolean } & Pick<
   PasswordFlowState,
   'formError' | 'isPasswordSubmitting' | 'onPasswordSubmit' | 'backToVerificationStep'
 >) {
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-foreground">
-          <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
-          <p className="text-base font-semibold">Schritt 2: Neues Passwort festlegen</p>
-        </div>
+    <>
+      <div>
+        <p className="text-action font-semibold">Schritt 2: Neues Passwort festlegen</p>
         <p className="text-sm text-muted-foreground">
           Hinterlege jetzt dein neues Passwort und bestätige es zur Sicherheit ein zweites Mal.
         </p>
       </div>
-
       <NewPasswordFieldsForm
         formError={formError}
-        isSubmitting={isPasswordSubmitting}
-        submitLabel="Passwort aktualisieren"
-        submittingLabel="Passwort wird aktualisiert…"
         onSubmit={onPasswordSubmit}
-        onBack={backToVerificationStep}
+        footer={
+          <FormStepActions>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={backToVerificationStep}
+              disabled={isPasswordSubmitting}
+            >
+              Zurück
+            </Button>
+            <Button
+              type="submit"
+              variant={primary ? 'default' : 'outline'}
+              size={primary ? 'form-submit' : 'default'}
+              pending={isPasswordSubmitting}
+            >
+              {isPasswordSubmitting ? 'Passwort wird aktualisiert…' : 'Passwort aktualisieren'}
+            </Button>
+          </FormStepActions>
+        }
       />
-    </div>
+    </>
   );
 }

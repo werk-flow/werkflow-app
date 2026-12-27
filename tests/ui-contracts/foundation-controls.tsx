@@ -2,6 +2,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Archive, Download, ExternalLink, FileCode, ImagePlus, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
+import { FormSteps } from '@/components/shared/form-steps';
 import { AreaNav } from '@/components/shared/area-nav';
 import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -353,6 +354,18 @@ function TextFields() {
         </Field>
         <FileDropTarget words="Bild hierher ziehen oder" over onChoose={ignore} />
       </Columns>
+      <FormSteps
+        current="code"
+        steps={[
+          { key: 'code', label: 'Aktuelle E-Mail bestätigen', description: 'Code an die aktuelle Adresse' },
+          { key: 'email', label: 'Neue E-Mail eingeben', description: 'Neue Adresse für das Konto' },
+        ]}
+      />
+      <Field density="form" label="Bestätigungscode">
+        <InputOTP maxLength={6} value="" onChange={ignore}>
+          <InputOTPGroup sixDigits />
+        </InputOTP>
+      </Field>
     </Group>
   );
 }
