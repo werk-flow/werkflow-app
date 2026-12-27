@@ -46,6 +46,8 @@ const TOOLING = [
   'apps/mobile/src/store/fixtures.ts',
   // The app with a scripted server, for the tests of its outbox.
   'apps/mobile/src/outbox/fixtures.ts',
+  // The server's answer to a read of the clock, for the tests of the app's clock.
+  'apps/mobile/src/clock/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -73,8 +75,8 @@ const config: KnipConfig = {
         'scripts/ci/full-run.ts!',
         // Run by scripts/ci/job.ts for a text-only diff.
         'scripts/ci/text-tests.ts!',
-        // Run by hand to queue a text-only PR (docs/technical/coderabbit.md, the merge gate).
-        'scripts/ci/queue-text.ts!',
+        // Run by hand to queue a PR (docs/technical/coderabbit.md, the merge gate).
+        'scripts/ci/queue-pr.ts!',
         // Run on a Boat machine by scripts/boat/remote-verify.sh, or by package scripts.
         'scripts/boat/*.ts!',
         // Agent hooks run by path from the agent settings.

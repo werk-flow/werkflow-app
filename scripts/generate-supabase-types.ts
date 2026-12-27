@@ -7,7 +7,7 @@ import { format } from 'prettier';
 
 import {
   committedTypesHeader,
-  comparableWithDev,
+  comparableWithStaging,
   typesFromCi,
   typesHereReason,
   typesInputDigest,
@@ -19,14 +19,13 @@ import { withStackLock } from '../lib/testing/runner/stack-lock';
 import { devAccessToken } from '../lib/security/staging-agent-keys';
 import { getSpawnFailureDetail } from '../lib/testing/runner/spawn-result';
 
-const DEV_PROJECT_ID = 'mbkkzuqjbdvzelqvuzcn';
+const STAGING_PROJECT_ID = 'mbkkzuqjbdvzelqvuzcn';
 const REPOSITORY_ROOT = resolve(import.meta.dir, '..');
 const OUTPUT_PATH = resolve(REPOSITORY_ROOT, 'packages', 'database-types', 'database.types.ts');
 const CHECK_ONLY = process.argv.slice(2).includes('--check');
 /**
- * The types of this tree's committed migrations instead of DEV's: a pull request's migration
- * reaches DEV only when it merges, and CI checks the committed types against a stack that applied
- * every committed migration (docs/technical/environments.md, "The migration rule"). CI and a Boat
+ * A PR's migrations reach staging only at merge. CI checks the types against a fresh stack
+ * with every committed migration (docs/technical/environments.md, "The migration rule"). CI and a Boat
  * machine read their own fresh stack. A workstation's stack is shared and holds main's migrations,
  * so a tree with its own migration takes the file from Boat, or from CI's run of the pushed commit
  * (lib/testing/boat/types-on-boat.ts).
@@ -41,7 +40,7 @@ if (unknownArguments.length > 0) {
 }
 if (!CHECK_ONLY && !LOCAL) {
   throw new Error(
-    "DEV's types call every view column nullable (comparableWithDev), so they are only compared. Run bun run types:generate -- --local.",
+    'Staging marks all view columns nullable. Use its types only for comparison. Run bun run types:generate -- --local.',
   );
 }
 
@@ -63,8 +62,8 @@ function supabase(args: readonly string[], env: NodeJS.ProcessEnv) {
 }
 
 /**
- * The formatted types of one database: `--project-id` for DEV, `--local`, or `--db-url`. DEV's
- * reach the CLI with the DEV token in its environment only (lib/security/staging-agent-keys.ts).
+ * For staging (`--project-id`), pass the token only in the CLI's environment
+ * (lib/security/staging-agent-keys.ts).
  */
 async function generatedFrom(
   database: readonly string[],
@@ -117,11 +116,11 @@ async function types(): Promise<{ formatted: string; source: string }> {
     const token = devAccessToken();
     if (!token)
       throw new Error(
-        'No DEV token: set SUPABASE_ACCESS_TOKEN, or install SUPABASE_DEV_ACCESS_TOKEN in the agent key file (bun run agent-access:check).',
+        'No staging token: set SUPABASE_ACCESS_TOKEN, or install SUPABASE_DEV_ACCESS_TOKEN in the agent key file (bun run agent-access:check).',
       );
     // The built-in profile: an inherited SUPABASE_PROFILE could point the CLI's API host elsewhere.
     const env = { ...process.env, SUPABASE_PROFILE: 'supabase', SUPABASE_ACCESS_TOKEN: token };
-    return { formatted: await generatedFrom(['--project-id', DEV_PROJECT_ID], env), source: 'DEV' };
+    return { formatted: await generatedFrom(['--project-id', STAGING_PROJECT_ID], env), source: 'staging' };
   }
   const here = await typesHere();
   if ('formatted' in here) return here;
@@ -153,7 +152,7 @@ if (!CHECK_ONLY) {
 }
 
 const current = readFileSync(OUTPUT_PATH, 'utf8');
-const comparable = LOCAL ? (types: string): string => types : comparableWithDev;
+const comparable = LOCAL ? (types: string): string => types : comparableWithStaging;
 if (comparable(current) !== comparable(formatted)) {
   // CI keeps the file it generated: a workstation without Boat takes its types from there.
   const artifact = process.env.WERKFLOW_TYPES_ARTIFACT;

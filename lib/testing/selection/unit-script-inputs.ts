@@ -463,8 +463,8 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   {
-    path: 'scripts/ci/queue-text.ts',
-    coveredBy: [{ module: 'lib/testing/ci/queue-text.ts', test: 'lib/testing/ci/queue-text.test.ts' }],
+    path: 'scripts/ci/queue-pr.ts',
+    tests: ['lib/testing/ci/queue-pr-cli.test.ts'],
   },
   {
     path: 'scripts/ci/text-tests.ts',

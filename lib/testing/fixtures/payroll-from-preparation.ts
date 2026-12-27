@@ -28,7 +28,8 @@ const sourceSchema = z.object({
   daily_result_id: z.string(),
   employee_result_id: z.string(),
   source_kind: z.enum(['time_segment', 'correction_application', 'legacy_entry']),
-  source_id: z.string(),
+  source_id: z.string().nullable(),
+  source_key: z.string().nullable(),
   source_snapshot: z.record(z.string(), z.json()),
 });
 
@@ -147,7 +148,6 @@ export function payrollSourcesOf(prepared: TimePeriodPreparationPayload): Payrol
         id: `source-${index}`,
         organization_id: ORG,
         source_fingerprint: 'fingerprint',
-        source_key: null,
       })),
     accountEvents: [],
     correctionRequests: [],

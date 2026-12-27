@@ -7,7 +7,7 @@ import { claimSetupTurn, waitForSetupTurn } from '../lib/testing/runner/setup-tu
 
 // T3 Code runs this in the background after it creates a worktree (t3.json).
 // It waits for its turn and for room on the machine (lib/testing/runner/setup-turn.ts),
-// installs the locked dependencies, links the main checkout's local and DEV env
+// installs the locked dependencies, links the main checkout's local and staging env
 // backups and Supabase CLI state, removes the repository's links to the PROD key
 // file, points the worktree's own .env.local at the local
 // stack, and brings that stack to main's migrations. Only Node built-ins: it
@@ -122,7 +122,7 @@ if (unlinkFailed.length)
   process.stderr.write(
     `Links to the PROD key file may remain (${unlinkFailed.join(', ')}); run \`bun run prod-key:unlink\`.\n`,
   );
-// The Supabase CLI keeps the linked DEV project there.
+// The Supabase CLI keeps the linked staging project there.
 link('supabase/.temp', 'directory');
 
 // The worktree's own .env.local, mode 600: the local stack, with this worktree's test server as the site URL.
