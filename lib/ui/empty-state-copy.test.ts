@@ -109,8 +109,6 @@ const REVIEWED_SENTENCES: Readonly<Record<string, string>> = {
     'a field value placeholder inside one coverage row',
   'components/zeiterfassung/pending-approvals-header.tsx: Keine ausstehenden Anträge':
     'the count in the header; the list below renders its own EmptyState',
-  'components/zeiterfassung/vacation-approvals-cards.tsx: Kein Urlaubsanspruch hinterlegt – Anspruch in der Personalakte unter Beschäftigung pflegen.':
-    'a warning about one request’s missing entitlement',
   'components/zeiterfassung/vacation-section-balance.tsx: Keine offenen Anträge':
     'a fact in the balance summary',
   'components/zeiterfassung/vacation-section-balance.tsx: Kein Urlaubsanspruch hinterlegt. Der Anspruch wird vom Büro in den Beschäftigungs&shy;konditionen gepflegt; Anträge sind trotzdem möglich.':

@@ -11,6 +11,8 @@ export type Binding = {
   /** Null until the server has named the organization of this session. */
   readonly organizationId: string | null;
   readonly generation: number;
+  /** The generation of the sign-in itself: a choice of an organization keeps it. */
+  readonly signIn: number;
 };
 
 /** `expired`: Supabase Auth ended the session. `forbidden`: the person has no access any more. */
@@ -19,8 +21,9 @@ export type EndReason = 'expired' | 'forbidden';
 /**
  * What the last check with the server said. `entering` and `restored` wait for the first answer: after
  * a sign-in the app stays closed until then, after a start it opens with the session it kept.
+ * `outdated`: the server no longer answers this version of the app.
  */
-export type AccessCheck = 'entering' | 'restored' | 'confirmed' | NoAnswer;
+export type AccessCheck = 'entering' | 'restored' | 'confirmed' | 'outdated' | NoAnswer;
 
 export type SessionState =
   | { readonly status: 'loading' }
@@ -47,6 +50,13 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   let live: Live | null = null;
   let generation = 0;
   let foreground = true;
+  /**
+   * The server's newest refusal of this version of the app; null while it answers the app. That is no
+   * fact about the person, so it outlives a sign-out, and only an answer that accepts the app ends it. The
+   * phone does not store it: without signal nobody can update, and a new version must not start blocked
+   * (decision 0013).
+   */
+  let refusal: symbol | null = null;
   /** How often the app was opened or came back. */
   let visits = 1;
   const listeners = new Set<() => void>();
@@ -68,7 +78,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
   function begin(session: StoredSession, check: AccessCheck): void {
     generation += 1;
     const { organizationId, me, ...tokens } = session;
-    live = { binding: { userId: tokens.userId, organizationId, generation }, tokens, me, renewal: null };
+    const binding = { userId: tokens.userId, organizationId, generation, signIn: generation };
+    live = { binding, tokens, me, renewal: null };
     setState({ status: 'signedIn', check });
   }
   /**
@@ -178,43 +189,76 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     return outcome === 'renewed' ? { kind: 'token', token: current.tokens.accessToken } : { kind: outcome };
   }
 
-  /** Records what the server said about the person of `binding`. */
-  function checked(binding: Binding, answer: NoAnswer | FieldSyncMe): void {
+  /** Whether the server refused the app after a request made under `asked`. Its yes is older then and opens nothing. */
+  const refusedSince = (asked: symbol | null): boolean => refusal !== null && refusal !== asked;
+
+  /** Records what the server said about the person of `binding`. `asked`: `refusal()` before the request. */
+  function checked(binding: Binding, said: NoAnswer | 'outdated' | FieldSyncMe, asked = refusal): void {
     const current = liveFor(binding);
     if (!current) return;
+    const answer = typeof said !== 'string' && refusedSince(asked) ? 'failed' : said;
+    if (typeof answer !== 'string') refusal = null;
+    else if (answer === 'outdated') refusal = Symbol('update_required');
     if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
       current.me = answer;
       keep(current);
     }
-    setState({ status: 'signedIn', check: typeof answer === 'string' ? answer : 'confirmed' });
+    const check = typeof answer === 'string' ? answer : 'confirmed';
+    setState({ status: 'signedIn', check: refusal ? 'outdated' : check });
   }
 
   /**
    * Moves the session of `binding` to the organization of `answer`, which the person chose and the server
    * confirmed. The tokens stay, the binding is a new one: all that was asked under the old one is void.
+   * Answers whether it moved. `asked` as in `checked`.
    */
-  function choose(binding: Binding, answer: FieldSyncMe): void {
+  function choose(binding: Binding, answer: FieldSyncMe, asked = refusal): boolean {
     const current = liveFor(binding);
-    if (!current) return;
+    if (!current || refusedSince(asked)) return false;
     generation += 1;
     current.binding = { ...current.binding, organizationId: answer.organizationId, generation };
     current.me = answer;
     keep(current);
+    refusal = null;
     setState({ status: 'signedIn', check: 'confirmed' });
+    return true;
+  }
+
+  /** Calls `listener` when the state changes and when the app comes back. */
+  function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }
+  /** Which stay in the app this is; null in the background. */
+  const visit = (): number | null => (foreground ? visits : null);
+
+  /** Waits until the app is open and names that stay in it; null once `isWanted` says no. */
+  async function opened(isWanted: () => boolean): Promise<number | null> {
+    while (isWanted()) {
+      const current = visit();
+      if (current !== null) return current;
+      await new Promise<void>((resolve) => {
+        const stop = subscribe(() => {
+          stop();
+          resolve();
+        });
+      });
+    }
+    return null;
   }
 
   return {
-    /** Calls `listener` when the state changes and when the app comes back. */
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
+    subscribe,
     state: (): SessionState => state,
     /** What the server last said about the signed-in person; null before its first answer. */
     me: (): FieldSyncMe | null => live?.me ?? null,
     binding: (): Binding | null => live?.binding ?? null,
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
+    /** While this holds, the app takes no new work and sends nothing. What the phone holds stays. */
+    isOutdated: (): boolean => refusal !== null,
+    /** Which refusal that is, so a request can tell whether another one came after it left. */
+    refusal: (): symbol | null => refusal,
     setForeground(value: boolean): void {
       const returned = value && !foreground;
       foreground = value;
@@ -223,8 +267,8 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
       notify();
       if (state.status === 'signedOut' && state.wipeFailed) void wipe();
     },
-    /** Which stay in the app this is; null in the background. */
-    visit: (): number | null => (foreground ? visits : null),
+    visit,
+    opened,
     restore,
     wipe,
     signIn,

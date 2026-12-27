@@ -6,6 +6,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Glob } from 'bun';
+import { fieldRecordLayout } from '../drift/field-record-layout';
 import { KI_LAYOUTS, KI_PANEL_LAYOUT } from '../drift/ki-layouts';
 import {
   LAYOUTS,
@@ -100,7 +101,7 @@ test('a page file’s layout is held to the same types as a layout in code', () 
 
 test('every layout keeps its pattern’s order rules', () => {
   const broken = Object.entries(LAYOUTS).flatMap(([id, layout]) =>
-    layout ? layoutProblems(layout).map((problem) => `${id}: ${problem}`) : [],
+    layout ? layoutProblems(layout, id).map((problem) => `${id}: ${problem}`) : [],
   );
   expect(broken).toEqual([]);
 });
@@ -294,6 +295,77 @@ test('parts are named only for a region the layout shows, each once', () => {
   ]);
 });
 
+const field = fieldRecordLayout('ready');
+
+test('only the two Einsatz records use the field order, including layouts read from a page file', () => {
+  const page = readLayout(field);
+  for (const screen of ['employee-auftrag', 'employee-projektauftrag']) {
+    expect(layoutProblems(page, screen)).toEqual([]);
+    expect(layoutProblems({ ...field, scope: 'layer' }, screen)).toContain(
+      '375 px: the field record belongs in main',
+    );
+    expect(layoutProblems({ ...field, 1280: { rows: ['header', ['facts', 'main']] } }, screen)).toContain(
+      '1280 px: the field record rows must be ["header",["main","facts"]]',
+    );
+  }
+  for (const screen of ['admin-auftrag', 'buero-anfrage', 'admin-projekt'])
+    expect(layoutProblems(page, screen)).toContain('1280 px: facts stands left of main in one row');
+});
+
+test('the field layout requires every region, including the second work column at 1920 px', () => {
+  const { pattern, 375: phone, 1280: desktop } = field;
+  expect(layoutProblems({ pattern, 375: phone, 1280: desktop }, 'employee-auftrag')).toEqual([
+    '1920 px: the field record needs both work columns at 1920 px',
+  ]);
+  for (const width of [375, 1280, 1920] as const) {
+    const plan = field[width];
+    for (const region of plan.rows.flat()) {
+      const rows = plan.rows
+        .map((row) => (typeof row === 'string' ? row : row.filter((name) => name !== region)))
+        .filter((row) => row !== region);
+      expect(layoutProblems({ ...field, [width]: { ...plan, rows } }, 'employee-auftrag')).toContain(
+        `${width} px: the field record rows must be ${JSON.stringify(plan.rows)}`,
+      );
+    }
+  }
+});
+
+test('quick links precede work on the phone and only the next action docks', () => {
+  const problems = (changes: Partial<(typeof field)[375]>) =>
+    layoutProblems({ ...field, 375: { ...field[375], ...changes } }, 'employee-auftrag');
+  expect(problems({ rows: ['header', 'main', 'quick', 'next'] })).toContain(
+    '375 px: the field record rows must be ["header","quick","main","next"]',
+  );
+  expect(problems({ docked: [] })).toContain('375 px: only next docks on the phone');
+  expect(problems({ docked: ['quick', 'next'] })).toContain('375 px: only next docks on the phone');
+  expect(problems({ inside: { main: ['next'] } })).toContain('375 px: next is named twice');
+  expect(problems({ components: { quick: ['button'] } })).toContain('375 px: next needs a button');
+});
+
+test('desktop field actions stay in the header and links in facts, with both work tracks before facts', () => {
+  const problems = (changes: Partial<(typeof field)[1920]>) =>
+    layoutProblems({ ...field, 1920: { ...field[1920], ...changes } }, 'employee-projektauftrag');
+  expect(problems({ rows: ['header', ['side', 'main', 'facts']] })).toContain(
+    '1920 px: the field record rows must be ["header",["main","side","facts"]]',
+  );
+  for (const inside of [
+    { header: ['next'] },
+    { facts: ['quick'] },
+    { main: ['next'], facts: ['quick'] },
+    { header: ['quick'], facts: ['next'] },
+  ] as const)
+    expect(problems({ inside })).toContain('1920 px: next belongs in header and quick in facts');
+  expect(problems({ components: { quick: ['button'], next: ['button'], side: ['button'] } })).toContain(
+    '1920 px: main needs its tab strip',
+  );
+  expect(problems({ components: field[1280].components ?? {} })).toContain('1920 px: side needs a button');
+  expect(problems({ docked: ['next'] })).toContain('1920 px: no field region docks on desktop');
+  expect(problems({ components: { next: ['button'] } })).toContain('1920 px: quick needs a button');
+  expect(layoutProblems(fieldRecordLayout('no-step'), 'employee-auftrag')).toContain(
+    '1280 px: next needs a button',
+  );
+});
+
 test('the record opens with work on phones and keeps next first in the middle on wide screens', () => {
   const inside = { main: ['next'] } as const;
   const record = {
@@ -309,5 +381,7 @@ test('the record opens with work on phones and keeps next first in the middle on
   expect(
     layoutProblems({ ...record, 1920: { rows: ['header', ['facts', 'main', 'side'], 'next'] } }),
   ).toContain('1920 px: next opens main');
+  // An invoice that went out has no next step.
+  expect(layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main']] } })).toEqual([]);
   expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
 });

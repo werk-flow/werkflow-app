@@ -1,4 +1,6 @@
 import { formatEmployeeRecordName } from '@/lib/personnel/types';
+import { earliestOpeningDate } from '@/lib/time-accounts/opening-dates';
+import { getBusinessTodayIso, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { z } from '@/lib/zod';
 import { Constants } from '@werkflow/database-types';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -19,6 +21,15 @@ const timestampSchema = z
 /** An instant, never a bare day or wall time, which each zone reads differently. */
 const instantSchema = z.iso.datetime({ offset: true }).max(64);
 
+// Take one Berlin cutoff per write. Older instants already on record may stay or be removed.
+export function recordingTimeLimit(): (timestamp: string) => boolean {
+  const firstDay = earliestOpeningDate(getBusinessTodayIso());
+  const midnight = resolveBerlinWallTime(`${firstDay}T00:00`);
+  if (!midnight) throw new Error('invalid_berlin_midnight');
+  const earliest = midnight.instant.getTime();
+  return (timestamp) => Date.parse(timestamp) < earliest;
+}
+
 const entryTypeSchema = z.enum(['clock_in', 'clock_out', 'break_start', 'break_end']);
 
 export const addManualEntryInputSchema = z.object({
@@ -36,15 +47,6 @@ export const addManualEntryInputSchema = z.object({
 export const reviewEntriesInputSchema = z.object({
   entryIds: z.array(uuidSchema).max(ID_LIST_LIMIT),
   decision: z.enum(['approved', 'rejected']),
-});
-
-/** A time is no field here: only the block save moves one, and it checks the time that counts. */
-export const updateEntryInputSchema = z.object({
-  entryId: uuidSchema,
-  fields: z.strictObject({
-    entryType: entryTypeSchema.optional(),
-    jobId: uuidSchema.nullable().optional(),
-  }),
 });
 
 /** Entries, changes or new breaks of one recorded block; a block with more is not a UI path. */
@@ -72,12 +74,12 @@ export const saveEntryBlockInputSchema = z.object({
   removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
 
-export const deleteEntryInputSchema = z.object({
-  entryId: uuidSchema,
-  pairedEntryId: uuidSchema.optional(),
+/** The recorded block to delete, as the person saw it. */
+export const deleteEntryBlockInputSchema = saveEntryBlockInputSchema.pick({
+  organizationId: true,
+  userId: true,
+  entries: true,
 });
-
-export const entryIdListSchema = z.array(uuidSchema).max(ID_LIST_LIMIT);
 
 export const getTimeEntriesInputSchema = z.object({
   organizationId: uuidSchema,

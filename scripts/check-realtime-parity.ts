@@ -13,6 +13,9 @@ import {
 export const REALTIME_STATE_QUERY = `
 select coalesce(json_agg(row_to_json(state)), '[]'::json) from (
   select pt.schemaname, pt.tablename, c.relreplident::text as replident,
+    exists(select 1 from pg_attribute a
+      where a.attrelid=c.oid and a.attname='organization_id' and not a.attisdropped
+      and has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')) as organization_id_selectable,
     coalesce((select i.indexrelid::regclass::text from pg_index i
       where i.indrelid=c.oid and i.indisreplident), '') as replident_index,
     coalesce((select string_agg(a.attname, ',' order by k.ordinality)
@@ -49,6 +52,7 @@ const publishedTableStatesSchema: z.ZodType<PublishedTableState[]> = z.array(
     replident_index: z.string(),
     replident_index_columns: z.string(),
     deletion_trigger_valid: z.boolean(),
+    organization_id_selectable: z.boolean(),
     transaction_stamp_valid: z.boolean(),
   }),
 );

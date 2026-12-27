@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { listProductSources, repositoryRoot } from '../conventions/product-sources';
 
 // Tier 2 for retired database functions. Every public function in the
-// generated types (which `types:check` keeps equal to DEV) is reached by code:
+// generated types needs a caller or a reason to stay:
 //   1. product source or an edge function names it as a string literal (an
 //      `.rpc('name'` call, or a literal union that a dynamic `.rpc` takes), or
 //   2. SQL_CALLERS names the database function or the policies that call it,
@@ -14,8 +14,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
 // An uncalled function is executable surface without an owner: drop it in a
 // migration with a `@destructive` marker once the deployed build no longer
 // calls it (docs/technical/environments.md#the-migration-rule, item 8).
-// A function that a committed migration drops counts as gone before DEV and
-// the types catch up.
+// A committed drop counts immediately, even before staging and the types catch up.
 
 /**
  * Function -> its SQL caller: a public function, an `app_private.` function
@@ -95,6 +94,10 @@ const SQL_CALLERS: Readonly<Record<string, string>> = {
 
 /** Function -> why it stays although the current build does not call it. */
 const KEPT_FOR_DEPLOYED_BUILD: Readonly<Record<string, string>> = {
+  delete_time_entries:
+    'the deployed production build deletes recorded entries through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
+  update_time_entry:
+    'the deployed production build edits a recorded entry through it; save_time_entry_block replaced it (werk-flow/werkflow-planning#1354), so drop it in the first migration after the next production release',
   save_inventory_supplier_connection:
     'the deployed production build saves wholesaler logins through it, always with a password; save_wholesaler_connection replaced it (werk-flow/werkflow-planning#904), so drop it in the first migration after the next production release',
   issue_final_invoice_with_allowances:

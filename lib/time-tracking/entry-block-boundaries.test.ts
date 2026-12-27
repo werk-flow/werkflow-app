@@ -1,10 +1,12 @@
-// saveEntryBlock saves a recorded block whole or not at all
-// (docs/features/time-tracking.md, "Calendar edits"). The real action runs; only identity,
+// saveEntryBlock saves a recorded block whole or not at all, and deleteEntry deletes one
+// (docs/features/time-tracking.md, "Calendar edits"). The real actions run; only identity,
 // membership, the settings and the database are replaced. What the database function refuses on
 // its own runs in SQL: supabase/tests/time_entry_block_saves.sql. The file spawns itself: module
 // mocks stay in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
+import { checkApprovalDetails } from '@/lib/testing/fixtures/approval-details';
+import { checkMidnightBlock } from '@/lib/testing/fixtures/entry-block-midnight';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { jobActivityIntervals } from './activity-intervals';
 import type { BreakPolicyHistoryEntry } from './settings';
@@ -157,7 +159,7 @@ async function runFixture(): Promise<void> {
     }),
     getCachedOrganizationCalendar: async () => null,
   }));
-  const { saveEntryBlock } = await import('./entry-block-actions');
+  const { deleteEntry, saveEntryBlock } = await import('./entry-block-actions');
   const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
   const { readCorrectedJobTime } = await import('./job-entry-read');
   const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
@@ -432,6 +434,19 @@ async function runFixture(): Promise<void> {
   switchRule('manual', 'automatic', '2026-07-15T16:00:00.000Z');
   tables.time_segments = [{ ...clockedLater, ended_at: null }];
   await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  // The member display follows the live activity. A save still checks the rule at the 14:00 clock-out.
+  switchRule('manual', 'automatic', '2026-07-15T13:15:00.000Z');
+  const [manual] = breakPolicyHistory;
+  assert.ok(manual);
+  breakMode = 'manual';
+  breakPolicyHistory.push({ ...manual, effectiveFrom: '2026-07-15T16:00:00.000Z' });
+  const work = segment('2026-07-15T12:00:00.000Z', '2026-07-15T13:00:00.000Z');
+  const pause = segment(work.ended_at, '2026-07-15T17:00:00.000Z', 2, 'break');
+  for (const live of [[{ ...work, ended_at: null }], [work, { ...pause, ended_at: null }]]) {
+    tables.time_segments = live;
+    await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+    assert.equal(calls, 0);
+  }
   setSystemTime();
   // An approved correction that adds a clock-out after the change moves the day to the new rule.
   switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
@@ -523,35 +538,41 @@ async function runFixture(): Promise<void> {
     { changes: [{ id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' }] },
     'sequence_clock_out_while_clocked_out',
   );
-  await expectRefusal({ removedIds: [breakStart] }, 'sequence_break_end_not_on_break');
-  // Without its clock-out the block runs to the next one, over the stamped time in between.
-  tables.time_segments = [segment('2026-07-15T14:10:00.000Z', '2026-07-15T14:50:00.000Z')];
-  await expectRefusal({ removedIds: [clockOut] }, 'overlapping_time_block');
-  tables.time_segments = [];
-  await expectRefusal({ removedIds: [clockIn] }, 'sequence_break_start_not_working');
+  // A save removes whole breaks and nothing else.
+  for (const removedIds of [[breakStart], [breakEnd], [clockOut], [clockIn], [clockIn, clockOut]])
+    await expectRefusal({ removedIds }, 'invalid_input');
   assert.deepEqual(await save({ removedIds: [breakStart, breakEnd] }), { success: true });
   // A break start and the break end of the next day are no whole break.
   reset();
   for (const row of tables.time_entries ?? [])
     if (row.id === breakEnd || row.id === clockOut)
       row.timestamp = String(row.timestamp).replace('2026-07-15', '2026-07-16');
-  await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'sequence_clock_out_while_clocked_out');
+  await expectRefusal({ removedIds: [breakStart, breakEnd] }, 'invalid_input');
+  // A break without an end can go while it runs. Later its start is the only end of the work before it.
+  const inBreak: Partial<Edit> = {
+    entries: [clockIn, breakStart].map((id) => ({ id, version: VERSION })),
+    removedIds: [breakStart],
+  };
+  reset();
+  tables.time_entries = recordedEntries().slice(0, 2);
+  setSystemTime(new Date('2026-07-16T10:20:00.000Z'));
+  await expectRefusal(inBreak, 'invalid_input');
+  setSystemTime(new Date('2026-07-15T10:20:00.000Z'));
+  assert.deepEqual(await save(inBreak), { success: true });
+  setSystemTime();
 
   // Stamped time on the day: no save adds work on it, and an overlap from before may stay or shrink.
   reset();
   tables.time_segments = [segment('2026-07-16T12:00:00.000Z', '2026-07-16T15:00:00.000Z')];
   await expectRefusal({ changes: moved('2026-07-16') }, 'overlapping_time_block');
   tables.time_segments = [segment('2026-07-15T13:00:00.000Z', '2026-07-15T15:00:00.000Z')];
-  await expectRefusal(
-    { changes: [{ id: clockOut, timestamp: '2026-07-15T14:01:00.000Z' }] },
-    'overlapping_time_block',
-  );
-  for (const change of [
-    { id: clockIn, jobId: ownJob },
-    { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' },
-    { id: clockOut, timestamp: '2026-07-15T13:30:00.000Z' },
-  ])
-    assert.deepEqual(await save({ changes: [change] }), { success: true });
+  const endAt = (time: string) => ({ changes: [{ id: clockOut, timestamp: `2026-07-15T${time}:00.000Z` }] });
+  await expectRefusal(endAt('14:01'), 'overlapping_time_block');
+  assert.deepEqual(await save({ changes: [{ id: clockIn, jobId: ownJob }] }), { success: true });
+  const earlier = { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' };
+  assert.deepEqual(await save({ changes: [earlier] }), { success: true });
+  // This clock-out ends the stamped work in the week. Moving it would take half an hour from it.
+  await expectRefusal(endAt('13:30'), 'block_changes_other_time');
 
   // A block that ends at Berlin midnight is a whole block, although its end lies on the next day.
   reset();
@@ -621,9 +642,7 @@ async function runFixture(): Promise<void> {
   reset();
   setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
   tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'));
-  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
-    success: true,
-  });
+  await expectSaved(endsLater);
   setSystemTime();
 
   // Work that started again later than its break ended lacks an end. The block stays correctable, and
@@ -633,34 +652,25 @@ async function runFixture(): Promise<void> {
     tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', `2026-07-15T${time}:00.000Z`));
   };
   resumedAt('11:00');
-  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
-    success: true,
-  });
+  await expectSaved(endsLater);
   resumedAt('10:30');
   await expectRefusal(
     {
-      entries: [
-        ...recordedEntries()
-          .slice(0, 4)
-          .map(({ id }) => id),
-        uuid(4, 7),
-      ].map((id) => ({
-        id,
-        version: VERSION,
-      })),
+      entries: [...blockIds, uuid(4, 7)].map((id) => ({ id, version: VERSION })),
       changes: [{ id: uuid(4, 7), timestamp: '2026-07-15T10:31:00.000Z' }],
     },
     'sequence_clock_in_while_open',
   );
 
-  // Stamped work that ended in a break: the break is free for the block.
+  // A clock-in at the break start comes first in the week and leaves the stamped start without an end.
   reset();
   tables.time_segments = [
     segment('2026-07-16T08:00:00.000Z', '2026-07-16T10:00:00.000Z'),
     segment('2026-07-16T10:00:00.000Z', '2026-07-16T10:30:00.000Z', 2, 'break'),
   ];
   await expectRefusal(onCorrectedDay('09:59', '11:00'), 'overlapping_time_block');
-  assert.deepEqual(await save(onCorrectedDay('10:00', '11:00')), { success: true });
+  await expectRefusal(onCorrectedDay('10:00', '11:00'), 'block_changes_other_time');
+  assert.deepEqual(await save(onCorrectedDay('10:30', '11:00')), { success: true });
 
   // A correction that adds the missed clock-out of the changed block itself.
   reset();
@@ -687,6 +697,88 @@ async function runFixture(): Promise<void> {
   await expectRefusal(withoutBreak, 'overlapping_time_block');
   tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
   assert.deepEqual(await save(withoutBreak), { success: true });
+
+  // A deletion takes the block as the person saw it, by the same people as a save.
+  type Named = Parameters<typeof deleteEntry>[0];
+  const remove = (named: Partial<Named> = {}) =>
+    deleteEntry({
+      organizationId: organization,
+      userId: employee,
+      entries: blockIds.map((id) => ({ id, version: VERSION })),
+      ...named,
+    });
+  await checkApprovalDetails(tables, reset, save);
+  await checkMidnightBlock({ tables, reset, segment, switchRule, save, remove, calls: () => calls });
+  const expectNotDeleted = async (error: string, named: Partial<Named> = {}, facts = {}) => {
+    const before = structuredClone(tables.time_entries);
+    assert.deepEqual(await remove(named), { success: false, error, ...facts });
+    assert.deepEqual(tables.time_entries, before);
+  };
+  for (const role of ['admin', 'buero'] as const) {
+    reset(role);
+    assert.deepEqual(await remove(), { success: true });
+    assert.deepEqual(recorded(), []);
+    assert.equal(tables.time_entries?.length, 2);
+  }
+  reset('employee');
+  await expectNotDeleted('not_authorized');
+  reset('buero');
+  await expectNotDeleted('not_authorized', callerBlock);
+  await expectNotDeleted('not_authorized', { userId: colleague });
+  for (const role of ['buero', 'admin'] as const) {
+    suspendColleague(role);
+    await expectNotDeleted('not_authorized', { userId: colleague });
+  }
+
+  // The block changed between opening and deleting it: a time of it, a break that came or went, or
+  // work that starts inside it. Nothing is deleted.
+  reset();
+  for (const row of tables.time_entries ?? [])
+    if (row.id === breakEnd) row.updated_at = '2026-07-15T18:00:00.123457+00:00';
+  await expectNotDeleted('stale_version');
+  reset();
+  await expectNotDeleted('stale_version', {
+    entries: [clockIn, clockOut].map((id) => ({ id, version: VERSION })),
+  });
+  reset();
+  tables.time_entries = (tables.time_entries ?? []).filter(({ id }) => id !== breakStart);
+  await expectNotDeleted('entry_not_found');
+  reset();
+  tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T12:00:00.000Z'));
+  await expectNotDeleted('stale_version');
+  assert.equal(calls, 0);
+  // Or between the check and the write, which also sees time of other people. It is not tried again.
+  reset();
+  writesInBetween = 1;
+  await expectNotDeleted('delete_failed');
+  assert.equal(calls, 1);
+
+  // Today's work after a break without an end: without it the person would be on that break again.
+  // A live shift after both hides the break only in the calendar: the clock reads the entries as recorded.
+  const laterBlock = [uuid(4, 7), uuid(4, 8)].map((id) => ({ id, version: VERSION }));
+  const afterOpenBreak = () => {
+    reset();
+    tables.time_entries = [
+      ...recordedEntries().slice(0, 2),
+      entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T11:00:00.000Z'),
+      entry(uuid(4, 8), employee, 'clock_out', '2026-07-15T13:00:00.000Z'),
+    ];
+  };
+  setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
+  afterOpenBreak();
+  const runsSince = { at: '2026-07-15T05:00:00.000Z' };
+  await expectNotDeleted('earlier_block_without_end', { entries: laterBlock }, runsSince);
+  tables.time_segments = [segment('2026-07-15T14:00:00.000Z', '2026-07-15T15:00:00.000Z')];
+  await expectNotDeleted('earlier_block_without_end', { entries: laterBlock }, runsSince);
+  setSystemTime();
+
+  // A correction replaced a time of the block since.
+  reset();
+  storeCorrection(
+    { entryType: 'clock_in', timestamp: '2026-07-15T06:00:00.000Z' },
+    { source_kind: 'legacy_entry', time_entry_id: clockIn },
+  );
+  await expectNotDeleted('stale_version');
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {

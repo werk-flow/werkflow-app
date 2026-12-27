@@ -771,19 +771,11 @@
     "pending": "dialog",
     "reason": "baseline"
   },
-  "components/kalender/entry-details-commands.ts::deleteEntriesBatch": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
   "components/kalender/entry-details-commands.ts::deleteEntry": {
     "pending": "inline",
     "reason": "recorded-time"
   },
   "components/kalender/entry-details-commands.ts::reviewEntries": {
-    "pending": "inline",
-    "reason": "recorded-time"
-  },
-  "components/kalender/entry-details-commands.ts::updateEntry": {
     "pending": "inline",
     "reason": "recorded-time"
   },
@@ -800,7 +792,7 @@
     "reason": "baseline"
   },
   "components/kalender/planning-entry-form.tsx::createPlanningEntry": {
-    "pending": "dialog",
+    "pending": "inline",
     "reason": "baseline"
   },
   "components/kalender/planning-occurrence-edit-dialog.tsx::reschedulePlanningSeries": {
@@ -1302,6 +1294,10 @@
   "components/service/use-service-case-form.ts::updateServiceCase": {
     "pending": "inline",
     "reason": "baseline"
+  },
+  "components/settings/accounting-settings.tsx::saveAccounting": {
+    "pending": "inline",
+    "reason": "money"
   },
   "components/settings/ai-settings-card.tsx::setAiEnabled": {
     "pending": "inline",

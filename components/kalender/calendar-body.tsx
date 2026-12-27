@@ -1,11 +1,13 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { CALENDAR_WEEK_SCROLL_STYLE } from '@/components/shared/calendar-grid';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
@@ -21,6 +23,7 @@ import { CalendarColumn } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
+import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
@@ -56,8 +59,8 @@ type CalendarBodyProps = CalendarSurfaceProps & {
 };
 
 /**
- * The calendar's own scroller with the active view and, on a desktop, the
- * Parkplatz beside it. The scroller carries the readiness marker and goes
+ * The calendar's own scroller with the active view and, on a desktop, a
+ * panel beside it. The scroller carries the readiness marker and goes
  * busy and inert while an uncovered window loads or the data is stale. The
  * pair carries the unconfirmed marker from an optimistic move until the
  * settlement read lands: the range owner knows that window, not which card
@@ -91,7 +94,7 @@ export function CalendarBody({
   return (
     <>
       {!showUnavailable && !inPanel && readError}
-      {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
+      {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
         <CalendarColumn>
           <ScrollRegion
@@ -100,6 +103,7 @@ export function CalendarBody({
             focusable={{ label: 'Kalenderansicht' }}
             className={cn('flex-1 overscroll-none transition-opacity', isReloading && 'opacity-60')}
             data-calendar-scroll-container=""
+            style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
             inert={isReloading || calendarStale || undefined}
             ref={scrollContainerRef}
@@ -111,18 +115,22 @@ export function CalendarBody({
                 readError
               )
             ) : isLoading ? (
-              <KalenderContentSkeleton
-                view={surface.viewState.view}
-                isAdminOrManager={surface.isAdminOrManager}
-              />
+              <LoadingSurface {...surface} />
             ) : (
               <CalendarSurface {...surface} />
             )}
           </ScrollRegion>
         </CalendarColumn>
+        {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
+          <DispatchPanel
+            onClose={() => overlays.setDispatchPanelOpen(false)}
+            onChanged={surface.data.handleSilentRefresh}
+          />
+        )}
         {surface.isAdminOrManager && overlays.parkplatzOpen && (
           <ParkplatzPanel
             error={inPanel ? readError : null}
+            loading={!parkingFailed && surface.data.parkingLoading}
             jobs={surface.viewScope.filteredParkedJobs}
             onClose={() => overlays.setParkplatzOpen(false)}
             memberNames={surface.viewScope.memberNameMap}
@@ -137,6 +145,34 @@ export function CalendarBody({
         )}
       </div>
     </>
+  );
+}
+
+/** A jump to today can reveal a hidden weekend, even before the first read finishes. */
+function boardWeekAnchor(viewState: CalendarViewState, todayIso: string) {
+  const anchorIso = toLocalDateString(viewState.currentDate);
+  return { anchorIso, revealToday: !!viewState.todayJump && anchorIso === todayIso };
+}
+
+/** The view's frame with the dates and the density it will have. */
+function LoadingSurface({
+  viewState,
+  todayIso,
+  isAdminOrManager,
+}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+  const { horizonWeeks, hideWeekends, density } = viewState.preferences;
+  return (
+    <KalenderContentSkeleton
+      view={viewState.view}
+      monthAnchor={toLocalDateString(viewState.currentDate)}
+      isAdminOrManager={isAdminOrManager}
+      density={density}
+      columns={
+        viewState.view === 'week'
+          ? boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso })
+          : undefined
+      }
+    />
   );
 }
 
@@ -183,15 +219,14 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { currentDate, view, preferences } = viewState;
   const { board, entries, vacation, sickness, changeRequestMap } = data.range;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
-  const school = schoolCalendarEntries(board);
+  const school = useMemo(() => schoolCalendarEntries(board), [board]);
   const everyView = everyViewProps(props);
   if (view === 'week')
     return (
       <Plantafel
         {...everyView}
-        anchorIso={toLocalDateString(currentDate)}
+        {...boardWeekAnchor(viewState, props.todayIso)}
         preferences={preferences}
-        revealToday={!!viewState.todayJump && toLocalDateString(currentDate) === props.todayIso}
         showActualTime={viewScope.showActualTime}
         board={board}
         entries={entries}

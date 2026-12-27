@@ -12,7 +12,7 @@
 @source not '../lib/ai';
 @source not '../**/*.test.{ts,tsx,mjs}';
 /* Words and identifiers in our code that Tailwind also reads as utilities. No element uses them. */
-@source not inline('{!filter,collapse,container,invert,ordinal,ring,static,transform}');
+@source not inline('{!filter,blur,collapse,container,filter,invert,ordinal,ring,static,transform}');
 
 /* `theme(inline)` writes Tailwind's constants (container widths, transition timing) into the rules that use
    them: as a variable each costs every rule its long name. The ones below stay variables. The Grundlagen
@@ -303,7 +303,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
   }
 
   .list-figures {
-    --text-figure-key: --spacing(8);
+    --text-figure-key: var(--text-figure-key-full);
   }
   .list-sheet [data-slot='field'] > label {
     align-items: end;
@@ -613,7 +613,7 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
      row, a key figure, the running time. */
   --text-figure-entry: 0.875rem;
   --text-figure-row: 1rem;
-  --text-figure-key: 2rem;
+  --text-figure-key: var(--text-figure-key-full);
   --text-figure-running: 3.5rem;
 }
 
@@ -637,6 +637,8 @@ div:has(> [data-page-body] [data-pattern='bulk-bar']) {
 
 :root {
   --text-greeting-phone: 1.5rem;
+  /* List figures keep the desktop size on the phone. */
+  --text-figure-key-full: 2rem;
 }
 
 .narrow-column {

@@ -130,7 +130,7 @@ function Deadline({ row }: { row: Row }) {
   );
 }
 
-function OpenItemTableRow({ row, onOpen }: { row: Row; onOpen: Open }) {
+function OpenItemTableRow({ row, side, onOpen }: { row: Row; side: OpenItemPage['side']; onOpen: Open }) {
   const router = useRouter();
   const { href } = row;
   const cells = (
@@ -184,13 +184,12 @@ function OpenItemTableRow({ row, onOpen }: { row: Row; onOpen: Open }) {
       </TableActionsCell>
     </>
   );
-  if (!href) return <TableRow rowId={row.id}>{cells}</TableRow>;
   return (
     <TableRow
       rowId={row.id}
-      interactive
-      onClick={() => router.push(href)}
-      {...rowIntentPrefetch(() => router.prefetch(href))}
+      interactive={side === 'customer'}
+      onClick={href ? () => router.push(href) : undefined}
+      {...(href && rowIntentPrefetch(() => router.prefetch(href)))}
     >
       {cells}
     </TableRow>
@@ -207,7 +206,13 @@ function phoneDeadline(row: Row): string | null {
 }
 
 function OpenItemPhoneRow({ row }: { row: Row }) {
-  const facts = [row.number, row.kind, phoneDeadline(row), row.whole && `Rechnung über ${row.whole}`];
+  const facts = [
+    row.number,
+    row.kind,
+    phoneDeadline(row),
+    row.dueAfterSkonto && `fällig ${row.dueAfterSkonto}`,
+    row.whole && `Rechnung über ${row.whole}`,
+  ];
   return (
     <ListResultRow
       title={row.name}
@@ -252,7 +257,7 @@ export function OpenItemRows({ page, onOpen }: { page: OpenItemPage; onOpen: Ope
       </ListPageRows>
       <OpenItemTable side={page.side}>
         {rows.map((row) => (
-          <OpenItemTableRow onOpen={onOpen} key={row.id} row={row} />
+          <OpenItemTableRow key={row.id} row={row} side={page.side} onOpen={onOpen} />
         ))}
       </OpenItemTable>
     </>

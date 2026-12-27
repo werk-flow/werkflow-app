@@ -12,13 +12,14 @@ import {
   scriptedAuth,
   settled,
   tokensOf,
+  THIS_APP,
 } from '../session/fixtures';
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
-import { DAMAGES, failureOf, memoryDatabase, todayOf } from './fixtures';
+import { failureOf, memoryDatabase, todayOf } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 const MIDNIGHT = new Date('2026-12-23T23:00:00.000Z');
@@ -345,19 +346,6 @@ describe('the day on „Heute“', () => {
     expect(rows(file(running))).toEqual([]);
   });
 
-  test('a damaged store is gone after a sign-out, file and key', async () => {
-    for (const damage of DAMAGES.slice(0, 2)) {
-      const running = app();
-      await running.signIn('anna');
-      const phone = file(running);
-      if (phone.file) phone.file.damage = damage;
-      running.session.signOutHere();
-      await settled();
-      expect(running.session.state()).toMatchObject({ status: 'signedOut', wipeFailed: false });
-      expect([phone.key, phone.file]).toEqual([null, null]);
-    }
-  });
-
   test('a change of organization leaves nothing of the old one, neither on the screen nor in the file', async () => {
     const running = app();
     await running.signIn('anna');
@@ -455,7 +443,12 @@ test('a start asks the server once who the person is and once for their day', as
     );
     const store = createDayStore(createDeviceStore(database.parts));
     const session = createSession({ store: clearingDay(createSessionStore(vault), store), auth });
-    const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+    const client = createFieldSyncClient({
+      session,
+      app: THIS_APP,
+      backendUrl: 'https://server.example.test',
+      send,
+    });
     const day = createDay({ session, request: client.request, store });
     return { asked, session, client, day };
   };

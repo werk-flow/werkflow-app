@@ -18,6 +18,12 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
+    component: 'components/aufgaben/aufgaben-tabs.tsx',
+    route: '/aufgaben',
+    role: 'admin',
+    tabs: ['tasks', 'Alle', 'Team', 'Ausführung', 'Verkauf', 'Betrieb', 'notes', 'own'],
+  },
+  {
     component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',
@@ -52,6 +58,12 @@ export const PAGE_TAB_SETS = [
     route: '/kunden',
     role: 'admin',
     tabs: ['aktiv', 'archiviert'],
+  },
+  {
+    component: 'components/kunden/customer-timeline-section.tsx',
+    route: '/kunden/[clientId]',
+    role: 'admin',
+    tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
     component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',

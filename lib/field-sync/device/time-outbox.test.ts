@@ -684,6 +684,7 @@ describe('what the clock shows', () => {
       ...WORKING,
       statusStartedAt: '2026-11-09T19:00:00.000Z',
       clockInTime: '2026-11-09T19:00:00.000Z',
+      recoveryMeasuredFrom: '2026-11-09T18:30:00.000Z',
       fetchedAt: '2026-11-09T23:30:00.000Z',
     };
     const pause = command('switch', { selection: createActivitySelection('break') });
@@ -694,16 +695,19 @@ describe('what the clock shows', () => {
       todayMinutes: 1380,
       workMinutes: 1380,
       clockInTime: '2026-11-09T19:00:00.000Z',
+      recoveryMeasuredFrom: overnight.recoveryMeasuredFrom,
     });
 
     await capture(WORKER, command('end'), { at: '2026-11-11T00:00:00.000Z' });
     const ended = clockDeviceView(await readTimeOutbox(WORKER), new Date('2026-11-11T00:00:00.000Z'));
+    expect(ended?.state).not.toHaveProperty('recoveryMeasuredFrom');
     // Only the break from 00:00 to 01:00 falls on the last day.
     expect(ended?.state).toMatchObject({ todayMinutes: 60, workMinutes: 0, trackedBreakMinutes: 60 });
   });
 
   test('the unsent events are applied at their captured times', async () => {
-    await capture(WORKER, command('start'), { at: '2026-11-11T07:00:00.000Z' });
+    const base = { ...CLOCKED_OUT, recoveryMeasuredFrom: '2026-11-10T07:00:00.000Z' };
+    await capture(WORKER, command('start'), { base, at: '2026-11-11T07:00:00.000Z' });
     await capture(WORKER, command('switch', { selection: createActivitySelection('break') }), {
       at: '2026-11-11T11:00:00.000Z',
     });
@@ -712,6 +716,7 @@ describe('what the clock shows', () => {
 
     expect(view?.status).toBe('pending');
     expect(view?.events.map((event) => event.status)).toEqual(['pending', 'pending']);
+    expect(view?.state).not.toHaveProperty('recoveryMeasuredFrom');
     expect(view?.state).toEqual(
       expect.objectContaining({
         status: 'on_break',

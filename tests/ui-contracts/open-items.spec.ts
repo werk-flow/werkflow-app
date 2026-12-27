@@ -184,10 +184,13 @@ test('a Skonto day is never called the due day, also where the invoice states no
   await expect(deadlineOf('NL-204377')).toHaveText('31.12.2026Skontofrist');
 
   await page.setViewportSize({ width: 375, height: 812 });
-  const results = region(page, 'results');
-  await expect(results).toContainText('Skonto bis 30.12.2026');
-  await expect(results).toContainText('Skonto bis 31.12.2026');
-  await expect(results.getByText('fällig 31.12.2026').filter({ visible: true })).toHaveCount(0);
+  const cards = region(page, 'results').locator('[data-slot="list-row"]').filter({ visible: true });
+  const withDueDate = cards.filter({ hasText: '2026/11702' });
+  await expect(withDueDate.getByText('Skonto bis 30.12.2026', { exact: true })).toBeVisible();
+  await expect(withDueDate.getByText('fällig 15.01.2027', { exact: true })).toBeVisible();
+  const withoutDueDate = cards.filter({ hasText: 'NL-204377' });
+  await expect(withoutDueDate).toContainText('Skonto bis 31.12.2026');
+  await expect(withoutDueDate).not.toContainText('fällig');
 });
 
 test('a figure, a filter and the search show at once, combine in the address and come back with the history', async ({
@@ -253,6 +256,16 @@ test('the pager keeps the filters, and a new filter starts on the first page', a
   expect(await request(page)).toBe('/ui-contracts?frist=ueberfaellig');
 });
 
+test('Weiter keeps the side, deadline and search together', async ({ page }) => {
+  await open(page);
+  await change(page, { total: 120 });
+  const address = '/ui-contracts?bei=lieferanten&frist=ueberfaellig&q=K%C3%A4ltebedarf';
+  await commit(page, address);
+  await expect(rowOf(page, '2026-4410')).toBeVisible();
+  await page.getByRole('button', { name: 'Weiter', exact: true }).click();
+  expect(await request(page)).toBe(`${address}&page=2`);
+});
+
 test("another session's payment leaves the list without a reload", async ({ page }) => {
   await open(page);
   await expect(rowOf(page, 'RE-2026-0136')).toBeVisible();
@@ -302,9 +315,72 @@ test('an empty list says why it is empty and offers only what helps', async ({ p
   await expect(results.getByRole('button')).toHaveCount(0);
 });
 
-test('the figures and the list fail and retry on their own', async ({ page }) => {
+test('a failed refresh keeps each region until its own retry succeeds', async ({ page }) => {
   await open(page);
+  const figures = region(page, 'figures');
+  const results = region(page, 'results');
+  const retry = (area: Locator) => area.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(figure(page, 'Offen bei Kunden')).toContainText('12.865 €');
+  await expect(rowOf(page, 'RE-2026-0131')).toBeVisible();
   await change(page, { failed: ['figures'] });
+  await expect(figures.getByRole('status')).toContainText('nicht aktualisiert');
+  await expect(figures.locator('[inert]')).toContainText('12.865 €');
+  await expect(main(page).getByText('7 offene Posten bei Kunden, 3 überfällig')).toBeVisible();
+  await expect(rowOf(page, 'RE-2026-0131')).toBeVisible();
+  await page.evaluate(() => {
+    const world = window.uiContractOpenItems;
+    world.failed = [];
+    world.figures.customer = { openCents: 1231174, overdueCents: 428400, itemCount: 6, overdueCount: 2 };
+    world.customers = world.customers.filter((item) => item.number !== 'RE-2026-0136');
+  });
+  await retry(figures).click();
+  await expect(figure(page, 'Offen bei Kunden')).toContainText('12.312 €');
+  await expect(main(page).getByText('6 offene Posten bei Kunden, 2 überfällig')).toBeVisible();
+  await change(page, { failed: ['list'] });
+  await expect(results.getByRole('status')).toContainText('nicht aktualisiert');
+  await expect(results.locator('[inert]')).toContainText('RE-2026-0131');
+  await expect(results).not.toContainText('RE-2026-0136');
+  await expect(figure(page, 'Offen bei Kunden')).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractOpenItems.failed = [];
+  });
+  await retry(results).click();
+  await expect(rowOf(page, 'RE-2026-0131')).toBeVisible();
+  await expect(retry(results)).toHaveCount(0);
+});
+
+test('a stale list keeps the controls and never supplies rows to a different query', async ({ page }) => {
+  await open(page);
+  const results = region(page, 'results');
+  await change(page, { total: 120 });
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeVisible();
+  await change(page, { failed: ['list'] });
+  await expect(results.locator('[inert]')).toContainText('RE-2026-0131');
+  await expect(page.getByRole('textbox', { name: 'Offene Posten durchsuchen' })).toBeEditable();
+  await expect(page.getByRole('button', { name: 'Weiter', exact: true })).toBeEnabled();
+  await filter(page, 'Frist: Alle').click();
+  await page.getByRole('dialog').getByRole('radio', { name: 'Überfällig' }).click();
+  await page.keyboard.press('Escape');
+  await commit(page);
+  await expect(results.getByRole('alert')).toContainText('Offene Posten konnten nicht geladen werden');
+  await expect(results).not.toContainText('RE-2026-0131');
+  await expect(results.locator('[data-stale]')).toHaveCount(0);
+});
+
+test('a failed refresh marks an empty result as stale too', async ({ page }) => {
+  await open(page);
+  const results = region(page, 'results');
+  await commit(page, '/ui-contracts?q=xyz');
+  await expect(results).toContainText('Keine offenen Posten gefunden');
+  await change(page, { failed: ['list'] });
+  await expect(results.getByRole('status')).toContainText('nicht aktualisiert');
+  await expect(results.locator('[inert]')).toContainText('Keine offenen Posten gefunden');
+});
+
+test('a new organization gets first-read errors and retries without the previous data', async ({ page }) => {
+  await open(page);
+  await change(page, { organization: 'second', failed: ['figures'] });
+  await expect(main(page)).not.toContainText('12.865 €');
   await expect(page.getByRole('row')).toHaveCount(8);
   await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(region(page, 'figures').getByRole('alert')).toBeVisible();
@@ -314,12 +390,14 @@ test('the figures and the list fail and retry on their own', async ({ page }) =>
   await region(page, 'figures').getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(figure(page, 'Offen bei Kunden')).toBeVisible();
 
-  await change(page, { failed: ['list'] });
+  await change(page, { organization: 'third', failed: ['list'] });
+  await expect(main(page)).not.toContainText('RE-2026-0131');
   await expect(figure(page, 'Offen bei Kunden')).toBeVisible();
   await expect(region(page, 'results').getByRole('alert')).toContainText(
     'Offene Posten konnten nicht geladen werden',
   );
-  await change(page, { failed: ['list', 'figures'] });
+  await change(page, { organization: 'fourth', failed: ['list', 'figures'] });
+  await expect(region(page, 'figures')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(1);
   await page.evaluate(() => {
     window.uiContractOpenItems.failed = [];

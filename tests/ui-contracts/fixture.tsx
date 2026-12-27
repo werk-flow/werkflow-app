@@ -35,15 +35,15 @@ import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
-import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
+import { ApprovalSections } from '@/components/zeiterfassung/approval-sections';
 import {
   AbsencePickerContractFixture,
+  OwnVacationContractFixture,
   ScheduleParkedPickerContractFixture,
   SicknessRecordContractFixture,
   SicknessSectionsContractFixture,
 } from './absence-boundaries';
 import { ClockContractFixture } from './clock-boundaries';
-import { VacationRequestContractFixture } from './vacation-request-boundaries';
 import { ClockOverviewContractFixture } from './clock-overview-boundaries';
 import './clock-outbox-boundaries';
 import { EntryHistory } from '@/components/zeiterfassung/entry-history';
@@ -158,8 +158,12 @@ import {
   InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
+  mountInvoiceEditorHydration,
 } from './invoice-editor-boundaries';
+import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
+import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
+import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
@@ -782,6 +786,8 @@ if (!root) throw new Error('UI contract fixture root is missing.');
 const hydrationRoot = document.getElementById('hydration-root');
 if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
   mountInvoiceDeliveriesHydration(hydrationRoot);
+else if (hydrationRoot?.dataset.fixture === 'invoice-editor-hydration')
+  mountInvoiceEditorHydration(hydrationRoot);
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
@@ -962,8 +968,14 @@ createRoot(root).render(
     <InvoiceEditorContractFixture />
   ) : window.uiContractFixture === 'invoice-list' ? (
     <InvoiceListContractFixture />
+  ) : window.uiContractFixture === 'invoice-release' ? (
+    <InvoiceReleaseContractFixture />
+  ) : recordExampleOf(window.uiContractFixture) ? (
+    <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
+  ) : window.uiContractFixture === 'personnel-settings' ? (
+    <PersonnelSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
     <InvoiceDeliveriesContractFixture cancelled={false} />
   ) : window.uiContractFixture === 'invoice-deliveries-cancelled' ? (
@@ -991,19 +1003,26 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
+        <ApprovalSections
+          organizationId="contract-organization"
+          userId="contract-admin"
+          canApproveLeave
+          canApproveTime={Boolean(window.holdApprovalDownloads)}
+          isAdmin={window.uiContractFixture === 'approvals'}
+          currentUserRole={window.uiContractFixture === 'approvals' ? 'admin' : 'employee'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
     <SicknessRecordContractFixture />
   ) : window.uiContractFixture === 'sickness-sections' ? (
     <SicknessSectionsContractFixture />
+  ) : window.uiContractFixture === 'own-vacation' ? (
+    <OwnVacationContractFixture />
   ) : window.uiContractFixture === 'absence-picker' ? (
     <AbsencePickerContractFixture />
   ) : window.uiContractFixture === 'schedule-parked-picker' ? (
     <ScheduleParkedPickerContractFixture />
-  ) : window.uiContractFixture === 'vacation-request' ? (
-    <VacationRequestContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
   ) : window.uiContractFixture === 'office-job-refresh' ? (

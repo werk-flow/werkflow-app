@@ -52,6 +52,7 @@ async function shownAt(params: Record<string, string>) {
   world.rpcCalls.length = 0;
   const content = (await renderTree(pageAt(params))).find((element) => element.type === OpenItemsContent);
   assert.ok(content, 'the page rendered no list');
+  assert.equal(content.key, ORGANIZATION_A, 'retained balances and rows must reset with the organization');
   return content;
 }
 

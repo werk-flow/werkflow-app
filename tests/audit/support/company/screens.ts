@@ -297,7 +297,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/kunden/[clientId]',
     at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
     shows: ['Beate Overmann'],
-    empty: ['Keine Angebote'],
+    empty: ['Keine Angebote', 'Noch keine Kontaktvorgaben hinterlegt'],
   },
   {
     id: 'admin-mitarbeiter',
@@ -758,6 +758,8 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
+  '/einstellungen/buchhaltung':
+    'The company has no accountant mapping. The accounting settings contract supplies a version with accounts.',
   '/einstellungen/grosshaendler':
     'It lists the wholesalers the deployment offers, and the test deployment offers none.',
   '/einstellungen/abonnement-abrechnung':

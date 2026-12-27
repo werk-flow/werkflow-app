@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 const CONFLICT = 'correction_timeline_conflict';
 const AHEAD = 'future_timestamp';
+const TOO_OLD = ['recorded_time_too_old', true];
 
 /** The answer of a case and its minutes, which the week and the Zeitkonto count alike. */
 const counted = (answer: unknown, work: number, pause: number, blockedBy: string[] = []) => ({
@@ -34,7 +35,7 @@ const ORDERS = [
 
 // docs/features/time-tracking.md: time added to a day never starts inside time recorded there, and a
 // start without its end counts nothing and blocks the month.
-test('time added to a recorded day counts alike in the week and the Zeitkonto, or blocks the month', async () => {
+test('new time goes back at most ten years and counts alike in the week and the Zeitkonto or blocks the month', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/time-added-to-recorded-day.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
@@ -79,6 +80,43 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         240,
         0,
       ),
+      'an admin enters afternoon work before a break that stays open': counted(
+        { presence: 450, break: 0, status: 'on_break', since: '12:00', liveWork: 450, liveBreak: 250 },
+        450,
+        0,
+        ['open_session'],
+      ),
+      'a manual shift ends while the worker is still working': counted(
+        { presence: 210, break: 0, status: 'working', since: '08:00', liveWork: 700, liveBreak: 0 },
+        210,
+        0,
+        ['open_session'],
+      ),
+      'the worker resumes after the manual shift ends': counted(
+        { presence: 695, break: 245, status: 'working', since: '16:05', liveWork: 455, liveBreak: 245 },
+        450,
+        245,
+        ['open_session', 'overlap'],
+      ),
+      'the worker starts a break after the manual shift ends': {
+        ...counted(
+          { presence: 210, break: 0, status: 'on_break', since: '16:05', liveWork: 210, liveBreak: 5 },
+          210,
+          0,
+          ['open_session', 'overlap'],
+        ),
+        zeitkonto: { work: 695, break: 0 },
+      },
+      'a normal clock-out ends the member’s live day': counted('clocked_out', 510, 30),
+      'a break ends at its own clock-out despite the manual shift starting inside it': {
+        ...counted({ memberBreak: 180, clockBreak: 180 }, 240, 180, ['overlap']),
+        zeitkonto: { work: 450, break: 180 },
+      },
+      'a break ends when work resumes despite the manual shift starting inside it': {
+        ...counted({ memberBreak: 180, clockBreak: 180 }, 270, 180, ['overlap']),
+        zeitkonto: { work: 480, break: 180 },
+      },
+      'the office adds a shift after work that followed an unpaired break': missesEnd('accepted', 510, 0),
       'by hand beside clocked work': counted('approved', 570, 30),
       'by hand, where the office gave the work to a colleague: the person, then the colleague': counted(
         ['approved', 'pair_overlaps_work'],
@@ -97,7 +135,7 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
         30,
       ),
       'the same without a break': missesEnd(['approved', 'rejected'], 60, 0),
-      'the resumed block deleted in the calendar': missesEnd('deleted', 180, 30),
+      'the resumed block deleted in the calendar': counted('deleted', 180, 30),
       'an older start left open the day before': missesEnd(null, 60, 0),
       'a faulty day': missesEnd(null, 180, 30),
       'a faulty day, its later work ends later': missesEnd('approved', 210, 30),
@@ -121,6 +159,23 @@ test('time added to a recorded day counts alike in the week and the Zeitkonto, o
       ),
     },
     repairs: Object.fromEntries(ORDERS.map((ends) => [ends.join(' '), repairedInTurn(ends)])),
+    age: {
+      'manual start': TOO_OLD,
+      'short year': TOO_OLD,
+      'one millisecond before Berlin midnight': TOO_OLD,
+      'moving a block': TOO_OLD,
+      'new break in old work': TOO_OLD,
+      'added time': TOO_OLD,
+      'missed clock on the phone': ['invalid', true],
+      'edited time': TOO_OLD,
+      'calendar move': TOO_OLD,
+      'Berlin midnight': 'saved',
+      'leap day clamps to February 28': 'saved',
+      'move forward': 'saved',
+      'keep old block start with another offset': 'saved',
+      'delete old block': 'deleted',
+      'keep old instant with another offset': 'accepted',
+    },
     ahead: {
       'later that day': { web: AHEAD, phone: 'invalid', early: AHEAD, later: 'approved' },
       'five minutes ahead': { web: 'accepted', phone: 'accepted', early: 'approved', later: 'approved' },
