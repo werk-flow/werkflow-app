@@ -1,11 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
@@ -111,10 +112,7 @@ export function CalendarBody({
                 readError
               )
             ) : isLoading ? (
-              <KalenderContentSkeleton
-                view={surface.viewState.view}
-                isAdminOrManager={surface.isAdminOrManager}
-              />
+              <LoadingSurface {...surface} />
             ) : (
               <CalendarSurface {...surface} />
             )}
@@ -137,6 +135,33 @@ export function CalendarBody({
         )}
       </div>
     </>
+  );
+}
+
+/** A jump to today can reveal a hidden weekend, even before the first read finishes. */
+function boardWeekAnchor(viewState: CalendarViewState, todayIso: string) {
+  const anchorIso = toLocalDateString(viewState.currentDate);
+  return { anchorIso, revealToday: !!viewState.todayJump && anchorIso === todayIso };
+}
+
+/** The view's frame with the dates and the density it will have. */
+function LoadingSurface({
+  viewState,
+  todayIso,
+  isAdminOrManager,
+}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+  const { horizonWeeks, hideWeekends, density } = viewState.preferences;
+  return (
+    <KalenderContentSkeleton
+      view={viewState.view}
+      isAdminOrManager={isAdminOrManager}
+      density={density}
+      columns={
+        viewState.view === 'week'
+          ? boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso })
+          : undefined
+      }
+    />
   );
 }
 
@@ -183,15 +208,14 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { currentDate, view, preferences } = viewState;
   const { board, entries, vacation, sickness, changeRequestMap } = data.range;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
-  const school = schoolCalendarEntries(board);
+  const school = useMemo(() => schoolCalendarEntries(board), [board]);
   const everyView = everyViewProps(props);
   if (view === 'week')
     return (
       <Plantafel
         {...everyView}
-        anchorIso={toLocalDateString(currentDate)}
+        {...boardWeekAnchor(viewState, props.todayIso)}
         preferences={preferences}
-        revealToday={!!viewState.todayJump && toLocalDateString(currentDate) === props.todayIso}
         showActualTime={viewScope.showActualTime}
         board={board}
         entries={entries}

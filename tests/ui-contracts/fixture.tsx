@@ -35,7 +35,7 @@ import { RequestRecordContractFixture } from './request-record-boundaries';
 import { GlobalSearchContractFixture } from './global-search-boundaries';
 import { BillingPartiesContractFixture } from './billing-parties-boundaries';
 import { ChargingBasisContractFixture } from './charging-basis-boundaries';
-import { VacationApprovals } from '@/components/zeiterfassung/vacation-approvals';
+import { ApprovalSections } from '@/components/zeiterfassung/approval-sections';
 import {
   AbsencePickerContractFixture,
   OwnVacationContractFixture,
@@ -989,7 +989,14 @@ createRoot(root).render(
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <VacationApprovals plansWork={window.uiContractFixture === 'approvals'} />
+        <ApprovalSections
+          organizationId="contract-organization"
+          userId="contract-admin"
+          canApproveLeave
+          canApproveTime={Boolean(window.holdApprovalDownloads)}
+          isAdmin={window.uiContractFixture === 'approvals'}
+          currentUserRole={window.uiContractFixture === 'approvals' ? 'admin' : 'employee'}
+        />
       </main>
     </BannerProvider>
   ) : window.uiContractFixture === 'sickness-record' ? (
