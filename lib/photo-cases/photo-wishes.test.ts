@@ -35,9 +35,11 @@ function open(listed: readonly CustomerPhotoName[] = [], unsettled: readonly Uns
       calls[call]?.answer(result);
       await flush();
     },
-    /** Answers the check of the photo with this id. */
+    /** Answers the check of the photo with this id, which must have been asked for. */
     checked: async (id: string, verdict: PhotoVerdict) => {
-      checks.get(id)?.(verdict);
+      const resolve = checks.get(id);
+      if (!resolve) throw new Error(`no check was asked for ${id}`);
+      resolve(verdict);
       await flush();
     },
     unsettled: () => unsettledOf(photos.read()),
@@ -263,10 +265,14 @@ test('a request counts as seen only after it stood for a second', async () => {
   const page = open();
   await page.checked(await storePlate(page, 0), 'abgeschnitten');
   now.mockReturnValue(5999);
-  page.photos.goOn(PLATE);
+  page.photos.goOn(PLATE, 0);
   expect(page.photos.openRequestOf(PLATE)).toBe('abgeschnitten');
-  now.mockReturnValue(6000);
-  page.photos.goOn(PLATE);
+  // The answer came while another step was open: this one shows it only since it opened.
+  now.mockReturnValue(8999);
+  page.photos.goOn(PLATE, 8000);
+  expect(page.photos.openRequestOf(PLATE)).toBe('abgeschnitten');
+  now.mockReturnValue(9000);
+  page.photos.goOn(PLATE, 8000);
   expect(page.photos.openRequestOf(PLATE)).toBeNull();
   now.mockRestore();
 });

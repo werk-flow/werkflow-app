@@ -2,21 +2,18 @@
 
 import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { DecisionReasonDialog } from './decision-reason-dialog';
 import { Section } from '@/components/shared/section';
-import { DialogLayout } from '@/components/shared/dialog-layout';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useLiveView, type LiveViewState, type LiveViewResult } from '@/hooks/use-live-view';
 import { DAILY_TARGET_LIVE_TABLES } from '@/lib/personnel/targets';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
   useVacationApprovalDecisions,
   type DecidedVacation,
@@ -135,7 +132,8 @@ export function VacationApprovals({
       )}
       {placeApproved ? placeApproved(approvedSection) : approvedSection}
       {reasonDialog.mode !== 'closed' && (
-        <VacationDecisionReasonDialog
+        <DecisionReasonDialog
+          fieldId="vacation-decision-reason"
           {...reasonDialogCopy(reasonDialog)}
           isBusy={busy.isBusy(reasonDialog.item.request.id)}
           submitError={dialogError}
@@ -255,69 +253,4 @@ function DecidedVacationEffects({
       </div>
     );
   });
-}
-
-function VacationDecisionReasonDialog({
-  title,
-  description,
-  confirmLabel,
-  isBusy,
-  submitError,
-  onConfirm,
-  onClose,
-}: {
-  title: string;
-  description: string;
-  confirmLabel: string;
-  isBusy: boolean;
-  submitError: string | null;
-  onConfirm: (reason: string) => void;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  const [attempted, setAttempted] = useState(false);
-  const reasonError = reason.trim() ? undefined : 'Bitte gib einen Grund an.';
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAttempted(true);
-    if (focusFirstInvalidField({ 'vacation-decision-reason': reasonError })) return;
-    onConfirm(reason.trim());
-  };
-
-  return (
-    <DialogLayout
-      open
-      size="md"
-      title={title}
-      description={description}
-      onOpenChange={(open) => !open && onClose()}
-      state={{
-        kind: 'form',
-        cancel: false,
-        secondaryAction: { label: 'Abbrechen', variant: 'ghost', onClick: onClose },
-        form: {
-          kind: 'ready',
-          onSubmit: handleSubmit,
-          submit: { label: confirmLabel, pending: isBusy },
-          error: submitError,
-          sections: [
-            {
-              fields: (
-                <Field
-                  density="form"
-                  label="Grund"
-                  htmlFor="vacation-decision-reason"
-                  required
-                  error={attempted ? reasonError : undefined}
-                >
-                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} disabled={isBusy} />
-                </Field>
-              ),
-            },
-          ],
-        },
-      }}
-    />
-  );
 }

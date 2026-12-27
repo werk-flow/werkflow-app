@@ -159,6 +159,8 @@ create temp table company_records (source text, person_column text, reason text)
 insert into company_records values
 ('organization_members', 'user_id', 'who worked for the company, in which role and since when'),
 ('profiles', 'id', 'the name on the records; the deletion empties the rest'),
+('profile_signals', 'id', 'the change notice for the retained name and login status'),
+('profile_signals', 'member_id', 'the member notice, removed with the membership or profile'),
 ('time_entries', 'user_id', 'recorded working time'),
 ('job_assignments', 'user_id', 'who was assigned to a job'),
 ('document_links', 'employee_id', 'documents of the personnel file'),

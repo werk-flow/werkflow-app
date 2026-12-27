@@ -143,7 +143,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/check-dev-security.ts',
+    path: 'scripts/check-staging-security.ts',
     coveredBy: [
       {
         module: 'lib/testing/spec-support/cloud-security.ts',

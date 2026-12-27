@@ -110,10 +110,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'browser',
     reason: 'Photo viewer shows one image with zoom and swipe gestures; it edits nothing.',
   },
-  'components/kalender/dispatch-issue-dialog.tsx#DispatchIssueDialog|Einsatz senden': {
-    kind: 'command',
-    reason: 'Dispatch and readiness overrides require explicit confirmation.',
-  },
   'components/kalender/dispatch-panel.tsx#DispatchPanel|Verschiebung prüfen': {
     kind: 'command',
     reason: 'Confirms the reviewed batch move rather than editing a record.',
@@ -144,11 +140,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'widget',
     reason: 'Interactive crop/zoom editor uses an explicit image-save action.',
   },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
-    {
-      kind: 'command',
-      reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
-    },
   'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
     {
       kind: 'destructive',
@@ -172,7 +163,7 @@ const longDialogOwners = new Set([
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
   'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);

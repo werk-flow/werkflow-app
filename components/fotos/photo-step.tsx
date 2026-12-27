@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, CircleAlert, RotateCw, TriangleAlert } from 'lucide-react';
-import { useCallback, useRef, type RefObject } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -218,15 +218,19 @@ function PhotoStep({
   undeleted,
   phone,
   onChoose,
+  onNext,
   ...ways
-}: PhotoWays & {
+}: Omit<PhotoWays, 'onNext'> & {
   motif: PhotoMotif;
   photo: CustomerPhoto | undefined;
   undeleted: boolean;
   phone: CustomerBusiness['phone'];
   onChoose: (file: File) => void;
+  /** Told when the step opened, on the clock of `performance.now()`. */
+  onNext: (openedAt: number) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [openedAt] = useState(() => performance.now());
   return (
     <div className="space-y-4">
       <p className="text-sm">{motif.instruction}</p>
@@ -242,7 +246,12 @@ function PhotoStep({
         <PhotoState motif={motif} photo={photo} undeleted={undeleted} phone={phone} />
       </div>
       <PhotoInput input={input} onChoose={onChoose} />
-      <PhotoActions photo={photo} onPick={() => input.current?.click()} {...ways} />
+      <PhotoActions
+        photo={photo}
+        onPick={() => input.current?.click()}
+        onNext={() => onNext(openedAt)}
+        {...ways}
+      />
     </div>
   );
 }
@@ -282,8 +291,8 @@ export function GuidedPhoto({
         onChoose={(file) => photos.choose({ topic, slot }, () => shrinkPhoto(file))}
         onRetry={(photo) => photos.retry(photo)}
         onRemove={() => photos.remove({ topic, slot })}
-        onNext={() => {
-          photos.goOn({ topic, slot });
+        onNext={(openedAt) => {
+          photos.goOn({ topic, slot }, openedAt);
           if (index + 1 < motifs.length) onShow(index + 1);
           else onDone();
         }}

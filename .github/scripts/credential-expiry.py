@@ -10,7 +10,7 @@ from pathlib import Path
 
 DATES = ".github/scripts/credential-expiry.tsv"
 # Without the new date, the next warning comes for a key that is gone.
-AFTER_RENEWAL = f"After each renewal, record the new expiry date in `{DATES}`."
+AFTER_RENEWAL = f"After each renewal, record the new expiry date in `{DATES}` and fill in missing names and access."
 
 
 def documented_credentials():
@@ -32,6 +32,17 @@ def documented_credentials():
     return documented
 
 
+def renewal(entry):
+    for field in ("Name", "Access", "Renew"):
+        if not (entry.get(field) or "").strip():
+            raise ValueError(f"{entry['Credential']} needs {field}.")
+    name, access = entry["Name"], entry["Access"]
+    details = "" if name == access == "-" else f"Name: {name}. Access: {access}. "
+    if name == "not recorded" or "not recorded" in access:
+        details += "Copy the missing details from the old key at the vendor before creating the new one. "
+    return f"{details}Renew: {entry['Renew']}"
+
+
 def check(today):
     with Path(DATES).open(encoding="utf-8", newline="") as file:
         entries = list(csv.DictReader(file, delimiter="\t"))
@@ -43,11 +54,10 @@ def check(today):
     environment = "dev"
     due = []
     for entry in entries:
-        name, scope, expires, renew = (entry[key] for key in ("Credential", "Environment", "Expires", "Renew"))
+        name, scope, expires = (entry[key] for key in ("Credential", "Environment", "Expires"))
         if scope not in ("dev", "prod") or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", expires):
             raise ValueError(f"Invalid environment or expiry date for {name}.")
-        if not renew:
-            raise ValueError(f"{name} needs its renewal steps.")
+        steps = renewal(entry)
         days_left = (date.fromisoformat(expires) - today).days
         if days_left > 30:
             continue
@@ -57,7 +67,7 @@ def check(today):
         status = "Expired" if days_left < 0 else "Expires"
         level = "error" if days_left < 0 else "warning"
         print(f"::{level}::{name} ({scope}) {status.lower()} on {expires}.")
-        alerts.append(f"- `{name}` ({scope}). {status} on {expires}. Renew: {renew}")
+        alerts.append(f"- `{name}` ({scope}). {status} on {expires}. {steps}")
 
     if not alerts:
         return 0

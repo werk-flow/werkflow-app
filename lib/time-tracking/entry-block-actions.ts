@@ -6,7 +6,7 @@ import { resolveActionContextFor, type ActionContext } from '@/lib/org/action-co
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { readCorrectionTimelineRevision } from '@/lib/time-corrections/timeline-server';
 import type { z } from '@/lib/zod';
-import { deleteEntryBlockInputSchema, saveEntryBlockInputSchema } from './action-schemas';
+import { deleteEntryBlockInputSchema, recordingTimeLimit, saveEntryBlockInputSchema } from './action-schemas';
 import { timeEntryBatchFailure, touchesClosedTimePeriod } from './closed-periods';
 import { planBlockDeletion, readEditedBlock, refuseBlockEdit, type BlockRefusal } from './entry-block-checks';
 import type { BlockEdit } from './entry-block-rules';
@@ -46,19 +46,14 @@ async function checkAndSaveBlock(
   edit: BlockEdit,
   breakPolicy: BreakPolicy,
 ): Promise<ActionResult | BlockRefusal> {
+  const tooOld = recordingTimeLimit();
   for (let attempt = 1; attempt <= SAVE_TRIES; attempt += 1) {
     // Read before the time it stands for, so the function refuses a write that landed in between.
     const timeline = await readCorrectionTimelineRevision(orgId);
     if (!timeline.success) return { success: false, error: 'load_failed' };
-    const block = await readEditedBlock(admin, edit);
+    const block = await readEditedBlock(admin, edit, tooOld);
     if (!block.success) return block;
-    if (
-      await touchesClosedTimePeriod(
-        admin,
-        orgId,
-        block.written.map(({ timestamp }) => timestamp),
-      )
-    )
+    if (await touchesClosedTimePeriod(admin, orgId, block.written))
       return { success: false, error: 'period_closed' };
     const refusal = await refuseBlockEdit(admin, edit, block, { callerRole: role, breakPolicy });
     if (refusal) return refusal;
@@ -155,13 +150,7 @@ export async function deleteEntry(
     const deletion = await planBlockDeletion(admin, named);
     if (!deletion.success) return deletion;
     const { edit, written } = deletion;
-    if (
-      await touchesClosedTimePeriod(
-        admin,
-        orgId,
-        written.map(({ timestamp }) => timestamp),
-      )
-    )
+    if (await touchesClosedTimePeriod(admin, orgId, written))
       return { success: false, error: 'period_closed' };
     const { error } = await admin.rpc('save_time_entry_block', {
       p_actor_id: userId,

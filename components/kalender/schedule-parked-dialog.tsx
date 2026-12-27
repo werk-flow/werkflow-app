@@ -1,17 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { FormPair } from '@/components/shared/form-pair';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { TimeInput } from '@/components/ui/time-input';
@@ -44,6 +37,7 @@ function ScheduleParkedPersonField({
   const absences = useBoardAbsences();
   return (
     <Field
+      density="form"
       label="Mitarbeiter"
       htmlFor="schedule-parked-person"
       description={absencesNotLoadedHint(absences, date)}
@@ -82,14 +76,60 @@ export function ScheduleParkedDialog({
   const [error, setError] = useState<string | null>(null);
   const dateIso = date ? toLocalDateString(date) : '';
 
+  const fields = (
+    <>
+      <FormPair>
+        <Field
+          density="form"
+          label="Datum"
+          htmlFor="schedule-parked-date"
+          required
+          error={error ?? undefined}
+        >
+          <DatePicker
+            id="schedule-parked-date"
+            value={date}
+            onChange={(next) => {
+              setDate(next);
+              setError(null);
+            }}
+            ariaLabel="Datum"
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Uhrzeit"
+          htmlFor="schedule-parked-time"
+          description="Leer lassen für einen ganztägigen Termin."
+        >
+          <TimeInput id="schedule-parked-time" value={time} onChange={setTime} />
+        </Field>
+      </FormPair>
+      {rows.length > 0 && (
+        <ScheduleParkedPersonField rows={rows} date={dateIso} value={recordId} onChange={setRecordId} />
+      )}
+    </>
+  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
-        <form
-          onSubmit={(event) => {
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="md"
+      title="Auftrag einplanen"
+      description={`${job.title} verlässt den Parkplatz und landet am gewählten Tag.`}
+      state={{
+        kind: 'form',
+        cancel: false,
+        secondaryAction: { label: 'Abbrechen', onClick: () => onOpenChange(false) },
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          onSubmit: (event) => {
             event.preventDefault();
             if (!date) {
-              setError('Bitte wähle ein Datum.');
+              const message = 'Bitte wähle ein Datum.';
+              setError(message);
+              focusFirstInvalidField({ 'schedule-parked-date': message });
               return;
             }
             onSchedule({
@@ -97,45 +137,10 @@ export function ScheduleParkedDialog({
               time: time || undefined,
               row: rows.find((row) => row.employeeRecordId === recordId) ?? null,
             });
-          }}
-          className="space-y-4"
-        >
-          <DialogHeader>
-            <DialogTitle>Auftrag einplanen</DialogTitle>
-            <DialogDescription>
-              {job.title} verlässt den Parkplatz und landet am gewählten Tag.
-            </DialogDescription>
-          </DialogHeader>
-          <Field label="Datum" htmlFor="schedule-parked-date" required error={error ?? undefined}>
-            <DatePicker
-              id="schedule-parked-date"
-              value={date}
-              onChange={(next) => {
-                setDate(next);
-                setError(null);
-              }}
-              ariaLabel="Datum"
-            />
-          </Field>
-          <Field
-            label="Uhrzeit"
-            htmlFor="schedule-parked-time"
-            description="Leer lassen für einen ganztägigen Termin."
-          >
-            <TimeInput id="schedule-parked-time" value={time} onChange={setTime} />
-          </Field>
-          {rows.length > 0 && (
-            <ScheduleParkedPersonField rows={rows} date={dateIso} value={recordId} onChange={setRecordId} />
-          )}
-          {error && !date && <ErrorText>{error}</ErrorText>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Abbrechen
-            </Button>
-            <Button type="submit">Einplanen</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          },
+          submit: { label: 'Einplanen', pending: false },
+        },
+      }}
+    />
   );
 }
