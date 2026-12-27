@@ -1,16 +1,7 @@
-// Applies the CORS configuration required for direct browser uploads/downloads
-// to the configured R2 bucket. Run with: bun scripts/setup-r2-cors.ts
-//
-// Origins: localhost dev servers plus NEXT_PUBLIC_SITE_URL when set.
-// Re-run against the production bucket (R2_BUCKET_NAME=werkflow-documents-prod)
-// with the production NEXT_PUBLIC_SITE_URL before go-live.
-//
-// Token scope: since 2026-08-19 the R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY in
-// the env files are bucket-scoped and object-only, and PutBucketCors is
-// rejected with them. Supply an account-level R2 token for the run by
-// overriding the two variables in the shell. This script is not part of
-// routine operation; CORS is normally managed in the Cloudflare dashboard.
-// See docs/technical/environments.md.
+// Configure browser uploads and downloads with `bun scripts/setup-r2-cors.ts`.
+// Match NEXT_PUBLIC_SITE_URL to the staging or production bucket. This script always allows localhost.
+// Normally use the Cloudflare dashboard. The script needs bucket admin access because
+// runtime tokens only manage objects (docs/technical/environments.md).
 
 import { GetBucketCorsCommand, PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3';
 
@@ -36,15 +27,13 @@ if (siteUrl) {
   try {
     origins.add(new URL(siteUrl).origin);
   } catch {
-    console.error(
-      `Invalid NEXT_PUBLIC_SITE_URL: ${siteUrl}. Fix it or set R2_CORS_LOCAL_ONLY=1 for a deliberate localhost-only policy.`,
-    );
+    console.error('Invalid NEXT_PUBLIC_SITE_URL. Set the site URL for the configured bucket.');
     process.exit(1);
   }
 } else if (!localOnly) {
   console.error(
-    'NEXT_PUBLIC_SITE_URL is not set. A localhost-only CORS policy would break the deployed app. ' +
-      'Set NEXT_PUBLIC_SITE_URL, or set R2_CORS_LOCAL_ONLY=1 to apply a localhost-only policy deliberately (dev bucket).',
+    'Set NEXT_PUBLIC_SITE_URL for the staging or production bucket. ' +
+      'Without it, R2_CORS_LOCAL_ONLY=1 allows only localhost and breaks uploads from the deployed app.',
   );
   process.exit(1);
 }
