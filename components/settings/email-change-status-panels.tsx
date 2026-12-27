@@ -23,16 +23,9 @@ export function EmailChangeCompletionPendingNotice({ wizardState }: { wizardStat
         </p>
       </div>
       <FormStepActions>
-        <Button
-          type="button"
-          variant="outline"
-          aria-label="Status der E-Mail-Änderung prüfen"
-          disabled={!hydrated}
-          pending={isPending}
-          onClick={refresh}
-        >
+        <Button type="button" variant="outline" disabled={!hydrated} pending={isPending} onClick={refresh}>
           <RefreshCw aria-hidden="true" />
-          Status prüfen
+          Status der E-Mail-Änderung prüfen
         </Button>
       </FormStepActions>
     </>

@@ -58,7 +58,6 @@ export function PasswordChangeCard() {
 
             {step === 'verify_current' ? (
               <VerifyCurrentPasswordStep
-                primary
                 currentPasswordForm={currentPasswordForm}
                 isCurrentPasswordSubmitting={isCurrentPasswordSubmitting}
                 isForgotPasswordRedirecting={isForgotPasswordRedirecting}
@@ -70,7 +69,6 @@ export function PasswordChangeCard() {
 
             {step === 'set_new' ? (
               <SetNewPasswordStep
-                primary
                 formError={formError}
                 isPasswordSubmitting={isPasswordSubmitting}
                 onPasswordSubmit={onPasswordSubmit}
@@ -87,12 +85,11 @@ export function PasswordChangeCard() {
 type PasswordFlowState = ReturnType<typeof usePasswordChangeFlow>;
 
 function SetNewPasswordStep({
-  primary,
   formError,
   isPasswordSubmitting,
   onPasswordSubmit,
   backToVerificationStep,
-}: { primary: boolean } & Pick<
+}: Pick<
   PasswordFlowState,
   'formError' | 'isPasswordSubmitting' | 'onPasswordSubmit' | 'backToVerificationStep'
 >) {
@@ -117,12 +114,7 @@ function SetNewPasswordStep({
             >
               Zurück
             </Button>
-            <Button
-              type="submit"
-              variant={primary ? 'default' : 'outline'}
-              size={primary ? 'form-submit' : 'default'}
-              pending={isPasswordSubmitting}
-            >
+            <Button type="submit" size="form-submit" pending={isPasswordSubmitting}>
               {isPasswordSubmitting ? 'Passwort wird aktualisiert…' : 'Passwort aktualisieren'}
             </Button>
           </FormStepActions>

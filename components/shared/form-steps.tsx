@@ -56,7 +56,13 @@ export function FormStepLink(
 ) {
   return (
     <div>
-      <Button type="button" variant="link" size="sm" className="px-0" {...props} />
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="px-0 disabled:text-muted-foreground disabled:opacity-100"
+        {...props}
+      />
     </div>
   );
 }

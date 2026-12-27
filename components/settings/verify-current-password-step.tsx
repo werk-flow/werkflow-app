@@ -10,7 +10,6 @@ import { FormField } from '@/components/ui/form';
 import { PasswordInput } from '@/components/ui/password-input';
 
 type VerifyCurrentPasswordStepProps = {
-  primary: boolean;
   currentPasswordForm: UseFormReturn<CurrentPasswordValues>;
   isCurrentPasswordSubmitting: boolean;
   isForgotPasswordRedirecting: boolean;
@@ -20,7 +19,6 @@ type VerifyCurrentPasswordStepProps = {
 };
 
 export function VerifyCurrentPasswordStep({
-  primary,
   currentPasswordForm,
   isCurrentPasswordSubmitting,
   isForgotPasswordRedirecting,
@@ -82,8 +80,7 @@ export function VerifyCurrentPasswordStep({
         </Button>
         <Button
           type="submit"
-          size={primary ? 'form-submit' : 'default'}
-          variant={primary ? 'default' : 'outline'}
+          size="form-submit"
           disabled={isForgotPasswordRedirecting}
           pending={isCurrentPasswordSubmitting}
         >

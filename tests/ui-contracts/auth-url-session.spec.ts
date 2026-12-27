@@ -325,6 +325,9 @@ for (const { fixture, confirm, busy, wrong, spent } of [
     expect(await submit.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
       await cancel.evaluate((node) => node.getBoundingClientRect().top),
     );
+    const countdown = page.getByRole('button', { name: /^Erneut senden in / });
+    await expect(countdown).toBeDisabled();
+    await expect(countdown).toHaveCSS('opacity', '1');
     const first = boxes[0];
     if (!first) throw new Error('Missing first digit');
     const steps = page.getByRole('list');
@@ -409,6 +412,9 @@ test('a refreshed page that finds no open change drops the old sentence and leav
   await expect(page.getByRole('button', { name: 'Neue Adresse wird bestätigt…' })).toBeDisabled();
   await answerHeldWrite(page, 'pending');
   await expect(page.getByRole('status')).toContainText('Bestätigung der E-Mail-Änderung steht aus');
+
+  const refresh = page.getByRole('button', { name: 'Status der E-Mail-Änderung prüfen', exact: true });
+  await expect(refresh).toHaveText('Status der E-Mail-Änderung prüfen');
 
   await page.getByRole('button', { name: 'Seite neu lesen' }).dispatchEvent('click');
   const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern' });
