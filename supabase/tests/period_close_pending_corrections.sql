@@ -451,22 +451,22 @@ declare
   v_org constant uuid := '11730000-0000-4000-8000-000000000010';
   v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
   v_end public.time_entries%rowtype;
-  v_november text;
+  v_september text;
   v_request uuid;
 begin
   insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
-  values (v_employee, v_org, 'clock_out', '2026-12-01 00:00+01', true, 'approved')
+  values (v_employee, v_org, 'clock_out', '2026-10-01 00:00+02', true, 'approved')
   returning * into v_end;
-  v_november := app_private.compute_p1_23_source_fingerprint(v_org, '2026-11-01', '2026-11-30');
-  if v_november is not distinct from pg_temp.month_fingerprint_before('2026-11-01', '2026-11-30',
+  v_september := app_private.compute_p1_23_source_fingerprint(v_org, '2026-09-01', '2026-09-30');
+  if v_september is not distinct from pg_temp.month_fingerprint_before('2026-09-01', '2026-09-30',
     jsonb_build_object('last_midnight_ends', jsonb_build_array(v_end))) then
-    raise exception 'November with only a clock-out at its closing midnight kept its old fingerprint';
+    raise exception 'September with only a clock-out at its closing midnight kept its old fingerprint';
   end if;
 
   insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
   values (v_employee, v_org, 'clock_in', v_end.timestamp, true, 'approved');
-  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-11-01', '2026-11-30') is distinct from v_november then
-    raise exception 'A start at midnight on 1 December changed the November fingerprint';
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-09-01', '2026-09-30') is distinct from v_september then
+    raise exception 'A start at midnight on 1 October changed the September fingerprint';
   end if;
 
   -- Move 10 July to 1 August. August has no recorded entry of its own.
