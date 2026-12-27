@@ -87,7 +87,8 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
               ref={current ? opener : null}
               aria-label={`Vorschau: ${request.summary}, ${label}`}
               aria-pressed={current}
-              className="block w-full truncate text-left"
+              // On narrow screens, target the wrapper because hydration can replace this button mid-press.
+              className="block w-full truncate text-left max-2xl:pointer-events-none"
             >
               {identity}
             </PlainButton>

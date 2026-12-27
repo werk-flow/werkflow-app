@@ -1,7 +1,7 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
@@ -12,6 +12,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
 import { cn } from '@/lib/utils';
 
 export { FormPair } from './form-pair';
@@ -45,6 +46,8 @@ type SingleSubmit = Submit & {
   pendingLabel?: string;
   /** What this submit confirms, when a request can replace it under the same label (`useFocusAfterPending`). */
   value?: string;
+  /** A confirmation must not take the second click of the gesture that revealed it. */
+  requiresSeparateClick?: boolean;
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
   blockedReason?: string;
   choices?: never;
@@ -137,6 +140,26 @@ function SectionStack({ sections, loading }: { sections: readonly FormSection[];
 /** A save beside the page's filled one: outlined, at the size of an ordinary button. */
 const OUTLINED = { variant: 'outline', size: 'default', className: BUTTON_WIDTH['form-submit'] } as const;
 
+/** WebKit counts both taps as single clicks. Track touches on the button across the change of action. */
+function useConfirmationClick(state: Edit | Loading) {
+  const tap = useRef({ last: -Infinity, repeat: false });
+  if (state.kind !== 'ready' || state.submit.choices) return;
+  const { requiresSeparateClick } = state.submit;
+  if (requiresSeparateClick === undefined) return;
+  return {
+    onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+      const touch = event.pointerType === 'touch';
+      tap.current.repeat = touch && event.timeStamp - tap.current.last < DOUBLE_TAP_MS;
+      tap.current.last = touch ? event.timeStamp : -Infinity;
+    },
+    onClick(event: React.MouseEvent<HTMLButtonElement>) {
+      if (event.detail === 0) return;
+      if (requiresSeparateClick && (event.detail > 1 || tap.current.repeat)) event.preventDefault();
+      tap.current.repeat = false;
+    },
+  };
+}
+
 function FormActions({
   look,
   state,
@@ -150,6 +173,7 @@ function FormActions({
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
 }) {
+  const confirmation = useConfirmationClick(state);
   const cancelSize = 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
@@ -194,6 +218,7 @@ function FormActions({
           type="submit"
           variant={submit.variant}
           value={submit.value}
+          {...confirmation}
           // The footer becomes a row at sm, but form actions still stack until md.
           className={
             secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
