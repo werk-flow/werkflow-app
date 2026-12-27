@@ -52,7 +52,7 @@ export function PersonnelRecordDetailContent({
     tables: [
       'employee_records',
       // The person's name, address and whether they deleted their login.
-      'profiles',
+      'profile_signals',
       'employment_conditions',
       'work_schedules',
       'organization_invites',

@@ -379,7 +379,7 @@ export function toClientRequest(row: ClientRequestRow): ClientRequest {
   };
 }
 
-/** What tells one caller of a request from another. The page sends it with a confirmation and the server compares it. */
+/** What tells one caller of a request from another. The page sends it with every press for a new customer and the server compares it. */
 export function requestCallerKey({
   callerName,
   callerPhone,
