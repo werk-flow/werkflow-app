@@ -358,6 +358,8 @@ for (const decision of ['approved', 'rejected']) {
 
 test('a failed detail read can be retried on its card', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Anträge aktualisieren' }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(2);
   expect(await page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(0);
   await page.evaluate(() => {
     window.uiContractTimeApprovals.failDetails = true;
@@ -365,4 +367,62 @@ test('a failed detail read can be retried on its card', async ({ page }) => {
   await page.getByRole('button', { name: 'Bearbeiten' }).click();
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(page.getByRole('dialog')).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
+});
+
+// Realtime events wait for a dialog to close. Drive a queue refresh that commits while it is open.
+async function refreshQueue(page: Page) {
+  await page
+    .getByRole('button', { name: 'Anträge aktualisieren', includeHidden: true })
+    .dispatchEvent('click');
+}
+
+async function changeClockOut(page: Page) {
+  await page.evaluate(() => {
+    const [session] = window.uiContractTimeApprovals.sessions;
+    if (!session?.clockOut) throw new Error('Missing clock-out');
+    session.clockOut = {
+      ...session.clockOut,
+      timestamp: '2026-10-01T13:00:00.000Z',
+      updatedAt: '2026-10-02T08:00:00.000Z',
+    };
+  });
+  await refreshQueue(page);
+  await expect(page.getByTestId(/^pending-session-/)).toContainText('15:00');
+}
+
+test('open approval details follow a changed clock-out and a break outside the submission', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
+  await changeClockOut(page);
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std.');
+  await page.evaluate(() => {
+    window.uiContractTimeApprovals.savedBreaks = [
+      { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
+    ];
+  });
+  await refreshQueue(page);
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 6 Std. 30 Min.');
+});
+
+test('open approval edits keep the typed time and the versions from opening across a refresh', async ({
+  page,
+}) => {
+  const dialog = await openBlockWithBreak(page);
+  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
+  await end.focus();
+  for (const key of ['1', '7']) await page.keyboard.press(key);
+  await changeClockOut(page);
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
+  await expect(end).toHaveText('17:00');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    entries: BLOCK_WITH_BREAK.map((id) => ({ id, version: '2026-10-01T16:00:00.000Z' })),
+    changes: [{ id: BLOCK_WITH_BREAK[3], timestamp: '2026-10-01T15:00:00.000Z' }],
+  });
+  await answerHeldWrite(page, 'stale_version');
 });

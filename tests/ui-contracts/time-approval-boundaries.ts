@@ -159,7 +159,7 @@ declare global {
     uiContractTimeApprovals: {
       detailReads: number;
       failDetails?: boolean;
-      savedBreaks?: TimeEntry[];
+      savedBreaks?: Parameters<typeof saveEntryBlock>[0]['addedBreaks'];
       sessions: PendingSession[];
       changeRequests: ChangeRequestWithDetails[];
       corrections: TimeCorrectionRequest[];
@@ -206,7 +206,10 @@ export async function pendingDetailsContract(input: unknown): ReturnType<typeof 
     state.failDetails = false;
     return { success: false, error: 'fetch_failed' };
   }
-  const day = [...submittedEntries(session), ...(state.savedBreaks ?? [])];
+  const breaks = state.savedBreaks?.flatMap(({ start, end }) =>
+    approvedEntries({ break_start: start, break_end: end }),
+  );
+  const day = [...submittedEntries(session), ...(breaks ?? [])];
   const blocks = approvalBlocks(session, day, getDefaultTimeTrackingSettings(organizationId));
   return { success: true, blocks: blocks.map((block) => ({ ...block, jobTitle: block.jobId })) };
 }
@@ -258,19 +261,22 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-/** The scripted work block as the calendar builds it, with the organization's break rule. */
-export function calendarWorkBlock(recorded: RecordedWorkBlock): {
-  block: CalendarWorkBlock;
-  settings: OrganizationTimeTrackingSettings;
-} {
-  const entries = WORK_ENTRY_TYPES.flatMap((entryType) => {
+function approvedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
+  return WORK_ENTRY_TYPES.flatMap((entryType) => {
     const timestamp = recorded[entryType];
     if (!timestamp) return [];
     const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, 'approved');
     const jobId = entryType === 'break_end' ? (recorded.jobAfterBreak ?? null) : null;
     return [{ ...entry, jobId, updatedAt: recorded.version ?? createdAt }];
   });
-  const [block] = calculateCalendarWorkBlocks(entries);
+}
+
+/** The scripted work block as the calendar builds it, with the organization's break rule. */
+export function calendarWorkBlock(recorded: RecordedWorkBlock): {
+  block: CalendarWorkBlock;
+  settings: OrganizationTimeTrackingSettings;
+} {
+  const [block] = calculateCalendarWorkBlocks(approvedEntries(recorded));
   if (!block) throw new Error('The recorded instants make no block.');
   const settings = getDefaultTimeTrackingSettings(organizationId);
   return { block, settings: recorded.automaticBreak ? { ...settings, breakMode: 'automatic' } : settings };
@@ -285,11 +291,7 @@ export async function saveEntryBlockContract(
   const { version } = window.uiContractWorkBlock ?? {};
   if (edit.entries.some((entry) => entry.version !== (version ?? createdAt)))
     return { success: false, error: 'stale_version' };
-  if (edit.addedBreaks.length)
-    window.uiContractTimeApprovals.savedBreaks = edit.addedBreaks.flatMap(({ start, end }) => [
-      contractEntry(WORK_BLOCK_IDS.break_start, 'break_start', start, 'approved'),
-      contractEntry(WORK_BLOCK_IDS.break_end, 'break_end', end, 'approved'),
-    ]);
+  if (edit.addedBreaks.length) window.uiContractTimeApprovals.savedBreaks = edit.addedBreaks;
   for (const { id, timestamp } of edit.changes)
     if (timestamp) window.uiContractEntryTimes.push([WORK_BLOCK_TYPES.get(id) ?? id, timestamp]);
   return { success: true };

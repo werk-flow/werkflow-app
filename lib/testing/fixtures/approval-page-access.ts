@@ -308,13 +308,16 @@ world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 // A substitute may open the submitted block, never the unrelated work on that day.
 const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
-world.tables.time_entries?.push(
-  ...submission(bueroId, 3).map((row, i) => ({
-    ...row,
-    status: 'approved',
-    timestamp: `2026-10-13T0${8 + i}:00:00.000Z`,
-  })),
-);
+// The submitted clock-in closes the earlier block without belonging to it.
+const earlier = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000130',
+  status: 'approved',
+  timestamp: '2026-10-13T05:00:00.000Z',
+};
+const originalEntries = world.tables.time_entries;
+assert.ok(originalEntries);
+world.tables.time_entries = [...originalEntries, earlier];
 const details = await getPendingSessionDetails(selection);
 assert.ok(details.success);
 assert.deepEqual(
@@ -323,6 +326,27 @@ assert.deepEqual(
 );
 assert.equal(details.blocks[0]?.dayEntries, undefined);
 assert.equal(details.blocks[0]?.breakDayPosition, undefined);
+// A submitted break end at a job switch really belongs to both blocks.
+const shared = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000131',
+  entry_type: 'break_end',
+  timestamp: '2026-10-13T06:30:00.000Z',
+  job_id: '6d000000-0000-4000-8000-000000000132',
+};
+world.tables.time_entries = [
+  { ...bueroIn, status: 'approved' },
+  { ...earlier, entry_type: 'break_start', timestamp: '2026-10-13T06:20:00.000Z' },
+  shared,
+  { ...bueroOut, status: 'approved' },
+];
+const switched = await getPendingSessionDetails([{ id: shared.id, version: shared.updated_at }]);
+assert.ok(switched.success);
+assert.deepEqual(
+  switched.blocks.map((block) => block.clockIn?.id),
+  [bueroIn.id, shared.id],
+);
+world.tables.time_entries = originalEntries;
 await review(bueroEntries, 'decided');
 world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
 assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });

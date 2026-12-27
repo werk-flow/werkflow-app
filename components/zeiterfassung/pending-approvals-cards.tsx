@@ -58,12 +58,7 @@ function RequestTypeIcon() {
 }
 
 /** The requester, the day, the clocked span and the job of a session request. */
-function SessionRequestSummary({ session }: { session: PendingSession }) {
-  const displayName =
-    session.firstName || session.lastName
-      ? `${session.firstName || ''} ${session.lastName || ''}`.trim()
-      : 'Unbekannt';
-
+function SessionRequestSummary({ session, displayName }: { session: PendingSession; displayName: string }) {
   return (
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-2 flex-wrap">
@@ -146,6 +141,38 @@ function SessionRequestActions({
   );
 }
 
+function useSessionDetails(session: PendingSession) {
+  const [opened, setOpened] = useState<PendingSession>();
+  const [selected, setSelected] = useState<string>();
+  const details = useClientRead({
+    enabled: Boolean(opened),
+    deps: [session.id],
+    read: (signal) =>
+      readInBackground(
+        'pending-session-details',
+        submittedEntries(session).map(({ id, updatedAt }) => ({ id, version: updatedAt })),
+        signal,
+      ),
+    failureMessage: 'Die Einträge konnten nicht geladen werden',
+  });
+  // A fresh queue may reflect changes outside the submitted entries, including approved breaks.
+  // Reload in place so the form keeps its draft and the versions it opened with.
+  if (opened && opened !== session) {
+    setOpened(session);
+    details.reload();
+  }
+  const blocks = details.data?.blocks ?? [];
+  const workSession =
+    blocks.length === 1 ? blocks[0] : blocks.find((block) => block.calendarBlockId === selected);
+  const close = () => {
+    setOpened(undefined);
+    setSelected(undefined);
+  };
+
+  const toggle = () => (opened ? close() : setOpened(session));
+  return { details, blocks, workSession, close, select: setSelected, toggle };
+}
+
 // Card for session requests (new entry)
 export function SessionRequestCard({
   session,
@@ -162,36 +189,21 @@ export function SessionRequestCard({
   currentUserRole: OrgRole;
   currentUserId: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string>();
-  const details = useClientRead({
-    enabled: open,
-    deps: session.entryIds,
-    read: (signal) =>
-      readInBackground(
-        'pending-session-details',
-        submittedEntries(session).map(({ id, updatedAt }) => ({ id, version: updatedAt })),
-        signal,
-      ),
-    failureMessage: 'Die Einträge konnten nicht geladen werden',
-  });
-  const blocks = details.data?.blocks ?? [];
-  const workSession =
-    blocks.length === 1 ? blocks[0] : blocks.find((block) => block.calendarBlockId === selected);
-  const close = () => {
-    setOpen(false);
-    setSelected(undefined);
-  };
+  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session);
+  const displayName =
+    session.firstName || session.lastName
+      ? `${session.firstName || ''} ${session.lastName || ''}`.trim()
+      : 'Unbekannt';
 
   return (
     <>
       <Card className="py-0" data-testid={`pending-session-${session.id}`} data-user-id={session.userId}>
         <CardContent className="flex items-center justify-between p-4">
-          <SessionRequestSummary session={session} />
+          <SessionRequestSummary session={session} displayName={displayName} />
 
           <SessionRequestActions
             loading={details.loading}
-            onEdit={() => setOpen(!open)}
+            onEdit={toggle}
             onApprove={onApprove}
             onReject={onReject}
           />
@@ -203,7 +215,7 @@ export function SessionRequestCard({
               <Button
                 variant="outline"
                 key={block.calendarBlockId}
-                onClick={() => setSelected(block.calendarBlockId)}
+                onClick={() => select(block.calendarBlockId)}
               >
                 {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
                 {block.clockOut ? formatBerlinTime(block.clockOut.timestamp) : 'jetzt'}

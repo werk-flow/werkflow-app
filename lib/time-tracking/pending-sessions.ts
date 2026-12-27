@@ -112,7 +112,11 @@ export function approvalBlocks(
 ): InteractiveCalendarSession[] {
   const submitted = new Set(session.entryIds);
   const blocks = calculateCalendarWorkBlocks(day).filter((block) =>
-    block.sourceEntries.some((entry) => submitted.has(entry.id)),
+    // A clock-in can close the preceding block but belongs only to its own. A shared break end belongs to both.
+    block.sourceEntries.some(
+      (entry) =>
+        submitted.has(entry.id) && (entry.entryType !== 'clock_in' || entry.id === block.startEntry.id),
+    ),
   );
   if (!blocks.length && submitted.size === 1) {
     const { clockIn, clockOut } = session;

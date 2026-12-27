@@ -207,16 +207,8 @@ async function setUp(
   };
   const moveTo = (day: Date): Edit => openDraft(day).edit;
   const recorded = () => tables.time_entries ?? [];
-  return {
-    snapshot,
-    save,
-    moveTo,
-    asOpened,
-    recordedBreaks,
-    recorded,
-    requests,
-    calls: () => requests.length,
-  };
+  const calls = () => requests.length;
+  return { snapshot, save, moveTo, asOpened, recordedBreaks, recorded, requests, calls };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
