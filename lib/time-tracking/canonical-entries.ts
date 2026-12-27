@@ -9,6 +9,7 @@ import {
   projectTimeSegmentsToLegacyTransitions,
   readOnceStarted,
   splitSegmentAtLocalDayBoundaries,
+  toTimeActivitySelection,
   toTimeSegmentFact,
   type RunningActivity,
   type TimeSegmentFact,
@@ -59,13 +60,21 @@ const NO_CANONICAL_ENTRIES: CanonicalEntries = {
 export async function getCanonicalTimeEntries(
   params: CanonicalEntryParams,
 ): Promise<ActionResult<CanonicalEntries, 'load_failed'>> {
+  const read = await readCanonicalTime(params);
+  return read.success ? { success: true, entries: read.entries, recordByUser: read.recordByUser } : read;
+}
+
+/** The same authorized read, retaining the segments for the Zeitkonto's pairing. */
+export async function readCanonicalTime(
+  params: CanonicalEntryParams,
+): Promise<ActionResult<CanonicalEntries & { segments: CanonicalSegment[] }, 'load_failed'>> {
   const admin = createSupabaseAdminClient();
   const { data: employees, error: employeeError } = await readCanonicalEmployees(admin, params);
   if (employeeError) {
     logReadFailure('Error fetching employees for canonical time entries:', employeeError);
     return { success: false, error: 'load_failed' };
   }
-  if (!employees.length) return { success: true, ...NO_CANONICAL_ENTRIES };
+  if (!employees.length) return { success: true, ...NO_CANONICAL_ENTRIES, segments: [] };
   const userByEmployee = new Map(
     employees.flatMap((employee) =>
       employee.user_id === null ? [] : [[employee.id, employee.user_id] as const],
@@ -83,7 +92,7 @@ export async function getCanonicalTimeEntries(
         now: params.referenceTime ? new Date(params.referenceTime) : new Date(),
       });
   const recordByUser = new Map([...userByEmployee].map(([record, user]) => [user, record] as const));
-  return { success: true, entries, recordByUser };
+  return { success: true, entries, recordByUser, segments: canonicalRows };
 }
 
 /**
@@ -132,11 +141,14 @@ export async function getCanonicalEntriesOfUsers(
     }),
   );
   return {
-    entries: projectedTransitionEntries(canonicalRows, userByEmployee, {
-      from: new Date(window.from),
-      to: new Date(window.to),
-      now: new Date(),
-    }),
+    entries: withSegmentActivity(
+      projectedTransitionEntries(canonicalRows, userByEmployee, {
+        from: new Date(window.from),
+        to: new Date(window.to),
+        now: new Date(),
+      }),
+      canonicalRows,
+    ),
     runningSegments: new Map(
       rows.flatMap((row) => {
         const userId = row.ended_at === null ? row.person.user_id : null;
@@ -239,12 +251,27 @@ export function projectedTransitionEntries(
       activityKind: segment.kind,
       ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
       canonicalSegmentId: segment.id,
+      ...(point.endedBreakSegmentId ? { endedBreakSegmentId: point.endedBreakSegmentId } : {}),
       ...(segment.endedAt ? {} : { isRunning: true }),
       sourceKind: 'canonical_segment',
       sourceVersion: row.updated_at,
     });
   }
   return entries;
+}
+
+/** The segments' entries with each segment's activity and its details, such as the travel route. */
+export function withSegmentActivity(
+  entries: readonly TimeEntry[],
+  segments: readonly CanonicalSegment[],
+): TimeEntry[] {
+  const activityBySegment = new Map(
+    segments.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
+  );
+  return entries.map((entry) => ({
+    ...entry,
+    activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
+  }));
 }
 
 /** One start and end pair per day slice of each segment, for a window filtered to one job. */

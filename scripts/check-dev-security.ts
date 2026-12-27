@@ -2,15 +2,14 @@ import { getDevSecurityProblems } from '../lib/testing/spec-support/cloud-securi
 
 /**
  * `bun --no-install scripts/check-dev-security.ts`: the canary's C10 (tests/canary/security-boundaries.spec.ts)
- * without a browser or an install, run by staging.yml after each migration of DEV. It reads DEV's
- * catalogs with SUPABASE_DEV_READ_TOKEN, which may only read. The job's log is public: it prints
- * names of tables, functions and roles, never a row. Exit 1 means a problem, or a check that could
- * not finish, which proves nothing and never passes.
+ * runs after staging migrations without a browser or install. The check reads catalogs
+ * with SUPABASE_DEV_READ_TOKEN. The public log names tables, functions and roles, never rows.
+ * Findings and incomplete checks both exit 1.
  */
 async function main(): Promise<number> {
   const token = process.env.SUPABASE_DEV_READ_TOKEN;
   if (!token) {
-    console.log('::error title=DEV security::Unverified: SUPABASE_DEV_READ_TOKEN is not set.');
+    console.log('::error title=Staging security::Unverified: SUPABASE_DEV_READ_TOKEN is not set.');
     return 1;
   }
   let problems: string[];
@@ -18,11 +17,11 @@ async function main(): Promise<number> {
     problems = await getDevSecurityProblems(token);
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'the check failed';
-    console.log(`::error title=DEV security::Unverified: ${reason}`);
+    console.log(`::error title=Staging security::Unverified: ${reason}`);
     return 1;
   }
-  for (const problem of problems) console.log(`::error title=DEV security::${problem}`);
-  if (problems.length === 0) console.log("DEV's live schema follows the security rules.");
+  for (const problem of problems) console.log(`::error title=Staging security::${problem}`);
+  if (problems.length === 0) console.log("Staging's live schema follows the security rules.");
   return problems.length === 0 ? 0 : 1;
 }
 

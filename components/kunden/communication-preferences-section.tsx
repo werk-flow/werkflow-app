@@ -20,8 +20,9 @@ import type {
   RelationshipActionResult,
 } from '@/lib/customer-relationships/types';
 import type { ClientContact } from '@/lib/clients/types';
+import { ANSWER_LOST } from '@werkflow/copy/action-messages';
 import { CommunicationPreferenceDialog } from './communication-preference-dialog';
-import { ANSWER_LOST, CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
+import { CHANNEL_LABELS, PURPOSE_LABELS, STATE_LABELS } from './communication-preference-labels';
 import { CommunicationSettingsDialog } from './communication-settings-dialog';
 import { DoNotContactNotice } from './do-not-contact-notice';
 import { FactWords } from './fact-parts';

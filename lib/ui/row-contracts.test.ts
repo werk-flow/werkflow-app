@@ -38,6 +38,7 @@ const PAIRS = [
     'components/shared/searchable-list-skeleton.tsx',
   ],
   ['components/rechnungen/invoices-list.tsx', 'components/rechnungen/invoices-columns.tsx'],
+  ['components/rechnungen/release-queue-rows.tsx', 'components/rechnungen/release-queue-frame.tsx'],
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
@@ -76,7 +77,7 @@ const PAIRS = [
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
-  ['components/zeiterfassung/entry-history.tsx'],
+  ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
   ['components/zeiterfassung/time-account-overview-lists.tsx'],
@@ -92,12 +93,12 @@ const SYNCHRONOUS_TABLES = [
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
-  // Per-person forms of the time rules page, rendered from its page payload;
-  // the route's loading.tsx owns the skeleton of the whole page.
-  'components/zeiterfassung/time-account-person-table.tsx',
-  // The Admins' own direct changes, rendered from the Verlauf's read in
+  // A table of input fields, rendered from its page's payload; the route's
+  // loading.tsx owns the skeleton of the whole page.
+  'components/shared/field-table.tsx',
+  // Direct changes, rendered from the Verlauf's read in
   // entry-history.tsx, whose skeleton and failure cover the section.
-  'components/zeiterfassung/own-entry-changes.tsx',
+  'components/zeiterfassung/direct-entry-changes.tsx',
   // The price history of one Leistung, rendered from the list page's payload
   // inside its dialog; the list's skeleton and failure cover the read.
   'components/angebote/leistungen/leistung-price-dialog.tsx',

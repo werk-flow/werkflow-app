@@ -46,6 +46,7 @@ describe('period close refusal', () => {
     expect(isTimeAccountFailureCode('close', 'period_open_sessions')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'stale_calculation')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'period_pending_corrections')).toBe(true);
+    expect(isTimeAccountFailureCode('close', 'period_pending_time')).toBe(true);
     expect(isTimeAccountFailureCode('close', 'duplicate key value violates unique constraint')).toBe(false);
   });
 });
@@ -189,7 +190,7 @@ describe('Regeln & Export live tables', () => {
       'time_account_adjustment_requests',
       'time_periods',
       'employee_records',
-      'profiles',
+      'profile_signals',
     ] as const)
       expect(TIME_ACCOUNT_SETTINGS_LIVE_TABLES).toContain(table);
     for (const table of TIME_ACCOUNT_SETTINGS_LIVE_TABLES) expect(REALTIME_TABLES).toContain(table);

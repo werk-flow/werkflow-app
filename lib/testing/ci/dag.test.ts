@@ -1,31 +1,59 @@
-// ci.yml schedules exactly the jobs of lib/testing/ci/dag.ts, with their names and needs, runs each
-// body through scripts/ci/job.ts, and starts a job only when the plan runs it.
-// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
+// CI schedules the planned checks and isolates the jobs that can cancel a failed queue run.
+// check:changed scans .github/workflows/*.{yml,yaml}
 // check:changed scans scripts/ci/job.ts
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readWorkflow, workflowsFolder } from '../ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { EMPTY_OUTPUTS, planOf } from '../fixtures/ci-job-repository';
+import { checkRun, parseScheduler } from './check';
 import { CI_DAG, CI_JOBS, CI_TOOLS, type PrepareStep, PREPARE_STEPS } from './dag';
+import { planRun } from './run-plan';
 
+const root = resolve(import.meta.dir, '../../..');
 const ci = readWorkflow('ci.yml');
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const asList = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : value === undefined ? [] : [value];
 
-test('ci.yml holds exactly the DAG jobs, with their names and needs', () => {
-  const jobs = ci.at('jobs');
-  if (!isRecord(jobs)) throw new Error('ci.yml has no jobs');
-  expect(Object.keys(jobs).sort()).toEqual([...CI_JOBS].sort());
-  for (const job of CI_JOBS) {
-    const name = ci.text('jobs', job, 'name').replace(' ${{ matrix.shard }}', '');
-    expect(name).toBe(CI_DAG[job].name);
-    expect(asList(ci.at('jobs', job, 'needs')).sort()).toEqual([...CI_DAG[job].needs].sort());
+const stopAfter = ['components', 'sql', 'android', 'invoices'];
+
+test('only the queue stop jobs may write, each after its own failure and only to cancel this run', () => {
+  expect(ci.at('permissions')).toEqual({ contents: 'read' });
+  for (const job of CI_JOBS)
+    expect(JSON.stringify(ci.at('jobs', job, 'permissions') ?? {}), job).not.toContain('write');
+  for (const job of stopAfter) {
+    expect(ci.at('jobs', `stop-${job}`), job).toEqual({
+      needs: job,
+      if: `failure() && github.event_name == 'merge_group' && needs.${job}.result == 'failure'`,
+      'runs-on': 'ubuntu-24.04',
+      'timeout-minutes': 5,
+      permissions: { actions: 'write' },
+      steps: [
+        {
+          name: 'Cancel failed queue run',
+          if: 'always()',
+          env: { GH_TOKEN: '${{ github.token }}' },
+          run: 'gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"',
+        },
+      ],
+    });
   }
 });
 
-test("each job body is one call of scripts/ci/job.ts, and a job starts only when the run's plan holds it", () => {
+test('ci.yml holds exactly the planned jobs and their queue stop jobs', () => {
+  const jobs = ci.at('jobs');
+  if (!isRecord(jobs)) throw new Error('ci.yml has no jobs');
+  expect(Object.keys(jobs).sort()).toEqual([...CI_JOBS, ...stopAfter.map((job) => `stop-${job}`)].sort());
+  for (const job of CI_JOBS) {
+    const name = ci.text('jobs', job, 'name').replace(' ${{ matrix.shard }}', '');
+    expect(name).toBe(CI_DAG[job].name);
+    expect(asList(ci.at('jobs', job, 'needs')).toSorted()).toEqual([...CI_DAG[job].needs].sort());
+  }
+});
+
+test('only selected jobs run scripts/ci/job.ts, once each', () => {
   for (const job of CI_JOBS) {
     const steps = asList(ci.at('jobs', job, 'steps')).filter(isRecord);
     const bodies = steps.filter((step) => step.uses === './.github/actions/ci-job');
@@ -37,7 +65,7 @@ test("each job body is one call of scripts/ci/job.ts, and a job starts only when
   }
 });
 
-test("Check runs after every other job, always, and takes the scheduler results and the pull request's head", () => {
+test('Check always judges the planned jobs without waiting for cancellation', () => {
   expect(ci.at('jobs', 'check', 'if')).toBe('always()');
   const body = asList(ci.at('jobs', 'check', 'steps'))
     .filter(isRecord)
@@ -46,6 +74,28 @@ test("Check runs after every other job, always, and takes the scheduler results 
     CI_NEEDS: '${{ toJSON(needs) }}',
     CI_PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
   });
+});
+
+test('a failed SQL job and the browser it stops both fail Check', () => {
+  const failed = ci.text('jobs', 'stop-sql', 'needs');
+  const outputs = {
+    ...EMPTY_OUTPUTS,
+    selected_sql: 'sql:grants',
+    browser: 'true',
+    shards: '[{"shard":1,"groups":"golden:p1-01"}]',
+  };
+  const plan = planOf(root, { plan: planRun({ event: 'integration', outputs, passedTree: undefined }) });
+  const scheduler = parseScheduler(
+    JSON.stringify({
+      plan: { result: 'success' },
+      [failed]: { result: 'failure' },
+      browser: { result: 'cancelled' },
+    }),
+  );
+  const verdict = checkRun({ run: plan, plan, results: [], scheduler });
+  expect(verdict.passed).toBe(false);
+  expect(verdict.lines).toContain('FAILED sql: the job ended failure');
+  expect(verdict.lines).toContain('FAILED browser: the job ended cancelled');
 });
 
 test('the events map to the DAG events, and a draft becoming ready starts no second run (D1)', () => {
@@ -118,7 +168,7 @@ const reportedName = (id: string, job: unknown): unknown => (isRecord(job) && 'n
 test('only ci.yml reports Check, and only a new head on any base starts its pull request run', () => {
   expect(reportedName('Check', { 'runs-on': 'ubuntu-24.04' })).toBe('Check');
   expect(reportedName('check', { name: 'Notice' })).toBe('Notice');
-  const owners = readdirSync(resolve(root, workflowsFolder()))
+  const owners = readdirSync(resolve(root, WORKFLOWS_FOLDER))
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .filter((file) => {
       const jobs = readWorkflow(file).at('jobs');
@@ -140,7 +190,6 @@ test('only ci.yml reports Check, and only a new head on any base starts its pull
   expect(ci.text('jobs', 'check', 'name')).toBe('Check');
 });
 
-const root = resolve(import.meta.dir, '../../..');
 const PREPARE_CALL = /^bun scripts\/ci\/prepare\.ts ([a-z-]+)$/;
 
 /** Whether a step's `if` can hold under these action inputs; clauses on anything else may hold. */
@@ -183,9 +232,7 @@ function prepareCalls(steps: unknown, inputs: Readonly<Record<string, string>> =
     });
 }
 
-// A runner off GitHub takes the same environment as ci.yml by construction: scripts/ci/run-commit.ts
-// runs `prepare.ts for <job>`, which takes these lists (C1 of council round 2, werk-flow/werkflow-planning#503).
-test('every ci.yml job calls exactly its prepare steps of the DAG, in order, through its actions', () => {
+test('every planned job calls exactly its prepare steps of the DAG, in order, through its actions', () => {
   for (const job of CI_JOBS)
     expect(prepareCalls(ci.at('jobs', job, 'steps')), job).toEqual([...CI_DAG[job].prepare]);
   const used = new Set<PrepareStep>(CI_JOBS.flatMap((job) => CI_DAG[job].prepare));
@@ -205,7 +252,7 @@ test('the local-stack action keeps connections off the stack ports before it loa
   expect(ports).toBeLessThan(at('docker load'));
 });
 
-test("every runner ends a job at ci.yml's timeout, and only the DAG's GitHub jobs get the token", () => {
+test('each planned job gets its DAG timeout and token access', () => {
   for (const job of CI_JOBS) {
     expect(ci.at('jobs', job, 'timeout-minutes'), job).toBe(CI_DAG[job].timeoutMinutes);
     const steps = asList(ci.at('jobs', job, 'steps')).filter(isRecord);
@@ -243,10 +290,9 @@ test("on Actions the sibling token reaches only an inline clone step that runs b
       expect(run, `${job}: ${String(step.name)}`).not.toMatch(/\bbun\b|\bnode\b|scripts\/|\.\//);
       expect(step['working-directory']).toBe('${{ runner.temp }}');
       // Only GitHub's own checkout runs before it.
-      expect(
-        steps.slice(0, index).map((earlier) => earlier.uses),
-        `${job}: ${String(step.name)}`,
-      ).toEqual([expect.stringMatching(/^actions\/checkout@[0-9a-f]{40}$/)]);
+      expect(index, `${job}: ${String(step.name)}`).toBeGreaterThan(0);
+      for (const earlier of steps.slice(0, index))
+        expect(earlier.uses, `${job}: ${String(step.name)}`).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
     }
   }
   expect(holders).toEqual(['fast Clone the sibling repositories']);

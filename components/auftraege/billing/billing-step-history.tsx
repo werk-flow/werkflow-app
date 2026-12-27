@@ -29,7 +29,7 @@ function StepInvoices({ invoices }: { invoices: readonly StepInvoice[] }) {
           key={invoice.invoiceId}
           href={`/rechnungen/${invoice.invoiceId}`}
           name={`${INVOICE_KIND_LABELS[invoice.kind]} ${invoice.invoiceNumber ?? 'ohne Nummer'}`}
-          status={<InvoiceStatusBadge status={invoice.status} />}
+          status={<InvoiceStatusBadge status={invoice.status} submitted={invoice.submitted} />}
         />
       ))}
     </BillingStepInvoices>

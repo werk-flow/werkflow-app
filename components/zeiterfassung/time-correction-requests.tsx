@@ -1,22 +1,21 @@
 'use client';
 
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useBusyIds } from '@/hooks/use-busy-id';
-import { useLiveView, type LiveViewResult, type LiveViewState } from '@/hooks/use-live-view';
+import { useLiveView, type LiveViewState, type UseLiveViewOptions } from '@/hooks/use-live-view';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { readInBackground } from '@/lib/data/background-read-client';
-import type { RealtimeTable } from '@/lib/realtime/tables';
-import type { TimeCorrectionRequest } from '@/lib/time-corrections/types';
+import type { RealtimeChangeEvent, RealtimeTable } from '@/components/realtime/realtime-provider';
+import { approvalWorkWithoutEnd, type TimeCorrectionRequest } from '@/lib/time-corrections/types';
 import { TimeCorrectionRequestCard } from './time-correction-requests-card';
+import { TimeCorrectionRequestsSkeleton } from './time-correction-requests-skeleton';
 import { useTimeCorrectionRequestActions } from './use-time-correction-requests';
 
 type TimeCorrectionRequestsProps = {
@@ -29,53 +28,42 @@ const getCorrectionRequestId = (request: TimeCorrectionRequest) => request.id;
 /** The shown requests and how many match before the page boundary. */
 type CorrectionList = { requests: TimeCorrectionRequest[]; total: number };
 
-function TimeCorrectionRequestsSkeleton() {
-  return (
-    <div className="space-y-3" role="status" aria-busy="true">
-      <span className="sr-only">Zeitkorrekturen werden geladen.</span>
-      <Skeleton className="h-5 w-44" />
-      {Array.from({ length: 2 }, (_, index) => (
-        <Card key={index} className="gap-4 py-4">
-          <CardHeader className="px-4">
-            <div className="flex items-start gap-3">
-              <Skeleton className="size-4 shrink-0" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-4 w-48 max-w-full" />
-                <Skeleton className="h-3 w-64 max-w-full" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2 px-4">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-8 w-40" />
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
+function useCorrectionListRead({ organizationId, mode }: TimeCorrectionRequestsProps, page: number) {
+  const needsRecordedTime = useRef(true);
+  const pending = useRef<AbortSignal | null>(null);
+  useLayoutEffect(() => {
+    needsRecordedTime.current = true;
+  }, [organizationId, mode]);
+  const eventFilter = ({ table }: RealtimeChangeEvent) =>
+    pending.current !== null ||
+    needsRecordedTime.current ||
+    (table !== 'time_entries' && table !== 'time_segments');
+  const read: UseLiveViewOptions<CorrectionList>['read'] = async ({ signal }) => {
+    if (mode === 'history') {
+      const result = await readInBackground('time-correction-history', { organizationId, page }, signal);
+      return result.success ? { ok: true, data: result.page } : { ok: false };
+    }
+    const input = { organizationId, scope: mode };
+    pending.current = signal;
+    const result = await readInBackground('time-correction-requests', input, signal).finally(() => {
+      if (pending.current === signal) pending.current = null;
+    });
+    if (!result.success) return { ok: false };
+    return {
+      ok: true,
+      data: { requests: result.requests, total: result.requests.length },
+      onCommit: () => {
+        needsRecordedTime.current = result.requests.some(approvalWorkWithoutEnd);
+      },
+    };
+  };
+  return { read, eventFilter };
 }
 
-async function readCorrectionList(
-  organizationId: string,
-  mode: TimeCorrectionRequestsProps['mode'],
-  page: number,
-  signal: AbortSignal,
-): Promise<LiveViewResult<CorrectionList>> {
-  if (mode === 'history') {
-    const result = await readInBackground('time-correction-history', { organizationId, page }, signal);
-    return result.success ? { ok: true, data: result.page } : { ok: false };
-  }
-  const result = await readInBackground('time-correction-requests', { organizationId, scope: mode }, signal);
-  return result.success
-    ? { ok: true, data: { requests: result.requests, total: result.requests.length } }
-    : { ok: false };
-}
-
-// A person's own history lists only requests of the record they hold now, so
-// their relink re-reads it (their own signal row); an approver's queue does not
-// depend on who holds a record.
+// Relinking a record changes which requests appear in the person's own history.
+// It does not change which requests an approver may review.
 const CORRECTION_LIVE_TABLES = {
-  approvals: ['time_correction_requests'],
+  approvals: ['time_correction_requests', 'time_entries', 'time_segments'],
   history: ['time_correction_requests', 'employment_target_signals'],
 } as const satisfies Record<TimeCorrectionRequestsProps['mode'], readonly RealtimeTable[]>;
 
@@ -174,9 +162,11 @@ export function TimeCorrectionRequests({ organizationId, mode }: TimeCorrectionR
   // The history pages on the server, newest first; the approval queue reads
   // only submitted requests and stays one list.
   const [page, setPage] = useState(1);
+  const reader = useCorrectionListRead({ organizationId, mode }, page);
   const view = useLiveView<CorrectionList>({
     tables: CORRECTION_LIVE_TABLES[mode],
-    read: ({ signal }) => readCorrectionList(organizationId, mode, page, signal),
+    read: reader.read,
+    eventFilter: reader.eventFilter,
     resetKey: `${organizationId}:${mode}:${page}`,
   });
   const list = useCorrectionOverlay(mode, view.data);

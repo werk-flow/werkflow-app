@@ -45,9 +45,8 @@ permissions:
   actions: read
 
 jobs:
-  # Whether the newest full run on main's head is green: only a nightly, release or main-full-run
-  # run of this exact commit on main, or the CI App's check run, counts, and the newest decides
-  # (.github/scripts/full-run-verdict.sh, the release gate's reader). Only a scheduled run asks.
+  # Only scheduled runs ask the release gate's reader (.github/scripts/full-run-verdict.sh)
+  # whether the newest nightly, release or main-full-run on this exact commit of main is green.
   decide:
     name: Decide
     if: github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof
@@ -56,7 +55,6 @@ jobs:
     permissions:
       contents: read
       actions: read # the full runs of GitHub Actions
-      checks: read # the CI App's full runs
     outputs:
       head_has_full_run: ${{ steps.decide.outputs.head_has_full_run }}
     steps:
@@ -79,12 +77,10 @@ jobs:
     # Only a decision that succeeded and found a green full run skips it; a skipped (manual) or
     # failed one starts it.
     if: ${{ !cancelled() && !inputs.alert_proof && !(needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true') }}
-    # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
-    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Fast job asks
-    # for pull-requests, its Plan job for actions.
+    # GitHub checks even the skipped queue jobs against this ceiling (workflow-call-permissions.test.ts).
     permissions:
       contents: read
-      actions: read
+      actions: write
       pull-requests: read
     uses: ./.github/workflows/ci.yml
     with:
@@ -108,8 +104,8 @@ jobs:
         run: bun run test:properties
 
   # The phone app on an emulator and a simulator, every night whatever the full run did, so a changed
-  # runner image shows up. It fills the compiler caches a landing's device jobs read. It is no part
-  # of the full run: the release reads only `Full run / Check`, so the phone never blocks it.
+  # runner image shows up. The queue's Android job reads the compiler cache saved here. This job is outside
+  # the full run. The release reads only `Full run / Check`, so the phone never blocks it.
   mobile:
     name: Phone app
     if: ${{ !inputs.alert_proof }}
@@ -131,6 +127,26 @@ jobs:
       issues: write
     uses: ./.github/workflows/dependency-advisories.yml
 
+  # The daily staging deploy is independent of the full run and its skip decision.
+  staging:
+    name: Dispatch staging
+    if: github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # read staging runs and dispatch staging.yml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Deploy staging if main moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/dispatch-staging.sh
+
   proof:
     name: Alert proof
     if: ${{ inputs.alert_proof }}
@@ -144,7 +160,7 @@ jobs:
 
   alert:
     name: Alert
-    needs: [decide, full, quarantine, mobile, proof]
+    needs: [decide, full, quarantine, mobile, staging, proof]
     # Only main speaks for the nightly, and a run a person cancelled says nothing about it. Nothing
     # needs this job and the release gate reads only `Full run / Check`, so it changes no release.
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.alert_proof) }}
@@ -169,9 +185,7 @@ jobs:
           TITLE: "CI alert: nightly${{ inputs.alert_proof && ' (proof)' || '' }}"
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SKIPPED_FULL_RUN: ${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}
-        # A night that skipped the full run speaks only for a failed job of its own (the quarantine
-        # list, deeper properties and the phone app): a green one would close an alert that a full run opened,
-        # without running one.
+        # A night that skipped the full run reports its own failures but cannot clear a full run's alert.
         run: |
           if test "$SKIPPED_FULL_RUN" = true && ! grep -qE 'failure|cancelled' <<< "$RESULTS"; then
             echo "The head's full run is green and this night ran none; the alert stays as it is."

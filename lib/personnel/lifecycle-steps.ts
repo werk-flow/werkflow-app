@@ -85,13 +85,18 @@ function accessPosition(input: {
   return { position: scheduledState, canWithdraw: false };
 }
 
-/** The access steps that fit the person's current access, at the instant `now`. */
+/**
+ * The access steps that fit the person's current access, at the instant `now`.
+ * A deleted login never gets access again, so no step fits it.
+ */
 export function allowedAccessSteps(input: {
   lifecycle: ScheduledLifecycle<PersonnelAccessState> | null;
   isMember: boolean;
+  loginDeleted: boolean;
   hasAccessBlocker: boolean;
   now: number;
 }): PersonnelAccessTransitionKind[] {
+  if (input.loginDeleted) return [];
   const { position, canWithdraw } = accessPosition(input);
   const steps = ACCESS_STEPS[position].filter(
     (step) => input.isMember || !MEMBER_ONLY_ACCESS_STEPS.has(step),

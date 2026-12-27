@@ -1,17 +1,16 @@
+import { CUSTOMER_DIALOG_INVENTORY } from './customer-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Every dialog, destructive confirmation and sheet that the product renders
- * (`lib/ui/dialog-discovery.ts`, keyed `file#Owner|title` like the form
- * contract's pins) with the audit that opens it from an inventoried page, or
- * the reason it cannot be opened in the audit world. The rendered audit opens
- * each one by keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs
- * axe in both themes, walks its Tab order and closes it with Escape without
- * saving. `dialog-inventory.test.ts` fails on a discovered dialog without an
- * entry, an entry without a dialog, and a create or edit dialog without an
- * audit; the opener map in `tests/audit/support/dialog-openers.ts` is a
- * `Record` over the opener ids, so a missing opener does not compile.
+ * Every dialog, destructive confirmation and sheet that the product renders (`lib/ui/dialog-discovery.ts`,
+ * keyed `file#Owner|title` like the form contract's pins) with the audit that opens it from an inventoried
+ * page, or the reason it cannot be opened in the audit world. The rendered audit opens each one by
+ * keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs axe in both themes, walks its Tab order
+ * and closes it with Escape without saving. `dialog-inventory.test.ts` fails on a discovered dialog
+ * without an entry, an entry without a dialog, and a create or edit dialog without an audit; the opener
+ * map in `tests/audit/support/dialog-openers.ts` is a `Record` over the opener ids, so a missing opener
+ * does not compile.
  */
 type DialogAudit = {
   route: InventoriedRoute;
@@ -70,7 +69,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-revision-start.tsx#StartOfferRevisionButton|{`Revision ${next} bearbeiten?`}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-revision' }],
   },
-  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|Annahme von Revision {opened.revision.revision} erfassen':
+  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|{`Annahme von Revision ${opened.revision.revision} erfassen`}':
     {
       audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-acceptance' }],
     },
@@ -113,7 +112,7 @@ export const DIALOG_INVENTORY = {
   'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
   },
-  "components/rechnungen/release-queue.tsx#BatchReleaseButton|{batch.length === 1 ? 'Eine Rechnung freigeben?' : `${batch.length} Rechnungen freigeben?`}":
+  "components/rechnungen/release-queue.tsx#BatchReleaseDialog|{entries.length === 1 ? 'Eine Rechnung freigeben?' : `${entries.length} Rechnungen freigeben?`}":
     {
       audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
     },
@@ -176,7 +175,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/dashboard', role: 'employee', opener: 'field.time-activity' }],
     },
-  'components/anfragen/attach-request-dialog.tsx#AttachRequestDialog|Zu bestehender Arbeit hinzufügen': {
+  'components/anfragen/attach-request-dialog.tsx#AttachDialog|Zu bestehender Arbeit hinzufügen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.attach-to-work' }],
   },
   'components/auftraege/shared/work-billing-parties-dialog.tsx#WorkBillingPartiesForm|Auftraggeber und Rechnungsempfänger':
@@ -394,63 +393,12 @@ export const DIALOG_INVENTORY = {
   'components/kalender/schedule-parked-dialog.tsx#ScheduleParkedDialog|Auftrag einplanen': {
     audits: [{ route: '/kalender', role: 'admin', opener: 'calendar.schedule-parked' }],
   },
-  'components/kunden/client-removal-dialog.tsx#ClientRemovalDialog|{title}': {
-    audits: [
-      { route: '/kunden', role: 'admin', opener: 'customers.list-delete' },
-      { route: '/kunden', role: 'admin', opener: 'customers.list-archive' },
-      { route: '/kunden/[clientId]', role: 'admin', opener: 'customers.delete' },
-      { route: '/kunden/[clientId]', role: 'admin', opener: 'customers.archive' },
-    ],
-  },
-  "components/kunden/client-contact-dialog.tsx#ClientContactDialog|{contactDialog?.contactId ? 'Ansprechpartner bearbeiten' : 'Ansprechpartner hinzufügen'}":
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.contact' }],
-    },
-  "components/kunden/client-site-dialog.tsx#ClientSiteDialog|{siteDialog?.siteId ? 'Einsatzort bearbeiten' : 'Einsatzort hinzufügen'}":
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.site' }],
-    },
-  "components/kunden/client-condition-dialog.tsx#ClientConditionDialog|{newest ? 'Konditionen ändern' : 'Konditionen festlegen'}":
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.conditions' }],
-    },
-  'components/kunden/client-payment-terms-section.tsx#PaymentTermsDialog|Zahlungsbedingungen': {
-    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.payment-terms' }],
-  },
-  'components/kunden/client-site-roles-dialog.tsx#ClientSiteRolesDialog|Rollen am Einsatzort': {
-    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.site-roles' }],
-  },
-  'components/kunden/communication-preference-dialog.tsx#CommunicationPreferenceDialog|Kontaktpräferenz festhalten':
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.preference' }],
-    },
-  'components/kunden/communication-settings-dialog.tsx#CommunicationSettingsDialog|Allgemeine Kontaktvorgaben':
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.communication-settings' }],
-    },
   "components/search/global-search-dialog.tsx#GlobalSearchDialog|{scope === 'chats' ? 'Chats durchsuchen' : 'Suchen'}":
     {
       audits: [
         { route: '/kunden', role: 'admin', opener: 'customers.search-office' },
         { route: '/dashboard', role: 'employee', opener: 'customers.search-field' },
       ],
-    },
-  'components/kunden/create-client-dialog.tsx#CreateClientDialog|Neuen Kunden anlegen': {
-    audits: [{ route: '/kunden', role: 'admin', opener: 'customers.create' }],
-  },
-  "components/kunden/customer-follow-up-dialog.tsx#CustomerFollowUpDialog|{followUpDraft?.id ? 'Nachfassaktion bearbeiten' : 'Nachfassaktion anlegen'}":
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.follow-up' }],
-    },
-  'components/kunden/edit-client-dialog.tsx#EditClientDialog|Kunde bearbeiten': {
-    audits: [
-      { route: '/kunden', role: 'admin', opener: 'customers.edit' },
-      { route: '/kunden/[clientId]', role: 'admin', opener: 'customers.detail-edit' },
-    ],
-  },
-  'components/kunden/use-communication-contact-guard.tsx#useCommunicationContactGuard|Kontaktvorgabe prüfen':
-    {
-      audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.contact-guard' }],
     },
   'components/mitarbeiter/create-personnel-dialog.tsx#CreatePersonnelDialog|Personalakte anlegen': {
     audits: [{ route: '/mitarbeiter', role: 'admin', opener: 'people.create-personnel' }],
@@ -558,11 +506,12 @@ export const DIALOG_INVENTORY = {
   'components/organization/join-org-dialog.tsx#JoinOrgDialog|Organisation beitreten': {
     audits: [{ route: '/dashboard', role: 'employee', opener: 'settings.join-org' }],
   },
+  ...CUSTOMER_DIALOG_INVENTORY,
   ...SERVICE_DIALOG_INVENTORY,
   'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
   },
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog|Onboardingvorlage veröffentlichen':
     {
       audits: [
         { route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.onboarding-template' },
@@ -576,11 +525,11 @@ export const DIALOG_INVENTORY = {
   'components/settings/profile-avatar-section.tsx#ProfileAvatarSection|Profilbild anpassen': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.avatar' }],
   },
-  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|Vertretung für {RESPONSIBILITY_LABELS[responsibility]}':
+  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|{`Vertretung für ${RESPONSIBILITY_LABELS[responsibility]}`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.delegation' }],
     },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
+  'components/settings/responsibility-configuration-dialog.tsx#ConfigurationDialog|{`${RESPONSIBILITY_LABELS[responsibility]} ändern`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.responsibility' }],
     },
@@ -594,7 +543,7 @@ export const DIALOG_INVENTORY = {
     skip: 'outside-inventoried-pages',
     note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
   },
-  'components/shared/metadata-section.tsx#MetadataSection|Ungespeicherte Änderungen verwerfen?': {
+  'components/shared/metadata-discard-question.tsx#DiscardQuestion|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
   },
   'components/shared/metadata-section.tsx#MetadataSection|{pendingSaveConfirmation?.title}': {
@@ -613,9 +562,10 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section-report-dialog.tsx#OwnSicknessReportDialog|Krank melden': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-report' }],
   },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
+    },
   'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
@@ -643,9 +593,10 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'employee', opener: 'field.equipment-record' }],
     },
-  'components/kunden/site-access-review-dialog.tsx#SiteAccessReviewDialog|{title}': {
-    audits: [{ route: '/aufgaben', role: 'admin', opener: 'customers.site-access-review' }],
-  },
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      audits: [{ route: '/aufgaben', role: 'admin', opener: 'settings.refused-phone-work' }],
+    },
   "components/auftraege/artifacts/work-artifact-dialog.tsx#WorkArtifactDialog|{detail ? (currentRevision?.title ?? 'Arbeitsnachweis') : 'Arbeitsnachweis erstellen'}":
     {
       audits: [
@@ -687,7 +638,7 @@ export const DIALOG_INVENTORY = {
   'components/auftraege/forms/park-confirmation-dialog.tsx#ParkConfirmationDialog|{dialogTitle}': {
     audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.park-confirm' }],
   },
-  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Eintragsdetails bearbeiten':
+  'components/auftraege/instructions/job-instruction-item-details-dialog.tsx#InstructionItemDetailsDialog|Schrittdetails bearbeiten':
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.instruction-details' }],
     },

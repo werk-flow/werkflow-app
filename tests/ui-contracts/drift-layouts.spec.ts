@@ -5,6 +5,7 @@ import { appFonts } from './app-fonts';
 import { expect, test, type Page } from '@playwright/test';
 import { grundlagenFindings } from '../../lib/testing/drift/grundlagen';
 import type { RecordExample } from './foundation-record';
+import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
 import { recordColumns } from '../../lib/testing/drift/record-layouts';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
 import {
@@ -37,6 +38,7 @@ const CHAT_PARTS = { chats: ['list-row'], conversation: ['marker'] } as const;
 const recordInside = { main: ['next'] } as const;
 const recordParts = { next: ['kind-icon', 'button'] } as const;
 const LAYOUTS = {
+  field: fieldRecordLayout('ready'),
   record: {
     pattern: 'record-page',
     375: {
@@ -97,6 +99,7 @@ const LAYOUTS = {
 } as const satisfies Record<LayoutPage, Layout>;
 
 const HEADING: Record<LayoutPage, string> = {
+  field: 'Einsatz',
   record: 'Heizkörper im Dachgeschoss bleiben kalt',
   list: 'Aufträge',
   chat: 'KI-Assistent',
@@ -113,7 +116,10 @@ async function show(page: Page, width: LayoutWidth, shown: Shown): Promise<void>
   }, shown);
   await openContractFixture(page, 'drift-layouts', {
     stylesheet: true,
-    heading: shown.example === 'loading' || shown.example === 'no-step' ? 'Details' : HEADING[shown.page],
+    heading:
+      shown.page === 'record' && (shown.example === 'loading' || shown.example === 'no-step')
+        ? 'Details'
+        : HEADING[shown.page],
     ...(shown.page === 'record' && { extraCss: appFonts() }),
   });
   if (shown.page === 'record') await showAppFonts(page);
@@ -126,7 +132,10 @@ async function problems(
   shown: Shown,
   selected = shown.selected ?? false,
 ): Promise<string[]> {
-  const layout: Layout = LAYOUTS[shown.page];
+  const layout: Layout =
+    shown.page === 'field' && (shown.example === 'loading' || shown.example === 'no-step')
+      ? fieldRecordLayout(shown.example)
+      : LAYOUTS[shown.page];
   const scope: Scope = layout.scope ?? 'main';
   return inScope(page, scope, async () => {
     expect(await outermostPatterns(page)).toEqual([layout.pattern]);
@@ -150,6 +159,132 @@ for (const width of [375, 1280] as const)
       await show(page, width, shown);
       expect(await problems(page, width, shown)).toEqual([]);
     });
+
+for (const width of [375, 1280, 1920] as const)
+  for (const example of ['ready', 'loading', 'no-step'] as const)
+    test(`the field record keeps its ${example} layout at ${width} px`, async ({ page }) => {
+      const shown = { page: 'field', example } as const;
+      await show(page, width, shown);
+      expect(await problems(page, width, shown)).toEqual([]);
+      if (example === 'ready') return;
+      const next = page.getByRole('main').locator('[data-pattern-region="next"]');
+      if (example === 'no-step') await expect(next).toHaveCount(0);
+      else await expect(next.locator('[data-slot="skeleton"]')).toBeVisible();
+      const ready = await problems(page, width, { page: 'field' });
+      expect(ready).toContain(
+        example === 'no-step'
+          ? 'record-page: next is named, but does not show'
+          : 'record-page: button does not render in next',
+      );
+    });
+
+test('a field action must leave the last row reachable above the clock', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  const end = page.getByRole('button', { name: 'Arbeitszeit beenden' });
+  await page
+    .getByRole('main')
+    .locator('[data-page-body]')
+    .evaluate((body) => {
+      body.scrollTop = body.scrollHeight;
+    });
+  await expect(end).toBeInViewport({ ratio: 1 });
+  expect(await problems(page, 375, shown)).toEqual([]);
+  await page.addStyleTag({ content: '[data-pattern-region="next"] {margin-top:-20px}' });
+  expect(await problems(page, 375, shown)).toContain(
+    'record-page: next starts above the end of the row before it in the top',
+  );
+});
+
+test('the field layout detects a missing quick link and an undocked action on a phone', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  await page.addStyleTag({
+    content: '[data-pattern-region="quick"] {display:none} [data-pattern-region="next"] {margin-bottom:20px}',
+  });
+  const found = await problems(page, 375, shown);
+  expect(found).toContain('record-page: quick is named, but does not show');
+  expect(found).toContainEqual(expect.stringMatching(/^record-page: next ends at .*not at the root/));
+});
+
+test('the field action stays inside its dock above the clock', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  await page.addStyleTag({
+    content:
+      '[data-pattern-region="next"] {height:52px} [data-pattern-region="next"] button:first-child {position:fixed;bottom:0}',
+  });
+  const missing = 'record-page: button does not render in next';
+  expect(await problems(page, 375, shown)).toContain(missing);
+  // A second, correctly docked control must not hide the displaced primary.
+  await page.getByRole('button', { name: 'Arbeitszeit beenden' }).evaluate((other) => {
+    document.querySelector('[data-pattern-region="next"]')?.append(other);
+  });
+  expect(await problems(page, 375, shown)).toContain(missing);
+});
+
+test('a fixed primary escapes a clipped dock beside a second button, but its display-none twin does not count', async ({
+  page,
+}) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  await page.getByRole('button', { name: 'Arbeitszeit beenden' }).evaluate((other) => {
+    document.querySelector('[data-pattern-region="next"]')?.append(other);
+  });
+  await page.addStyleTag({
+    content:
+      '[data-pattern-region="next"] {height:52px;overflow:hidden} [data-pattern-region="next"] button:first-child {position:fixed;bottom:0}',
+  });
+  const primary = page.getByRole('button', { name: 'Einsatz abschließen' });
+  await expect(primary).toBeInViewport();
+  await primary.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    if (!button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)))
+      throw new Error('The fixed primary must be reachable over the clock');
+  });
+  expect(await problems(page, 375, shown)).toContain('record-page: button does not render in next');
+  await primary.evaluate((button) => (button.style.display = 'none'));
+  expect(await problems(page, 375, shown)).toEqual([]);
+});
+
+for (const [region, other, slot] of [
+  ['side', 'main', 'button'],
+  ['main', 'side', 'tabs-list'],
+] as const)
+  test(`the field layout detects an empty ${region} work column even if the grid stretches it`, async ({
+    page,
+  }) => {
+    const shown = { page: 'field' } as const;
+    await show(page, 1920, shown);
+    await page
+      .getByRole('main')
+      .locator(`[data-pattern-region="${region}"]`)
+      .evaluate((source, to) => {
+        document.querySelector(`[data-pattern-region="${to}"]`)?.append(...source.childNodes);
+      }, other);
+    expect(await problems(page, 1920, shown)).toContain(`record-page: ${slot} does not render in ${region}`);
+  });
+
+test('the desktop field action is present once and belongs to the header', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 1280, shown);
+  const next = page.getByRole('main').locator('[data-pattern-region="next"]');
+  await next.evaluate((node) => document.querySelector('[data-pattern-region="main"]')?.prepend(node));
+  expect(await problems(page, 1280, shown)).toContain('record-page: next stands in main, not in header');
+  await next.evaluate((node) => node.after(node.cloneNode(true)));
+  expect(await problems(page, 1280, shown)).toContain('record-page: next shows 2 times');
+});
+
+for (const width of [1280, 1920] as const)
+  test(`the field layout refuses reversed columns at ${width} px`, async ({ page }) => {
+    const shown = { page: 'field' } as const;
+    await show(page, width, shown);
+    const region = width === 1280 ? 'facts' : 'side';
+    await page.addStyleTag({ content: `[data-pattern-region="${region}"] {order:-1}` });
+    expect(await problems(page, width, shown)).toContain(
+      `record-page: ${region} starts left of the end of main`,
+    );
+  });
 
 function recordProblems(page: Page, width: LayoutWidth, loading = false) {
   const columns = recordColumns(width, {
@@ -451,6 +586,184 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
     await page.getByRole('button', { name: 'Verwerfen und wechseln' }).press('Enter');
     await expect(control).toBeFocused();
   }
+});
+
+/** Holds the download of the field controls, so a test sees the row before they arrive. */
+const holdFieldEditor = (page: Page) =>
+  page.evaluate(() => {
+    window.uiContractFieldEditor = { loads: 0, answer: null };
+  });
+const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
+const answerFieldEditor = (page: Page, loaded: boolean) =>
+  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);
+
+test('a field control downloads on intent, and the press opens its row before it arrives', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+  const pencil = (field: string) => facts.getByRole('button', { name: `${field} bearbeiten` });
+  const row = facts.getByRole('group', { name: 'Art', exact: true });
+
+  await pencil('Name').click();
+  await expect(facts.getByRole('textbox')).toBeFocused();
+  expect(await fieldEditorLoads(page)).toBe(0);
+  await pencil('Art').hover();
+  expect(await fieldEditorLoads(page)).toBe(1);
+
+  const firstFrame = await pencil('Art').evaluate(async (button: HTMLElement) => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    const opened = document.querySelector('[role="group"][aria-label="Art"]');
+    return {
+      busy: opened?.querySelector('[aria-busy="true"]') !== null,
+      buttons: [...(opened?.querySelectorAll('button') ?? [])].map((entry) => entry.textContent),
+    };
+  });
+  expect(firstFrame).toEqual({ busy: true, buttons: ['Speichern', 'Abbrechen'] });
+  const heldHeight = (await row.boundingBox())?.height;
+
+  await answerFieldEditor(page, false);
+  await expect(row.getByRole('alert')).toHaveText(/konnte nicht geladen werden/);
+  const retry = row.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeFocused();
+  await retry.press('Enter');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  expect(await fieldEditorLoads(page)).toBe(2);
+
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('combobox')).toBeFocused();
+  expect((await row.boundingBox())?.height).toBe(heldHeight);
+});
+
+test('a field control that arrives late leaves the focus where the user went', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Uhrzeit', exact: true });
+  await page.getByRole('button', { name: 'Uhrzeit bearbeiten' }).press('Enter');
+  const cancel = row.getByRole('button', { name: 'Abbrechen' });
+  await cancel.focus();
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('group')).toBeVisible();
+  await expect(cancel).toBeFocused();
+});
+
+test('a field control that arrives after a double-click still takes the focus', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Art', exact: true });
+  await page.getByRole('button', { name: 'Art bearbeiten' }).dblclick();
+  // The second press lands on the opened row, so the section around it holds the focus.
+  const around = await row.evaluate(
+    (opened) => document.activeElement !== document.body && document.activeElement?.contains(opened),
+  );
+  expect(around).toBe(true);
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('combobox')).toBeFocused();
+});
+
+for (const width of [375, 1280] as const)
+  test(`every field control arrives at the height its place held at ${width} px`, async ({ page }) => {
+    for (const field of ['Datum', 'Uhrzeit', 'Art']) {
+      await show(page, width, { page: 'record', example: 'field-types' });
+      await holdFieldEditor(page);
+      await page.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      const place = page.getByRole('region', { name: 'Kunde', exact: true }).locator('[data-field-editor]');
+      await expect(place).toHaveAttribute('aria-busy', 'true');
+      const held = (await place.boundingBox())?.height;
+      await answerFieldEditor(page, true);
+      await expect(place).not.toHaveAttribute('aria-busy');
+      expect((await place.boundingBox())?.height, field).toBe(held);
+    }
+  });
+
+for (const width of [375, 1280] as const)
+  test(`in a card, a late duration and a late searchable select fill the place held for them at ${width} px`, async ({
+    page,
+  }) => {
+    for (const [field, role] of [
+      ['Dauer', 'textbox'],
+      ['Kolonne', 'combobox'],
+    ] as const) {
+      await show(page, width, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      await expect(row.getByRole('button', { name: 'Speichern' })).toBeVisible();
+      await expect(row.getByRole(role), field).toHaveCount(0);
+      const held = (await row.boundingBox())?.height;
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role), field).toBeVisible();
+      expect((await row.boundingBox())?.height, field).toBe(held);
+    }
+  });
+
+for (const [field, role] of [
+  ['Eintritt', 'group'],
+  ['Dauer', 'textbox'],
+  ['Kolonne', 'combobox'],
+] as const) {
+  test(`in a card, a late „${field}“ takes the focus only while the user has not moved it`, async ({
+    page,
+  }) => {
+    for (const moved of [false, true]) {
+      await show(page, 1280, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      const cancel = row.getByRole('button', { name: 'Abbrechen' });
+      if (moved) await cancel.focus();
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role)).toBeVisible();
+      await expect(moved ? cancel : row.getByRole(role)).toBeFocused();
+    }
+  });
+}
+
+for (const [first, last] of [
+  ['Kolonne', 'Art'],
+  ['Art', 'Kolonne'],
+] as const)
+  test(`of two sections that wait, „${last}“ takes the focus when it opened after „${first}“`, async ({
+    page,
+  }) => {
+    await show(page, 1280, { page: 'record', example: 'card-fields' });
+    await holdFieldEditor(page);
+    for (const field of [first, last])
+      await page.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+    await answerFieldEditor(page, true);
+    const row = page.getByRole('group', { name: last, exact: true });
+    await expect(row.getByRole('combobox')).toBeFocused();
+  });
+
+test('in a card, a failed download focuses its retry', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'card-fields' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Eintritt', exact: true });
+  await row.getByRole('button', { name: 'Eintritt bearbeiten' }).press('Enter');
+  await answerFieldEditor(page, false);
+  await expect(row.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+});
+
+test('a page that brings the field editor shows its controls at once and downloads nothing', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record', example: 'card-own-editor' });
+  await holdFieldEditor(page);
+  for (const [field, role] of [
+    ['Dauer', 'textbox'],
+    ['Kolonne', 'combobox'],
+  ] as const) {
+    const row = page.getByRole('group', { name: field, exact: true });
+    await row.getByRole('button', { name: `${field} bearbeiten` }).click();
+    await expect(row.getByRole(role), field).toBeFocused();
+  }
+  expect(await fieldEditorLoads(page)).toBe(0);
+  // The open list has room beside the row's buttons.
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Kolonne 1', exact: true }).click();
+  await expect(page.getByRole('combobox')).toContainText('Kolonne 1');
 });
 
 test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {
@@ -1324,6 +1637,147 @@ test('at 375 px every control of a list, its filter button included, has a size 
     grundlagenFindings(page, grundlagenReference().glyphs, SCOPE_ROOT),
   );
   expect(findings.filter(({ rule }) => rule === 'size')).toEqual([]);
+});
+
+test.describe('a list of an area, without tabs', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  async function openArea(page: Page, width: number, state: NonNullable<Window['uiContractListState']>) {
+    await page.setViewportSize({ width, height: 800 });
+    const seed = await page.addInitScript((value) => {
+      window.uiContractListState = value;
+    }, state);
+    await openContractFixture(page, 'list-page', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Rechnungen',
+    });
+    await seed.dispose();
+    await showAppFonts(page);
+  }
+
+  /** The visible regions of the page, each with its box. */
+  const regions = (page: Page) =>
+    page.getByRole('main').evaluate((main) => {
+      const boxes: Partial<Record<string, Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>>> = {};
+      for (const region of main.querySelectorAll<HTMLElement>('[data-pattern-region]')) {
+        const { x, y, width, height } = region.getBoundingClientRect();
+        if (region.checkVisibility()) boxes[region.dataset.patternRegion ?? ''] = { x, y, width, height };
+      }
+      return boxes;
+    });
+
+  for (const width of [375, 768, 1280, 1920]) {
+    test(`at ${width} px the filter stands in the search row and Tab follows what is seen`, async ({
+      page,
+    }, info) => {
+      await openArea(page, width, 'area');
+      const area = page.getByRole('navigation', { name: 'Rechnungsbereiche' });
+      await expect(area.getByRole('link')).toHaveText(['Ausgang', 'Eingang', 'Offene Posten']);
+      await expect(area.getByRole('link', { name: 'Eingang' })).toHaveAttribute('aria-current', 'page');
+      const phone = width === 375;
+      const primary = page.getByRole('button', { name: 'Rechnung hochladen' });
+      await expect(primary.locator('svg.lucide-upload')).toBeVisible();
+      const { tools, filters } = await regions(page);
+      if (!tools) throw new Error('The search has no region.');
+      if (phone) expect(filters).toBeUndefined();
+      else
+        expect(filters).toEqual(
+          expect.objectContaining({ x: tools.x + tools.width + 8, y: tools.y, height: tools.height }),
+        );
+
+      const search = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
+      const refresh = page.getByRole('button', { name: 'Rechnungen aktualisieren' });
+      const filter = page.getByRole('button', { name: phone ? /^Filter/ : /^Status/ });
+      const seen = phone ? [search, filter] : [search, refresh, filter];
+      await area.getByRole('link', { name: 'Offene Posten' }).focus();
+      let right = 0;
+      for (const control of seen) {
+        await page.keyboard.press('Tab');
+        await expect(control).toBeFocused();
+        const box = await control.boundingBox();
+        expect(box?.x).toBeGreaterThanOrEqual(right);
+        right = (box?.x ?? 0) + (box?.width ?? 0);
+      }
+      await page.keyboard.press('Enter');
+      const layer = page.getByRole('dialog');
+      await expect(layer).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(filter).toBeFocused();
+      await filter.evaluate((element) => element.blur());
+
+      const dir = process.env.WERKFLOW_UI_CONTRACT_RUN_DIRECTORY ?? info.outputDir;
+      for (const theme of ['light', 'dark'] as const) {
+        await switchScheme(page, theme);
+        await page.screenshot({
+          path: join(dir, 'grundlagen', `liste-bereich-${width}-${theme}.png`),
+          animations: 'disabled',
+        });
+      }
+    });
+  }
+
+  for (const width of [375, 1280])
+    test(`at ${width} px the search row keeps its place while the list loads`, async ({ page }) => {
+      await openArea(page, width, 'area-loading');
+      const loading = await regions(page);
+      await openArea(page, width, 'area');
+      const ready = await regions(page);
+      expect([loading.tools, loading.filters]).toEqual([ready.tools, ready.filters]);
+      expect(Boolean(ready.filters)).toBe(width > 375);
+    });
+
+  test('at 375 px the button counts the filter the list opens with, and only a chosen one has a chip', async ({
+    page,
+  }) => {
+    await openArea(page, 375, 'area');
+    const filter = page.getByRole('button', { name: /^Filter/ });
+    const chip = page.getByRole('button', { name: /entfernen$/ });
+    const choose = async (name: string) => {
+      await filter.click();
+      await page.getByRole('radio', { name }).click();
+      await page.getByRole('button', { name: 'Ergebnisse anzeigen' }).click();
+    };
+    await expect(filter).toHaveText('Filter1');
+    await expect(chip).toHaveCount(0);
+    await choose('Alle');
+    await expect(filter).toHaveText('Filter');
+    await expect(chip).toHaveCount(0);
+    await choose('Strittig');
+    await expect(filter).toHaveText('Filter1');
+    await chip.click();
+    await expect(chip).toHaveCount(0);
+    await expect(filter).toHaveText('Filter1');
+  });
+
+  for (const [width, above] of [
+    [375, 4],
+    [700, 12],
+  ] as const)
+    test(`at ${width} px a list without a filter button keeps its filters in a row of their own`, async ({
+      page,
+    }) => {
+      await openArea(page, width, 'area-without-sheet');
+      const { tools, filters, results } = await regions(page);
+      if (!tools || !filters || !results) throw new Error('A region is missing.');
+      expect(filters.x).toBe(tools.x);
+      expect(filters.y - tools.y - tools.height).toBe(above);
+      expect(results.y - filters.y - filters.height).toBe(14);
+      await page.getByRole('button', { name: /^Status/ }).click();
+      await page.getByRole('radio', { name: 'Strittig' }).click();
+      const chip = await page.getByRole('button', { name: /entfernen$/ }).boundingBox();
+      expect((chip?.y ?? 0) - filters.y - filters.height).toBe(14);
+    });
+
+  test('a list with tabs keeps its filters in the row below its search', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openContractFixture(page, 'list-page', { stylesheet: true, heading: 'Aufgaben' });
+    const { tools, tabs, filters } = await regions(page);
+    if (!tools || !tabs || !filters) throw new Error('A region is missing.');
+    expect(tools.x).toBeGreaterThan(tabs.x);
+    expect(filters.x).toBe(tabs.x);
+    expect(filters.y - tools.y - tools.height).toBe(12);
+  });
 });
 
 test.describe('list results with long names', () => {

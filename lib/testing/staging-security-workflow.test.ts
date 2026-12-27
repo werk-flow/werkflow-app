@@ -1,4 +1,4 @@
-// After each migration of DEV, staging.yml compares DEV's live schema with the security rules, on
+// After migration, staging.yml compares the staging schema with the security rules, on
 // main only, with a token that can only read, without an install, and without holding back the deploy
 // (docs/technical/security.md, "Verify your work"). A red staging run opens an alert.
 // check:changed scans lib/{realtime,security,supabase}/** lib/testing/spec-support/** scripts/** package.json tsconfig.json bunfig.toml
@@ -6,12 +6,12 @@ import { beforeAll, expect, test } from 'bun:test';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { temporaryDirectory } from './temporary-directory';
 
 const staging = readWorkflow('staging.yml');
 const repositoryRoot = resolve(import.meta.dir, '../..');
-const CHECK = "Compare DEV's live schema with the security rules";
+const CHECK = 'Check the staging schema against the security rules';
 const TOKEN = 'synthetic-read-token';
 
 test('it runs after the migration, on main only, and the deploy never waits for it', () => {
@@ -23,6 +23,18 @@ test('it runs after the migration, on main only, and the deploy never waits for 
   expect(staging.at('jobs', 'deploy', 'needs')).toBe('migrate');
 });
 
+test('only a dispatch builds the staging app after a successful migration', () => {
+  expect(staging.at('jobs', 'deploy', 'if')).toBe("github.event_name == 'workflow_dispatch'");
+  expect(staging.at('jobs', 'deploy', 'name')).toBe('Deploy staging');
+  expect(staging.step('deploy', 'Deploy this commit to staging').run).toBe(
+    'bash .github/scripts/staging-deploy.sh "$GITHUB_SHA"',
+  );
+});
+
+test('a merge queues behind a waiting deploy and staging migrations never overlap', () => {
+  expect(staging.at('concurrency')).toEqual({ group: 'staging', queue: 'max' });
+});
+
 test('a problem turns the job red', () => {
   expect(staging.at('jobs', 'security', 'continue-on-error')).toBeUndefined();
   expect(staging.step('security', CHECK)['continue-on-error']).toBeUndefined();
@@ -30,7 +42,7 @@ test('a problem turns the job red', () => {
   expect(staging.step('security', CHECK).run).toBe('bun --no-install scripts/check-dev-security.ts');
 });
 
-test('the job holds one secret, the read-only DEV token, in the environment of the check alone', () => {
+test('the job holds one secret, the read-only staging token, in the environment of the check alone', () => {
   expect(staging.step('security', CHECK).env).toEqual({
     SUPABASE_DEV_READ_TOKEN: '${{ secrets.SUPABASE_DEV_READ_TOKEN }}',
   });
@@ -38,11 +50,11 @@ test('the job holds one secret, the read-only DEV token, in the environment of t
   expect(staging.at('jobs', 'security', 'permissions')).toBeUndefined();
   expect(staging.at('permissions')).toEqual({ contents: 'read' });
   expect(staging.at('jobs', 'security', 'steps', 0, 'with')).toMatchObject({ 'persist-credentials': false });
-  const workflow = readFileSync(join(repositoryRoot, workflowsFolder(), 'staging.yml'), 'utf8');
+  const workflow = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'staging.yml'), 'utf8');
   expect(workflow.match(/secrets\.SUPABASE_DEV_READ_TOKEN/g)).toHaveLength(1);
 });
 
-test('a last job reports a red run and closes the alert on a green one, never for a cancelled run or off main', () => {
+test('the staging backend alert reports only migration and security results, never a cancelled run or off main', () => {
   expect(staging.at('jobs', 'alert', 'needs')).toEqual(['migrate', 'deploy', 'security']);
   // Without a status function, a failed or skipped need would skip the report.
   expect(staging.at('jobs', 'alert', 'if')).toBe("${{ !cancelled() && github.ref == 'refs/heads/main' }}");
@@ -53,7 +65,21 @@ test('a last job reports a red run and closes the alert on a green one, never fo
     GH_TOKEN: '${{ github.token }}',
     GH_REPO: '${{ github.repository }}',
     TITLE: 'CI alert: staging',
-    RESULTS: "${{ join(needs.*.result, ' ') }}",
+    RESULTS: '${{ needs.migrate.result }} ${{ needs.security.result }}',
+  });
+});
+
+test('only a dispatch that ran the deploy can open or close its alert', () => {
+  const report = staging.step('alert', 'Report the staging deploy');
+  expect(report.if).toBe(
+    "${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.deploy.result != 'skipped' }}",
+  );
+  expect(report.run).toBe('bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"');
+  expect(report.env).toEqual({
+    GH_TOKEN: '${{ github.token }}',
+    GH_REPO: '${{ github.repository }}',
+    TITLE: 'CI alert: staging deploy',
+    RESULTS: '${{ needs.deploy.result }}',
   });
 });
 
@@ -70,7 +96,7 @@ test('only the report may write issues and read runs, and it holds no secret', (
 });
 
 // The check itself, run as the job runs it: a copy of its sparse checkout, no dependency installed.
-// DEV's address answers from a preload, so nothing leaves this machine.
+// A preload answers for staging. No request leaves this machine.
 let checkout = '';
 let preload = '';
 
@@ -80,7 +106,7 @@ beforeAll(() => {
   const sparse = staging.text('jobs', 'security', 'steps', 0, 'with', 'sparse-checkout').trim().split('\n');
   for (const path of [...sparse, 'package.json', 'tsconfig.json', 'bunfig.toml'])
     cpSync(join(repositoryRoot, path), join(checkout, path), { recursive: true });
-  preload = join(folder, 'dev.ts');
+  preload = join(folder, 'staging.ts');
   writeFileSync(
     preload,
     `globalThis.fetch = async (url, init) => {
@@ -121,7 +147,7 @@ function runCheck(status: number, body: string, token = TOKEN) {
 test('a schema that follows the rules passes, from the sparse checkout without an install', () => {
   expect(runCheck(201, '[]')).toEqual({
     exitCode: 0,
-    output: "DEV's live schema follows the security rules.\n",
+    output: "Staging's live schema follows the security rules.\n",
   });
   expect(existsSync(join(checkout, 'node_modules'))).toBe(false);
 });
@@ -134,27 +160,27 @@ test('each problem is named and fails the job', () => {
   expect(runCheck(201, JSON.stringify(problems))).toEqual({
     exitCode: 1,
     output:
-      '::error title=DEV security::public.unsafe: client function grant\n' +
-      '::error title=DEV security::jobs: client table write grant\n',
+      '::error title=Staging security::public.unsafe: client function grant\n' +
+      '::error title=Staging security::jobs: client table write grant\n',
   });
 });
 
 test('a check that could not finish is unverified, fails the job and prints no answer or token', () => {
   const unverified = (reason: string) => ({
     exitCode: 1,
-    output: `::error title=DEV security::Unverified: ${reason}\n`,
+    output: `::error title=Staging security::Unverified: ${reason}\n`,
   });
   expect(runCheck(201, '[]', '')).toEqual(unverified('SUPABASE_DEV_READ_TOKEN is not set.'));
   expect(runCheck(201, '[]', 'expired-token')).toEqual(
-    unverified('DEV security metadata query returned HTTP 401.'),
+    unverified('Staging security metadata query returned HTTP 401.'),
   );
   expect(runCheck(503, 'provider body')).toEqual(
-    unverified('DEV security metadata query returned HTTP 503.'),
+    unverified('Staging security metadata query returned HTTP 503.'),
   );
   expect(runCheck(201, 'provider body')).toEqual(
-    unverified('DEV security metadata query got no answer (SyntaxError).'),
+    unverified('Staging security metadata query got no answer (SyntaxError).'),
   );
   expect(runCheck(201, '{"message":"provider body"}')).toEqual(
-    unverified('DEV security metadata query returned no list of problems.'),
+    unverified('Staging security metadata query returned no list of problems.'),
   );
 });

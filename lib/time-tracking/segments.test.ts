@@ -146,17 +146,38 @@ describe('canonical time segment projections', () => {
       segment('work', '2026-08-31T10:15:00.000Z', null),
     ].map((fact, index) => ({ ...fact, id: `segment-${index}` }));
 
-    expect(
-      projectTimeSegmentsToLegacyTransitions(
-        segments,
-        new Date('2026-08-31T00:00:00.000Z'),
-        new Date('2026-09-01T00:00:00.000Z'),
-        new Date('2026-08-31T11:00:00.000Z'),
-      ).map(({ entryType, timestamp }) => ({ entryType, timestamp })),
-    ).toEqual([
+    const points = projectTimeSegmentsToLegacyTransitions(
+      segments,
+      new Date('2026-08-31T00:00:00.000Z'),
+      new Date('2026-09-01T00:00:00.000Z'),
+      new Date('2026-08-31T11:00:00.000Z'),
+    );
+    expect(points.map(({ entryType, timestamp }) => ({ entryType, timestamp }))).toEqual([
       { entryType: 'clock_in', timestamp: '2026-08-31T08:00:00.000Z' },
       { entryType: 'break_start', timestamp: '2026-08-31T10:00:00.000Z' },
       { entryType: 'break_end', timestamp: '2026-08-31T10:15:00.000Z' },
+    ]);
+    expect(points[2]).toMatchObject({ segmentId: 'segment-2', endedBreakSegmentId: 'segment-1' });
+  });
+
+  // A correction makes another activity of a break while it runs, and the person taps „Pause“ again.
+  test('ends the first of two breaks in a row where the second one starts', () => {
+    expect(
+      projectTimeSegmentsToLegacyTransitions(
+        [
+          segment('break', '2026-08-31T10:00:00.000Z', '2026-08-31T11:00:00.000Z'),
+          segment('break', '2026-08-31T11:00:00.000Z', '2026-08-31T11:30:00.000Z'),
+        ],
+        new Date('2026-08-31T00:00:00.000Z'),
+        new Date('2026-09-01T00:00:00.000Z'),
+      ).map(({ entryType, timestamp }) => [entryType, timestamp]),
+    ).toEqual([
+      ['clock_in', '2026-08-31T10:00:00.000Z'],
+      ['break_start', '2026-08-31T10:00:00.000Z'],
+      ['break_end', '2026-08-31T11:00:00.000Z'],
+      ['break_start', '2026-08-31T11:00:00.000Z'],
+      ['break_end', '2026-08-31T11:30:00.000Z'],
+      ['clock_out', '2026-08-31T11:30:00.000Z'],
     ]);
   });
 

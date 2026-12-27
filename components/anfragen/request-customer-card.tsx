@@ -40,7 +40,7 @@ function PhoneLine({ phone }: { phone: string }) {
       <a
         href={phoneHref(phone)}
         className={cn(
-          'font-medium tabular-nums text-primary-text underline-offset-4 hover:underline',
+          'rounded-sm font-medium tabular-nums text-primary-text underline-offset-4 hover:underline focus-control',
           PRESS_FEEDBACK_CLASS,
         )}
       >
@@ -75,7 +75,7 @@ function MatchedCustomer({ data }: { data: RequestDetailData }) {
       <Link
         href={`/kunden/${data.request.clientId}`}
         className={cn(
-          'text-base font-semibold wrap-anywhere text-foreground underline-offset-4 hover:underline',
+          'rounded-sm text-base font-semibold wrap-anywhere text-foreground underline-offset-4 hover:underline focus-control',
           PRESS_FEEDBACK_CLASS,
         )}
       >
@@ -132,7 +132,7 @@ function UnmatchedCaller({
           Es gibt schon passende Kunden. Drück noch einmal, um trotzdem einen neuen Kunden anzulegen.
         </p>
       )}
-      <ErrorText>{customerActionError}</ErrorText>
+      <ErrorText className="mt-2">{customerActionError}</ErrorText>
     </>
   );
 }

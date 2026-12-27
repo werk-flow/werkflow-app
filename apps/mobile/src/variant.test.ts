@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { FIELD_SYNC_ME_PATH } from '@werkflow/contracts/me';
+import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
+import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
+import type { AndroidConfig } from 'expo/config-plugins';
 import appConfig, { allowCleartextForTest } from '../app.config';
 import { APP_VARIANTS, appVariantNamed, supabaseOf, type AppVariant } from './variant';
 
@@ -15,16 +19,61 @@ describe('app variants', () => {
     expect(production.applicationId).toBe('app.werkflow.mobile');
     expect(production.backendUrl).toBe('https://app.werk-flow.app');
     expect(staging.applicationId).toBe('app.werkflow.mobile.staging');
-    expect(development.backendUrl).toBe(staging.backendUrl);
+    expect(development.backendUrl).toBe(staging.webUrl);
     expect(staging.backendUrl).not.toBe(production.backendUrl);
     expect(new Set(Object.values(APP_VARIANTS).map((variant) => variant.applicationId)).size).toBe(4);
   });
 
+  test('staging sends every field request through the phone firewall and opens web links on browser staging', () => {
+    const { backendUrl, webUrl } = APP_VARIANTS.staging;
+    expect(backendUrl).toBe('https://werkflow-staging-app.vercel.app');
+    expect(webUrl).toBe('https://werkflow-app-git-main-werkflows-projects.vercel.app');
+    for (const path of [FIELD_SYNC_ME_PATH, FIELD_SYNC_TODAY_PATH, FIELD_SYNC_OPERATIONS_PATH])
+      expect(new URL(path, backendUrl).href).toStartWith(`${backendUrl}/api/field-sync/v1/`);
+  });
+
   test('only the test app talks to the stand-in, and only it may talk without TLS', () => {
-    for (const [name, { backendUrl, supabaseUrl }] of Object.entries(APP_VARIANTS))
+    for (const [name, { backendUrl, webUrl, supabaseUrl }] of Object.entries(APP_VARIANTS)) {
+      if (name !== 'staging') expect(backendUrl).toBe(webUrl);
       for (const url of [backendUrl, supabaseUrl])
-        if (url !== null) expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
+        expect(new URL(url).protocol, name).toBe(name === 'test' ? 'http:' : 'https:');
+    }
     expect(new URL(APP_VARIANTS.test.backendUrl).hostname).toBe('localhost');
+  });
+
+  test('each variant has its own update channel and only the test app checks the stand-in at startup', () => {
+    for (const variant of Object.keys(APP_VARIANTS)) {
+      const { updates, runtimeVersion } = configWith('APP_VARIANT', variant);
+      expect(runtimeVersion, variant).toEqual({ policy: 'fingerprint' });
+      expect(updates, variant).toEqual({
+        enabled: variant === 'test',
+        ...(variant === 'test' ? { url: APP_VARIANTS.test.backendUrl } : {}),
+        requestHeaders: { 'expo-channel-name': variant },
+      });
+    }
+  });
+
+  test('each build selects its own launcher art in colour and under an Android tint', () => {
+    const before = process.env.APP_VARIANT;
+    try {
+      for (const variant of Object.keys(APP_VARIANTS)) {
+        process.env.APP_VARIANT = variant;
+        const config = appConfig({ config: {} });
+        const path = `./assets/launch/${variant}`;
+        expect(config.icon).toBe(`${path}.png`);
+        expect(config.android?.adaptiveIcon).toMatchObject({
+          foregroundImage: `${path}-foreground.png`,
+          monochromeImage: `${path}-monochrome.png`,
+        });
+      }
+    } finally {
+      if (before === undefined) delete process.env.APP_VARIANT;
+      else process.env.APP_VARIANT = before;
+    }
+  });
+
+  test('the generated list of routes, which never takes the start screen down, is not in the app', () => {
+    expect(appConfig({ config: {} }).plugins).toContainEqual(['expo-router', { sitemap: false }]);
   });
 
   test('a build on the manifest of the test app takes its permission to talk without TLS away', () => {
@@ -38,41 +87,113 @@ describe('app variants', () => {
     }
   });
 
-  test('a build without its Supabase key fails with the place to enter it; reading its config does not', async () => {
-    const before = process.env.APP_VARIANT;
-    const manifest = {
-      manifest: {
-        $: { 'xmlns:android': '' },
-        queries: [],
-        application: [{ $: { 'android:name': '.MainApplication' } }],
-      },
-    };
-    const built = async (variant: AppVariant) => {
-      process.env.APP_VARIANT = variant;
-      const { mods, ...config } = appConfig({ config: {} });
-      const mod = mods?.android?.manifest;
-      if (!mod) throw new Error('No native step checks the key.');
-      const modRequest = { projectRoot: '', platformProjectRoot: '', modName: 'manifest', introspect: false };
-      return mod({
-        ...config,
-        name: '',
-        slug: '',
-        modRawConfig: { name: '', slug: '' },
-        modResults: structuredClone(manifest),
-        modRequest: { ...modRequest, platform: 'android' },
-      });
-    };
-    try {
-      for (const variant of ['development', 'staging', 'production'] as const) {
-        expect(() => supabaseOf(variant)).toThrow('apps/mobile/src/variant.ts');
-        await expect(built(variant)).rejects.toThrow(`The ${variant} app cannot sign anyone in`);
+  test('each build has public sign-in settings and only development and staging share a project', async () => {
+    const staging = supabaseOf('staging');
+    expect(supabaseOf('development')).toEqual(staging);
+    expect(supabaseOf('production').url).not.toBe(staging.url);
+    expect(supabaseOf('production').publishableKey).not.toBe(staging.publishableKey);
+    for (const variant of ['development', 'staging', 'production'] as const) {
+      expect(supabaseOf(variant).publishableKey).toMatch(/^sb_publishable_.+$/);
+      expect(JSON.stringify(await buildManifest(variant))).not.toContain('usesCleartextTraffic');
+    }
+    expect(JSON.stringify(await buildManifest('test'))).toContain('"android:usesCleartextTraffic":"true"');
+  });
+
+  test('each camera feature is optional and appears once, also where an earlier prebuild required it', async () => {
+    const other = {
+      $: { 'android:name': 'android.hardware.bluetooth', 'android:required': 'true' },
+    } as const;
+    const names = [
+      'android.hardware.camera',
+      'android.hardware.camera.any',
+      'android.hardware.camera.autofocus',
+      'android.hardware.camera.flash',
+    ];
+    const first = await buildManifest('test');
+    const second = structuredClone(first);
+    second.manifest['uses-feature'] = [
+      other,
+      ...names.map((name) => ({ $: { 'android:name': name, 'android:required': 'true' } }) as const),
+    ];
+    const rebuilt = await buildManifest('test', second);
+    expect(rebuilt.manifest['uses-feature']).toContainEqual(other);
+    for (const [pass, result] of [first, rebuilt].entries()) {
+      const features = result.manifest['uses-feature'];
+      for (const name of names) {
+        expect(
+          features?.filter((feature) => feature.$['android:name'] === name),
+          `prebuild ${pass + 1}: ${name}`,
+        ).toEqual([{ $: { 'android:name': name, 'android:required': 'false' } }]);
       }
-      expect(JSON.stringify((await built('test')).modResults)).toContain(
-        '"android:usesCleartextTraffic":"true"',
-      );
-    } finally {
-      if (before === undefined) delete process.env.APP_VARIANT;
-      else process.env.APP_VARIANT = before;
+    }
+  });
+
+  test('an unset APP_BUILD_NUMBER leaves both native build numbers to Expo', () => {
+    const { android, ios } = configWith('APP_BUILD_NUMBER', undefined);
+    expect(android).not.toHaveProperty('versionCode');
+    expect(ios).not.toHaveProperty('buildNumber');
+  });
+
+  test('APP_BUILD_NUMBER sets an Android integer and an iOS string, including both limits', () => {
+    for (const number of [1, 42, 2_100_000_000]) {
+      const { android, ios } = configWith('APP_BUILD_NUMBER', String(number));
+      expect(android?.versionCode).toBe(number);
+      expect(ios?.buildNumber).toBe(String(number));
+    }
+  });
+
+  test('an invalid APP_BUILD_NUMBER stops configuration', () => {
+    for (const value of ['', '0', '-1', '+1', '1.5', '1e3', '0x10', ' 5', '1a', '2100000001']) {
+      expect(() => configWith('APP_BUILD_NUMBER', value), value).toThrow('APP_BUILD_NUMBER');
     }
   });
 });
+
+async function buildManifest(
+  variant: AppVariant,
+  modResults: AndroidConfig.Manifest.AndroidManifest = {
+    manifest: {
+      $: { 'xmlns:android': '' },
+      queries: [],
+      application: [{ $: { 'android:name': '.MainApplication' } }],
+    },
+  },
+) {
+  const before = process.env.APP_VARIANT;
+  try {
+    process.env.APP_VARIANT = variant;
+    const { mods, ...config } = appConfig({ config: {} });
+    const mod = mods?.android?.manifest;
+    if (!mod) throw new Error('No Android manifest step.');
+    const result = await mod({
+      ...config,
+      name: '',
+      slug: '',
+      modRawConfig: { name: '', slug: '' },
+      modResults,
+      modRequest: {
+        projectRoot: '',
+        platformProjectRoot: '',
+        modName: 'manifest',
+        introspect: false,
+        platform: 'android',
+      },
+    });
+    return result.modResults;
+  } finally {
+    if (before === undefined) delete process.env.APP_VARIANT;
+    else process.env.APP_VARIANT = before;
+  }
+}
+
+function configWith(key: 'APP_VARIANT' | 'APP_BUILD_NUMBER', value: string | undefined) {
+  const before = process.env[key];
+  try {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+    return appConfig({ config: {} });
+  } finally {
+    if (before === undefined) delete process.env[key];
+    else process.env[key] = before;
+  }
+}

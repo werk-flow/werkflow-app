@@ -157,13 +157,16 @@ function useScopedCalendarMutations({
     updateJobs: data.range.updateJobs,
     updateParkedJobs: data.updateParkedJobs,
     jobsRef: data.calendarJobsRef,
-    showBanner: (banner) => {
-      if (!scopeActive.current) return () => {};
-      return showBanner({
-        ...banner,
-        ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
-      });
-    },
+    showBanner: useCallback(
+      (banner) => {
+        if (!scopeActive.current) return () => {};
+        return showBanner({
+          ...banner,
+          ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
+        });
+      },
+      [scopeActive, showBanner],
+    ),
     isScopeActive,
     requestApproval,
     requestPlanningApproval,
@@ -233,6 +236,7 @@ function useScopedCalendarFlows(
   useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
+    view,
     preferences,
     showWorkingHours: viewState.showWorkingHours,
     entries: range.entries,

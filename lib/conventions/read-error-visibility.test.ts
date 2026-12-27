@@ -394,7 +394,6 @@ const FAILED_READS_ANSWERED_AS_ABSENCE: readonly string[] = [
   'lib/planning/series-sources.ts::loadSeriesExtensionSource::series',
   'lib/problem-reports/handout.ts::readCurrentState::data',
   'lib/requests/actions.ts::requireManagerAndRequest::data',
-  'lib/time-tracking/entry-write-actions.ts::deleteEntriesBatch::memberRows',
   'lib/time-tracking/settings-actions.ts::updateTimeTrackingSettings::organization',
   'lib/vacation/actions.ts::loadRequestWithTarget::membership',
   'lib/vacation/actions.ts::loadRequestWithTarget::record',
@@ -537,10 +536,7 @@ test('a failed read never answers that its row is missing', () => {
 // A count reads one row beside it (`{ count: 'exact' }` with `.limit(1)`) and refuses a missing count.
 
 /** Existing breaches, keyed `file::function`; shrink-only (docs/technical/testing.md). */
-const BODYLESS_READS: Readonly<Record<string, string>> = {
-  'lib/auth/actions.ts::deleteAccount':
-    'It refuses a missing count, so only the logged code is lost; werk-flow/werkflow-planning#347 rewrites this action.',
-};
+const BODYLESS_READS: Readonly<Record<string, string>> = {};
 
 /** Reads (`.select(columns, options)`, `.rpc(name, args, options)`) whose options set `head` to anything but `false`. */
 function bodylessReadsIn(file: string, text?: string): string[] {

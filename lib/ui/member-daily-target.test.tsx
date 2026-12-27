@@ -19,7 +19,7 @@ const weekTargets = resolveDailyTargets(getBusinessWeekDates(), {
   schedules: [{ validFrom: '2020-01-01', dayMinutes: Array<number>(7).fill(HALF_PAST_EIGHT) }],
   conditions: [],
   calendar: EMPTY_HOLIDAY_CALENDAR,
-  employment: { entryDate: null, exitDate: null },
+  employment: { entryDate: null, exitDate: null, earlier: [] },
 });
 const todayTarget = weekTargets[getTodayIndex()];
 
@@ -29,6 +29,7 @@ function liveTimeWith(
   overrides: Partial<MitarbeiterDetailLiveTime>,
 ): MitarbeiterDetailLiveTime {
   return {
+    now: new Date('2026-09-07T12:00:00.000Z'),
     status: undefined,
     statusError: null,
     statusStale: false,
@@ -60,6 +61,23 @@ function renderCard(
 }
 
 describe('the personnel detail status card', () => {
+  test('names yesterday only once the shift crosses Berlin midnight', () => {
+    const clockInTime = '2026-09-06T20:00:00.000Z';
+    const status: MemberStatus = {
+      ...clockedOut(0),
+      status: 'working',
+      isClockedIn: true,
+      clockInTime,
+      statusStartedAt: clockInTime,
+    };
+    const labelAt = (now: string) =>
+      renderCard(todayTarget, { status, now: new Date(now) })
+        .match(/Eingestempelt seit .*?<\/p>/)?.[0]
+        .replace(/<[^>]*>/g, '');
+    expect(labelAt('2026-09-06T21:59:59.000Z')).toBe('Eingestempelt seit 22:00 Uhr');
+    expect(labelAt('2026-09-06T22:00:00.000Z')).toBe('Eingestempelt seit gestern, 22:00 Uhr');
+  });
+
   test('measures the day against the Wochenplan target, not 8 h', () => {
     const markup = renderCard(todayTarget);
     expect(markup).toContain('0 Min. / 8 Std. 30 Min. (0%)');
@@ -173,7 +191,7 @@ describe('the member list marker for a person without Wochenplan', () => {
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment: { entryDate: null, exitDate },
+      employment: { entryDate: null, exitDate, earlier: [] },
     })[0];
 
   // The audit run at 00:43 on Saturday 31.10.2026 found no marker: the

@@ -1,4 +1,5 @@
 import { expectTypeOf, test } from 'bun:test';
+import type { FieldArtifact } from '@werkflow/contracts/field-artifact';
 import type { WorkArtifactDraftInput } from '@werkflow/contracts/work-artifact-draft';
 import type {
   WorkArtifactContentInput,
@@ -45,5 +46,20 @@ test('the draft payload and the content type name exactly the enum values of the
   expectTypeOf<EnumsOf<WorkArtifactContentInput>>().toEqualTypeOf<DatabaseContentEnums>();
   expectTypeOf<UnitOf<WorkArtifactContentInput>>().toEqualTypeOf<
     DatabaseEnums['work_artifact_measurement_unit']
+  >();
+});
+
+test('the field comparison covers the stored kinds, evidence relations and customer decisions', () => {
+  type Content = FieldArtifact['content'];
+  type Measurement = Extract<Content, { kind: 'measurement' }>;
+  expectTypeOf<Content['kind']>().toEqualTypeOf<DatabaseEnums['work_artifact_kind']>();
+  expectTypeOf<Measurement['measurementLines'][number]['unit']>().toEqualTypeOf<
+    DatabaseEnums['work_artifact_measurement_unit']
+  >();
+  expectTypeOf<FieldArtifact['attachments'][number]['kind']>().toEqualTypeOf<
+    Exclude<DatabaseEnums['work_artifact_document_relation'], 'signature_mark' | 'rendered_export'>
+  >();
+  expectTypeOf<NonNullable<FieldArtifact['decision']>>().toEqualTypeOf<
+    Extract<DatabaseEnums['work_artifact_action_type'], `customer_${string}`>
   >();
 });

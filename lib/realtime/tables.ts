@@ -1,5 +1,5 @@
 // The one home of the Realtime table list. The provider subscribes to
-// these business tables (all org-filtered except profiles) plus the deletion
+// these organization-filtered business tables plus the deletion
 // transport below. The parity check
 // (scripts/check-realtime-parity.ts) diffs them against the database's
 // supabase_realtime publication and replica-identity state, and the
@@ -24,7 +24,7 @@ export const REALTIME_TABLES = [
   'organization_settings',
   'ai_organization_settings',
   'ai_memories',
-  'profiles',
+  'profile_signals',
   'employee_records',
   'personnel_access_lifecycles',
   'personnel_employment_lifecycles',
@@ -63,6 +63,8 @@ export const REALTIME_TABLES = [
   'site_access_proposals',
   'job_visit_reports',
   'client_requests',
+  // The phone work the server refused, and its settlement: Admin's and Büro's Aufgaben.
+  'field_sync_refusals',
   'client_follow_ups',
   'client_communication_settings',
   'client_communication_preferences',
@@ -128,12 +130,14 @@ export type RealtimeTable = (typeof REALTIME_TABLES)[number];
 // Transport-only INSERTs become business-table DELETE invalidations. It is not
 // a domain table and must never be exposed as a consumer subscription target.
 export const REALTIME_DELETION_TABLE = 'realtime_deletions';
-export const REALTIME_PUBLISHED_TABLES = [...REALTIME_TABLES, REALTIME_DELETION_TABLE] as const;
-
-// profiles is the one published table without an organization_id column
-// (profile data is referenced across organization views); every other
-// subscription carries the server-side organization filter.
-export const UNFILTERED_REALTIME_TABLES: readonly RealtimeTable[] = ['profiles'];
+// Published but no longer subscribed. Remove this exception when the release
+// that still subscribes to profiles has been replaced and profiles leaves the publication.
+export const PUBLISHED_ONLY_TABLE = 'profiles';
+export const REALTIME_PUBLISHED_TABLES = [
+  ...REALTIME_TABLES,
+  REALTIME_DELETION_TABLE,
+  PUBLISHED_ONLY_TABLE,
+] as const;
 
 // Published tables whose every row belongs to one person, delivered only to
 // that person by a select-own policy. They carry no deletion notice: a notice
@@ -156,8 +160,8 @@ export const OWN_USER_REALTIME_TABLES: readonly RealtimeTable[] = [
 // column at all. Every other published table uses the committed
 // unique (id, organization_id) index. Raw DELETE delivery is disabled; these
 // identities retain the minimal logical-decoding contract for other changes.
-export const DEFAULT_IDENTITY_REALTIME_TABLES: readonly RealtimeTable[] = [
-  'profiles',
+export const DEFAULT_IDENTITY_REALTIME_TABLES: readonly (typeof REALTIME_PUBLISHED_TABLES)[number][] = [
+  PUBLISHED_ONLY_TABLE,
   'organization_settings',
   'organization_qualification_settings',
   'ai_organization_settings',

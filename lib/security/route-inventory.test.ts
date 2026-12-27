@@ -125,6 +125,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; readFieldWorkPack checks the caller's assignment and projects only field data, with own time and material bookings; known assignment refusals remain forbidden during the read; bounded lists report overflow; private no-store responses and ETag checks after authorization",
     mustCall: ['resolveFieldSyncContext', 'readFieldWorkPack', 'fieldWorkPackSchema', 'withReadRequest'],
   },
+  'app/api/field-sync/v1/jobs/[jobId]/artifacts/[artifactId]/route.ts': {
+    authorization:
+      'Verified bearer or same-origin JSON cookie session and current membership. A requested organization other than the selected one is refused. Every role needs the job assignment. Only the current customer-facing revision and shared attachment names and kinds leave the server. Private, no-store.',
+    mustCall: ['resolveFieldSyncContext', 'readFieldArtifact', 'fieldArtifactSchema', 'withReadRequest'],
+  },
   'app/api/field-sync/v1/jobs/[jobId]/documents/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects organization and role; the job document reader requires the caller's assignment for every role and signs only the bounded field work pack list; private no-store responses without an ETag",
@@ -187,6 +192,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified identity from an Authorization bearer token or, after the same-origin JSON guard, the cookie session; an identity check that cannot complete answers retry; the active organization and role from the current memberships, selected by the X-WerkFlow-Organization hint only among them; the shared upload core checks the job in that organization and a field worker's assignment; a document id registered or staged by another person gets no ticket; the key comes from the organization, the id and the caller, never from input; validated body with image content types, private no-store responses",
     mustCall: ['resolveFieldSyncContext', 'jobPhotoUploadTicketRequestSchema', 'reserveJobPhotoUpload'],
   },
+  'app/api/field-sync/v1/uploads/discard-signature/route.ts': {
+    authorization:
+      "Verified bearer or same-origin JSON cookie session and current membership. Checks access to the reservation's job. Only the caller's unused phone signature in this organization can be discarded. A repeat requires that caller's deletion event. Private no-store responses.",
+    mustCall: ['resolveFieldSyncContext', 'discardSignatureRequestSchema', 'discardPhoneSignature'],
+  },
   'app/api/field-sync/v1/uploads/[documentId]/route.ts': {
     authorization:
       "verified bearer identity or same-origin JSON cookie session; current operational membership selects the organization; reads only the caller's own upload of the id, from storage under the caller's key and the upload's audit event in that organization; another person's registered or staged id answers forbidden; private no-store responses",
@@ -237,6 +247,36 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "verified cookie identity; reads only the caller's own open reservation and re-reads its customer's newest subscription from Stripe, recorded as its signal would; takes nothing from the query string; redirects only to fixed paths, private no-store",
     mustCall: ['getAuthenticatedUser', 'readOpenReservation', 'readNewestSubscription', 'recordSubscription'],
   },
+  'app/api/fotos/oeffnen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number and, until the case is sent, the id, topic and slot of each photo stored in it, private no-store",
+    mustCall: ['handleLinkRequest', 'refuseCall', 'readPhotoLinkSender'],
+  },
+  'app/api/fotos/code/route.ts': {
+    authorization:
+      'no session: handleCustomerRequest accepts same-origin JSON only and counts the client address, failing closed; the code reaches the database as a keyed hash, whose one call uses it up and stores the link derived from it under the lock of its case; a wrong, used or expired code and an ended release get one answer; reads and sets no cookie, private no-store',
+    mustCall: ['handleCustomerRequest', 'redeemableCode', 'refuseCall'],
+  },
+  'app/api/fotos/senden/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen, with the customer's fields parsed and bounded; one database call makes the Anfrage in the organization of the token's row, and a repeat makes none; reads and sets no cookie, returns nothing stored, private no-store",
+    mustCall: ['handleLinkRequest', 'customerRequest', 'refuseCall'],
+  },
+  'app/api/fotos/foto-ticket/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen, then one upload counted against the link, its case and its organization, each failing closed; signs a PUT for one staging key built from the token's row, with type and length pinned, after the database checked the link under the case's lock and queued the key for the purge; a sent case gets none; private no-store",
+    mustCall: ['handleLinkRequest', 'overPhotoLimit', 'photoKeys', 'refuseCall', 'signPhotoUpload'],
+  },
+  'app/api/fotos/foto-fertig/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; reads only the staging key built from the token's row, so a photo id of another case finds nothing; stores what cleanJpeg leaves, without metadata, under a key only the server writes, and registers it in one database call under the case's lock; a file that is no whole JPEG is removed; returns nothing stored, private no-store",
+    mustCall: ['handleLinkRequest', 'keepCleanPhoto', 'refuseCall'],
+  },
+  'app/api/fotos/foto-entfernen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; one database call removes the photo only from the case of the token's row and only before it was sent, and queues its file for the purge; private no-store",
+    mustCall: ['handleLinkRequest', 'refuseCall'],
+  },
   'app/api/ids/warenkorb/[token]/route.ts': {
     authorization:
       "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",
@@ -276,8 +316,8 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/storage-purge/route.ts': {
     authorization:
-      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix; the body holds counts only, no-store',
-    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects'],
+      'Vercel Cron sends the shared CRON_SECRET as a bearer token, compared in constant time; without a configured secret the handler runs nothing and answers 503, a wrong one 404; the purge deletes only due paths no row references, each inside its organization prefix, and the run finishes only the account deletions the database lists as unfinished; the body holds counts only, no-store',
+    mustCall: ['cronRequestAccess', 'purgeDueStorageObjects', 'finishLoginDeletions'],
   },
   'app/api/werkflow-billing-reconciliation/route.ts': {
     authorization:

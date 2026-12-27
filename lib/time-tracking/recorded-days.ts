@@ -1,5 +1,6 @@
 import 'server-only';
-import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
+import { keepEffectiveFacts } from '@/lib/time-corrections/person-corrections';
+import { applyCorrectionFacts, correctionsReadFrom } from '@/lib/time-corrections/projection';
 import { readRecordedTimeWindow } from '@/lib/time-corrections/recorded-time';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { mapInWindows } from '@/lib/supabase/query-batches';
@@ -9,11 +10,12 @@ import { entryBusinessDate } from './closed-period-dates';
 import type { TimeEntry } from './types';
 import { countingInOrder, validateDayEntrySequence } from './validation';
 import type { TimeValidationFailure } from './validation-messages';
-import { windowReadEnd } from './work-sessions';
+import { isInEntryWindow, windowReadEnd } from './work-sessions';
 
-// The days that time entered by hand goes into, as the week reads them: clocked, entered and
-// corrected time together. addManualEntry (manual-entry-staging.ts) and the approval
-// (review-actions.ts) check new entries against them.
+// The days that time entered by hand goes into: clocked, entered and corrected time together, as its
+// sources hold it. A break that a correction made work stays a break here, so no other one lies in it.
+// addManualEntry (manual-entry-staging.ts) and the approval (review-actions.ts) check new entries
+// against them.
 
 type DayWindow = {
   organizationId: string;
@@ -22,20 +24,29 @@ type DayWindow = {
   toMs: number;
 };
 
-async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEntry[] | null> {
+async function readWindow(
+  admin: AdminClient,
+  window: DayWindow,
+  recordByUser?: ReadonlyMap<string, string>,
+): Promise<TimeEntry[] | null> {
   const { organizationId, userIds, fromMs, toMs } = window;
+  const from = new Date(fromMs).toISOString();
   const recorded = await readRecordedTimeWindow(admin, {
     organizationId,
     userIds,
-    from: new Date(fromMs).toISOString(),
+    from,
+    // The approval card follows a start corrected before midnight into the requested day.
+    applicationsFrom: recordByUser ? correctionsReadFrom(from) : from,
     to: new Date(windowReadEnd(toMs)).toISOString(),
   });
   if (!recorded) return null;
   // A correction that gave their time to somebody else brings that person's entries along.
-  return correctedEntriesInWindow(recorded.entries, recorded.applications, organizationId, {
-    fromMs,
-    toMs,
-  }).filter(({ userId }) => userIds.includes(userId));
+  const applications = recordByUser
+    ? keepEffectiveFacts(recorded.applications, recordByUser)
+    : recorded.applications;
+  return applyCorrectionFacts(recorded.entries, applications, organizationId).filter(
+    (entry) => isInEntryWindow(entry, { fromMs, toMs }) && userIds.includes(entry.userId),
+  );
 }
 
 /**
@@ -61,6 +72,8 @@ export async function readDaysOfEntries(
   admin: AdminClient,
   organizationId: string,
   entries: readonly Pick<TimeEntry, 'userId' | 'entryType' | 'timestamp'>[],
+  /** A personal view may use only the correction facts of the records those people hold. */
+  recordByUser?: ReadonlyMap<string, string>,
 ): Promise<TimeEntry[] | null> {
   const windows = [...Map.groupBy(entries, entryBusinessDate).values()].flatMap((ofDay): DayWindow[] =>
     ofDay.slice(0, 1).map((entry) => ({
@@ -72,7 +85,7 @@ export async function readDaysOfEntries(
   );
   const days = await mapInWindows(
     windows,
-    (window) => readWindow(admin, window),
+    (window) => readWindow(admin, window, recordByUser),
     (day) => day === null,
   );
   return days.includes(null) ? null : days.flatMap((day) => day ?? []);

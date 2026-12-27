@@ -172,7 +172,7 @@ test('a day with two Einsätze shows each one’s time, customer, place and next
   await expect(second).toContainText('Ganztägig');
   await expect(second.getByText('Erika Musterfrau', { exact: true })).toBeVisible();
   await expect(second.getByText('Wohnung Musterfrau', { exact: true })).toBeVisible();
-  await expect(second).toContainText('Alle Anweisungen erledigt');
+  await expect(second).toContainText('Alle Arbeitsschritte erledigt');
   await expect(second).toHaveAttribute('href', '/auftraege/projekt/PRJ-2026-3/AUF-2026-22');
   // Every clock action refreshes the start page; a prefetch in view would read each work pack again.
   await expect(first).toHaveAttribute('data-automatic-prefetch', 'false');
@@ -422,10 +422,10 @@ test('„Bereitschaft jetzt“ follows the day, the clock and the Aufgaben, with
   const onCall = MAIN(page).getByText('Bereitschaft jetzt', { exact: true });
   await expect(onCall).toBeVisible();
   await expect(MAIN(page)).toContainText('Max Mustermann');
-  await expect(MAIN(page).getByRole('link', { name: /0711 9876543/ })).toHaveAttribute(
-    'href',
-    'tel:07119876543',
-  );
+  const phone = MAIN(page).getByRole('link', { name: /0711 9876543/ });
+  await expect(phone).toHaveAttribute('href', 'tel:07119876543');
+  // This page renders without the stylesheet: the registry's contract proves what the class paints.
+  await expect(phone).toHaveClass(/(^| )press-feedback( |$)/);
   await expect(MAIN(page).getByText('Deine nächste Bereitschaft')).toBeVisible();
   // Below today's Einsätze, the clock and the Aufgaben: the day comes first on a field worker's phone.
   const tasks = await MAIN(page).getByTestId('worker-start-tasks').boundingBox();
@@ -455,4 +455,78 @@ test('„Bereitschaft jetzt“ whose first read fails shows its failure with a r
   await failure.getByRole('button', { name: 'Erneut versuchen' }).click();
   await expect(MAIN(page).getByText('Gerade hat niemand Bereitschaft.')).toBeVisible();
   await expect(failure).toHaveCount(0);
+});
+
+test('only the confirmed scheduled job gets the current summary, site shortcuts and running row', async ({
+  page,
+}) => {
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const stored = {
+    ...TWO_EINSAETZE,
+    snapshot: {
+      ...snapshot,
+      assignments: snapshot.assignments.map((assignment) => ({ ...assignment, contactPhone: '0711 000000' })),
+    },
+  };
+  await openStart(page, { stored }, '2026-11-17T07:15:00Z');
+  const current = MAIN(page).getByRole('link', { name: 'Einsatz öffnen' });
+  const row = einsaetze(page).getByRole('link', { name: /Heizung tauschen/ });
+  await expect(row).toBeVisible();
+  await expect(current).toHaveCount(0);
+  const jobId = '9b000000-0000-4000-8000-000000000021';
+  const working: LiveClockState = {
+    ...RUNNING_CLOCK_STATE,
+    organizationId: snapshot.organizationId,
+    activeJobId: jobId,
+    currentActivity: { kind: 'work', allocationKind: 'job', jobId },
+    fetchedAt: '2026-11-17T07:15:00Z',
+  };
+  await page.evaluate(
+    (state) =>
+      window.workerStartContract.setClock({ state, confirmed: state, isReady: true, statusError: null }),
+    working,
+  );
+  await expect(current).toHaveAttribute('href', '/auftraege/AUF-2026-21');
+  await expect(current).toHaveAttribute('data-automatic-prefetch', 'false');
+  await expect(row).toContainText('Läuft');
+  await expect(row).toContainText('bis 10:30');
+  await expect(MAIN(page).getByText('Jetzt · 08:00–10:30')).toBeVisible();
+  await expect(MAIN(page).getByRole('link', { name: 'Anrufen' })).toHaveAttribute('href', 'tel:0711000000');
+  await expect(MAIN(page).getByRole('link', { name: 'Route' })).toHaveAttribute(
+    'href',
+    'geo:0,0?q=Lindenstra%C3%9Fe%204%2C%2070173%20Stuttgart',
+  );
+  await setSignal(page, false);
+  await expect(current).toHaveCount(0);
+  await expect(row).not.toContainText('Läuft');
+  await setSignal(page, true);
+  await expect(current).toBeVisible();
+  await page.evaluate(() => window.workerStartContract.save(null));
+  await expect(current).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+});
+
+test('one work pack shows all visit windows and loses its planned label at the first start', async ({
+  page,
+}) => {
+  const snapshot = TWO_EINSAETZE.snapshot;
+  const stored = {
+    ...TWO_EINSAETZE,
+    snapshot: {
+      ...snapshot,
+      assignments: snapshot.assignments.map((assignment) => ({
+        ...assignment,
+        visits: [...assignment.visits, { startAt: '2026-11-17T13:00:00Z', endAt: '2026-11-17T14:00:00Z' }],
+      })),
+    },
+  };
+  await openStart(page, { stored }, '2026-11-17T06:59:30Z');
+  const row = einsaetze(page).getByRole('link', { name: /Heizung tauschen/ });
+  await expect(row).toContainText('Geplant');
+  await expect(row).toContainText('08:00 Uhr');
+  await expect(row).toContainText('14:00 Uhr');
+  await expect(row).toContainText('bis 15:00');
+  await page.clock.fastForward(60_000);
+  await expect(row).not.toContainText('Geplant');
+  await expect(row).toBeVisible();
 });

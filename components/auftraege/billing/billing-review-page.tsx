@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { redirect } from 'next/navigation';
 
 import type { ActionResult } from '@/lib/action-result';
-import { withStepInvoices, type HeldBillingPosition } from '@/lib/invoices/billing-step-lines';
+import { withStepInvoices, type InvoicedWork } from '@/lib/invoices/billing-step-lines';
 import type { BillingReview } from '@/lib/orders/billing-types';
 import { KeptBillingReview } from './kept-billing-review';
 
@@ -25,11 +25,10 @@ export function BillingReviewPage({
   invoiced,
 }: {
   result: ActionResult<{ review: BillingReview }>;
-  invoiced: ActionResult<{ positions: HeldBillingPosition[] }>;
+  invoiced: ActionResult<InvoicedWork>;
 }): ReactElement {
   if (!result.success && REVIEW_ABSENT_CODES.has(result.error)) redirect('/auftraege');
   // Without its invoices a step would offer a draft the server refuses, so both reads count as one.
-  const review =
-    result.success && invoiced.success ? withStepInvoices(result.review, invoiced.positions) : null;
+  const review = result.success && invoiced.success ? withStepInvoices(result.review, invoiced) : null;
   return <KeptBillingReview review={review} />;
 }
