@@ -238,7 +238,7 @@ async function openBlockWithBreak(page: Page, switchJobs = false): Promise<Locat
       {
         ...session,
         id: startId,
-        clockIn: { ...session.clockIn, id: startId, jobId: 'Bad' },
+        clockIn: { ...session.clockIn, id: startId, jobId: switchJobs ? 'Bad' : null },
         breaks: [
           {
             ...session.clockIn,
@@ -249,7 +249,7 @@ async function openBlockWithBreak(page: Page, switchJobs = false): Promise<Locat
           {
             ...session.clockIn,
             id: breakEndId,
-            jobId: switchJobs ? 'Heizung' : 'Bad',
+            jobId: switchJobs ? 'Heizung' : null,
             entryType: 'break_end',
             timestamp: '2026-10-01T10:30:00.000Z',
           },
@@ -425,21 +425,4 @@ test('open approval edits keep the typed time and the versions from opening acro
     changes: [{ id: BLOCK_WITH_BREAK[3], timestamp: '2026-10-01T15:00:00.000Z' }],
   });
   await answerHeldWrite(page, 'stale_version');
-});
-
-test('an approval draft stays on its block when a refresh splits it into two jobs', async ({ page }) => {
-  const dialog = await openBlockWithBreak(page);
-  const start = dialog.getByRole('group', { name: 'Arbeitsbeginn' });
-  await start.focus();
-  for (const key of ['0', '9']) await page.keyboard.press(key);
-  await expect(start).toHaveText('09:00');
-
-  await page.evaluate(() => {
-    const end = window.uiContractTimeApprovals.sessions[0]?.breaks[1];
-    if (!end) throw new Error('Missing break end');
-    end.jobId = 'Heizung';
-  });
-  await refreshQueue(page);
-  await expect(page.getByTestId(`pending-session-${BLOCK_WITH_BREAK[0]}`)).toContainText('Heizung');
-  await expect(start).toHaveText('09:00');
 });

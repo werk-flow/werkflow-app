@@ -155,16 +155,15 @@ function useSessionDetails(session: PendingSession) {
       ),
     failureMessage: 'Die Einträge konnten nicht geladen werden',
   });
-  const blocks = details.data?.blocks ?? [];
-  const workSession =
-    blocks.length === 1 ? blocks[0] : blocks.find((block) => block.calendarBlockId === selected);
   // A fresh queue may reflect changes outside the submitted entries, including approved breaks.
   // Reload in place so the form keeps its draft and the versions it opened with.
   if (opened && opened !== session) {
     setOpened(session);
-    if (workSession) setSelected(workSession.calendarBlockId);
     details.reload();
   }
+  const blocks = details.data?.blocks ?? [];
+  const workSession =
+    blocks.length === 1 ? blocks[0] : blocks.find((block) => block.calendarBlockId === selected);
   const close = () => {
     setOpened(undefined);
     setSelected(undefined);
