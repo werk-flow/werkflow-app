@@ -8,7 +8,9 @@ import { seedPendingVacationRequest } from '../../../golden/support/db/vacation'
 import { seedJob } from '../../../golden/support/db/work';
 import { seedPlanningVisit } from '../../../golden/support/planning-fixture';
 import {
-  calendarLayerCheckbox,
+  boardFilterButton,
+  enableWorkingHours,
+  openCalendarFilters,
   cardPopoverAction,
   dayWorkTimeBlock,
   jobPopover,
@@ -206,7 +208,7 @@ function workBlock(page: Page, world: TestWorld): Locator {
 async function showWorkBlock(context: SurfaceContext): Promise<Locator> {
   const { page, world } = context;
   await openCalendarView(page, await recordedTime(context), 'day');
-  await calendarLayerCheckbox(page, 'work').check();
+  await enableWorkingHours(page);
   const block = workBlock(page, world);
   await expect(block).toBeVisible();
   return block;
@@ -286,9 +288,12 @@ export const CALENDAR_OPENERS = {
     trigger: async ({ page, businessDate }) => {
       // The help button lives in the Plantafel toolbar; the saved view may be another one.
       await openPlantafel(page, businessDate);
+      await openCalendarFilters(page);
       return shortcutsButton(page);
     },
     layer: shortcutsDialog,
+    // The menu item unmounts when it opens the dialog.
+    returnFocus: ({ page }) => boardFilterButton(page),
   },
   // On a phone the block is a row of the day list; Enter on it opens the same details.
   'calendar.entry-details': {

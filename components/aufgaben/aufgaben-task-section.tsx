@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlarmClock,
+  Layers,
   Bot,
   CalendarClock,
   CalendarCog,
@@ -15,12 +16,20 @@ import {
   Palmtree,
   ParkingSquare,
   Send,
+  Smartphone,
   TriangleAlert,
+  UserMinus,
   UserPlus,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { ListPageSplit } from '@/components/shared/list-page-split';
+import { ListFilters } from '@/components/shared/list-filters';
+import { AreaTabs, TaskTabs } from './aufgaben-tabs';
+
+import { useListPreview } from '@/components/shared/list-preview';
+import { attentionItemKey } from '@/lib/attention/types';
+import { TimeLink } from './aufgaben-own-requests-section';
 import { EmptyState } from '@/components/ui/empty-state';
 import {
   attentionSectionAnchor,
@@ -29,14 +38,16 @@ import {
   type AttentionTaskSectionKey,
 } from '@/lib/attention/task-sections';
 import type { AttentionTask } from '@/lib/attention/types';
-import { TaskRow } from './aufgaben-task-row';
+import { TaskEntry, TaskPreview, AREA, type PreviewEvents } from './aufgaben-preview';
+import { RefusedPhoneTaskRow } from './refused-phone-task-row';
+import type { RefusedPhoneSettlement } from './use-refused-phone-settlement';
 
 /** A backlog section shows its first rows; „Alle anzeigen“ opens the rest. */
 const BACKLOG_PREVIEW_ROWS = 3;
 
 export const SECTION_PRESENTATION: Record<
   AttentionTaskSectionKey,
-  { icon: React.ReactNode; title: string; testId: string; previewRows?: number }
+  { icon: React.ReactElement<unknown, typeof Clock>; title: string; testId: string; previewRows?: number }
 > = {
   callback: {
     icon: <PhoneCall className="size-4" />,
@@ -65,6 +76,12 @@ export const SECTION_PRESENTATION: Record<
     title: 'Besuch prüfen',
     testId: 'attention-visit-review-tasks',
   },
+  refusedPhoneWork: {
+    icon: <Smartphone className="size-4" />,
+    title: 'Vom Handy nicht übernommen',
+    testId: 'attention-refused-phone-tasks',
+    previewRows: BACKLOG_PREVIEW_ROWS,
+  },
   overdueJob: {
     icon: <AlarmClock className="size-4" />,
     title: 'Überfällige Aufträge',
@@ -87,6 +104,11 @@ export const SECTION_PRESENTATION: Record<
     icon: <UserPlus className="size-4" />,
     title: 'Beitrittsanfragen',
     testId: 'attention-join-request-tasks',
+  },
+  accountDeletion: {
+    icon: <UserMinus className="size-4" />,
+    title: 'Kontolöschungen',
+    testId: 'attention-account-deletion-tasks',
   },
   siteAccess: {
     icon: <ClipboardCheck className="size-4" />,
@@ -137,34 +159,115 @@ export const SECTION_PRESENTATION: Record<
   },
 };
 
-/** „Offene Aufgaben“ above its groups, for the page and its skeleton. */
-export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <section className="space-y-4" aria-labelledby="aufgaben-heading">
-      <h2 id="aufgaben-heading" className="text-sm font-semibold">
-        Offene Aufgaben
-      </h2>
-      {children}
-    </section>
-  );
+const TASKS_HEADING_ID = 'aufgaben-heading';
+
+function readTab() {
+  const tab = new URLSearchParams(globalThis.location?.search).get('tab');
+  return tab === 'notes' || tab === 'own' ? tab : 'tasks';
 }
-
-export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
+function useTaskTab() {
+  const [tab, setTab] = useState(readTab);
+  useEffect(() => {
+    function restore() {
+      setTab(readTab());
+    }
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  function changeTab(next: string) {
+    const url = new URL(location.href);
+    if (next === 'tasks') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    url.hash = '';
+    history.pushState(null, '', url);
+    setTab(readTab());
+  }
+  return [tab, changeTab] as const;
+}
+type TaskSectionProps = {
+  tasks: AttentionTask[];
+  settlement: RefusedPhoneSettlement;
+  notices?: (preview: boolean) => React.ReactNode;
+  own?: React.ReactNode;
+  businessDate?: string;
+  ownCount?: number;
+  unread?: number;
+};
+export function AufgabenTaskSection(props: TaskSectionProps) {
+  const { tasks, settlement, notices, own, ownCount = 0, unread = 0 } = props;
+  const { area, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current } = useInbox(
+    tasks,
+    settlement,
+  );
+  const filter = <AreaTabs value={area} onChange={setArea} />;
+  const list = (
+    <>
+      <div
+        data-focus-key={TASKS_HEADING_ID}
+        tabIndex={-1}
+        aria-label="Offene Aufgaben"
+        role="region"
+        className={desktop ? 'mb-4 focus-control' : 'focus-control'}
+      >
+        {tasks.length === 0 ? (
+          <EmptyState
+            size="compact"
+            className="pt-4"
+            title="Alles erledigt."
+            reason="Keine Aufgabe wartet auf dich; neue erscheinen hier sofort."
+            done
+          />
+        ) : groups.length === 0 ? (
+          <EmptyState
+            size="compact"
+            className="pt-4"
+            title="Keine Aufgaben gefunden"
+            reason="Keine Aufgabe passt zu deiner Auswahl."
+            onReset={() => setArea('Alle')}
+          />
+        ) : (
+          groups.map((group) => (
+            <TaskGroup
+              key={group.section.key}
+              {...group}
+              settlement={settlement}
+              rowProps={rowProps}
+              desktop={desktop}
+              toggle={() => toggle(group.section.key)}
+            />
+          ))
+        )}
+      </div>
+      {desktop ? <TimeLink /> : <div className="mt-7.5">{own}</div>}
+    </>
+  );
   return (
-    <AufgabenTaskSectionFrame>
-      {tasks.length === 0 && (
-        <EmptyState
-          size="compact"
-          title="Alles erledigt."
-          reason="Keine Aufgabe wartet auf dich; neue erscheinen hier sofort."
-          done
+    <ListPageSplit
+      tabs={
+        <TaskTabs
+          counts={[tasks.length, unread, ownCount]}
+          desktop={desktop}
+          value={value}
+          onChange={changeTab}
         />
-      )}
-
-      {groupAttentionTasks(tasks).map((section) => (
-        <TaskGroup key={section.key} section={section} />
-      ))}
-    </AufgabenTaskSectionFrame>
+      }
+      filters={value === 'tasks' && filter}
+      phoneFilter={
+        value === 'tasks' && (
+          <ListFilters filters={[{ label: 'Bereich', value: area, icon: Layers, fields: () => filter }]} />
+        )
+      }
+      results={{
+        kind: 'ready',
+        content: value === 'notes' ? notices?.(false) : value === 'own' ? own : list,
+      }}
+      detail={
+        value === 'tasks' &&
+        selected &&
+        current && <TaskPreview section={current.section} task={selected} businessDate={props.businessDate} />
+      }
+      notes={value === 'tasks' && desktop && notices?.(Boolean(current))}
+    />
   );
 }
 
@@ -177,15 +280,15 @@ export function sectionTitle(section: AttentionTaskSection): string {
   return agent ? `Änderungen von ${agent}` : SECTION_PRESENTATION[section.key].title;
 }
 
-function taskKey(task: AttentionTask): string {
-  return `${task.sourceType}:${task.sourceId}`;
-}
-
-function TaskGroup({ section }: { section: AttentionTaskSection }) {
-  const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
-  const title = sectionTitle(section);
-  const [showAll, setShowAll] = useState(false);
-  const restId = useId();
+type GroupProps = ReturnType<typeof useInbox>['groups'][number] & {
+  settlement: RefusedPhoneSettlement;
+  rowProps: (task: AttentionTask) => PreviewEvents;
+  toggle: () => void;
+  desktop: boolean;
+};
+function TaskGroup(props: GroupProps) {
+  const { section, settlement, visible, shown, showAll, rowProps, toggle, desktop } = props;
+  const { testId, previewRows } = SECTION_PRESENTATION[section.key];
   const anchor = attentionSectionAnchor(section.key);
   const groupRef = useRef<HTMLDivElement>(null);
   // „Alle in Aufgaben“ opens this section: the tasks arrive after the page, so
@@ -194,45 +297,92 @@ function TaskGroup({ section }: { section: AttentionTaskSection }) {
     if (window.location.hash === `#${anchor}`) groupRef.current?.scrollIntoView({ block: 'start' });
   }, [anchor]);
   const total = section.tasks.length;
-  const shown = previewRows ?? total;
-  const preview = section.tasks.slice(0, shown);
-  // „Alle anzeigen“ renders the rest from the overview without a read; a long
-  // backlog stays out of the page until then.
-  const rest = section.tasks.slice(shown);
 
   return (
-    <div id={anchor} ref={groupRef} className="scroll-mt-4 space-y-2" data-testid={testId}>
-      <h3 className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
-        {icon}
-        {title}
-        {previewRows !== undefined && <span className="tabular-nums">({total})</span>}
-      </h3>
-      <Card className="gap-0 divide-y py-0">
-        {preview.map((task) => (
-          <TaskRow key={taskKey(task)} task={task} />
-        ))}
-        {rest.length > 0 && (
-          <>
-            <div id={restId} hidden={!showAll} className="divide-y">
-              {showAll && rest.map((task) => <TaskRow key={taskKey(task)} task={task} />)}
-            </div>
-            <div className="flex items-center justify-between gap-2 px-4 py-2">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
-              </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={showAll}
-                aria-controls={restId}
-                onClick={() => setShowAll((current) => !current)}
-              >
-                {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
-              </Button>
-            </div>
-          </>
-        )}
-      </Card>
+    <div
+      role="group"
+      aria-label={section.title + (previewRows ? ` (${total})` : '')}
+      id={anchor}
+      ref={groupRef}
+      className="scroll-mt-4"
+      data-testid={testId}
+    >
+      {visible.map((task, position) => {
+        const entry = { desktop, events: rowProps(task) };
+        const key = attentionItemKey(task);
+        if (task.sourceType !== 'field_sync_refusal')
+          return <TaskEntry key={key} {...entry} section={section} task={task} />;
+        // The row in this one's place once it has left: in the preview the next task, which moves up if it
+        // was hidden, below it the next returned entry. The last row hands over to the one before it.
+        const next = (position < shown ? section.tasks : visible)[position + 1];
+        return (
+          <RefusedPhoneTaskRow
+            key={key}
+            {...entry}
+            task={task}
+            settlement={settlement}
+            focusReturn={(next ?? visible[position - 1])?.sourceId ?? TASKS_HEADING_ID}
+          />
+        );
+      })}
+      {total > shown && (
+        <div className="flex items-center justify-between gap-2 px-4 py-2">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            // No aria-controls: a closing dialog returns focus to the button that controls its row's container.
+            aria-expanded={showAll}
+            onClick={toggle}
+          >
+            {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
+          </Button>
+        </div>
+      )}
     </div>
   );
+}
+
+function useInbox(tasks: AttentionTask[], settlement: RefusedPhoneSettlement) {
+  const [area, setArea] = useState('Alle');
+  const [expanded, setExpanded] = useState<ReadonlySet<AttentionTaskSectionKey>>(() => new Set());
+  function toggle(key: AttentionTaskSectionKey) {
+    setExpanded((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+  const [tab, changeTab] = useTaskTab();
+  const groups = groupAttentionTasks(tasks)
+    .filter(({ key }) => area === 'Alle' || AREA[key] === area)
+    .map((section) => {
+      const { previewRows } = SECTION_PRESENTATION[section.key];
+      const shown = previewRows ?? section.tasks.length;
+      const showAll = expanded.has(section.key);
+      const visible = section.tasks.filter(
+        (task, index) => showAll || index < shown || settlement.failures.has(task.sourceId),
+      );
+      return {
+        section: {
+          ...section,
+          title: sectionTitle(section),
+          icon: SECTION_PRESENTATION[section.key].icon.type,
+        },
+        shown,
+        showAll,
+        visible,
+      };
+    });
+  const { desktop, selected, rowProps } = useListPreview<AttentionTask>(
+    groups.flatMap((group) => group.visible),
+    attentionItemKey,
+    tab + area,
+  );
+  const current = groups.find((group) => selected && group.visible.includes(selected));
+  const value = tab === 'own' && !desktop ? 'tasks' : tab;
+  return { area, setArea, groups, toggle, desktop, rowProps, value, changeTab, selected, current };
 }

@@ -14,7 +14,10 @@ export type RecordAction = RecordLabel & {
   focusKey?: string;
   preload?: () => void;
 } & (Command | { href: string; onClick?: never });
-export type StepAction = RecordAction | (RecordLabel & Busy & { form: string; href?: never });
+export type StepAction = (RecordAction | (RecordLabel & Busy & { form: string; href?: never })) & {
+  /** Not filled, on a page whose one filled button stands elsewhere. */
+  outline?: true;
+};
 export type RecordTools = {
   action?: RecordAction;
   menu?: readonly (RecordAction & { danger?: boolean })[];
@@ -50,6 +53,8 @@ function buttonProps(place: Place) {
       place === 'quick' && 'flex-1',
       place === 'edit' && 'max-md:hidden',
       place === 'next' && 'mt-1.5 md:mt-0',
+      // On a phone each takes the width of the filled action above it.
+      place === 'secondary' && 'max-md:w-full',
     ),
   } as const;
 }
@@ -57,6 +62,7 @@ function buttonProps(place: Place) {
 export function RecordButton({ item, place }: { item: StepAction; place: Place }) {
   const props = {
     ...buttonProps(place),
+    ...(item.outline && { variant: 'outline' as const }),
     ...('id' in item && {
       ...intent(item),
       'aria-label': item.accessibleName,

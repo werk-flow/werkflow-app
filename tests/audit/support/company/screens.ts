@@ -265,6 +265,18 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
   },
   {
+    id: 'admin-offene-posten',
+    role: 'admin',
+    route: '/rechnungen/offene-posten',
+    shows: ['Familie Hartmann-Lindner'],
+  },
+  {
+    id: 'buero-offene-posten',
+    role: 'buero',
+    route: '/rechnungen/offene-posten',
+    shows: ['Familie Hartmann-Lindner'],
+  },
+  {
     id: 'admin-rechnungen-freigabe',
     role: 'admin',
     route: '/rechnungen/freigabe',
@@ -285,7 +297,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/kunden/[clientId]',
     at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
     shows: ['Beate Overmann'],
-    empty: ['Keine Angebote'],
+    empty: ['Keine Angebote', 'Noch keine Kontaktvorgaben hinterlegt'],
   },
   {
     id: 'admin-mitarbeiter',
@@ -502,7 +514,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     id: 'employee-qualifikationen',
     role: 'employee',
     route: '/qualifikationen',
-    shows: ['Sachkunde Kältemittel, Kategorie I'],
+    shows: ['Kundendienst', 'Sachkunde Kältemittel, Kategorie I', 'Noch nicht gültig'],
   },
   {
     id: 'admin-meldungen',
@@ -741,9 +753,13 @@ const NO_COMPANY =
 
 /** The inventoried screens no company can fill, each with its reason. */
 export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>>> = {
+  '/automationen':
+    'No layout of the drift guard holds this page yet. The set `automationen-2026-12-25` opens it with customers in every stage.',
   '/einstellungen/dashboard': NO_OPTIONS,
   '/einstellungen/kalender': NO_OPTIONS,
   '/einstellungen/kunden': NO_OPTIONS,
+  '/einstellungen/buchhaltung':
+    'The company has no accountant mapping. The accounting settings contract supplies a version with accounts.',
   '/einstellungen/grosshaendler':
     'It lists the wholesalers the deployment offers, and the test deployment offers none.',
   '/einstellungen/abonnement-abrechnung':
@@ -757,6 +773,9 @@ export const SCREENS_WITHOUT_DATA: Readonly<Partial<Record<CompanyRoute, string>
   '/auth/unavailable': NO_COMPANY,
   '/offline': NO_COMPANY,
   'not-found': NO_COMPANY,
+  '/fotos':
+    'Its visitor is a customer without an account. The capture set `automationen-2026-12-25` opens every step behind a link.',
+  '/fotos/datenschutz': 'It is a fixed text, the same for every customer.',
   '/onboarding/start': NO_COMPANY,
   '/onboarding/join-organization': NO_COMPANY,
   '/onboarding/create-organization': NO_COMPANY,

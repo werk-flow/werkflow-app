@@ -28,7 +28,7 @@ import { fillJobNumber, jobFormField, workCreateSubmit } from './work';
  * labels come from their product owners instead.
  */
 const PLANNING_COPY = {
-  newEntry: 'Kalendereintrag',
+  newEntry: 'Einsatz planen',
   entryDialog: 'Kalendereintrag erstellen',
   internalEntry: 'Interner Termin',
   repeat: 'Wiederholen',
@@ -287,7 +287,12 @@ export function occurrenceStatusConfirmation(page: Page, status: PlanningStatusI
 }
 
 export function seriesExtendedConfirmation(page: Page, addedCount: number): Locator {
-  return visibleText(page, `Serie wurde um sechs Monate verlängert (${addedCount} neue Termine).`);
+  return visibleText(
+    page,
+    addedCount === 1
+      ? 'Serie wurde verlängert: 1 neuer Termin.'
+      : `Serie wurde verlängert: ${addedCount} neue Termine.`,
+  );
 }
 
 /** The notice that a confirmation was refused because the planning facts changed. */

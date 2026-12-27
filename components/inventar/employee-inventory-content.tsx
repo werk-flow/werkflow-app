@@ -1,6 +1,8 @@
 'use client';
 
-import { ListPageContent } from '@/components/shared/list-page';
+import type { ReactElement, ReactNode } from 'react';
+
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { Section, type RegionState } from '@/components/shared/section';
 import { Button } from '@/components/ui/button';
@@ -11,13 +13,38 @@ import type { EmployeeInventoryStock } from '@/lib/inventory/employee-stock-read
 import { formatInventoryQuantity } from '@/lib/inventory/types';
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { TransferStockButton } from './inventory-item-row-parts';
-import { EmployeeStockRow } from './inventory-parts';
+import { EMPLOYEE_INVENTORY, StockRow } from './inventory-parts';
+import { InventoryReadRegion, useLastRead } from './inventory-read';
 
 const PLACES_PER_PAGE = 12;
 
 type Navigation = ReturnType<typeof useListNavigation>;
 
-export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventoryStock }) {
+/** The field worker's page around its results, loaded and failed. */
+export function EmployeeInventoryFrame({ children }: { children: ReactNode }): ReactElement {
+  return <ListPage {...EMPLOYEE_INVENTORY}>{children}</ListPage>;
+}
+
+/**
+ * The field worker's stock. A refresh that fails keeps the last places and an open transfer with
+ * its entries; only a page that never loaded shows the failure alone.
+ */
+export function EmployeeInventoryContent({
+  readKey,
+  stock,
+  failure,
+}: {
+  readKey: string;
+  /** Null when the read failed. */
+  stock: EmployeeInventoryStock | null;
+  failure: string;
+}): ReactElement {
+  const shown = useLastRead(readKey, stock);
+  if (!shown) return <ListPageContent results={{ kind: 'failed', message: failure }} />;
+  return <LoadedStock stock={shown} stale={!stock} />;
+}
+
+function LoadedStock({ stock, stale }: { stock: EmployeeInventoryStock; stale: boolean }) {
   const navigation = useListNavigation();
   useRealtimeRouterRefresh({
     tables: ['inventory_locations', 'inventory_items', 'inventory_stock_levels', 'inventory_page_signals'],
@@ -33,7 +60,11 @@ export function EmployeeInventoryContent({ stock }: { stock: EmployeeInventorySt
     // „Zurück“ from a page that no longer exists leads to the last one that does.
     onPageChange: (page: number) => navigation.navigate({ stock_places_page: Math.min(page, lastPage) }),
   };
-  return <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />;
+  return (
+    <InventoryReadRegion stale={stale}>
+      <ListPageContent results={placesState(stock, navigation)} {...(pagination && { pagination })} />
+    </InventoryReadRegion>
+  );
 }
 
 function placesState(stock: EmployeeInventoryStock, navigation: Navigation): RegionState {
@@ -100,7 +131,7 @@ function PlaceStock({
       {place.rows.length > 0 ? (
         <div className="divide-y" aria-busy={navigation.busy} inert={navigation.busy}>
           {place.rows.map((row) => (
-            <EmployeeStockRow
+            <StockRow
               key={row.id}
               name={row.item.name}
               quantity={formatInventoryQuantity(row.quantity, row.item.unit, 3)}

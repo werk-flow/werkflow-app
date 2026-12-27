@@ -77,7 +77,7 @@ test('the compact week range of the phone header reads alike for every Monday of
     const start = new Date(2026, 9, 26 + offset * 7);
     ranges.add(standIn(formatDateDisplay(start, 'week', 1, true), true));
   }
-  expect([...ranges]).toEqual([week.range]);
+  expect([...ranges]).toEqual([`${week.range} · ${week.title}`]);
 });
 
 test('probe: without the week patterns the clock text splits a range, so the stand-in moves with the run day', () => {
@@ -131,7 +131,7 @@ test('the week target of the Zeiterfassung reads alike on every run day', () => 
       schedules: [],
       conditions: [],
       calendar: EMPTY_HOLIDAY_CALENDAR,
-      employment: { entryDate, exitDate: null },
+      employment: { entryDate, exitDate: null, earlier: [] },
     }).reduce((sum, { targetMinutes }) => sum + targetMinutes, 0),
   );
   expect(totals).toEqual([2400, 1920, 1440, 960, 480, 0, 0]);

@@ -5,24 +5,24 @@ import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admi
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import type { CreateJobInput } from '@/lib/jobs/actions';
-import { JOB_CREATION_REFUSALS, prepareJobCreation } from '@/lib/jobs/creation';
+import { assessNewJob, JOB_CREATION_REFUSALS } from '@/lib/jobs/creation';
 import type { CreateProjectInput } from '@/lib/projects/actions';
 import { PROJECT_CREATION_REFUSALS, projectCreationColumns } from '@/lib/projects/creation';
 import { jobPlanWriteFailure, workWriteFailure } from '@/lib/jobs/write-refusals';
-import { assessNewJobPlan } from '@/lib/planning/job-team-assessment';
 import { CACHE_TAGS } from '@/lib/data/cached';
 import { revalidatePath, updateTag } from 'next/cache';
-import type { ClientType } from '@/lib/jobs/types';
 import {
   type CallerMatchesResult,
   type ClientRequest,
   type ClientRequestResult,
   type ClientRequestRow,
   type ConvertRequestResult,
+  REQUEST_DETAILS_MAX_LENGTH,
   type RequestCategory,
   type RequestCloseReason,
   type RequestSource,
   type RequestUrgency,
+  requestCallerKey,
   toCallerMatch,
   toClientRequest,
 } from '@/lib/requests/types';
@@ -92,7 +92,7 @@ function isEditableStatus(status: string): boolean {
 // keep their meaning (no reference); blank summaries reach `summary_required`.
 const requestFieldsSchema = z.object({
   summary: z.string().max(2000),
-  details: z.string().max(20_000).nullish(),
+  details: z.string().max(REQUEST_DETAILS_MAX_LENGTH).nullish(),
   requestNumber: z.string().max(100).nullish(),
   callerName: z.string().max(300).nullish(),
   callerPhone: z.string().max(100).nullish(),
@@ -137,6 +137,7 @@ const promoteCallerArgumentsSchema = z.object({
       name: z.string().max(300).optional(),
       clientType: z.enum(Constants.public.Enums.client_type).optional(),
       createDespiteMatches: z.boolean().optional(),
+      confirmedCaller: z.string().max(20_000).optional(),
     })
     .optional(),
 });
@@ -469,12 +470,13 @@ const PROMOTE_REFUSALS: ReadonlySet<string> = new Set([
 // Promote an unknown caller into a customer record without retyping: the new
 // customer, its first work site and its contact are created from the captured
 // caller fields and linked immediately. While the caller matches a customer,
-// only a promotion the user confirmed creates another one. A retry under
-// `attemptKey` answers with the request linked to the customer the first
-// promotion made.
+// only a promotion the user confirmed creates another one. Every press names the
+// caller its page shows and creates nothing once another one is saved; a page
+// older than `confirmedCaller` names none. A retry
+// under `attemptKey` answers with the first promotion's customer.
 export async function promoteCallerToClient(
   rawRequestId: string,
-  rawInput?: { name?: string; clientType?: ClientType; createDespiteMatches?: boolean },
+  rawInput?: z.infer<typeof promoteCallerArgumentsSchema>['input'],
   rawAttemptKey?: string,
 ): Promise<ClientRequestResult> {
   const parsedArguments = promoteCallerArgumentsSchema.safeParse({
@@ -501,8 +503,12 @@ export async function promoteCallerToClient(
       return { success: false, error: 'already_matched' };
     }
 
+    const confirmed = input?.confirmedCaller;
+    if (!mayRetryPromotion && confirmed !== undefined && confirmed !== requestCallerKey(request))
+      return { success: false, error: 'request_changed' };
+
     const name = input?.name?.trim() || request.callerName?.trim() || '';
-    if (!name) {
+    if (!mayRetryPromotion && !name) {
       return { success: false, error: 'caller_name_required' };
     }
 
@@ -662,25 +668,18 @@ export async function convertRequestToJob(
       return { success: false, error: 'client_required' };
     }
 
-    const prepared = await prepareJobCreation(
-      { admin, orgId, actorId: userId },
-      input,
-      input.jobNumber ?? '',
-    );
-    if (!prepared.success) return prepared;
-    // The calendar's capacity check of the visit the new job plans with its people.
-    const plan = await assessNewJobPlan({ admin, orgId, job: input });
-    if (!plan.success) return plan;
+    const assessed = await assessNewJob({ admin, orgId, actorId: userId }, input);
+    if (!assessed.success) return assessed;
 
     // One transaction: the job with its team and its visit's assessment, and the converted request, or nothing.
     const { data, error } = await admin.rpc(
       'convert_client_request_to_job_with_visit_assessment',
       rpcArgs('convert_client_request_to_job_with_visit_assessment', {
-        ...prepared.arguments,
+        ...assessed.arguments,
         p_organization_id: orgId,
         p_actor_id: userId,
         p_request_id: requestId,
-        p_visit_assessment: plan.planAssessment,
+        p_visit_assessment: assessed.planAssessment,
         p_attempt_key: attemptKey ?? null,
       }),
     );

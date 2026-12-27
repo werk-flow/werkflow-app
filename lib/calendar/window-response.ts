@@ -9,7 +9,7 @@ import { CALENDAR_ABSENCE_TYPES } from './board';
 const text = z.string();
 const nullableText = text.nullable();
 const reviewStatus = z.enum(['pending', 'approved', 'rejected']);
-const timeEntry = z.object({
+const recordedEntry = z.object({
   id: text,
   userId: text,
   organizationId: text,
@@ -26,6 +26,7 @@ const timeEntry = z.object({
   activitySelection: timeActivitySelectionSchema.optional(),
   standbyContext: z.enum(['on_site', 'remote', 'unspecified']).optional(),
   canonicalSegmentId: text.optional(),
+  endedBreakSegmentId: text.optional(),
   isRunning: z.literal(true).optional(),
   sourceKind: z.enum(['legacy_entry', 'canonical_segment', 'correction_application']).optional(),
   sourceVersion: text.optional(),
@@ -37,6 +38,7 @@ const timeEntry = z.object({
     .optional(),
   isProvisionalCorrection: z.boolean().optional(),
 });
+const timeEntry = recordedEntry.extend({ recorded: z.array(recordedEntry).optional() });
 const job = z.object({
   id: text,
   occurrenceId: text.optional(),

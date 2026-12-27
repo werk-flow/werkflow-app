@@ -1,5 +1,4 @@
 Zeiterfassung
-Zeit nachtragen
 Zeiterfassung
 Zeitkonto
 Übersicht
@@ -9,7 +8,6 @@ Gesamtzeit
 Du bist nicht eingestempelt.
 Tagesziel:
 8 Std.
-Arbeitszeit
 (
 0
 % erreicht)
@@ -22,6 +20,7 @@ Pause
 Schnellzugriff
 Arbeit starten
 Arbeit an Auftrag …
+Fahrt starten
 Heute
 Kalender
 Aufgaben

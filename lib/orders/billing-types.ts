@@ -156,7 +156,13 @@ export type FestpreisSource = {
 
 /** A job's or project's review: its orders' lines or its Abrechnungsgrundlage, its material, its time and its steps. */
 export type BillingReview = {
-  work: BillingWork & { number: string; title: string; href: string };
+  work: BillingWork & {
+    number: string;
+    title: string;
+    href: string;
+    /** The work's customer; the invoice recipient can differ. */
+    customer: { id: string; name: string } | null;
+  };
   orders: { id: string; offerNumber: string; sources: BillingSource[] }[];
   projectOrdered: boolean;
   changes: { id: string; offerNumber: string; title: string; sources: BillingSource[] }[];
@@ -169,6 +175,13 @@ export type BillingReview = {
   time: BillingSource[];
   /** The organization's time revision the approved time was read at; null when it was not read. */
   timeRevision: number | null;
+  /** Time still missing from the step and the one affected job, or the project for several. */
+  omittedTime: {
+    withoutEnd: number;
+    pending: number;
+    targetType: BillingWork['targetType'];
+    href: string;
+  } | null;
   steps: BillingStep[];
 };
 

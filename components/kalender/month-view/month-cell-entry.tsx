@@ -6,12 +6,17 @@ import { cn } from '@/lib/utils';
 import { isStartedOccurrence } from '@/lib/calendar/board';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import type { MonthCellItem } from '@/lib/calendar/month-cell-items';
-import { createSessionFromCalendarBlock } from '@/lib/time-tracking/calendar-blocks';
+import {
+  createSessionFromCalendarBlock,
+  timeBlockFocusKey,
+  type CalendarWorkBlock,
+} from '@/lib/time-tracking/calendar-blocks';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { InteractiveCalendarSession } from '@/lib/time-tracking/types';
 import type { CalendarSurfaceActions } from '../board/types';
 import type { DragSession } from '../drag-engine/drag-engine';
+import { buildEditableBreaks, getBlockWorkMinutes } from '../entry-details-timeline';
 import { CalendarCard } from '../surface/calendar-card';
 import { useClock } from '../surface/use-now-tick';
 import { figureClass } from '@/components/ui/figure';
@@ -20,6 +25,7 @@ type MonthCellEntryProps = {
   item: MonthCellItem;
   /** The popover's full list uses taller rows than the cell. */
   full: boolean;
+  lane?: number | undefined;
   draggable: boolean;
   /** A recorded block the caller may move (`canManageBlock`); false for a visit. */
   canManage: boolean;
@@ -33,14 +39,16 @@ type MonthCellEntryProps = {
 
 /** A visit's line: the card, a drag source that keeps the first assigned person. */
 function monthVisitCard(
-  { draggable, full, nowTick, actions, startDrag }: MonthCellEntryProps,
+  { draggable, full, lane, nowTick, actions, startDrag }: MonthCellEntryProps,
   { job }: Extract<MonthCellItem, { kind: 'job' }>,
 ): React.JSX.Element {
   const sourceUserId = job.assignedUserIds[0] ?? null;
   return (
     <CalendarCard
       job={job}
+      style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
       size="month"
+      compact={!full}
       draggable={draggable}
       locked={isStartedOccurrence(job, nowTick)}
       className={cn('w-full', full ? 'h-7' : 'h-6')}
@@ -68,12 +76,34 @@ function monthVisitCard(
   );
 }
 
+/** The block's working time as its details name it. */
+function blockWorkTime(
+  block: CalendarWorkBlock,
+  nowTick: number,
+  settings: OrganizationTimeTrackingSettings,
+): string {
+  const now = new Date(nowTick);
+  const { breaks = [] } = createSessionFromCalendarBlock(block, now, settings);
+  const blockEnd = block.end ? new Date(block.end) : now;
+  return formatDuration(getBlockWorkMinutes(new Date(block.start), blockEnd, buildEditableBreaks(breaks)));
+}
+
+export function pendingBlock(block: CalendarWorkBlock): boolean {
+  return (
+    block.isPending ||
+    block.sourceEntries.some((entry) => entry.status === 'pending' || entry.status === 'pending_delete')
+  );
+}
+
 /** A recorded block's line: opens the session and, for those who may manage it, drags to another day. */
 function monthBlockLine(
   {
     draggable,
     canManage,
+    full,
+    lane,
     isAdminOrManager,
+    nowTick,
     organizationSettings,
     startDrag,
     onSessionClick,
@@ -81,17 +111,18 @@ function monthBlockLine(
   item: Extract<MonthCellItem, { kind: 'block' }>,
   clock: () => number,
 ): React.JSX.Element {
-  const pending =
-    item.block.isPending ||
-    item.block.sourceEntries.some((entry) => entry.status === 'pending' || entry.status === 'pending_delete');
+  const pending = pendingBlock(item.block);
   const what = isAdminOrManager ? item.name : 'Arbeitszeit';
   const time = `${formatMinutesOfDay(item.startMinutes)}–${item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}`;
   const label = `${what} ${time}`;
+  const workTime = blockWorkTime(item.block, nowTick, organizationSettings);
   return (
     <PlainButton
       type="button"
       focusAppearance="surface"
+      style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
       data-time-block={item.block.id}
+      data-focus-key={timeBlockFocusKey(item.block)}
       className={cn(
         'flex h-6 w-full min-w-0 items-center gap-1 rounded-sm border px-1.5 text-left text-xs',
         pending
@@ -99,7 +130,8 @@ function monthBlockLine(
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
         draggable && canManage && !item.block.isOpen && 'cursor-grab active:cursor-grabbing',
       )}
-      aria-label={`${label}, ${formatDuration(item.endMinutes - item.startMinutes)}`}
+      title={`${label}, ${workTime}`}
+      aria-label={`${label}, ${workTime}`}
       onClick={() =>
         onSessionClick(createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings))
       }
@@ -120,10 +152,16 @@ function monthBlockLine(
       }}
     >
       <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span className="truncate">
-        {what}{' '}
-        <span className={figureClass('entry')}>
-          {time} · {formatDuration(item.endMinutes - item.startMinutes)}
+      <span
+        className={cn('flex min-w-0 flex-1 items-center gap-1', !full && 'h-4 flex-wrap overflow-hidden')}
+      >
+        <span className="min-w-5 flex-1 truncate">{what}</span>{' '}
+        <span className={figureClass('entry', cn('shrink-0 whitespace-nowrap', !full && 'hidden xl:block'))}>
+          {time}
+        </span>
+        <span className={figureClass('entry', cn('truncate', !full && 'hidden 2xl:block'))}>
+          {' '}
+          · {workTime}
         </span>
       </span>
     </PlainButton>

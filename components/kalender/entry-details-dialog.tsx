@@ -42,6 +42,7 @@ interface EntryDetailsDialogProps {
   currentUserRole: OrgRole;
   currentUserId?: string | undefined;
   onRefresh: () => void;
+  reviewOnCard?: boolean;
   startInEditMode?: boolean | undefined;
   jobName?: string | null | undefined;
   entryUserRole?: OrgRole | undefined;
@@ -55,6 +56,7 @@ function useEntryDetailsDialog({
   currentUserRole,
   currentUserId,
   onRefresh,
+  reviewOnCard,
   startInEditMode = false,
   jobName,
   entryUserRole,
@@ -68,17 +70,16 @@ function useEntryDetailsDialog({
   const { resolvedJob, jobDetailUrl } = useEntryDetailsResolvedJob({ open, session, jobName });
   const editFormId = useId();
   const closedPeriods = useClosedTimePeriods(snapshot.entryOrganizationId, open);
-  const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open);
-  const { canEdit, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } = getEntryDetailsPermissions(
-    {
+  const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open && !reviewOnCard);
+  const { canEdit, editsByCorrectionOnly, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } =
+    getEntryDetailsPermissions({
       snapshot,
       currentUserRole,
       currentUserId,
       entryUserRole,
       closedPeriods,
       approvalHolder,
-    },
-  );
+    });
   const draft = useEntryDetailsDraft({ open, startInEditMode: startInEditMode && canEdit, snapshot });
   const breaks = useEntryDetailsDisplayedBreaks(snapshot, draft);
 
@@ -98,7 +99,7 @@ function useEntryDetailsDialog({
       displayedBreaks: breaks.displayedBreaks,
       closedPeriods,
     });
-  const handleDelete = () => deleteEntryDetailsBlock(commandContext, snapshot);
+  const handleDelete = () => deleteEntryDetailsBlock(commandContext, snapshot, draft);
   const handleReview = (decision: 'approved' | 'rejected') =>
     reviewEntryDetailsEntries(commandContext, pendingEntries, decision);
   const handleNavigate = (url: string) => {
@@ -112,7 +113,7 @@ function useEntryDetailsDialog({
     snapshot,
     editFormId,
     canEdit,
-    canApprove,
+    canApprove: !reviewOnCard && canApprove,
     hasPendingEntry,
     inClosedPeriod,
     draft,
@@ -126,6 +127,7 @@ function useEntryDetailsDialog({
       resolvedJob,
       jobDetailUrl,
       canEdit,
+      editsByCorrectionOnly,
       onNavigate: handleNavigate,
     },
   };
@@ -144,7 +146,13 @@ export function EntryDetailsDialog(props: EntryDetailsDialogProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Eintrag Details</DialogTitle>
-          <DialogDescription>{getEntryDetailsDescription(session, snapshot.isOrphan)}</DialogDescription>
+          <DialogDescription>
+            {getEntryDetailsDescription(
+              session,
+              snapshot.isOrphan,
+              details.contentProps.breaks.totalWorkMinutes,
+            )}
+          </DialogDescription>
         </DialogHeader>
 
         <DialogBody className="space-y-4">

@@ -127,7 +127,7 @@ A task is a worktree, a branch and one small PR per problem ([decision 0012](doc
 - Level 1, behavior, the default: `astra-loop`.
 - Level 2, security, auth, RLS, a migration, personal data, deletion, time, payroll or money: `astra-loop`, then [the broker's](docs/technical/coderabbit.md#the-coderabbit-queue) external review.
 
-After `bun run check:changed`, open a draft with the `file-pr` skill, run the level's `astra-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the merge is the owner's.
+After [the focused tests](docs/technical/testing.md#run-checks-while-you-work), open a draft with the `file-pr` skill, run the level's `astra-loop`, `gh pr ready`, and babysit it with `watch_pull_request` until [the merge gate](docs/technical/coderabbit.md#the-merge-gate) holds. Its thread squash-merges it, unless the merge is the owner's.
 
 ## Language
 
@@ -143,4 +143,4 @@ Domain terms, each defined by its feature spec: `Auftrag` (work order), `Projekt
 - Generated types (`packages/database-types/database.types.ts`) and live Supabase inspection outrank every schema description.
 - A schema change follows [the migration rule](docs/technical/environments.md#the-migration-rule): one expand-only migration per PR at most.
 - The stack is settled ([decision 0001](docs/decisions/0001-infrastructure-stack.md)). Propose no provider migration without a superseding decision.
-- `main` is staging on DEV, `production` is PROD. `release` ships a green `main` weekdays by 05:00 Berlin; `rollback` is the way back ([release and rollback](docs/technical/environments.md#release-and-rollback)).
+- `main` is staging. `production` serves customers. `release` ships a green `main` weekdays by 05:00 Berlin. Use `rollback` to revert ([release and rollback](docs/technical/environments.md#release-and-rollback)).

@@ -1,12 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 import {
   boardCell,
+  boardHead,
   boardHighlight,
   boardRowCard,
+  boardScroller,
   card,
   dragGhost,
   dragPointer,
   expectBanner,
+  expectNewWarningUnconfirmed,
+  loadingRow,
   isDragging,
   openCalendarContract,
   saving,
@@ -74,6 +79,134 @@ test('a confirmed drop offers Undo, which writes the inverse and reports its own
   await expectBanner(page, 'Rückgängig war nicht möglich');
   await expect(saving(page)).toHaveText('frei');
 });
+
+// Another person may change the visit while a card or a form shows it. Each write names the visit it was made
+// against, so the server can refuse it; `lib/planning/save-waits.test.ts` holds the comparison.
+test('a drop and its Undo name the visit they were made against', async ({ page }) => {
+  const stale = 'Der Termin wurde inzwischen geändert. Die aktuelle Ansicht wurde geladen.';
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  await dragPointer(page, card(page, TITLE), boardCell(page, 'r2', '2026-09-08'));
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0]?.input)).toMatchObject({
+    shown: { version: 3, employeeRecordIds: ['r1'] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+  await expect.poll(() => writeCount(page)).toBe(2);
+  // The save answered with version 4 and left the visit with the second person.
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    selectedEmployeeRecordIds: ['r1'],
+    shown: { version: 4, employeeRecordIds: ['r2'] },
+  });
+  const before = await reads();
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'failure', 'stale_occurrence'));
+  await expectBanner(page, stale);
+  await expect(boardRowCard(page, 'r2', TITLE)).toBeVisible();
+  await expect.poll(reads).toBeGreaterThan(before);
+});
+
+const ALEX_RECORD = '00000000-0000-4000-8000-000000000001';
+
+async function openEditForm(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Karten öffnen' }).click();
+  await page.evaluate((alex) => {
+    window.planningOptionContract.answer = [
+      { value: alex, label: 'Alex Test', description: undefined, userId: 'worker' },
+      {
+        value: '00000000-0000-4000-8000-000000000002',
+        label: 'Bea Zwei',
+        description: undefined,
+        userId: 'worker-2',
+      },
+    ];
+  }, ALEX_RECORD);
+  await card(page, TITLE).click();
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  return page.getByRole('dialog', { name: 'Geplanten Termin bearbeiten' });
+}
+
+test('a form refused because the visit changed keeps its input, and closing it brings the current visit without a live event', async ({
+  page,
+}) => {
+  const dialog = await openEditForm(page);
+  const duration = dialog.getByRole('textbox', { name: 'Dauer' });
+  await duration.fill('3');
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0]?.input)).toMatchObject({
+    estimatedDurationMinutes: 180,
+    shown: { version: 3, employeeRecordIds: [ALEX_RECORD] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
+  await expect(
+    dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
+  ).toBeVisible();
+  await expect(duration).toHaveValue('3');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await switchScheme(page, colorScheme);
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settleTransitions(page);
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: test.info().outputPath(`stale-visit-${width}-${colorScheme}.png`) });
+    }
+  }
+  // No live event arrives here: closing the form closes the outdated card and reads the plan itself.
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  const before = await reads();
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
+  await card(page, TITLE).click();
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(2);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[1]?.input)).toMatchObject({
+    plannedTime: '11:00',
+    shown: { version: 5, employeeRecordIds: [ALEX_RECORD] },
+  });
+  await page.evaluate(() => window.calendarWriteContract.complete(1, 'success'));
+  await expectBanner(page, 'Termin wurde angepasst.');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the form cancels the visit it showed, and a refusal closes with a fresh calendar', async ({ page }) => {
+  const dialog = await openEditForm(page);
+  const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
+  await dialog.getByRole('button', { name: 'Termin absagen' }).click();
+  await dialog.getByRole('textbox', { name: 'Begründung' }).fill('Kunde hat abgesagt');
+  await dialog.getByRole('button', { name: 'Status speichern' }).click();
+  await expect.poll(() => writeCount(page)).toBe(1);
+  expect(await page.evaluate(() => window.calendarWriteContract.calls[0])).toMatchObject({
+    kind: 'status',
+    input: { status: 'cancelled', shownVersion: 3 },
+  });
+  const before = await reads();
+  await page.evaluate(() => window.calendarWriteContract.complete(0, 'failure', 'stale_occurrence'));
+  await expect(
+    dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect.poll(reads).toBe(before + 1);
+  await expect(card(page, TITLE)).toContainText('11:00');
+});
+
+for (const from of ['the button', 'a field'] as const) {
+  test(`a visit whose warnings changed meanwhile is not saved by a second Enter from ${from}`, async ({
+    page,
+  }) => {
+    const dialog = await openEditForm(page);
+    const save = dialog.getByRole('button', { name: 'Änderung speichern' });
+    const duration = dialog.getByRole('textbox', { name: 'Dauer' });
+    // The field writes 1,50 as 1,5 when it loses the focus. The warning must outlast that.
+    await duration.fill('1,50');
+    const sender = from === 'the button' ? save : duration;
+    await sender.press('Enter');
+    await expectNewWarningUnconfirmed(page, dialog, { from: sender, confirm: save });
+  });
+}
 
 test('a transport rejection restores the card and names the connection', async ({ page }) => {
   await dragPointer(page, card(page, TITLE), boardCell(page, 'r1', '2026-09-10'));
@@ -187,6 +320,150 @@ test('capacity and recorded time stay below occupied lanes in both densities', a
     expect(actualBox.y).toBeGreaterThanOrEqual(lastCard.y + lastCard.height);
     expect(actualBox.x + actualBox.width).toBeLessThanOrEqual(capacityBox.x);
   }
+});
+
+test('a narrow day wraps enlarged hours below the cards without covering either figure', async ({ page }) => {
+  await page.getByRole('button', { name: 'Volle Zeile', exact: true }).click();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '125%';
+  });
+  const cell = boardCell(page, 'r1', '2026-09-08');
+  const actual = await cell.getByText('Ist 1 h', { exact: true }).boundingBox();
+  const planned = await cell.getByText('9 h / 8 h', { exact: true }).boundingBox();
+  const last = await card(page, 'Zweiter Auftrag').boundingBox();
+  if (!actual || !planned || !last) throw new Error('Missing narrow day geometry');
+  expect(actual.y).toBeGreaterThanOrEqual(last.y + last.height);
+  expect(planned.y).toBeGreaterThanOrEqual(actual.y + actual.height);
+});
+
+test('the loading week has the head, the columns and the row heights of the board', async ({ page }) => {
+  await page.getByRole('button', { name: 'Ladeansicht', exact: true }).click();
+  const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+  await expect(loading).toBeVisible();
+  // Hidden from assistive technology, so found by its attributes.
+  const boxes = (grid: Locator) =>
+    grid.locator('[role="columnheader"]').evaluateAll((cells) =>
+      cells.map((cell) => {
+        const { x, width, height } = cell.getBoundingClientRect();
+        return { text: cell.textContent, x, width, height };
+      }),
+    );
+  const board = page.getByRole('grid', { name: 'Plantafel' });
+  const head = await boxes(board);
+  expect(head).toHaveLength(8);
+  expect(await boxes(loading)).toEqual(head);
+  const height = async (row: Locator) => (await row.boundingBox())?.height;
+  const oneCard = board.locator('[data-board-row="r1"]');
+  // Give the title room for one line. Extra lines and warnings can grow a ready card.
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await boardScroller(page).evaluate((element) => {
+    element.style.width = '100%';
+  });
+  for (const compact of [false, true]) {
+    if (compact) await page.getByRole('button', { name: 'Kompakte Zeilen', exact: true }).click();
+    expect(await height(loadingRow(loading, 1))).toBe(await height(oneCard));
+  }
+});
+
+test('a sticky name cannot receive a drop on the day hidden behind it', async ({ page }) => {
+  await boardScroller(page).evaluate((element) => {
+    element.style.width = '600px';
+    element.scrollLeft = 290;
+  });
+  const name = page.getByRole('rowheader', { name: /Bea Zwei/ });
+  await dragPointer(page, card(page, 'Zweiter Besuch'), name, {
+    beforeRelease: async () => {
+      await expect(isDragging(page)).toHaveCount(1);
+      await expect(boardHighlight(page)).toBeHidden();
+    },
+  });
+  expect(await writeCount(page)).toBe(0);
+});
+
+test('a week reveals today even when the previous view left a scroll offset', async ({ page }) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const scroller = boardScroller(page);
+  await scroller.evaluate((element) => {
+    element.style.width = '600px';
+    element.scrollLeft = 300;
+  });
+  await expect(scroller).toHaveJSProperty('scrollLeft', 300);
+  await page.getByRole('button', { name: 'Eine Woche', exact: true }).click();
+  const corner = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
+  const today = await boardHead(page, '2026-09-08').boundingBox();
+  if (!corner || !today) throw new Error('Missing week header');
+  expect(today.x).toBeGreaterThanOrEqual(corner.x + corner.width);
+});
+
+test('a narrow week opens on today and leaves a manual scroll alone', async ({ page }) => {
+  const toggle = page.getByRole('button', { name: 'Telefonansicht' });
+  await toggle.click();
+  // Remount the desktop grid in a pane too narrow even for the first two days.
+  const scroller = boardScroller(page);
+  await scroller.evaluate((element) => {
+    element.style.width = '360px';
+  });
+  await toggle.click();
+  const head = boardHead(page, '2026-09-08');
+  await expect(head).toBeInViewport({ ratio: 1 });
+  const date = await head.getByText('Di 08.09.', { exact: true }).boundingBox();
+  const badge = await head.getByText('Heute').boundingBox();
+  if (!date || !badge) throw new Error('Missing date or today marker');
+  expect(badge.y).toBe(date.y);
+  await scroller.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await page.getByRole('button', { name: 'Kompakte Zeilen' }).click();
+  await expect(scroller).toHaveJSProperty('scrollLeft', 0);
+});
+
+test('a name says the planned hours of the week', async ({ page }) => {
+  const name = page.getByRole('rowheader', { name: /Alex Test/ });
+  await expect(name).toContainText('2/56 Std.');
+  await expect(name).toContainText('2 von 56 Std. geplant');
+});
+
+test('today is one frame around its column, from the head through the rows, and takes no pointer', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const head = boardHead(page, '2026-09-08');
+  await expect(head).toContainText('Heute');
+  const cell = boardCell(page, 'r2', '2026-09-08');
+  const frames = page.getByRole('grid', { name: 'Plantafel' }).locator('.border-primary-text');
+  await expect(frames).toHaveCount(2);
+  const column = await head.boundingBox();
+  const cellBox = await cell.boundingBox();
+  if (!column || !cellBox) throw new Error('Missing board geometry');
+  for (const frame of await frames.all()) {
+    const box = await frame.boundingBox();
+    expect(box?.x).toBeCloseTo(column.x, 0);
+    expect(box?.width).toBeCloseTo(column.width, 0);
+  }
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-board-cell]')?.getAttribute('data-date'),
+    { x: cellBox.x + 1, y: cellBox.y + cellBox.height / 2 },
+  );
+  expect(hit).toBe('2026-09-08');
+});
+
+test('the head and the names stay in view while four weeks scroll', async ({ page }) => {
+  await page.getByRole('button', { name: 'Vier Wochen', exact: true }).click();
+  const name = page.getByRole('rowheader', { name: /Alex Test/ });
+  const before = await name.boundingBox();
+  const scroller = boardScroller(page);
+  const moved = await scroller.evaluate((element) => {
+    element.scrollLeft = 900;
+    return element.scrollLeft;
+  });
+  expect(moved).toBe(900);
+  expect((await name.boundingBox())?.x).toBe(before?.x);
+  const hit = await name.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width - 4, y + height / 2));
+  });
+  expect(hit, 'a card or a day cell covers the name').toBe(true);
 });
 
 test('an absence bar paints above the day cells: its label is the hit-test target at its center', async ({

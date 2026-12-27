@@ -66,6 +66,21 @@ export function monthDayPopover(page: Page, dateIso: string): Locator {
   return page.locator(`[data-month-day-popover="${dateIso}"]`);
 }
 
+/** A day's cell in the week grid's head. */
+export function boardHead(page: Page, dateIso: string): Locator {
+  return view(page).locator(`[data-board-column="${dateIso}"]`);
+}
+
+/** The region that scrolls the week grid both ways. */
+export function boardScroller(page: Page): Locator {
+  return page.locator('[data-calendar-scroll-container]');
+}
+
+/** A person's row of the loading week; hidden from assistive technology, so found by its attributes. */
+export function loadingRow(loading: Locator, index: number): Locator {
+  return loading.locator('[role="rowgroup"] > [role="row"]').nth(index);
+}
+
 /** The engine's ghost lives in the provider's portal, outside the region. */
 export function dragGhost(page: Page): Locator {
   return page.locator('[data-calendar-drag-ghost]');
@@ -141,4 +156,40 @@ export function saving(page: Page): Locator {
 
 export async function expectBanner(page: Page, text: string): Promise<void> {
   await expect(page.getByRole('alert').getByText(text, { exact: false })).toBeVisible();
+}
+
+/**
+ * The open write is refused with a warning, and the confirmed one with another warning, because the planning
+ * situation changed meanwhile. `from` sends the confirmation with Enter. A second Enter must not confirm the
+ * new warning with the old reason; `confirm`, pressed on purpose, does.
+ */
+export async function expectNewWarningUnconfirmed(
+  page: Page,
+  dialog: Locator,
+  { from, confirm }: { from: Locator; confirm: Locator },
+): Promise<void> {
+  const [first, second] = [
+    'Überschneidet sich mit Kessel tauschen.',
+    'Ist an diesem Tag im Urlaub.',
+  ] as const;
+  const confirmed = (index: number): Promise<unknown> =>
+    page.evaluate((at) => window.calendarWriteContract.calls[at]?.input, index);
+  await expect.poll(() => writeCount(page)).toBe(1);
+  await page.evaluate((text) => window.calendarWriteContract.warn(0, 'planning_warning', text), first);
+  await expect(dialog.getByText(first)).toBeVisible();
+  await dialog.getByRole('textbox', { name: /Begründung/ }).fill('Der Kunde wartet auf die Heizung');
+  await from.press('Enter');
+  await expect.poll(() => writeCount(page)).toBe(2);
+  expect(await confirmed(1)).toMatchObject({ assessmentFingerprint: first });
+
+  await page.evaluate((text) => window.calendarWriteContract.warn(1, 'stale_assessment', text), second);
+  await expect(dialog.getByText(second)).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm).toBeEnabled();
+  expect(await writeCount(page)).toBe(2);
+
+  await confirm.press('Enter');
+  await expect.poll(() => writeCount(page)).toBe(3);
+  expect(await confirmed(2)).toMatchObject({ assessmentFingerprint: second });
 }

@@ -17,7 +17,7 @@ export function InvoiceFactLink({
     <Link
       href={href}
       className={cn(
-        'font-semibold text-primary-text hover:underline',
+        'font-semibold text-primary-text hover:underline focus-control',
         PRESS_FEEDBACK_CLASS,
         kind === 'customer' && 'text-base',
       )}

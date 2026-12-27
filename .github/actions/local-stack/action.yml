@@ -3,8 +3,8 @@ description: >-
   Starts the Supabase CLI stack on the runner with every committed migration
   applied, and points .env.local at it (docs/technical/environments.md, "The
   local test stack"). The stack's keys are the CLI's shared local defaults.
-  The steps are scripts/ci/prepare.ts stack-ports, stack, stack-environment and env, which
-  every other runner takes too; this action adds GitHub's caches around them.
+  The steps are scripts/ci/prepare.ts stack-ports, stack, stack-environment and env;
+  this action adds GitHub's caches around them.
 inputs:
   save-images:
     description: Save the pulled images to the cache in a run on main; one job per run does it.
@@ -30,7 +30,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .env.local-stack-backup
-        key: supabase-environment-v1-2.121.0-${{ hashFiles('supabase/config.toml') }}
+        key: supabase-environment-v1-2.122.1-${{ hashFiles('supabase/config.toml') }}
 
     - name: Decide whether to start the stack
       id: start
@@ -56,7 +56,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/supabase-images.tar
-        key: supabase-images-v3-ghcr-2.121.0-${{ hashFiles('supabase/config.toml') }}
+        key: supabase-images-v3-ghcr-2.122.1-${{ hashFiles('supabase/config.toml') }}
 
     - name: Load the stack images
       if: steps.start.outputs.start == 'true' && steps.images.outputs.cache-hit == 'true'

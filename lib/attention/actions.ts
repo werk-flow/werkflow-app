@@ -34,6 +34,8 @@ import { deriveOverdueJobTasks } from './job-tasks';
 import { deriveKiApprovalTasks } from './ki-approval-tasks';
 import { deriveMaintenanceDueTasks } from './maintenance-due-tasks';
 import { deriveOrderExtraTasks } from './extra-tasks';
+import { deriveAccountDeletionTasks } from './account-deletion-tasks';
+import { deriveRefusedPhoneTasks } from './refused-phone-tasks';
 import { deriveVisitReportTasks } from './visit-report-tasks';
 import { readAttentionFirstSets, type AttentionFirstSets } from './first-sets';
 import { deriveSiteAccessProposalTasks } from './site-access-tasks';
@@ -282,6 +284,8 @@ async function deriveAttention(context: ActionContext): Promise<DerivedAttention
     ...deriveOrderExtraTasks(first),
     ...deriveKiApprovalTasks(context, first),
     ...deriveVisitReportTasks(first),
+    ...deriveAccountDeletionTasks(context, first),
+    ...deriveRefusedPhoneTasks(first),
   ];
   return {
     businessDate,
@@ -338,9 +342,8 @@ export async function getAttentionOverview(): Promise<AttentionOverviewResult> {
 export type AttentionCountsResult = ActionResult<{ counts: AttentionCounts }>;
 
 /**
- * Unified badge counts. Uses the same derivation as the overview so the badge
- * can never count an item its viewer cannot act on. A loader runs only
- * while its first set is not empty: the steady state is one read.
+ * The badge counts the same tasks as the overview, including fallback reviews for Admins.
+ * A loader runs only while its first set is not empty: the steady state is one read.
  */
 export async function getAttentionCounts(): Promise<AttentionCountsResult> {
   try {

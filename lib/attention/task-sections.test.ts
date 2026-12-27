@@ -25,6 +25,24 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
   },
   { sourceType: 'organization_join_request', sourceId: 'join-1', personName: 'Jo Neu', email: null },
   {
+    sourceType: 'account_deletion_request',
+    sourceId: 'deletion-1',
+    userId: 'user-1',
+    personName: 'Max Muster',
+    requestedAt: '2026-11-10T08:00:00Z',
+  },
+  {
+    sourceType: 'field_sync_refusal',
+    sourceId: 'refusal-1',
+    personName: 'Mara Monteurin',
+    workName: 'Stempelzeit',
+    reason: 'Der Monat ist bereits abgeschlossen.',
+    capturedAt: '2026-11-10T06:00:00Z',
+    jobNumber: null,
+    jobTitle: null,
+    links: [],
+  },
+  {
     sourceType: 'maintenance_due',
     sourceId: 'maintenance-1',
     equipmentLabel: 'Gasbrennwertkessel',
@@ -208,17 +226,19 @@ const TASK_OF_EVERY_KIND: AttentionTask[] = [
 ];
 
 describe('groupAttentionTasks', () => {
-  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, visits to check, jobs past their last visit, due maintenance and open Anfragen follow; Nachträge after the Arbeitsnachweise; handovers last', () => {
+  test('overdue callbacks lead; time approvals, vacation requests, visits to replan, visits to check, refused phone work, jobs past their last visit, due maintenance and open Anfragen follow; Nachträge after the Arbeitsnachweise; handovers last', () => {
     expect(groupAttentionTasks(TASK_OF_EVERY_KIND).map((section) => section.key)).toEqual([
       'callback',
       'time',
       'vacation',
       'visitReplan',
       'visitReview',
+      'refusedPhoneWork',
       'overdueJob',
       'dueMaintenance',
       'request',
       'joinRequest',
+      'accountDeletion',
       'siteAccess',
       'dispatchAcknowledgement',
       'dispatchChallenge',
@@ -246,15 +266,17 @@ describe('groupAttentionTasks', () => {
 });
 
 describe('groupOfficeStartTasks', () => {
-  test('the office start shows every Aufgaben section in its order but the time and vacation approvals', () => {
+  test('the office start shows every Aufgaben section in its order but the time and vacation approvals, account deletions and refused phone work', () => {
     const keys = groupOfficeStartTasks(TASK_OF_EVERY_KIND).map((section) => section.key);
     expect(keys).toEqual(
       groupAttentionTasks(TASK_OF_EVERY_KIND)
         .map((section) => section.key)
-        .filter((key) => key !== 'time' && key !== 'vacation'),
+        .filter((key) => !['time', 'vacation', 'accountDeletion', 'refusedPhoneWork'].includes(key)),
     );
     expect(keys).not.toContain('time');
     expect(keys).not.toContain('vacation');
+    expect(keys).not.toContain('accountDeletion');
+    expect(keys).not.toContain('refusedPhoneWork');
   });
 
   test('each section opens Aufgaben at its own place', () => {

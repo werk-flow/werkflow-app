@@ -15,11 +15,10 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ### Add Realtime data
 
-1. Confirm the UI needs live updates a route refresh cannot serve.
-2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
-3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
-
-Wrong turn: publishing a ledger or link table. Publish the mutable owning root, so one row signals one authoritative read.
+1. Confirm a route refresh falls short. Publish the mutable root, never its ledger or links. Grant `authenticated` SELECT on `organization_id`.
+2. Add the table to `supabase_realtime` (INSERT and UPDATE only). Set `REPLICA IDENTITY USING INDEX` on a unique `(id, organization_id)` index. Reuse a constraint or create `<table>_replident_idx`.
+3. Copy the `emit_realtime_deletion` trigger and its organization teardown guard from `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`. For select-own rows, omit the trigger and list the table in `OWN_USER_REALTIME_TABLES`. Notices reach every member.
+4. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check` for publication, filter and identity errors.
 
 ### Add a list
 
@@ -75,7 +74,7 @@ Wrong turn: your own channel, interval or focus listener, which races the shared
 
 ## Verify your work
 
-1. Run `bun run check:changed`, `bun run test:ui`, and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
+1. Run `bun run test:ui` and each lab or wall-clock group `bun run test:plan` names ([performance](performance.md#how-to-work)).
 2. Look at the change in the browser: the first frame after the click, the confirmed state, a failed write, and a second signed-in session.
 3. Record in the slice record whether a new reader may be cached across requests, with the reason.
 
@@ -128,11 +127,12 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ## Realtime model
 
-- The transport is `postgres_changes` on one channel per organization. `components/realtime/realtime-provider.tsx` owns the channel and binds every table in `REALTIME_TABLES`. WerkFlow support's provider (`SupportRealtimeProvider`) binds only the user's rows of `problem_report_signals`.
-- Events are invalidation signals that never authorize a record read. A client-supplied organization filter is no authorization boundary.
+- `components/realtime/realtime-provider.tsx` filters every `REALTIME_TABLES` binding on one `postgres_changes` channel per organization. `SupportRealtimeProvider` binds only the user's `problem_report_signals`.
+- Profile edits write `profile_signals` per membership in the same transaction. Deletions reach members even before the first edit. Only managers receive retained personnel signals. Employees see name changes through active and upcoming shifts. The previous release still needs `profiles` published.
+- Neither an event nor a client filter authorizes a read.
 - An INSERT or UPDATE event reaches a receiver only while it may select the primary key, and carries only the columns it may select. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
 - Supabase applies RLS to INSERT and UPDATE events, not to raw DELETE events, so the publication carries only those two. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire and are no replay log. Application and publication changes roll out together.
-- Each feature publishes the mutable rows that signal a new authoritative read. Immutable revisions, links and ledgers stay unpublished and touch an owning root ([data model](data-model.md)). A published row never becomes a second cache. Employees cannot select customers, sites or contacts. An edit their job page shows writes one `job_equipment_signals` row per affected employee; the save survives its failure. A provider mounted on every page filters events to the rows it shows.
+- Immutable revisions, links and ledgers touch a published root ([data model](data-model.md)). Published rows never serve as a cache. Employees cannot select customers, sites or contacts. An edit their job page shows writes one `job_equipment_signals` row per affected employee; the save survives its failure. A provider mounted on every page filters events to the rows it shows.
 - The project-detail delete-exit watcher alone may use the raw event.
 - WerkFlow KI's chat is the owner's exception (decision 31) to the Broadcast ban: a private topic per thread, sent by the server, joined only by its author through `components/ki/use-ki-live.ts` ([AI automations](../features/ai-automations.md)).
 
@@ -140,8 +140,9 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-- `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
-- Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
+- `lib/data/background-reads.ts` is the closed registry: each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
+- Every such GET returns a private, non-cacheable response.
+- A background read whose connection breaks before an answer repeats once after a second, unless offline or aborted (`lib/data/repeat-broken-read.ts`).
 
 ### Live list pages
 
@@ -162,7 +163,7 @@ The two live-view hooks implement the contract; a surface never re-implements it
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 
-The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. Failed reads follow rule 5. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
+The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
 
 ## Latency targets
 

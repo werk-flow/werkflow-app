@@ -190,6 +190,8 @@ export function RecordStacks({
   );
   const files = afterFacts && (
     <aside
+      // Two side regions on one page need a name to tell them apart.
+      aria-label={afterMain ? 'Weitere Angaben' : undefined}
       data-pattern-region={afterMain ? undefined : 'side'}
       className={cn('record-fold record-stack contents', afterMain ? 'record-extra' : 'record-only')}
     >

@@ -38,6 +38,111 @@ test('only an article with a unit outside the list shows „Einheit prüfen“, 
   }
 });
 
+test('a failed refresh keeps the open article dialog with its entries and the last list', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  // The open dialog hides the page behind it from assistive technology.
+  const stale = page.getByRole('status', { includeHidden: true }).filter({ hasText: 'nicht aktualisiert' });
+  const article = page.getByRole('row', { name: new RegExp(LISTED) });
+  await page.getByRole('button', { name: 'Artikel anlegen', exact: true }).click();
+  const name = page.getByRole('dialog', { name: 'Artikel anlegen' }).getByRole('textbox', { name: /^Name/ });
+  await name.fill('Edelstahlbogen 22 mm');
+
+  await answer('failed');
+  await expect(stale).toHaveCount(1);
+  await expect(name).toHaveValue('Edelstahlbogen 22 mm');
+  await answer('loaded');
+  await expect(stale).toHaveCount(0);
+  await expect(name).toHaveValue('Edelstahlbogen 22 mm');
+  await page.keyboard.press('Escape');
+
+  // Another query's failed read shows no articles of the query before.
+  await expect(article).toBeVisible();
+  await answer('other-query-failed');
+  await expect(page.getByRole('alert')).toContainText('Das Inventar konnte nicht geladen werden');
+  await expect(article).toHaveCount(0);
+});
+
+test('the retry of a failed refresh stays busy until its read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerInventoryRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerInventoryRead(next), read);
+  const stale = page.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  const retry = stale.getByRole('button', { name: /Erneut versuchen/ });
+  await answer('failed');
+  for (const next of ['failed', 'loaded'] as const) {
+    await retry.click();
+    // The click's own frame is busy in any case; the frames after it show whether the read is followed.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+    expect(await retry.isDisabled()).toBe(true);
+    await answer(next);
+    if (next === 'failed') await expect(retry).toBeEnabled();
+    else await expect(stale).toHaveCount(0);
+  }
+});
+
+test('the header names no filtered count before the filtered read answers', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+  const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+  await expect(count).toHaveCount(0);
+  await page.getByRole('button', { name: /^Typ: Alle/ }).click();
+  await page.getByRole('radio', { name: 'Werkzeug', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /^Typ: Alle/ })).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+});
+
+for (const next of ['Alle Typen', 'Werkzeug']) {
+  test(`the previous count disappears while switching from Material to ${next}`, async ({ page }) => {
+    await openContractFixture(page, 'inventory-refresh', { heading: 'Inventar', stylesheet: true });
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('material'));
+    const count = page.getByRole('status', { name: 'Eintragsanzahl' });
+    await expect(count).toHaveText('1–1 von 1');
+    const type = page.getByRole('button', { name: 'Typ: Material', exact: true });
+    await type.click();
+    await page.getByRole('radio', { name: next, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(type).toHaveCount(0);
+    await expect(count).toHaveCount(0);
+  });
+}
+
+test('a narrow table keeps type and reserved amount without their columns', async ({ page }) => {
+  await openUnitFixture(page);
+  const row = page.getByLabel(`Zeile ${LISTED}`);
+  const reserved = row.getByRole('cell', { name: / reserviert$/ });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(row.getByRole('cell')).toHaveCount(7);
+  await expect(row.getByRole('cell', { name: `${LISTED} Material` })).toHaveCount(1);
+  await expect(reserved).toHaveCount(1);
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await expect(row.getByRole('cell')).toHaveCount(9);
+  await expect(reserved).toHaveCount(0);
+});
+
+test('a Lager keeps a short amount on one line and offers a count only while it is active', async ({
+  page,
+}) => {
+  await openUnitFixture(page);
+  const amount = page.getByRole('region', { name: 'Hauptlager' }).getByText('4 Meter', { exact: true });
+  await expect(amount).toBeVisible();
+  const lines = await amount.evaluate((element) => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getClientRects().length;
+  });
+  expect(lines).toBe(1);
+  await expect(page.getByRole('button', { name: 'Hauptlager zählen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Altlager' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Altlager zählen' })).toHaveCount(0);
+});
+
 test('the chosen stock direction changes the effect and Enter saves only the corrected quantity', async ({
   page,
 }) => {

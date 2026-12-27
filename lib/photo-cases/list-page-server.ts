@@ -1,0 +1,97 @@
+import 'server-only';
+
+import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { readInBatches } from '@/lib/supabase/query-batches';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
+import type { PhotoCaseListQuery, PhotoCasePage } from './list-page';
+import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate, type PhotoCaseStage } from './stages';
+
+/** How many customers are in one stage, by the stored times that make it. */
+async function countStage(admin: AdminClient, organizationId: string, stage: PhotoCaseStage) {
+  const { reached, open } = stageColumns(stage);
+  let customers = admin
+    .from('photo_cases')
+    .select('id', { count: 'exact' })
+    .eq('organization_id', organizationId)
+    .not(reached, 'is', null);
+  for (const column of open) customers = customers.is(column, null);
+  const { count, error } = await customers.limit(1);
+  if (error || count === null) throw new Error('photo_case_count_failed');
+  return [stage, count] as const;
+}
+
+/** One page of a stage's customers, the last to reach it first. A further link moves nobody. */
+async function readStage(admin: AdminClient, organizationId: string, { stage, page }: PhotoCaseListQuery) {
+  const { reached, open } = stageColumns(stage);
+  const from = (page - 1) * LIST_PAGE_SIZE;
+  let customers = admin
+    .from('photo_cases')
+    .select('*')
+    .eq('organization_id', organizationId)
+    .not(reached, 'is', null);
+  for (const column of open) customers = customers.is(column, null);
+  const { data, error } = await customers
+    .order(reached, { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, from + LIST_PAGE_SIZE - 1);
+  if (error) throw new Error('photo_case_page_read_failed');
+  return data;
+}
+
+/** How many photos each unsent case of the page holds: at most one per motif, so no batch reaches the row cap. */
+async function countUnsentPhotos(admin: AdminClient, organizationId: string, caseIds: readonly string[]) {
+  const counts = new Map<string, number>();
+  const { data, error } = await readInBatches(caseIds, (batch) =>
+    admin
+      .from('photo_case_files')
+      .select('case_id')
+      .eq('organization_id', organizationId)
+      .in('case_id', batch),
+  );
+  if (error) throw new Error('photo_case_file_count_failed');
+  for (const { case_id } of data) counts.set(case_id, (counts.get(case_id) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * The number of customers in every stage, and one page of the asked one. Internal reader: the page
+ * established Admin or Büro of the released organization. A failed read throws; it never becomes an
+ * empty chart.
+ */
+export async function readPhotoCasePage(
+  organizationId: string,
+  query: PhotoCaseListQuery,
+): Promise<PhotoCasePage> {
+  const admin = createSupabaseAdminClient();
+  const [counted, listed] = await Promise.all([
+    Promise.all(PHOTO_CASE_STAGES.map((stage) => countStage(admin, organizationId, stage))),
+    readStage(admin, organizationId, query),
+  ]);
+  const unsentPhotos = await countUnsentPhotos(
+    admin,
+    organizationId,
+    listed.filter((row) => row.photos_at !== null && row.received_at === null).map((row) => row.id),
+  );
+  const readAt = new Date();
+  const counts = {
+    gesendet: 0,
+    geoeffnet: 0,
+    fotos: 0,
+    geprueft: 0,
+    bereit: 0,
+    ...Object.fromEntries(counted),
+  };
+  return {
+    counts,
+    entries: listed.map((row) => ({
+      id: row.id,
+      customerName: row.customer_name,
+      customerPhone: row.customer_phone,
+      stageDate: stageDate(query.stage, row),
+      awaitsCustomer: row.received_at === null,
+      reminderDue: isReminderDue(row, readAt),
+      unsentPhotos: unsentPhotos.get(row.id) ?? 0,
+      deletable: row.request_id === null,
+    })),
+  };
+}

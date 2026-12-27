@@ -33,7 +33,6 @@ type CalendarDataOptions = {
   holidayCalendar: OrganizationHolidayCalendar | undefined;
   isAdminOrManager: boolean;
   isScopeActive: () => boolean;
-  reportReadFailure: () => void;
 };
 
 /**
@@ -51,18 +50,19 @@ export function useCalendarData({
   holidayCalendar,
   isAdminOrManager,
   isScopeActive,
-  reportReadFailure,
 }: CalendarDataOptions) {
+  const parkingOptions = { isScopeActive, isAdminOrManager };
   const calendarJobsRef = useRef<CalendarJob[]>([]);
   const {
+    parkedJobsFailed,
     parkedJobs,
     parkedJobsUnconfirmed,
     updateParkedJobs,
     fetchParkedJobs,
     readPlanningExtras,
     parkedJobsRequestIdRef,
-    parkedJobsLoadedRef,
-  } = useParkedJobs({ isScopeActive, isAdminOrManager, reportReadFailure });
+    parkedJobsLoaded,
+  } = useParkedJobs(parkingOptions);
 
   const range = useCalendarRangeData({
     organizationId,
@@ -70,7 +70,6 @@ export function useCalendarData({
     needed,
     requiredDatasets: ALL_CALENDAR_DATASETS,
     initial: initialData ? { ...initialData, holidays: holidayCalendar } : undefined,
-    onReadFailed: reportReadFailure,
     readPlanningExtras,
   });
   const { jobs: calendarJobs, beginMutation, refreshAll } = range;
@@ -79,18 +78,13 @@ export function useCalendarData({
   }, [calendarJobs]);
 
   useEffect(() => {
-    if (isAdminOrManager && !parkedJobsLoadedRef.current) void fetchParkedJobs();
-  }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoadedRef]);
+    if (isAdminOrManager && !parkedJobsLoaded) void fetchParkedJobs();
+  }, [isAdminOrManager, fetchParkedJobs, parkedJobsLoaded]);
 
-  const { parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
-    useParkingContexts({
-      isScopeActive,
-      isAdminOrManager,
-      reportReadFailure,
-      organizationId,
-    });
+  const { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
+    useParkingContexts({ ...parkingOptions, organizationId });
 
-  useRealtimeRouterRefresh({ tables: ['organization_members', 'profiles', 'organization_settings'] });
+  useRealtimeRouterRefresh({ tables: ['organization_members', 'profile_signals', 'organization_settings'] });
   useLiveView<null>({
     tables: ['work_blockers'],
     read: async ({ onlyEvents }) =>
@@ -116,6 +110,8 @@ export function useCalendarData({
 
   return {
     range,
+    parkingFailed: parkedJobsFailed || contextsFailed,
+    parkingLoading: !parkedJobsLoaded || !parkingContexts,
     calendarJobsRef,
     parkedJobs,
     parkedJobsUnconfirmed,

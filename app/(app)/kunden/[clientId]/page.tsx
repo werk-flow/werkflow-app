@@ -12,7 +12,7 @@ import { getInstalledEquipmentForClient } from '@/lib/installed-equipment/action
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { KundenDetailContent } from '@/components/kunden/kunden-detail-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { SiteAccessReviewOpener } from '@/components/kunden/site-access-review';
 import { readSiteAccessReview } from '@/lib/site-access-proposals/review-read';
@@ -20,6 +20,7 @@ import { SITE_ACCESS_REVIEW_PARAM } from '@/lib/site-access-proposals/types';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { logError } from '@/lib/logging';
 import { readOfferPage } from '@/lib/offers/reads';
+import { getOpenRequestsForClient } from '@/lib/requests/open-client-requests';
 import { readCustomerConditions } from '@/lib/price-catalog/customer-prices';
 import { readCustomerPaymentTerms } from '@/lib/invoices/customer-payment-terms-reads';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
@@ -59,6 +60,7 @@ function readKundenDetail(clientId: string, activeOrgId: string, userId: string)
       logError('kunde.payment_terms_read_failed', error);
       return null;
     }),
+    getOpenRequestsForClient(clientId),
   ]);
 }
 
@@ -81,9 +83,8 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
   if (!membership) redirect('/kunden');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
 
-  if (!isAdminOrManager) {
+  if (!canDoOfficeWork(membership.role)) {
     redirect('/dashboard');
   }
 
@@ -100,6 +101,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     offers,
     conditions,
     paymentTerms,
+    requestsResult,
   ] = await readKundenDetail(clientId, activeOrgId, user.id);
 
   // A missing or forbidden client leaves the page; a failed read must not look like one.
@@ -107,7 +109,14 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     !clientResult.success &&
     (clientResult.error === 'load_failed' || clientResult.error === 'unexpected_error')
   ) {
-    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
+    return (
+      <RecordPage
+        variant="standard"
+        back={{ label: 'Kunden', href: '/kunden' }}
+        fallback="Kunde"
+        state={{ kind: 'failed', message: 'Der Kunde konnte nicht geladen werden' }}
+      />
+    );
   }
 
   if (!clientResult.success) {
@@ -116,10 +125,6 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
         <KundenDetailLoading />
       </RouteRedirect>
     );
-  }
-
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
   }
 
   const { client, archivedAt, sourceNumber } = clientResult;
@@ -141,11 +146,11 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
               projects: jobsResult.projects,
               clientMap: jobsResult.clientMap,
               jobAssignmentMap: jobsResult.jobAssignmentMap,
+              nextVisits: jobsResult.nextVisits,
             }
           : null
       }
-      members={membersResult.members.map(customerPageMember)}
-      isAdminOrManager={isAdminOrManager}
+      members={membersResult.success ? membersResult.members.map(customerPageMember) : null}
       visibleColumns={visibleColumns}
       currentUserId={user.id}
       relationshipBundle={relationshipResult.success ? relationshipResult.data : null}
@@ -154,6 +159,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
       offers={offers}
       conditions={conditions}
       paymentTerms={paymentTerms}
+      requests={requestsResult.success ? requestsResult.requests : null}
     />
   );
 }

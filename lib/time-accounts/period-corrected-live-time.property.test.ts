@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { addLocalDays } from '@werkflow/domain/berlin';
 import {
+  addTime,
   corrected,
   deleteSegment,
   editLatestCorrection,
@@ -19,9 +20,8 @@ import {
   weekEntries,
   weekMissesEnd,
   weekSeconds,
-  workAfterBreakMissesEnd,
 } from '@/lib/testing/fixtures/live-session-corrections';
-import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
+import { DAYS, OTHER_JOB, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { payrollSourcesOf } from '@/lib/testing/fixtures/payroll-from-preparation';
 import { inOwnPeriodProcess, PERIOD_ORGANIZATION } from '@/lib/testing/fixtures/period-preparation-world';
 import {
@@ -32,6 +32,7 @@ import {
   liveTimeWindowArbitrary,
   PAUSE,
   STANDBY,
+  withAddedTime,
   WORK,
 } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
@@ -179,11 +180,12 @@ if (ownProcess)
     test('any accepted edits: the same work and break as the week, and nothing blocks the close', async () => {
       await fc.assert(
         fc.asyncProperty(
-          liveTimeArbitrary({ minLength: 1, maxLength: 3 }),
+          withAddedTime(liveTimeArbitrary({ minLength: 0, maxLength: 3 }), [WORK, PAUSE, DRIVE]),
           liveTimeWindowArbitrary,
           async (time, days) => {
-            const { work, rest, blocked } = await prepareLiveTime(time, days);
+            const { work, rest, blocked, repeatedSources } = await prepareLiveTime(time, days);
             expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, days), blocked: [] });
+            expect(repeatedSources).toEqual([]);
           },
         ),
       );
@@ -199,28 +201,27 @@ if (ownProcess)
             expect({ work, rest }).toEqual(weekSeconds(time, days));
             // The preparation reads from the day before the period on.
             const read = { ...days, start: addLocalDays(days.start, -1) };
-            const missesEnd = weekMissesEnd(time, read) || workAfterBreakMissesEnd(time, read);
+            const missesEnd = weekMissesEnd(time, read);
             expect(blocked).toEqual(missesEnd ? ['missing_clock'] : []);
           },
         ),
       );
     });
 
-    test('older break starts that wait or were refused: the approved entries count as in the week, or a missing end blocks', async () => {
+    test('older break starts and ends that wait or were refused: the approved entries count as in the week, or a missing end blocks', async () => {
       const status = fc.constantFrom('approved' as const, 'pending' as const, 'rejected' as const);
       const shift = fc.record({
         minutes: fc.uniqueArray(fc.integer({ min: 0, max: 24 * 60 }), { minLength: 6, maxLength: 6 }),
-        first: status,
-        second: status,
+        breaks: fc.tuple(status, status, status, status),
       });
       await fc.assert(
-        fc.asyncProperty(shift, async ({ minutes, first, second }) => {
+        fc.asyncProperty(shift, async ({ minutes, breaks }) => {
           const shiftOf = [
             ['clock_in', 'approved'],
-            ['break_start', first],
-            ['break_end', 'approved'],
-            ['break_start', second],
-            ['break_end', 'approved'],
+            ['break_start', breaks[0]],
+            ['break_end', breaks[1]],
+            ['break_start', breaks[2]],
+            ['break_end', breaks[3]],
             ['clock_out', 'approved'],
           ] as const;
           const instants = minutes.toSorted((a, b) => a - b).map((minute) => at('00:00') + minute * 60_000);
@@ -234,7 +235,10 @@ if (ownProcess)
           };
           const { work, rest, blocked } = await prepareLiveTime({ ...approved, older: entries });
           expect({ work, rest }).toEqual(weekSeconds(approved, DAYS));
-          expect(blocked).toEqual(weekMissesEnd(approved, DAYS) ? ['missing_clock'] : []);
+          expect(blocked).toEqual([
+            ...(weekMissesEnd(approved, DAYS) ? ['missing_clock'] : []),
+            ...(breaks.includes('pending') ? ['pending_time'] : []),
+          ]);
         }),
       );
     });
@@ -676,11 +680,49 @@ if (ownProcess)
       });
       const worked = allocationRows.filter(({ activityKind }) => activityKind === 'work');
       expect(worked.map((row) => [row.sourceReference, row.creditedMinutes, row.jobNumber])).toEqual([
-        ['correction_application:application0', 200, 'A-1'],
+        ['correction_application:application0:day-0:0', 200, 'A-1'],
         ['time_segment:day-2', 270, 'A-1'],
       ]);
       const credited = valueRows.filter(({ valueKind }) => valueKind === 'credited_activity');
       expect(credited.reduce((sum, { minutes }) => sum + minutes, 0)).toBe(470);
+    });
+
+    const added = (...pieces: Parameters<typeof addTime>[2]) =>
+      corrected({ segments: [], applications: [] }, (time) => addTime(time, at('07:00'), pieces));
+    test.each([
+      [
+        'work, a break and work again',
+        added(
+          { activity: WORK, until: at('09:00') },
+          { activity: PAUSE, until: at('09:30') },
+          { activity: WORK, until: at('12:00') },
+        ),
+        [
+          [120, 'A-1'],
+          [150, 'A-1'],
+        ],
+      ],
+      [
+        'work split onto two jobs',
+        added(
+          { activity: WORK, until: at('09:00') },
+          { activity: { kind: 'work', allocationKind: 'job', jobId: OTHER_JOB }, until: at('12:00') },
+        ),
+        [
+          [120, 'A-1'],
+          [180, 'A-2'],
+        ],
+      ],
+    ])('one correction with %s: each part is a source of its own', async (_name, time, parts) => {
+      const { result, repeatedSources } = await prepareLiveTime(time);
+      expect(repeatedSources).toEqual([]);
+      const { allocationRows } = buildPayrollExportRows(payrollSourcesOf(result), {
+        period_start_date: DAYS.start,
+        period_end_date: DAYS.end,
+      });
+      const worked = allocationRows.filter(({ activityKind }) => activityKind === 'work');
+      expect(worked.map((row) => [row.creditedMinutes, row.jobNumber])).toEqual(parts);
+      expect(new Set(worked.map(({ sourceReference }) => sourceReference)).size).toBe(parts.length);
     });
 
     const breakUntilMidnight: LiveTime = {
@@ -727,7 +769,7 @@ if (ownProcess)
     test('live time without a correction: one source per segment, with its own times', async () => {
       await fc.assert(
         fc.asyncProperty(liveTimeArbitrary({ minLength: 0, maxLength: 0 }), async (time) => {
-          const { result, work, rest, blocked } = await prepareLiveTime(time, WIDE);
+          const { result, work, rest, blocked, repeatedSources } = await prepareLiveTime(time, WIDE);
           expect({ work, rest, blocked }).toEqual({ ...weekSeconds(time, WIDE), blocked: [] });
           const sources = result.sourcePayload.map(({ source_kind, source_id, source_snapshot }) => {
             const snapshot = z
@@ -751,10 +793,7 @@ if (ownProcess)
           const distinct = new Set(sources.map((source) => JSON.stringify(source)));
           expect([...distinct].sort()).toEqual(recorded.map((source) => JSON.stringify(source)).sort());
           // Time over midnight has a row on each of its days, and only one there.
-          const ofEachDay = result.sourcePayload.map(({ daily_result_id, source_kind, source_id }) =>
-            JSON.stringify([daily_result_id, source_kind, source_id]),
-          );
-          expect(ofEachDay).toEqual([...new Set(ofEachDay)]);
+          expect(repeatedSources).toEqual([]);
         }),
       );
     });

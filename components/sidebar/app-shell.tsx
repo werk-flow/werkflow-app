@@ -26,7 +26,8 @@ import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
 import { cn } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SidebarProfileCard } from '@/components/sidebar/sidebar-profile-card';
-import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { LogoImage } from '@/components/shared/logo-image';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { AttentionCountProvider, useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
 import { ProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
@@ -39,8 +40,8 @@ import { OrgSwitchOverlay } from './org-switch-overlay';
 import { PhoneTabBar } from './phone-tab-bar';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
-import { ServerNavEntryContext, useShownServerNavEntry, type ServerNavEntry } from './server-nav-entry';
-import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
+import { ServerNavEntryContext, useShownServerNavEntries, type ServerNavEntry } from './server-nav-entry';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
@@ -121,17 +122,14 @@ type SidebarRow = {
 type SidebarGroup = { name: NavGroupName; rows: SidebarRow[] };
 
 function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
-  const serverEntry = useShownServerNavEntry();
+  const serverEntries = useShownServerNavEntries();
   const rows = navItemsFor(role).map(
     (item): SidebarRow => ({ item, icon: <item.icon className="size-4.5" /> }),
   );
-  if (serverEntry) {
-    const { href, label, group, icon } = serverEntry;
-    rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, {
-      item: { href, label, group },
-      icon,
-    });
-  }
+  const serverRows = serverEntries.map(
+    ({ href, label, group, icon }): SidebarRow => ({ item: { href, label, group }, icon }),
+  );
+  rows.splice(rows.findIndex((row) => row.item.href === '/aufgaben') + 1, 0, ...serverRows);
   const groups: SidebarGroup[] = [];
   for (const row of rows) {
     const last = groups.at(-1);
@@ -140,6 +138,9 @@ function useSidebarGroups(role: OrgRole | undefined): SidebarGroup[] {
   }
   return groups;
 }
+
+/** More links than this do not fit an 800 px high window at the usual row height (tests/ui-contracts/sidebar.spec.ts). */
+const MOST_ROWS_AT_FULL_HEIGHT = 17;
 
 /** The work that waits behind a link, as a number to see and a sentence to hear. */
 function OpenWorkCount({ count, words, isActive }: { count: number; words: string; isActive: boolean }) {
@@ -161,12 +162,15 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
   const { activeOrg } = useOrganization();
   const groups = useSidebarGroups(activeOrg?.role);
   const handleNavClick = () => onNavigate?.();
+  const rowCount = groups.reduce((sum, { rows }) => sum + rows.length, 0);
+  // The phone's menu scrolls and is pressed with a finger; the desktop shows every link at once.
+  const rowHeight = cn('h-9', rowCount > MOST_ROWS_AT_FULL_HEIGHT ? 'md:h-7' : 'md:h-7.5');
 
   return (
     <>
       <div className="flex h-8 shrink-0 items-center justify-between px-2">
         <Link href="/dashboard" onClick={handleNavClick} className="flex items-center rounded-sm">
-          <SidebarLogoImage />
+          <LogoImage ground="dark" className="h-6" />
         </Link>
         {desktop && <ProblemReportButton placement="sidebar" />}
       </div>
@@ -191,7 +195,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                 const open = openWorkAt(item.href, counts);
                 if (item.label === null)
                   return (
-                    <li key={item.href} className="flex h-9 items-center px-2 md:h-7.5">
+                    <li key={item.href} className={cn('flex items-center px-2', rowHeight)}>
                       <Skeleton className="h-4 w-32" />
                     </li>
                   );
@@ -202,8 +206,8 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
                       onClick={handleNavClick}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
-                        // The phone's menu scrolls and is pressed with a finger; the desktop shows every link at once.
-                        'flex h-9 items-center gap-2.5 rounded-md px-2 text-action md:h-7.5',
+                        'flex items-center gap-2.5 rounded-md px-2 text-action',
+                        rowHeight,
                         isActive
                           ? 'bg-accent font-semibold text-accent-foreground'
                           : 'font-medium hover:bg-hover',
@@ -263,17 +267,19 @@ function PhoneTools() {
   );
 }
 
+const NO_SERVER_NAV_ENTRIES: readonly ServerNavEntry[] = [];
+
 // Main app shell component — static frame with no direct data dependencies
 export function AppShell({
   children,
   initialAttentionCounts,
   initialOrganizationId,
-  serverNavEntry,
+  serverNavEntries = NO_SERVER_NAV_ENTRIES,
 }: {
   children: React.ReactNode;
   initialAttentionCounts?: AttentionCounts;
   initialOrganizationId?: string | null;
-  serverNavEntry?: ServerNavEntry;
+  serverNavEntries?: readonly ServerNavEntry[];
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const openDrawer = useCallback(() => setIsOpen(true), []);
@@ -282,11 +288,11 @@ export function AppShell({
   const showIosInstallHint = useSyncExternalStore(subscribeNever, needsIosInstallHint, onServer);
   useOfflineShell();
   const mainRef = useRef<HTMLElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
 
   return (
     <SidebarContext.Provider value={useMemo(() => ({ isOpen, setIsOpen }), [isOpen])}>
-      <ServerNavEntryContext.Provider value={serverNavEntry}>
+      <ServerNavEntryContext.Provider value={serverNavEntries}>
         <AttentionCountProvider
           initialCounts={initialAttentionCounts}
           initialOrganizationId={initialOrganizationId}

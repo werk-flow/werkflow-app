@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Repeat2 } from 'lucide-react';
+import { FormPair } from '@/components/shared/form-pair';
 
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -15,8 +15,10 @@ import type { usePlanningOptions } from '@/hooks/use-planning-options';
 import { absencesNotLoadedHint, withAbsenceMarks } from '@/lib/calendar/absence-marks';
 import type { PlanningTimeKind } from '@/lib/calendar/planning-entry-draft';
 import type { PlanningEditScope, PlanningStatusIntent } from '@/lib/calendar/planning-occurrence-edit';
+import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { formatGermanDate, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { PlanningConflicts } from './planning-conflicts';
 import { useBoardAbsences } from './board-absences-context';
 import type { usePlanningSeriesExtension } from './use-planning-series-extension';
 
@@ -37,22 +39,16 @@ function SeriesExtensionWarnings({
 }): React.JSX.Element {
   const { extendConflicts, extendReason, extendReasonError } = extension;
   return (
-    <div
-      data-planning-warning
-      role="status"
-      className="space-y-2 rounded-md border border-warning-line bg-warning-soft p-2.5"
-    >
-      <p className="text-sm font-medium">Planungshinweise</p>
-      <ul className="space-y-1 text-sm">
-        {extendConflicts.map((conflict, index) => (
-          <li key={`extend-${conflict.kind}-${index}`}>
-            • {conflict.employeeName ? `${conflict.employeeName}: ` : ''}
-            {conflict.message}
-            {conflict.localDate ? ` (${formatGermanDate(conflict.localDate)})` : ''}
-          </li>
-        ))}
-      </ul>
-      <Field label="Begründung" htmlFor="planning-extend-reason" required error={extendReasonError}>
+    <div data-planning-warning role="status" className="space-y-4">
+      <p className="font-medium">Planungshinweise</p>
+      <PlanningConflicts conflicts={extendConflicts} />
+      <Field
+        density="form"
+        label="Begründung"
+        htmlFor="planning-extend-reason"
+        required
+        error={extendReasonError}
+      >
         <Textarea
           value={extendReason}
           onChange={(event) => extension.setExtendReason(event.target.value)}
@@ -72,53 +68,52 @@ export function PlanningSeriesScopeField({
 }: PlanningSeriesScopeFieldProps) {
   const { extending, extendError, extendConflicts } = extension;
   return (
-    <Field label="Änderungsumfang" htmlFor="planning-edit-scope">
-      <Select
-        value={scope}
-        onValueChange={(value) => {
-          const nextScope = EDIT_SCOPES.find((candidate) => candidate === value);
-          if (nextScope) onScopeChange(nextScope);
-          onConflictsChange([]);
-        }}
-      >
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="one">Nur dieser Termin</SelectItem>
-          <SelectItem value="future">Dieser und zukünftige</SelectItem>
-          <SelectItem value="series">Ganze Serie ab frühestem änderbaren Termin</SelectItem>
-        </SelectContent>
-      </Select>
+    <>
+      <Field density="form" label="Änderungsumfang" htmlFor="planning-edit-scope">
+        <Select
+          value={scope}
+          onValueChange={(value) => {
+            const nextScope = EDIT_SCOPES.find((candidate) => candidate === value);
+            if (nextScope) onScopeChange(nextScope);
+            onConflictsChange([]);
+          }}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="one">Nur dieser Termin</SelectItem>
+            <SelectItem value="future">Dieser und zukünftige</SelectItem>
+            <SelectItem value="series">Ganze Serie ab frühestem änderbaren Termin</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
       {scope !== 'one' && (
-        <p className="flex gap-1.5 text-xs text-muted-foreground">
-          <Repeat2 className="mt-0.5 size-3.5 shrink-0" />
+        <p className="text-xs text-muted-foreground">
           Vergangene, begonnene und einzeln angepasste Termine bleiben erhalten. „Dieser und zukünftige“
           erzeugt einen nachvollziehbaren Serienabschnitt.
         </p>
       )}
-      <div className="space-y-2 rounded-md border bg-panel p-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">Die Serie ist zunächst 18 Monate im Voraus geplant.</p>
-          <Button
-            pending={extending}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={extending}
-            onClick={() => void extension.handleExtendSeries()}
-          >
-            {extending
-              ? 'Wird verlängert …'
-              : extendConflicts.length > 0
-                ? 'Mit Begründung verlängern'
-                : 'Serie um sechs Monate verlängern'}
-          </Button>
-        </div>
-        <ErrorText>{extendError}</ErrorText>
-        {extendConflicts.length > 0 && <SeriesExtensionWarnings extension={extension} />}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">Die Serie ist zunächst 18 Monate im Voraus geplant.</p>
+        <Button
+          pending={extending}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={extending}
+          onClick={() => void extension.handleExtendSeries()}
+        >
+          {extending
+            ? 'Wird verlängert …'
+            : extendConflicts.length > 0
+              ? 'Mit Begründung verlängern'
+              : 'Serie um sechs Monate verlängern'}
+        </Button>
       </div>
-    </Field>
+      <ErrorText>{extendError}</ErrorText>
+      {extendConflicts.length > 0 && <SeriesExtensionWarnings extension={extension} />}
+    </>
   );
 }
 
@@ -138,7 +133,7 @@ interface PlanningOccurrenceScheduleFieldsProps {
   onConflictsChange: (conflicts: PlanningConflict[]) => void;
 }
 
-/** Date, start, duration and employees of one occurrence; every change clears the shown warnings. */
+/** Date, start, duration and employees of one occurrence; every real change clears the shown warnings. */
 export function PlanningOccurrenceScheduleFields({
   timeKind,
   date,
@@ -157,19 +152,19 @@ export function PlanningOccurrenceScheduleFields({
   const absences = useBoardAbsences();
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Datum" htmlFor="planning-edit-date" required error={dateError}>
-          <DatePicker
-            ariaLabel="Datum des Termins"
-            value={parseIsoLocalDate(date)}
-            onChange={(nextDate) => {
-              onDateChange(nextDate ? toLocalDateString(nextDate) : '');
-              onConflictsChange([]);
-            }}
-          />
-        </Field>
-        {timeKind !== 'all_day' && (
-          <Field label="Beginn" htmlFor="planning-edit-time" required>
+      <Field density="form" label="Datum" htmlFor="planning-edit-date" required error={dateError}>
+        <DatePicker
+          ariaLabel="Datum des Termins"
+          value={parseIsoLocalDate(date)}
+          onChange={(nextDate) => {
+            onDateChange(nextDate ? toLocalDateString(nextDate) : '');
+            onConflictsChange([]);
+          }}
+        />
+      </Field>
+      {timeKind !== 'all_day' && (
+        <FormPair>
+          <Field density="form" label="Beginn" htmlFor="planning-edit-time" required>
             <TimeInput
               value={time}
               onChange={(nextTime) => {
@@ -178,21 +173,22 @@ export function PlanningOccurrenceScheduleFields({
               }}
             />
           </Field>
-        )}
-      </div>
-      {timeKind !== 'all_day' && (
-        <Field label="Dauer" htmlFor="planning-edit-duration" required error={durationError}>
-          <DurationHoursInput
-            id="planning-edit-duration"
-            value={durationHours}
-            onChange={(nextValue) => {
-              onDurationHoursChange(nextValue);
-              onConflictsChange([]);
-            }}
-          />
-        </Field>
+          <Field density="form" label="Dauer" htmlFor="planning-edit-duration" required error={durationError}>
+            <DurationHoursInput
+              id="planning-edit-duration"
+              value={durationHours}
+              onChange={(nextValue) => {
+                onDurationHoursChange(nextValue);
+                // Leaving the field turns „1,50“ into „1,5“. The warnings still hold then.
+                if (parseHoursInputToMinutes(nextValue) !== parseHoursInputToMinutes(durationHours))
+                  onConflictsChange([]);
+              }}
+            />
+          </Field>
+        </FormPair>
       )}
       <Field
+        density="form"
         label="Mitarbeiter"
         htmlFor="planning-edit-employees"
         error={employeeSelect.loadFailure?.message}
@@ -231,25 +227,11 @@ export function PlanningOccurrenceConflictWarning({
   onReasonChange,
 }: PlanningOccurrenceConflictWarningProps) {
   return (
-    <div
-      data-planning-warning
-      role="status"
-      className="space-y-3 rounded-lg border border-warning-line bg-warning-soft p-3"
-    >
-      <p className="flex items-center gap-2 font-medium">
-        <AlertTriangle className="size-4 text-warning-text" />
-        Planungshinweise
-      </p>
-      <ul className="space-y-1 text-sm">
-        {conflicts.map((conflict, index) => (
-          <li key={`${conflict.kind}-${index}`}>
-            • {conflict.employeeName ? `${conflict.employeeName}: ` : ''}
-            {conflict.message}
-            {conflict.localDate ? ` (${formatGermanDate(conflict.localDate)})` : ''}
-          </li>
-        ))}
-      </ul>
+    <div data-planning-warning role="status" className="space-y-4">
+      <p className="font-medium">Planungshinweise</p>
+      <PlanningConflicts conflicts={conflicts} />
       <Field
+        density="form"
         label="Begründung"
         htmlFor="planning-edit-reason"
         required
@@ -285,8 +267,8 @@ export function PlanningOccurrenceStatusPanel({
   onSubmitErrorChange,
 }: PlanningOccurrenceStatusPanelProps) {
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center justify-between gap-3">
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-medium">
           {statusIntent === 'skipped' ? 'Diesen Termin auslassen' : 'Diesen Termin absagen'}
         </p>
@@ -307,6 +289,7 @@ export function PlanningOccurrenceStatusPanel({
         Der Termin bleibt für Verlauf und Nachvollziehbarkeit erhalten und wird nicht gelöscht.
       </p>
       <Field
+        density="form"
         label="Begründung"
         htmlFor="planning-status-reason"
         required
@@ -319,6 +302,6 @@ export function PlanningOccurrenceStatusPanel({
           placeholder="Kurze nachvollziehbare Begründung"
         />
       </Field>
-    </div>
+    </>
   );
 }

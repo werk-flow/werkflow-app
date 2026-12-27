@@ -43,6 +43,7 @@ const world = installActionWorld({
       job_number: 'AUF-1',
       title: 'Heizung',
       job_project: null,
+      client: null,
     },
     {
       id: foreignJob,
@@ -51,9 +52,12 @@ const world = installActionWorld({
       job_number: 'AUF-9',
       title: 'Fremd',
       job_project: null,
+      client: null,
     },
   ],
-  projects: [{ id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau' }],
+  projects: [
+    { id: project, organization_id: ORGANIZATION_A, project_number: 'PRJ-1', name: 'Neubau', client: null },
+  ],
   // It was captured on another job and moved to this one by a correction, and it still runs.
   time_segments: [{ id: runningSegment, organization_id: ORGANIZATION_A, job_id: otherJob, ended_at: null }],
   time_timeline_revisions: [{ organization_id: ORGANIZATION_A, revision: 7 }],
@@ -97,6 +101,7 @@ function approved(id: string, entryType: 'clock_in' | 'clock_out', timestamp: st
     updatedAt: timestamp,
   };
 }
+let projectJobs: { jobId: string; entries: TimeEntry[] }[] = [];
 mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntriesForJob: async (jobId: string) => {
     timeReads.push(jobId);
@@ -113,11 +118,10 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
       participants: [],
     };
   },
-  // A project read that misses its job: the job's time must never count as 0.
-  getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
+  getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: projectJobs }),
 }));
 
-const { saveBillingStep } = await import('@/lib/orders/billing-actions');
+const { saveBillingStep, saveRemainingBillingStep } = await import('@/lib/orders/billing-actions');
 const { readBillingReview, readReviewedPositions } = await import('@/lib/orders/billing-reads');
 
 /** The customer's condition: an own hourly rate of 60 € for the Monteurstunde, or none. */
@@ -180,7 +184,14 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_billing_review') {
     if (args.p_organization_id === ORGANIZATION_A && args.p_work_id === project)
       return {
-        data: { ...review(), timeJobs: [{ id: projectJob, number: 'AUF-2', title: 'Rohbau' }], time: [] },
+        data: {
+          ...review(),
+          timeJobs: [
+            { id: projectJob, number: 'AUF-2', title: 'Rohbau' },
+            { id: otherJob, number: 'AUF-3', title: 'Bad' },
+          ],
+          time: [],
+        },
         error: null,
       };
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
@@ -412,3 +423,111 @@ assert.deepEqual(
   ],
 );
 settledTravel = false;
+
+// Keep an approved hour beside each omission. Only the warning and its destination change.
+const hour = (['clock_in', 'clock_out'] as const).map((type, index) => ({
+  ...approved(type, type, `2026-11-29T0${7 + index}:00:00Z`),
+  jobId: projectJob,
+}));
+const start = { ...approved('start', 'clock_in', '2026-11-30T12:00:00Z'), jobId: projectJob };
+const end = { ...approved('end', 'clock_out', '2026-11-30T13:00:00Z'), jobId: projectJob };
+const pending = { ...start, status: 'pending' as const };
+const midnight = '2026-11-30T23:00:00Z';
+const night = [start, { ...end, timestamp: midnight }, { ...start, id: 'continued', timestamp: midnight }];
+const oneJob = { targetType: 'job', href: '/auftraege/projekt/PRJ-1/AUF-2', withoutEnd: 1, pending: 0 };
+const waiting = { ...oneJob, withoutEnd: 0, pending: 1 };
+const twoJobs = { targetType: 'project', href: '/auftraege/projekt/PRJ-1', withoutEnd: 1, pending: 1 };
+const overnight = night.map((entry) => ({ ...entry, canonicalSegmentId: runningSegment }));
+const nightEnd = { ...end, id: 'night-end', timestamp: '2026-12-01T01:00:00Z' };
+const pendingNight = [...night, nightEnd].map((entry) => ({
+  ...entry,
+  canonicalSegmentId: 'night',
+  status: 'pending' as const,
+}));
+const rejected = [start, end].map((entry) => ({ ...entry, status: 'rejected' as const }));
+const secondJob = [pending, end].map((entry) => ({ ...entry, jobId: otherJob }));
+const cases = [
+  ['without an end', [start], [], oneJob],
+  ['only the end awaits approval', [start, { ...end, status: 'pending' }], [], waiting],
+  ['without an end or approval', [pending], [], oneJob],
+  ['one night across midnight', overnight, [], oneJob],
+  ['one pending night', pendingNight, [], waiting],
+  ['rejected', rejected, [], null],
+  ['two jobs', [start], secondJob, twoJobs],
+  ['all approved', [], [], null],
+] as const;
+const work = { targetType: 'project', targetId: project } as const;
+for (const [name, first, second, expected] of cases) {
+  projectJobs = [
+    { jobId: projectJob, entries: [...hour, ...first] },
+    { jobId: otherJob, entries: [...second] },
+  ];
+  const result = await readBillingReview(work);
+  assert.ok(result.success, name);
+  assert.deepEqual(
+    result.review.time.map(({ available }) => available),
+    [1000],
+    name,
+  );
+  assert.deepEqual(result.review.omittedTime, expected, name);
+
+  // The shortcut reports the same omissions and always saves just the approved hour.
+  world.rpcCalls.length = 0;
+  const step = await saveRemainingBillingStep({ work, attemptKey: crypto.randomUUID() });
+  assert.deepEqual(step, { success: true, stepId, number: 1, omittedTime: expected }, name);
+  assert.equal(world.rpcCalls.filter((call) => call.name === 'get_billing_review').length, 1, name);
+  const positions = world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_positions;
+  assert.deepEqual(
+    positions,
+    [
+      {
+        sourceKind: 'time',
+        sourceId: `${projectJob}:${lena}`,
+        name: 'Arbeitszeit – Rohbau',
+        available: '1',
+        quantity: '1',
+        decision: 'billable',
+        reason: null,
+        unitPriceCents: 6800,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 6800,
+        unitLabel: 'Std',
+        rateLeistungId: monteurstunde,
+      },
+    ],
+    name,
+  );
+}
+assert.deepEqual(settled.review.omittedTime, { ...oneJob, href: '/auftraege/AUF-1' });
+
+// A concurrent press bills both approved hours after the retry's first lookup.
+// The later review sees an open booking that may not have existed at the save.
+const attemptKey = crypto.randomUUID();
+world.readAnswers.set('billing_steps', () => {
+  world.readAnswers.delete('billing_steps');
+  handedOn = { billable: '2.000', excluded: '0' };
+  world.tables.billing_steps = [
+    {
+      id: stepId,
+      number: 1,
+      organization_id: ORGANIZATION_A,
+      created_by: CALLER_ID,
+      job_id: ownJob,
+      attempt_key: attemptKey,
+    },
+  ];
+  return { data: null, error: null };
+});
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await saveRemainingBillingStep({ work: own, attemptKey }),
+  {
+    success: true,
+    stepId,
+    number: 1,
+    omittedTime: null,
+  },
+  'a recovered step never carries omissions from a later review',
+);
+assert.ok(world.rpcCalls.every((call) => call.name !== 'save_billing_step'));

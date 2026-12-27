@@ -1,5 +1,5 @@
 // CI runs the browser groups a change can break, and everything when it cannot tell.
-// check:changed scans .github/actions/** .github/{workflows,held-workflows}/* package.json tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
+// check:changed scans .github/actions/** .github/workflows/* package.json tests/{ui-contracts,golden}/**/*.spec.ts {lib,packages}/**/*.test.{ts,tsx,mjs} apps/mobile/src/**/*.test.{ts,tsx}
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,7 +24,7 @@ import { RUNNER_PILOTS } from './group-selection';
 import { groupSecondsOf, readGroupDurations, type GroupDurations } from './group-durations';
 import { getTestGroups } from './test-groups';
 import { z } from '@/lib/zod';
-import { workflowsFolder } from '../ci-workflow';
+import { WORKFLOWS_FOLDER } from '../ci-workflow';
 
 const group = (id: string, file: string, scopes: string[], trigger?: ChangeTrigger): CiGroup => ({
   id,
@@ -63,7 +63,7 @@ const graph = new Map<string, string[]>([
 ]);
 const runnerModules = runnerModulesOf(graph, []);
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-const durations: GroupDurations = { source: 'test', defaultSeconds: 60, groups: {} };
+const durations: GroupDurations = { source: 'test', defaultSeconds: 60, groups: {}, componentTests: {} };
 const ids = (plan: ReturnType<typeof ciPlan>): string[] => plan.browser.map((entry) => entry.id);
 const planFor = (
   changedFiles: readonly string[] | undefined,
@@ -138,6 +138,7 @@ const sampledDurations: GroupDurations = {
     'audit:layout:time': 20,
     'golden:p1-21': 10,
   },
+  componentTests: {},
 };
 // In the fixture's order, as the plan lists its groups.
 const SAMPLE = [
@@ -153,7 +154,6 @@ test('a tooling change runs its affected groups, the runner pilots and the short
   for (const file of [
     'bunfig.toml',
     '.github/workflows/ci.yml',
-    'ci/mirror/workflow.yml',
     'scripts/ci/job.ts',
     'lib/testing/ci/run-plan.ts',
     'lib/testing/runner/app-port.ts',
@@ -235,11 +235,11 @@ test('an action change runs what the CI jobs that use it run', () => {
   expect(invoices.tooling.invoices).toBe(
     'Tooling input changed: .github/actions/setup/action.yml, used by invoices',
   );
-  // An action only the device jobs use can change nothing a browser shard serves.
+  // An action only the Android job uses can change nothing a browser shard serves.
   const mobile = planFor(['.github/actions/mobile/action.yml'], {
     groups: sampled,
     durations: sampledDurations,
-    actionJobs: { mobile: ['android', 'ios'] },
+    actionJobs: { mobile: ['android'] },
   });
   expect([ids(mobile), mobile.tooling.browser]).toEqual([[], undefined]);
 });
@@ -293,7 +293,7 @@ test('the CI jobs of ci.yml that use each action, directly or through another ac
       read(`.github/actions/${name}/action.yml`),
     ]),
   );
-  const users = actionJobsOf(read(`${workflowsFolder()}/ci.yml`), actions);
+  const users = actionJobsOf(read(`${WORKFLOWS_FOLDER}/ci.yml`), actions);
   expect(users.playwright?.toSorted()).toEqual(['browser', 'components']);
   expect(users['supabase-cli']).toEqual(users['local-stack']);
   expect(users['local-stack']?.toSorted()).toEqual(['browser', 'fast', 'sql']);
@@ -303,7 +303,7 @@ test('the CI jobs of ci.yml that use each action, directly or through another ac
   // A workflow whose jobs were renamed is no evidence that an action is unused.
   expect(() => actionJobsOf('jobs:\n  build:\n    steps: []\n', actions)).toThrow('ci.yml has no job plan');
   expect(
-    actionJobsOf(read(`${workflowsFolder()}/ci.yml`), { ...actions, unused: 'runs:\n  steps: []\n' }).unused,
+    actionJobsOf(read(`${WORKFLOWS_FOLDER}/ci.yml`), { ...actions, unused: 'runs:\n  steps: []\n' }).unused,
   ).toBeUndefined();
 });
 
@@ -399,7 +399,7 @@ test('the scripts CI runs are those its workflow and actions name, directly or t
     .parse(JSON.parse(read('package.json'))).scripts;
   const real = scriptsCiRuns(
     [
-      read(`${workflowsFolder()}/ci.yml`),
+      read(`${WORKFLOWS_FOLDER}/ci.yml`),
       ...readdirSync(join(repositoryRoot, '.github/actions')).map((action) =>
         read(`.github/actions/${action}/action.yml`),
       ),
@@ -610,6 +610,7 @@ test('a capped plan takes the split of the shards whose longest shard is shortes
     source: 'test',
     defaultSeconds: 450,
     groups: Object.fromEntries(visual.map((entry) => [entry.id, 700])),
+    componentTests: {},
   };
   const { shards } = planFor(undefined, { groups: [...visual, ...others], durations: recorded });
   expect(shards).toHaveLength(MAX_SHARDS);
@@ -639,7 +640,7 @@ test('shards hold every selected group once and never exceed the job budget', ()
 
 test('a selection takes as few shards as hold its recorded seconds at the target, and an unknown group counts the default', () => {
   const planned = (seconds: Record<string, number>, defaultSeconds = 60): string[][] =>
-    planFor(undefined, { durations: { source: 'test', defaultSeconds, groups: seconds } })
+    planFor(undefined, { durations: { source: 'test', defaultSeconds, groups: seconds, componentTests: {} } })
       .shards.filter((shard) => !shard.groups.startsWith('audit:visual'))
       .map((shard) => shard.groups.split(','));
   const target = TARGET_SHARD_SECONDS;
@@ -665,6 +666,7 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
       source: 'test',
       defaultSeconds: 60,
       groups: { 'golden:gg-00': 1900, 'golden:p1-04': 0, 'audit:wave-2:p1-13': 0 },
+      componentTests: {},
     },
     rowChanges: [],
     dependencies: {},
@@ -675,7 +677,12 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
     { shard: 3, groups: 'audit:wave-2:p1-13' },
     { shard: 4, groups: 'golden:p1-04' },
   ]);
-  const long: GroupDurations = { source: 'test', defaultSeconds: TARGET_SHARD_SECONDS * 3, groups: {} };
+  const long: GroupDurations = {
+    source: 'test',
+    defaultSeconds: TARGET_SHARD_SECONDS * 3,
+    groups: {},
+    componentTests: {},
+  };
   expect(componentShards(['ui:contracts:work'], long)).toEqual([{ shard: 1, groups: 'ui:contracts:work' }]);
 });
 
@@ -692,7 +699,7 @@ test('when the shard budget binds, the visual and other shards split it by the s
   ]);
   const { shards } = planFor(undefined, {
     groups: [...visual, ...others],
-    durations: { source: 'test', defaultSeconds: 60, groups: seconds },
+    durations: { source: 'test', defaultSeconds: 60, groups: seconds, componentTests: {} },
   });
   const packed = shards.map((shard) => shard.groups.split(','));
   // The targets want 3 visual and 18 other shards. 3 + 7 would load an other shard with 2,800 s.
@@ -767,7 +774,7 @@ test('the critical journeys and both lab groups of a product change share one sh
 // A hosted runner has no reviewed wall-clock baseline, so a timed shard fails its wall-clock group on
 // "no reviewed baseline" whatever its steps do. Every job that runs the plan's shards runs them untimed.
 test("every workflow runs the plan's browser shards untimed", () => {
-  const workflows = resolve(import.meta.dir, '../../..', workflowsFolder());
+  const workflows = resolve(import.meta.dir, '../../..', WORKFLOWS_FOLDER);
   const shardRuns = readdirSync(workflows).flatMap((file) => {
     const lines = readFileSync(join(workflows, file), 'utf8').split('\n');
     // A shard's groups reach its step as `matrix.groups`, directly or through an env variable.

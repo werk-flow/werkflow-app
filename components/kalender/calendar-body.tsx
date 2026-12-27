@@ -1,24 +1,29 @@
 'use client';
 
-import { useContext } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
+import { CALENDAR_WEEK_SCROLL_STYLE } from '@/components/shared/calendar-grid';
+import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
 import { SectionError } from '@/components/ui/section-error';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { schoolCalendarEntries } from '@/lib/calendar/board-model';
 import { CALENDAR_FILTER_RESET } from '@/lib/calendar/preferences';
 import type { OrgRole } from '@/lib/roles';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
-import { cn, toLocalDateString } from '@/lib/utils';
+import { useCalendarAnnounce } from './surface/live-region';
+import { isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
+import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
-import { CalendarColumn } from './calendar-parts';
+import { CalendarColumn } from '@/components/shared/calendar-page';
 import { DayView } from './day-view/day-view';
-import { EmbeddedCalendarContext } from './embedded-calendar-context';
 import { MonthView } from './month-view/month-view';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
+import { DispatchPanel } from './dispatch-panel';
 import { ParkplatzPanel } from './parkplatz-panel';
 import type { CalendarData } from './use-calendar-data';
 import type { CalendarOverlays } from './use-calendar-overlays';
@@ -44,9 +49,18 @@ type CalendarSurfaceProps = {
   todayIso: string;
 };
 
+type CalendarBodyProps = CalendarSurfaceProps & {
+  overlays: CalendarOverlays;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  isLoading: boolean;
+  isReloading: boolean;
+  calendarStale: boolean;
+  showUnavailable: boolean;
+};
+
 /**
- * The calendar's own scroller with the active view and, on a desktop, the
- * Parkplatz beside it. The scroller carries the readiness marker and goes
+ * The calendar's own scroller with the active view and, on a desktop, a
+ * panel beside it. The scroller carries the readiness marker and goes
  * busy and inert while an uncovered window loads or the data is stale. The
  * pair carries the unconfirmed marker from an optimistic move until the
  * settlement read lands: the range owner knows that window, not which card
@@ -60,57 +74,63 @@ export function CalendarBody({
   calendarStale,
   showUnavailable,
   ...surface
-}: CalendarSurfaceProps & {
-  overlays: CalendarOverlays;
-  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
-  isLoading: boolean;
-  isReloading: boolean;
-  calendarStale: boolean;
-  showUnavailable: boolean;
-}): React.JSX.Element {
-  const embedded = useContext(EmbeddedCalendarContext);
+}: CalendarBodyProps): React.JSX.Element {
+  useTodayJump(scrollContainerRef, surface, !isLoading && !isReloading && !showUnavailable && !calendarStale);
   const { parkFlowRef, setParkingContextJob, setScheduleParkedJob } = surface.parkFlow;
   const unconfirmed = surface.data.range.isUnconfirmed || surface.data.parkedJobsUnconfirmed;
+  const { parkingFailed } = surface.data;
+  const retry = useServerAction(surface.data.handleManualRefresh);
+  // The phone panel covers the calendar. Move the one retry into the panel while it is open.
+  const inPanel = parkingFailed && overlays.parkplatzOpen;
+  const failure = calendarReadFailure(calendarStale, parkingFailed, showUnavailable);
+  const readError = failure ? (
+    <SectionError
+      className={inPanel ? 'px-4' : 'px-4 sm:px-6 md:px-8 2xl:px-10'}
+      title={failure}
+      onRetry={() => void retry.run()}
+      retryPending={retry.isPending}
+    />
+  ) : null;
   return (
     <>
-      {/* The calendar keeps its own scroller (the day grid and the wide board
-          scroll sideways inside it, a named canon exception), so PageBody only
-          supplies the column slot: padding and clock clearance switched off. */}
-      {/* The Parkplatz sits beside the calendar on a desktop, so the board keeps every column reachable. */}
+      {!showUnavailable && !inPanel && readError}
+      {/* Each panel sits beside the calendar on a desktop, so the board keeps every column reachable. */}
       <div className="flex min-h-0 flex-1" {...unconfirmedMarker(unconfirmed)}>
-        <CalendarColumn embedded={embedded}>
+        <CalendarColumn>
           <ScrollRegion
             name="calendar"
             axes="both"
             focusable={{ label: 'Kalenderansicht' }}
             className={cn('flex-1 overscroll-none transition-opacity', isReloading && 'opacity-60')}
             data-calendar-scroll-container=""
+            style={surface.viewState.view === 'week' ? CALENDAR_WEEK_SCROLL_STYLE : undefined}
             aria-busy={isReloading || undefined}
             inert={isReloading || calendarStale || undefined}
             ref={scrollContainerRef}
           >
             {showUnavailable ? (
-              <div className="p-4 sm:p-6">
-                <SectionError
-                  title="Kalender konnte nicht geladen werden"
-                  onRetry={() => void surface.data.handleManualRefresh()}
-                >
-                  Die Termine und Arbeitszeiten für diesen Zeitraum konnten nicht geladen werden. Die
-                  Navigation bleibt möglich.
-                </SectionError>
-              </div>
+              inPanel ? (
+                <p className="p-4">Kalender konnte nicht geladen werden.</p>
+              ) : (
+                readError
+              )
             ) : isLoading ? (
-              <KalenderContentSkeleton
-                view={surface.viewState.view}
-                isAdminOrManager={surface.isAdminOrManager}
-              />
+              <LoadingSurface {...surface} />
             ) : (
               <CalendarSurface {...surface} />
             )}
           </ScrollRegion>
         </CalendarColumn>
+        {surface.isAdminOrManager && overlays.dispatchPanelOpen && (
+          <DispatchPanel
+            onClose={() => overlays.setDispatchPanelOpen(false)}
+            onChanged={surface.data.handleSilentRefresh}
+          />
+        )}
         {surface.isAdminOrManager && overlays.parkplatzOpen && (
           <ParkplatzPanel
+            error={inPanel ? readError : null}
+            loading={!parkingFailed && surface.data.parkingLoading}
             jobs={surface.viewScope.filteredParkedJobs}
             onClose={() => overlays.setParkplatzOpen(false)}
             memberNames={surface.viewScope.memberNameMap}
@@ -126,6 +146,51 @@ export function CalendarBody({
       </div>
     </>
   );
+}
+
+/** A jump to today can reveal a hidden weekend, even before the first read finishes. */
+function boardWeekAnchor(viewState: CalendarViewState, todayIso: string) {
+  const anchorIso = toLocalDateString(viewState.currentDate);
+  return { anchorIso, revealToday: !!viewState.todayJump && anchorIso === todayIso };
+}
+
+/** The view's frame with the dates and the density it will have. */
+function LoadingSurface({
+  viewState,
+  todayIso,
+  isAdminOrManager,
+}: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
+  const { horizonWeeks, hideWeekends, density } = viewState.preferences;
+  return (
+    <KalenderContentSkeleton
+      view={viewState.view}
+      monthAnchor={toLocalDateString(viewState.currentDate)}
+      isAdminOrManager={isAdminOrManager}
+      density={density}
+      columns={
+        viewState.view === 'week'
+          ? boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso })
+          : undefined
+      }
+    />
+  );
+}
+
+function calendarReadFailure(
+  calendarStale: boolean,
+  parkingFailed: boolean,
+  unavailable: boolean,
+): string | null {
+  if (unavailable)
+    return parkingFailed
+      ? 'Kalender und Parkplatz konnten nicht geladen werden. Die Navigation bleibt möglich.'
+      : 'Kalender konnte nicht geladen werden. Die Termine und Arbeitszeiten für diesen Zeitraum konnten nicht geladen werden. Die Navigation bleibt möglich.';
+  if (!calendarStale && !parkingFailed) return null;
+  if (!calendarStale)
+    return 'Der Parkplatz konnte nicht aktualisiert werden. Du kannst den Kalender weiter nutzen.';
+  if (parkingFailed)
+    return 'Kalender und Parkplatz konnten nicht aktualisiert werden. Du siehst den letzten bekannten Stand.';
+  return 'Der Kalender konnte nicht aktualisiert werden. Angezeigt wird der letzte bekannte Stand.';
 }
 
 /** What the week board, the day view and the month all take. */
@@ -154,13 +219,13 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { currentDate, view, preferences } = viewState;
   const { board, entries, vacation, sickness, changeRequestMap } = data.range;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
-  const school = schoolCalendarEntries(board);
+  const school = useMemo(() => schoolCalendarEntries(board), [board]);
   const everyView = everyViewProps(props);
   if (view === 'week')
     return (
       <Plantafel
         {...everyView}
-        anchorIso={toLocalDateString(currentDate)}
+        {...boardWeekAnchor(viewState, props.todayIso)}
         preferences={preferences}
         showActualTime={viewScope.showActualTime}
         board={board}
@@ -225,4 +290,41 @@ function isolateBoardRow(
       memberUserIds:
         selectedMemberIds?.length === 1 && selectedMemberIds[0] === row.userId ? null : [row.userId],
     });
+}
+
+// A repeated jump in the same week still scrolls. An uncovered window waits
+// for the ready render, when the requested day actually belongs to the board.
+function useTodayJump(
+  ref: React.RefObject<HTMLDivElement | null>,
+  { todayIso, viewState: { todayJump, view } }: CalendarSurfaceProps,
+  ready: boolean,
+) {
+  const last = useRef<Date | null>(null);
+  const announce = useCalendarAnnounce();
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (
+      !root ||
+      !ready ||
+      !todayJump ||
+      todayJump === last.current ||
+      !isCurrentCalendarPeriod(todayJump, 'day', todayIso)
+    )
+      return;
+    last.current = todayJump;
+    const section = root.querySelector<HTMLElement>(
+      `[data-calendar-day="${todayIso}"],[data-month-cell="${todayIso}"]`,
+    );
+    const column = root.querySelector<HTMLElement>(`[data-board-column="${todayIso}"]`);
+    const target = section ?? root;
+    target.focus({ preventScroll: true });
+    if (section) section.scrollIntoView({ block: view === 'month' ? 'center' : 'start', inline: 'nearest' });
+    else {
+      root.scrollTop = 0;
+      // The day timeline owns its hour offset, even on a repeated jump to the same date.
+      if (view === 'week') root.scrollLeft = 0;
+      column?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    }
+    announce(`Heute, ${formatGermanDate(todayIso)}`);
+  }, [ref, ready, todayJump, todayIso, view, announce]);
 }

@@ -10,6 +10,7 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
   not_a_member: 'Du bist kein Mitglied dieser Organisation.',
   not_authorized: 'Du hast keine Berechtigung für diese Aktion.',
   invalid_input: 'Bitte prüfe deine Eingaben.',
+  recorded_time_too_old: 'Das Datum liegt mehr als zehn Jahre zurück. Bitte prüfe das Jahr.',
   period_closed: 'Der Monat ist bereits abgeschlossen. Ein Admin muss die Periode zuerst wieder öffnen.',
   attempt_changed:
     'Ein früherer Versuch hat andere Werte gespeichert. Lade die Seite neu und prüfe, was gespeichert ist.',
@@ -18,6 +19,12 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
     'Deine Freigaberechte konnten gerade nicht geprüft werden. Versuche es in einem Moment erneut.',
   unexpected_error: 'Ein unerwarteter Fehler ist aufgetreten.',
 };
+
+/**
+ * The connection dropped, so nobody knows whether the server wrote or checked anything. Only where the
+ * same press is safe to repeat: a check, or a write that repeats its attempt key.
+ */
+export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 
 function isSharedFailureCode(code: string): code is SharedFailureCode {
   return Object.hasOwn(SHARED_FAILURE_MESSAGES, code);

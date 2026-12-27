@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { CDPSession } from '@playwright/test';
+import { z } from 'zod';
 
 import { JOIN_CATCH_UP, READ_CAUSE_HEADER } from '../../../lib/realtime/read-cause';
 import {
@@ -8,7 +9,9 @@ import {
   clockReadBytes,
   duplicateReads,
   jsonRows,
+  namesScriptFiles,
   payloadShape,
+  scriptNameBytes,
 } from '../../../lib/testing/lab-shapes';
 import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-render-count';
 
@@ -20,6 +23,10 @@ import { classifyRouteRequest, rendersRoute } from '../../../lib/testing/route-r
 // header value or query value other than the background-read kind and the
 // fixed read-cause value is kept. A GET's URL and JSON body are kept only as
 // one digest, which finds a read that brought the same answer twice.
+//
+// It also hears what the live channel told the page. Only received frames are read, never a sent one:
+// a join carries the user's token. Of a frame only the fields of the two schemas below are kept, so no
+// row content, id, topic or message text.
 
 type Tracked = {
   shape: string;
@@ -35,11 +42,51 @@ type Tracked = {
   routeRender: boolean;
   encodedBytes: number;
   decodedBytes: number;
+  /** The body of an answer that names script files, as it arrived. */
+  text: Buffer[];
   json: boolean;
   rows: number | null;
   /** Why the row count of a JSON body is missing: the body could not be read or parsed. */
   rowsMissing: string | null;
 };
+
+/** The database listener's answer: the channel is confirmed, or the subscription failed. */
+const listenerFrame = z.object({
+  event: z.literal('system'),
+  payload: z.object({ extension: z.literal('postgres_changes'), status: z.enum(['ok', 'error']) }),
+});
+const changeFrame = z.object({
+  event: z.literal('postgres_changes'),
+  payload: z.object({
+    data: z.object({
+      table: z.string(),
+      type: z.enum(['INSERT', 'UPDATE', 'DELETE']),
+      commit_timestamp: z.iso.datetime({ offset: true }),
+    }),
+  }),
+});
+const channelFrame = z.discriminatedUnion('event', [listenerFrame, changeFrame]);
+
+type ChannelMessage = { at: number } & (
+  | { said: 'confirmed' | 'error' }
+  | { said: 'INSERT' | 'UPDATE' | 'DELETE'; table: string; committedAt: number }
+);
+
+/** What the channel said in a text frame; null for a heartbeat, a join reply or another socket's text. */
+function channelMessage(text: string, at: number): ChannelMessage | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // best-effort: another socket's text is no channel message; every text frame of Realtime is JSON.
+    return null;
+  }
+  const { data: frame } = channelFrame.safeParse(body);
+  if (!frame) return null;
+  if (frame.event === 'system') return { at, said: frame.payload.status === 'ok' ? 'confirmed' : 'error' };
+  const { table, type, commit_timestamp } = frame.payload.data;
+  return { at, said: type, table, committedAt: Date.parse(commit_timestamp) };
+}
 
 type LabNetworkRead = {
   requests: number;
@@ -52,6 +99,7 @@ type LabNetworkRead = {
     requests: number;
     encodedBytes: number;
     decodedBytes: number | null;
+    scriptNameBytes: number;
     rows: number | null;
   }[];
   routeRenderRequests: string[];
@@ -66,8 +114,14 @@ type LabNetworkRead = {
 export type LabNetwork = {
   reset: () => void;
   inFlight: () => string[];
-  /** Milliseconds since the last request started, received data or ended. */
+  /** Milliseconds since the last request started, received data or ended, or the last row change arrived. */
   quietForMs: () => number;
+  /** Changes whenever a request starts, receives data or ends, or the channel delivers a row change. */
+  activity: () => number;
+  /** Whether the channel delivered a change of `table` that was committed at `since` or later. */
+  changed: (table: string, since: number) => boolean;
+  /** What the channel said since the reset, each with its milliseconds since then. */
+  channel: () => string[];
   read: () => LabNetworkRead;
 };
 
@@ -91,14 +145,46 @@ function rowsOf(text: string): { rows: number | null; missing: string | null } {
   return { rows: jsonRows(body), missing: null };
 }
 
+/** The bytes of an answer that name script files; none when its body is missing here, so its full size is judged. */
+function nameBytesOf(entry: Tracked): number {
+  const body = Buffer.concat(entry.text);
+  return body.length === entry.decodedBytes ? scriptNameBytes(body.toString('utf8')) : 0;
+}
+
 export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promise<LabNetwork> {
   let tracked = new Map<string, Tracked>();
+  let messages: ChannelMessage[] = [];
   let lastActivity = Date.now();
   let resetAt = lastActivity;
+  let activity = 0;
   const touch = (): void => {
+    activity += 1;
     lastActivity = Date.now();
   };
   const pending = new Set<Promise<void>>();
+  const track = (work: Promise<void>): void => {
+    const tracking: Promise<void> = work.finally(() => {
+      touch();
+      pending.delete(tracking);
+    });
+    pending.add(tracking);
+  };
+
+  // Next stops reading most page answers once it has what it needs, and the browser drops the body of a
+  // stopped request. So the body is collected as it arrives, asked for when the request starts. An answer
+  // that ended before the browser took the question is complete and can still be read whole.
+  async function collectText(requestId: string, entry: Tracked): Promise<void> {
+    try {
+      const { bufferedData } = await cdp.send('Network.streamResourceContent', { requestId });
+      entry.text.unshift(Buffer.from(bufferedData, 'base64'));
+    } catch {
+      // best-effort: the answer had already ended; the whole body is read instead.
+      await cdp.send('Network.getResponseBody', { requestId }).then(
+        ({ body, base64Encoded }) => entry.text.push(Buffer.from(body, base64Encoded ? 'base64' : 'utf8')),
+        () => undefined,
+      );
+    }
+  }
 
   cdp.on('Network.requestWillBeSent', (event) => {
     if (!/^https?:/.test(event.request.url) || tracked.has(event.requestId)) return;
@@ -111,7 +197,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       appOrigin,
     });
     touch();
-    tracked.set(event.requestId, {
+    const entry: Tracked = {
       shape,
       startedAt: lastActivity,
       method: event.request.method,
@@ -124,10 +210,13 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       routeRender: shape.startsWith('route:') || shape.startsWith('document:'),
       encodedBytes: 0,
       decodedBytes: 0,
+      text: [],
       json: false,
       rows: null,
       rowsMissing: null,
-    });
+    };
+    tracked.set(event.requestId, entry);
+    if (namesScriptFiles(shape)) track(collectText(event.requestId, entry));
   });
   cdp.on('Network.responseReceived', (event) => {
     const entry = tracked.get(event.requestId);
@@ -145,6 +234,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     touch();
     entry.decodedBytes += event.dataLength;
     entry.encodedBytes += event.encodedDataLength;
+    if (event.data !== undefined) entry.text.push(Buffer.from(event.data, 'base64'));
   });
   cdp.on('Network.loadingFinished', (event) => {
     const entry = tracked.get(event.requestId);
@@ -155,7 +245,7 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       entry.finished = true;
       return;
     }
-    const body: Promise<void> = cdp
+    const body = cdp
       .send('Network.getResponseBody', { requestId: event.requestId })
       .then((response) => {
         const text = response.base64Encoded
@@ -173,10 +263,8 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
       })
       .finally(() => {
         entry.finished = true;
-        touch();
-        pending.delete(body);
       });
-    pending.add(body);
+    track(body);
   });
   cdp.on('Network.loadingFailed', (event) => {
     const entry = tracked.get(event.requestId);
@@ -185,21 +273,41 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
     entry.failed = true;
     entry.finished = true;
   });
+  cdp.on('Network.webSocketFrameReceived', (event) => {
+    const message = channelMessage(event.response.payloadData, Date.now());
+    if (!message) return;
+    messages.push(message);
+    // The reads that follow a change wait out the Realtime debounce, so the quiet time starts here.
+    if ('table' in message) touch();
+  });
   await cdp.send('Network.enable');
 
   return {
     reset: () => {
       tracked = new Map();
+      messages = [];
       touch();
       resetAt = lastActivity;
     },
     inFlight: () => [...tracked.values()].filter((entry) => !entry.finished).map((entry) => entry.shape),
     quietForMs: () => (pending.size ? 0 : Date.now() - lastActivity),
+    activity: () => activity,
+    changed: (table, since) =>
+      messages.some(
+        (message) => 'table' in message && message.table === table && message.committedAt >= since,
+      ),
+    channel: () =>
+      messages.map((message) =>
+        'table' in message
+          ? `${message.at - resetAt} ${message.table} ${message.said}, ${message.at - message.committedAt} ms after its commit`
+          : `${message.at - resetAt} ${message.said}`,
+      ),
     read: () => {
       const entries = [...tracked.values()];
       const payloads = new Map<string, LabNetworkRead['payloads'][number]>();
       for (const entry of entries) {
-        const decoded = BINARY_SHAPES.has(entry.shape) ? null : entry.decodedBytes;
+        const names = nameBytesOf(entry);
+        const decoded = BINARY_SHAPES.has(entry.shape) ? null : entry.decodedBytes - names;
         const current = payloads.get(entry.shape);
         if (!current) {
           payloads.set(entry.shape, {
@@ -207,12 +315,14 @@ export async function trackLabNetwork(cdp: CDPSession, appOrigin: string): Promi
             requests: 1,
             encodedBytes: entry.encodedBytes,
             decodedBytes: decoded,
+            scriptNameBytes: names,
             rows: null,
           });
           continue;
         }
         current.requests += 1;
         current.encodedBytes += entry.encodedBytes;
+        current.scriptNameBytes += names;
         current.decodedBytes =
           current.decodedBytes === null || decoded === null ? null : current.decodedBytes + decoded;
       }

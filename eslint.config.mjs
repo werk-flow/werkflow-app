@@ -1061,6 +1061,12 @@ const phoneSymbolSelectors = [
   ]),
 ];
 const phoneSelectors = [
+  {
+    selector:
+      ':matches(MemberExpression[property.name="reloadAsync"], MemberExpression[property.value="reloadAsync"], ImportSpecifier[imported.name="reloadAsync"], ExportSpecifier[local.name="reloadAsync"], ObjectPattern > Property[key.name="reloadAsync"], ObjectPattern > Property[key.value="reloadAsync"])',
+    message:
+      'Let Expo apply updates at the next cold start. Updates.reloadAsync can interrupt a save or recording.',
+  },
   ...[
     // A whole hex value, a hex in a class, a hex inside a longer text. There, six digits without a
     // letter are a number („Auftrag #123456“) unless a length stands before them, as in a shadow.
@@ -1551,7 +1557,6 @@ const eslintConfig = defineConfig([
     files: [
       'scripts/**/*.{ts,tsx,js,mjs,cjs}',
       'lib/testing/**/*.{ts,tsx,js,mjs,cjs}',
-      'ci/**/*.{ts,tsx,js,mjs,cjs}',
       '.claude/hooks/**/*.{ts,tsx,js,mjs,cjs}',
     ],
     plugins: { tooling: toolingCatchRules },
@@ -1723,13 +1728,12 @@ const eslintConfig = defineConfig([
       'ui/save-answer-keeps-newer-edits': 'error',
     },
   },
-  // The page title's one home and the calendar header (it stays inside its
-  // data boundary and renders the canonical title style itself). A screen
+  // The page title's one home. A screen
   // outside the app shell takes its title from StandaloneTitle
   // (components/shared/standalone-screen.tsx, below): five title styles had
   // drifted apart there (UI audit of 2026-10-15).
   {
-    files: ['components/shared/page-header.tsx', 'components/kalender/calendar-parts.tsx'],
+    files: ['components/shared/page-header.tsx'],
     rules: {
       'no-restricted-syntax': productRestrictions({ jsx: true, allow: headingSelectors }),
     },

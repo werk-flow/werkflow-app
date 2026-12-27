@@ -212,7 +212,14 @@ begin
 
   v_calculation_id := public.prepare_time_period(
     '23000000-0000-0000-0000-000000000001', '23000000-0000-0000-0000-000000000010',
-    '2026-07-01', '2026-07-31', source_fingerprint, employee_results, daily_results, '[]',
+    '2026-07-01', '2026-07-31', source_fingerprint, employee_results, daily_results,
+    -- Two parts of one day from one correction, as buildTimePeriodPreparation names them.
+    (select jsonb_agg(jsonb_build_object(
+      'employee_result_id', '23000000-0000-0000-0000-000000000031',
+      'daily_result_id', '23000000-0000-0000-0000-000000000040',
+      'source_kind', 'correction_application', 'source_id', null,
+      'source_key', '23000000-0000-0000-0000-000000000041:' || fact,
+      'source_fingerprint', repeat('a', 64))) from unnest(array['start', 'resume']) fact),
     jsonb_build_array(jsonb_build_object(
       'employee_record_id', employee_id, 'local_date', null,
       'finding_kind', 'positive_overtime', 'severity', 'approval_required',
@@ -223,6 +230,9 @@ begin
     '2026-07-01', '2026-07-31', source_fingerprint, employee_results, daily_results, '[]', '[]',
     '23000000-0000-0000-0000-000000000050', repeat('d', 64));
   if v_calculation_id is distinct from replayed_calculation_id then raise exception 'prepare replay changed identity'; end if;
+  if (select count(*) from public.time_period_result_sources
+    where daily_result_id = '23000000-0000-0000-0000-000000000040') <> 2
+  then raise exception 'two parts of a day from one correction were not both stored'; end if;
 
   begin
     perform public.prepare_time_period(
@@ -348,6 +358,18 @@ begin
     perform app_private.assert_p1_23_period_open(
       '23000000-0000-0000-0000-000000000010', '2026-07-15');
     raise exception 'closed effective date was accepted';
+  exception when others then
+    if sqlerrm not like '%period_closed%' then raise; end if;
+  end;
+  begin
+    perform public.submit_time_account_adjustment(
+      '23000000-0000-0000-0000-000000000010', employee_account_id,
+      (select version from public.time_accounts where id = employee_account_id),
+      'manual_adjustment', 30, '2026-07-15', 'Nachtrag Juli',
+      '23000000-0000-0000-0000-000000000004',
+      '23000000-0000-0000-0000-000000000055', repeat('9', 64)
+    );
+    raise exception 'a balance correction was requested for a closed month';
   exception when others then
     if sqlerrm not like '%period_closed%' then raise; end if;
   end;

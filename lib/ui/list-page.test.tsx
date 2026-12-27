@@ -7,6 +7,7 @@ import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Button } from '@/components/ui/button';
 import { ColumnsTableHeader } from '@/components/ui/skeleton-table';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import type { ReactElement } from 'react';
 import { expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ListPage, ListPageContent, ListPageRows } from '@/components/shared/list-page';
@@ -56,6 +57,38 @@ test('a phone refresh without a summary leaves no loading signal', () => {
   );
   expect(html).toContain('Aktualisieren');
   expect(html).not.toContain('data-slot="skeleton"');
+});
+
+test('an area, a primary link and a refresh without a search each have one place, and a search keeps its own refresh', () => {
+  const render = (content: ReactElement) =>
+    renderToStaticMarkup(
+      <AppRouterContext.Provider value={inertRouter}>{content}</AppRouterContext.Provider>,
+    );
+  const refresh = { label: 'Meldungen aktualisieren' };
+  const results = { kind: 'ready', content: 'Aktuell' } as const;
+  const html = render(
+    <ListPage
+      eyebrow="WerkFlow Support"
+      title="Meldungen"
+      primary={{ kind: 'link', label: 'Meldung aufnehmen', href: '/support/aufnehmen', docked: true }}
+    >
+      <ListPageContent refresh={refresh} results={results} />
+    </ListPage>,
+  );
+  expect(html).toMatch(/WerkFlow Support<\/p>.*<h1[^>]*>Meldungen/);
+  // The header's link and the phone's link under the list; a breakpoint shows one of them.
+  expect(html.match(/<a [^>]*href="\/support\/aufnehmen"/g)).toHaveLength(2);
+  expect(html.match(/aria-label="Meldungen aktualisieren"/g)).toHaveLength(1);
+
+  const loading = render(<ListPageContent refresh={{ ...refresh, loading: true }} results={results} />);
+  expect(loading).not.toContain('<button');
+  expect(loading.match(/data-slot="skeleton"/g)).toHaveLength(1);
+
+  const search = { label: 'Suche', placeholder: 'Suchen…', refresh: 'Liste aktualisieren' };
+  const searchable = { search: { ...search, value: '', onChange: () => undefined }, results };
+  expect(render(<ListPageContent {...searchable} refresh={refresh} />)).toBe(
+    render(<ListPageContent {...searchable} />),
+  );
 });
 
 test('only multiple pages need a pager, including while loading and after a stale page link', () => {
@@ -157,6 +190,16 @@ test('phone links never contain the disclosure, trailing action or extra content
   expect(html).toMatch(/Aufklappen.*<a .*Leitung prüfen.*<\/a>.*Erledigen.*Standorte/);
   expect(html).toContain('data-unconfirmed');
   expect(html).toContain('Ausführliche Meldung');
+});
+
+test('a draft and its confirmed phone row both keep the title on one line', () => {
+  const title = 'Wohnungsbaugenossenschaft Neckartal eG';
+  const draft = renderToStaticMarkup(<ListResultRow title={title} pending />);
+  const confirmed = renderToStaticMarkup(<ListResultRow title={title} link={{ href: '/kunden/1' }} />);
+  const titleClass = (html: string) => html.match(/<span class="([^"]+)">Wohnungsbau/)?.[1];
+  expect(titleClass(draft)).toContain('truncate');
+  expect(titleClass(draft)).toBe(titleClass(confirmed));
+  expect(draft).not.toContain('<a ');
 });
 
 test('grouped headings announce only the active sort and selected wins over open', () => {

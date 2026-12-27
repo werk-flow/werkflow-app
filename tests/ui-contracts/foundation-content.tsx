@@ -4,8 +4,26 @@ import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation
 import { DropBlock, SelectionBlock } from './foundation-selection';
 import { FoundationList } from './foundation-list';
 import { Search, Wrench } from 'lucide-react';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { AiMarkdown } from '@/components/shared/ai-markdown';
 import { ArchivableRowMenu, RowNameButton } from '@/components/shared/archivable-row';
+import {
+  CalendarDayCell,
+  CalendarGrid,
+  CalendarGridHead,
+  CalendarGridRows,
+  CalendarHoursBar,
+  CalendarLane,
+  CalendarNameCell,
+  CalendarRow,
+  CalendarTeamRow,
+} from '@/components/shared/calendar-grid';
+import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
+import { CalendarPage } from '@/components/shared/calendar-page';
+import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
+import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
+import { ListDay, dayRowClass } from '@/components/shared/list-day';
+import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { DetailPageHeader } from '@/components/shared/detail-page-header';
@@ -22,6 +40,7 @@ import { SearchableListSkeleton } from '@/components/shared/searchable-list-skel
 import { StaleRegion } from '@/components/shared/stale-region';
 import { TimeFacts, TimeRing } from '@/components/shared/time-ring';
 import { WeekChart } from '@/components/shared/week-chart';
+import { InitialsStack } from '@/components/ui/avatar';
 import { StatusPill } from '@/components/ui/badge';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { Banner, type BannerVariant } from '@/components/ui/banner';
@@ -34,6 +53,7 @@ import { InlinePending } from '@/components/ui/inline-pending';
 import { ListRow } from '@/components/ui/list-row';
 import { PendingRow } from '@/components/ui/pending-row';
 import { SectionError } from '@/components/ui/section-error';
+import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Separator } from '@/components/ui/separator';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -129,11 +149,25 @@ function RowTable() {
 }
 
 export function ListBlock() {
+  const desktop = useDesktopMonth();
   return (
     <Block
       title="Listen und Zeilen"
       purpose="Dieselben Einträge als Tabelle am Schreibtisch und als Karten auf dem Handy."
     >
+      <Group
+        title="Wochenraster"
+        note="Beim Scrollen bleiben die Namen und die Wochentage sichtbar. Ein Rahmen markiert den heutigen Tag."
+      >
+        <WeekGridExample />
+      </Group>
+      <Group title="Monatskalender" note="Die Wochentage bleiben beim Scrollen sichtbar.">
+        <div role="grid" aria-label="Monatskalender">
+          <CalendarMonth desktop={desktop}>
+            <LoadingMonthWeek desktop={desktop} />
+          </CalendarMonth>
+        </div>
+      </Group>
       <Group title="Tabelle" note="Zahlen stehen rechts, ein Strich heißt: keine Angabe.">
         <RowTable />
         <ListPagination label="Beispielseiten" page={2} total={128} onPageChange={ignore} />
@@ -171,6 +205,55 @@ export function ListBlock() {
         </Group>
       </Columns>
     </Block>
+  );
+}
+
+const GRID_DAYS = boardColumns({
+  anchorIso: '2026-12-14',
+  horizonWeeks: 1,
+  hideWeekends: false,
+  todayIso: '2026-12-16',
+});
+const GRID_PEOPLE = [
+  { name: 'Kim Koch', initials: 'KK', share: 31 / 39, over: false, label: '31/39 Std.' },
+  { name: 'Jan Braun', initials: 'JB', share: 1, over: true, label: '40/39 Std.' },
+] as const;
+
+/** The calendar's week: a head, a team's line and two people. */
+function WeekGridExample() {
+  return (
+    <ScrollRegion name="calendar" axes="both">
+      <CalendarGrid role="grid" aria-label="Wochenraster" columns={GRID_DAYS}>
+        <CalendarGridHead columns={GRID_DAYS} labels={new Map([['2026-12-18', 'Betriebsruhe']])} />
+        <CalendarGridRows columns={GRID_DAYS}>
+          <CalendarTeamRow>
+            <span className="self-center">Team Nord</span>
+          </CalendarTeamRow>
+          {GRID_PEOPLE.map(({ name, initials, ...hours }, person) => (
+            <CalendarRow key={name} lanes={1} density="comfortable">
+              <CalendarNameCell
+                avatar={<InitialsStack people={[{ name, initials }]} />}
+                name={name}
+                detail="Mitarbeiter"
+                hours={<CalendarHoursBar {...hours} description={`${hours.label} geplant`} />}
+              />
+              {GRID_DAYS.map((column, index) => (
+                <CalendarDayCell
+                  key={column.date}
+                  role="gridcell"
+                  index={index}
+                  tone={column.isWeekend ? 'off' : index === 4 ? 'holiday' : 'open'}
+                  blocked={person === 1 && index === 0}
+                />
+              ))}
+              <CalendarLane column={1 + person} span={2} lane={0}>
+                <Skeleton className="h-full rounded-sm" />
+              </CalendarLane>
+            </CalendarRow>
+          ))}
+        </CalendarGridRows>
+      </CalendarGrid>
+    </ScrollRegion>
   );
 }
 
@@ -321,7 +404,28 @@ export function PageBlock() {
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
       <FoundationList />
+      <Group title="Dein Tag">
+        <ListDay onCall={<OnCallNowSkeleton />}>
+          <WorkerStartSkeleton />
+        </ListDay>
+        <Button asChild size="choice" variant="ghost" className={dayRowClass(true)}>
+          <a href="#anlage">
+            Heizungsanlage
+            <StatusPill domain="work" state="in_progress" washed>
+              Läuft
+            </StatusPill>
+          </a>
+        </Button>
+      </Group>
       <SelectionBlock />
+      <Group
+        title="Kalender"
+        note="Während die Termine laden, bleiben die Plätze für die Ansichten und das Blättern frei."
+      >
+        <CalendarPage embedded={false}>
+          <CalendarHeaderSkeleton office />
+        </CalendarPage>
+      </Group>
       <DropBlock />
       <ChatBlock />
       <FoundationRecord />

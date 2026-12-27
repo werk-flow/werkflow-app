@@ -8,6 +8,16 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      kind: 'command',
+      reason: 'Links to where the work is checked or added, then one explicit settlement; it has no fields.',
+    },
+  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+    kind: 'multiple-actions',
+    reason:
+      'The finished link leaves through WhatsApp, E-Mail, SMS or the clipboard; there is nothing to submit.',
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     kind: 'widget',
     reason:
@@ -28,19 +38,16 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Confirms conversion of existing request data; there are no editable fields.',
     },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
-    kind: 'command',
-    reason: 'Enter in the staged customer picker selects a result; assignment is explicit.',
-  },
   'components/on-call/on-call-history-dialog.tsx#OnCallHistoryDialog|Verlauf der Bereitschaft': {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',
   },
-  'components/arbeitsvorlagen/apply-work-template-card.tsx#ApplyWorkTemplateCard|Arbeitsvorlage anwenden': {
-    kind: 'command',
-    reason:
-      'Version selection, preview and additional-application acknowledgement precede explicit application.',
-  },
+  'components/arbeitsvorlagen/apply-work-template-dialog.tsx#ApplyWorkTemplateDialog|Arbeitsvorlage anwenden':
+    {
+      kind: 'command',
+      reason:
+        'Version selection, preview and additional-application acknowledgement precede explicit application.',
+    },
   'components/arbeitsvorlagen/work-template-editor-dialog.tsx#TemplateEditorDialog|Arbeitsvorlage': {
     kind: 'inactive',
     reason: 'Closed placeholder while no draft is available; the real editor owns a form.',
@@ -103,10 +110,6 @@ const exceptions: Record<string, DialogException> = {
     kind: 'browser',
     reason: 'Photo viewer shows one image with zoom and swipe gestures; it edits nothing.',
   },
-  'components/kalender/dispatch-issue-dialog.tsx#DispatchIssueDialog|Einsatz senden': {
-    kind: 'command',
-    reason: 'Dispatch and readiness overrides require explicit confirmation.',
-  },
   'components/kalender/dispatch-panel.tsx#DispatchPanel|Verschiebung prüfen': {
     kind: 'command',
     reason: 'Confirms the reviewed batch move rather than editing a record.',
@@ -120,7 +123,7 @@ const exceptions: Record<string, DialogException> = {
     kind: 'multiple-actions',
     reason: 'Review and delete remain explicit commands; the ordinary editing form is enforced separately.',
   },
-  'components/kalender/planning-warning-dialog.tsx#usePlanningWarningConfirmation|Planungshinweise prüfen': {
+  'components/kalender/planning-warning-dialog.tsx#PlanningWarningDialog|Planungshinweise prüfen': {
     kind: 'command',
     reason: 'Readiness warning overrides need deliberate acknowledgement.',
   },
@@ -137,15 +140,11 @@ const exceptions: Record<string, DialogException> = {
     kind: 'widget',
     reason: 'Interactive crop/zoom editor uses an explicit image-save action.',
   },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
     {
-      kind: 'command',
-      reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
+      kind: 'destructive',
+      reason: 'Cancellation confirmation has no editable data and must remain explicit.',
     },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    kind: 'destructive',
-    reason: 'Cancellation confirmation has no editable data and must remain explicit.',
-  },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     kind: 'multiple-actions',
     reason: 'Deletion remains an explicit command; non-delete correction forms are enforced separately.',
@@ -164,7 +163,7 @@ const longDialogOwners = new Set([
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
   'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);

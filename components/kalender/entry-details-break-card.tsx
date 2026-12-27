@@ -7,15 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { EntryDetailsDateTimePicker } from './entry-details-date-time-picker';
-import {
-  formatDateTime,
-  formatEntryDay,
-  getEntryLabel,
-  getEntryStatus,
-  type EntryStatus,
-} from './entry-details-labels';
-import { buildDraftEntry, getBreakDurationMinutes, type EditableBreak } from './entry-details-timeline';
+import { formatDateTime, getEntryLabel, getEntryStatus, type EntryStatus } from './entry-details-labels';
+import { EntryDetailsTimeField } from './entry-details-time-field';
+import { buildDraftEntry, type EditableBreak } from './entry-details-timeline';
 import type { EntryDetailsDraft } from './use-entry-details-draft';
 
 /** The stored or drafted entries of one break and their review status. */
@@ -25,11 +19,12 @@ type EntryDetailsBreakEntries = {
   breakEndEntry: TimeEntry | null;
   breakStartStatus: EntryStatus;
   breakEndStatus: EntryStatus;
+  /** What stands for the end of a break without one. */
+  openEnd: string;
 };
 
 type EntryDetailsBreakEditFieldsProps = EntryDetailsBreakEntries & {
   workBreak: EditableBreak;
-  editedBlockDate: Date | null;
   onBreakChange: EntryDetailsDraft['handleBreakChange'];
 };
 
@@ -39,50 +34,34 @@ function EntryDetailsBreakEditFields({
   breakEndEntry,
   breakStartStatus,
   breakEndStatus,
+  openEnd,
   workBreak,
-  editedBlockDate,
   onBreakChange,
 }: EntryDetailsBreakEditFieldsProps) {
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex-1">
-          <EntryDetailsDateTimePicker
-            value={workBreak.breakStart}
-            recordedAt={breakStartEntry.timestamp}
-            onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
-            label={getEntryLabel(breakStartEntry, index)}
-            dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakStart)}
-          />
-        </div>
-        <div className="mt-7 flex shrink-0">
-          <StatusPill domain="timeEntry" state={breakStartStatus.state} size="sm">
-            {breakStartStatus.label}
-          </StatusPill>
-        </div>
-      </div>
+      <EntryDetailsTimeField
+        entryType="break_start"
+        value={workBreak.breakStart}
+        recordedAt={breakStartEntry.timestamp}
+        onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
+        label={getEntryLabel(breakStartEntry, index)}
+        status={breakStartStatus}
+      />
 
       {workBreak.breakEnd ? (
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1">
-            <EntryDetailsDateTimePicker
-              value={workBreak.breakEnd}
-              recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
-              onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
-              label={breakEndEntry ? getEntryLabel(breakEndEntry, index) : ''}
-              dateLabel={formatEntryDay(editedBlockDate ?? workBreak.breakEnd)}
-            />
-          </div>
-          <div className="mt-7 flex shrink-0">
-            <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
-              {breakEndStatus.label}
-            </StatusPill>
-          </div>
-        </div>
+        <EntryDetailsTimeField
+          entryType="break_end"
+          value={workBreak.breakEnd}
+          recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
+          onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
+          label={breakEndEntry ? getEntryLabel(breakEndEntry, index) : ''}
+          status={breakEndStatus}
+        />
       ) : (
         <div className="space-y-1">
           <Label>{getEntryLabel({ ...breakStartEntry, entryType: 'break_end' }, index)}</Label>
-          <p className="text-sm text-muted-foreground">Noch in Pause</p>
+          <p className="text-sm text-muted-foreground">{openEnd}</p>
         </div>
       )}
     </div>
@@ -99,6 +78,7 @@ function EntryDetailsBreakReadView({
   breakEndEntry,
   breakStartStatus,
   breakEndStatus,
+  openEnd,
   isAutomaticBreakMode,
 }: EntryDetailsBreakReadViewProps) {
   return (
@@ -130,12 +110,14 @@ function EntryDetailsBreakReadView({
                   index,
                 )}
           </Label>
-          <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
-            {breakEndStatus.label}
-          </StatusPill>
+          {breakEndEntry && (
+            <StatusPill domain="timeEntry" state={breakEndStatus.state} size="sm">
+              {breakEndStatus.label}
+            </StatusPill>
+          )}
         </div>
         <p className="text-sm">
-          {breakEndEntry ? formatDateTime(new Date(breakEndEntry.timestamp)) : 'Noch in Pause'}
+          {breakEndEntry ? formatDateTime(new Date(breakEndEntry.timestamp)) : openEnd}
         </p>
         {breakEndEntry?.isManual && <p className="text-xs text-muted-foreground">Manuell eingetragen</p>}
         {isAutomaticBreakMode && (
@@ -150,11 +132,12 @@ function EntryDetailsBreakReadView({
 
 type EntryDetailsBreakCardProps = {
   workBreak: EditableBreak;
+  minutes: number;
   index: number;
+  isClockedOut: boolean;
   isEditing: boolean;
-  canEdit: boolean;
+  canRemove: boolean;
   isAutomaticBreakMode: boolean;
-  editedBlockDate: Date | null;
   entryUserId: string | undefined;
   entryOrganizationId: string | null;
   onRemoveBreak: EntryDetailsDraft['handleRemoveBreak'];
@@ -163,11 +146,12 @@ type EntryDetailsBreakCardProps = {
 
 export function EntryDetailsBreakCard({
   workBreak,
+  minutes,
   index,
+  isClockedOut,
   isEditing,
-  canEdit,
+  canRemove,
   isAutomaticBreakMode,
-  editedBlockDate,
   entryUserId,
   entryOrganizationId,
   onRemoveBreak,
@@ -194,6 +178,7 @@ export function EntryDetailsBreakCard({
     breakEndEntry,
     breakStartStatus,
     breakEndStatus,
+    openEnd: isClockedOut ? 'Bis Arbeitsende' : 'Noch in Pause',
   };
 
   return (
@@ -204,9 +189,9 @@ export function EntryDetailsBreakCard({
           <span>Pause</span>
         </div>
         <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-foreground">
-          {formatDuration(getBreakDurationMinutes(workBreak))}
+          {formatDuration(minutes)}
         </span>
-        {isEditing && canEdit && !isAutomaticBreakMode && (
+        {isEditing && canRemove && !isAutomaticBreakMode && (
           <Button
             type="button"
             variant="ghost"
@@ -221,12 +206,7 @@ export function EntryDetailsBreakCard({
       </div>
 
       {isEditing && !isAutomaticBreakMode ? (
-        <EntryDetailsBreakEditFields
-          {...breakEntries}
-          workBreak={workBreak}
-          editedBlockDate={editedBlockDate}
-          onBreakChange={onBreakChange}
-        />
+        <EntryDetailsBreakEditFields {...breakEntries} workBreak={workBreak} onBreakChange={onBreakChange} />
       ) : (
         <EntryDetailsBreakReadView {...breakEntries} isAutomaticBreakMode={isAutomaticBreakMode} />
       )}

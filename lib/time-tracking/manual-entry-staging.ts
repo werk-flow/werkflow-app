@@ -3,13 +3,16 @@ import { readJobAssignmentOfUser, readOrganizationJob } from '@/lib/jobs/job-acc
 import type { OrgRole } from '@/lib/roles';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { formatBerlinLocalDate, getBusinessTodayIso, getLocalDayEnd } from '@werkflow/domain/berlin';
+import { countsAsTime } from '@werkflow/domain/time-entries';
 import type { z } from '@/lib/zod';
-import { getUserEntriesForDay, verifyCurrentMembership } from './action-access';
+import { verifyCurrentMembership } from './action-access';
 import type { addManualEntryInputSchema } from './action-schemas';
-import { determineApprovalStatus, hasOpenSession } from './helpers';
+import { deriveCurrentClockState, determineApprovalStatus } from './helpers';
 import { getOpenSessionOrgsForUserOnDay } from './open-session-orgs';
-import { toTimeEntries, type AddManualEntryResult, type TimeEntry, type TimeEntryType } from './types';
+import { faultOfNewEntries, readRecordedDay } from './recorded-days';
+import type { AddManualEntryResult, ManualEntryInput, TimeEntry, TimeEntryType } from './types';
 import { validateManualEntries, validateManualEntryJobOwnership } from './validation';
+import { closesDayBefore } from './work-sessions';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { canAdminister } from '@/lib/org/can-administer';
 
@@ -32,34 +35,38 @@ function isBeforeBerlinToday(timestamp: string): boolean {
   return formatBerlinLocalDate(timestamp) < getBusinessTodayIso();
 }
 
+/** The new entries as the day rules read them beside the recorded ones. */
+function simulatedEntries(
+  target: { userId: string; organizationId: string },
+  drafts: readonly ManualEntryInput[],
+): TimeEntry[] {
+  return drafts.map(({ entryType, timestamp }, index) => ({
+    id: `simulated-${index}`,
+    userId: target.userId,
+    organizationId: target.organizationId,
+    entryType,
+    timestamp,
+    isManual: true,
+    jobId: null,
+    status: 'pending',
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }));
+}
+
 /**
- * Cross-org guard: when the new entries would leave the target clocked in on
- * that day, a session open in another organization refuses them; null when
+ * Cross-org guard: when the day, new entries included, leaves the target
+ * clocked in, a session open in another organization refuses them; null when
  * nothing refuses them. The refusal names that organization only to a caller
  * who is a current member of it.
  */
 async function refuseOpenSessionElsewhere(
   admin: ReturnType<typeof createSupabaseAdminClient>,
-  target: { userId: string; organizationId: string; day: Date; status: TimeEntry['status'] },
-  timeEntries: readonly TimeEntry[],
-  normalizedEntries: readonly ManualEntryDraft[],
+  target: { userId: string; organizationId: string; day: Date },
+  wouldBeClockedIn: boolean,
 ): Promise<AddManualEntryResult | null> {
-  const simulatedEntries: TimeEntry[] = normalizedEntries.map((e, idx) => ({
-    id: `simulated-${idx}`,
-    userId: target.userId,
-    organizationId: target.organizationId,
-    entryType: e.entryType,
-    timestamp: e.timestamp,
-    isManual: true,
-    jobId: e.jobId ?? null,
-    status: target.status,
-    reviewedBy: null,
-    reviewedAt: null,
-    createdAt: e.timestamp,
-    updatedAt: e.timestamp,
-  }));
-
-  const wouldBeClockedIn = hasOpenSession([...timeEntries, ...simulatedEntries], getLocalDayEnd(target.day));
   if (!wouldBeClockedIn) return null;
   const openOrgs = await getOpenSessionOrgsForUserOnDay(admin, target.userId, target.day);
   if (!openOrgs) return { success: false, error: 'fetch_failed' };
@@ -120,15 +127,35 @@ export async function stageManualEntries(
 ): Promise<{ entries: ManualEntryDraft[]; status: TimeEntry['status'] } | { refusal: AddManualEntryResult }> {
   const { params, day: targetDay, callerRole, targetRole } = input;
   const { organizationId, targetUserId, entries } = params;
-  const existingEntries = await getUserEntriesForDay(admin, targetUserId, organizationId, targetDay);
-  if (!existingEntries) return { refusal: { success: false, error: 'fetch_failed' } };
-  const timeEntries = toTimeEntries(existingEntries);
+  const timeEntries = await readRecordedDay(admin, { organizationId, userId: targetUserId, day: targetDay });
+  if (!timeEntries) return { refusal: { success: false, error: 'fetch_failed' } };
 
   // Validate the new entries
   const validationResult = validateManualEntries(timeEntries, entries, {
     allowFutureTimestamps: canAdminister(callerRole),
   });
   if (!validationResult.valid) return { refusal: { success: false, ...validationResult.failure } };
+  const added = simulatedEntries({ userId: targetUserId, organizationId }, entries);
+  const dayEntries = [...timeEntries, ...added];
+  const fault = faultOfNewEntries(dayEntries, new Set(added.map(({ id }) => id)));
+  if (fault) return { refusal: { success: false, ...fault } };
+
+  // The clock stops at 23:59:59.999, but the recorded day also includes a closing midnight.
+  const endsAtMidnight = timeEntries.some(
+    (entry) => entry.entryType === 'clock_out' && countsAsTime(entry) && closesDayBefore(entry),
+  );
+  const clockInTime = endsAtMidnight
+    ? null
+    : deriveCurrentClockState(dayEntries, getLocalDayEnd(targetDay)).clockInTime;
+  const openStart = clockInTime === null ? null : Date.parse(clockInTime);
+  if (
+    openStart !== null &&
+    openStart > Date.now() &&
+    entries.some(
+      ({ entryType, timestamp }) => entryType === 'clock_in' && Date.parse(timestamp) === openStart,
+    )
+  )
+    return { refusal: { success: false, error: 'future_start_without_end' } };
 
   const withJob = await attachManualEntryJob(params, targetRole);
   if ('refusal' in withJob) return withJob;
@@ -145,9 +172,8 @@ export async function stageManualEntries(
 
   const otherOrgRefusal = await refuseOpenSessionElsewhere(
     admin,
-    { userId: targetUserId, organizationId, day: targetDay, status },
-    timeEntries,
-    normalizedEntries,
+    { userId: targetUserId, organizationId, day: targetDay },
+    openStart !== null,
   );
   if (otherOrgRefusal) return { refusal: otherOrgRefusal };
   return { entries: normalizedEntries, status };

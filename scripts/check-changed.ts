@@ -6,19 +6,27 @@ import {
   SELECTION_SOURCES,
   changedCheckPlan,
   isChangedCheckFile,
+  isFollowedByImport,
   testSelectionSourcesOf,
   unitTestImportGraph,
 } from '../lib/testing/runner/changed-check';
 import { changedCheckSteps, runChangedCheck } from '../lib/testing/runner/changed-check-run';
+import { typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
 
 // `bun run check:changed`: the fast check an agent runs before it pushes
 // (docs/technical/testing.md, "Run checks while you work"). It runs Fast's
 // static gates with format and lint scoped to the diff, syncs the shared
 // local stack to main, and runs unit tests selected for the changed files,
-// with those that reach a changed workspace package.
+// with those that reach a changed workspace package or test fixture.
 // Committed, uncommitted and untracked changes all count.
-// It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts).
+// It holds one of the machine's heavy slots until it exits (lib/testing/runner/heavy-slot.ts), and is
+// refused at once where the agents' memory never holds its type check.
 const repositoryRoot = resolve(import.meta.dir, '..');
+const refusal = typeCheckRefusedHere();
+if (refusal) {
+  console.error(refusal);
+  process.exit(1);
+}
 
 function git(...args: string[]): string[] {
   return execFileSync('git', args, { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
@@ -41,8 +49,8 @@ const selectionSources = testSelectionSourcesOf(
   present,
   (file) => readFileSync(resolve(repositoryRoot, file), 'utf8'),
 );
-// Select package tests and the app tests that reach their changed modules.
-const importGraph = changed.some((file) => file.startsWith('packages/'))
+// Select the tests that reach a changed package module or test fixture.
+const importGraph = changed.some(isFollowedByImport)
   ? unitTestImportGraph(
       repositoryRoot,
       [...git('ls-files', '-z'), ...git('ls-files', '--others', '--exclude-standard', '-z')].filter(present),

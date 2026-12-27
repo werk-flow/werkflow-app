@@ -102,9 +102,10 @@ import {
   checkBackendHealth,
   type BackendHealth,
 } from '../lib/testing/runner/backend-health';
-import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
+import { acquireHeavySlot, typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
-import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
+import { heldBackHere, TYPE_CHECK_GROUP } from '../lib/testing/boat/boat-plan';
+import { verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import {
   lacksTreeMigrations,
   localDriftNotice,
@@ -117,10 +118,13 @@ import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync'
 // A local run holds one of the machine's heavy slots until it exits
 // (lib/testing/runner/heavy-slot.ts); a plan takes neither.
 let boatUnavailable: string | undefined;
+let typeCheckRefused: string | undefined;
 if (process.argv[2] === 'run') {
   const boat = await verifyOnBoat(process.argv.slice(3), resolve(import.meta.dir, '..'));
   if (typeof boat === 'number') process.exit(boat);
   boatUnavailable = boat?.unavailable;
+  // Asked before the slot, inside which every command passes.
+  typeCheckRefused = typeCheckRefusedHere();
   await acquireHeavySlot('test:verify');
 }
 
@@ -166,6 +170,7 @@ function parseArguments(): {
   jobs: number;
   fresh: boolean;
   untimed: boolean;
+  stopAtFailure: boolean;
   groupIds?: string[];
 } {
   const args = process.argv.slice(2);
@@ -175,6 +180,7 @@ function parseArguments(): {
   const values: Record<string, string> = {};
   let fresh = false;
   let untimed = false;
+  let stopAtFailure = false;
   for (let name = args.shift(); name !== undefined; name = args.shift()) {
     // `--fresh` runs the selected groups even when a proof exists: harness measurement and calibration need real executions.
     if (name === '--fresh') {
@@ -184,6 +190,11 @@ function parseArguments(): {
     // `--untimed` runs a wall-clock group's steps on any machine: CI's full runs (lib/testing/selection/ci-plan.ts).
     if (name === '--untimed') {
       untimed = true;
+      continue;
+    }
+    // `--stop-at-failure` starts no group after a failed one: the merge queue's shards (scripts/ci/job.ts).
+    if (name === '--stop-at-failure') {
+      stopAtFailure = true;
       continue;
     }
     if (!['--mode', '--target', '--group', '--jobs'].includes(name) || values[name])
@@ -199,6 +210,7 @@ function parseArguments(): {
     execute,
     fresh,
     untimed,
+    stopAtFailure,
     jobs: z.coerce
       .number()
       .int()
@@ -501,6 +513,8 @@ async function main(): Promise<void> {
   if (boatUnavailable !== undefined)
     for (const line of unavailableNotice(boatUnavailable, [...heldBack], process.argv.slice(3)))
       console.log(`[verify] ${line}`);
+  if (typeCheckRefused && planning.some(({ group, reusable }) => group.id === TYPE_CHECK_GROUP && !reusable))
+    console.log(`[verify] ${TYPE_CHECK_GROUP} is recorded as blocked. ${typeCheckRefused}`);
   // The breaker and the archive guard refuse in run mode and only warn in plan mode, so the plan still lists what a focused run must prove.
   const refusals = [
     options.mode === 'release'
@@ -667,7 +681,8 @@ async function main(): Promise<void> {
           process.env[PREPARED_PLAN_ENV] = preparedPath;
         };
         // Only a failed shared prerequisite blocks the groups after it: a static gate, a drift of the
-        // inputs, or an interruption. A browser group's own failure never blocks its neighbours.
+        // inputs, or an interruption. A browser group's own failure never blocks its neighbours, except
+        // with `--stop-at-failure`.
         let globalBlock: string | undefined;
         const failedFirstTier: string[] = [];
         const seconds = groupSecondsOf(readGroupDurations(repository));
@@ -699,6 +714,7 @@ async function main(): Promise<void> {
             // A browser group may run again once anything in the tree changed since its failure; the cheap groups compare their own inputs.
             const blocked =
               (heldBack.has(entry.group.id) ? heldBackReason : undefined) ??
+              (entry.group.id === TYPE_CHECK_GROUP ? typeCheckRefused : undefined) ??
               globalBlock ??
               (entry.tier > 0 ? changedTestsFirstBlock(failedFirstTier) : undefined) ??
               (entry.group.kind === 'static'
@@ -913,6 +929,8 @@ async function main(): Promise<void> {
             if (!passed && browser && entry.tier === 0) failedFirstTier.push(entry.group.id);
             if (!passed && (entry.group.kind === 'static' || drift.length || signal.aborted)) {
               globalBlock = `Required setup or source validity failed in ${entry.group.id}. ${reason}`;
+            } else if (!passed && options.stopAtFailure) {
+              globalBlock ??= `${entry.group.id} failed, and this run stops at its first failed group.`;
             }
           },
         });

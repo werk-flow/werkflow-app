@@ -138,8 +138,8 @@ test('a waiting completion names every failing gate with the step that clears it
   );
   await expect(gates.getByRole('listitem')).toHaveText([
     /^Deine Zeit und eine weitere Zeiterfassung laufen noch auf diesem Auftrag\.\s*Zeit beenden$/,
-    /^2 Pflichtpunkte der Arbeitsanweisungen sind offen\.Hake sie unter „Arbeitsanweisungen & Notizen“ ab\.$/,
-    /^Ein erledigter Punkt hängt an einem Vorgänger, der wieder offen ist\.Erledige den Vorgänger unter „Arbeitsanweisungen & Notizen“\.$/,
+    /^2 erforderliche Arbeitsschritte sind offen\.Hake sie unter „Arbeitsschritte“ ab\.$/,
+    /^Ein erledigter Schritt hängt an einem Vorgänger, der wieder offen ist\.Erledige den Vorgänger unter „Arbeitsschritte“\.$/,
     /^Ein Pflichtnachweis fehlt\.Erfasse ihn unter „Arbeitsnachweise“/,
     /^Ein Blocker ist offen\.Blocker klären$/,
     /^3 Abschlussvoraussetzungen sind offen\.Voraussetzungen ansehen$/,
@@ -175,6 +175,12 @@ test('own running time as the only open point ends and completes in one click', 
   const endAndComplete = page.getByTestId('field-primary-next-action');
   await expect(endAndComplete).toHaveText('Zeit beenden und abschließen');
   await expect(page.getByRole('link', { name: 'Offene Punkte prüfen' })).toHaveCount(0);
+  // The one click that completes stands before the steps that do not.
+  await expect(
+    page.getByRole('button', {
+      name: /^(Zeit beenden und abschließen|Unterbrechen|Ausführung abschließen)$/,
+    }),
+  ).toHaveText(['Zeit beenden und abschließen', 'Unterbrechen', 'Ausführung abschließen']);
   await endAndComplete.click();
   await expect(endAndComplete).toHaveAttribute('aria-busy', 'true');
   await expect

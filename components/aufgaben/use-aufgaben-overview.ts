@@ -10,6 +10,7 @@ import { useBusinessDayRefresh, useDeadlineRefresh } from '@/hooks/use-business-
 import { taskDeadlines } from '@/lib/attention/task-sections';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
+import { useRefusedPhoneSettlement } from './use-refused-phone-settlement';
 
 const MARK_READ_ERROR = 'Die Benachrichtigung konnte nicht als gelesen markiert werden.';
 const MARK_ALL_READ_ERROR = 'Die Benachrichtigungen konnten nicht als gelesen markiert werden.';
@@ -35,6 +36,9 @@ const AUFGABEN_OVERVIEW_TABLES = [
   // A field worker's access proposal appears, is replaced or is decided.
   'site_access_proposals',
   'organization_join_requests',
+  'account_deletion_requests',
+  // The server refused phone work, a later send got through or a colleague settled it.
+  'field_sync_refusals',
   // An owner who leaves or loses the role hands their overdue callbacks and
   // follow-ups to every manager.
   'organization_members',
@@ -117,12 +121,12 @@ export function useLiveAttentionOverview() {
   return view;
 }
 
-/** The live attention overview and its optimistic mark-as-read actions. */
+/** The live attention overview with its optimistic steps: mark as read, and settle refused phone work. */
 export function useAufgabenOverview() {
   const { showBanner } = useBanner();
   const busy = useBusyIds();
   const view = useLiveAttentionOverview();
-  const overview = view.data ?? null;
+  const { overview, settlement } = useRefusedPhoneSettlement(view.data ?? null, view);
   // The badges count this overview while the page is open: one derivation
   // per event instead of two, and a mark-as-read moves them with the dot. The
   // office start leaves the badges their own reads: a page left right after
@@ -186,6 +190,7 @@ export function useAufgabenOverview() {
   return {
     view,
     overview,
+    settlement,
     busy,
     isMarkingAllRead,
     handleMarkRead,

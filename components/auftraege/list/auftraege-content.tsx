@@ -178,6 +178,7 @@ function useAuftraegeContentState({
   jobs: initialJobs,
   projects: initialProjects,
   jobAssignmentMap: initialJobAssignmentMap,
+  isAdminOrManager,
   pagination,
 }: AuftraegeContentProps) {
   const { jobs, setJobs, setRawProjects, projects, jobAssignmentMap, setJobAssignmentMap } =
@@ -185,7 +186,7 @@ function useAuftraegeContentState({
       initialJobs,
       initialProjects,
       initialJobAssignmentMap,
-      preserveProjectCounts: Boolean(pagination),
+      showParkingReasons: isAdminOrManager,
     });
 
   const navigation = useListNavigation();

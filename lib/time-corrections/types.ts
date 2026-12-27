@@ -107,6 +107,19 @@ export type TimeCorrectionRequest = {
  */
 export type CorrectionActivity = { times: string; kind: string; job: string | null };
 
+/** Work whose end the approval card needs from the recorded day, if a break holds it. */
+export function approvalWorkWithoutEnd(request: TimeCorrectionRequest): TimeCorrectionFact | undefined {
+  const fact = request.revision.beforeSnapshot.facts.at(-1);
+  return request.canReview &&
+    fact &&
+    fact.entryType !== 'clock_out' &&
+    fact.entryType !== 'break_start' &&
+    fact.userId === request.subjectUserId &&
+    fact.employeeRecordId === request.subjectEmployeeRecordId
+    ? fact
+    : undefined;
+}
+
 /** Whether a value is a complete wall time `HH:MM`. */
 export function isClockTime(value: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -173,11 +186,29 @@ export function isTimeCorrectionSnapshot(value: Json): value is TimeCorrectionSn
 
 const correctionEntryIdPrefix = (applicationId: string) => `correction:${applicationId}:`;
 
+/** The end that time before `boundary` gets, a start or end of a corrected break. It shares the boundary's source. */
+export const addedEnd = (boundary: TimeEntry, ended: Partial<TimeEntry> = {}): TimeEntry => ({
+  ...boundary,
+  ...ended,
+  id: `${boundary.id}:added-end`,
+  entryType: 'clock_out',
+  recorded: [boundary],
+});
+
+/** Whether an entry is such an end. */
+export const isAddedEnd = ({ entryType, recorded }: TimeEntry): boolean =>
+  entryType === 'clock_out' && recorded?.length === 1;
+
+/** The boundary, as its source holds it, that a correction of the entry changes. */
+export const boundaryOf = (entry: TimeEntry): TimeEntry =>
+  (entry.recorded?.length === 1 ? entry.recorded[0] : undefined) ?? entry;
+
 /** The applied fact an entry of an approved correction shows (`correctionFactToEntry`); null for any other entry. */
 export function correctionFactIdOf(entry: TimeEntry): string | null {
   if (!entry.correctionApplicationId) return null;
   const prefix = correctionEntryIdPrefix(entry.correctionApplicationId);
-  return entry.id.startsWith(prefix) ? entry.id.slice(prefix.length) || null : null;
+  const { id } = boundaryOf(entry);
+  return id.startsWith(prefix) ? id.slice(prefix.length) || null : null;
 }
 
 export function correctionFactToEntry(

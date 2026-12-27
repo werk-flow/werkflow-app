@@ -15,6 +15,7 @@ import {
   ORGANIZATION_B,
   installActionWorld,
   signInAs,
+  tableRows,
 } from './action-boundary-world';
 import { assertRefused } from './operations-boundary-refusals';
 
@@ -420,8 +421,43 @@ assert.deepEqual(
   'the permanent deletion removed an object before the backup window passed',
 );
 
-// A folder move or copy whose folder tree or documents cannot be read answers the load failure before
-// it changes anything. The source folder's own read, the first one, succeeds.
+// A move, a copy and a restore send the wished name, also when the target has it: the database function
+// numbers a taken name, and the action reads no name (werk-flow/werkflow-planning#1303).
+const namedDocumentId = '19100000-0000-4000-8000-0000000000e1';
+const ordinaryDocument = tableRows(world, 'documents').find((row) => row.id === standardDeletedDocumentId);
+assert.ok(ordinaryDocument);
+const named = (fields: Record<string, unknown>) => ({
+  ...ordinaryDocument,
+  display_name: 'Plan.pdf',
+  original_file_name: 'plan.pdf',
+  folder_id: null,
+  deleted_at: null,
+  ...fields,
+});
+world.tables.documents?.push(
+  named({ id: namedDocumentId }),
+  named({ id: '19100000-0000-4000-8000-0000000000e2', folder_id: ownFolderId }),
+  named({ id: '19100000-0000-4000-8000-0000000000e3', display_name: 'Kopie von Plan.pdf' }),
+);
+world.rpcCalls.length = 0;
+await moveDocument({ documentId: namedDocumentId, folderId: ownFolderId });
+await copyDocument({ documentId: namedDocumentId });
+Object.assign(tableRows(world, 'documents').find((row) => row.id === namedDocumentId) ?? {}, {
+  deleted_at: '2026-10-01T08:00:00.000Z',
+  folder_id: ownFolderId,
+});
+await restoreDocument(namedDocumentId);
+assert.deepEqual(
+  world.rpcCalls.map((call) => [call.name, call.args.p_display_name]),
+  [
+    ['move_document', 'Plan.pdf'],
+    ['copy_document', 'Kopie von Plan.pdf'],
+    ['restore_document', 'Plan.pdf'],
+  ],
+);
+
+// A folder move or copy whose folder tree, sibling names or documents cannot be read answers the load failure
+// before it changes anything. The source folder's own read, the first one, succeeds.
 world.rpcCalls.length = 0;
 storageCalls.length = 0;
 world.tables.document_folders?.push({
@@ -436,6 +472,8 @@ const failReadsAfter = (table: string, successes: number): void => {
 for (const [call, table, successes] of [
   [() => moveDocumentFolder({ folderId: childFolderId, parentFolderId: null }), 'document_folders', 1],
   [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 1],
+  // The third read of the folders names the siblings of the new folder.
+  [() => copyDocumentFolder({ folderId: childFolderId }), 'document_folders', 2],
   [() => copyDocumentFolder({ folderId: childFolderId }), 'documents', 0],
 ] as const) {
   failReadsAfter(table, successes);

@@ -238,7 +238,10 @@ test('a reset names what it destroys and whom it would hit', () => {
 // checkout runs call the sync, and neither waits for a run that holds the stack.
 test('check:changed and the worktree setup run the sync without waiting', () => {
   expect(read('scripts/check-changed.ts')).toContain('runChangedCheck(changedCheckSteps(');
-  const steps = changedCheckSteps({ formatted: [], linted: [], unitTests: [] }, 'bun');
+  const steps = changedCheckSteps(
+    { formatted: [], linted: [], auditsDependencies: false, unitTests: [] },
+    'bun',
+  );
   expect(steps.find(({ name }) => name === 'shared stack')?.command).toEqual([
     'bun',
     'scripts/local-stack.ts',

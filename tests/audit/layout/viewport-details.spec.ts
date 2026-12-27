@@ -8,7 +8,7 @@ import {
 } from '../../../lib/testing/selection/mobile-route-inventory';
 import { layoutNames, prepareLayoutDetails } from '../support/layout-fixtures';
 import { calendarGrid } from '../support/performance-steps';
-import { detailDestination, openSurface } from '../support/surface-routes';
+import { detailDestination, openSurface, surfaceDestination } from '../support/surface-routes';
 import {
   expectMainThreadSettles,
   expectNoControlUnderClock,
@@ -32,8 +32,9 @@ import { monthlyResultListRow, monthlyResults } from '../../golden/support/steps
 
 test.describe('@AUDIT-LAYOUT tablet and laptop widths: no horizontal scroll', () => {
   for (const route of MANAGER_PHONE_ROUTES) {
-    test(`admin ${route} fits 768, 1024, 1280 and 1680 px`, async ({ adminPage, world }) => {
-      await expectWideLayout(adminPage, route, world);
+    test(`admin ${route} fits 768, 1024, 1280 and 1680 px`, async ({ adminPage, world, businessDate }) => {
+      const destination = await surfaceDestination(route, adminPage, world, businessDate);
+      await expectWideLayout(adminPage, destination.route, world);
     });
   }
 

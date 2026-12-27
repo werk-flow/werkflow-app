@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
+import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
 
 const ROOT = join(import.meta.dir, '../..');
 const productFiles = ['app', 'components']
@@ -42,7 +44,8 @@ const PAIRS = [
     'components/rechnungen/invoice-positions-table.tsx',
     'components/rechnungen/invoice-positions-skeleton.tsx',
   ],
-  ['components/anfragen/anfragen-content.tsx'],
+  ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
+  ['components/rechnungen/open-items-list.tsx', 'components/rechnungen/open-items-parts.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
     'components/auftraege/list/unified-auftraege-table-skeleton.tsx',
@@ -60,13 +63,15 @@ const PAIRS = [
   ],
   [
     'components/inventar/inventory-item-table.tsx',
+    'components/inventar/inventory-movement-columns.tsx',
     'components/inventar/inventory-movements-view.tsx',
-    'components/loading-states/inventar-page-skeleton.tsx',
+    'components/inventar/inventory-table-columns.tsx',
   ],
   ['components/inventar/order-list-view.tsx', 'components/inventar/order-list-skeleton.tsx'],
   ['components/inventar/order-detail-view.tsx', 'components/loading-states/purchase-order-page-skeleton.tsx'],
   ['components/kunden/clients-table.tsx', 'components/kunden/clients-table-frame.tsx'],
   ['components/mitarbeiter/members-table.tsx', 'components/mitarbeiter/members-table-columns.tsx'],
+  ['components/mitarbeiter/own-qualification-rows.tsx'],
   [
     'components/problem-reports/own-problem-report-list.tsx',
     'components/problem-reports/own-problem-report-columns.tsx',
@@ -78,7 +83,7 @@ const PAIRS = [
     'components/loading-states/service-cases-page-skeleton.tsx',
   ],
   ['components/service/maintenance-lists.tsx'],
-  ['components/zeiterfassung/entry-history.tsx'],
+  ['components/zeiterfassung/entry-history.tsx', 'components/zeiterfassung/entry-history-skeleton.tsx'],
   ['components/zeiterfassung/time-period-results.tsx'],
   ['components/zeiterfassung/time-period-list.tsx'],
   ['components/zeiterfassung/time-account-overview-lists.tsx'],
@@ -94,12 +99,12 @@ const SYNCHRONOUS_TABLES = [
   'components/mitarbeiter/personnel-records-section.tsx',
   // Renders from the members page payload; its unused skeleton was removed on 2026-09-14.
   'components/mitarbeiter/invitations-table.tsx',
-  // Per-person forms of the time rules page, rendered from its page payload;
-  // the route's loading.tsx owns the skeleton of the whole page.
-  'components/zeiterfassung/time-account-person-table.tsx',
-  // The Admins' own direct changes, rendered from the Verlauf's read in
+  // A table of input fields, rendered from its page's payload; the route's
+  // loading.tsx owns the skeleton of the whole page.
+  'components/shared/field-table.tsx',
+  // Direct changes, rendered from the Verlauf's read in
   // entry-history.tsx, whose skeleton and failure cover the section.
-  'components/zeiterfassung/own-entry-changes.tsx',
+  'components/zeiterfassung/direct-entry-changes.tsx',
   // The price history of one Leistung, rendered from the list page's payload
   // inside its dialog; the list's skeleton and failure cover the read.
   'components/angebote/leistungen/leistung-price-dialog.tsx',
@@ -129,6 +134,8 @@ function interaction(node: Opening): string {
   const source = expression.getText();
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
+  // An open item of a customer opens its invoice; a supplier's opens nothing, live and as a skeleton.
+  if (source === "side === 'customer'") return source;
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
@@ -178,13 +185,15 @@ function rowPrefetchViolations(file: string, source: string): string[] {
       for (const handler of ['onMouseEnter', 'onPointerEnter'])
         if (attribute(node, handler)?.getText().includes('prefetch'))
           violations.push(`${file}: ${handler} prefetches on pointer enter`);
-      const push = attribute(node, 'onClick')
-        ?.getText()
-        .match(/router\.push\(([^)]+)\)/)?.[1];
+      const click = attribute(node, 'onClick')?.getText();
+      const push = click?.match(/router\.push\(([^)]+)\)/)?.[1];
+      const warm = `rowIntentPrefetch(() => router.prefetch(${push}))`;
+      // A conditional row warms exactly when it can open, for the same destination.
+      const guarded = click === `onClick={${push} ? () => router.push(${push}) : undefined}`;
       const intent = node.attributes.properties.some(
         (item) =>
           ts.isJsxSpreadAttribute(item) &&
-          item.expression.getText() === `rowIntentPrefetch(() => router.prefetch(${push}))`,
+          item.expression.getText() === (guarded ? `(${push} && ${warm})` : warm),
       );
       if (push && node.tagName.getText() === 'TableRow' && !intent)
         violations.push(`${file}: ${push} does not warm through rowIntentPrefetch`);
@@ -261,7 +270,7 @@ describe('row interaction and mobile-table contracts', () => {
           if (click) findDestination(click);
           const links: string[] = [];
           function findLink(child: ts.Node): void {
-            // `Link`, `a`, or a component that renders the link from its `href` (RecordCardTitle).
+            // `Link`, `a`, or a component that renders the link from its `href`.
             if (isOpening(child)) {
               const href = attribute(child, 'href')?.initializer;
               if (href)
@@ -298,12 +307,32 @@ describe('row interaction and mobile-table contracts', () => {
       <TableRow onClick={() => router.push(b)} {...rowIntentPrefetch(() => router.prefetch(c))} />
       <ListRow onClick={() => router.push(d)} onPointerEnter={() => router.prefetch(d)} />
       <TableRow onClick={() => router.push(e)} {...rowIntentPrefetch(() => router.prefetch(e))} />
+      <TableRow onClick={f ? () => router.push(f) : undefined} {...(g && rowIntentPrefetch(() => router.prefetch(f)))} />
+      <TableRow onClick={h ? () => router.push(h) : undefined} {...(h && rowIntentPrefetch(() => router.prefetch(h)))} />
     </>`;
     expect(rowPrefetchViolations('probe.tsx', probe)).toEqual([
       'probe.tsx: onMouseEnter prefetches on pointer enter',
       'probe.tsx: a does not warm through rowIntentPrefetch',
       'probe.tsx: b does not warm through rowIntentPrefetch',
       'probe.tsx: onPointerEnter prefetches on pointer enter',
+      'probe.tsx: f does not warm through rowIntentPrefetch',
+    ]);
+  });
+
+  test('work list groups keep each visible sort and reserve actions only for the office', () => {
+    const visible = DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS;
+    for (const hidden of visible) {
+      const shown = visible.filter((id) => id !== hidden);
+      const columns = auftraegeColumns(shown, false);
+      expect(columns.flatMap((column) => column.sort?.map((target) => target.column) ?? []).sort()).toEqual(
+        shown.filter((id) => id !== 'mitarbeiter').sort(),
+      );
+      expect(columns.some((column) => column.action)).toBe(false);
+    }
+    const archive = auftraegeColumns(visible, true, true);
+    expect(archive.map(({ id }) => id).join()).toBe('identity,status,datum,mitarbeiter,progress,actions');
+    expect(archive.find((column) => column.id === 'status')?.sort?.map((target) => target.column)).toEqual([
+      'prioritaet',
     ]);
   });
 

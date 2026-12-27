@@ -3,7 +3,8 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { scopeEntryOwns, TEST_SCOPE_PREFIXES } from './test-groups';
+import { scopeEntryOwns } from './test-groups';
+import { TEST_SCOPE_PREFIXES } from './test-scope-prefixes';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -44,8 +45,12 @@ test('every hook is either registered under one feature scope or listed as share
     'use-business-day-refresh.ts',
     'use-busy-id.ts',
     'use-client-read.ts',
+    // The refused code of the sign-in form and the settings' email change: two features, no single owner.
+    'use-code-failure.ts',
     // The draft of forms that stay editable while they save: inventory, settings, job and personnel forms.
     'use-form-draft.ts',
+    // Settings forms and „Offene Posten“ keep the last successful read when a refresh fails.
+    'use-group-read.ts',
     'use-hydrated.ts',
     'use-list-navigation.ts',
     'use-live-view.ts',

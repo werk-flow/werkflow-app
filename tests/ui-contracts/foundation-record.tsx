@@ -1,7 +1,21 @@
 import { ErrorText } from '@/components/ui/error-text';
 import { Input } from '@/components/ui/input';
 import { useState, type ReactNode } from 'react';
-import { Archive, Check, History, Mail, Phone, SquarePen, Stamp } from 'lucide-react';
+import {
+  Archive,
+  ArrowRightLeft,
+  Check,
+  History,
+  Link2,
+  Mail,
+  Navigation,
+  Phone,
+  SquarePen,
+  Stamp,
+  Upload,
+} from 'lucide-react';
+import { FactLine } from '@/components/shared/fact-line';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
 import { Marker } from '@/components/ui/marker';
@@ -19,7 +33,11 @@ import { Example, Group } from './foundation-parts';
 
 export function FoundationRecord() {
   const [done, setDone] = useState(false);
-  const section = (title: string, content: string) => ({ title, state: { kind: 'ready', content } as const });
+  const [entry, setEntry] = useState('Anfrage erfasst');
+  const section = (title: string, content: ReactNode) => ({
+    title,
+    state: { kind: 'ready', content } as const,
+  });
   return (
     <Group title="Detailseite" note="Der nächste Schritt steht am Anfang. Der Verlauf steht am Ende.">
       <Example label="Titel beim Öffnen ohne Vorschau">
@@ -33,10 +51,10 @@ export function FoundationRecord() {
             {
               label: 'Als manuell versendet markieren',
               icon: Stamp,
-              variant: 'outline',
+              outline: true,
               onClick: () => undefined,
             },
-            { label: 'Per E-Mail senden', icon: Mail, variant: 'outline', onClick: () => undefined },
+            { label: 'Per E-Mail senden', icon: Mail, outline: true, onClick: () => undefined },
           ]}
           state={{
             kind: 'ready',
@@ -74,17 +92,40 @@ export function FoundationRecord() {
           badges: <RequestStatusBadge status={done ? 'geschlossen' : 'offen'} />,
           customer: 'Hausverwaltung Mitte',
           address: 'Musterweg 1, Berlin',
-          quick: [{ label: 'Anrufen', href: 'tel:+493023125000', icon: Phone }],
+          quick: [
+            { label: 'Anrufen', href: 'tel:+493023125000', icon: Phone },
+            { label: 'Route', href: '#route', icon: Navigation },
+          ],
           ...(!done && {
             next: {
               title: 'Rückruf bestätigen',
               action: { label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) },
+              secondary: [
+                { label: 'Umwandeln', icon: ArrowRightLeft, onClick: () => setEntry('Umgewandelt') },
+                { label: 'Zu Arbeit hinzufügen', icon: Link2, onClick: () => setEntry('Hinzugefügt') },
+              ],
             },
           }),
-          facts: section('Kunde', 'Hausverwaltung Mitte'),
+          facts: section(
+            'Kunde',
+            <>
+              <p>Hausverwaltung Mitte</p>
+              <FactLine className="mt-1" icon={Phone} name="Telefon">
+                030 23125000
+              </FactLine>
+            </>,
+          ),
           main: section('Details', 'Bitte vor dem Termin anrufen.'),
-          side: { afterMain: section('Unterlagen', 'Wartungsbericht') },
-          history: section('Verlauf', done ? 'Rückruf bestätigt' : 'Anfrage erfasst'),
+          side: {
+            afterMain: section(
+              'Unterlagen',
+              <Button variant="outline" size="sm" onClick={() => setEntry('Wartungsbericht hochgeladen')}>
+                <Upload aria-hidden />
+                Hochladen
+              </Button>,
+            ),
+          },
+          history: section('Verlauf', done ? 'Rückruf bestätigt' : entry),
         }}
       />
     </Group>
@@ -171,7 +212,9 @@ export type RecordExample =
   | 'busy'
   | 'refused'
   | 'files-only'
-  | 'field-types';
+  | 'field-types'
+  | 'card-fields'
+  | 'card-own-editor';
 const CONTROLS = {
   Datum: ['date', '2026-12-12'],
   Uhrzeit: ['time', '08:00'],
@@ -223,6 +266,34 @@ function RecordFacts({
             }))
           : []),
         ...(readOnly ? [{ label: 'Adresse', value: 'Heizungsraumzuleitungserneuerungsarbeiten' }] : []),
+      ]}
+    />
+  );
+}
+
+/** Editable facts as a card, as the app's records show them: a date, a duration, and a select long enough for its search. */
+function CardFacts({ bringsEditor }: { bringsEditor: boolean }) {
+  const field = (label: string, type: 'date' | 'duration' | 'select', currentValue: string) => ({
+    label,
+    value: currentValue,
+    editableConfig: {
+      type,
+      currentValue,
+      onSave: () => Promise.resolve(),
+      options: Array.from({ length: 9 }, (_, index) => ({
+        value: `Kolonne ${index + 1}`,
+        label: `Kolonne ${index + 1}`,
+      })),
+    },
+  });
+  return (
+    <MetadataSection
+      isEditable
+      {...(bringsEditor ? { editor: MetadataFieldEditor } : {})}
+      fields={[
+        field('Eintritt', 'date', '2026-12-10'),
+        field('Dauer', 'duration', '2'),
+        field('Kolonne', 'select', 'Kolonne 3'),
       ]}
     />
   );
@@ -302,7 +373,10 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   };
   const edit = { id: 'edit', label: 'Bearbeiten', icon: SquarePen, href: '#notiz' };
   const finish = { id: 'finish', label: 'Rückruf erledigt', icon: Check, onClick: () => setDone(true) };
-  const facts = <RecordFacts loading={loading} readOnly={noStep} allTypes={example === 'field-types'} />;
+  const card = example === 'card-fields' || example === 'card-own-editor';
+  const facts = (
+    <RecordFacts loading={loading} readOnly={noStep} allTypes={card || example === 'field-types'} />
+  );
   const visits = <Visits loading={loading} />;
   const materials = (
     <Materials loading={loading} {...(noStep && { supplier: 'Heizungsfachhandel Berlin GmbH' })} />
@@ -355,8 +429,9 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
       {loading ? <Skeleton className="h-5 w-2/3" /> : 'Bitte vor dem Termin anrufen.'}
     </>
   );
+  const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
-    main: [section('details', 'Details', checks, checks), section('termin', 'Termin', visits, visits)],
+    main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
     facts: [
       section(
         'kunde',

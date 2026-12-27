@@ -8,6 +8,9 @@ import { comparisonProblem } from './comparison-layout';
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { fieldRecordLayout, fieldRecordProblems } from './field-record-layout';
+import { SCREEN_TABLE } from './screen-table';
+import { PEOPLE_LAYOUTS } from './people-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
 
@@ -87,6 +90,14 @@ type LayoutOf<P extends LayoutPattern> = {
 };
 export type Layout = { [P in LayoutPattern]: LayoutOf<P> }[LayoutPattern];
 
+const billingStep = {
+  main: {
+    pattern: 'form',
+    rows: ['fields', 'actions'],
+    components: { fields: ['list-row', 'badge'], actions: ['button'] },
+  },
+} as const;
+
 const listControls = {
   tabs: ['tabs-list', 'tabs-trigger'],
   tools: ['input', 'button'],
@@ -153,8 +164,14 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     1280: listDesktop,
     1920: listDesktop,
   },
+  'buero-abrechnung-auftrag': {
+    pattern: 'record-page',
+    375: { rows: ['header', 'main', 'facts'], nested: billingStep },
+    1280: { rows: ['header', ['facts', 'main']], nested: billingStep },
+  },
   'admin-meldungen': ownReports,
   'employee-meldungen': ownReports,
+  ...PEOPLE_LAYOUTS,
 };
 
 /** The entries above and those of the page files (./converted.ts), which no screen may share. */
@@ -294,14 +311,13 @@ const lastRow =
   };
 const oneColumn: Rule = (arrangement) =>
   arrangement.rows.every((row) => typeof row === 'string') ? null : 'one region a row';
-/** If shown, the region is the first one inside `parent`: a record without a next step has none to show. */
+/** Wherever the region is shown, it is the first one inside `parent`. A record without a next step shows none. */
 const firstInside =
   (parent: string, region: string): Rule =>
-  (arrangement) =>
-    !placedRegions(arrangement).some((placed) => placed.region === region) ||
-    arrangement.inside?.[parent]?.[0] === region
-      ? null
-      : `${region} opens ${parent}`;
+  (arrangement) => {
+    const shown = placedRegions(arrangement).some((placed) => placed.region === region);
+    return !shown || arrangement.inside?.[parent]?.[0] === region ? null : `${region} opens ${parent}`;
+  };
 const insideHeader =
   (region: string): Rule =>
   (arrangement) =>
@@ -387,8 +403,11 @@ const ORDER_RULES: Record<LayoutPattern, { phone: Rule[]; desktop: Rule[]; wide?
 };
 
 /** Where a layout breaks its pattern's order rules, or its own shape. Empty when it keeps them. */
-export function layoutProblems(layout: Layout): string[] {
-  return layoutWidths(layout).flatMap((width) => {
+export function layoutProblems(layout: Layout, screen?: string): string[] {
+  const row = screen ? SCREEN_TABLE[screen] : undefined;
+  const field =
+    row?.pattern === 'record-page' && row.mockup === 'einsatz' ? fieldRecordLayout('ready') : null;
+  return layoutWidths(field ?? layout).flatMap((width) => {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
     const comparison = layout.pattern === 'record-page' && flat(arrangement.rows).includes('original');
@@ -417,7 +436,9 @@ export function layoutProblems(layout: Layout): string[] {
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
     return [
-      ...own.map((rule) => rule(arrangement, width)),
+      ...(field
+        ? fieldRecordProblems(layout, width, field[width])
+        : own.map((rule) => rule(arrangement, width))),
       ...nested,
       ...nesting,
       ...twice,

@@ -7,41 +7,20 @@
 // reports the failure and leaves no staged upload.
 import assert from 'node:assert/strict';
 import { ORGANIZATION_A, installActionWorld, signInAs, tableRows } from './action-boundary-world';
+import { installBrowserTransfer } from './browser-transfer';
 import { installInMemoryBucket } from './in-memory-bucket';
 
 // Fixture-only value: it keys the upload cleanup token.
 process.env.SUPABASE_SECRET_KEY = 'fixture-secret-key';
 
 const bucket = installInMemoryBucket();
+const transfer = installBrowserTransfer(bucket);
 const employeeRecordId = '12130000-0000-4000-8000-000000000021';
 const world = installActionWorld({
   employee_records: [{ id: employeeRecordId, organization_id: ORGANIZATION_A, user_id: null }],
   documents: [],
   document_audit_events: [],
 });
-
-/** The browser's transfer: a PUT to the signed URL stores the body under the URL's key. */
-let transfers = 0;
-class StoringRequest {
-  upload = {};
-  status = 0;
-  onload: (() => void) | null = null;
-  private url = '';
-  open(_method: string, url: string) {
-    this.url = url;
-  }
-  setRequestHeader() {}
-  send(file: File) {
-    void file.text().then((body) => {
-      transfers += 1;
-      const [, , ...key] = new URL(this.url).pathname.split('/');
-      bucket.set(decodeURIComponent(key.join('/')), { body, contentType: file.type });
-      this.status = 200;
-      this.onload?.();
-    });
-  }
-}
-Object.assign(globalThis, { XMLHttpRequest: StoringRequest });
 
 /** What each registration call does, in order; a call past the list commits and answers. */
 type Registration =
@@ -85,7 +64,7 @@ const { uploadPersonnelDocumentDirect } = await import('@/lib/documents/upload-c
 async function upload(answers: Registration[]) {
   registrations = answers;
   registrationCalls = 0;
-  transfers = 0;
+  transfer.sent = 0;
   bucket.clear();
   world.tables.documents = [];
   const result = await uploadPersonnelDocumentDirect({
@@ -97,7 +76,7 @@ async function upload(answers: Registration[]) {
     validUntil: null,
     operationId: crypto.randomUUID(),
   });
-  assert.equal(transfers, 1, 'the file was sent again');
+  assert.equal(transfer.sent, 1, 'the file was sent again');
   return { result, documents: tableRows(world, 'documents'), objects: [...bucket.keys()] };
 }
 

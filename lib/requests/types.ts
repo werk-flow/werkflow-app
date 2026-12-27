@@ -30,6 +30,8 @@ export type RequestCloseReason = Database['public']['Enums']['request_close_reas
 // Application-Level Types (camelCase)
 // ============================================
 
+export const REQUEST_DETAILS_MAX_LENGTH = 20_000;
+
 export type ClientRequest = {
   id: string;
   organizationId: string;
@@ -145,6 +147,11 @@ export const REQUEST_CLOSE_REASON_ORDER: RequestCloseReason[] = [
   'sonstiges',
 ];
 
+/** Work on the request goes on: it is neither converted, added to other work nor closed. */
+export function isRequestOpen({ status }: Pick<ClientRequest, 'status'>): boolean {
+  return status === 'offen' || status === 'in_klaerung';
+}
+
 /**
  * An open request whose promised callback has passed. The overdue read of
  * `Aufgaben` (list_overdue_request_callbacks) applies the same rule.
@@ -154,7 +161,7 @@ export function isCallbackOverdue(
   now: Date,
 ): boolean {
   return (
-    (request.status === 'offen' || request.status === 'in_klaerung') &&
+    isRequestOpen(request) &&
     request.callbackDueAt !== null &&
     Date.parse(request.callbackDueAt) < now.getTime()
   );
@@ -370,6 +377,16 @@ export function toClientRequest(row: ClientRequestRow): ClientRequest {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/** What tells one caller of a request from another. The page sends it with every press for a new customer and the server compares it. */
+export function requestCallerKey({
+  callerName,
+  callerPhone,
+  callerEmail,
+  callerAddress,
+}: Pick<ClientRequest, 'callerName' | 'callerPhone' | 'callerEmail' | 'callerAddress'>): string {
+  return JSON.stringify([callerName, callerPhone, callerEmail, callerAddress]);
 }
 
 /** The caller matches come from the customer matcher, so they read as its rows. */

@@ -1,8 +1,9 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
+import { createContext, useContext } from 'react';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
-import { unexpectedWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
-  deleteEntryContract,
+  deleteEntryBlockContract,
   reviewChangeRequestContract,
   reviewEntriesContract,
   saveEntryBlockContract,
@@ -100,8 +101,7 @@ export function initializeServiceBoundaries(): void {
       }
       // The auth URL contracts record every Auth request at Playwright's network boundary.
       if (
-        (window.uiContractFixture === 'auth-url-session' ||
-          window.uiContractFixture === 'auth-url-reset-form') &&
+        window.uiContractFixture.startsWith('auth-url-') &&
         String(input instanceof Request ? input.url : input).startsWith(CONTRACT_SUPABASE_URL)
       ) {
         return browserFetch(input, init);
@@ -183,6 +183,7 @@ export async function createInventoryLocation(input: {
 
 export function createSupabaseBrowserClient() {
   return {
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }),
     auth: {
       // The browser's session, as the time outbox reads it before a send or a sign-out question.
       getSession: async () => ({
@@ -224,12 +225,10 @@ export async function clockOutBeforeSignOut(): Promise<{ success: true; clockedO
   return { success: true, clockedOutOrgIds: [] };
 }
 
-// `@/lib/time-tracking/{entry-write,review}-actions`: the approval cards and the entry details dialog.
+// `@/lib/time-tracking/{entry-block,entry-write,review}-actions`: the approval cards and the entry details dialog.
 export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
-export const deleteEntry = deleteEntryContract;
-export const deleteEntriesBatch = unexpectedWrite;
-export const updateEntry = unexpectedWrite;
+export const deleteEntry = deleteEntryBlockContract;
 export const saveEntryBlock = saveEntryBlockContract;
 export const addManualEntry = unexpectedWrite;
 
@@ -242,7 +241,11 @@ export const deleteJobMaterialLine = unexpectedWrite;
 export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
-export const transferInventoryStock = unexpectedWrite;
+export async function transferInventoryStock(input: unknown) {
+  if (window.uiContractFixture !== 'inventory-employee-stock') return unexpectedWrite();
+  const error = await holdWrite('transfer', input);
+  return error ? { success: false, error } : { success: true };
+}
 export const setJobMaterialReservation = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;
@@ -257,8 +260,11 @@ export function useRouter(): {
   };
 }
 
+/** A fixture that navigates publishes its path here, so hidden parts render with it too, as in Next. */
+export const ContractPathname = createContext<string | null>(null);
+
 export function usePathname(): string {
-  return window.location.pathname;
+  return useContext(ContractPathname) ?? window.location.pathname;
 }
 
 export function useSearchParams(): URLSearchParams {

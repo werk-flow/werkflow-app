@@ -16,6 +16,7 @@
  */
 
 import { describeFailure, SHARED_FAILURE_MESSAGES, type FailureFacts } from '@werkflow/copy/action-messages';
+import { CORRECTION_TIMELINE_CONFLICT } from '@/lib/time-corrections/messages';
 import { TIME_VALIDATION_MESSAGES } from '@/lib/time-tracking/validation-messages';
 
 /** Codes returned by the actions the calendar calls (scanned by the unit test). */
@@ -29,6 +30,7 @@ type CalendarActionErrorCode =
   | 'calendar_transport_failed'
   | 'client_not_found'
   | 'clock_out_incomplete'
+  | 'correction_timeline_conflict'
   | 'create_failed'
   | 'delete_failed'
   | 'employee_not_found'
@@ -67,6 +69,7 @@ type CalendarActionErrorCode =
   | 'project_not_found'
   | 'qualification_declined'
   | 'qualification_warning'
+  | 'recorded_time_too_old'
   | 'request_already_reviewed'
   | 'request_not_found'
   | 'request_not_pending'
@@ -191,7 +194,7 @@ const CALENDAR_MESSAGES = {
   client_not_found: 'Der Kunde wurde nicht gefunden. Öffne den Auftrag und prüfe den Kunden.',
   invalid_client: 'Der Kunde passt nicht zum Projekt. Öffne den Auftrag und prüfe den Kunden.',
   // Changed meanwhile
-  stale_occurrence: CHANGED_MEANWHILE,
+  stale_occurrence: 'Der Termin wurde inzwischen geändert. Die aktuelle Ansicht wurde geladen.',
   stale_version: CHANGED_MEANWHILE,
   stale_evaluation: CHANGED_MEANWHILE,
   stale_assessment:
@@ -216,12 +219,14 @@ const CALENDAR_MESSAGES = {
   break_mode_automatic:
     'Pausen werden in dieser Organisation automatisch berechnet und lassen sich nicht einzeln ändern.',
   clock_out_incomplete: 'Die Person ist noch eingestempelt. Beende zuerst die laufende Arbeitszeit.',
+  correction_timeline_conflict: CORRECTION_TIMELINE_CONFLICT,
   past_day_needs_reason:
     'Für einen vergangenen Tag braucht die Freigabe einen Grund. Gib ihn an und speichere erneut.',
   entry_not_pending: REQUEST_STATE,
   request_not_pending: REQUEST_STATE,
   request_already_reviewed: REQUEST_STATE,
   period_closed: SHARED_FAILURE_MESSAGES.period_closed,
+  recorded_time_too_old: SHARED_FAILURE_MESSAGES.recorded_time_too_old,
   attempt_changed: SHARED_FAILURE_MESSAGES.attempt_changed,
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,
@@ -245,8 +250,7 @@ const CALENDAR_MESSAGES = {
   work_dependency_approval_action_invalid:
     'Diese Freigabe passt nicht zu der Voraussetzung. Prüfe sie auf der Auftragsseite.',
   work_dependency_approval_target_mismatch: 'Diese Freigabe gehört zu einem anderen Auftrag.',
-  instruction_predecessor_incomplete:
-    'Ein vorheriger Schritt der Checkliste ist noch offen. Erledige ihn zuerst.',
+  instruction_predecessor_incomplete: 'Ein vorheriger Arbeitsschritt ist noch offen. Erledige ihn zuerst.',
   work_with_history_cannot_be_deleted: 'Der Auftrag hat eine Arbeitshistorie und kann nicht gelöscht werden.',
   // Dialogs own these; nothing is rendered as text
   planning_warning: null,

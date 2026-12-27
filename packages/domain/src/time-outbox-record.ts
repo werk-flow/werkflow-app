@@ -2,8 +2,8 @@ import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { LiveClockState } from './clock-state';
 
 // What a phone keeps of one person's unsent clock events (decision record 0010, the time outbox's
-// invariant 8): the records the chain rules of time-outbox.ts read and write. Each client stores and
-// reads them back its own way.
+// invariant 8): the records the chain rules of time-outbox.ts read and write. The schemas of
+// time-outbox-schema.ts read them back; each client owns where they lie and the transaction around a rule.
 
 /** The version of the stored formats this code writes. */
 export const STORED_RECORD_VERSION = 1;
@@ -53,6 +53,8 @@ export type StoredClock = {
   after?: Expectation | undefined;
   /** When the device applied the answer that left `after`. */
   afterAt?: string | undefined;
+  /** A later clock read supersedes this answer except for a tap still waiting to be saved. */
+  beforeRead?: { after: Expectation; afterAt: string } | undefined;
   /** The operation ids the server recorded last, newest last: a kept copy that outlived its send is not taken in again. */
   recorded?: string[] | undefined;
   /** The wipe signal when the clock was last saved in the person's own session. */

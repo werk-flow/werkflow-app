@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { openContractFixture } from './open-fixture';
 
 const activityChanges = ['Zeit aufteilen', 'Tätigkeit ändern', 'Auftrag ändern'];
@@ -88,6 +89,55 @@ for (const role of ['admin', 'buero'] as const) {
   });
 }
 
+test('Büro sees whose time the Admin changed and the deletion of a former member’s entry', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
+  const changes = page.getByRole('region', { name: 'Direkte Änderungen an erfassten Zeiten' });
+  await expect(changes.getByRole('columnheader')).toHaveText([
+    'Mitarbeiter',
+    'Vorher',
+    'Nachher',
+    'Geändert von',
+    'Geändert am',
+  ]);
+  await expect(changes.getByRole('row', { name: /Alex Test/ }).getByRole('cell')).toHaveText([
+    'Alex Test',
+    'Einstempeln · 07.09.2026, 07:30',
+    'Einstempeln · 07.09.2026, 07:00',
+    'Robin Beispiel',
+    '09.09.2026, 10:45',
+  ]);
+  await expect(
+    changes.getByRole('row', { name: /Kim Muster/ }).getByRole('cell', { name: 'Gelöscht' }),
+  ).toBeVisible();
+  await expect(changes.getByRole('row', { name: /Löschung ausstehend/ }).getByRole('cell')).toHaveText([
+    'Robin Beispiel',
+    'Einstempeln · 07.09.2026, 07:30 · Löschung ausstehend',
+    'Einstempeln · 07.09.2026, 07:30 · Genehmigt',
+    'Robin Beispiel',
+    '09.09.2026, 10:25',
+  ]);
+  const summer = 'Einstempeln · 25.10.2026, 02:30:00 MESZ';
+  const winter = 'Einstempeln · 25.10.2026, 02:30:00 MEZ';
+  const repeatedHour = changes.getByRole('row', { name: /25\.10\.2026/ });
+  await expect(repeatedHour.getByRole('cell')).toHaveText([
+    'Robin Beispiel',
+    summer,
+    winter,
+    'Robin Beispiel',
+    '26.10.2026, 09:30',
+  ]);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(changes.getByText('Geändert von Robin Beispiel am 09.09.2026, 10:45')).toBeVisible();
+  await expect(changes.getByText('Nachher: Gelöscht')).toBeVisible();
+  await expect(changes.getByText(/^Vorher: .*Löschung ausstehend$/)).toBeVisible();
+  await expect(changes.getByText(/^Nachher: .*Genehmigt$/)).toBeVisible();
+  await expect(changes.getByText('Vorher: ' + summer)).toBeVisible();
+  await expect(changes.getByText('Nachher: ' + winter)).toBeVisible();
+});
+
 test('Genehmigt keeps the pending correction visible and counts only approved entries', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
   await openContractFixture(page, 'entry-history-pending', { stylesheet: true });
@@ -162,5 +212,35 @@ for (const timing of ['before', 'during']) {
     await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
     await expect(current.getByRole('status', { name: 'Wird gespeichert' })).toBeVisible();
     await expect(current.getByRole('button', { name: 'Korrigieren' })).toHaveCount(0);
+  });
+}
+
+/**
+ * How many px a control sticks out of its field. A date keeps the width of its digits, so a narrower
+ * field pushes it over the gap towards the next one.
+ */
+async function overhang(control: Locator): Promise<number> {
+  return control.evaluate((element) => {
+    const field = element.closest('[data-slot="field"]');
+    if (!field) throw new Error('The control stands in no field.');
+    return element.getBoundingClientRect().right - field.getBoundingClientRect().right;
+  });
+}
+
+for (const role of ['admin', 'employee'] as const) {
+  test(`the filters of ${role} give both dates their room between 640 and 1280 px`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+    await openContractFixture(page, `entry-history-${role}`, { stylesheet: true, extraCss: appFonts() });
+    const fields = [
+      page.getByRole('group', { name: 'Von', exact: true }),
+      page.getByRole('group', { name: 'Bis', exact: true }),
+    ];
+    // The filters share lines from 640 px on; the width decides which of them fit on one. A sample every 16 px.
+    const cramped: number[] = [];
+    for (let width = 640; width <= 1280; width += 16) {
+      await page.setViewportSize({ width, height: 800 });
+      if (Math.max(...(await Promise.all(fields.map(overhang)))) > 0) cramped.push(width);
+    }
+    expect(cramped).toEqual([]);
   });
 }

@@ -2,6 +2,7 @@ import { z } from '@/lib/zod';
 import { uuidSchema } from '@/lib/validation/uuid';
 
 const localDateTimeSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+export const MAX_SERIES_SPAN_DAYS = 731;
 
 const assignmentSchema = z.object({
   employeeRecordId: uuidSchema,
@@ -123,7 +124,7 @@ export const createPlanningEntrySchema = baseEntrySchema
     const startTimestamp = Date.parse(`${startDate}T00:00:00Z`);
     const untilTimestamp = Date.parse(`${value.recurrence.untilLocalDate}T00:00:00Z`);
     const dayDifference = (untilTimestamp - startTimestamp) / 86_400_000;
-    if (dayDifference < 0 || dayDifference > 731) {
+    if (dayDifference < 0 || dayDifference > MAX_SERIES_SPAN_DAYS) {
       context.addIssue({
         code: 'custom',
         path: ['recurrence', 'untilLocalDate'],
@@ -146,6 +147,14 @@ export const updatePlanningCalendarSchema = z
     selectedEmployeeRecordIds: z.array(uuidSchema).max(100).optional(),
     overrideReason: z.string().trim().min(8).max(1000).nullable().optional(),
     assessmentFingerprint: z.string().length(64).nullable().optional(),
+    /** The visit as the form or the card showed it. A page of an older build sends nothing and is not checked. */
+    shown: z
+      .object({
+        version: z.number().int().nonnegative(),
+        employeeRecordIds: z.array(uuidSchema).max(1_000),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .superRefine((value, context) => {
@@ -162,6 +171,8 @@ export const planningOccurrenceStatusSchema = z.object({
   occurrenceId: uuidSchema,
   status: z.enum(['skipped', 'cancelled']),
   reason: z.string().trim().min(8).max(1000),
+  /** The version the form showed; optional like `shown`. */
+  shownVersion: z.number().int().nonnegative().optional(),
 });
 
 export type CreatePlanningEntryInput = z.infer<typeof createPlanningEntrySchema>;

@@ -1,33 +1,27 @@
 'use client';
 
+import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useState } from 'react';
-import { Palmtree } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { DecisionReasonDialog } from './decision-reason-dialog';
+import { Section } from '@/components/shared/section';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
-import { SectionError } from '@/components/ui/section-error';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Textarea } from '@/components/ui/textarea';
 import type { ApproverVacationRequest } from '@/lib/vacation/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
-import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
+import { useLiveView, type LiveViewState, type LiveViewResult } from '@/hooks/use-live-view';
 import { DAILY_TARGET_LIVE_TABLES } from '@/lib/personnel/targets';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { useVacationApprovalDecisions, type VacationReasonDialogState } from './use-vacation-approvals';
-import { VacationApprovalApprovedList, VacationApprovalPendingCard } from './vacation-approvals-cards';
+import {
+  useVacationApprovalDecisions,
+  type DecidedVacation,
+  type VacationReasonDialogState,
+} from './use-vacation-approvals';
+import { VacationApprovalList } from './vacation-approvals-list';
+import { ApprovalListSkeleton } from './vacation-approvals-layout';
 import { AbsenceAffectedVisits } from '@/components/kalender/absence-affected-visits';
-import { Card, CardContent } from '@/components/ui/card';
 
 const EMPTY_REQUESTS: ApproverVacationRequest[] = [];
 const getVacationRequestId = (item: ApproverVacationRequest) => item.request.id;
@@ -56,14 +50,6 @@ async function readApproverVacationLists(
   };
 }
 
-function VacationApprovalsSkeleton() {
-  return (
-    <div className="space-y-3">
-      <Skeleton className="h-24 w-full" />
-    </div>
-  );
-}
-
 /** The reason dialog's title, description and confirm label for a rejection or a cancellation. */
 function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mode: 'closed' }>): {
   title: string;
@@ -80,32 +66,15 @@ function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mod
   };
 }
 
-/**
- * The section may only disappear when nothing is in progress: an open
- * decision dialog must never be unmounted by a background refresh that
- * empties the lists (the user would lose their in-progress reason mid-typing
- * and the pending server action), an action error must stay readable so the
- * user understands why a card vanished, and an approval's affected visits stay
- * until the approver closes them.
- */
-function sectionIsIdle(state: {
-  pending: readonly ApproverVacationRequest[];
-  approved: readonly ApproverVacationRequest[];
-  actionError: string | null;
-  reasonDialog: VacationReasonDialogState;
-  approvedHere: readonly ApproverVacationRequest[];
-}): boolean {
-  return (
-    state.pending.length === 0 &&
-    state.approved.length === 0 &&
-    !state.actionError &&
-    state.reasonDialog.mode === 'closed' &&
-    state.approvedHere.length === 0
-  );
-}
-
 /** The approver's vacation queue; `plansWork` (Admin, Büro) also shows the visits an approval affects. */
-export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
+export function VacationApprovals({
+  plansWork,
+  placeApproved,
+}: {
+  plansWork: boolean;
+  /** The combined queue places approved leave after the time decisions. */
+  placeApproved?: ((section: ReactNode) => ReactNode) | undefined;
+}) {
   // Guards a second decision on the same request while its write runs.
   const busy = useBusyIds();
 
@@ -130,63 +99,41 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
   });
   const pending = pendingList.items.map((row) => row.item);
   const approved = approvedList.items.map((row) => row.item);
-  const isLoading = view.isLoading;
-  // Keep last-known data on transient failures; only an initial load that
-  // never produced data shows the visible failure state.
-  const loadFailed = !isLoading && view.data === undefined;
-
-  const {
-    actionError,
-    reasonDialog,
-    setReasonDialog,
-    dialogError,
-    setDialogError,
-    handleApprove,
-    handleReasonSubmit,
-    approvedHere,
-    dismissApproved,
-  } = useVacationApprovalDecisions({ view, busy, pendingList, approvedList, plansWork });
-
-  if (isLoading) {
-    return <VacationApprovalsSkeleton />;
-  }
-
-  // A failed initial load must be visible, never an empty screen.
-  if (loadFailed && pending.length === 0 && approved.length === 0) {
-    return <SectionError title="Die Urlaubsanträge konnten nicht geladen werden" onRetry={view.replace} />;
-  }
-
-  if (sectionIsIdle({ pending, approved, actionError, reasonDialog, approvedHere })) return null;
-
+  const decisions = useVacationApprovalDecisions({ view, busy, pendingList, approvedList, plansWork });
+  const { reasonDialog, setReasonDialog, dialogError, setDialogError, handleReasonSubmit } = decisions;
+  const approvedSection = view.isLoading ? (
+    <ApprovalListSkeleton pending={false} />
+  ) : (
+    <ApprovedVacationSection approved={approved} view={view} busy={busy} decisions={decisions} />
+  );
   return (
-    <div className="space-y-3">
-      <h2 className="flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
-        <Palmtree className="size-4" />
-        Urlaubsanträge
-      </h2>
-
-      <ErrorText className="px-1">{actionError}</ErrorText>
-
-      <ApprovedVacationEffects approvedHere={approvedHere} onClose={dismissApproved} />
-
-      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
-        {pending.map((item) => (
-          <VacationApprovalPendingCard
-            key={item.request.id}
-            item={item}
-            busy={busy}
-            setReasonDialog={setReasonDialog}
-            handleApprove={handleApprove}
-          />
-        ))}
-
-        {approved.length > 0 && (
-          <VacationApprovalApprovedList approved={approved} busy={busy} setReasonDialog={setReasonDialog} />
-        )}
-      </StaleRegion>
-
+    <>
+      {view.isLoading ? (
+        <ApprovalListSkeleton pending plansWork={plansWork} />
+      ) : view.data ? (
+        <PendingVacationSection
+          requests={view.data.pending}
+          view={view}
+          busy={busy}
+          pending={pending}
+          decisions={decisions}
+          plansWork={plansWork}
+          showEmpty={!approved.length && (!placeApproved || view.isStale)}
+        />
+      ) : (
+        <Section
+          title="Urlaubsanträge"
+          state={{
+            kind: 'failed',
+            message: 'Die Urlaubsanträge konnten nicht geladen werden',
+            retry: view.replace,
+          }}
+        />
+      )}
+      {placeApproved ? placeApproved(approvedSection) : approvedSection}
       {reasonDialog.mode !== 'closed' && (
-        <VacationDecisionReasonDialog
+        <DecisionReasonDialog
+          fieldId="vacation-decision-reason"
           {...reasonDialogCopy(reasonDialog)}
           isBusy={busy.isBusy(reasonDialog.item.request.id)}
           submitError={dialogError}
@@ -197,93 +144,113 @@ export function VacationApprovals({ plansWork }: { plansWork: boolean }) {
           }}
         />
       )}
+    </>
+  );
+}
+
+function ApprovedVacationSection({
+  approved,
+  view,
+  busy,
+  decisions,
+}: {
+  approved: ApproverVacationRequest[];
+  view: Pick<LiveViewState<ApproverVacationLists>, 'isStale' | 'replace'>;
+  busy: ReturnType<typeof useBusyIds>;
+  decisions: ReturnType<typeof useVacationApprovalDecisions>;
+}) {
+  const { reasonDialog, setReasonDialog } = decisions;
+  // Hidden while empty: there is no leave to cancel and the pending section covers an empty queue.
+  if (!approved.length && reasonDialog.mode !== 'cancel') return null;
+  const content = (
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
+      <VacationApprovalList items={approved} busy={busy} setReasonDialog={setReasonDialog} />
+    </StaleRegion>
+  );
+  return <Section title="Genehmigter Urlaub" count={approved.length} state={{ kind: 'ready', content }} />;
+}
+
+function PendingVacationSection({
+  requests,
+  view,
+  busy,
+  pending,
+  decisions,
+  plansWork,
+  showEmpty,
+}: {
+  requests: readonly ApproverVacationRequest[];
+  view: Pick<LiveViewState<ApproverVacationLists>, 'isStale' | 'replace'>;
+  busy: ReturnType<typeof useBusyIds>;
+  pending: ApproverVacationRequest[];
+  decisions: ReturnType<typeof useVacationApprovalDecisions>;
+  plansWork: boolean;
+  showEmpty: boolean;
+}) {
+  const { actionError, decidedHere, dismissDecided, reasonDialog, setReasonDialog, handleApprove } =
+    decisions;
+  // Feedback and the dialog outlive the last row. Time approvals own the combined empty state.
+  const feedback = actionError || decidedHere.length > 0 || reasonDialog.mode === 'reject';
+  const empty = showEmpty && !busy.anyBusy && !feedback && reasonDialog.mode === 'closed';
+  // Hidden while empty: no decision awaits the approver here and another section covers the queue.
+  if (!pending.length && !empty && !feedback) return null;
+  const content = (
+    <div className="space-y-3">
+      <ErrorText>{actionError}</ErrorText>
+      <DecidedVacationEffects decidedHere={decidedHere} onClose={dismissDecided} />
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {pending.length > 0 ? (
+          <VacationApprovalList
+            items={pending}
+            busy={busy}
+            setReasonDialog={setReasonDialog}
+            pending={{ requests, plansWork, approve: handleApprove }}
+          />
+        ) : (
+          empty && (
+            <EmptyState
+              size="compact"
+              title="Keine offenen Urlaubsanträge"
+              reason="Sobald du über einen Antrag entscheiden kannst, erscheint er hier."
+              done
+            />
+          )
+        )}
+      </StaleRegion>
     </div>
   );
+  return <Section title="Urlaubsanträge" count={pending.length} state={{ kind: 'ready', content }} />;
 }
 
-/** The visits each vacation approved here affects, until the approver closes them. */
-function ApprovedVacationEffects({
-  approvedHere,
+/** What each decision made here affects: an approval's visits, and closed months that miss it. */
+function DecidedVacationEffects({
+  decidedHere,
   onClose,
 }: {
-  approvedHere: readonly ApproverVacationRequest[];
+  decidedHere: readonly DecidedVacation[];
   onClose: (requestId: string) => void;
 }) {
-  return approvedHere.map((item) => {
+  return decidedHere.map(({ item, decision, closedNote }) => {
     const { id, employeeRecordId, startDate, endDate } = item.request;
     return (
-      <Card key={id} className="py-0" data-approved-vacation-effects={id}>
-        <CardContent className="space-y-3 p-4">
-          <p className="font-medium">Urlaub von {item.personName} genehmigt</p>
+      <div
+        key={id}
+        className="space-y-3 rounded-lg bg-panel p-4 text-sm wrap-anywhere"
+        data-decided-vacation-effects={id}
+      >
+        <p className="font-semibold">
+          Urlaub von {item.personName} {decision === 'approved' ? 'genehmigt' : 'storniert'}
+        </p>
+        {closedNote && <SavedAbsenceNote>{closedNote}</SavedAbsenceNote>}
+        {decision === 'approved' && (
           <AbsenceAffectedVisits absence={{ employeeRecordId, startDate, endDate }} />
-          <div className="flex justify-end">
-            <Button variant="outline" size="sm" onClick={() => onClose(id)}>
-              Schließen
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        )}
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" onClick={() => onClose(id)}>
+            Schließen
+          </Button>
+        </div>
+      </div>
     );
   });
-}
-
-function VacationDecisionReasonDialog({
-  title,
-  description,
-  confirmLabel,
-  isBusy,
-  submitError,
-  onConfirm,
-  onClose,
-}: {
-  title: string;
-  description: string;
-  confirmLabel: string;
-  isBusy: boolean;
-  submitError: string | null;
-  onConfirm: (reason: string) => void;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  const [attempted, setAttempted] = useState(false);
-  const reasonError = reason.trim() ? undefined : 'Bitte gib einen Grund an.';
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAttempted(true);
-    if (focusFirstInvalidField({ 'vacation-decision-reason': reasonError })) return;
-    onConfirm(reason.trim());
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isBusy}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="grid gap-4 py-4">
-            <Field
-              label="Grund"
-              htmlFor="vacation-decision-reason"
-              required
-              error={attempted ? reasonError : undefined}
-            >
-              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} disabled={isBusy} />
-            </Field>
-          </div>
-          <ErrorText className="pb-3">{submitError}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isBusy}>
-              Abbrechen
-            </Button>
-            <Button pending={isBusy} type="submit" disabled={isBusy}>
-              {confirmLabel}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
 }

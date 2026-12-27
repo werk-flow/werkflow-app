@@ -4,16 +4,18 @@
 // pending entries and the correction review, the vacation requests) only for
 // their holders; a holder never sees or decides an own entry or request (four
 // eyes); a member who holds no approval sees no queue entry and is refused the
-// decision; a substitute approves inside the delegation and is refused once it
-// ended; a holder who lost the responsibility is refused although an open card
-// still shows the request; and a member of another organization reviews
-// nothing. The vacation queue tells the approver that another absence
+// decision; a substitute sees the delegated surface and approves inside the
+// delegation, and is refused once it ended; a failed read of the
+// responsibilities shows a load error, never a page without approvals; a
+// holder who lost the responsibility is refused although an open card still
+// shows the request; and a member of another organization reviews nothing.
+// The vacation queue tells the approver that another absence
 // overlaps, never which kind. Each refusal is checked against a holder who
 // reaches the database function for the same entry or request.
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -47,6 +49,7 @@ const submission = (userId: string, index: number) =>
     entry_type: entryType,
     status: 'pending',
     timestamp: `2026-10-13T0${6 + offset}:00:00.000Z`,
+    updated_at: '2026-10-13T09:00:00.000Z',
     created_at: `2026-10-13T09:00:00.00${index}Z`,
     job_id: null,
     notes: null,
@@ -84,7 +87,9 @@ const world = await installPageWorld({
     user_id: userId,
     first_name: 'Erika',
     last_name: 'Beispiel',
+    entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
     personnel_onboarding_requirements: [],
   })),
@@ -138,7 +143,9 @@ world.rpc = ({ name, args }) => ({
       : null,
   error: null,
 });
-const { getPendingSessions, reviewEntries } = await import('@/lib/time-tracking/review-actions');
+const { getPendingSessions, getPendingSessionDetails, reviewEntries } = await import(
+  '@/lib/time-tracking/review-actions'
+);
 const { decideVacationRequest, getPendingVacationRequestsForApprover } = await import(
   '@/lib/vacation/actions'
 );
@@ -177,7 +184,7 @@ function roleDefaults(): void {
   world.tables.organization_responsibility_delegations = [];
 }
 
-/** Asserts the decision reached its database function once, or the refusal and no database call. */
+/** Asserts the decision wrote through its database function once, or the refusal and no write. */
 async function expectDecision(
   decide: () => Promise<unknown>,
   functionName: string,
@@ -185,15 +192,14 @@ async function expectDecision(
 ): Promise<void> {
   world.rpcCalls.length = 0;
   const result = await decide();
+  // A review of time also reads the days it would count on, beside the responsibility.
+  const written = world.rpcCalls.map(({ name }) => name).filter((name) => !name.startsWith('read_'));
   if (expected === 'decided') {
     assert.equal(field(result, 'success'), true, `the holder was refused: ${JSON.stringify(result)}`);
-    assert.deepEqual(
-      world.rpcCalls.map(({ name }) => name),
-      [functionName],
-    );
+    assert.deepEqual(written, [functionName]);
   } else {
     assert.deepEqual(result, { success: false, error: expected });
-    assert.equal(world.rpcCalls.length, 0, `${expected}: a refused decision reached the database`);
+    assert.deepEqual(written, [], `${expected}: a refused decision reached the database`);
   }
 }
 
@@ -236,6 +242,24 @@ actAs(adminId, 'admin');
 assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
 await review(bueroEntries, 'decided');
 
+// Whoever left the organization has no role in it: their entry waits, also for
+// the admin, and so does the rest of the selection.
+const memberships = world.tables.organization_members;
+world.tables.organization_members = memberships?.filter((row) => row.user_id !== employeeId) ?? [];
+await review(employeeEntries, 'target_not_found');
+await review([...bueroEntries, ...employeeEntries], 'target_not_found');
+assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+actAs(bueroId, 'buero');
+assert.deepEqual(await queuedTimeUsers(), []);
+
+// The role the person has now decides: Büro sees no entry of another Büro member.
+world.tables.organization_members =
+  memberships?.map((row) => (row.user_id === employeeId ? { ...row, role: 'buero' } : row)) ?? [];
+assert.deepEqual(await queuedTimeUsers(), []);
+actAs(adminId, 'admin');
+assert.deepEqual(await queuedTimeUsers(), [bueroId, employeeId]);
+world.tables.organization_members = memberships ?? [];
+
 // Selected time approvers Admin and field worker (P1-05): the field worker
 // approves Büro's entry but never their own; Büro, no longer a holder, sees
 // nothing and is refused; the admin approves the field worker's entry.
@@ -269,15 +293,136 @@ const delegation = {
 };
 world.tables.organization_responsibility_delegations = [delegation];
 actAs(employeeId, 'employee');
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+// The page asks for the rights once: a later read that fails cannot hide the approvals.
+const { failingTables } = world;
+let delegationReads = 0;
+world.failingTables = new (class extends Set<string> {
+  override has(table: string): boolean {
+    return table === 'organization_responsibility_delegations' && ++delegationReads > 1;
+  }
+})();
+assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
+assert.equal(delegationReads, 1);
+world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+// A substitute may open the submitted block, never the unrelated work on that day.
+const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
+// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
+const originalEntries = world.tables.time_entries;
+assert.ok(originalEntries);
+const job = (id: string, title: string) => ({ id, title, organization_id: ORGANIZATION_A });
+const before = job('6d000000-0000-4000-8000-000000000141', 'Bad');
+const middle = job('6d000000-0000-4000-8000-000000000142', 'Heizung');
+const after = job('6d000000-0000-4000-8000-000000000143', 'Küche');
+world.tables.jobs = [before, middle, after];
+const earlier = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000130',
+  status: 'approved',
+  reviewed_by: adminId,
+  job_id: before.id,
+  timestamp: '2026-10-13T05:00:00.000Z',
+};
+const later = { ...earlier, id: bueroOut.id, job_id: after.id, timestamp: '2026-10-13T06:45:00.000Z' };
+world.tables.time_entries = [earlier, { ...bueroIn, job_id: middle.id, is_manual: true }, later];
+const submittedStart = selection.slice(0, 1);
+const details = await getPendingSessionDetails(submittedStart);
+const start = {
+  id: bueroIn.id,
+  userId: bueroId,
+  organizationId: ORGANIZATION_A,
+  entryType: 'clock_in',
+  timestamp: bueroIn.timestamp,
+  isManual: true,
+  jobId: middle.id,
+  status: 'pending',
+  reviewedBy: null,
+  reviewedAt: null,
+  createdAt: bueroIn.created_at,
+  updatedAt: bueroIn.updated_at,
+};
+assert.deepEqual(
+  details,
+  {
+    success: true,
+    blocks: [
+      {
+        clockIn: start,
+        clockOut: null,
+        boundaryAt: later.timestamp,
+        sourceEntries: [start],
+        jobId: middle.id,
+        jobTitle: middle.title,
+        calendarBlockId: `${start.id}-${middle.id}`,
+        durationMinutes: 45,
+        isOrphan: false,
+        breaks: [],
+        breakPolicy: currentBreakPolicy(getDefaultTimeTrackingSettings(ORGANIZATION_A)),
+      },
+    ],
+  },
+  'a delegate receives only the submitted block and the time it ended',
+);
+actAs(adminId, 'admin');
+const full = await getPendingSessionDetails(submittedStart);
+assert.ok(full.success);
+assert.equal(full.blocks[0]?.clockOut?.id, later.id);
+assert.equal(full.blocks[0]?.dayEntries?.length, 3);
+actAs(employeeId, 'employee');
+// A submitted break end at a job switch really belongs to both blocks.
+const shared = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000131',
+  entry_type: 'break_end',
+  timestamp: '2026-10-13T06:30:00.000Z',
+  job_id: '6d000000-0000-4000-8000-000000000132',
+};
+world.tables.time_entries = [
+  { ...bueroIn, status: 'approved' },
+  { ...earlier, entry_type: 'break_start', timestamp: '2026-10-13T06:20:00.000Z' },
+  shared,
+  { ...bueroOut, status: 'approved' },
+];
+const switched = await getPendingSessionDetails([{ id: shared.id, version: shared.updated_at }]);
+assert.ok(switched.success);
+assert.deepEqual(
+  switched.blocks.map((block) => block.clockIn?.id),
+  [bueroIn.id, shared.id],
+);
+const [first, second] = switched.blocks;
+assert.equal(first?.sharedBreakEndId, shared.id);
+assert.equal(first?.clockOut?.jobId, null);
+assert.equal(first?.breaks?.[0]?.breakEnd?.id, shared.id);
+assert.equal(first?.breaks?.[0]?.breakEnd?.jobId, null);
+assert.equal(second?.clockIn?.jobId, shared.job_id);
+world.tables.time_entries = originalEntries;
 await review(bueroEntries, 'decided');
+world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });
 world.tables.organization_responsibility_delegations = [{ ...delegation, revoked_from: today }];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 assert.deepEqual(await queuedTimeUsers(), []);
 world.tables.organization_responsibility_delegations = [
   { ...delegation, valid_from: '2026-10-01', valid_until: '2026-10-13' },
 ];
+assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+
+// Rights that could not be read are no missing rights: the page says so.
+world.failingTables.add('organization_responsibility_delegations');
+const failedPage = await renderTree(() =>
+  ZeiterfassungPage({ searchParams: Promise.resolve({ tab: 'approvals' }) }),
+);
+world.failingTables.clear();
+assert.ok(
+  failedPage.some(
+    (element) => field(element, 'props', 'title') === 'Die Zeiterfassung konnte nicht geladen werden',
+  ),
+);
+assert.ok(!failedPage.some((element) => field(element, 'props', 'canApproveTime') !== undefined));
 
 // Leave approval by role default (P1-06): Büro's own request never reaches
 // Büro's queue and Büro cannot decide it; the admin decides it.
@@ -312,5 +457,6 @@ await decideVacation(employeeRequestId, 'decided');
 
 // An admin of another organization decides nothing of this one.
 actAs(adminId, 'admin', ORGANIZATION_B);
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 await review(employeeEntries, 'entry_not_found');
 await decideVacation(employeeRequestId, 'request_not_found');

@@ -4,6 +4,7 @@ import { ReceiptText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useHydrated } from '@/hooks/use-hydrated';
@@ -11,7 +12,8 @@ import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { createInvoiceDraftFromStep } from '@/lib/invoices/billing-step-actions';
 import { saveRemainingBillingStep } from '@/lib/orders/billing-actions';
-import type { BillingWork } from '@/lib/orders/billing-types';
+import type { BillingReview, BillingWork } from '@/lib/orders/billing-types';
+import { omissionNotice } from './omission-notice';
 
 const CREATE_FAILED = 'Die Rechnung konnte nicht erstellt werden. Versuche es erneut.';
 
@@ -59,6 +61,10 @@ function draftFailed(stepNumber: number, error: string | null): string {
   }`;
 }
 
+function newAttempt(): { step: string; draft: string; omittedTime: BillingReview['omittedTime'] } {
+  return { step: crypto.randomUUID(), draft: crypto.randomUUID(), omittedTime: null };
+}
+
 /**
  * „Alles Offene abrechnen“ on a job or project with an order, in two calls:
  * one billing step of everything that remains, then E2c's draft Rechnung of
@@ -66,13 +72,15 @@ function draftFailed(stepNumber: number, error: string | null): string {
  * „Rechnung erstellen“, which opens an empty draft. When only the draft fails,
  * the step stays; the office presses again or drafts it under „Abrechnung
  * prüfen“. Each press sends the same two keys until a draft opens, so a press
- * repeated after a lost answer opens the first step and draft.
+ * repeated after a lost answer opens the first step and draft. After that, a
+ * press on the page Back shows is a new one, as after a reload.
  */
 export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
   // A press before hydration would run no action.
   const hydrated = useHydrated();
   const router = useRouter();
-  const [keys] = useState(() => ({ step: crypto.randomUUID(), draft: crypto.randomUUID() }));
+  const { showBanner } = useBanner();
+  const [attempt, setAttempt] = useState(newAttempt);
   const [error, setError] = useState<string | null>(null);
   const { run, isPending } = usePendingTask();
 
@@ -81,7 +89,7 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
       setError(null);
       const step = await saveRemainingBillingStep({
         work: { targetType: work.targetType, targetId: work.targetId },
-        attemptKey: keys.step,
+        attemptKey: attempt.step,
       }).catch(() => null);
       if (!step?.success) {
         setError(step ? describeFailure(step.error, FAILURE_MESSAGES, CREATE_FAILED) : CREATE_FAILED);
@@ -90,13 +98,27 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
       const draft = await createInvoiceDraftFromStep({
         stepId: step.stepId,
         kind: 'rechnung',
-        attemptKey: keys.draft,
+        attemptKey: attempt.draft,
       }).catch(() => null);
+      // A repeated step key returns the saved step without reading the review again.
+      const omittedTime = step.omittedTime ?? attempt.omittedTime;
       if (!draft?.success) {
+        if (step.omittedTime) setAttempt({ ...attempt, omittedTime });
         setError(draftFailed(step.number, draft?.error ?? null));
         return;
       }
-      router.push(`/rechnungen/${draft.invoiceId}`);
+      setAttempt(newAttempt());
+      const page = `/rechnungen/${draft.invoiceId}`;
+      if (omittedTime) {
+        showBanner({
+          variant: 'info',
+          page,
+          autoDismissMs: null,
+          ...omissionNotice(omittedTime, 'in dieser Rechnung'),
+          onAction: () => router.push(omittedTime.href),
+        });
+      }
+      router.push(page);
       return untilPageLeaves();
     });
 

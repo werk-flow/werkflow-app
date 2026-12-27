@@ -162,3 +162,43 @@ The owner decided that a repair of `main` may go to the front of the merge queue
 - Only the CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, and writes the case into that issue.
 
 The price is one restart of the running entries, about 20 minutes for the queue. Several PRs that may go first move together, so the queue restarts once.
+
+## Amendment 2026-12-25: A new advisory stops releases and dependency changes only
+
+Owner decision, 2026-12-25 (werk-flow/werkflow-planning#1229). Every run with code asked for new advisories, so one published at any hour failed every finished pull request, although the affected package was already on `main`. From 21 to 24 December this removed 6 queue entries. Only a release, a full run and a change to the dependency inputs audit now. The nightly and the date look-ahead audit `main` twice a day under an alert of their own. The accepted cost: an advisory may be noticed up to about half a day later. No release ships an unreviewed one.
+
+## Amendment 2026-12-26: The queue builds 6
+
+The owner decided on 25 December that the queue builds 6 entries at once instead of 5. The merge size stays 2. The projection of 67 jobs was too high: with 6 entries, a full run of `main` and the date look-ahead at the same time, 54 of the 60 jobs ran at the peak, and no other job waited for a runner (werk-flow/werkflow-planning#1274). The queue goes back to 5 when a job waits more than 10 minutes or GitHub refuses one.
+
+## Amendment 2026-12-26: No approval for integration cost
+
+The owner decided on 26 December to remove the cost gate (werk-flow/werkflow-planning#1274). This withdraws both amendments of 2026-12-03 on integration cost: Plan compares no selection with a limit, and a PR needs no `CI cost:` line and no `approved: ci cost` label. The approval was never refused, so it only made PRs wait. The gate also failed at random, because GitHub cannot always name the PR of a queue commit right after a merge, and PRs with nothing wrong left the queue. The weekly cost report, the selection of tests and the approvals for growing lists stay.
+
+## Amendment 2026-12-26: Deploy staging daily or by hand
+
+Rule 24 now sends every merge to DEV and builds staging only on dispatch, after DEV migrations. The scheduled nightly dispatches staging if `main` has moved since the last successful dispatch or none succeeded. This also amends "Vercel previews of PR branches". To try a merged change before the daily build, [deploy staging by hand](../technical/environments.md#vercel).
+
+## Amendment 2026-12-26: No fallback beside GitHub Actions
+
+The owner decided on 2026-12-26 to remove the fallback CI from `main` (werk-flow/werkflow-planning#1274), because no workflow reached it and changes to the live CI still had to edit it. Rule 6 now reads: GitHub Actions runs CI. The revisit trigger "GitHub Actions fails for the organization again" no longer names a switch: the owner decides then, and the tag `archive/ci-fallback-2026-12-26` holds the removed code and its guide. [Decision 0011](0011-ci-profiles.md#amendment-2026-12-26-the-fallback-is-withdrawn) has the details.
+
+Rule 10 named the ledger's reuse. On GitHub Actions a push reuses the merge queue's green run of the same commit (`lib/testing/ci/actions-reuse.ts`). The behavior is unchanged.
+
+## Amendment 2026-12-26: The order of the queue follows the benefit
+
+The owner expects the queue's order to follow what helps most, without a question each time (werk-flow/werkflow-planning#1274). This widens "A repair of main goes first" of 2026-12-25. A PR that meets the merge gate may go to the front when one of these holds:
+
+- Waiting costs money.
+- `main` or the queue is broken, and the PR repairs it.
+- It blocks a release or many other finished PRs.
+
+Being wanted sooner is no reason, because a jump restarts every running entry. The CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, best right after a batch landed, and `scripts/ci/queue-text.ts --reason` posts the reason on the PR. Only the order changes: `Check`, the reviews and the queue's own tests stay the same.
+
+## Amendment 2026-12-27: One command queues every PR
+
+Rule 18 now uses `bun scripts/ci/queue-pr.ts <n>` at the [merge gate](../technical/coderabbit.md#the-merge-gate). Authors missed the separate command for text-only PRs, so the command puts those PRs first automatically. The previous amendment still governs jumps with `--reason "<why>"`.
+
+## Amendment 2026-12-27: The review model list names every reviewer
+
+The 4-hour review of a rank 4 PR ("The queue builds 4, the minutes line only warns, and Opus relieves CodeRabbit", 2026-12-25) no longer names Claude Opus. The owner decided on 26 December that Claude usage is the scarcer one and that reviews go back to Astra. `ops/models.md` in `werk-flow/werkflow-planning` names the model, so a change there needs no change here. The review still runs in a fresh thread that took no part in the build or an earlier round.

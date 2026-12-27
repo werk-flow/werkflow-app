@@ -4,6 +4,7 @@ import { ReleaseQueue } from '@/components/rechnungen/release-queue';
 import { InvoiceReleasePageSkeleton } from '@/components/rechnungen/release-queue-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { BannerProvider } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
 import type { ReleaseQueueEntry } from '@/lib/invoices/batch-release';
 
 // The Admin's release list. A held press answers with one released invoice and one the checks refuse;
@@ -55,9 +56,9 @@ export function InvoiceReleaseContractFixture(): React.JSX.Element {
       <main className="h-dvh">
         <div role="toolbar" aria-label="Ansichten" className="sr-only">
           {VIEWS.map((name) => (
-            <button key={name} onClick={() => setView(name)}>
+            <Button type="button" key={name} onClick={() => setView(name)}>
               {name}
-            </button>
+            </Button>
           ))}
         </div>
         {view === 'Lädt' ? (

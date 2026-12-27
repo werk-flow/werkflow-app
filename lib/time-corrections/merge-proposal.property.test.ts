@@ -13,7 +13,7 @@ import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import type { TimeSegmentKind } from '@/lib/time-tracking/types';
 import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures/berlin-arbitraries';
-import { mergeApplicationCorrection, mergeCorrectionProposal } from './merge-proposal';
+import { mergeApplicationCorrection, mergeCorrectionProposal, mergeLiveEdit } from './merge-proposal';
 import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionFact, TimeCorrectionSnapshot } from './types';
 
@@ -596,31 +596,18 @@ describe('A correction of one interval of an approved correction', () => {
         const { changed } = partsOf(result.snapshot.facts, before, interval.from, interval.to);
         const opening = before.facts[activity.opening];
         const middle = proposed[1]?.timestamp;
-        const splitEnd = proposed[3]?.timestamp;
-        if (!opening || !middle || !splitEnd)
-          throw new Error('A split has a start, a split time and an end.');
+        if (!opening || !middle) throw new Error('A split has a start and a split time.');
         const context = (item: TimeCorrectionFact) => [item.activityKind, item.activity, item.jobId];
         const added = changed.filter((item) => item.factId.startsWith('new:'));
-        expect(added.map((item) => [item.entryType, item.timestamp])).toEqual(
-          interval.activities.length === 1
-            ? [
-                ['clock_in', opening.timestamp],
-                ['clock_out', middle],
-                ['clock_in', middle],
-                ['clock_out', splitEnd],
-              ]
-            : [
-                ['clock_out', middle],
-                ['clock_in', middle],
-              ],
-        );
+        expect(added.map((item) => [item.entryType, item.timestamp])).toEqual([
+          ['clock_out', middle],
+          ['clock_in', middle],
+        ]);
         for (const item of added) expect(context(item)).toEqual(context(opening));
-        // Inside a session every stored fact stays, the breaks among them.
-        if (interval.activities.length > 1) {
-          expect(changed.filter((item) => !item.factId.startsWith('new:'))).toEqual(
-            before.facts.slice(interval.from, interval.to),
-          );
-        }
+        // Every stored fact stays, the breaks among them.
+        expect(changed.filter((item) => !item.factId.startsWith('new:'))).toEqual(
+          before.facts.slice(interval.from, interval.to),
+        );
       }),
     );
   });
@@ -665,6 +652,54 @@ describe('A correction of one interval of an approved correction', () => {
           });
         },
       ),
+    );
+  });
+});
+
+describe('An edit that names the opened entry of time over midnight by its recorded time', () => {
+  const recordedAt = (facts: readonly TimeCorrectionFact[]) =>
+    facts.map(({ entryType, timestamp }) => [entryType, timestamp]);
+  const edit = (before: TimeCorrectionSnapshot, opened: TimeCorrectionFact, to: number) => {
+    const patch = correctionFact('patch', opened.entryType, to, contextOf(createActivitySelection('work')));
+    const merged = mergeLiveEdit(before, snapshot([patch]), opened.timestamp);
+    return merged.success ? recordedAt(merged.snapshot.facts) : merged.error;
+  };
+
+  test('changes nothing when it keeps the time, whichever entry it opened', () => {
+    fc.assert(
+      fc.property(nightArbitrary, ({ before }) => {
+        for (const opened of before.facts)
+          expect(edit(before, opened, Date.parse(opened.timestamp))).toEqual(recordedAt(before.facts));
+      }),
+    );
+  });
+
+  test('is refused with a second new time, since the request names one entry', () => {
+    fc.assert(
+      fc.property(nightArbitrary, ({ before }) => {
+        for (const { timestamp } of before.facts)
+          expect(mergeLiveEdit(before, snapshot(before.facts.slice(0, 2)), timestamp)).toEqual({
+            success: false,
+            error: 'time_correction_stale_source',
+          });
+      }),
+    );
+  });
+
+  test('moves only the opened start, also the one at 00:00', () => {
+    fc.assert(
+      fc.property(nightArbitrary, fc.nat(), ({ before }, draw) => {
+        for (const [index, opened] of before.facts.entries()) {
+          const from = Date.parse(opened.timestamp);
+          const next = before.facts[index + 1];
+          // A break that began on the day before starts at 00:00 with two entries; its start does not move.
+          if (opened.entryType !== 'clock_in' || !next || Date.parse(next.timestamp) === from) continue;
+          const to = from + (1 + (draw % ((Date.parse(next.timestamp) - from) / MINUTE_MS))) * MINUTE_MS;
+          expect(edit(before, opened, to)).toEqual(
+            recordedAt(before.facts.with(index, { ...opened, timestamp: new Date(to).toISOString() })),
+          );
+        }
+      }),
     );
   });
 });

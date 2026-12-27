@@ -2,11 +2,11 @@
 // asks for. GitHub refuses to start a run whose called job asks for more than its caller grants
 // (`startup_failure`), and no other check sees it: werk-flow/werkflow-app#825 gave ci.yml's Plan job
 // `issues: read`, and the release, the nightly and the full run on main stopped starting.
-// check:changed scans .github/{workflows,held-workflows}/*.{yml,yaml}
+// check:changed scans .github/workflows/*.{yml,yaml}
 import { expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 
 type Level = 'none' | 'read' | 'write';
 const RANK: Record<Level, number> = { none: 0, read: 1, write: 2 };
@@ -78,7 +78,7 @@ function missing(granted: Map<string, Level>, needed: Map<string, Level>): strin
     .map(([scope, level]) => `${scope}: ${level}`);
 }
 
-const workflowFiles = readdirSync(resolve(import.meta.dir, '../..', workflowsFolder())).filter((name) =>
+const workflowFiles = readdirSync(resolve(import.meta.dir, '../..', WORKFLOWS_FOLDER)).filter((name) =>
   /\.ya?ml$/.test(name),
 );
 

@@ -19,8 +19,7 @@ import type {
   JobMaterialLine,
   ProjectMaterialSummary,
 } from '@/lib/inventory/types';
-import { MaterialLineRow } from './job-material-line-row';
-import { JobMaterialReservationDialog } from './job-material-reservation-dialog';
+import { lazyMaterialReservationDialog, MaterialLineRow } from './job-material-line-row';
 import { MaterialSelectionDialog } from './job-material-selection-dialog';
 import { JobMaterialsHeader } from './job-materials-header';
 import { InheritedJobMaterialGroups, ProjectMaterialTotals } from './project-material-sections';
@@ -147,13 +146,13 @@ export function JobMaterialsSection({
   const hasInheritedLines = inheritedJobGroups.length > 0;
 
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
+    <section aria-label="Material" className="min-w-0">
       <JobMaterialsHeader
         shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
         waitingIdsBaskets={waitingIdsBaskets}
         isUpdating={isSettling && !busyLines.anyBusy}
-        isProjectContext={isProjectContext}
-        totalCount={totals.length}
+        lineCount={isProjectContext ? 0 : lines.items.length}
+        totalCount={isProjectContext ? totals.length : 0}
         isAdminOrManager={isAdminOrManager}
         readOnly={readOnly}
         isPickerLoading={materialDialog.isPickerLoading}
@@ -207,7 +206,7 @@ export function JobMaterialsSection({
         supplierCatalog={materialDialog.supplierCatalog}
         onSave={handleDialogSave}
       />
-    </div>
+    </section>
   );
 }
 
@@ -251,7 +250,7 @@ function JobMaterialLineList({
     );
   }
   return (
-    <div className="space-y-3">
+    <div>
       {lines.items.map(({ item: line, isOptimistic }) => (
         <MaterialLineRow
           key={line.id}
@@ -269,7 +268,8 @@ function JobMaterialLineList({
         />
       ))}
       {reservingLine && (
-        <JobMaterialReservationDialog
+        <lazyMaterialReservationDialog.Dialog
+          open
           line={reservingLine}
           locations={locations}
           onOpenChange={(open) => {

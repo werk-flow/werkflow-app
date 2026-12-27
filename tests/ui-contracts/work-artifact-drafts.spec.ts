@@ -513,6 +513,21 @@ test('a draft closed unsaved joins the list only once its dialog closes', async 
   expect(await page.evaluate(() => window.draftListBehindDialog)).toBe(false);
 });
 
+test('a draft closed with a year before 1900 stays incomplete on the device and is not sent by itself', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'work-artifact-report');
+  const sent = await answerSync(page, () => ({ outcome: 'accepted', code: 'accepted' }));
+  await writeReport(page, 'Wartung Heizung', 0);
+  const dialog = page.getByRole('dialog', { name: 'Arbeitsnachweis erstellen', exact: true });
+  const nextVisit = dialog.getByRole('group', { name: 'Datum', exact: true });
+  await nextVisit.focus();
+  await page.keyboard.type('1511202');
+  await closeDialog(dialog);
+  await expect(draftRow(page, 'Wartung Heizung').getByText(/^Noch unvollständig\./)).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
 test('a photo is taken with the camera input: an image file input that asks for the rear camera', async ({
   page,
 }) => {

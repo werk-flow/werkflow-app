@@ -21,6 +21,12 @@ async function runFixture(): Promise<void> {
     ...organization,
     useOrganization: () => ({ activeOrg: { orgId: 'org-1', role } }),
   }));
+  // The settings navigation marks the current route.
+  const navigation = await import('next/navigation');
+  mock.module('next/navigation', () => ({
+    ...navigation,
+    usePathname: () => '/einstellungen/organisation',
+  }));
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { aiNavEntry } = await import('@/components/sidebar/ai-nav-entry');
   const { ServerNavEntryContext } = await import('@/components/sidebar/server-nav-entry');
@@ -33,10 +39,9 @@ async function runFixture(): Promise<void> {
   /** The loading screen in an app whose layout released WerkFlow KI to these organizations, as the (app) layout
    * holds it: inside the person's profile, which the KI start's greeting names. */
   function loadingScreen(Screen: () => React.ReactNode, released: readonly string[]): string {
-    const entry = released.length > 0 ? aiNavEntry(released) : undefined;
     return renderToStaticMarkup(
       <UserProfileProvider>
-        <ServerNavEntryContext.Provider value={entry}>
+        <ServerNavEntryContext.Provider value={[aiNavEntry(released)]}>
           <Screen />
         </ServerNavEntryContext.Provider>
       </UserProfileProvider>,
@@ -87,31 +92,28 @@ async function runFixture(): Promise<void> {
   }
 
   const { OrganizationSettingsSkeleton } = await import(
-    '@/components/loading-states/settings-section-skeletons'
+    '@/components/loading-states/organization-settings-skeleton'
   );
-  const { AI_SWITCH_NOTES } = await import('@/components/settings/ai-switch-frame');
+  const SWITCH = 'WerkFlow KI in dieser Organisation nutzen';
   const { AI_NOT_RELEASED, ORGANIZATION_MEMORY_LINK } = await import(
     '@/components/settings/settings-card-texts'
   );
   for (const canEdit of [true, false]) {
     const who = canEdit ? 'Admin' : 'Büro';
+    role = canEdit ? 'admin' : 'buero';
     const settings = (released: readonly string[]) =>
-      loadingScreen(() => <OrganizationSettingsSkeleton canEdit={canEdit} />, released);
+      loadingScreen(() => <OrganizationSettingsSkeleton />, released);
     const released = settings(['org-1']);
     assert.ok(released.includes(ORGANIZATION_MEMORY_LINK), `${who}, released: the link's place`);
-    assert.equal(
-      released.includes(AI_SWITCH_NOTES.on),
-      canEdit,
-      `${who}, released: the switch only for the Admin`,
-    );
+    assert.equal(released.includes(SWITCH), canEdit, `${who}, released: the switch only for the Admin`);
     assert.ok(!released.includes(AI_NOT_RELEASED), `${who}, released: no line of an unreleased organization`);
     const notReleased = settings(['org-2']);
     assert.ok(!notReleased.includes(ORGANIZATION_MEMORY_LINK), `${who}, not released: no link`);
-    assert.ok(!notReleased.includes(AI_SWITCH_NOTES.on), `${who}, not released: no switch`);
+    assert.ok(!notReleased.includes(SWITCH), `${who}, not released: no switch`);
     assert.equal(
       notReleased.includes(AI_NOT_RELEASED),
       canEdit,
-      `${who}, not released: the line only on the Admin's card`,
+      `${who}, not released: the line only for the Admin`,
     );
   }
 }

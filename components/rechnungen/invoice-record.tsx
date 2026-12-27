@@ -58,6 +58,7 @@ function issuedInvoiceFacts(invoice: InvoiceDetail) {
 /** „Korrigieren“ beside the title and „Stornieren“ in the menu, each as far as the caller may. */
 function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
   const [open, setOpen] = useState<CancelMode | null>(null);
+  if (open && !modes.includes(open)) setOpen(null);
   const tool = (mode: CancelMode) => ({
     id: mode,
     label: CANCEL_MODES[mode].label,

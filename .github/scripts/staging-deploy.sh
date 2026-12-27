@@ -2,11 +2,9 @@
 # The staging deploy of .github/workflows/staging.yml.
 # Usage: staging-deploy.sh <commit sha>
 #
-# Asks Vercel for a Git-source deployment of this commit, not of the branch head: a newer
-# commit on main waits for its own run's migrations. Vercel builds it as a preview with the
-# pre-production (DEV) variables and moves the branch alias of main, the stable staging URL,
-# when it is ready. A refused request fails at once with Vercel's reason (vercel-api.sh), so
-# no step polls a deployment that was never created.
+# Deploy the commit just migrated, even if main has moved. Vercel uses Preview
+# variables and moves the staging alias once the build is ready. On refusal, vercel-api.sh
+# reports Vercel's reason before any poll.
 # Needs VERCEL_TOKEN and GITHUB_REPOSITORY_ID.
 set -euo pipefail
 source "$(dirname "$0")/vercel-api.sh"

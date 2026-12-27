@@ -6,8 +6,13 @@ import { z } from '@werkflow/contracts/zod';
 import { EMULATOR, SYSTEM_IMAGE } from './tools.ts';
 
 /** The trimmed output of a command; a failure throws with its errors. */
-export function output(command: string, args: readonly string[]): string {
-  const ran = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+export function output(command: string, args: readonly string[], timeout = 0): string {
+  const ran = spawnSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    timeout,
+    killSignal: 'SIGKILL',
+  });
   if (ran.status !== 0)
     throw new Error(
       `${command} ${args.join(' ')} ended with ${ran.error?.message ?? ran.status}: ${ran.stderr}`,
@@ -27,7 +32,34 @@ export function androidSdk(): string {
   if (!sdk) throw new Error('ANDROID_HOME names no Android SDK.');
   return sdk;
 }
-const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+
+export const adbWithTimeout = (timeout: number, ...args: string[]): string =>
+  output(join(androidSdk(), 'platform-tools/adb'), args, timeout);
+
+export const adb = (...args: string[]): string => adbWithTimeout(0, ...args);
+
+/** What adb says of every device, such as `emulator-5584 offline`, or why it says nothing. It never throws. */
+export function deviceStates(): string {
+  try {
+    return adb('devices').split('\n').slice(1).join(', ').replaceAll('\t', ' ') || 'adb sees no device';
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** Why Maestro's driver on an iPhone ended by itself, from its logs: then no step of a flow says it. */
+export const driverErrors = (logs: readonly string[]): string[] =>
+  logs.flatMap((log) => [...log.matchAll(/: error: .*? : (.+)$/gm)].flatMap((match) => match[1] ?? []));
+
+/**
+ * When the iPhone simulator lost a tap, from its log. Each tap brings a touch device of its own. Sometimes that
+ * device goes while the finger is still down, so iOS cancels the touch and the button does nothing.
+ */
+export const lostTaps = (log: string): string[] =>
+  [...log.matchAll(/digitizer did disappear:.*contacts: \[pathIndex: /g)].map(({ index }) => {
+    const line = log.lastIndexOf('\n', index) + 1;
+    return log.slice(line, line + '2026-12-26 08:56:51'.length);
+  });
 
 /** The ids `adb devices` lists as ready. */
 const attachedDevices = (): string[] =>
@@ -55,14 +87,19 @@ export async function setButtonBar(id: string, bar: ButtonBar): Promise<void> {
 }
 
 const AVD = 'werkflow-e2e';
-/** The emulator's hardware: a mid-size phone. */
-const AVD_CONFIG = {
+/**
+ * The emulator's hardware: a mid-size phone.
+ * @internal The device test checks that Android owns the navigation buttons.
+ */
+export const AVD_CONFIG = {
   AvdId: AVD,
   'abi.type': 'x86_64',
   'disk.dataPartition.size': '4G',
   'hw.cpu.arch': 'x86_64',
   'hw.cpu.ncore': '4',
   'hw.keyboard': 'yes',
+  // With physical Back and Home keys, API 36 draws white buttons even on a light navigation bar.
+  'hw.mainKeys': 'no',
   'hw.lcd.density': '420',
   'hw.lcd.height': '2400',
   'hw.lcd.width': '1080',

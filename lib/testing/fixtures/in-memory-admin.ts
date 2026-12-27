@@ -2,6 +2,7 @@
 // filters a query really sends, so a write that omits an ownership filter
 // changes the rows it would change in Postgres. Only the builder calls the
 // boundary fixtures use are implemented.
+import { isJsonRecord } from '@/lib/supabase/json';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
 import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 
@@ -58,6 +59,32 @@ function fieldTest(column: string, test: (field: unknown) => boolean): (row: Row
   };
 }
 
+const isEmptyEmbed = (embed: unknown): boolean =>
+  (embed ?? null) === null || (Array.isArray(embed) && embed.length === 0);
+
+/** An embed under filters that keep, narrow or refuse one row: a list loses refused items, a single row reads null (PostgREST). */
+function narrowEmbed(embed: unknown, narrow: (row: Row) => Row | null): unknown {
+  if (Array.isArray(embed)) return embed.flatMap((item: Row) => narrow(item) ?? []);
+  return isJsonRecord(embed) ? narrow(embed) : embed;
+}
+
+/**
+ * One embedded row under a filter on `field`. A deeper `embed.column` filters only the inner embed; the row
+ * itself goes only when that one is `!inner` and ends up empty. A seed may also carry the dotted name flat.
+ */
+function narrowRow(
+  row: Row,
+  field: string,
+  test: (value: unknown) => boolean,
+  inner: ReadonlySet<string>,
+): Row | null {
+  const dot = field.split('->>', 1)[0]?.indexOf('.') ?? -1;
+  if (dot === -1 || field in row) return fieldTest(field, test)(row) ? row : null;
+  const name = field.slice(0, dot);
+  const embed = narrowEmbed(row[name], (item) => narrowRow(item, field.slice(dot + 1), test, inner));
+  return inner.has(name) && isEmptyEmbed(embed) ? null : { ...row, [name]: embed };
+}
+
 /** SQL `ilike` with `%` as its only wildcard: case-insensitive, anchored at both ends. */
 function ilikeMatcher(pattern: string): (text: string) => boolean {
   const escaped = pattern
@@ -109,10 +136,29 @@ function orGroupTerm(term: string): (row: Row) => boolean {
   return (row) => terms.every((test) => test(row));
 }
 
+type OrderKey = { column: string; ascending: boolean };
+
+function orderedRows(items: Row[], keys: OrderKey[]): Row[] {
+  return items.toSorted((left: Row, right: Row) => {
+    for (const { column, ascending } of keys) {
+      const a = left[column] ?? null;
+      const b = right[column] ?? null;
+      if (a === b) continue;
+      const direction = ascending ? 1 : -1;
+      if (a === null || b === null) return a === null ? direction : -direction;
+      const [x, y] = comparable(a, String(b));
+      if (x !== y) return x < y ? -direction : direction;
+    }
+    return 0;
+  });
+}
+
 class InMemoryQuery implements PromiseLike<QueryResult> {
   private operation: 'select' | 'update' | 'delete' | 'insert' | 'upsert' | null = null;
   private payload: Row | Row[] = {};
   private conflictColumns: string[] = [];
+  /** `on conflict do nothing`: a matching row stays as it is and is not returned. */
+  private keepExisting = false;
   private predicates: Array<(row: Row) => boolean> = [];
   private cardinality: 'many' | 'single' | 'maybeSingle' = 'many';
   private headOnly = false;
@@ -122,9 +168,10 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private readonly innerEmbeds = new Set<string>();
   /** Embeds the select names without `!inner`: a filter on one never drops its parent row (PostgREST). */
   private readonly outerEmbeds = new Set<string>();
-  /** Filters on a seeded embedded array: they drop its items, never its parent row (PostgREST). */
-  private readonly embedFilters = new Map<string, Array<(item: Row) => boolean>>();
-  private readonly embedOrders = new Map<string, Array<{ column: string; ascending: boolean }>>();
+  /** Filters on a seeded embed: they drop or narrow its rows, never its parent row (PostgREST). */
+  private readonly embedFilters = new Map<string, Array<(item: Row) => Row | null>>();
+  private readonly embedOrders = new Map<string, OrderKey[]>();
+  private readonly rowOrders: OrderKey[] = [];
   /** Limits on embedded arrays, by embed name. */
   private readonly embedLimits = new Map<string, number>();
 
@@ -158,8 +205,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
   /** Updates the row whose `onConflict` columns match each payload row, or inserts it. */
-  upsert(payload: Row | Row[], options: { onConflict: string }): this {
+  upsert(payload: Row | Row[], options: { onConflict: string; ignoreDuplicates?: boolean }): this {
     this.operation = 'upsert';
+    this.keepExisting = options.ignoreDuplicates ?? false;
     this.payload = payload;
     this.conflictColumns = options.onConflict.split(',');
     return this;
@@ -197,15 +245,20 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     const arrow = column.indexOf('->>');
     if (dot !== -1 && (arrow === -1 || dot < arrow)) {
       const embedded = column.slice(0, dot);
-      this.filterEmbed(embedded, fieldTest(column.slice(dot + 1), test));
+      const field = column.slice(dot + 1);
+      this.filterEmbed(embedded, (item) => narrowRow(item, field, test, this.innerEmbeds));
       return this.where(
-        (row) => Array.isArray(row[embedded]) || this.outerEmbeds.has(embedded) || test(row[column]),
+        (row) =>
+          Array.isArray(row[embedded]) ||
+          this.outerEmbeds.has(embedded) ||
+          (this.innerEmbeds.has(embedded) && isJsonRecord(row[embedded])) ||
+          test(row[column]),
       );
     }
     return this.where(fieldTest(column, test));
   }
-  private filterEmbed(embedded: string, keep: (item: Row) => boolean): void {
-    this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), keep]);
+  private filterEmbed(embedded: string, narrow: (item: Row) => Row | null): void {
+    this.embedFilters.set(embedded, [...(this.embedFilters.get(embedded) ?? []), narrow]);
   }
   lt(column: string, value: string): this {
     return this.where((row) => row[column] != null && String(row[column]) < value);
@@ -252,15 +305,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   }
   order(column: string, options?: { referencedTable?: string; ascending?: boolean }): this {
     const embed = options?.referencedTable;
-    if (embed) {
-      const keys = this.embedOrders.get(embed) ?? [];
-      keys.push({ column, ascending: options.ascending ?? true });
-      this.embedOrders.set(embed, keys);
-    }
+    const keys = embed ? (this.embedOrders.get(embed) ?? []) : this.rowOrders;
+    keys.push({ column, ascending: options?.ascending ?? true });
+    if (embed) this.embedOrders.set(embed, keys);
     return this;
   }
   /**
-   * The first selected rows in table order, as `range` pages them. A limit on an embed keeps its
+   * Lists keep table order. Single-row reads order before the limit. A limit on an embed keeps its
    * first items after ordering, and makes it a to-many embed: a row that carries none reads `[]`.
    */
   limit(count: number, options?: { referencedTable?: string }): this {
@@ -288,7 +339,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   or(filter: string, options?: { referencedTable?: string }): this {
     const terms = topLevelTerms(filter).map(orGroupTerm);
     if (options?.referencedTable) {
-      this.filterEmbed(options.referencedTable, (item) => terms.some((term) => term(item)));
+      this.filterEmbed(options.referencedTable, (item) => (terms.some((term) => term(item)) ? item : null));
       return this;
     }
     return this.where((row) => terms.some((term) => term(row)));
@@ -306,9 +357,17 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     return this;
   }
 
+  /** A row that joins its `person` by `employee_record_id` reads the seeded employee record, unless the row seeds one. */
+  private withPerson(row: Row): Row {
+    if (!this.innerEmbeds.has('person') || 'person' in row || !('employee_record_id' in row)) return row;
+    const person = this.tables.employee_records?.find(({ id }) => id === row.employee_record_id);
+    return { ...row, person: person ?? null };
+  }
+
   private run(): QueryResult {
     if (this.operation === 'update' || this.operation === 'delete') this.beforeWrite(this.table);
-    const rows = this.tables[this.table] ?? [];
+    const stored = this.tables[this.table] ?? [];
+    const rows = this.operation === 'select' ? stored.map((row) => this.withPerson(row)) : stored;
     let affected: Row[];
     if (this.operation === 'insert') {
       affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((row) => ({
@@ -318,14 +377,14 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       }));
       this.tables[this.table] = [...rows, ...affected];
     } else if (this.operation === 'upsert') {
-      affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((payload) => {
+      affected = (Array.isArray(this.payload) ? this.payload : [this.payload]).flatMap((payload) => {
         const existing = rows.find((row) =>
           this.conflictColumns.every((column) => row[column] === payload[column]),
         );
-        if (existing) return Object.assign(existing, payload);
+        if (existing) return this.keepExisting ? [] : [Object.assign(existing, payload)];
         const inserted = { id: crypto.randomUUID(), ...this.columnDefaults(), ...payload };
         rows.push(inserted);
-        return inserted;
+        return [inserted];
       });
       this.tables[this.table] = rows;
     } else {
@@ -363,6 +422,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         error: null,
         count: affected.length,
       };
+    // An ordered single-row read picks its row before PostgREST checks cardinality.
+    if (this.page && this.rowOrders.length > 0)
+      affected = orderedRows(affected, this.rowOrders).slice(this.page.from, this.page.to + 1);
     if (this.cardinality === 'single' && affected.length !== 1)
       // PostgREST's own answer to a `.single()` that matched no row or several.
       return {
@@ -390,35 +452,26 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
 
   /** A `!inner` embed keeps its parent only while one embedded row passes every filter on it (PostgREST). */
   private keepsInnerEmbeds(row: Row): boolean {
-    return [...this.innerEmbeds].every((embedded) => {
-      const items = row[embedded];
-      return !Array.isArray(items) || items.length > 0;
-    });
+    return [...this.innerEmbeds].every(
+      (embedded) => row[embedded] === undefined || !isEmptyEmbed(row[embedded]),
+    );
   }
 
-  /** A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each limit. */
+  /**
+   * A copy of a selected row whose embedded arrays keep only the items every embed filter keeps, up to each
+   * limit. A seeded single embedded row that fails a filter reads as null, as a to-one embed does (PostgREST).
+   */
   private withFilteredEmbeds(row: Row): Row {
     const copy: Row = { ...row };
-    for (const [embedded, filters] of this.embedFilters) {
-      const items = row[embedded];
-      if (Array.isArray(items))
-        copy[embedded] = items.filter((item: Row) => filters.every((keep) => keep(item)));
-    }
+    for (const [embedded, filters] of this.embedFilters)
+      if (embedded in row)
+        copy[embedded] = narrowEmbed(row[embedded], (item) =>
+          filters.reduce<Row | null>((kept, narrow) => kept && narrow(kept), item),
+        );
     for (const [embedded, keys] of this.embedOrders) {
       const items = copy[embedded];
       if (!Array.isArray(items)) continue;
-      copy[embedded] = items.toSorted((left: Row, right: Row) => {
-        for (const { column, ascending } of keys) {
-          const a = left[column] ?? null;
-          const b = right[column] ?? null;
-          if (a === b) continue;
-          const direction = ascending ? 1 : -1;
-          if (a === null || b === null) return a === null ? direction : -direction;
-          const [x, y] = comparable(a, String(b));
-          if (x !== y) return x < y ? -direction : direction;
-        }
-        return 0;
-      });
+      copy[embedded] = orderedRows(items, keys);
     }
     for (const [embedded, count] of this.embedLimits) {
       const items = copy[embedded] ?? [];
@@ -435,6 +488,19 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
       .then(() => this.run())
       .then(onFulfilled, onRejected);
   }
+}
+
+// A block save that names an entry an approved correction replaced is stale,
+// also when it leaves that entry as it is. In SQL:
+// supabase/tests/corrected_entry_direct_changes.sql.
+function namesCorrectedEntry(tables: InMemoryTables, args: Row): boolean {
+  const entryIds = rowsOf(args.p_versions).map((version) => version.id);
+  return (tables.time_correction_applied_sources ?? []).some(
+    (source) =>
+      source.organization_id === args.p_organization_id &&
+      source.source_kind === 'legacy_entry' &&
+      entryIds.includes(source.source_id),
+  );
 }
 
 // The batched time-entry functions write every named entry of the
@@ -455,24 +521,6 @@ async function runTimeEntryBatch(tables: InMemoryTables, name: string, args: Row
   return { data: count, error: null, count: null };
 }
 
-// update_time_entry applies the named fields of one entry of the
-// organization. Its permission check and its audit event run in SQL:
-// supabase/tests/own_time_entry_changes.sql.
-async function updateTimeEntry(tables: InMemoryTables, args: Row): Promise<QueryResult> {
-  const changes = typeof args.p_changes === 'object' && args.p_changes !== null ? args.p_changes : {};
-  const fields = Object.fromEntries(
-    Object.entries(changes).filter(([key]) => ['timestamp', 'entry_type', 'job_id'].includes(key)),
-  );
-  const { data } = await new InMemoryQuery(tables, 'time_entries', () => ({}))
-    .update(fields)
-    .eq('organization_id', args.p_organization_id)
-    .eq('id', args.p_entry_id)
-    .select()
-    .maybeSingle();
-  if (!data) return { data: null, error: { code: 'P0001', message: 'entry_not_found' }, count: null };
-  return { data, error: null, count: null };
-}
-
 const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : []);
 
 // save_time_entry_block applies the changes, removals and new breaks of one
@@ -487,6 +535,8 @@ function saveTimeEntryBlock(tables: InMemoryTables, args: Row): QueryResult {
   );
   if ((revision?.revision ?? 0) !== args.p_timeline_revision)
     return { data: null, error: { code: 'P0001', message: 'timeline_changed' }, count: null };
+  if (namesCorrectedEntry(tables, args))
+    return { data: null, error: { code: 'P0001', message: 'stale_version' }, count: null };
   const block = entries.filter(
     (row) => row.organization_id === args.p_organization_id && row.user_id === args.p_user_id,
   );
@@ -618,14 +668,9 @@ export function createInMemoryAdmin(
     visitsInPeriod: (args) => visitsInPeriod(tables, args),
     rpc: (name, args = {}) => {
       if (name === 'list_planning_occurrences_in_period') return visitsInPeriod(tables, args);
-      if (
-        name === 'review_time_entries' ||
-        name === 'delete_time_entries' ||
-        name === 'withdraw_pending_time_entries'
-      )
+      if (name === 'review_time_entries' || name === 'withdraw_pending_time_entries')
         return runTimeEntryBatch(tables, name, args);
       if (name === 'decide_entry_change_request') return decideEntryChangeRequest(tables, args);
-      if (name === 'update_time_entry') return updateTimeEntry(tables, args);
       if (name === 'save_time_entry_block') return Promise.resolve(saveTimeEntryBlock(tables, args));
       // Any other function reads like an unseeded table of its name: no rows, and it
       // chains `order` and `range` as a set-returning function does.

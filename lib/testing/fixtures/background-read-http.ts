@@ -108,6 +108,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntryAuditEvents: seam('time-entry-audit-events'),
 }));
 mock.module('@/lib/time-tracking/review-actions', () => ({
+  getPendingSessionDetails: seam('pending-session-details'),
   getPendingSessions: seam('pending-sessions'),
   getPendingChangeRequests: seam('pending-change-requests'),
 }));
@@ -472,6 +473,7 @@ const inputs: Record<string, unknown> = {
   'weekly-targets': { userId: jobId },
   'provisional-time-summary': { organizationId, userId: jobId },
   'profiles-by-ids': { userIds: [jobId] },
+  'pending-session-details': [{ id: jobId, version: '2026-07-14T06:00:00.000Z' }],
   'pending-sessions': { organizationId },
   'pending-change-requests': { organizationId },
   'time-correction-requests': { organizationId, scope: 'approvals' },
@@ -643,6 +645,15 @@ for (const kind of Object.keys(BACKGROUND_READS)) {
 reads = [];
 await GET(request('instruction-items', { targetType: 'job', targetId: jobId }));
 assert.deepEqual(reads, [{ kind: 'instruction-items:job', input: jobId }]);
+// The dependency dialog opens with the first predecessors; one typed character is no search.
+reads = [];
+await GET(request('work-predecessor-search', { organizationId, type: 'project', query: '' }));
+assert.deepEqual(reads, [{ kind: 'work-predecessor-search', input: { type: 'project', query: '' } }]);
+await check(
+  request('work-predecessor-search', { organizationId, type: 'project', query: 'H' }),
+  400,
+  failure('invalid_input'),
+);
 
 // Every registered kind, with its valid input: no reader runs for a caller
 // without identity, and none for an input that names another organization.

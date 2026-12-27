@@ -21,7 +21,7 @@ The Vercel Pro checklist is werk-flow/werkflow-planning#216. Point-in-time recov
 | Upgrade | Why | Checklist after enabling |
 | --- | --- | --- |
 | Vercel Pro for the team | It brings Firewall rate limits. | Rate-limit `/login`, `/auth/*`, `/api/*` and Server Action POSTs (`Next-Action` header), sized for shared office IPs. Add runtime-log alerts or a drain. Confirm deployment protection. Record the settings in [environments](environments.md). |
-| Supabase point-in-time recovery on PROD | Too expensive before that customer. | Enable it on PROD only and record the recovery objectives here. Within a month, rehearse the provider restore in a disposable target, never shared DEV. Then repeat it quarterly, automated where the provider allows. |
+| Supabase point-in-time recovery on PROD | Too expensive before that customer. | Enable it on PROD only and record the recovery objectives here. Within a month, rehearse the provider restore in a disposable target, never staging. Then repeat it quarterly, automated where the provider allows. |
 
 ## Recovery rehearsal
 
@@ -38,19 +38,19 @@ The journal names missing documents and orphan objects by id, never a path, file
 `ops/recovery-rehearsal.py` in `werk-flow/werkflow-planning` runs it on [the netcup VM](machine-setup.md#background-jobs): at 04:00 Berlin on the first Monday of January, April, July and October, in a checkout of its own at `origin/main`. After a backup or storage change, run that script with `--revision <branch>`. It adds two databases and three buckets to the shared stack for seconds, restarts nothing and takes no heavy slot; an unhealthy stack fails it. A failure opens or updates `CI alert: recovery rehearsal`, the next pass closes it, and `ops/ci-alert.py` hands it to a thread and reports a quarter without a run. It assigns nobody.
 
 - A cleanup or journal failure prevents acceptance. After a killed run, reconcile the journal's exact resource names before you run again.
-- Never drop a resource by prefix search, remove a shared bucket or database, reset the shared stack, or load a production or DEV dump into it.
+- Never drop a resource by prefix search, remove a shared bucket or database, reset the shared stack, or load a production or staging dump into it.
 - It proves the restore on the local stack, not R2 durability. It leaves out pg_cron, which runs only in the cluster's `postgres` database.
 
 ## Restore procedure (database)
 
-1. Record source, target, backup timestamp, application revision, expected loss and rollback limits. Get the owner's authorization. Never load production material into DEV or the local stack.
+1. Record source, target, backup timestamp, application revision, expected loss and rollback limits. Get the owner's authorization. Never load production material into staging or the local stack.
 2. Stop writes through enforced maintenance or provider controls, and notify the customer; staff work on paper and by phone until writes reopen. A notice alone stops no direct client, job or session. Pause the storage purge until step 5 is done: remove `CRON_SECRET` from Vercel Production and redeploy production, since a variable change reaches only a new deployment. Before the restore, confirm that `/api/storage-purge` answers 503 and no purge request still runs; a run not yet started never will. The paused route deletes nothing and alerts the production watcher. After step 5, set a new value and redeploy again.
 3. Follow the provider's current restore procedure. Run only the authorized operation and keep its result; a partial load or nonzero exit fails the restore. Restore in place (Backups, Scheduled backups), with PROD offline. Moving production onto a restored new project is a cutover outside this runbook: pause releases and plan it with the owner. It needs at least its Edge Functions, every PROD reference retargeted (`release.yml` too) and every open tab reloaded. A drill copy gets its own password, never PROD's; from IPv4, connect through its session pooler with `sslmode=verify-full` and the project's CA certificate (Database settings, SSL).
-4. Compare `supabase_migrations.schema_migrations` on the target with the intended revision, and check that `cron.job` holds the scheduled jobs. `bun run migrations:check` checks DEV only. For a missing migration, follow [the migration rule](environments.md#the-migration-rule) without relinking the CLI to production.
+4. Compare `supabase_migrations.schema_migrations` on the target with the intended revision, and check that `cron.job` holds the scheduled jobs. `bun run migrations:check` checks staging only. For a missing migration, follow [the migration rule](environments.md#the-migration-rule) without relinking the CLI to production.
 5. Reconcile current and historical document and version paths against the correct bucket, with the rehearsal's path query and comparison (`lib/testing/runs/recovery-rehearsal.ts`). Metadata without an object means missing bytes. An object uploaded after the backup, or one whose deletion was queued after it, can survive without metadata or queue entry. Keep orphan objects for review; never purge them automatically. Before the purge restarts, `scripts/recovery/invoice-original-queue-entries.sql` lists the queue entries that may name an invoice original filed after the backup. Keep each listed object for review and delete its entry, so no unclear object is purged; at worst an abandoned PDF awaits review. Every other entry keeps its purge.
 6. Reconcile money before writes reopen. Stripe is the source of truth for what WerkFlow charged and was paid. Compare its subscriptions, invoices and payments since the restore point with the restored rows, and re-create what is missing through webhook replay or an audited correction, never by editing totals. Invoice numbers stay gapless and are never reused: from sent mails and retained originals, find each organization's highest number issued since the restore point, and continue after it through an owner-authorized audited recovery that records the gap. Recorded working time changes only through an audited correction.
 7. Check tenant and role access, protected documents and session revocation.
-8. Run the provider canary on cloud DEV; it does not prove production recovery. On production, use metadata and configuration checks and the customer verification the owner agreed before you resume writes. Record unresolved evidence and every loss.
+8. Run the provider canary on staging; it does not prove production recovery. On production, use metadata and configuration checks and the customer verification the owner agreed before you resume writes. Record unresolved evidence and every loss.
 
 ## Restore procedure (files)
 
@@ -71,7 +71,7 @@ The production watcher, `.github/workflows/prod-watch.yml`, runs `bun scripts/pr
 - `Production alert: handled failures`: the same two rules: a burst of all handled failures, or a new label and code.
 - `Production alert: watcher`: three failed passes in a row, such as an expired token. `gh workflow run prod-watch.yml` checks the token: a failed run names the failed call and its HTTP status.
 
-`.github/workflows/rulesets.yml` opens `CI alert: rulesets` each morning a live ruleset drifts from [decision 0012](../decisions/0012-pull-requests-ci-and-releases.md#configuration-this-decision-needs). A red `staging.yml` run opens `CI alert: staging`.
+`rulesets.yml` reports [ruleset drift](../decisions/0012-pull-requests-ci-and-releases.md#configuration-this-decision-needs) daily under `CI alert: rulesets`. `staging.yml` separates staging backend failures (`CI alert: staging`) from builds (`CI alert: staging deploy`).
 
 Before a machine's Boat key expires, its worktree-cleanup pass opens `Owner action: Boat key` (`ops/boat_key.py`; [renew the key](boat-verification.md#renew-the-key) owns the schedule).
 

@@ -106,3 +106,16 @@ test('only the reads a join alone asked for carry the join catch-up tag', async 
   await liveReads(page, reads);
   expect(reads.tags).toEqual(['ohne', 'join-catch-up', 'ohne', 'ohne', 'join-catch-up', 'ohne']);
 });
+
+test('a count read whose connection broke is sent once more by itself', async ({ page }) => {
+  const reads = await openCounts(page);
+  await expect.poll(() => reads.held.length).toBe(1);
+  await reads.held[0]?.abort('failed');
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(1_000);
+      return reads.tags.length;
+    })
+    .toBe(2);
+  await expect(page.getByLabel('Offene Aufgaben')).toHaveText('2');
+});

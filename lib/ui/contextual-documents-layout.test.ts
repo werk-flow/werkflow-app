@@ -74,14 +74,27 @@ test('resolved and loading documents use the same responsive frame and inert row
   ]) {
     expect(slotClass(loading, slot)).toBe(slotClass(resolved, slot));
   }
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-col');
-  expect(slotClass(loading, 'contextual-documents-header')).toContain('sm:flex-row');
+  // The frame's width decides, not the screen's: a narrow column keeps the text above the buttons.
+  expect(slotClass(loading, 'contextual-documents-header')).toContain('flex-wrap');
+  expect(slotClass(loading, 'contextual-documents-header')).not.toContain('sm:');
   expect(slotClass(loading, 'list-row')).not.toContain('hover:');
   expect(loading).toContain('Dokumente &amp; Bilder');
   expect(loading).toContain(description);
   expect(loading).toContain('aria-busy="true"');
   expect(loading).toContain('role="status"');
   expect(loading).not.toMatch(/<(?:button|input|a)(?:\s|>)/);
+});
+
+test('a bare group has no card and the heading level of a record section, loading or not', () => {
+  const resolved = renderToStaticMarkup(
+    createElement(ContextualDocumentsFrame, { title: 'Dokumente', bare: true }),
+  );
+  const loading = renderToStaticMarkup(createElement(ContextualDocumentsSkeleton, { bare: true }));
+  for (const markup of [resolved, loading]) {
+    expect(slotClass(markup, 'contextual-documents-frame')).not.toMatch(/(?:^| )(?:border|bg-card|p-4)/);
+    expect(markup).toContain('data-pattern-region="heading"');
+    expect(markup).toMatch(/<h2[^>]*data-focus-key/);
+  }
 });
 
 /** The unseen buttons inside the toolbar's placeholders, in order. */

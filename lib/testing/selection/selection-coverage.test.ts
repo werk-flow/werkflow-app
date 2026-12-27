@@ -44,7 +44,7 @@ function fixturePlan(
   graph: ReadonlyMap<string, readonly string[]> = new Map(),
   files: ReadonlySet<string> = new Set(),
 ): Awaited<ReturnType<typeof prepareRepositoryPlan>> {
-  const durations = { source: 'fixture', defaultSeconds: 1, groups: {} };
+  const durations = { source: 'fixture', defaultSeconds: 1, groups: {}, componentTests: {} };
   const browser = prepareCiPlan({
     groups: groups.map((group) => ({
       ...group,
@@ -62,6 +62,8 @@ function fixturePlan(
         groups,
         graph,
         changedFiles: diff?.files,
+        lintOnly: [],
+        fullRun,
         fullReason: fullRun,
         everyGroupOf: {},
         rowChanges: [],

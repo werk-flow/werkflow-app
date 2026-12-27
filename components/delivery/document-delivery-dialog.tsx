@@ -8,6 +8,7 @@ import {
   type DeliveryEmptyCopy,
   type RetryDelivery,
 } from '@/components/delivery/delivery-entry-list';
+import { DeliveryRowSkeleton } from '@/components/delivery/delivery-row-skeleton';
 import { MailFields, mailErrors, sendBanner, waitingField } from '@/components/delivery/mail-fields';
 import { openerId, useStepFocus, type Step } from '@/components/delivery/use-step-focus';
 import { FormBody } from '@/components/shared/form-body';
@@ -25,7 +26,6 @@ import {
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePayloadAttemptKey, type PayloadAttemptKey } from '@/hooks/use-payload-attempt-key';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -287,7 +287,7 @@ function OverviewStep({
             }
           />
         ) : (
-          !read.failure && <DeliverySkeleton />
+          !read.failure && <DeliveryRowSkeleton />
         )}
       </DialogBody>
       <OverviewActions
@@ -348,19 +348,6 @@ function OverviewActions({
           </Button>
         )}
       </DialogFooter>
-    </div>
-  );
-}
-
-/** One send while the list loads: its state, what went out and when. */
-function DeliverySkeleton(): ReactElement {
-  return (
-    <div className="flex items-start gap-3 py-3">
-      <Skeleton className="h-5 w-16" />
-      <div className="min-w-0 flex-1">
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="mt-1 h-3 w-1/2" />
-      </div>
     </div>
   );
 }

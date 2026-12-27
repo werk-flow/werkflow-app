@@ -9,6 +9,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { WorkSession } from '@/lib/time-tracking/types';
+import { CHANGES_BY_CORRECTION_ONLY } from '@/lib/time-tracking/validation-messages';
 import { EntryDetailsBreakCard } from './entry-details-break-card';
 import { EntryDetailsClockEntryCard } from './entry-details-clock-entry-card';
 import { EntryDetailsSummary } from './entry-details-summary';
@@ -110,30 +111,33 @@ type EntryDetailsNoticesProps = {
   snapshot: EntryDetailsSnapshot;
   isEditing: boolean;
   hasActualBreaks: boolean;
+  editsByCorrectionOnly: boolean;
 };
 
-function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: EntryDetailsNoticesProps) {
+function EntryDetailsNotices({
+  session,
+  snapshot,
+  isEditing,
+  hasActualBreaks,
+  editsByCorrectionOnly,
+}: EntryDetailsNoticesProps) {
   const { interactiveSession, actualClockOutEntry, hasCanonicalSegment, isOrphan } = snapshot;
   const showBoundaryExplanation =
     !isOrphan &&
     !actualClockOutEntry &&
     !interactiveSession.isOnBreakBlock &&
-    (session.endEntryType === 'break_start' || session.clockOut !== null);
+    (session.endEntryType === 'break_start' || !snapshot.isActiveBlock);
 
   return (
     <>
-      {!actualClockOutEntry &&
-        !interactiveSession.isOnBreakBlock &&
-        !isOrphan &&
-        !hasActualBreaks &&
-        !isEditing && (
-          <div className="space-y-2 rounded-md border px-3 py-3">
-            <div className="flex items-center justify-between">
-              <Label>Arbeitsende</Label>
-            </div>
-            <p className="text-sm text-muted-foreground">Noch aktiv</p>
+      {snapshot.isActiveBlock && !interactiveSession.isOnBreakBlock && !hasActualBreaks && !isEditing && (
+        <div className="space-y-2 rounded-md border px-3 py-3">
+          <div className="flex items-center justify-between">
+            <Label>Arbeitsende</Label>
           </div>
-        )}
+          <p className="text-sm text-muted-foreground">Noch aktiv</p>
+        </div>
+      )}
 
       {showBoundaryExplanation && (
         <div className="rounded-md border border-info-line bg-info-soft px-3 py-3">
@@ -147,10 +151,12 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
         </div>
       )}
 
-      {hasCanonicalSegment && (
+      {(hasCanonicalSegment || editsByCorrectionOnly) && (
         <div className="rounded-md border bg-panel px-3 py-3">
           <p className="text-xs text-muted-foreground">
-            Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.
+            {hasCanonicalSegment
+              ? 'Aktivitätsabschnitte werden in der Zeiterfassung korrigiert und sind im Kalender schreibgeschützt.'
+              : CHANGES_BY_CORRECTION_ONLY}
           </p>
         </div>
       )}
@@ -161,21 +167,26 @@ function EntryDetailsNotices({ session, snapshot, isEditing, hasActualBreaks }: 
 type EntryDetailsBreakCardsProps = {
   snapshot: EntryDetailsSnapshot;
   draft: EntryDetailsDraft;
-  displayedBreaks: EntryDetailsDisplayedBreaks['displayedBreaks'];
+  breaks: EntryDetailsDisplayedBreaks;
   canEdit: boolean;
 };
 
 /** One card per shown break, editable while the dialog edits. */
-function EntryDetailsBreakCards({ snapshot, draft, displayedBreaks, canEdit }: EntryDetailsBreakCardsProps) {
-  return displayedBreaks.map((workBreak, index) => (
+function EntryDetailsBreakCards({ snapshot, draft, breaks, canEdit }: EntryDetailsBreakCardsProps) {
+  return breaks.displayedBreaks.map((workBreak, index) => (
     <EntryDetailsBreakCard
       key={workBreak.key}
       workBreak={workBreak}
+      minutes={breaks.breakMinutes(workBreak)}
       index={index}
+      isClockedOut={snapshot.isClockedOut}
       isEditing={draft.isEditing}
-      canEdit={canEdit}
+      canRemove={
+        canEdit &&
+        (!workBreak.breakEndEntry ||
+          workBreak.breakEndEntry.id !== snapshot.interactiveSession.sharedBreakEndId)
+      }
       isAutomaticBreakMode={snapshot.isAutomaticBreakMode}
-      editedBlockDate={draft.editedBlockDate}
       entryUserId={snapshot.entryUserId}
       entryOrganizationId={snapshot.entryOrganizationId}
       onRemoveBreak={draft.handleRemoveBreak}
@@ -192,6 +203,7 @@ type EntryDetailsContentProps = {
   resolvedJob: EntryDetailsResolvedJob | null;
   jobDetailUrl: string | null;
   canEdit: boolean;
+  editsByCorrectionOnly: boolean;
   /** Closes the dialog and opens the linked detail page. */
   onNavigate: (url: string) => void;
 };
@@ -208,6 +220,7 @@ export function EntryDetailsContent({
   resolvedJob,
   jobDetailUrl,
   canEdit,
+  editsByCorrectionOnly,
   onNavigate,
 }: EntryDetailsContentProps) {
   const { actualClockOutEntry, startEntry, entryUserId } = snapshot;
@@ -246,16 +259,10 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockIn}
           onEditedValueChange={draft.setEditedClockIn}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
-      <EntryDetailsBreakCards
-        snapshot={snapshot}
-        draft={draft}
-        displayedBreaks={displayedBreaks}
-        canEdit={canEdit}
-      />
+      <EntryDetailsBreakCards snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 
       <EntryDetailsBreakControls snapshot={snapshot} draft={draft} breaks={breaks} canEdit={canEdit} />
 
@@ -266,7 +273,6 @@ export function EntryDetailsContent({
           editedValue={draft.editedClockOut}
           onEditedValueChange={draft.setEditedClockOut}
           isEditing={isEditing}
-          editedBlockDate={editedBlockDate}
         />
       )}
 
@@ -275,6 +281,7 @@ export function EntryDetailsContent({
         snapshot={snapshot}
         isEditing={isEditing}
         hasActualBreaks={hasActualBreaks}
+        editsByCorrectionOnly={editsByCorrectionOnly}
       />
 
       <ErrorText>{error}</ErrorText>

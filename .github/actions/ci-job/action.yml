@@ -1,13 +1,13 @@
 name: CI job
 description: >-
   Runs one job body of scripts/ci/job.ts with this run's plan, and keeps its result for Check and
-  a failed job's evidence (lib/testing/ci/dag.ts). The other runners call the same script.
+  a failed job's evidence (lib/testing/ci/dag.ts).
 inputs:
   job:
     description: The job of lib/testing/ci/dag.ts
     required: true
   shard:
-    description: A browser or component shard's number
+    description: The job's shard number
     default: ''
 outputs:
   jobs:
@@ -19,15 +19,15 @@ outputs:
   shards:
     description: The plan's browser shards, as JSON
     value: ${{ steps.job.outputs.shards }}
-  midnight_until:
-    description: When the plan's browser shards may start, or empty
-    value: ${{ steps.job.outputs.midnight_until }}
   static:
     description: The static gates besides lint
     value: ${{ steps.job.outputs.static }}
   sql:
     description: The SQL groups
     value: ${{ steps.job.outputs.sql }}
+  android_shards:
+    description: The Android flow parts, as JSON
+    value: ${{ steps.job.outputs.android_shards }}
   component_shards:
     description: The plan's component contract shards, as JSON
     value: ${{ steps.job.outputs.component_shards }}

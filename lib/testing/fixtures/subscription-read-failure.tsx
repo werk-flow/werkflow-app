@@ -60,8 +60,8 @@ mock.module('@/lib/time-tracking/clock-state-actions', () => ({
 }));
 console.error = () => undefined;
 
-// One database. The membership count goes through the caller's server
-// client; the reservation and the layout's shell reads go through the admin
+// One database. The upgrade page reads through the caller's server client
+// whether the caller has a membership (none); the reservation and the layout's shell reads go through the admin
 // client. Every table read is counted.
 const failing = new Set<string>();
 const reads = new Map<string, number>();
@@ -77,9 +77,13 @@ const membershipRows = [
   },
 ];
 
-function answer(table: string, shape: 'single' | 'many'): Promise<Record<string, unknown>> {
+function answer(
+  table: string,
+  shape: 'single' | 'many',
+  memberships: unknown[],
+): Promise<Record<string, unknown>> {
   reads.set(table, (reads.get(table) ?? 0) + 1);
-  if (failing.has(table)) return Promise.resolve({ data: null, error: failure, count: null });
+  if (failing.has(table)) return Promise.resolve({ data: null, error: failure });
   if (table === 'werkflow_subscriptions') {
     return Promise.resolve({
       data:
@@ -100,23 +104,20 @@ function answer(table: string, shape: 'single' | 'many'): Promise<Record<string,
     });
   }
   if (table === 'organization_members') {
-    // The upgrade page counts the caller's memberships (none); the layout lists them.
-    return Promise.resolve(
-      shape === 'single' ? { data: null, error: null } : { data: membershipRows, error: null, count: 0 },
-    );
+    return Promise.resolve({ data: shape === 'single' ? null : memberships, error: null });
   }
   throw new Error(`Unexpected table ${table}`);
 }
 
-function tableQuery(table: string): Record<string, unknown> {
+function tableQuery(table: string, memberships: unknown[]): Record<string, unknown> {
   const query: Record<string, unknown> = {};
   for (const method of ['select', 'eq', 'is', 'not', 'order', 'limit']) query[method] = () => query;
-  query.maybeSingle = () => answer(table, 'single');
-  query.single = () => answer(table, 'single');
+  query.maybeSingle = () => answer(table, 'single', memberships);
+  query.single = () => answer(table, 'single', memberships);
   query.then = (
     resolve: (value: Record<string, unknown>) => unknown,
     reject: (reason: unknown) => unknown,
-  ): Promise<unknown> => answer(table, 'many').then(resolve, reject);
+  ): Promise<unknown> => answer(table, 'many', memberships).then(resolve, reject);
   return query;
 }
 mock.module('@/lib/supabase/server', () => ({
@@ -125,11 +126,11 @@ mock.module('@/lib/supabase/server', () => ({
       getSession: async () => ({ data: { session: null }, error: null }),
       getUser: async () => ({ data: { user: { id: userId, email: 'erika@example.invalid' } }, error: null }),
     },
-    from: (table: string) => tableQuery(table),
+    from: (table: string) => tableQuery(table, []),
   }),
 }));
 mock.module('@/lib/supabase/admin', () => ({
-  createSupabaseAdminClient: () => ({ from: (table: string) => tableQuery(table) }),
+  createSupabaseAdminClient: () => ({ from: (table: string) => tableQuery(table, membershipRows) }),
 }));
 
 const { default: AppLayout } = await import('@/app/(app)/layout');

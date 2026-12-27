@@ -12,6 +12,7 @@ const EMPLOYEE = {
   user_id: null,
   entry_date: null,
   exit_date: null,
+  employee_earlier_employments: [],
 };
 const DATES = getDateRange('2026-09-01', '2026-09-30');
 
@@ -70,7 +71,7 @@ function findingsFor(input: {
       startInstant: '2026-08-31T22:00:00.000Z',
       endInstant: '2026-09-30T22:00:00.000Z',
       sources: { sessions: [], correctionRequests: [], correctionRevisions: [] },
-      index: { dates: DATES, entriesByEmployee: new Map() },
+      index: { dates: DATES, entriesByEmployee: new Map(), pendingByEmployee: new Map() },
       payloads: { findingPayload },
     },
   });

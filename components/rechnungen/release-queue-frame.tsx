@@ -66,7 +66,7 @@ export function ReleaseRowsSkeleton() {
         {[0, 1].map((row) => (
           <ListResultSkeleton
             key={row}
-            status={<span className="h-5 w-16" />}
+            status={<span className="h-6 w-16" />}
             subtitle="Auftrag"
             // Kind, name and time take two lines on a phone.
             meta={<span className="h-8" />}

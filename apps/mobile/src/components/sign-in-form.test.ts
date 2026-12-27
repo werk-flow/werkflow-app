@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createFieldSyncClient } from '../api/field-sync-client';
-import { ANNA, memoryVault, scriptedAuth, settled, meOf, tokensOf } from '../session/fixtures';
+import { ANNA, memoryVault, scriptedAuth, settled, meOf, THIS_APP, tokensOf } from '../session/fixtures';
 import { createSession, type SignInFailure } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { useSignInForm } from './sign-in-form';
@@ -54,6 +54,23 @@ test('a password manager fills each field with one event, in any order', async (
   }
 });
 
+test('a form that cannot be sent puts the cursor in the first field with a problem', async () => {
+  for (const [email, password, field] of [
+    ['', '', 'email'],
+    ['monteur', 'Richtig-2026', 'email'],
+    ['monteur@example.com', '', 'password'],
+  ] as const) {
+    const { form, sent, type } = drawnOnce();
+    const focused: string[] = [];
+    form.email.current = { focus: () => focused.push('email') };
+    form.password.current = { focus: () => focused.push('password') };
+    type('email', email);
+    type('password', password);
+    await form.submit();
+    expect({ focused, sent }).toEqual({ focused: [field], sent: [] });
+  }
+});
+
 test('after a refusal the email stays, and the next try sends the corrected password', async () => {
   const { form, sent, type } = drawnOnce(() => 'wrong_credentials');
   type('email', 'monteur@example.com');
@@ -93,7 +110,12 @@ test('no second sign-in starts while the first one waits for the person to retur
     },
     { preconnect: () => undefined },
   );
-  const client = createFieldSyncClient({ session, backendUrl: 'https://server.example.test', send });
+  const client = createFieldSyncClient({
+    session,
+    app: THIS_APP,
+    backendUrl: 'https://server.example.test',
+    send,
+  });
   // As src/session/phone-session.ts signs in.
   const { form, type } = drawnOnce(async () => {
     await session.signIn('monteur@example.com', 'Richtig-2026');

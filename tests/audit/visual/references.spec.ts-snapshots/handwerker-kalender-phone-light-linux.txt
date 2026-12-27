@@ -1,12 +1,9 @@
 Kalender
-12.01.26
-Heute
-Zeit nachtragen
 Tag
 Woche
 Monat
-Arbeitszeiten
-Termine
+Mo 12.01. · KW 3
+Heute
 Montag
 Gastherme warten und Abgasmessung
 08:00 · 2,5 h

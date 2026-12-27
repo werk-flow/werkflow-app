@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, setSystemTime, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import fc from 'fast-check';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import { readerMinutes } from '@/lib/testing/fixtures/shift-ended-in-break';
@@ -29,16 +29,19 @@ const SOURCE = '8b000000-0000-4000-8000-000000000004';
 const OPERATION = '8b000000-0000-4000-8000-000000000005';
 const JOB = '8b000000-0000-4000-8000-000000000006';
 
+/** The day as recorded, which a split reads only for a source without an end of its own. */
+const recordedSegments: Record<string, unknown>[] = [];
 const tables = {
   employee_records: [{ id: RECORD, organization_id: ORGANIZATION, user_id: USER }],
   organization_members: [{ organization_id: ORGANIZATION, user_id: USER, role: 'employee' }],
   jobs: [{ id: JOB, organization_id: ORGANIZATION }],
+  time_segments: recordedSegments,
 };
 mock.module('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => createInMemoryAdmin(tables) }));
 const { proposeSubmission } = await import('./submission');
 
-// The weekly view leaves out entries that lie in the future; the drawn dates run up to 2099.
-beforeAll(() => setSystemTime(new Date('2101-01-01T00:00:00Z')));
+// The week omits future entries. File each split after its shift and within the recording window.
+beforeEach(() => setSystemTime(new Date('2026-10-17T00:00:00Z')));
 afterAll(() => setSystemTime());
 
 const KEEPS_BOUNDS = { error: 'time_correction_split_keeps_session_bounds' };
@@ -159,6 +162,11 @@ describe('A split of recorded time without a break', () => {
     ]);
   });
 
+  test.each(sources)('cannot add a split point to %s more than ten years back', async (_, kind, facts) => {
+    setSystemTime(new Date('2036-10-15T00:00:00Z'));
+    expect(await split(kind, [...facts], wholeMorning)).toEqual({ error: 'recorded_time_too_old' });
+  });
+
   test.each(sources)('that ends %s earlier is refused', async (_, kind, facts) => {
     const change = { ...wholeMorning, firstEnd: at('05:30'), secondStart: at('05:30'), end: at('06:00') };
     expect(await split(kind, [...facts], change)).toEqual(KEEPS_BOUNDS);
@@ -210,9 +218,29 @@ describe('A split of recorded time without a break', () => {
     expect(await split('canonical_segment', night, firstDay)).toEqual(KEEPS_BOUNDS);
   });
 
-  test('is refused for time that still runs, which has no end to keep', async () => {
+  test('is refused for time that still runs, which has no end to keep, and for time another correction replaced', async () => {
     const running = liveFacts(at('05:00'), null, work);
+    const startedAt = new Date(at('05:00')).toISOString();
+    const segment = {
+      id: SOURCE,
+      organization_id: ORGANIZATION,
+      session_id: 'session',
+      employee_record_id: RECORD,
+      kind: 'work',
+      allocation_kind: 'unallocated',
+      job_id: null,
+      started_at: startedAt,
+      ended_at: null,
+      created_at: startedAt,
+      updated_at: startedAt,
+    };
+    recordedSegments.push(segment);
     expect(await split('canonical_segment', running, wholeMorning)).toEqual(NO_RECORDED_PAIR);
+    recordedSegments.length = 0;
+    // An approved correction that replaced the time leaves nothing of it in the day.
+    expect(await split('canonical_segment', running, wholeMorning)).toEqual({
+      error: 'time_correction_stale_source',
+    });
   });
 
   test('is refused for a live-captured break right after midnight, which would become work in the week', async () => {
@@ -369,6 +397,7 @@ test('an accepted split keeps the minutes of the week and of the Zeitkonto, and 
     fc.asyncProperty(
       splitArbitrary,
       async ({ kind, activity, recorded, named, recordedMinutes, proposal, keepsBounds }) => {
+        setSystemTime(new Date(proposal.end + 2 * 24 * 60 * MINUTE_MS));
         const facts = await split(kind, recorded, proposal, activity, named);
         expect(Array.isArray(facts)).toBe(keepsBounds);
         if (!Array.isArray(facts)) return;

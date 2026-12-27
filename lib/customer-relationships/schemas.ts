@@ -64,6 +64,8 @@ export const communicationGuidanceInputSchema = z
 
 export const communicationExceptionInputSchema = communicationGuidanceInputSchema.extend({
   reason: z.string().trim().min(1).max(1000),
+  /** The database answers a repeat under the same key without a second history entry. */
+  attemptKey: uuidSchema,
 });
 
 export type FollowUpInput = z.infer<typeof followUpInputSchema>;

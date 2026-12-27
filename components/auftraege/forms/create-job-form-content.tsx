@@ -101,6 +101,7 @@ export function useJobCreation({
       <QualificationWarningDialog
         evaluation={form.qualificationWarning}
         isSubmitting={isLoading}
+        error={form.error}
         onCancel={() => form.setQualificationWarning(null)}
         onConfirm={form.submitJob}
       />
@@ -111,7 +112,7 @@ export function useJobCreation({
 }
 
 /** The calendar and the job-only dialog already own their layer. */
-export function CreateJobFormContent(props: CreateJobFormContentProps) {
+export function CreateJobFormContent(props: Omit<CreateJobFormContentProps, 'isActive'>) {
   const { state, warnings } = useJobCreation(props);
   return (
     <>

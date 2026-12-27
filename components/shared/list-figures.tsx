@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
-import { FigureMarker } from '@/components/ui/marker';
+import { FigureMarker } from '@/components/ui/figure-marker';
 import { PlainButton, plainButtonClassName } from '@/components/ui/plain-button';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -40,7 +40,7 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
     <>
       <span className="flex flex-wrap items-center gap-2">
         {family && <FigureMarker family={family} />}
-        <span className={figureClass('key', 'font-bold')}>{value}</span>
+        <span className={figureClass('key')}>{value}</span>
         {detail}
       </span>
       <span className="mt-0.5 text-muted-foreground">{label}</span>

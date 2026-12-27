@@ -18,7 +18,13 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
-    component: 'components/anfragen/anfragen-content.tsx',
+    component: 'components/aufgaben/aufgaben-tabs.tsx',
+    route: '/aufgaben',
+    role: 'admin',
+    tabs: ['tasks', 'Alle', 'Team', 'Ausführung', 'Verkauf', 'Betrieb', 'notes', 'own'],
+  },
+  {
+    component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
@@ -30,7 +36,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['calendar', 'tasks'],
   },
   {
-    component: 'components/inventar/inventory-content.tsx',
+    component: 'components/inventar/inventory-parts.tsx',
     route: '/inventar',
     role: 'admin',
     tabs: ['all', 'locations', 'planned', 'movements', 'orders'],
@@ -54,6 +60,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'archiviert'],
   },
   {
+    component: 'components/kunden/customer-timeline-section.tsx',
+    route: '/kunden/[clientId]',
+    role: 'admin',
+    tabs: ['all', 'work', 'documents', 'internal'],
+  },
+  {
     component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
     route: '/mitarbeiter',
     role: 'admin',
@@ -72,15 +84,23 @@ export const PAGE_TAB_SETS = [
     tabs: ['due', 'plans', 'coverages', 'billing'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'admin',
     tabs: ['overview', 'approvals', 'history'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'employee',
     tabs: ['overview', 'history'],
   },
 ] as const satisfies readonly PageTabSet[];
+
+/** The in-page tab sets of the screens outside the app shell. No audit opens these tabs yet. */
+export const STANDALONE_TAB_SETS: readonly Pick<PageTabSet, 'component' | 'tabs'>[] = [
+  {
+    component: 'components/support/support-queue-columns.tsx',
+    tabs: ['offen', 'eingegangen', 'in_bearbeitung', 'erledigt', 'abgelehnt', 'alle'],
+  },
+];

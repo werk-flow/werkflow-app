@@ -5,6 +5,8 @@ import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@werkflow/database-types';
 import { readInBatches } from '@/lib/supabase/query-batches';
+import { recordingTimeLimit } from '@/lib/time-tracking/action-schemas';
+import { keepsRecordedTime } from './recorded-time';
 import { proposeCalendarCorrection } from './calendar-proposal';
 import {
   CROSSES_MIDNIGHT,
@@ -12,10 +14,12 @@ import {
   isActivityContextMissing,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  mergeLiveEdit,
   movesStartOfRunningBreak,
   splitSource,
 } from './merge-proposal';
 import { createSegmentCorrectionSnapshot } from './segment-snapshot';
+import { readEndAtBreak } from './timeline-server';
 import { exceedsLongestOpenTime, splitCorrectionFactsAtMidnight } from './timeline-validation';
 import {
   loadEmployeeIdentities,
@@ -288,16 +292,37 @@ function proposeShiftEnd(
 }
 
 /**
+ * Whether a change of one activity needs to know the end that a break beside it may hold: its source
+ * then stores none. A first change of a job or activity takes the whole source and needs no end.
+ */
+function needsEndAtBreak(
+  { kind, source }: SubmitTimeCorrectionInput,
+  { facts }: TimeCorrectionSnapshot,
+): boolean {
+  const changesActivity =
+    kind === 'split' ||
+    (source?.kind === 'correction_application' && (kind === 'reclassify' || kind === 'reallocate'));
+  return changesActivity && source?.kind !== 'legacy_entry' && facts.at(-1)?.entryType !== 'clock_out';
+}
+
+/**
  * The proposed facts merged into the source's: a calendar adjustment already
  * holds every fact, a correction of an approved correction changes the one
  * interval it names, any other kind merges into the whole source.
  */
-function mergeProposal(
+async function mergeProposal(
   submission: SubmitTimeCorrectionInput,
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
-): ActionResult<{ snapshot: TimeCorrectionSnapshot }> {
+  source: TimeCorrectionSource | undefined,
+): Promise<ActionResult<{ snapshot: TimeCorrectionSnapshot }>> {
   if (submission.calendarAdjustment) return { success: true, snapshot: proposed };
+  const read =
+    source && needsEndAtBreak(submission, before)
+      ? await readEndAtBreak(submission.organizationId, source, before.facts)
+      : { success: true as const, end: null };
+  if (!read.success) return read;
+  const { end } = read;
   if (submission.source?.kind === 'correction_application') {
     return mergeApplicationCorrection({
       kind: submission.kind,
@@ -305,14 +330,18 @@ function mergeProposal(
       proposed,
       factId: submission.source.factId,
       newFactIdPrefix: submission.operationId,
+      end,
     });
   }
-  if (submission.kind === 'split') return splitSource(before, proposed);
+  if (submission.kind === 'split') return splitSource(before, proposed, end, submission.operationId);
+  if (submission.kind === 'edit') {
+    const edited = mergeLiveEdit(before, proposed, submission.source?.originalTimestamp);
+    return edited.success && movesStartOfRunningBreak(before.facts, edited.snapshot.facts)
+      ? CROSSES_MIDNIGHT
+      : edited;
+  }
   const snapshot = mergeCorrectionProposal(submission.kind, before, proposed);
-  if (!snapshot) return { success: false, error: 'activity_context_required' };
-  if (submission.kind === 'edit' && movesStartOfRunningBreak(before.facts, snapshot.facts))
-    return CROSSES_MIDNIGHT;
-  return { success: true, snapshot };
+  return snapshot ? { success: true, snapshot } : { success: false, error: 'activity_context_required' };
 }
 
 /**
@@ -374,10 +403,18 @@ export async function proposeSubmission(input: {
   const sources = shiftEnd?.sources ?? namedSources(contexts);
   const merged = shiftEnd
     ? { success: true as const, snapshot: { schemaVersion: 1 as const, facts: shiftEnd.proposed } }
-    : mergeProposal(submission, before, proposedSnapshot);
+    : await mergeProposal(submission, before, proposedSnapshot, sources[0]);
   if (!merged.success) return merged;
   if (!hasValidChronology(merged.snapshot)) {
     return { success: false, error: 'invalid_time_order' };
+  }
+  // A deletion can turn a recorded break boundary into a clock-in or clock-out without setting a time.
+  if (submission.kind !== 'delete') {
+    const tooOld = recordingTimeLimit();
+    if (
+      merged.snapshot.facts.some((fact) => tooOld(fact.timestamp) && !keepsRecordedTime(before.facts, fact))
+    )
+      return { success: false, error: 'recorded_time_too_old' };
   }
   if (exceedsLongestOpenTime(merged.snapshot.facts)) {
     return { success: false, error: 'correction_open_time_too_long' };
@@ -386,11 +423,5 @@ export async function proposeSubmission(input: {
     ...merged.snapshot,
     facts: splitCorrectionFactsAtMidnight(merged.snapshot.facts),
   };
-  if (
-    submission.calendarAdjustment &&
-    proposed.facts.some((fact) => Date.parse(fact.timestamp) > Date.now())
-  ) {
-    return { success: false, error: 'future_timestamp' };
-  }
   return { success: true, before, proposed, sources };
 }

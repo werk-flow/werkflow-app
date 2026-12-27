@@ -8,6 +8,7 @@ const ORGANIZATION = '8a000000-0000-4000-8000-000000000001';
 const RECORD = '8a000000-0000-4000-8000-000000000002';
 const USER = '8a000000-0000-4000-8000-000000000003';
 const REQUEST = '8a000000-0000-4000-8000-000000000004';
+const NIGHT_REQUEST = '8a000000-0000-4000-8000-000000000005';
 
 const fact = (factId: string, entryType: 'clock_in' | 'clock_out', timestamp: string) => ({
   factId,
@@ -20,35 +21,44 @@ const fact = (factId: string, entryType: 'clock_in' | 'clock_out', timestamp: st
   isManual: true,
 });
 
+const requestOf = (id: string) => ({
+  id,
+  organization_id: ORGANIZATION,
+  status: 'submitted',
+  subject_user_id: USER,
+  subject_employee_record_id: RECORD,
+  requested_by: USER,
+  kind: 'add',
+  current_revision: 1,
+  updated_at: '2026-11-12T07:00:00.000Z',
+});
+
+const revisionOf = (requestId: string, facts: ReturnType<typeof fact>[]) => ({
+  organization_id: ORGANIZATION,
+  request_id: requestId,
+  revision: 1,
+  proposed_snapshot: { schemaVersion: 1, facts },
+});
+
+/** Berlin's midnight between 10 and 11 November 2026. */
+const MIDNIGHT = '2026-11-10T23:00:00.000Z';
+
 const tables = {
   employee_records: [{ id: RECORD, organization_id: ORGANIZATION, user_id: USER }],
   organization_members: [{ organization_id: ORGANIZATION, user_id: USER, role: 'employee' }],
-  time_correction_requests: [
-    {
-      id: REQUEST,
-      organization_id: ORGANIZATION,
-      status: 'submitted',
-      subject_user_id: USER,
-      subject_employee_record_id: RECORD,
-      requested_by: USER,
-      kind: 'add',
-      current_revision: 1,
-      updated_at: '2026-10-15T07:00:00.000Z',
-    },
-  ],
+  time_correction_requests: [requestOf(REQUEST), requestOf(NIGHT_REQUEST)],
   time_correction_request_revisions: [
-    {
-      organization_id: ORGANIZATION,
-      request_id: REQUEST,
-      revision: 1,
-      proposed_snapshot: {
-        schemaVersion: 1,
-        facts: [
-          fact('in', 'clock_in', '2026-10-14T08:00:00.000Z'),
-          fact('out', 'clock_out', '2026-10-14T10:00:00.000Z'),
-        ],
-      },
-    },
+    revisionOf(REQUEST, [
+      fact('in', 'clock_in', '2026-10-14T08:00:00.000Z'),
+      fact('out', 'clock_out', '2026-10-14T10:00:00.000Z'),
+    ]),
+    // 20:00 to 02:00, as a proposal keeps it: closed and opened again at midnight.
+    revisionOf(NIGHT_REQUEST, [
+      fact('evening-in', 'clock_in', '2026-11-10T19:00:00.000Z'),
+      fact('evening-out', 'clock_out', MIDNIGHT),
+      fact('night-in', 'clock_in', MIDNIGHT),
+      fact('night-out', 'clock_out', '2026-11-11T01:00:00.000Z'),
+    ]),
   ],
   time_correction_request_sources: [],
 };
@@ -76,6 +86,32 @@ describe('The pending corrections of a window', () => {
     ]);
     const nextDay = await read({ from: '2026-10-15T00:00:00.000Z', to: '2026-10-15T23:59:59.999Z' });
     expect(nextDay.entries).toEqual([]);
+  });
+
+  test.each([
+    [
+      'the day it closes, as the last of the window',
+      { from: '2026-11-09T23:00:00.000Z', to: '2026-11-10T22:59:59.999Z' },
+      ['clock_in 2026-11-10T19:00:00.000Z', `clock_out ${MIDNIGHT}`],
+    ],
+    [
+      'the day it closes, in the middle of the window',
+      { from: '2026-11-08T23:00:00.000Z', to: '2026-11-11T22:59:59.999Z' },
+      [
+        'clock_in 2026-11-10T19:00:00.000Z',
+        `clock_out ${MIDNIGHT}`,
+        `clock_in ${MIDNIGHT}`,
+        'clock_out 2026-11-11T01:00:00.000Z',
+      ],
+    ],
+    [
+      'no window that starts at that midnight',
+      { from: MIDNIGHT, to: '2026-11-11T22:59:59.999Z' },
+      [`clock_in ${MIDNIGHT}`, 'clock_out 2026-11-11T01:00:00.000Z'],
+    ],
+  ])('give an end at midnight to %s', async (_day, window, expected) => {
+    const { entries } = await read(window);
+    expect(entries.map((entry) => `${entry.entryType} ${entry.timestamp}`)).toEqual(expected);
   });
 
   test.each([

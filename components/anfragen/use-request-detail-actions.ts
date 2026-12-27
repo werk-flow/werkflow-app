@@ -6,61 +6,38 @@ import { useBanner } from '@/components/ui/banner';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange, type SettleOnChange } from '@/hooks/use-settle-on-change';
 import { promoteCallerToClient, reopenClientRequest, updateClientRequest } from '@/lib/requests/actions';
-import type { CallerMatch, ClientRequest } from '@/lib/requests/types';
+import { requestCallerKey, type CallerMatch, type ClientRequest } from '@/lib/requests/types';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { useAttemptKey } from './use-attempt-key';
 
 const PROMOTE_ERROR_MESSAGES = {
   caller_name_required: 'Zum Anlegen wird mindestens der Name der Anruferin / des Anrufers benötigt.',
   caller_matches_customer:
     'Inzwischen passt ein vorhandener Kunde zur Anruferin / zum Anrufer. Prüf die Treffer oder leg trotzdem neu an.',
+  request_changed:
+    'Die Kontaktdaten der Anfrage haben sich gerade geändert. Prüfe sie und versuche es erneut.',
 } satisfies Record<string, string>;
+
+export type RequestCustomer = { clientId: string; siteId?: string | null; contactId?: string | null };
 
 interface RequestDetailActions {
   isPending: boolean;
   isSettling: boolean;
   /** The status the header shows: the optimistic echo, else the stored one. */
   shownStatus: ClientRequest['status'];
-  headerError: string | null;
+  headerActionError: string | null;
   /** A failed assignment or promotion, shown in the customer card. */
-  customerError: string | null;
+  customerActionError: string | null;
   /** The first press found matching customers; the next press creates one anyway. */
   promoteArmed: boolean;
   markSettling: () => void;
   handleStatusToggle: () => void;
   handleReopen: () => void;
+  /** Assigns a customer, and answers whether it was saved. */
+  assignCustomer: (customer: RequestCustomer) => Promise<boolean>;
   handleAssignMatch: (match: CallerMatch) => void;
   handlePromote: () => void;
-  matchOpen: boolean;
-  matchClientId: string;
-  matchSiteId: string;
-  matchContactId: string;
-  matchError: string | null;
-  matchClientError: string | null;
-  setMatchOpen: (open: boolean) => void;
-  handleMatchOpenChange: (open: boolean) => void;
-  selectMatchClient: (clientId: string) => void;
-  setMatchSiteId: (siteId: string) => void;
-  setMatchContactId: (contactId: string) => void;
-  handleMatchConfirm: () => void;
 }
-
-type RequestMatch = Pick<
-  RequestDetailActions,
-  | 'matchOpen'
-  | 'matchClientId'
-  | 'matchSiteId'
-  | 'matchContactId'
-  | 'matchError'
-  | 'matchClientError'
-  | 'setMatchOpen'
-  | 'handleMatchOpenChange'
-  | 'selectMatchClient'
-  | 'setMatchSiteId'
-  | 'setMatchContactId'
-  | 'handleMatchConfirm'
->;
 
 /** What the detail actions share: the request, the pending task, the banner, the router and settling. */
 type DetailActionContext = {
@@ -70,83 +47,6 @@ type DetailActionContext = {
   router: ReturnType<typeof useRouter>;
   markSettling: () => void;
 };
-
-/** The dialog that matches an existing customer, with its site and contact, to an unknown caller. */
-function useRequestMatch({
-  requestId,
-  runPendingTask,
-  showBanner,
-  router,
-  markSettling,
-}: DetailActionContext): RequestMatch {
-  const [matchOpen, setMatchOpen] = useState(false);
-  const [matchClientId, setMatchClientId] = useState('');
-  const [matchSiteId, setMatchSiteId] = useState('');
-  const [matchContactId, setMatchContactId] = useState('');
-  const [matchError, setMatchError] = useState<string | null>(null);
-  const [matchClientError, setMatchClientError] = useState<string | null>(null);
-
-  function handleMatchOpenChange(open: boolean): void {
-    setMatchOpen(open);
-    if (!open) {
-      setMatchClientId('');
-      setMatchSiteId('');
-      setMatchContactId('');
-      setMatchError(null);
-      setMatchClientError(null);
-    }
-  }
-
-  function selectMatchClient(clientId: string): void {
-    setMatchClientId(clientId);
-    setMatchClientError(null);
-    setMatchSiteId('');
-    setMatchContactId('');
-  }
-
-  function handleMatchConfirm(): void {
-    if (!matchClientId) {
-      const message = 'Bitte wähle einen Kunden aus.';
-      setMatchClientError(message);
-      focusFirstInvalidField({ 'match-client': message });
-      return;
-    }
-    setMatchError(null);
-    void runPendingTask(async () => {
-      const result = await updateClientRequest(requestId, {
-        clientId: matchClientId,
-        siteId: matchSiteId || null,
-        contactId: matchContactId || null,
-      });
-      if (!result.success) {
-        setMatchError('Der Kunde konnte nicht zugeordnet werden.');
-        return;
-      }
-      setMatchOpen(false);
-      setMatchClientId('');
-      setMatchSiteId('');
-      setMatchContactId('');
-      showBanner({ variant: 'success', message: 'Kunde wurde zugeordnet.' });
-      router.refresh();
-      markSettling();
-    });
-  }
-
-  return {
-    matchOpen,
-    matchClientId,
-    matchSiteId,
-    matchContactId,
-    matchError,
-    matchClientError,
-    setMatchOpen,
-    handleMatchOpenChange,
-    selectMatchClient,
-    setMatchSiteId,
-    setMatchContactId,
-    handleMatchConfirm,
-  };
-}
 
 /**
  * The open / in-Klärung toggle with its undo. The toggle shows its target at
@@ -158,25 +58,25 @@ function useRequestStatusToggle({
   context: { runPendingTask, showBanner, router },
   runSettle,
   waitForChange,
-  setHeaderError,
+  setHeaderActionError,
 }: {
   request: ClientRequest;
   context: DetailActionContext;
   runSettle: ReturnType<typeof usePendingTask>['run'];
   waitForChange: SettleOnChange;
-  setHeaderError: (error: string | null) => void;
+  setHeaderActionError: (error: string | null) => void;
 }): Pick<RequestDetailActions, 'shownStatus' | 'handleStatusToggle'> {
   const [statusEcho, setStatusEcho] = useState<'offen' | 'in_klaerung' | null>(null);
   const shownStatus = statusEcho ?? request.status;
 
   function changeStatus(nextStatus: 'offen' | 'in_klaerung', previousStatus: 'offen' | 'in_klaerung'): void {
-    setHeaderError(null);
+    setHeaderActionError(null);
     setStatusEcho(nextStatus);
     void runPendingTask(async () => {
       const result = await updateClientRequest(request.id, { status: nextStatus }).catch(() => null);
       if (!result?.success) {
         setStatusEcho(null);
-        setHeaderError('Der Status konnte nicht geändert werden. Bitte versuche es erneut.');
+        setHeaderActionError('Der Status konnte nicht geändert werden. Bitte versuche es erneut.');
         return;
       }
       showBanner({
@@ -204,56 +104,74 @@ function useRequestStatusToggle({
 /**
  * The customer card's actions: assign a matching customer in one press, or
  * create a new one. While the caller matches a customer, the first press only
- * arms the create button; the second creates the customer anyway.
+ * arms the create button; the second creates the customer anyway. A refresh
+ * that brings another caller disarms it, so their matches are checked again;
+ * the server refuses every press that arrives before that refresh.
  */
 function useCustomerCardActions(
   request: ClientRequest,
   hasCallerMatches: boolean,
   { runPendingTask, showBanner, router, markSettling }: DetailActionContext,
-): Pick<RequestDetailActions, 'customerError' | 'promoteArmed' | 'handleAssignMatch' | 'handlePromote'> {
-  const [customerError, setCustomerError] = useState<string | null>(null);
-  const [promoteArmed, setPromoteArmed] = useState(false);
+): Pick<
+  RequestDetailActions,
+  'customerActionError' | 'promoteArmed' | 'assignCustomer' | 'handleAssignMatch' | 'handlePromote'
+> {
+  // `caller` is set while the message speaks of that caller alone: it leaves the page with them.
+  const [failure, setFailure] = useState<{ message: string; caller?: string | undefined } | null>(null);
+  const [armedCaller, setArmedCaller] = useState<string | null>(null);
+  const caller = requestCallerKey(request);
+  // Another caller ends the confirmation and the message for good: neither comes back with the first one.
+  if (armedCaller !== null && armedCaller !== caller) setArmedCaller(null);
+  if (failure?.caller !== undefined && failure.caller !== caller) setFailure(null);
+  const promoteArmed = armedCaller === caller;
+  const customerActionError = failure?.message ?? null;
   // One promotion until it succeeds: a retry after a lost answer returns its customer.
   const promotion = useAttemptKey();
 
+  async function saveCustomer(customer: RequestCustomer, message: string): Promise<boolean> {
+    const result = await updateClientRequest(request.id, customer).catch(() => null);
+    if (!result?.success) return false;
+    showBanner({ variant: 'success', message });
+    router.refresh();
+    markSettling();
+    return true;
+  }
+
   function handleAssignMatch(match: CallerMatch): void {
-    setCustomerError(null);
+    setFailure(null);
     void runPendingTask(async () => {
-      const result = await updateClientRequest(request.id, { clientId: match.clientId });
-      if (!result.success) {
-        setCustomerError(`${match.clientName} konnte nicht zugeordnet werden. Bitte versuche es erneut.`);
-        return;
-      }
-      showBanner({ variant: 'success', message: `${match.clientName} wurde zugeordnet.` });
-      router.refresh();
-      markSettling();
+      if (!(await saveCustomer({ clientId: match.clientId }, `${match.clientName} wurde zugeordnet.`)))
+        setFailure({
+          message: `${match.clientName} konnte nicht zugeordnet werden. Bitte versuche es erneut.`,
+        });
     });
   }
 
   function handlePromote(): void {
-    setCustomerError(null);
+    setFailure(null);
     if (!request.callerName?.trim()) {
-      setCustomerError(PROMOTE_ERROR_MESSAGES.caller_name_required);
+      setFailure({ message: PROMOTE_ERROR_MESSAGES.caller_name_required });
       return;
     }
     if (hasCallerMatches && !promoteArmed) {
-      setPromoteArmed(true);
+      setArmedCaller(caller);
       return;
     }
     void runPendingTask(async () => {
       const result = await promoteCallerToClient(
         request.id,
-        { createDespiteMatches: promoteArmed },
+        { createDespiteMatches: promoteArmed, confirmedCaller: caller },
         promotion.attemptKey,
-      );
-      if (!result.success) {
-        if (result.error === 'caller_matches_customer') {
-          setPromoteArmed(true);
-          router.refresh();
-        }
-        setCustomerError(
-          describeFailure(result.error, PROMOTE_ERROR_MESSAGES, 'Der Kunde konnte nicht angelegt werden.'),
-        );
+      ).catch(() => null);
+      if (!result?.success) {
+        const matched = result?.error === 'caller_matches_customer';
+        if (matched) setArmedCaller(caller);
+        if (matched || result?.error === 'request_changed') router.refresh();
+        const message = 'Der Kunde konnte nicht angelegt werden.';
+        setFailure({
+          message: result ? describeFailure(result.error, PROMOTE_ERROR_MESSAGES, message) : message,
+          caller: matched ? caller : undefined,
+        });
         return;
       }
       promotion.renewAttemptKey();
@@ -266,11 +184,17 @@ function useCustomerCardActions(
     });
   }
 
-  return { customerError, promoteArmed, handleAssignMatch, handlePromote };
+  return {
+    customerActionError,
+    promoteArmed,
+    assignCustomer: (customer) => saveCustomer(customer, 'Kunde wurde zugeordnet.'),
+    handleAssignMatch,
+    handlePromote,
+  };
 }
 
 /**
- * Header, customer-card and match-dialog actions of one request with their
+ * Header and customer actions of one request with their
  * pending and error state. `hasCallerMatches` is whether the page shows
  * customers the caller may already be.
  */
@@ -297,24 +221,23 @@ export function useRequestDetailActions(
     router,
     markSettling,
   };
-  const match = useRequestMatch(context);
-  // Failures render where the action was taken: header, customer card, dialog.
-  const [headerError, setHeaderError] = useState<string | null>(null);
+  // Failures render where the action was taken: header or customer.
+  const [headerActionError, setHeaderActionError] = useState<string | null>(null);
   const customer = useCustomerCardActions(request, hasCallerMatches, context);
   const { shownStatus, handleStatusToggle } = useRequestStatusToggle({
     request,
     context,
     runSettle,
     waitForChange,
-    setHeaderError,
+    setHeaderActionError,
   });
 
   function handleReopen(): void {
-    setHeaderError(null);
+    setHeaderActionError(null);
     void runPendingTask(async () => {
-      const result = await reopenClientRequest(request.id);
-      if (!result.success) {
-        setHeaderError('Die Anfrage konnte nicht wieder geöffnet werden.');
+      const result = await reopenClientRequest(request.id).catch(() => null);
+      if (!result?.success) {
+        setHeaderActionError('Die Anfrage konnte nicht wieder geöffnet werden.');
         return;
       }
       showBanner({ variant: 'success', message: 'Anfrage wurde wieder geöffnet.' });
@@ -327,11 +250,10 @@ export function useRequestDetailActions(
     isPending,
     isSettling,
     shownStatus,
-    headerError,
+    headerActionError,
     markSettling,
     handleStatusToggle,
     handleReopen,
     ...customer,
-    ...match,
   };
 }

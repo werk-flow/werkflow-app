@@ -34,7 +34,6 @@ export function normalizeRealtimeDeletion(value: unknown, activeOrgId: string): 
     !value ||
     typeof value !== 'object' ||
     !('table_name' in value) ||
-    !isRealtimeTable(value.table_name) ||
     !('organization_id' in value) ||
     value.organization_id !== activeOrgId ||
     !('row_id' in value) ||
@@ -42,8 +41,11 @@ export function normalizeRealtimeDeletion(value: unknown, activeOrgId: string): 
     !isUuid(value.row_id)
   )
     return null;
+  // Profile and membership deletions name the profile even if it never wrote a signal.
+  const table = value.table_name === 'profiles' ? 'profile_signals' : value.table_name;
+  if (!isRealtimeTable(table)) return null;
   return {
-    table: value.table_name,
+    table,
     eventType: 'DELETE',
     new: null,
     old: { id: value.row_id, organization_id: activeOrgId },

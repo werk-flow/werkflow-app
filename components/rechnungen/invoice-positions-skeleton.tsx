@@ -1,3 +1,4 @@
+import { ListRow } from '@/components/ui/list-row';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -27,10 +28,10 @@ export function InvoicePositionsSkeleton() {
     <div className="space-y-3">
       <div className="divide-y md:hidden">
         {LOADING_LINES.map((line) => (
-          <div key={line} className="space-y-1 py-3 first:pt-0">
+          <ListRow key={line} skeleton variant="record" className="space-y-1 py-3 first:pt-0">
             <Skeleton className="h-5 w-full" />
             <Skeleton className="h-5 w-3/4" />
-          </div>
+          </ListRow>
         ))}
       </div>
       <div className="hidden md:block">

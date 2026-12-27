@@ -48,7 +48,7 @@ function currentBreakStartId(entries: TimeEntry[]): string | null {
  */
 type OpenBreakEnd = { user_id: string; break_start_id: string | null };
 
-/** The break end of every member on a break today, with the job the break resumes. */
+/** Today's open legacy breaks. Live breaks run until the person switches activity or clocks out. */
 async function readOpenBreakEnds(organizationId: string): Promise<OpenBreakEnd[]> {
   const admin = createSupabaseAdminClient();
   // Complete paged reads: a day of a large organization exceeds one 1,000-row response.
@@ -211,9 +211,8 @@ export async function updateTimeTrackingSettings(
 
     const nextHistory = appendBreakPolicyHistory(currentSettings, buildBreakPolicyHistoryEntry(nextValues));
 
-    // One transaction: the function re-checks the admin and the settings it
-    // was read from under lock, then writes the settings and ends every open
-    // break, or refuses and changes nothing.
+    // Under lock the function rechecks the admin and the previous settings.
+    // It saves the rule and ends the listed legacy breaks together or changes nothing.
     const { error: updateError } = await admin.rpc(
       'update_time_tracking_settings',
       rpcArgs('update_time_tracking_settings', {

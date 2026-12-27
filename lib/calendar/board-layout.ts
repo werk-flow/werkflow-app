@@ -16,6 +16,8 @@ export type BoardColumn = {
   isToday: boolean;
 };
 
+export const DEFAULT_BOARD_DENSITY = 'comfortable';
+
 export const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 
 export function mondayOf(dateIso: string): string {
@@ -27,6 +29,7 @@ export function boardColumns(input: {
   anchorIso: string;
   horizonWeeks: number;
   hideWeekends: boolean;
+  revealToday?: boolean;
   todayIso: string;
 }): BoardColumn[] {
   const columns: BoardColumn[] = [];
@@ -35,7 +38,7 @@ export function boardColumns(input: {
     const date = addLocalDays(start, index);
     const weekday = index % 7;
     const isWeekend = weekday >= 5;
-    if (isWeekend && input.hideWeekends) continue;
+    if (isWeekend && input.hideWeekends && !(input.revealToday && date === input.todayIso)) continue;
     columns.push({ date, weekday, isWeekend, isToday: date === input.todayIso });
   }
   return columns;

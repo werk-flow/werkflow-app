@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { canonicalize } from '../../format/canonical-json';
-import { CI_JOBS, type CiEvent } from './dag';
+import { ANDROID_SHARDS, CI_JOBS, type CiEvent } from './dag';
 import type { CiResult, CiShard, PlanIdentity, RunPlan } from './results';
 import { jobShards, missingPlannerOutputs, plannedGroups } from './run-plan';
 
@@ -66,33 +66,11 @@ export type CheckInput = {
   run: CiRun;
   /** The plan's result, or why it cannot be read. */
   plan: CiResult | { unreadable: string };
-  attempt?: number | null;
   /** Every other result the run's jobs wrote, or why one cannot be read. */
   results: readonly (CiResult | { unreadable: string })[];
   /** The scheduler's view of each job, when it reports one. */
   scheduler: z.infer<typeof schedulerSchema> | undefined;
 };
-
-function currentCostDenial(input: CheckInput): string | undefined {
-  const { plan, run, attempt } = input;
-  if (
-    'unreadable' in plan ||
-    plan.job !== 'plan' ||
-    plan.status !== 'failed' ||
-    !plan.completedAt ||
-    attempt == null ||
-    plan.attempt !== attempt ||
-    !run.runUrl ||
-    plan.tree !== run.tree ||
-    plan.event !== run.event ||
-    plan.runUrl !== run.runUrl ||
-    (run.producer !== null && plan.producer === null)
-  )
-    return undefined;
-  return plan.costDenial;
-}
-
-const costNoticesSchema = z.array(z.string());
 
 /** The verdict and one line per job that says why. */
 export function checkRun(input: CheckInput): { passed: boolean; lines: string[] } {
@@ -106,20 +84,15 @@ export function checkRun(input: CheckInput): { passed: boolean; lines: string[] 
   // could otherwise read the passed plan an earlier attempt left.
   if (input.scheduler && input.scheduler.plan?.result !== 'success') {
     fail(`plan: the job ended ${input.scheduler.plan?.result ?? 'without a report'}`);
-    const denial = input.scheduler.plan?.result === 'failure' && currentCostDenial(input);
-    if (denial) lines.push(denial);
     return { passed, lines };
   }
   const ownPlan = runPlanOf(input.run, input.plan);
   if ('problem' in ownPlan) {
     fail(`plan: ${ownPlan.problem}`);
-    const denial = !input.scheduler && currentCostDenial(input);
-    if (denial) lines.push(denial);
     return { passed, lines };
   }
   const plan = ownPlan.result;
   const { jobs, skips, outputs } = ownPlan.plan;
-  if (outputs.ci_cost_notice) lines.push(...costNoticesSchema.parse(JSON.parse(outputs.ci_cost_notice)));
   for (const entry of input.results) if ('unreadable' in entry) fail(`result: ${entry.unreadable}`);
   const results = input.results.filter(
     (entry): entry is CiResult =>
@@ -146,7 +119,8 @@ export function checkRun(input: CheckInput): { passed: boolean; lines: string[] 
     if (scheduled === 'skipped') fail(`${job}: the plan runs it, but the scheduler skipped it`);
     let sharded: CiShard[] | undefined;
     try {
-      sharded = jobShards(job, ownPlan.plan);
+      // The cost report reads historical matrices. A missing or shortened one must never waive a part here.
+      sharded = job === 'android' ? ANDROID_SHARDS : jobShards(job, ownPlan.plan);
     } catch (error) {
       fail(`${job}: ${error instanceof Error ? error.message : String(error)}`);
       continue;

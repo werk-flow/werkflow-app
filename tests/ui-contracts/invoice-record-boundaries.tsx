@@ -321,20 +321,31 @@ function isExample(name: string): name is keyof typeof EXAMPLES {
 export function InvoiceRecordContractFixture() {
   const example = recordExampleOf(window.uiContractFixture);
   const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
+  const [cancelled, setCancelled] = useState(false);
   const [deliveries, setDeliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
   useEffect(() => {
-    window.uiContractDeliveryRefresh = (read) =>
+    window.uiContractDeliveryRefresh = (read) => {
+      setCancelled(read === 'cancelled');
       setDeliveries(
         answeredDeliveries({
           list: read === 'failed' ? null : SENT,
           sendMode: read === 'cancelled' ? null : 'email',
         }),
       );
+    };
   }, []);
   return (
     <BannerProvider>
       <main>
-        {page ? <InvoiceRecord {...page} deliveries={deliveries ?? null} /> : <InvoicePageSkeleton />}
+        {page ? (
+          <InvoiceRecord
+            {...page}
+            cancelModes={cancelled ? [] : page.cancelModes}
+            deliveries={deliveries ?? null}
+          />
+        ) : (
+          <InvoicePageSkeleton />
+        )}
       </main>
     </BannerProvider>
   );

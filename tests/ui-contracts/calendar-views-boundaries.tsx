@@ -2,7 +2,9 @@ import { Profiler, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Plantafel } from '@/components/kalender/board/plantafel';
 import type { CalendarSurfaceActions } from '@/components/kalender/board/types';
 import { DayView } from '@/components/kalender/day-view/day-view';
+import { ParkplatzPanel } from '@/components/kalender/parkplatz-panel';
 import { MonthView } from '@/components/kalender/month-view/month-view';
+import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-popover';
 import { CalendarDragProvider } from '@/components/kalender/drag-engine/drag-engine';
 import { useCalendarMutations } from '@/components/kalender/mutations/use-calendar-mutations';
 import { CalendarTimeCorrectionDialog } from '@/components/kalender/calendar-time-correction-dialog';
@@ -13,8 +15,9 @@ import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
 import { BoardAbsencesContext, useIndexedBoardAbsences } from '@/components/kalender/board-absences-context';
 import type { CalendarBoardContext, CalendarBoardRow } from '@/lib/calendar/board';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { CalendarColumn } from '@/components/kalender/calendar-parts';
+import { CalendarColumn, CalendarPage } from '@/components/shared/calendar-page';
 import { usePhoneQuery } from '@/components/kalender/use-calendar-layout';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { calendarAnchorDate, getCalendarFetchRange } from '@/lib/calendar/navigation';
@@ -26,6 +29,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { toLocalDateString } from '@/lib/utils';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { contractJob, CalendarOrganizationContext } from './calendar-service-boundaries';
+import { closedHour } from './return-focus-fixture';
 
 /**
  * The three calendar views against the real range owner, the real drag
@@ -84,10 +88,10 @@ const rows: CalendarBoardRow[] = [
     accessEndDate: null,
   },
 ];
-function boardFor(dates: string[]): CalendarBoardContext {
+function boardFor(dates: string[], people = rows): CalendarBoardContext {
   return {
-    rows,
-    days: rows.flatMap((row) =>
+    rows: people,
+    days: people.flatMap((row) =>
       dates.map((date) => ({
         employeeRecordId: row.employeeRecordId,
         date,
@@ -122,6 +126,7 @@ function visit(
     plannedDate,
     plannedTime,
     estimatedDurationMinutes: plannedTime ? 60 : null,
+    version: 3,
     assignedEmployeeRecordIds: recordIds,
     assignedUserIds: userIds,
     entryKind: 'job_visit',
@@ -135,6 +140,7 @@ function ViewHarness({
   board,
   needed,
   entries = [],
+  cardsOpen = false,
 }: {
   children: (input: {
     jobs: CalendarJob[];
@@ -148,14 +154,16 @@ function ViewHarness({
   entries?: TimeEntry[];
   board: CalendarBoardContext;
   needed: { start: Date; end: Date };
+  /** Opens a card's own popover, as the container does. */
+  cardsOpen?: boolean;
 }): React.JSX.Element {
+  const [openCard, setOpenCard] = useState<OpenCard | null>(null);
   const owner = useCalendarRangeData({
     organizationId: 'org-a',
     identityKey: 'manager:admin',
     needed,
     requiredDatasets: ['jobs', 'board'],
     initial: { range: needed, jobs, board, entries, vacation: [], sickness: [], holidays },
-    onReadFailed: () => {},
   });
   const { showBanner } = useBanner();
   const jobsRef = useRef(owner.jobs);
@@ -182,8 +190,9 @@ function ViewHarness({
   const scroller = useCallback(() => scrollerRef.current, []);
   const actions: CalendarSurfaceActions = {
     isManager: true,
-    onOpenCard: (job) => {
+    onOpenCard: (job, anchor, row) => {
       window.calendarViewContract.opened.push(job.title);
+      if (cardsOpen) setOpenCard({ job, anchor, row });
     },
     onAddEntry: () => {},
     onPark: (job) => {
@@ -201,6 +210,18 @@ function ViewHarness({
   };
   return (
     <section aria-label="Kalenderansicht">
+      {/* The edit form's picker reads only for an organization id that is a UUID. */}
+      <CalendarOrganizationContext.Provider value="00000000-0000-4000-8000-0000000000aa">
+        <JobEventPopover
+          card={openCard}
+          onClose={() => setOpenCard(null)}
+          memberNames={{ worker: 'Alex Test', 'worker-2': 'Bea Zwei' }}
+          canEditPlanning
+          rows={owner.board.rows}
+          mutations={mutations}
+          onPark={null}
+        />
+      </CalendarOrganizationContext.Provider>
       {mutations.timeCorrectionDraft && (
         <CalendarTimeCorrectionDialog
           organizationId="org-a"
@@ -369,9 +390,32 @@ const leaverJobs = [
   visit('Heizung zu zweit', 'o-shared', '2026-09-11', '10:00', ['r-erik', 'r2'], ['worker-erik', 'worker-2']),
   visit('Montage Erik ganztägig', 'o-all-day', '2026-09-12', null, ['r-erik'], ['worker-erik']),
 ];
-type ExitScenario = 'none' | 'exit-week' | 'after-exit';
 
-function boardForScenario(scenario: ExitScenario): CalendarBoardContext {
+/** The same people under record ids that the edit form's picker accepts, and a visit to open. */
+const cardRows = rows.map((row, index) => ({
+  ...row,
+  employeeRecordId: `00000000-0000-4000-8000-00000000000${index + 1}`,
+}));
+const cardJobs = [
+  visit(
+    'Prüfauftrag ziehen',
+    'o1',
+    '2026-09-08',
+    '09:00',
+    cardRows.slice(0, 1).map((row) => row.employeeRecordId),
+    ['worker'],
+  ),
+];
+type BoardScenario = 'none' | 'cards' | 'exit-week' | 'after-exit';
+const boardJobsFor: Record<BoardScenario, CalendarJob[]> = {
+  none: boardJobs,
+  cards: cardJobs,
+  'exit-week': [...boardJobs, ...leaverJobs],
+  'after-exit': [...boardJobs, ...leaverJobs],
+};
+
+function boardForScenario(scenario: BoardScenario): CalendarBoardContext {
+  if (scenario === 'cards') return boardFor(weekDates, cardRows);
   const board = boardFor(weekDates);
   if (scenario === 'after-exit') {
     return {
@@ -417,12 +461,14 @@ function WithBoardAbsences({
 }
 
 export function CalendarBoardContractFixture(): React.JSX.Element {
-  const [scenario, setScenario] = useState<ExitScenario>('none');
+  const [scenario, setScenario] = useState<BoardScenario>('none');
   const [compact, setCompact] = useState(false);
   const [search, setSearch] = useState('');
   const [populated, setPopulated] = useState(false);
   const [absent, setAbsent] = useState(false);
   const [phone, setPhone] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [horizonWeeks, setHorizonWeeks] = useState<1 | 4>(1);
   const entries: TimeEntry[] = [0, 1].map((index) => {
     const timestamp = `2026-09-08T0${5 + index}:00:00.000Z`;
     return {
@@ -455,8 +501,27 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       <button type="button" onClick={() => setPhone(!phone)}>
         Telefonansicht
       </button>
+      <button type="button" onClick={() => setLoading(!loading)}>
+        Ladeansicht
+      </button>
+      <button type="button" onClick={() => setHorizonWeeks(horizonWeeks === 1 ? 4 : 1)}>
+        {horizonWeeks === 1 ? 'Vier Wochen' : 'Eine Woche'}
+      </button>
       <button type="button" onClick={() => setSearch('Prüfauftrag')}>
         Nach Prüfauftrag suchen
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          // Another person has moved the visit since: the page still shows 09:00, a read brings 11:00.
+          window.calendarContract.plan = {
+            jobs: cardJobs.map((job) => ({ ...job, plannedTime: '11:00', version: 5 })),
+            board: boardForScenario('cards'),
+          };
+          setScenario('cards');
+        }}
+      >
+        Karten öffnen
       </button>
       <button type="button" onClick={() => setScenario('exit-week')}>
         Austrittswoche
@@ -466,18 +531,33 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
       </button>
       <ViewHarness
         key={scenario}
-        jobs={scenario === 'none' ? boardJobs : [...boardJobs, ...leaverJobs]}
+        cardsOpen={scenario === 'cards'}
+        jobs={boardJobsFor[scenario]}
         board={boardForScenario(scenario)}
         needed={getCalendarFetchRange(weekAnchor, 'week')}
       >
         {({ jobs, board, mutations, actions, scroller }) => (
           <WithBoardAbsences board={board}>
+            {loading && (
+              <KalenderContentSkeleton
+                view="week"
+                isAdminOrManager
+                density={compact ? 'compact' : 'comfortable'}
+                columns={boardColumns({
+                  anchorIso: '2026-09-08',
+                  horizonWeeks: 1,
+                  hideWeekends: false,
+                  todayIso: '2026-09-08',
+                })}
+              />
+            )}
             <Plantafel
               anchorIso="2026-09-08"
               todayIso="2026-09-08"
               preferences={{
                 ...DEFAULT_CALENDAR_PREFERENCES,
                 density: compact ? 'compact' : 'comfortable',
+                horizonWeeks,
                 search,
               }}
               showActualTime={populated}
@@ -669,36 +749,149 @@ const monthJobs = [
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
+  const [panel, setPanel] = useState(false);
+  const [overlap, setOverlap] = useState(false);
+  const parked = contractJob('Geparkter Auftrag');
+  const parkingContexts = new Map([
+    [
+      parked.id,
+      {
+        jobId: parked.id,
+        blockerId: 'blocker',
+        version: 1,
+        reason: 'material' as const,
+        note: null,
+        responsibleEmployeeRecordId: null,
+        responsibleName: null,
+        nextReviewDate: null,
+        updatedAt: '2026-06-01T10:00:00Z',
+      },
+    ],
+  ]);
+  const [day, setDay] = useState<Date>();
+  const [loading, setLoading] = useState<'known' | 'unknown'>();
+  const [march, setMarch] = useState(false);
+  const [crowded, setCrowded] = useState(false);
+  const [personal, setPersonal] = useState(false);
+  const phone = usePhoneQuery();
+  const date = march ? calendarAnchorDate('2026-03-15') : monthAnchor;
+  const school = overlap
+    ? ['A', 'B', 'C'].map((personName) => ({
+        employeeRecordId: personName,
+        personName,
+        startDate: '2026-06-08',
+        endDate: '2026-06-09',
+      }))
+    : crowded
+      ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
+      : [];
+  const board = boardFor(['2026-06-15', '2026-06-16']);
   return (
     <Providers now={Date.parse('2026-06-15T06:00:00.000Z')}>
-      <ViewHarness jobs={monthJobs} board={boardFor([])} needed={getCalendarFetchRange(monthAnchor, 'month')}>
-        {({ jobs, mutations, actions, scroller }) => (
-          <MonthView
-            date={monthAnchor}
-            todayIso="2026-06-15"
-            jobs={jobs}
-            entries={[]}
-            members={members}
-            vacation={[]}
-            sickness={[]}
-            school={[]}
-            holidays={holidays}
-            organizationSettings={settings}
-            currentUserId="manager"
-            currentUserRole="admin"
-            isAdminOrManager
-            mutations={mutations}
-            actions={actions}
-            parkingContexts={new Map()}
-            onParkedContextMissing={() => {}}
-            onOpenDay={(day) => {
-              window.calendarViewContract.opened.push(`Tag ${toLocalDateString(day)}`);
-            }}
-            onSessionClick={() => {}}
-            verticalScroller={scroller}
+      <button onClick={() => setPanel(true)}>Parkplatz öffnen</button>
+      <button onClick={() => setOverlap(true)}>Überschneidung</button>
+      <button onClick={() => setLoading('unknown')}>Ohne Datum laden</button>
+      <button onClick={() => setLoading('known')}>Monat laden</button>
+      <button onClick={() => setLoading(undefined)}>Monat zeigen</button>
+      <button onClick={() => setCrowded(true)}>Mit Abwesenheit</button>
+      <button onClick={() => setMarch(true)}>März</button>
+      <button onClick={() => setPersonal(true)}>Persönlich</button>
+      <div className="flex">
+        <CalendarColumn>
+          <WithBoardAbsences board={board}>
+            <ViewHarness
+              cardsOpen={phone}
+              jobs={[
+                ...monthJobs.map((job) => (job.id === 'm-0' ? { ...job, jobNumber: 'A-125' } : job)),
+                {
+                  ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'A-126',
+                },
+                {
+                  ...visit('Heizkreis', 'numbered', '2026-06-04', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'AUF-2026-001',
+                },
+                {
+                  ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
+                  endDateExclusive: '2026-06-13',
+                },
+              ]}
+              entries={closedHour('month', '2026-06-03', 6).sourceEntries}
+              board={board}
+              needed={getCalendarFetchRange(monthAnchor, 'month')}
+            >
+              {({ jobs, entries, mutations, actions, scroller }) => {
+                if (loading)
+                  return (
+                    <KalenderContentSkeleton
+                      view="month"
+                      isAdminOrManager
+                      monthAnchor={loading === 'known' ? toLocalDateString(date) : undefined}
+                    />
+                  );
+                const shared = {
+                  todayIso: '2026-06-15',
+                  jobs,
+                  entries,
+                  members,
+                  holidays: crowded
+                    ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
+                    : holidays,
+                  organizationSettings: settings,
+                  currentUserId: personal ? 'worker' : 'manager',
+                  currentUserRole: personal ? ('employee' as const) : ('admin' as const),
+                  isAdminOrManager: !personal,
+                  mutations,
+                  actions: { ...actions, isManager: !personal },
+                  parkingContexts,
+                  onParkedContextMissing: () => {},
+                  onSessionClick: () => {},
+                  verticalScroller: scroller,
+                };
+                if (day)
+                  return (
+                    <DayView
+                      {...shared}
+                      date={day}
+                      phone={phone}
+                      board={board}
+                      zoom={1}
+                      onZoomChange={() => {}}
+                      changeRequestMap={{}}
+                      onResetFilters={() => {}}
+                    />
+                  );
+                return (
+                  <MonthView
+                    {...shared}
+                    date={date}
+                    vacation={[]}
+                    sickness={[]}
+                    school={school}
+                    onOpenDay={(opened) => {
+                      window.calendarViewContract.opened.push(`Tag ${toLocalDateString(opened)}`);
+                      if (phone) setDay(opened);
+                    }}
+                  />
+                );
+              }}
+            </ViewHarness>
+          </WithBoardAbsences>
+        </CalendarColumn>
+        {panel && (
+          <ParkplatzPanel
+            jobs={[contractJob('Ersatzteil'), parked]}
+            loading={false}
+            parkingContexts={parkingContexts}
+            error={null}
+            memberNames={{}}
+            onClose={() => setPanel(false)}
+            onEditContext={() => {}}
+            onScheduleJob={() => {}}
+            onDispatchJob={() => {}}
           />
         )}
-      </ViewHarness>
+      </div>
     </Providers>
   );
 }
@@ -734,39 +927,41 @@ export function CalendarDayLoadingFixture(): React.JSX.Element {
       <ViewHarness jobs={[]} board={employeeBoard(today)} needed={getCalendarFetchRange(date, 'day')}>
         {({ board, mutations, actions, scroller }) => (
           <main className="flex h-full flex-col">
-            <CalendarColumn embedded={false}>
-              <div className="flex-1 overflow-hidden">
-                {loading ? (
-                  <KalenderContentSkeleton view="day" isAdminOrManager={false} />
-                ) : (
-                  <WithBoardAbsences board={board}>
-                    <DayView
-                      phone={phone}
-                      date={date}
-                      todayIso={today}
-                      zoom={1}
-                      onZoomChange={() => {}}
-                      entries={[]}
-                      jobs={[]}
-                      members={members.slice(0, 1)}
-                      board={board}
-                      holidays={{ ...holidays, holidayRegion: 'NW' }}
-                      organizationSettings={settings}
-                      currentUserId="worker"
-                      currentUserRole="employee"
-                      changeRequestMap={{}}
-                      mutations={mutations}
-                      actions={{ ...actions, isManager: false }}
-                      parkingContexts={new Map()}
-                      onParkedContextMissing={() => {}}
-                      onSessionClick={() => {}}
-                      verticalScroller={scroller}
-                      onResetFilters={() => {}}
-                    />
-                  </WithBoardAbsences>
-                )}
-              </div>
-            </CalendarColumn>
+            <CalendarPage embedded={false}>
+              <CalendarColumn>
+                <div className="flex-1 overflow-hidden">
+                  {loading ? (
+                    <KalenderContentSkeleton view="day" isAdminOrManager={false} />
+                  ) : (
+                    <WithBoardAbsences board={board}>
+                      <DayView
+                        phone={phone}
+                        date={date}
+                        todayIso={today}
+                        zoom={1}
+                        onZoomChange={() => {}}
+                        entries={[]}
+                        jobs={[]}
+                        members={members.slice(0, 1)}
+                        board={board}
+                        holidays={{ ...holidays, holidayRegion: 'NW' }}
+                        organizationSettings={settings}
+                        currentUserId="worker"
+                        currentUserRole="employee"
+                        changeRequestMap={{}}
+                        mutations={mutations}
+                        actions={{ ...actions, isManager: false }}
+                        parkingContexts={new Map()}
+                        onParkedContextMissing={() => {}}
+                        onSessionClick={() => {}}
+                        verticalScroller={scroller}
+                        onResetFilters={() => {}}
+                      />
+                    </WithBoardAbsences>
+                  )}
+                </div>
+              </CalendarColumn>
+            </CalendarPage>
           </main>
         )}
       </ViewHarness>

@@ -1,9 +1,21 @@
-import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { basename, dirname, join, resolve } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { labObservationSchema } from '@/lib/testing/lab-record';
+import { getLabStep } from '@/lib/testing/lab-steps';
+import { browserRunPaths } from '@/lib/testing/runs/run-paths';
 import { expectNoAxeViolations } from '../audit/support/axe';
 import { expectKeyboardPath } from '../audit/support/keyboard-path';
 import { expectDialogFits, expectNoSidewaysOverflow } from '../audit/support/layout-measure';
 import { expectPrimaryActions, primaryView } from '../audit/support/primary-actions';
-import { trackLabNetwork } from '../audit/support/lab-network';
+import { trackLabNetwork, type LabNetwork } from '../audit/support/lab-network';
+import { installLabProbe } from '../audit/support/lab-probe';
+import { recordLabStep } from '../audit/support/lab-recorder';
+import type { RunManifest } from '../golden/support/run-state';
+import { startLiveChannelServer, type LiveChannel } from './live-channel-server';
+import { loadContractBundle } from './open-fixture';
 
 // Planted-defect proofs of the rendered audit's measures (werkflow-design,
 // "Checklist"): each measure fails on a page that breaks its rule and passes
@@ -217,6 +229,398 @@ test('the lab network read keeps the rows of a read that replaced an aborted one
   expect(payload).toMatchObject({ requests: 2, rows: 90 });
 });
 
+/** Reads one page answer that names a script file, stops it when asked to, and returns its recorded sizes. */
+async function recordPageAnswer(page: Page, input: { stop: boolean; body: 'kept' | 'lost' }) {
+  const names = '3:"static/chunks/1m-bnw7kja-7t.js"\n4:I[7,["$3"],"default"]\n';
+  const sent = `${names}1:"Stand"\n`;
+  const server = createServer((request, response) => {
+    if (request.url === '/') return response.setHeader('content-type', 'text/html').end(SHELL(''));
+    response.setHeader('content-type', 'text/x-component').write(sent);
+    // A stopped answer never ends by itself.
+    if (!input.stop) response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('The contract server has no port.');
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    await page.goto(origin);
+    const cdp = await page.context().newCDPSession(page);
+    const send = cdp.send.bind(cdp);
+    if (input.body === 'lost')
+      cdp.send = async (method, params) => {
+        if (method === 'Network.streamResourceContent' || method === 'Network.getResponseBody')
+          throw new Error('No data found for resource with given identifier');
+        return send(method, params);
+      };
+    const network = await trackLabNetwork(cdp, origin);
+    await page.evaluate(async (stop) => {
+      const response = await fetch('/kalender', { headers: { rsc: '1' } });
+      if (!stop) return void (await response.text());
+      const reader = response.body?.getReader();
+      await reader?.read();
+      await reader?.cancel();
+    }, input.stop);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+    await expect.poll(() => network.quietForMs()).toBeGreaterThan(0);
+    const [payload] = network.read().payloads;
+    return { sent: sent.length, names: names.length - '4:I[7,[],"default"]\n'.length, payload };
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+for (const stop of [false, true])
+  test(`the lab network read counts the script names of a page answer ${stop ? 'the app stopped reading' : 'read to its end'} on their own`, async ({
+    page,
+  }) => {
+    const { sent, names, payload } = await recordPageAnswer(page, { stop, body: 'kept' });
+    expect(payload).toMatchObject({
+      shape: 'route:/kalender',
+      decodedBytes: sent - names,
+      scriptNameBytes: names,
+    });
+  });
+
+test('the lab network read judges the full size of a page answer whose body is lost', async ({ page }) => {
+  const { sent, payload } = await recordPageAnswer(page, { stop: true, body: 'lost' });
+  expect(payload).toMatchObject({ shape: 'route:/kalender', decodedBytes: sent, scriptNameBytes: 0 });
+});
+
+/** A run directory the recorder can write to: a manifest and the workload file its digest reads. */
+function plantLabRun(): { directory: string; remove: () => void } {
+  const archive = dirname(browserRunPaths(resolve(__dirname, '../..'), 'probe').directory);
+  mkdirSync(archive, { recursive: true });
+  const directory = mkdtempSync(join(archive, 'lab-contract-'));
+  const manifest: RunManifest = {
+    version: 1,
+    runKey: basename(directory),
+    sourceRunKey: null,
+    lane: 'direct',
+    suite: 'audit',
+    grep: null,
+    command: 'lab step contract',
+    status: 'passed',
+    startedAt: '2026-12-25T00:00:00.000Z',
+    completedAt: null,
+    gitHead: '',
+    sourceFingerprint: '',
+    buildId: null,
+    baseUrl: '',
+    projectRef: '',
+    r2Bucket: '',
+    total: 0,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    failures: [],
+    world: null,
+    retainedAt: null,
+    cleanedAt: null,
+    classification: null,
+    classifiedAt: null,
+    rootCause: null,
+    prevention: null,
+    rerunOverrideReason: null,
+  };
+  writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest));
+  writeFileSync(join(directory, 'performance-workload.json'), '{}');
+  const outerRunKey = process.env.WERKFLOW_RUN_KEY;
+  process.env.WERKFLOW_RUN_KEY = manifest.runKey;
+  return {
+    directory,
+    remove: () => {
+      if (outerRunKey === undefined) delete process.env.WERKFLOW_RUN_KEY;
+      else process.env.WERKFLOW_RUN_KEY = outerRunKey;
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+const gatewayReads = (lines: readonly string[]) => lines.filter((line) => line.startsWith('GET '));
+
+type ContractLab = { gateway: string[]; cdp: CDPSession; network: LabNetwork };
+
+/** Opens `html` with the lab probe. One route read of the page costs one gateway request. */
+async function openLabPage(page: Page, html: string): Promise<string[]> {
+  const gateway: string[] = [];
+  await page.route('http://localhost/**', (route) => {
+    if (route.request().headers()['rsc'] !== '1')
+      return route.fulfill({ contentType: 'text/html', body: html });
+    gateway.push('GET /rest/v1/clients');
+    return route.fulfill({ contentType: 'text/x-component', body: 'Stand' });
+  });
+  await installLabProbe(page);
+  await page.goto('http://localhost/ui-contracts');
+  return gateway;
+}
+
+async function trackContractLab(page: Page, gateway: string[]): Promise<ContractLab> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  return { gateway, cdp, network: await trackLabNetwork(cdp, 'http://localhost') };
+}
+
+/** A page without the app, whose shell says that its live channel is settled. It opens seconds sooner. */
+async function openStaticLab(page: Page): Promise<ContractLab> {
+  const gateway = await openLabPage(
+    page,
+    '<html lang="de" data-realtime-state="subscribed" data-realtime-postgres-state="ready"><body><p aria-label="Serverstand">Stand</p></body></html>',
+  );
+  return trackContractLab(page, gateway);
+}
+
+/** A page with the app's real live refresh. */
+async function openContractLab(page: Page): Promise<ContractLab> {
+  const gateway = await openLabPage(page, '<html lang="de"><body><div id="root"></div></body></html>');
+  await page.evaluate(() => {
+    window.uiContractFixture = 'route-refresh';
+    const read = window.fetch.bind(window);
+    let refreshes = 0;
+    window.addEventListener('ui-contract:route-refresh', () => {
+      const index = refreshes;
+      refreshes += 1;
+      // The router sends its request after the refresh is counted.
+      setTimeout(() => {
+        void read('/kalender', { headers: { rsc: '1' } })
+          .then((response) => response.text())
+          .then(() => window.routeRefreshContract.complete(index, 'vorher'));
+      }, 100);
+    });
+  });
+  await loadContractBundle(page);
+  await expect(page.getByLabel('Serverstand')).toHaveText('vorher');
+  await page.evaluate(() => {
+    window.calendarContract.status('SUBSCRIBED');
+    window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+  });
+  return trackContractLab(page, gateway);
+}
+
+/** Records one step with the real recorder; `mark` stands for the gateway's log. */
+async function recordContractStep(
+  page: Page,
+  { gateway, cdp, network }: ContractLab,
+  stepId: string,
+  options: { trigger: () => Promise<void>; mark?: (label: string) => Promise<number> },
+): Promise<{ counts: Record<string, number>; diagnosis: string }> {
+  const step = getLabStep(stepId);
+  const run = plantLabRun();
+  try {
+    await recordLabStep(
+      {
+        page,
+        gotoForMeasurement: page.goto.bind(page),
+        role: step.role,
+        viewport: step.viewport,
+        cpuThrottle: step.cpuThrottle,
+        network,
+        cdp,
+        backend: {
+          mark: options.mark ?? (async (label) => gateway.push(label) - 1),
+          requestsBetween: (from, to) => ({
+            own: gatewayReads(gateway.slice(from + 1, to)),
+            foreign: 0,
+          }),
+          linesBetween: (from, to) => gateway.slice(from, to + 1),
+          stop: () => undefined,
+        },
+        dispose: async () => undefined,
+      },
+      step.id,
+      { usable: page.getByLabel('Serverstand'), trigger: options.trigger },
+    );
+    const { counts } = labObservationSchema.parse(
+      JSON.parse(readFileSync(join(run.directory, 'lab-counts.ndjson'), 'utf8')),
+    );
+    const { requests, routeRenders, echoRenders, backendRequests } = counts;
+    return {
+      counts: { requests, routeRenders, echoRenders, backendRequests },
+      diagnosis: readFileSync(join(run.directory, 'lab-diagnosis.ndjson'), 'utf8'),
+    };
+  } finally {
+    run.remove();
+  }
+}
+
+type RefreshAt = 'start mark' | 'slow start mark' | 'end engine counts' | 'slow end mark';
+
+/**
+ * Records a lab step that does nothing and returns its counts. At the named point of the recorder the
+ * live channel is confirmed a second time, so the page reads its route again. A slow mark returns once
+ * that read is over.
+ */
+async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<string, number>> {
+  const { gateway, cdp, network } = await openContractLab(page);
+  let reached = false;
+  const reach = async (point: RefreshAt): Promise<void> => {
+    if (reached || point !== refreshAt) return;
+    reached = true;
+    const activityBefore = network.activity();
+    // Returns once the refresh is counted, before its request leaves.
+    await page.evaluate(() => {
+      const counted = new Promise<void>((done) =>
+        window.addEventListener('ui-contract:route-refresh', () => done(), { once: true }),
+      );
+      window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
+      return counted;
+    });
+    if (!point.startsWith('slow')) return;
+    await expect.poll(() => gatewayReads(gateway).length).toBe(2);
+    // The browser may report the request after the gateway has answered it.
+    await expect.poll(() => network.activity()).toBeGreaterThan(activityBefore);
+    await expect.poll(() => network.inFlight()).toEqual([]);
+  };
+  let started = false;
+  const send = cdp.send.bind(cdp);
+  cdp.send = async (method, params) => {
+    if (started && method === 'Performance.getMetrics') await reach('end engine counts');
+    return send(method, params);
+  };
+  const { counts } = await recordContractStep(
+    page,
+    // Always quiet long enough: no test waits that time out, and a slow mark outlasts it.
+    { gateway, cdp, network: { ...network, quietForMs: () => Number.POSITIVE_INFINITY } },
+    'lab.office.entry-open',
+    {
+      trigger: async () => {
+        started = true;
+      },
+      mark: async (label) => {
+        // The window is as wide as a slow mark can make it: first at the start, last at the end.
+        if (!label.includes('-start-')) {
+          await reach('slow end mark');
+          return gateway.push(label) - 1;
+        }
+        const line = gateway.push(label) - 1;
+        await reach('start mark');
+        await reach('slow start mark');
+        return line;
+      },
+    },
+  );
+  expect(reached, `the recorder reached its ${refreshAt}`).toBe(true);
+  return counts;
+}
+
+/**
+ * Records a step that saves, on a page with a live channel. A seeded row's change arrives late, in the
+ * step but committed before it; `ownChange` then sends the step's own. The page reads its route some
+ * time after that, as it does when a running save held the change.
+ */
+async function recordSavingStep(
+  page: Page,
+  lab: ContractLab,
+  ownChange: (channel: LiveChannel) => void,
+): Promise<{ counts: Record<string, number>; diagnosis: string }> {
+  const channel = await startLiveChannelServer();
+  try {
+    // The page is served by a route, so Chromium asks before it reaches a server on this machine.
+    await page.context().grantPermissions(['local-network-access'], { origin: 'http://localhost' });
+    await page.evaluate(
+      (url) =>
+        new Promise<void>((joined, refused) => {
+          const socket = new WebSocket(url);
+          socket.addEventListener('error', () => refused(new Error('The live channel did not open.')));
+          socket.addEventListener('open', () => {
+            socket.send(JSON.stringify({ event: 'phx_join', payload: { access_token: 'geheimes-token' } }));
+            joined();
+          });
+          socket.addEventListener('message', ({ data }) => {
+            if (!String(data).includes('"UPDATE"')) return;
+            setTimeout(
+              () => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }),
+              300,
+            );
+          });
+        }),
+      channel.url,
+    );
+    const { channel: said, quietForMs } = lab.network;
+    return await recordContractStep(
+      page,
+      {
+        ...lab,
+        // Quiet long enough until the own change arrives, so only the wait for it keeps the step open.
+        network: {
+          ...lab.network,
+          quietForMs: () =>
+            said().some((message) => message.includes(' UPDATE,')) ? quietForMs() : Number.POSITIVE_INFINITY,
+        },
+      },
+      'lab.office.visit-move',
+      {
+        trigger: async () => {
+          channel.change('INSERT', 'planning_occurrences', 60_000);
+          ownChange(channel);
+        },
+      },
+    );
+  } finally {
+    channel.close();
+  }
+}
+
+test('a step that saves ends only after the reads of its own live change, however late that arrives', async ({
+  page,
+}) => {
+  const { counts, diagnosis } = await recordSavingStep(page, await openContractLab(page), (channel) => {
+    // Committed as the step began.
+    setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 400), 500);
+  });
+  expect(counts).toEqual({ requests: 1, routeRenders: 0, echoRenders: 1, backendRequests: 1 });
+  expect(JSON.parse(diagnosis)).toMatchObject({
+    channel: [
+      expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
+      expect.stringMatching(/^\d{3,} planning_occurrences UPDATE, \d{3,} ms after its commit$/),
+    ],
+  });
+  expect(diagnosis).not.toMatch(/geheim|4711/);
+});
+
+test('a step whose own live change never arrives fails and says what the channel said', async ({ page }) => {
+  const failure = await recordSavingStep(page, await openStaticLab(page), (channel) => {
+    channel.change('INSERT', 'jobs', 0);
+    channel.confirm();
+  }).then(
+    () => 'recorded',
+    // Playwright marks where two texts differ with colour codes.
+    (error: unknown) => stripVTControlCharacters(String(error)),
+  );
+  expect(failure).toContain(
+    'lab.office.visit-move: the live change of its own save in planning_occurrences arrives within 5000 ms',
+  );
+  expect(failure).toMatch(
+    /the channel said: \d+ planning_occurrences INSERT, 6\d{4} ms after its commit; \d+ jobs INSERT, \d+ ms after its commit; \d+ confirmed/,
+  );
+  expect(failure).not.toMatch(/geheim|4711|ratchet|reference/);
+});
+
+for (const refreshAt of ['start mark', 'slow start mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step stays outside the step`, async ({ page }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 0,
+      routeRenders: 0,
+      echoRenders: 0,
+      backendRequests: 0,
+    });
+  });
+}
+
+for (const refreshAt of ['end engine counts', 'slow end mark'] as const) {
+  test(`a live refresh at the ${refreshAt} of a lab step counts with its request and its gateway read`, async ({
+    page,
+  }) => {
+    expect(await recordIdleStep(page, refreshAt)).toEqual({
+      requests: 1,
+      routeRenders: 0,
+      echoRenders: 1,
+      backendRequests: 1,
+    });
+  });
+}
+
 test('the page measure rejects nested Cards regardless of component boundaries and allows siblings', async ({
   page,
 }) => {
@@ -301,7 +705,11 @@ test('primary actions count each view and each dialog separately and exempt only
     page,
     'admin:/inventar:dialog:inventory.order-create:ready:1280:light',
     testInfo,
-    { mainIdentity: `admin:${ordersMain}:1280:light` },
+    {
+      mainIdentity: `admin:${ordersMain}:1280:light`,
+      // Its own limit: the pages listed in the baseline leave it as they get fixed.
+      limits: { [`admin:${ordersMain}:1280:light:main`]: 3 },
+    },
   );
   await show(
     page,

@@ -19,6 +19,8 @@ interface PageHeaderProps {
   subtitle?: ReactNode;
   badges?: ReactNode;
   actions?: ReactNode;
+  /** A named icon button that replaces the desktop action beside the phone title. */
+  phoneAction?: ReactNode;
   /** Route-level subnavigation (`AreaNav`); rendered on the header's bottom edge. */
   nav?: ReactNode;
   /** Detail pages: the first crumb is the back target. */
@@ -124,6 +126,18 @@ function headerActionsClass(pattern: PageHeaderProps['pattern']) {
   );
 }
 
+function HeaderSummary({ children, phoneAction }: { children: ReactNode; phoneAction: ReactNode }) {
+  return (
+    <div className={cn('order-last mt-1 w-full sm:mt-2 md:mt-1', phoneAction && 'max-md:hidden')}>
+      <div className="-mr-(--shell-actions)">
+        <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The one page header: sticky inside the page column, one title style, one
  * padding. Area headers put `AreaNav` in `nav`; detail pages pass
@@ -175,8 +189,9 @@ export function PageHeader(props: PageHeaderProps) {
       {...(pattern ? { 'data-pattern-region': 'header' } : {})}
       className={cn(
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
+        props.phoneAction && 'md:px-8 2xl:px-10',
         detail ? 'md:pt-4' : chat ? 'md:border-0 md:pt-0' : 'md:border-0 md:pt-7 2xl:pt-8',
-        (summary || nav) && 'border-0',
+        (nav || (summary && !props.phoneAction)) && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
@@ -186,7 +201,7 @@ export function PageHeader(props: PageHeaderProps) {
         className={cn(
           'flex flex-wrap items-start gap-x-4 gap-y-2',
           !detail && 'pr-(--shell-actions)',
-          !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
+          props.phoneAction ? 'pb-2' : !form && !summary && (nav ? 'pb-2' : 'pb-3 sm:pb-4'),
           !detail && !nav && 'md:pb-0',
           chat && 'md:min-h-15 md:items-center',
         )}
@@ -197,18 +212,12 @@ export function PageHeader(props: PageHeaderProps) {
           // title and summary are flex items, with the summary below the controls.
           <div className="contents min-w-0 flex-1 basis-40 md:block">
             {heading}
-            <div className="order-last mt-1 w-full sm:mt-2 md:mt-1">
-              <div className="-mr-(--shell-actions)">
-                <div className="min-h-5 break-words text-action text-muted-foreground max-md:-mx-4 max-md:border-t max-md:px-4 max-md:pt-3 sm:max-md:-mx-6 sm:max-md:px-6">
-                  {subtitle}
-                </div>
-              </div>
-            </div>
+            <HeaderSummary phoneAction={props.phoneAction}>{subtitle}</HeaderSummary>
           </div>
         ) : (
           heading
         )}
-        {actions && <div className={headerActionsClass(pattern)}>{actions}</div>}
+        <HeaderActions pattern={pattern} actions={actions} phoneAction={props.phoneAction} />
       </div>
 
       {form && subtitle && (
@@ -274,5 +283,24 @@ function RecordHeader({
         {actions}
       </div>
     </header>
+  );
+}
+
+function HeaderActions({
+  pattern,
+  actions,
+  phoneAction,
+}: {
+  pattern: PageHeaderProps['pattern'];
+  actions: ReactNode;
+  phoneAction: ReactNode;
+}) {
+  return (
+    <>
+      {actions && (
+        <div className={cn(headerActionsClass(pattern), phoneAction && 'max-md:hidden')}>{actions}</div>
+      )}
+      {phoneAction && <div className="shrink-0 md:hidden">{phoneAction}</div>}
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { clientCreations, CreateClientDialog } from '@/components/kunden/create-client-dialog';
 import { CommunicationPreferencesSection } from '@/components/kunden/communication-preferences-section';
 import { EditClientDialog } from '@/components/kunden/edit-client-dialog';
+import { ContactLink } from '@/components/kunden/contact-link';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { customerListViewSchema } from '@/lib/clients/list-page';
@@ -274,8 +275,6 @@ export function CustomerCommunicationContractFixture(): React.JSX.Element {
 }
 
 function CommunicationDialogs(): React.JSX.Element {
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [preferenceOpen, setPreferenceOpen] = useState(false);
   const { run, isPending } = usePendingTask();
   const guard = useCommunicationContactGuard({ clientId: 'contract-client' });
   return (
@@ -296,15 +295,20 @@ function CommunicationDialogs(): React.JSX.Element {
         clientId="contract-client"
         contacts={COMMUNICATION_CONTACTS}
         bundle={COMMUNICATION_BUNDLE}
-        settingsOpen={settingsOpen}
-        preferenceOpen={preferenceOpen}
         isPending={isPending}
         isSettling={false}
-        onSettingsOpenChange={setSettingsOpen}
-        onPreferenceOpenChange={setPreferenceOpen}
         onSaved={() => undefined}
         runTask={run}
       />
+      <p>
+        <ContactLink
+          contactId={null}
+          contactName="Contract GmbH"
+          channel="phone"
+          value="030 555 0199"
+          onRequestContact={guard.requestContact}
+        />
+      </p>
       {guard.dialog}
     </>
   );

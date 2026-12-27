@@ -1,11 +1,12 @@
 'use client';
 
-import { AlertTriangle, CalendarCheck, Send } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, CalendarDays, Send } from 'lucide-react';
 
 import type { useBusyIds } from '@/hooks/use-busy-id';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Section } from '@/components/shared/section';
+import { DispatchVisitsLoading } from './dispatch-visits-loading';
 import { InlinePending } from '@/components/ui/inline-pending';
 import {
   DISPATCH_OVERVIEW_MAX_OFFSET_DAYS,
@@ -13,6 +14,7 @@ import {
   type DispatchOverviewOccurrence,
 } from '@/lib/dispatch/types';
 import { formatCommitmentWindow } from '@/lib/commitments/types';
+import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
 import { RecipientChips } from './dispatch-panel-recipient-chips';
 import type { DispatchPanelRowDialogState } from './dispatch-panel-row-dialogs';
 import { formatOccurrenceSchedule } from './dispatch-panel-schedule';
@@ -35,13 +37,12 @@ function DispatchPanelOccurrenceActions({ entry, rowBusy, dialogs }: DispatchPan
     <div className="mt-2 flex flex-wrap gap-1.5">
       {!dispatch && entry.assignedEmployeeRecordIds.length > 0 && (
         <Button
+          variant="outline"
           size="sm"
           disabled={rowBusy.isBusy(entry.occurrenceId)}
-          onClick={() =>
-            setIssueTarget({
-              occurrenceId: entry.occurrenceId,
-            })
-          }
+          onPointerEnter={lazyDispatchIssueDialog.preload}
+          onFocus={lazyDispatchIssueDialog.preload}
+          onClick={() => setIssueTarget({ occurrenceId: entry.occurrenceId })}
         >
           <Send className="size-3.5" />
           Einsatz senden
@@ -71,6 +72,7 @@ function DispatchPanelOccurrenceActions({ entry, rowBusy, dialogs }: DispatchPan
         <>
           {entry.commitmentMismatch && (
             <Button
+              variant="outline"
               size="sm"
               disabled={rowBusy.isBusy(entry.occurrenceId)}
               onClick={() => setCommitmentEntry(entry)}
@@ -114,9 +116,9 @@ function DispatchPanelOccurrenceRow({ entry, rowBusy, dialogs, batch }: Dispatch
   const { batchMode, selectedIds, setSelectedIds, eligibleForBatch } = batch;
 
   return (
-    <div className="rounded-md border px-3 py-2" data-dispatch-occurrence={entry.occurrenceId}>
-      <div className="flex items-start gap-2">
-        {batchMode && (
+    <div className="border-b py-3" data-dispatch-occurrence={entry.occurrenceId}>
+      <div className="flex items-start gap-1.5">
+        {batchMode ? (
           <Checkbox
             className="mt-0.5"
             checked={selectedIds.has(entry.occurrenceId)}
@@ -131,10 +133,12 @@ function DispatchPanelOccurrenceRow({ entry, rowBusy, dialogs, batch }: Dispatch
             }
             aria-label={`${entry.title} für Verschiebung auswählen`}
           />
+        ) : (
+          <CalendarDays className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-sm font-medium">
-            <span className="min-w-0 flex-1 truncate">
+          <p className="flex items-center gap-1.5 text-sm font-semibold">
+            <span className="min-w-0 flex-1 truncate" title={entry.title}>
               {entry.title}
               {entry.jobNumber && (
                 <span className="ml-1.5 tabular-nums text-xs text-muted-foreground">{entry.jobNumber}</span>
@@ -145,6 +149,7 @@ function DispatchPanelOccurrenceRow({ entry, rowBusy, dialogs, batch }: Dispatch
           <p className="text-xs text-muted-foreground tabular-nums">
             {formatOccurrenceSchedule(entry)}
             {entry.clientName ? ` · ${entry.clientName}` : ''}
+            {entry.dispatch && ` · Version ${entry.dispatch.revisionNumber}`}
           </p>
           {entry.siteName && (
             <p className="text-xs text-muted-foreground">
@@ -198,30 +203,42 @@ export function DispatchPanelOccurrences({
   dialogs,
   batch,
 }: DispatchPanelOccurrencesProps) {
+  const visits = overview?.occurrences;
   return (
-    <section aria-labelledby="dispatch-occurrences-heading">
-      <h3 id="dispatch-occurrences-heading" className="mb-2 text-sm font-medium text-muted-foreground">
-        Geplante Besuche (nächste {DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tage)
-      </h3>
-      {overview && overview.occurrences.length === 0 && (
-        <EmptyState
-          size="compact"
-          title="Keine geplanten Auftragsbesuche im Zeitraum."
-          reason={`In den nächsten ${DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tagen steht kein Besuch an.`}
-          nextStep="Geplante Besuche erscheinen hier zum Versenden an die Monteure."
-        />
-      )}
-      <div className="space-y-2">
-        {(overview?.occurrences ?? []).map((entry) => (
-          <DispatchPanelOccurrenceRow
-            key={entry.occurrenceId}
-            entry={entry}
-            rowBusy={rowBusy}
-            dialogs={dialogs}
-            batch={batch}
-          />
-        ))}
-      </div>
-    </section>
+    <Section
+      density="compact"
+      title={`Geplante Besuche (nächste ${DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tage)`}
+      {...(visits && { count: visits.length })}
+      state={
+        !visits
+          ? { kind: 'loading', skeleton: <DispatchVisitsLoading /> }
+          : !visits.length
+            ? {
+                kind: 'empty',
+                empty: {
+                  size: 'compact',
+                  title: 'Keine geplanten Auftragsbesuche im Zeitraum.',
+                  reason: `In den nächsten ${DISPATCH_OVERVIEW_MAX_OFFSET_DAYS} Tagen steht kein Besuch an.`,
+                  nextStep: 'Geplante Besuche erscheinen hier zum Versenden an die Monteure.',
+                },
+              }
+            : {
+                kind: 'ready',
+                content: (
+                  <div className="min-w-0">
+                    {visits.map((entry) => (
+                      <DispatchPanelOccurrenceRow
+                        key={entry.occurrenceId}
+                        entry={entry}
+                        rowBusy={rowBusy}
+                        dialogs={dialogs}
+                        batch={batch}
+                      />
+                    ))}
+                  </div>
+                ),
+              }
+      }
+    />
   );
 }

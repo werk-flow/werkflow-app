@@ -47,91 +47,94 @@ async function loadJobParticipants(
   }));
 }
 
-/** What one job's time read needs: the caller and the approved corrections the caller loaded once. */
-type JobReadScope = {
+/** Whose time a read returns, up to which instant. */
+type JobReader = {
   organizationId: string;
   userId: string;
   isManager: boolean;
   projectionTime: string;
+};
+
+/** What one job's days need: the reader and the approved corrections, loaded once for all jobs. */
+type JobReadScope = JobReader & {
   correctionApplications: readonly TimeCorrectionApplicationProjection[];
 };
 
 /**
- * One job's canonical entries, the legacy clock-ins that open its sessions,
- * and the employee record each person of the read holds now: the records
- * whose correction facts count (`keepEffectiveFacts`).
+ * One job's canonical entries, the legacy entries that start its work (a
+ * clock-in or a break end), and the employee record each person of the read
+ * holds now: the records whose correction facts count (`keepEffectiveFacts`).
  */
 type JobSources = {
   jobId: string;
   canonicalEntries: TimeEntry[];
-  clockIns: TimeEntry[];
+  legacyStarts: TimeEntry[];
   recordByUser: ReadonlyMap<string, string>;
 };
 
-/** The canonical entries and legacy clock-ins of one job the caller may see; null when a read fails. */
+/** The canonical entries and legacy starts of one job the caller may see; null when a read fails. */
 async function readJobSources(
   admin: ReturnType<typeof createSupabaseAdminClient>,
-  scope: JobReadScope,
+  reader: JobReader,
   jobId: string,
 ): Promise<JobSources | null> {
-  const { organizationId, userId, isManager, projectionTime } = scope;
-  const canonicalResult = await getCanonicalTimeEntries({
-    organizationId,
-    from: '1970-01-01T00:00:00.000Z',
-    to: projectionTime,
-    userId: isManager ? undefined : userId,
-    jobId,
-    referenceTime: projectionTime,
-  });
-  if (!canonicalResult.success) return null;
-  let jobClockInsQuery = admin
+  const { organizationId, userId, isManager, projectionTime } = reader;
+  let jobStartsQuery = admin
     .from('time_entries')
     .select('*')
     .eq('organization_id', organizationId)
-    .eq('entry_type', 'clock_in')
+    .in('entry_type', ['clock_in', 'break_end'])
     .eq('job_id', jobId)
     .neq('status', 'rejected');
 
   if (!isManager) {
-    jobClockInsQuery = jobClockInsQuery.eq('user_id', userId);
+    jobStartsQuery = jobStartsQuery.eq('user_id', userId);
   }
 
-  const orderedJobClockIns = jobClockInsQuery.order('timestamp', { ascending: true }).order('id');
-  const { data: jobClockIns, error: jobClockInsError } = await readCompleteRows(
-    (from, to) => orderedJobClockIns.range(from, to),
-    LIST_ROW_CAP,
-  );
+  const orderedJobStarts = jobStartsQuery.order('timestamp', { ascending: true }).order('id');
+  const [canonicalResult, { data: jobStarts, error: jobStartsError }] = await Promise.all([
+    getCanonicalTimeEntries({
+      organizationId,
+      from: '1970-01-01T00:00:00.000Z',
+      to: projectionTime,
+      userId: isManager ? undefined : userId,
+      jobId,
+      referenceTime: projectionTime,
+    }),
+    readCompleteRows((from, to) => orderedJobStarts.range(from, to), LIST_ROW_CAP),
+  ]);
+  if (!canonicalResult.success) return null;
 
-  if (jobClockInsError) {
-    logError('Error fetching clock-ins for job:', jobClockInsError);
+  if (jobStartsError) {
+    logError('Error fetching legacy starts for job:', jobStartsError);
     return null;
   }
   return {
     jobId,
     canonicalEntries: canonicalResult.entries,
-    clockIns: toTimeEntries(jobClockIns || []),
+    legacyStarts: toTimeEntries(jobStarts || []),
     recordByUser: canonicalResult.recordByUser,
   };
 }
 
-/** The whole local days of one or more jobs' clock-ins, with the people whose days it reads. */
+/** The whole local days of one or more jobs' legacy starts, with the people whose days it reads. */
 type DaySpan = { start: number; end: number; userIds: Set<string>; jobs: JobSources[] };
 
-/** The whole local days one job's clock-ins span. */
+/** The whole local days one job's legacy starts span. */
 function jobDaySpan(job: JobSources): DaySpan {
-  const timestamps = job.clockIns.map((entry) => new Date(entry.timestamp).getTime());
+  const timestamps = job.legacyStarts.map((entry) => new Date(entry.timestamp).getTime());
   return {
     start: getLocalDayStart(new Date(Math.min(...timestamps))).getTime(),
     end: getLocalDayEnd(new Date(Math.max(...timestamps))).getTime(),
-    userIds: new Set(job.clockIns.map((entry) => entry.userId)),
+    userIds: new Set(job.legacyStarts.map((entry) => entry.userId)),
     jobs: [job],
   };
 }
 
-/** The day spans of the jobs with clock-ins, merged where they overlap. */
+/** The day spans of the jobs with legacy starts, merged where they overlap. */
 function mergedDaySpans(jobs: readonly JobSources[]): DaySpan[] {
   const spans = jobs
-    .filter((job) => job.clockIns.length > 0)
+    .filter((job) => job.legacyStarts.length > 0)
     .map(jobDaySpan)
     .sort((left, right) => left.start - right.start);
   const merged: DaySpan[] = [];
@@ -149,7 +152,7 @@ function mergedDaySpans(jobs: readonly JobSources[]): DaySpan[] {
 }
 
 /**
- * The whole days of the span's people that a clock-in of the span's jobs sits
+ * The whole days of the span's people that a start of the span's jobs sits
  * in, by person-day; the read's error otherwise.
  */
 async function readSpanDayEntries(
@@ -158,8 +161,8 @@ async function readSpanDayEntries(
   span: DaySpan,
 ) {
   const { organizationId } = scope;
-  const targetDayKeys = new Set(span.jobs.flatMap((job) => job.clockIns.map(personDayKey)));
-  // Every clock-in above belongs to the organization. One user sits in one
+  const targetDayKeys = new Set(span.jobs.flatMap((job) => job.legacyStarts.map(personDayKey)));
+  // Every start above belongs to the organization. One user sits in one
   // batch, and a span holds whole days, so each user's day keeps its
   // timestamp order.
   const { data, error } = await readInBatches([...span.userIds], (batch) =>
@@ -231,7 +234,7 @@ async function readSpanJobDays(
  * One job's corrected entries the caller may see. On a day that a correction
  * touches (`correctedDays`), the job's time comes from the whole day, as start
  * and end pairs. Elsewhere: its canonical entries and, on each
- * day one of its own clock-ins opens, each start of the job with the event
+ * day that one of its own starts names, each start of the job with the event
  * that ends it, whatever job that event names (`jobIntervalEntries`). The
  * days are paired after the approved corrections, so a corrected end still
  * closes the job's time.
@@ -259,7 +262,7 @@ function jobTimeEntries(
     if (![dayKey, ...startedOn].some((key) => ownDays.has(key))) continue;
     for (const entry of jobTimePairs(entries, job.jobId, now, runningIds)) jobEntries.set(entry.id, entry);
   }
-  const jobDayKeys = new Set(job.clockIns.map(personDayKey));
+  const jobDayKeys = new Set(job.legacyStarts.map(personDayKey));
   for (const [dayKey, dayEntries] of entriesByUserDay) {
     if (!jobDayKeys.has(dayKey) || correctedDays.has(dayKey)) continue;
     // The projection adds every correction's facts; the pairing takes this day's.
@@ -280,34 +283,43 @@ function jobTimeEntries(
 
 /** The people's days on which the job has recorded or corrected time. */
 function jobDays(
-  { jobId, canonicalEntries, clockIns }: JobSources,
+  { jobId, canonicalEntries, legacyStarts }: JobSources,
   corrections: JobReadScope['correctionApplications'],
 ): Set<string> {
   const facts = applyApprovedTimeCorrections([], corrections, '').filter((fact) => fact.jobId === jobId);
-  return new Set([...canonicalEntries, ...clockIns, ...facts].map(personDayKey));
+  return new Set([...canonicalEntries, ...legacyStarts, ...facts].map(personDayKey));
 }
 
 /**
  * The corrected time entries of each job the caller may see, in job order;
- * null when a read fails. The caller authorized the jobs and loaded the
- * approved corrections once for its whole request; the jobs' days are read
- * once for all of them.
+ * null when a read fails. The caller authorized the jobs. The approved
+ * corrections and the jobs' sources need only the reader, so they are read
+ * together; the corrections and the jobs' days are read once for all jobs.
  */
 async function readJobsTimeEntries(
   admin: ReturnType<typeof createSupabaseAdminClient>,
-  scope: JobReadScope,
+  reader: JobReader,
   jobIds: readonly string[],
 ): Promise<Array<{ jobId: string; entries: TimeEntry[] }> | null> {
-  const sources = await mapInWindows(
-    jobIds,
-    (jobId) => readJobSources(admin, scope, jobId),
-    (source) => source === null,
-  );
+  const [applications, sources] = await Promise.all([
+    loadApprovedCorrectionProjection(admin, {
+      organizationId: reader.organizationId,
+      from: '1970-01-01T00:00:00.000Z',
+      to: reader.projectionTime,
+      ...(reader.isManager ? {} : { userIds: [reader.userId] }),
+    }),
+    mapInWindows(
+      jobIds,
+      (jobId) => readJobSources(admin, reader, jobId),
+      (source) => source === null,
+    ),
+  ]);
   const jobs = sources.flatMap((source) => (source ? [source] : []));
   if (jobs.length !== jobIds.length) return null;
   // Only the correction facts of each person's effective employee record count.
   const recordByUser = jobs[0]?.recordByUser ?? new Map<string, string>();
-  const correctionApplications = keepEffectiveFacts(scope.correctionApplications, recordByUser);
+  const correctionApplications = keepEffectiveFacts(applications, recordByUser);
+  const scope: JobReadScope = { ...reader, correctionApplications };
   const [spanDays, correctedDays] = await Promise.all([
     mapInWindows(
       mergedDaySpans(jobs),
@@ -329,12 +341,7 @@ async function readJobsTimeEntries(
   const daysByJob = new Map(spanDays.flatMap((result) => result ?? []));
   return jobs.map((job) => ({
     jobId: job.jobId,
-    entries: jobTimeEntries(
-      { ...scope, correctionApplications },
-      job,
-      daysByJob.get(job.jobId) ?? new Map(),
-      correctedDays,
-    ),
+    entries: jobTimeEntries(scope, job, daysByJob.get(job.jobId) ?? new Map(), correctedDays),
   }));
 }
 
@@ -349,21 +356,13 @@ export async function readCorrectedJobTime(
 ): Promise<Array<{ jobId: string; entries: TimeEntry[] }> | null> {
   const { organizationId, jobIds, onlyUserId } = scope;
   if (jobIds.length === 0) return [];
-  const projectionTime = new Date().toISOString();
-  const correctionApplications = await loadApprovedCorrectionProjection(admin, {
-    organizationId,
-    from: '1970-01-01T00:00:00.000Z',
-    to: projectionTime,
-    ...(onlyUserId === null ? {} : { userIds: [onlyUserId] }),
-  });
   return readJobsTimeEntries(
     admin,
     {
       organizationId,
       userId: onlyUserId ?? '',
       isManager: onlyUserId === null,
-      projectionTime,
-      correctionApplications,
+      projectionTime: new Date().toISOString(),
     },
     jobIds,
   );

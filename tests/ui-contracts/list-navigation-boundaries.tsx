@@ -9,6 +9,7 @@ import { DocumentLibraryToolbar } from '@/components/dokumente/document-library-
 import { useDocumentLibraryNavigation } from '@/components/dokumente/use-document-library-navigation';
 import { DOCUMENT_LIBRARY_LINK_FILTERS } from '@/lib/documents/types';
 import { useSearchParams } from './list-navigation-service-boundaries';
+import { InventoryResults } from '@/components/inventar/inventory-parts';
 import { useInventoryFilters } from '@/components/inventar/use-inventory-filters';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 
@@ -23,10 +24,15 @@ function InventoryFilterControls(): React.JSX.Element {
     <section aria-label="Inventarfilter">
       <Input
         aria-label="Artikel durchsuchen"
-        value={filters.search}
+        value={filters.searchInput}
         onChange={(event) => filters.changeSearch(event.target.value)}
       />
       <Button onClick={() => filters.changeType('tool')}>Werkzeug filtern</Button>
+      <Button onClick={filters.resetOrderFilters}>Alle Bestellungen zeigen</Button>
+      <output aria-label="Bestellfilter">
+        {filters.orderStateFilter} {filters.supplierFilter}
+      </output>
+      <output aria-label="Suche für die Trefferzahl">{filters.search}</output>
       <output aria-label="Artikeltyp">{filters.typeFilter}</output>
       <output aria-label="Angezeigte Artikelsuche">{searchParams.get('search') ?? ''}</output>
       {filters.itemsFiltered && (
@@ -36,6 +42,24 @@ function InventoryFilterControls(): React.JSX.Element {
           onReset={filters.resetItemFilters}
         />
       )}
+      <InventoryResults
+        totals={{
+          summary: {
+            totalItems: 10,
+            plannedItems: 9,
+            stockedItems: 9,
+            shortfallItems: 3,
+            lowStockItems: 1,
+            outOfStockItems: 0,
+            plannedQuantity: 145,
+            totalOnHand: 253,
+          },
+          places: 3,
+          onOpen: filters.openFigure,
+        }}
+        tabs={{ value: filters.tab, onChange: filters.changeTab }}
+        results={{ kind: 'ready', content: null }}
+      />
     </section>
   );
 }

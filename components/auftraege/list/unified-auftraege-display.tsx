@@ -1,6 +1,17 @@
-import { InlinePending } from '@/components/ui/inline-pending';
+import { ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { LiveDot } from '@/components/ui/live-dot';
+import { InitialsStack } from '@/components/ui/avatar';
+import { StatusPill } from '@/components/ui/badge';
+import { PlainButton } from '@/components/ui/plain-button';
+import { ListProgress } from '@/components/ui/progress';
 import { getInitials } from '@/lib/members/profile-name';
+import { JOB_PRIORITY_LABELS, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
+import { cn, formatGermanDate } from '@/lib/utils';
+import { TrafficLight } from '../project-detail/project-detail-status';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { jobPriorityMark } from '../job-priority';
+import { jobStatusPill, projectStatusPill } from '../job-status';
 
 export function buildMemberLookup(members: OrgMemberOption[]): Map<string, OrgMemberOption> {
   const map = new Map<string, OrgMemberOption>();
@@ -8,63 +19,136 @@ export function buildMemberLookup(members: OrgMemberOption[]): Map<string, OrgMe
   return map;
 }
 
-export function AvatarStack({
-  userIds,
-  memberLookup,
-  max = 3,
-}: {
-  userIds: string[];
-  memberLookup: Map<string, OrgMemberOption>;
-  max?: number | undefined;
-}) {
-  if (userIds.length === 0) return <span className="text-muted-foreground">—</span>;
+export const missing = <span className="text-muted-foreground">—</span>;
 
-  const visible = userIds.slice(0, max);
-  const overflow = userIds.length - max;
-  const nameOf = (uid: string): string => {
-    const member = memberLookup.get(uid);
-    return member ? `${member.firstName} ${member.lastName}` : 'Unbekannt';
-  };
-
-  // Each initial pair sits in its own circle; the ring in the card's color keeps
-  // overlapping circles apart, so two pairs never read as one word. Plain
-  // elements, not a component per person: every list row renders the stack,
-  // and lab counts count components.
+export function team(userIds: string[], lookup: Map<string, OrgMemberOption>, limit = 3) {
+  if (!userIds.length) return missing;
+  const people = userIds.map((id) => {
+    const member = lookup.get(id);
+    if (!member) return { name: 'Unbekannt', firstName: 'Unbekannt', initials: '?' };
+    const { firstName, lastName } = member;
+    return { name: `${firstName} ${lastName}`, firstName, initials: getInitials(firstName, lastName) };
+  });
   return (
-    <div className="flex shrink-0 -space-x-1">
-      {visible.map((uid) => {
-        const member = memberLookup.get(uid);
-        return (
-          <span key={uid} title={nameOf(uid)} aria-label={nameOf(uid)} className={STACK_AVATAR_CLASS}>
-            {member ? getInitials(member.firstName, member.lastName) : '?'}
-          </span>
-        );
-      })}
-      {overflow > 0 && (
-        <span
-          title={userIds.slice(max).map(nameOf).join(', ')}
-          aria-label={`${overflow} weitere Mitarbeitende`}
-          className={STACK_AVATAR_CLASS}
-        >
-          +{overflow}
+    <span className="flex items-center gap-2">
+      <InitialsStack people={people} limit={limit} />
+      {people.length <= 2 && (
+        <span className="hidden w-px flex-1 truncate 2xl:block">
+          {people.map((person) => person.firstName).join(', ')}
         </span>
       )}
+    </span>
+  );
+}
+
+export function customerPlace(clientName: string, location: string | null, separator: ', ' | ' · ') {
+  return location ? `${clientName}${separator}${location}` : clientName;
+}
+
+export function projectDates({ plannedStartDate, plannedEndDate }: ProjectWithDetails) {
+  if (!plannedStartDate && !plannedEndDate) return null;
+  return `${formatGermanDate(plannedStartDate, { empty: '—' })} – ${formatGermanDate(plannedEndDate, { empty: '—' })}`;
+}
+
+export function workState(record: Job | ProjectWithDetails, prioritySize?: 'xs') {
+  const state = 'jobNumber' in record ? jobStatusPill(record) : projectStatusPill(record);
+  const parked = 'jobNumber' in record ? record.status === 'geparkt' : record.statusOverride === 'geparkt';
+  const [label, source] = state.children.split(' · ');
+  const pill = (
+    <>
+      {parked && state.state !== 'geparkt' && (
+        <StatusPill domain="job" state="geparkt">
+          Geparkt
+        </StatusPill>
+      )}
+      <StatusPill {...state}>{label}</StatusPill>
+    </>
+  );
+  const priority =
+    'jobNumber' in record &&
+    (record.priority === 'hoch' ? (
+      <span className="flex text-foreground">
+        {jobPriorityMark(record.priority, prioritySize && { size: prioritySize })}
+      </span>
+    ) : (
+      <span className="text-xs text-muted-foreground">{JOB_PRIORITY_LABELS[record.priority]}</span>
+    ));
+  return { pill, source, priority };
+}
+
+export function phoneStatus(pill: ReactNode, active?: boolean) {
+  return (
+    <div className="flex max-w-40 shrink-0 items-center gap-2">
+      {active && <LiveDot />}
+      <div className="flex flex-col items-end gap-1">{pill}</div>
     </div>
   );
 }
 
-/** One circle of the stack, sized for two initials. */
-const STACK_AVATAR_CLASS =
-  'inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground ring-2 ring-card';
+export function phoneSummary(
+  record: Job | ProjectWithDetails,
+  date: ReactNode,
+  active?: boolean,
+  progress?: ReactNode,
+) {
+  const { pill, source, priority } = workState(record, 'xs');
+  const parts = Object.entries({
+    number: 'jobNumber' in record ? record.jobNumber : record.projectNumber,
+    reason: record.parkingReason,
+    date,
+    source,
+    priority,
+  }).filter(([, value]) => value);
+  // Each separator hangs left of its item, so the edge hides it where a line starts.
+  const meta = (
+    <div className="overflow-hidden">
+      <div className="-ml-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        {parts.map(([key, value], index) => (
+          <span key={key} className="-ml-1 flex items-center tabular-nums wrap-anywhere">
+            <span className="w-2 shrink-0">{index > 0 && '·'}</span>
+            <span>{value}</span>
+          </span>
+        ))}
+        {progress && <div className="ml-1 flex items-center gap-1.5">{progress}</div>}
+      </div>
+    </div>
+  );
+  return { status: phoneStatus(pill, active), meta };
+}
 
-export const SETTLING_LABEL = 'Wird aktualisiert';
+export function projectProgress(project: ProjectWithDetails, trafficLight: 'green' | 'yellow' | 'red') {
+  return (
+    <div className="flex items-center gap-2">
+      {!project.jobCount && missing}
+      {project.jobCount > 0 && (
+        <ListProgress
+          done={project.completedJobCount}
+          total={project.jobCount}
+          label={`Erledigte Aufträge des Projekts: ${project.completedJobCount} von ${project.jobCount}`}
+        />
+      )}
+      <TrafficLight status={trafficLight} />
+    </div>
+  );
+}
 
-export function SettlingIndicator({
-  active,
-  className,
-}: {
-  active: boolean;
-  className?: string | undefined;
-}) {
-  return <InlinePending active={active} label={SETTLING_LABEL} className={className} />;
+export function ProjectToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  return (
+    <PlainButton
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+      className="flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-hover md:size-9"
+      aria-label={expanded ? 'Projekt zuklappen' : 'Projekt aufklappen'}
+      aria-expanded={expanded}
+    >
+      <ChevronRight
+        className={cn(
+          'size-4 text-muted-foreground transition-transform duration-200',
+          expanded && 'rotate-90',
+        )}
+      />
+    </PlainButton>
+  );
 }

@@ -15,7 +15,12 @@ export function ListResultRow({ title, actions, ...row }: ComponentProps<typeof 
     <ListResultFrame
       {...row}
       title={
-        <span className={cn('min-w-0 flex-1 font-semibold', link ? 'truncate' : 'wrap-anywhere')}>
+        <span
+          className={cn(
+            'min-w-0 flex-1 text-sm font-semibold',
+            link || pending ? 'truncate' : 'wrap-anywhere',
+          )}
+        >
           {title}
         </span>
       }
@@ -31,12 +36,12 @@ type PreviewRowProps =
       icon: ReactNode;
       kind: string;
       age?: string;
-      title: string;
+      title: ReactNode;
       description: ReactNode;
       link: Omit<ComponentProps<typeof Link>, 'children' | 'onFocus' | 'onMouseMove' | 'onMouseLeave'>;
       selected: boolean;
       onPreview: () => void;
-      onHover: (link: HTMLAnchorElement) => void;
+      onHover: (element: HTMLElement) => void;
       onLeave: () => void;
     };
 
@@ -98,16 +103,6 @@ export function ListPreviewRow(props: PreviewRowProps) {
         </Link>
       )}
     </ListRow>
-  );
-}
-
-export function ListPreviewSkeleton() {
-  return (
-    <div className="grid gap-1.5 pt-1 pb-6">
-      <Skeleton className="mb-1 h-9 w-full" />
-      <Skeleton className="h-7 w-2/3" />
-      <Skeleton className="h-5 w-1/2" />
-    </div>
   );
 }
 
