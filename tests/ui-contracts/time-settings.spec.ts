@@ -133,6 +133,23 @@ test('a refresh keeps the break draft until saved values change and a late refus
   await expect(rule.mode).toContainText('Pause manuell stempeln');
 });
 
+test('a successful break save cannot overwrite a rule restored before the next read', async ({ page }) => {
+  await openContractFixture(page, 'time-settings');
+  const rule = breakRule(page);
+  const original = { ...SAVED_RULE, breakMode: 'automatic' } as const;
+  await show(page, { breakRule: original });
+  await rule.duration.fill('35');
+  await rule.save.click();
+  await expectHeldWrite(page, 'updateTimeTrackingSettings');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Die Regeln für die Zeiterfassung wurden gespeichert.')).toBeVisible();
+  await show(page, { breakRule: { ...original } });
+  await rule.save.click();
+  expect(await inputs(page)).toEqual([{ ...original, autoBreakDurationMinutes: 35 }]);
+  await expect(rule.duration).toHaveValue('30');
+  await expect(visibleText(page, NOTHING_TO_SAVE)).toBeVisible();
+});
+
 test('saving the original break rule clears the previous refusal without another write', async ({ page }) => {
   await openContractFixture(page, 'time-settings');
   const rule = breakRule(page);

@@ -40,38 +40,12 @@ type TimeSettingsProps = {
  * Einstellungen → Zeiterfassung: Admin edits every group, Büro reads them and enters closure days. Another
  * organization starts the page anew.
  */
-export function TimeSettings({
-  organizationId,
-  role,
-  breakRule,
-  standbyRule,
-  standbyAllowance,
-  holidayRegion,
-  closureDays,
-}: TimeSettingsProps) {
-  return (
-    <OrganizationTimeSettings
-      key={organizationId}
-      organizationId={organizationId}
-      role={role}
-      breakRule={breakRule}
-      standbyRule={standbyRule}
-      standbyAllowance={standbyAllowance}
-      holidayRegion={holidayRegion}
-      closureDays={closureDays}
-    />
-  );
+export function TimeSettings(read: TimeSettingsProps) {
+  return <OrganizationTimeSettings key={read.organizationId} read={read} />;
 }
 
-function OrganizationTimeSettings({
-  organizationId,
-  role,
-  breakRule,
-  standbyRule,
-  standbyAllowance,
-  holidayRegion,
-  closureDays,
-}: TimeSettingsProps) {
+function OrganizationTimeSettings({ read }: { read: TimeSettingsProps }) {
+  const { organizationId, role, breakRule, standbyRule, standbyAllowance, holidayRegion, closureDays } = read;
   const header = useSettingsHeader('zeiterfassung');
   const canEdit = canAdminister(role);
   const rule = useGroupRead(standbyRule);

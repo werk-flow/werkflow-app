@@ -22,7 +22,6 @@ import { NOTHING_TO_SAVE, saveFailureBanner } from '@/lib/settings/save-answers'
 import { updateTimeTrackingSettings } from '@/lib/time-tracking/settings-actions';
 import {
   BREAK_MODE_OPTIONS,
-  breakPolicyFormValues,
   timeTrackingSettingsSchema,
   type TimeTrackingSettingsValues,
 } from '@/lib/time-tracking/break-rule-form';
@@ -187,8 +186,9 @@ export function useBreakRuleGroup({
     }
     const result = await run(form).catch(() => null);
     if (result?.success) {
-      // The action's response renders the route with the saved rules.
-      change({ form: breakPolicyFormValues(result.policy) });
+      // Retire the draft even if the next read already shows the original rule again.
+      // useSavedValues ignores this reset if a different rule arrived while saving.
+      change({ form: settings });
       showBanner({ message: 'Die Regeln für die Zeiterfassung wurden gespeichert.', variant: 'success' });
       return;
     }
