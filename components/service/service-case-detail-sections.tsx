@@ -241,7 +241,7 @@ export function ServiceCaseBilling({
       id={item.id}
       workClientId={item.clientId}
       workStale={retryStale ? { title: CASE_REFRESH_FAILED, onRetry: retryStale } : undefined}
-      className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
+      bare
     />
   );
 }

@@ -1,15 +1,14 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 
 /**
  * The billing section's place while its browser-only chunk or its own read
  * loads. Without it the section showed nothing and no busy signal, then drew
  * in under content that looked settled.
  */
-export function WorkBillingPartiesSkeleton({ className }: { className?: string }) {
+export function WorkBillingPartiesSkeleton({ bare = false }: { bare?: boolean }) {
   return (
     <div
-      className={cn('rounded-lg border bg-card p-4 sm:p-5', className)}
+      className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
       role="status"
       aria-label="Auftraggeber und Rechnung werden geladen"
     >

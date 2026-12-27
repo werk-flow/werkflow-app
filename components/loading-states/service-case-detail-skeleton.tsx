@@ -11,7 +11,6 @@ import {
   planFollowUp,
   casePath,
   caseDocumentNote,
-  CaseFiles,
 } from '@/components/service/service-case-record';
 import { RecordPage } from '@/components/shared/record-page';
 
@@ -64,7 +63,7 @@ export function ServiceCaseDetailSkeleton() {
               id: 'rechnung',
               state: {
                 kind: 'loading',
-                skeleton: <WorkBillingPartiesSkeleton className="border-0 p-0 sm:p-0" />,
+                skeleton: <WorkBillingPartiesSkeleton bare />,
               },
             },
           ],
@@ -76,14 +75,13 @@ export function ServiceCaseDetailSkeleton() {
                 state: {
                   kind: 'loading',
                   skeleton: (
-                    <CaseFiles>
-                      <ContextualDocumentsSkeleton
-                        description={caseDocumentNote}
-                        canUpload
-                        canAttach
-                        emphasizeUpload={false}
-                      />
-                    </CaseFiles>
+                    <ContextualDocumentsSkeleton
+                      description={caseDocumentNote}
+                      canUpload
+                      canAttach
+                      emphasizeUpload={false}
+                      bare
+                    />
                   ),
                 },
               },

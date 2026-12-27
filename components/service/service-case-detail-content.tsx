@@ -31,7 +31,6 @@ import {
   planFollowUp,
   casePath,
   caseDocumentNote,
-  CaseFiles,
 } from './service-case-record';
 import { FollowUpDialog, RelationDialog } from './service-case-detail-dialogs';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
@@ -92,21 +91,20 @@ function ServiceCaseDocuments({
   return documentsLoadFailed ? (
     <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />
   ) : (
-    <CaseFiles>
-      <ContextualDocumentsSection
-        title="Dokumente & Bilder"
-        showCount
-        emphasizeUpload={false}
-        description={caseDocumentNote}
-        documents={documents}
-        documentTarget={{ kind: 'service_case', serviceCaseId: item.id }}
-        contextLabel={item.caseNumber}
-        canUpload
-        canManage
-        retryStale={retryStale}
-        keepUploadedDocumentsVisible
-      />
-    </CaseFiles>
+    <ContextualDocumentsSection
+      title="Dokumente & Bilder"
+      showCount
+      bare
+      emphasizeUpload={false}
+      description={caseDocumentNote}
+      documents={documents}
+      documentTarget={{ kind: 'service_case', serviceCaseId: item.id }}
+      contextLabel={item.caseNumber}
+      canUpload
+      canManage
+      retryStale={retryStale}
+      keepUploadedDocumentsVisible
+    />
   );
 }
 

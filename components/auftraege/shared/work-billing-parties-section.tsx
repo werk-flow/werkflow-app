@@ -16,7 +16,7 @@ import {
   type ResolvedBillingVersion,
 } from '@/lib/billing-parties/resolve';
 import { formatSiteAddress } from '@/lib/clients/types';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { cn, formatBerlinDateTime } from '@/lib/utils';
 import { RecipientFact, partyName } from './work-billing-parties-facts';
 import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
 import type { WorkBillingPartiesDialogProps } from './work-billing-parties-dialog';
@@ -57,11 +57,12 @@ function partyFacts(
   current: ResolvedBillingVersion | undefined,
   site: WorkBillingParties['site'],
   workClientId: string | null,
+  bare: boolean,
 ): React.ReactNode {
   const siteAddress = site ? formatSiteAddress(site) : '';
   const links = current ? partyLinks(current, workClientId) : null;
   return (
-    <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+    <dl className={cn('mt-3 grid gap-3', !bare && 'sm:grid-cols-2')}>
       {partyFact(
         'Auftraggeber',
         current && links ? partyName(current.auftraggeber, links.auftraggeber) : '—',
@@ -108,17 +109,23 @@ function billingCard(input: {
   site: WorkBillingParties['site'];
   workClientId: string | null;
   stale: boolean;
+  bare: boolean;
   onEdit: () => void;
 }): React.ReactNode {
-  const { id, parties, stale, onEdit } = input;
+  const { id, parties, stale, bare, onEdit } = input;
   return (
     <section
       aria-labelledby={`work-billing-parties-${id}`}
-      className="rounded-lg border bg-card p-4 sm:p-5"
+      className={bare ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
       data-testid="work-billing-parties"
     >
-      <div className="flex items-start justify-between gap-3">
-        <SectionTitle as="h2" id={`work-billing-parties-${id}`} icon={<ReceiptEuro className="size-4" />}>
+      <div className={cn('flex items-start justify-between gap-3', bare && 'flex-wrap')}>
+        <SectionTitle
+          as="h2"
+          id={`work-billing-parties-${id}`}
+          fact={bare}
+          icon={bare ? undefined : <ReceiptEuro className="size-4" />}
+        >
           Auftraggeber und Rechnung
         </SectionTitle>
         {parties.hasClient && (
@@ -138,7 +145,7 @@ function billingCard(input: {
         )}
       </div>
       {parties.hasClient ? (
-        partyFacts(parties, input.versions[0], input.site, input.workClientId)
+        partyFacts(parties, input.versions[0], input.site, input.workClientId, bare)
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">Ordne zuerst einen Kunden zu.</p>
       )}
@@ -160,7 +167,7 @@ export function WorkBillingPartiesSection({
   workClient = null,
   workClientId,
   workStale,
-  className = '',
+  bare = false,
 }: {
   kind: Exclude<BillingWorkKind, 'request'>;
   id: string;
@@ -174,7 +181,8 @@ export function WorkBillingPartiesSection({
   workClientId: string | null;
   /** A failed work refresh blocks edits but leaves the parties' own retry available. */
   workStale?: WorkBillingPartiesDialogProps['workStale'];
-  className?: string;
+  /** One group of a record among others: no card, one column, the heading of its neighbours. */
+  bare?: boolean;
 }) {
   const view = useWorkBillingParties(kind, id, initialParties);
   const [editing, setEditing] = useState(false);
@@ -199,23 +207,20 @@ export function WorkBillingPartiesSection({
             site: shownSite,
             workClientId,
             stale: view.isStale || Boolean(workStale),
+            bare,
             onEdit: openEditor,
           }),
-    [id, parties, versions, shownSite, workClientId, view.isStale, workStale, openEditor],
+    [id, parties, versions, shownSite, workClientId, view.isStale, workStale, bare, openEditor],
   );
   if (parties === undefined) {
     return view.isLoading ? (
-      <WorkBillingPartiesSkeleton className={className} />
+      <WorkBillingPartiesSkeleton bare={bare} />
     ) : (
-      <SectionError
-        title={view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED}
-        className={className}
-        onRetry={view.replace}
-      />
+      <SectionError title={view.error ?? WORK_BILLING_PARTIES_LOAD_FAILED} onRetry={view.replace} />
     );
   }
   return (
-    <StaleRegion stale={view.isStale} onRetry={view.replace} className={className}>
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
       {card}
       {/* Mounted while open, so a page that only shows the parties renders no dialog. */}
       {editing && (
