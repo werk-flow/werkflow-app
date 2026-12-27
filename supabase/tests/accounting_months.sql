@@ -75,7 +75,7 @@ begin
 end $$;
 create function pg_temp.map(expected integer, changed jsonb default '{}', deposit text default null, org integer default 10,
   actor integer default 1) returns integer language sql as $$
-  select app_private.save_accounting_mapping(pg_temp.id(actor), pg_temp.id(org), expected, gen_random_uuid(),
+  select public.save_accounting_mapping(pg_temp.id(actor), pg_temp.id(org), expected, gen_random_uuid(),
     '{"chart":"SKR03","adviser_number":1001,"client_number":1,"account_length":4,"fiscal_year_start_month":1,
       "reversal_style":"general_reversal","customer_invoices_from":"2026-01-01"}'::jsonb || changed,
     '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":1900,"account_number":"8400"},

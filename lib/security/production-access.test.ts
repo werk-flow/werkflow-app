@@ -286,7 +286,7 @@ const DEPLOY = { event: 'workflow_dispatch', branch: 'main', job: 'Deploy stagin
 const RUNS = [
   { ...DEPLOY, annotations: ['Staging deployment dpl_staged of abc.'] },
   { ...DEPLOY, annotations: ['The staging build dpl_red ended ERROR.'] },
-  { ...DEPLOY, job: 'Migrate DEV', annotations: ['dpl_migrate'] },
+  { ...DEPLOY, job: 'Migrate staging', annotations: ['dpl_migrate'] },
 ];
 const STAGED = stagingAnswer(RUNS);
 const IDS = STAGED.data.nodes.map((run) => run.id);
@@ -295,7 +295,7 @@ const IDS = STAGED.data.nodes.map((run) => run.id);
 const MAIN_SHA = 'a'.repeat(40);
 const JOBS = {
   jobs: [
-    { id: 199, run_id: 100, name: 'Migrate DEV', head_branch: 'main', head_sha: MAIN_SHA },
+    { id: 199, run_id: 100, name: 'Migrate staging', head_branch: 'main', head_sha: MAIN_SHA },
     { id: 200, run_id: 100, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
     { id: 201, run_id: 101, name: 'Deploy staging', head_branch: 'main', head_sha: MAIN_SHA },
   ],

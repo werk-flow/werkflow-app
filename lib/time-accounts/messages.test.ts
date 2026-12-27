@@ -190,7 +190,7 @@ describe('Regeln & Export live tables', () => {
       'time_account_adjustment_requests',
       'time_periods',
       'employee_records',
-      'profiles',
+      'profile_signals',
     ] as const)
       expect(TIME_ACCOUNT_SETTINGS_LIVE_TABLES).toContain(table);
     for (const table of TIME_ACCOUNT_SETTINGS_LIVE_TABLES) expect(REALTIME_TABLES).toContain(table);

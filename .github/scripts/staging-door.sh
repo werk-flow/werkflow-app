@@ -20,7 +20,7 @@ if test "${BREAK_CHECK:-}" = "$check"; then
   repair="This failure is the proof. Change nothing in Vercel."
 fi
 
-# DEV data only, so a failure assigns nobody (alert-issue.sh).
+# Staging only. The dev scope leaves the alert unassigned.
 echo "environment=dev" >> "${GITHUB_OUTPUT:-/dev/null}"
 
 work="$(mktemp -d)"

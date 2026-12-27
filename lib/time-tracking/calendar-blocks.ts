@@ -33,6 +33,7 @@ export type CalendarWorkBlock = {
   sourceEntries: TimeEntry[];
   /** The dialog checks a moved break end against clock-outs outside this block too. */
   dayEntries?: readonly TimeEntry[];
+  sharedBreakEndId?: string;
   isOpen: boolean;
   isOnBreak: boolean;
   isComposite: boolean;
@@ -398,6 +399,7 @@ export function createSessionFromCalendarBlock(
           : null,
     isOrphan: false,
     calendarBlockId: block.id,
+    ...(block.sharedBreakEndId && { sharedBreakEndId: block.sharedBreakEndId }),
     sourceEntries: block.sourceEntries,
     ...(block.dayEntries ? { dayEntries: block.dayEntries } : {}),
     breaks: getCalendarBlockDisplayBreaks(block, referenceDate, settings),
@@ -524,7 +526,7 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
         }
 
         if ((entry.jobId ?? null) !== current.block.jobId) {
-          blocks.push(cloneBlock(current, entry, false));
+          blocks.push({ ...cloneBlock(current, entry, false), sharedBreakEndId: entry.id });
           current = startBlock(entry, entry.jobId ?? null);
         } else {
           current = {

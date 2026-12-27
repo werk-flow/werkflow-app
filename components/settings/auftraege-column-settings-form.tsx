@@ -10,7 +10,7 @@ import {
   COLUMNS_SUBMIT,
   VisibleColumnsField,
 } from '@/components/settings/jobs-projects-parts';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';

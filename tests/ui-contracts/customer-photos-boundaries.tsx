@@ -28,6 +28,8 @@ const photoVerdict = (id: string) =>
     const answer = (event: Event) => {
       if (!(event instanceof CustomEvent) || event.detail.id !== id) return;
       window.removeEventListener('contract-photo-checked', answer);
+      // Tells the spec that this check was asked for.
+      event.preventDefault();
       resolve(event.detail.verdict);
     };
     window.addEventListener('contract-photo-checked', answer);

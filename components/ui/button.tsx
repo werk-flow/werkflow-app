@@ -98,6 +98,11 @@ type ButtonProps = Omit<React.ComponentProps<'button'>, 'aria-label'> &
      * ladder in lib/ui/wait-ladder.ts).
      */
     pending?: boolean;
+    /**
+     * For a `ghost` or `link` button of size `sm` that stands below text, or wraps there: its words
+     * start at the text's edge, and its press area keeps its size. At the right end of a row nothing moves.
+     */
+    flushStart?: boolean;
   } & (
     | {
         /** An icon-only button (eslint-rules/ui-rules.mjs refuses one in another size). */
@@ -124,6 +129,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       title,
       asChild = false,
       pending = false,
+      flushStart = false,
       disabled,
       children,
       ...props
@@ -139,6 +145,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-slot="button"
         className={cn(
           buttonVariants({ variant, size, shape, className }),
+          flushStart && '-ml-3 has-[>svg]:-ml-2.5',
           busy && '[&>svg:not([data-slot=spinner])]:hidden',
         )}
         ref={ref}

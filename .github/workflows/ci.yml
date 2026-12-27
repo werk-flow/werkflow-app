@@ -1,16 +1,15 @@
 name: CI
 
-# The gate every pull request to main passes (docs/technical/testing.md, "CI"). The jobs, their
-# needs and the events that run them are lib/testing/ci/dag.ts; every job body is one call of
-# scripts/ci/job.ts, the same on any runner, and runs its groups through scripts/verify.ts, the
-# engine of a local run. This file adds only what GitHub owns: triggers, runners, caches, tokens
-# and artifacts. The required check is `Check` at the end of this file.
+# The gate every pull request to main passes (docs/technical/testing.md, "CI"). lib/testing/ci/dag.ts
+# defines the planned jobs, their needs and events. Each calls scripts/ci/job.ts and runs its groups
+# through scripts/verify.ts, the engine of a local run. Only GitHub runs the cancellation jobs.
+# The required check is `Check` at the end of this file.
 # - A pull request's run, draft or ready, is the fast tier: Lint, Fast, SQL and
 #   E-invoices, each running only the groups the plan selects for the diff
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
 # - The merge queue's run (`integration`) adds Component contracts, the plan's browser shards and,
-#   when the diff reaches the phone app, the Android job.
+#   when the diff reaches the phone app, the Android shards.
 #   These run once per PR, on the PR on top of main and of every PR ahead of it (owner decision D1,
 #   werk-flow/werkflow-planning#503).
 # - A push to main runs the same, unless a green queue run passed its exact tree: then Check cites
@@ -75,8 +74,9 @@ env:
   CI_PRS: ${{ github.event.pull_request.number || github.event.merge_group.head_ref || '' }}
   CI_RUN_ATTEMPT: ${{ github.run_attempt }}
   # Not an input of job.ts: git gives up on an open connection that sends nothing for a minute, and
-  # actions/checkout then fetches again. On 2026-12-25 GitHub left several fetches unanswered: each
-  # job hung until its limit, and #1426 lost its place in the queue. A fetch takes about 6 seconds.
+  # actions/checkout then fetches again. Fetches of the whole history still hung past it, so those
+  # checkouts also get 2 minutes and one fresh try (lib/testing/ci/workflows.test.ts). A fetch takes
+  # about 6 seconds.
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
 
@@ -95,9 +95,18 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       static: ${{ steps.plan.outputs.static }}
       sql: ${{ steps.plan.outputs.sql }}
+      android_shards: ${{ steps.plan.outputs.android_shards }}
       component_shards: ${{ steps.plan.outputs.component_shards }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
@@ -138,7 +147,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       # docs:check reads the decision records' history.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           fetch-depth: 0
       # docs:check reads the sibling clones beside the app (docs/README.md, "Sibling repositories").
@@ -265,11 +282,15 @@ jobs:
   # When a change reaches the app, run the Release build on an Android emulator
   # (lib/testing/selection/device-selection.ts). The nightly run saves the compiler cache.
   android:
-    name: Android app
+    name: Android app ${{ matrix.shard }}
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'android')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: ${{ github.event_name == 'merge_group' }}
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android_shards || '[]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
@@ -279,6 +300,7 @@ jobs:
       - uses: ./.github/actions/ci-job
         with:
           job: android
+          shard: ${{ matrix.shard }}
 
   sql:
     name: SQL
@@ -351,6 +373,56 @@ jobs:
           job: browser
           shard: ${{ matrix.shard }}
 
+  # One job with four needs would wait for the slowest. Check the direct result too because
+  # failure() includes Plan. always() lets the cancel step finish so the notice can read its result.
+  stop-components:
+    needs: components
+    if: failure() && github.event_name == 'merge_group' && needs.components.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+  stop-sql:
+    needs: sql
+    if: failure() && github.event_name == 'merge_group' && needs.sql.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+  stop-android:
+    needs: android
+    if: failure() && github.event_name == 'merge_group' && needs.android.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+  stop-invoices:
+    needs: invoices
+    if: failure() && github.event_name == 'merge_group' && needs.invoices.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Cancel failed queue run
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
   # The one required status check: scripts/ci/job.ts check (lib/testing/ci/check.ts). It fails
   # unless every job the plan runs passed with a complete result of this tree, and every job it
   # skips has the plan's reason. `always()`, never `!cancelled()`: a cancelled run reports a failed
@@ -367,7 +439,15 @@ jobs:
       pull-requests: read
     steps:
       # The comparison names a commit of the pull request, so Check needs its history.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - id: checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 4
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup

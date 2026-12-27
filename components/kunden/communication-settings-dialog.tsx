@@ -9,7 +9,11 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
 import type { ClientContact } from '@/lib/clients/types';
 import type { CommunicationSettingsInput } from '@/lib/customer-relationships/types';
-import { CHANNEL_LABELS, isCommunicationChannel } from './communication-preference-labels';
+import {
+  CHANNEL_LABELS,
+  COMMUNICATION_LIMITS,
+  isCommunicationChannel,
+} from './communication-preference-labels';
 
 interface CommunicationSettingsDialogProps {
   open: boolean;
@@ -54,7 +58,7 @@ export function CommunicationSettingsDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Allgemeine Kontaktvorgaben"
-      description="Halte praktische Hinweise und ihre Quelle fest. Leere Felder bleiben unkonfiguriert."
+      description={`Halte praktische Hinweise und ihre Quelle fest. Leere Felder bleiben unkonfiguriert. ${COMMUNICATION_LIMITS}`}
       showDescriptionOnPhone
       size="form"
       state={{

@@ -21,7 +21,7 @@ import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skelet
 function TimeApprovalsSkeleton({ office }: { office: boolean }) {
   return (
     <VacationApprovalsSkeleton plansWork={office}>
-      <TimeCorrectionRequestsSkeleton />
+      <TimeCorrectionRequestsSkeleton mode="approvals" />
     </VacationApprovalsSkeleton>
   );
 }
@@ -29,7 +29,7 @@ function TimeApprovalsSkeleton({ office }: { office: boolean }) {
 function TimeHistorySkeleton({ office }: { office: boolean }) {
   return (
     <div className="space-y-8">
-      <TimeCorrectionRequestsSkeleton />
+      <TimeCorrectionRequestsSkeleton mode="history" />
       <div className="space-y-4">
         <Skeleton className="h-6 w-28" />
         <div className="flex flex-col gap-3 sm:flex-row">

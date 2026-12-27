@@ -1,13 +1,12 @@
-// The one SQL transport to DEV: the Management API's read-only endpoint, which runs a query in a
-// read-only transaction. It imports nothing that needs an install, because staging.yml's
-// `Check DEV security` job runs on a bare checkout (scripts/check-dev-security.ts). An error names the
-// query's label and a status or an error's name, never the token or an answer's body.
+// The Management API runs staging queries in read-only transactions. Keep this dependency-free
+// for staging.yml's `Check staging security` job (scripts/check-staging-security.ts).
+// Errors name the query and status or failure type, never the token or response body.
 
 const DEV_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';
 export const DEV_API = `https://api.supabase.com/v1/projects/${DEV_PROJECT_REF}`;
 export const DEV_API_TIMEOUT_MS = 30_000;
 
-/** The rows of one SQL query on DEV; any status but 201, and an answer that does not arrive, throws. */
+/** A staging query requires an HTTP 201 response. */
 export async function runDevReadOnlyQuery(
   token: string,
   label: string,
@@ -30,8 +29,10 @@ export async function runDevReadOnlyQuery(
     if (status === 201) rows = await response.json();
   } catch (error) {
     // The error's text may quote the header or the body, so only its name goes on.
-    throw new Error(`DEV ${label} query got no answer (${error instanceof Error ? error.name : 'unknown'}).`);
+    throw new Error(
+      `Staging ${label} query got no answer (${error instanceof Error ? error.name : 'unknown'}).`,
+    );
   }
-  if (status !== 201) throw new Error(`DEV ${label} query returned HTTP ${status}.`);
+  if (status !== 201) throw new Error(`Staging ${label} query returned HTTP ${status}.`);
   return rows;
 }

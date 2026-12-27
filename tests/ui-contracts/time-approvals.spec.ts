@@ -33,6 +33,18 @@ test('the details opened from a time-entry card name one working time, also with
   await dialog.getByRole('button', { name: 'Pause hinzufügen', exact: true }).click();
   await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
   await expect(dialog.getByText('7 Std. 30 Min.', { exact: true })).toBeVisible();
+  await dialog.getByRole('group', { name: 'Pausenbeginn' }).focus();
+  for (const key of ['1', '2', 'ArrowRight', '0', '0']) await page.keyboard.press(key);
+  await dialog.getByRole('group', { name: 'Pausenende' }).focus();
+  for (const key of ['1', '2', 'ArrowRight', '3', '0']) await page.keyboard.press(key);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std. 30 Min.');
+  await expect(dialog.getByRole('group', { name: 'Pausenbeginn' })).toHaveText('12:00');
+  await expect(dialog.getByRole('group', { name: 'Pausenende' })).toHaveText('12:30');
 });
 
 test('a refused time-entry review comes back and says that nothing changed', async ({ page }) => {
@@ -214,8 +226,9 @@ test('a retried „Alle genehmigen“ sends the entries the person confirmed, ne
 const BLOCK_WITH_BREAK = [1, 2, 3, 4].map((index) => `50000000-0000-4000-8000-00000000000${index}`);
 
 /** Opens the form of a pending block from 08:00 to 16:00 with a break at noon from its card. */
-async function openBlockWithBreak(page: Page): Promise<Locator> {
-  await page.evaluate((ids) => {
+async function openBlockWithBreak(page: Page, switchJobs = false): Promise<Locator> {
+  const submission = { ids: BLOCK_WITH_BREAK, switchJobs };
+  await page.evaluate(({ ids, switchJobs }) => {
     const state = window.uiContractTimeApprovals;
     const [session] = state.sessions;
     const [startId, breakStartId, breakEndId, endId] = ids;
@@ -225,7 +238,7 @@ async function openBlockWithBreak(page: Page): Promise<Locator> {
       {
         ...session,
         id: startId,
-        clockIn: { ...session.clockIn, id: startId },
+        clockIn: { ...session.clockIn, id: startId, jobId: switchJobs ? 'Bad' : null },
         breaks: [
           {
             ...session.clockIn,
@@ -236,6 +249,7 @@ async function openBlockWithBreak(page: Page): Promise<Locator> {
           {
             ...session.clockIn,
             id: breakEndId,
+            jobId: switchJobs ? 'Heizung' : null,
             entryType: 'break_end',
             timestamp: '2026-10-01T10:30:00.000Z',
           },
@@ -244,7 +258,7 @@ async function openBlockWithBreak(page: Page): Promise<Locator> {
         entryIds: ids,
       },
     ];
-  }, BLOCK_WITH_BREAK);
+  }, submission);
   await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
   await page
     .getByTestId(`pending-session-${BLOCK_WITH_BREAK[0]}`)
@@ -276,4 +290,139 @@ test('the form of a card shows the break of its block and moves it along to anot
   });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
+});
+
+test('a pending clock-out alone stays on the day it closes when typed at midnight and moved one day', async ({
+  page,
+}) => {
+  const id = '50000000-0000-4000-8000-000000000004';
+  await page.evaluate((id) => {
+    const state = window.uiContractTimeApprovals;
+    const [session] = state.sessions;
+    if (!session?.clockOut) throw new Error('The fixture starts with a pending clock-out.');
+    state.sessions = [
+      {
+        ...session,
+        id,
+        date: '2026-07-15',
+        clockIn: null,
+        clockOut: { ...session.clockOut, id, timestamp: '2026-07-15T21:30:00.000Z' },
+        entryIds: [id],
+      },
+    ];
+  }, id);
+  await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+  await page.getByTestId(`pending-session-${id}`).getByRole('button', { name: 'Bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+  const day = dialog.getByRole('group', { name: 'Datum des Arbeitsblocks' });
+  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
+  await expect(end).toHaveText('23:30');
+  await end.focus();
+  for (const key of ['0', 'ArrowRight', '0']) await page.keyboard.press(key);
+  await day.focus();
+  await expect(end).toHaveText('00:00');
+  await expect.soft(day).toHaveText('15.07.2026');
+  await page.keyboard.press('ArrowUp');
+  await expect.soft(day).toHaveText('16.07.2026');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([[id, '2026-07-16T22:00:00.000Z']]);
+});
+
+for (const decision of ['approved', 'rejected']) {
+  test(`two jobs open separately while the submitted entries are ${decision} together`, async ({ page }) => {
+    const dialog = await openBlockWithBreak(page, true);
+    const card = page.getByTestId(`pending-session-${BLOCK_WITH_BREAK[0]}`);
+    const edit = card.getByRole('button', { name: 'Bearbeiten' });
+    await card.getByRole('button', { name: /08:00.*12:30.*Bad/ }).click();
+    await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 4 Std.');
+    await expect(dialog.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog.getByRole('button', { name: /Genehmigen|Ablehnen/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await edit.click();
+    await card.getByRole('button', { name: /12:30.*16:00.*Heizung/ }).click();
+    await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 3 Std. 30 Min.');
+    await page.keyboard.press('Escape');
+    await card.getByRole('button', { name: decision === 'approved' ? 'Genehmigen' : 'Ablehnen' }).click();
+    await expectHeldWrite(page, 'review-entries');
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toEqual({
+      entryIds: BLOCK_WITH_BREAK,
+      decision,
+    });
+    await answerHeldWrite(page, null);
+  });
+}
+
+test('a failed detail read can be retried on its card', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Anträge aktualisieren' }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.sessionReads)).toBe(2);
+  expect(await page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(0);
+  await page.evaluate(() => {
+    window.uiContractTimeApprovals.failDetails = true;
+  });
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
+});
+
+// Realtime events wait for a dialog to close. Drive a queue refresh that commits while it is open.
+async function refreshQueue(page: Page) {
+  await page
+    .getByRole('button', { name: 'Anträge aktualisieren', includeHidden: true })
+    .dispatchEvent('click');
+}
+
+async function changeClockOut(page: Page) {
+  await page.evaluate(() => {
+    const [session] = window.uiContractTimeApprovals.sessions;
+    if (!session?.clockOut) throw new Error('Missing clock-out');
+    session.clockOut = {
+      ...session.clockOut,
+      timestamp: '2026-10-01T13:00:00.000Z',
+      updatedAt: '2026-10-02T08:00:00.000Z',
+    };
+  });
+  await refreshQueue(page);
+  await expect(page.getByTestId(/^pending-session-/)).toContainText('15:00');
+}
+
+test('open approval details follow a changed clock-out and a break outside the submission', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 8 Std.');
+  await changeClockOut(page);
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 7 Std.');
+  await page.evaluate(() => {
+    window.uiContractTimeApprovals.savedBreaks = [
+      { start: '2026-10-01T10:00:00.000Z', end: '2026-10-01T10:30:00.000Z' },
+    ];
+  });
+  await refreshQueue(page);
+  await expect(dialog).toHaveAccessibleDescription('Arbeitszeit: 6 Std. 30 Min.');
+});
+
+test('open approval edits keep the typed time and the versions from opening across a refresh', async ({
+  page,
+}) => {
+  const dialog = await openBlockWithBreak(page);
+  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
+  await end.focus();
+  for (const key of ['1', '7']) await page.keyboard.press(key);
+  await changeClockOut(page);
+  await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
+  await expect(end).toHaveText('17:00');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    entries: BLOCK_WITH_BREAK.map((id) => ({ id, version: '2026-10-01T16:00:00.000Z' })),
+    changes: [{ id: BLOCK_WITH_BREAK[3], timestamp: '2026-10-01T15:00:00.000Z' }],
+  });
+  await answerHeldWrite(page, 'stale_version');
 });

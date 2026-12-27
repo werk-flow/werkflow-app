@@ -1236,11 +1236,14 @@ const holdChecks = (page: Page) =>
   page.evaluate(() => {
     document.documentElement.dataset.heldChecks = '';
   });
-const answerCheck = (page: Page, id: string, verdict: PhotoVerdict) =>
-  page.evaluate((detail) => window.dispatchEvent(new CustomEvent('contract-photo-checked', { detail })), {
-    id,
-    verdict,
-  });
+/** Answers the check of the photo with this id, which must have been asked for. */
+async function answerCheck(page: Page, id: string, verdict: PhotoVerdict): Promise<void> {
+  const unheard = await page.evaluate(
+    (detail) => window.dispatchEvent(new CustomEvent('contract-photo-checked', { detail, cancelable: true })),
+    { id, verdict },
+  );
+  expect(unheard, `a check of ${id}`).toBe(false);
+}
 const RUNNING_CHECK = 'Dieses Foto ist da und wird noch geprüft.';
 const BLURRED = 'Das Foto ist da, aber unscharf. Geht es noch einmal, mit ruhiger Hand?';
 
@@ -1262,23 +1265,24 @@ async function openPlate(page: Page, width = 375): Promise<void> {
   await holdChecks(page);
 }
 
+const ANSWERS = [
+  ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
+  ['unscharf', BLURRED],
+  ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
+  ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
+  ['abgeschnitten', 'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?'],
+  [
+    'nicht_zu_sehen',
+    'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
+  ],
+  [null, 'Dieses Foto ist da.'],
+] as const;
+
 for (const width of [320, 375, 1280])
-  test(`the answer of a check changes one sentence and no button at ${width} px`, async ({ page }) => {
-    for (const [verdict, sentence] of [
-      ['lesbar', 'Dieses Foto ist da und gut zu erkennen.'],
-      ['unscharf', BLURRED],
-      ['zu_dunkel', 'Das Foto ist da, aber zu dunkel. Geht es noch einmal, mit mehr Licht?'],
-      ['spiegelt', 'Das Foto ist da, aber es spiegelt. Geht es noch einmal, etwas von der Seite?'],
-      [
-        'abgeschnitten',
-        'Das Foto ist da, aber etwas ist abgeschnitten. Geht es noch einmal, mit mehr Abstand?',
-      ],
-      [
-        'nicht_zu_sehen',
-        'Das Foto ist da, aber das Typenschild ist nicht zu sehen. Finden Sie es nicht, gehen Sie einfach weiter.',
-      ],
-      [null, 'Dieses Foto ist da.'],
-    ] as const) {
+  for (const [verdict, sentence] of ANSWERS)
+    test(`the answer ${verdict ?? 'of a missing check'} changes one sentence and no button at ${width} px`, async ({
+      page,
+    }) => {
       await openPlate(page, width);
       const id = await storeForCheck(page);
       await expect(visibleText(page, RUNNING_CHECK)).toBeVisible();
@@ -1301,9 +1305,7 @@ for (const width of [320, 375, 1280])
       expect(box.y + box.height).toBeLessThanOrEqual(first?.y ?? 0);
       await expect(visibleText(page, 'Bitte öffnen Sie nichts.')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await page.evaluate(() => window.sessionStorage.clear());
-    }
-  });
+    });
 
 test('one spinner runs from the upload through the check', async ({ page }) => {
   await openPlate(page);
@@ -1383,6 +1385,12 @@ for (const width of [375, 1280])
     const words = await boxOf(visibleText(page, 'Das Typenschild ist auf dem Foto nicht zu sehen.'));
     const way = await boxOf(page.getByRole('button', { name: 'Zum Foto Typenschild', exact: true }));
     expect([way.x, way.y]).toEqual([words.x, words.y + words.height + 8]);
+    // The answer is old, but its request stands on the step only once that opens: who goes on at once has not read it.
+    await page.clock.pauseAt(new Date('2026-12-25T11:00:00Z'));
+    await press(page, 'Zum Foto Typenschild');
+    await expect(photoStep(page, 2)).toBeVisible();
+    await passPlate(page);
+    await page.clock.resume();
     await press(page, 'Zum Foto Typenschild');
     await expect(photoStep(page, 2)).toBeVisible();
     // Who saw the request there and goes on is not asked again.

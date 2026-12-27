@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { createFieldSyncClient } from '../api/field-sync-client';
-import { ANNA, memoryVault, meOf, scriptedAuth, tokensOf } from './fixtures';
+import { ANNA, memoryVault, meOf, scriptedAuth, THIS_APP, tokensOf } from './fixtures';
 import { createPhoneClock } from './phone-clock';
 import { createSession } from './session';
 import { createSessionStore } from './session-store';
@@ -63,6 +63,7 @@ describe('the phone’s clock against the server’s', () => {
     });
     const client = createFieldSyncClient({
       session,
+      app: THIS_APP,
       backendUrl: 'https://server.example.test',
       send,
       onAnswer: clock.answered,
