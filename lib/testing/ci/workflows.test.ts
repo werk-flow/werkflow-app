@@ -140,6 +140,28 @@ test('every workflow that calls the CI asks for the full tier', () => {
   for (const { call, full } of calls) expect(full, call).toMatch(/\S/);
 });
 
+// GitHub now and then leaves a fetch of the whole history unanswered until the job's limit, which
+// failed main and threw pull requests out of the merge queue (#1791).
+test('a CI checkout of the whole history has a time limit and one fresh try', () => {
+  const jobsSchema = z.record(z.string(), z.object({ steps: z.array(recordSchema) }));
+  const historySchema = z.object({ with: z.object({ 'fetch-depth': z.literal(0) }) });
+  const whole = Object.entries(jobsSchema.parse(readWorkflow('ci.yml').at('jobs'))).flatMap(
+    ([job, { steps }]) => {
+      const checkouts = steps.filter((step) => historySchema.safeParse(step).success);
+      return checkouts.length > 0 ? [{ job, steps, checkouts }] : [];
+    },
+  );
+  expect(whole.map(({ job }) => job)).toEqual(['plan', 'fast', 'check']);
+  for (const { job, steps, checkouts } of whole) {
+    const checkout = { uses: checkouts[0]?.uses, with: { 'fetch-depth': 0 } };
+    expect(checkouts, job).toEqual([
+      { id: 'checkout', ...checkout, 'timeout-minutes': 2, 'continue-on-error': true },
+      { if: "steps.checkout.outcome != 'success'", ...checkout, 'timeout-minutes': 4 },
+    ]);
+    expect(steps.slice(0, 2), job).toEqual(checkouts);
+  }
+});
+
 /** Each check of health.yml by its job; a keyed one must read a secret, or it passes without a login. */
 const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> = {
   'supabase-access-token-dev': { job: 'repository', keyed: true },
