@@ -285,7 +285,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/kunden/[clientId]',
     at: ({ records }) => `/kunden/${records.id('customer', 'sonnenhang')}`,
     shows: ['Beate Overmann'],
-    empty: ['Keine Angebote'],
+    empty: ['Keine Angebote', 'Noch keine Kontaktvorgaben hinterlegt'],
   },
   {
     id: 'admin-mitarbeiter',
