@@ -558,7 +558,7 @@ async function runFixture(): Promise<void> {
   const earlier = { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' };
   assert.deepEqual(await save({ changes: [earlier] }), { success: true });
   // This clock-out ends the stamped work in the week. Moving it would take half an hour from it.
-  await expectRefusal(endAt('13:30'), 'validation_failed');
+  await expectRefusal(endAt('13:30'), 'block_changes_other_time');
 
   // A block that ends at Berlin midnight is a whole block, although its end lies on the next day.
   reset();
@@ -667,7 +667,7 @@ async function runFixture(): Promise<void> {
     segment('2026-07-16T10:00:00.000Z', '2026-07-16T10:30:00.000Z', 2, 'break'),
   ];
   await expectRefusal(onCorrectedDay('09:59', '11:00'), 'overlapping_time_block');
-  await expectRefusal(onCorrectedDay('10:00', '11:00'), 'validation_failed');
+  await expectRefusal(onCorrectedDay('10:00', '11:00'), 'block_changes_other_time');
   assert.deepEqual(await save(onCorrectedDay('10:30', '11:00')), { success: true });
 
   // A correction that adds the missed clock-out of the changed block itself.

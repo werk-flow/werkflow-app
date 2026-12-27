@@ -11,7 +11,7 @@ import {
   resumesAtBreakEnd,
   sortTimeEntries,
 } from '@werkflow/domain/time-entries';
-import { calculateCalendarWorkBlocks, splitIntoBlocks } from './calendar-blocks';
+import { calculateCalendarWorkBlocks, splitIntoBlocks, type CalendarWorkBlock } from './calendar-blocks';
 import { deriveCurrentClockState } from './helpers';
 import type { TimeEntry } from './types';
 import {
@@ -211,8 +211,7 @@ export function keepsOtherWork(
 }
 
 /** Resolve one block before the move. A partial edit must identify it by what changes. */
-function ownStarts(edit: BlockEdit, shown: TimeEntry[][]): Set<string> {
-  const blocks = shown.flatMap((day) => splitIntoBlocks(countingInOrder(day)));
+function ownStarts(edit: BlockEdit, shown: TimeEntry[][], blocks: CalendarWorkBlock[]): Set<string> {
   const named = new Set(edit.entries.map((entry) => entry.id));
   const changed = [...edit.changes.map((change) => change.id), ...edit.removedIds];
   const candidates = blocks.filter(({ sourceEntries, start, end }) =>
@@ -250,14 +249,55 @@ function ownStarts(edit: BlockEdit, shown: TimeEntry[][]): Set<string> {
 
 type Counted = { week: TimeEntry[][]; period: TimeEntry[][] };
 
-/** A save may move its own work and breaks, never time counted from any other start. */
-export function preservesOtherTime(
+/** Explain a refusal only when a moved boundary proves which other entry it touches. */
+function otherTimeReason(
+  edit: BlockEdit,
+  blocks: CalendarWorkBlock[],
+  week: Stretch[],
+): TimeValidationFailure {
+  const general: TimeValidationFailure = { error: 'block_changes_other_time' };
+  const times = new Map(edit.changes.map(({ id, timestamp }) => [id, timestamp]));
+  const moved = blocks.flatMap((block) => {
+    const time = times.get(block.startEntry.id);
+    return time && Date.parse(time) !== Date.parse(block.startEntry.timestamp) ? [{ block, time }] : [];
+  });
+  const [move] = moved;
+  if (!move || moved.length !== 1) return general;
+  const { block, time } = move;
+  const start = block.startEntry;
+  const previous = blocks.find(({ endEntry }) => endEntry?.id === start.id);
+  if (!previous || start.status !== 'approved') return general;
+  if (start.entryType === 'break_end' && previous.sourceEntries.at(-2)?.status === 'approved')
+    return { error: 'block_moves_shared_break_end' };
+
+  // Two consecutive clock-ins: moving the second across the first gives the first its end.
+  const earlier = previous.startEntry;
+  if (
+    start.entryType === 'clock_in' &&
+    earlier.entryType === 'clock_in' &&
+    earlier.status === 'approved' &&
+    previous.sourceEntries.length === 2 &&
+    !earlier.canonicalSegmentId &&
+    !earlier.correctionApplicationId &&
+    formatBerlinLocalDate(time) === entryBusinessDate(earlier) &&
+    Date.parse(time) < Date.parse(earlier.timestamp) &&
+    week.some(
+      ([entry, end]) => entry.id === earlier.id && end && block.sourceEntries.some(({ id }) => id === end.id),
+    )
+  )
+    return { error: 'block_contains_missing_end' };
+  return general;
+}
+
+/** Why a save would change time counted from another start, or null when it preserves it. */
+export function otherTimeRefusal(
   edit: BlockEdit,
   before: Counted,
   after: Counted,
   newBreaks: TimeEntry[][],
-): boolean {
-  const own = ownStarts(edit, before.week);
+): TimeValidationFailure | null {
+  const blocks = before.week.flatMap((day) => splitIntoBlocks(countingInOrder(day)));
+  const own = ownStarts(edit, before.week, blocks);
   const saved = new Set([...own, ...newBreaks.flat().map((entry) => entry.id)]);
   // A clock-in moved to a break end still has its end when it resumes a completed shift.
   const ended = (time: Counted) => {
@@ -288,12 +328,12 @@ export function preservesOtherTime(
       return [start, end, kind];
     });
   };
-  return (
+  const preserved =
     ended(before).isSubsetOf(ended(after)) &&
     otherTime(before.week.flatMap(weekTime), own) === otherTime(throughBreaks(week), saved) &&
     otherTime(before.period.flatMap(approvedTime), own) ===
-      otherTime(throughBreaks(after.period.flatMap(approvedTime)), saved)
-  );
+      otherTime(throughBreaks(after.period.flatMap(approvedTime)), saved);
+  return preserved ? null : otherTimeReason(edit, blocks, week);
 }
 
 /** The entry since which the person's clock runs: it reads today's entries as they are recorded, without corrections. */

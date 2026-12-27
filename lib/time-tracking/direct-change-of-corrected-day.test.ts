@@ -60,7 +60,7 @@ test('a direct change is checked against the time that counts, and loses none of
     'missing end added, the break and the start after it later': ['saved', 135, 45],
     'missing end added, only the start after the break later': ['sequence_clock_in_while_open', 150, 30],
     'start before a break corrected and split, the break earlier': [
-      'time_correction_multiple_intervals, validation_failed, on the job 239 and 239',
+      'time_correction_multiple_intervals, block_moves_shared_break_end, on the job 239 and 239',
       449,
       30,
     ],
@@ -70,7 +70,7 @@ test('a direct change is checked against the time that counts, and loses none of
       30,
     ],
     'start before a break corrected and made a call-out, the break earlier': [
-      'approved, validation_failed, on the job 239 and 239',
+      'approved, block_moves_shared_break_end, on the job 239 and 239',
       449,
       30,
     ],

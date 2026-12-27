@@ -28,6 +28,7 @@ async function counted() {
 async function refused(
   ids: string[],
   edits: [string, string | { entryType: 'break_start' }][],
+  reason = 'block_changes_other_time',
   breaks: Pick<Parameters<typeof save>[1], 'removedIds' | 'addedBreaks'> = {},
 ) {
   const changes = edits.map(([id, edit]) =>
@@ -37,7 +38,7 @@ async function refused(
   const before = await counted();
   world.rpcCalls.length = 0;
   const result = await save(ids, { changes, ...breaks });
-  assert.equal(result, 'validation_failed', JSON.stringify(changes));
+  assert.equal(result, reason, JSON.stringify(changes));
   assert.ok(!world.rpcCalls.some((call) => call.name === 'save_time_entry_block'));
   assert.deepEqual(rowsOf('time_entries'), rows);
   assert.deepEqual(await counted(), before);
@@ -48,9 +49,14 @@ for (const remove of [true, false]) {
   enter('clock_in', '08:00', jobId);
   const start = enter('clock_in', '12:00', otherJobId);
   const pause = [enter('break_start', '13:00'), enter('break_end', '13:30', otherJobId)];
-  await refused([start, ...pause, enter('clock_out', '16:00')], [[start, '07:00']], {
-    removedIds: remove ? pause : [],
-  });
+  await refused(
+    [start, ...pause, enter('clock_out', '16:00')],
+    [[start, '07:00']],
+    'block_contains_missing_end',
+    {
+      removedIds: remove ? pause : [],
+    },
+  );
 
   begin();
   const first = enter('clock_in', '08:00', jobId);
@@ -59,12 +65,18 @@ for (const remove of [true, false]) {
   const shared = enter('break_end', '12:30', otherJobId);
   const block = [first, ...early, late, shared];
   const end = enter('clock_out', '16:00');
-  await refused(block, [[shared, '13:30']], { removedIds: remove ? early : [] });
+  await refused(block, [[shared, '13:30']], 'block_moves_shared_break_end', {
+    removedIds: remove ? early : [],
+  });
   if (!remove) {
-    await refused(block, [[shared, '15:59']]);
-    await refused([shared, end], [[shared, '13:30']]);
+    await refused(block, [[shared, '15:59']], 'block_moves_shared_break_end');
+    await refused([shared, end], [[shared, '13:30']], 'block_moves_shared_break_end');
     goTo('15:00');
-    await refused(block, [[shared, '13:30']]);
+    await refused(block, [[shared, '13:30']], 'block_moves_shared_break_end');
+    // A pending boundary appears in the week but cannot be corrected as approved time.
+    goTo('42:00');
+    for (const row of rowsOf('time_entries')) if (row.id === shared) row.status = 'pending';
+    await refused(block, [[shared, '13:30']], 'block_changes_other_time');
   }
 }
 
@@ -78,7 +90,7 @@ for (const trailing of [true, false]) {
     // No other minutes change when the last clock-out turns into an open break.
     await refused([start, end], [[end, { entryType: 'break_start' }]]);
   } else {
-    await refused([start, end], [[start, '05:00']]);
+    await refused([start, end], [[start, '05:00']], 'block_contains_missing_end');
     assert.equal(await save([start, end], { changes: [{ id: end, timestamp: at('12:15') }] }), 'saved');
     await correct(null, {
       kind: 'missed_clock',
@@ -110,9 +122,12 @@ enter('clock_in', '08:00', jobId);
 const pending = work('12:00', '16:00', otherJobId);
 for (const row of rowsOf('time_entries')) if (row.id === pending[0]) row.status = 'pending';
 assert.equal((await counted()).zeitkonto.work, 480);
-await refused(pending, [[pending[1], '17:00']]);
+// The week shows an unfinished start, but only the approved pairing changes.
+await refused(pending, [[pending[1], '17:00']], 'block_changes_other_time');
 // A new break would interrupt B in the week but take 30 minutes from A in the Zeitkonto.
-await refused(pending, [], { addedBreaks: [{ start: at('13:00'), end: at('13:30') }] });
+await refused(pending, [], 'block_changes_other_time', {
+  addedBreaks: [{ start: at('13:00'), end: at('13:30') }],
+});
 
 begin();
 enter('clock_in', '20:00', jobId);

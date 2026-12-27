@@ -1,4 +1,8 @@
-import type { FailureFacts, FailureSentence } from '@werkflow/copy/action-messages';
+import {
+  BLOCK_SAVE_FAILURE_MESSAGES,
+  type FailureFacts,
+  type FailureSentence,
+} from '@werkflow/copy/action-messages';
 import { formatBerlin, formatBerlinTime } from '@/lib/utils';
 
 // The one home of the time rule sentences (lib/time-tracking/validation.ts).
@@ -15,6 +19,7 @@ export const CHANGES_BY_CORRECTION_ONLY =
 
 /** Codes whose sentence names nothing but the rule. */
 const RULE_SENTENCES = {
+  ...BLOCK_SAVE_FAILURE_MESSAGES,
   clock_in_during_break:
     'Während einer laufenden Pause kann kein manueller Arbeitsbeginn hinzugefügt werden.',
   clock_in_while_working:

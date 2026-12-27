@@ -16,9 +16,9 @@ import {
   brokenClock,
   brokenDayRule,
   keepsOtherWork,
-  preservesOtherTime,
   keptEntries,
   newBreakEntries,
+  otherTimeRefusal,
   removesOnlyWholeBreaks,
   type BlockEdit,
 } from './entry-block-rules';
@@ -164,7 +164,8 @@ export async function refuseBlockEdit(
   }
   const before = { week: shown, period: days.period(recorded) };
   const after = { week: stampedDays.map((day) => timeOnDay(edit, day, saved)), period: days.period(saved) };
-  return preservesOtherTime(edit, before, after, newBreaks) ? null : blockRefusal('validation_failed');
+  const refusal = otherTimeRefusal(edit, before, after, newBreaks);
+  return refusal && { success: false, ...refusal };
 }
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */
