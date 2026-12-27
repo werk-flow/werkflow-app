@@ -100,13 +100,11 @@ jobs:
     secrets: inherit
 
   dev:
-    name: DEV holds the migrations
+    name: Check staging migrations
     needs: candidate
-    # PROD receives a migration only after staging.yml applied it to DEV with the same
-    # `db push --include-all`, so DEV proves an out-of-order migration first. Outside the production
-    # environment: a token that may only read DEV's database reads DEV's ledger through the
-    # read-only query endpoint, and no PROD secret is in this job. SUPABASE_ACCESS_TOKEN, which
-    # deploys to PROD too, never gets database read.
+    # Staging runs the same `db push --include-all` first, even for out-of-order migrations.
+    # This job has no production secrets. Use a staging-only reader because
+    # SUPABASE_ACCESS_TOKEN deploys to production too and has no database read.
     if: needs.candidate.outputs.release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -118,11 +116,11 @@ jobs:
           sparse-checkout: |
             .github/scripts
             supabase/migrations
-      - name: Check that DEV holds every migration of the candidate
+      - name: Check every candidate migration against staging
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
-          DEV_PROJECT_REF: mbkkzuqjbdvzelqvuzcn
-        run: bash .github/scripts/dev-holds-migrations.sh
+          STAGING_PROJECT_REF: mbkkzuqjbdvzelqvuzcn
+        run: bash .github/scripts/staging-holds-migrations.sh
 
   audit:
     name: Audit dependencies
@@ -153,8 +151,6 @@ jobs:
   release:
     name: Release main
     needs: [candidate, full, dev, audit]
-    # Ships only when the candidate had a green full run or its own full run passed, DEV holds its
-    # migrations, and the audit of its dependencies passed.
     if: >-
       !cancelled() && needs.candidate.result == 'success'
       && needs.candidate.outputs.release == 'true' && !inputs.dry_run && needs.dev.result == 'success'
@@ -216,7 +212,7 @@ jobs:
 
       # Migrations first, so production code never runs ahead of its schema. They are
       # expand-only, so the running production build keeps working against the new schema.
-      # --include-all as on DEV: the job `dev` found every one of them in DEV's ledger.
+      # Use --include-all as on staging.
       # Before PROD's first migration: rollback.yml's schema guard reads this tag, so a release that
       # fails after applying some migrations still says how far PROD's schema went.
       - name: Record the migration attempt
