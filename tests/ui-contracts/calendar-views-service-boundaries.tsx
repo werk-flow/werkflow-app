@@ -119,3 +119,7 @@ export const setJobParkingContext = unexpectedWrite;
 export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
   return hold({ kind: 'unpark', id: 'unpark', input });
 }
+
+// These contracts exercise the reads and dialogs without persisting dispatch changes.
+export const previewBatchReschedule = unexpectedWrite;
+export const batchReschedule = unexpectedWrite;
