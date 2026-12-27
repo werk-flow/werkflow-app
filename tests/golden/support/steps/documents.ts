@@ -140,7 +140,8 @@ export const FOLDER_UPLOAD_FIXTURE_NAME = 'folder-upload';
 
 /** The contextual „Dokumente & Bilder“ frame; its loading skeleton is a status, not this region. */
 export function documentsRegion(scope: Page | Locator): Locator {
-  return scope.getByRole('region', { name: SHARED_COPY.region.documents, exact: true });
+  const label = escapeRegExp(SHARED_COPY.region.documents);
+  return scope.getByRole('region', { name: new RegExp(`^${label}(?:\\s+(?:\\d+|\\(\\d+\\)))?$`) });
 }
 
 /** The file input of the contextual frame's upload toolbar. */
