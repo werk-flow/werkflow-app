@@ -1,3 +1,4 @@
+import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
@@ -11,19 +12,32 @@ export type Owner = { readonly userId: string; readonly organizationId: string }
 export type KeptDay = {
   readonly day: FieldSyncToday;
   readonly confirmedAt: string | null;
-  readonly refusedJobs?: readonly string[];
 };
 
-const writeDay = (database: Database, { day, confirmedAt, refusedJobs }: KeptDay) =>
-  database.run(
+const refusedRows = z.array(z.object({ job_id: z.string() }));
+
+/** The clock can lose access before the first day arrives. Only the IDs need to survive that case. */
+async function readRefusals(database: Database, { userId, organizationId }: Owner): Promise<string[]> {
+  const rows = await database.all(
+    `SELECT value AS job_id FROM day_snapshots, json_each(snapshot, '$.refusedJobs')
+     WHERE user_id = ? AND organization_id = ? AND valid_until > ?`,
+    [userId, organizationId, Date.now()],
+  );
+  return refusedRows.parse(rows).map((row) => row.job_id);
+}
+
+function writeDay(database: Database, owner: Owner, kept: KeptDay | null, refusedJobs: readonly string[]) {
+  const until = kept ? Date.parse(kept.day.validUntil) : getLocalDayEnd(new Date(Date.now())).getTime() + 1;
+  return database.run(
     'INSERT OR REPLACE INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
     [
-      day.userId,
-      day.organizationId,
-      Date.parse(day.validUntil),
-      JSON.stringify({ ...day, confirmedAt, refusedJobs }),
+      owner.userId,
+      owner.organizationId,
+      until,
+      JSON.stringify({ ...kept?.day, confirmedAt: kept?.confirmedAt, refusedJobs }),
     ],
   );
+}
 
 const rowSchema = z.object({ snapshot: z.string() });
 
@@ -33,11 +47,11 @@ export function createDayStore(device: DeviceStore) {
    * Keeps `day` in place of every other one: a phone holds the day of one person. Call it only while that
    * person's session lives. The wipe at its end then waits behind this write and takes the day along.
    */
-  const save = (kept: KeptDay): Promise<void> =>
+  const save = (kept: KeptDay, refusedJobs: readonly string[] = []): Promise<void> =>
     device.use((database) =>
       inTransaction(database, async () => {
         await database.exec('DELETE FROM day_snapshots');
-        await writeDay(database, kept);
+        await writeDay(database, kept.day, kept, refusedJobs);
       }),
     );
 
@@ -58,8 +72,8 @@ export function createDayStore(device: DeviceStore) {
       // A day in the shape of another app version is none. The server's next answer replaces it.
       const stored = storedDaySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data;
       if (!stored) return null;
-      const { confirmedAt, refusedJobs, ...day } = stored;
-      return { day, confirmedAt, ...(refusedJobs && { refusedJobs }) };
+      const { confirmedAt, ...day } = stored;
+      return { day, confirmedAt };
     });
 
   /** Deletes what the phone keeps only to show it: every stored day and work pack, and each clock no unsent time stands on. */
@@ -75,23 +89,22 @@ export function createDayStore(device: DeviceStore) {
     );
 
   /** Redact both sources before attempting physical deletion. Failed cleanup must not restore either. */
-  const refuseJob = ({ userId, organizationId }: Owner, jobId: string, kept: KeptDay | null) =>
+  const refuseJob = (owner: Owner, jobId: string, kept: KeptDay | null, refusedJobs: readonly string[]) =>
     device.use((database) =>
       inTransaction(database, async () => {
         await database.run(
           "UPDATE work_packs SET valid_until = 0, pack = 'null' WHERE user_id = ? AND organization_id = ? AND job_id = ?",
-          [userId, organizationId, jobId],
+          [owner.userId, owner.organizationId, jobId],
         );
-        if (kept) await writeDay(database, kept);
-        else
-          await database.run(
-            "UPDATE day_snapshots SET snapshot = 'null', valid_until = 0 WHERE user_id = ? AND organization_id = ?",
-            [userId, organizationId],
-          );
+        const ids = kept
+          ? refusedJobs
+          : [...new Set([...(await readRefusals(database, owner)), ...refusedJobs])];
+        await writeDay(database, owner, kept, ids);
       }),
     );
 
-  return { save, read, wipe, refuseJob, startNew: device.replace };
+  const refusals = (owner: Owner) => device.use((database) => readRefusals(database, owner));
+  return { save, read, wipe, refusals, refuseJob, startNew: device.replace };
 }
 
 export type DayStore = ReturnType<typeof createDayStore>;
