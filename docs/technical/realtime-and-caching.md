@@ -15,11 +15,10 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 ### Add Realtime data
 
-1. Confirm a route refresh falls short.
-2. In the migration: add the table to the `supabase_realtime` publication, publish INSERT and UPDATE only, create the unique `(id, organization_id)` index `<table>_replident_idx` (unless a unique constraint provides one), set `REPLICA IDENTITY USING INDEX` on it, and add the `emit_realtime_deletion` trigger with the `app.deleting_organization_ids` WHEN clause of `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`, so an organization's deletion skips it (`supabase/tests/realtime_deletions.sql`). A table whose rows belong to one person, read through a select-own policy, gets no trigger: a notice reaches every member. List it in `OWN_USER_REALTIME_TABLES`.
-3. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check`; it fails until the migration and the list agree, and on FULL identity.
-
-Wrong turn: publishing a ledger or link table. Publish the mutable owning root, so one row signals one authoritative read.
+1. Confirm a route refresh falls short. Publish the mutable root, never its ledger or links. Grant `authenticated` SELECT on `organization_id`.
+2. Add the table to `supabase_realtime` (INSERT and UPDATE only). Set `REPLICA IDENTITY USING INDEX` on a unique `(id, organization_id)` index. Reuse a constraint or create `<table>_replident_idx`.
+3. Copy the `emit_realtime_deletion` trigger and its organization teardown guard from `20271222120085_profile_signals.sql`. For select-own rows, omit the trigger and list the table in `OWN_USER_REALTIME_TABLES`. Notices reach every member.
+4. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check` for publication, filter and identity errors.
 
 ### Add a list
 
@@ -128,11 +127,12 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ## Realtime model
 
-- The transport is `postgres_changes` on one channel per organization. `components/realtime/realtime-provider.tsx` owns the channel and binds every table in `REALTIME_TABLES`. WerkFlow support's provider (`SupportRealtimeProvider`) binds only the user's rows of `problem_report_signals`.
-- Events are invalidation signals that never authorize a record read. A client-supplied organization filter is no authorization boundary.
+- `components/realtime/realtime-provider.tsx` filters every `REALTIME_TABLES` binding on one `postgres_changes` channel per organization. `SupportRealtimeProvider` binds only the user's `problem_report_signals`.
+- A profile edit writes `profile_signals` in the same transaction for each membership. Current members receive the profile id and read the details again. Profile and membership deletions reach those listeners even before the first edit. The previous release still needs `profiles` in the publication.
+- Neither an event nor a client filter authorizes a read.
 - An INSERT or UPDATE event reaches a receiver only while it may select the primary key, and carries only the columns it may select. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
 - Supabase applies RLS to INSERT and UPDATE events, not to raw DELETE events, so the publication carries only those two. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire and are no replay log. Application and publication changes roll out together.
-- Each feature publishes the mutable rows that signal a new authoritative read. Immutable revisions, links and ledgers stay unpublished and touch an owning root ([data model](data-model.md)). A published row never becomes a second cache. Employees cannot select customers, sites or contacts. An edit their job page shows writes one `job_equipment_signals` row per affected employee; the save survives its failure. A provider mounted on every page filters events to the rows it shows.
+- Immutable revisions, links and ledgers touch a published root ([data model](data-model.md)). Published rows never serve as a cache. Employees cannot select customers, sites or contacts. An edit their job page shows writes one `job_equipment_signals` row per affected employee; the save survives its failure. A provider mounted on every page filters events to the rows it shows.
 - The project-detail delete-exit watcher alone may use the raw event.
 - WerkFlow KI's chat is the owner's exception (decision 31) to the Broadcast ban: a private topic per thread, sent by the server, joined only by its author through `components/ki/use-ki-live.ts` ([AI automations](../features/ai-automations.md)).
 

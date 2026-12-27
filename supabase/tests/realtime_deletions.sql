@@ -84,6 +84,21 @@ insert into auth.users(id,instance_id,aud,role,email,encrypted_password,email_co
 ('57000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','realtime-admin@example.test','',now(),'{}','{"first_name":"Synthetic","last_name":"Admin"}',now(),now()),
 ('57000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000000','authenticated','authenticated','realtime-member@example.test','',now(),'{}','{"first_name":"Synthetic","last_name":"Member"}',now(),now()),
 ('57000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000000','authenticated','authenticated','realtime-outsider@example.test','',now(),'{}','{"first_name":"Synthetic","last_name":"Outsider"}',now(),now());
+
+-- Only a profile write can create a signal, even for the service role.
+do $$ begin
+  if has_table_privilege('anon', 'public.profile_signals', 'SELECT')
+    or has_table_privilege('authenticated', 'public.profile_signals', 'INSERT,UPDATE,DELETE,TRUNCATE')
+    or has_table_privilege('service_role', 'public.profile_signals', 'INSERT,UPDATE,DELETE,TRUNCATE')
+    or has_function_privilege('authenticated', 'app_private.signal_profile_change()', 'EXECUTE')
+    or has_function_privilege('service_role', 'app_private.signal_profile_change()', 'EXECUTE')
+  then raise exception 'profile_signal_grants_allow_direct_access'; end if;
+
+  update public.profiles set first_name = 'Before joining' where id = '57000000-0000-0000-0000-000000000002';
+  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002')
+  then raise exception 'profile_change_without_membership_sent_signal'; end if;
+end $$;
+
 set local role service_role;
 insert into public.organizations(id,name,admin_id,unique_code) values
 ('57000000-0000-0000-0000-000000000010','Realtime synthetic','57000000-0000-0000-0000-000000000001','RTSQLA'),
@@ -119,6 +134,56 @@ do $$ begin
   exception when insufficient_privilege then null; end;
 end $$;
 
+-- The employee can change their own name. Only a member of that organization sees the signal.
+update public.profiles set first_name = 'Changed' where id = '57000000-0000-0000-0000-000000000002';
+select set_config('request.jwt.claims','{"sub":"57000000-0000-0000-0000-000000000003","role":"authenticated"}',true);
+do $$ begin
+  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002')
+  then raise exception 'foreign_member_reads_profile_signal'; end if;
+end $$;
+select set_config('request.jwt.claims','{"sub":"57000000-0000-0000-0000-000000000001","role":"authenticated"}',true);
+do $$ begin
+  if not exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002'
+    and organization_id = '57000000-0000-0000-0000-000000000010')
+  then raise exception 'member_missed_profile_name_change'; end if;
+end $$;
+
+reset role;
+insert into public.organization_members(organization_id,user_id,role) values
+('57000000-0000-0000-0000-000000000011','57000000-0000-0000-0000-000000000002','employee');
+do $$
+declare
+  person constant uuid := '57000000-0000-0000-0000-000000000002';
+  previous tid[];
+  field text;
+begin
+  update public.profiles set last_name = 'Both' where id = person;
+  if (select count(*) from public.profile_signals where id = person) is distinct from 2
+  then raise exception 'profile_change_did_not_reach_both_organizations'; end if;
+
+  -- now() is constant within this test transaction. Each actual update moves the row.
+  select array_agg(ctid) into previous from public.profile_signals where id = person;
+  update public.profiles set updated_at = clock_timestamp(), first_name = first_name where id = person;
+  if exists (select 1 from public.profile_signals where id = person and not (ctid = any(previous)))
+  then raise exception 'unchanged_profile_sent_signal'; end if;
+
+  foreach field in array array['avatar_path', 'email', 'avatar_removed', 'login_deleted_at'] loop
+    if field = 'avatar_path' then
+      update public.profiles set avatar_path = 'example.png' where id = person;
+    elsif field = 'email' then
+      update public.profiles set email = null where id = person;
+    elsif field = 'avatar_removed' then
+      update public.profiles set avatar_path = null where id = person;
+    else
+      update public.profiles set login_deleted_at = now() where id = person;
+    end if;
+    if (select count(*) from public.profile_signals where id = person and not (ctid = any(previous))) is distinct from 2
+    then raise exception 'profile_change_missed_organization: %', field; end if;
+    select array_agg(ctid) into previous from public.profile_signals where id = person;
+  end loop;
+end $$;
+
+select set_config('request.jwt.claims','{"sub":"57000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
 set local role service_role;
 delete from public.organization_members where organization_id='57000000-0000-0000-0000-000000000010'
   and user_id='57000000-0000-0000-0000-000000000002';
@@ -152,6 +217,16 @@ do $$ declare removed integer; begin
 end $$;
 
 reset role;
+do $$ begin
+  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002'
+      and organization_id = '57000000-0000-0000-0000-000000000010')
+  then raise exception 'removed_membership_retained_profile_signal'; end if;
+  delete from public.profiles where id = '57000000-0000-0000-0000-000000000002';
+  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002')
+    or not exists (select 1 from public.realtime_deletions where table_name = 'profile_signals'
+      and organization_id = '57000000-0000-0000-0000-000000000011' and row_id = '57000000-0000-0000-0000-000000000002')
+  then raise exception 'deleted_profile_signal_not_invalidated'; end if;
+end $$;
 delete from public.organizations where id in ('57000000-0000-0000-0000-000000000010','57000000-0000-0000-0000-000000000011');
 do $$ begin
   if exists(select 1 from public.realtime_deletions where organization_id in ('57000000-0000-0000-0000-000000000010','57000000-0000-0000-0000-000000000011')) then raise exception 'organization_cascade_retained_invalidations'; end if;

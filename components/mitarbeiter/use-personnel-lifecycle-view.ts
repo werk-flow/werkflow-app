@@ -79,7 +79,7 @@ export function usePersonnelLifecycleView(initialData: PersonnelLifecycleView) {
       'personnel_onboarding_requirements',
       'employee_records',
       'organization_members',
-      'profiles',
+      'profile_signals',
       'documents',
       'jobs',
       'job_assignments',

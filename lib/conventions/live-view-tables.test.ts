@@ -13,7 +13,8 @@ const findings = (() => {
   const probe = liveTableProbe({
     files,
     host: repositorySources,
-    published: REALTIME_TABLES,
+    // Keep checking profile reads even after profiles leaves the publication.
+    published: [...REALTIME_TABLES, 'profiles'],
     functions: latestDatabaseFunctions(committedMigrations()),
   });
 
