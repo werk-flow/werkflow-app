@@ -326,14 +326,13 @@ test('the whole now dot stays centred below the pinned hour axis through zoom an
     `data:image/png;base64,${strip.toString('base64')}`,
   );
   expect(painted).toBe(8);
-  await scroller.evaluate((el) => {
-    el.scrollLeft += 20;
-  });
-  await expect(marker).toBeHidden();
-  await scroller.evaluate((el) => {
-    el.scrollLeft -= 20;
-  });
-  await expect(marker).toBeVisible();
+  // One pixel puts the line's right edge exactly against the rail, with no visible area.
+  for (const shift of [1, 20]) {
+    await scroller.evaluate((el, dx) => el.scrollBy(dx, 0), shift);
+    await expect(marker).toBeHidden();
+    await scroller.evaluate((el, dx) => el.scrollBy(dx, 0), -shift);
+    await expect(marker).toBeVisible();
+  }
 });
 
 test('a short visit keeps its true extent and a keyboard path at 768', async ({ page }) => {

@@ -168,9 +168,10 @@ function watchNowLine(line: HTMLDivElement | null) {
   if (!line || !root || !(dot instanceof HTMLElement)) return;
   const observer = new IntersectionObserver(
     ([entry]) => {
-      dot.hidden = !entry?.isIntersecting;
+      dot.hidden = !entry?.intersectionRatio;
     },
-    { root, rootMargin: `0px 0px 0px -${DAY_NAME_COLUMN_PX}px` },
+    // Edge contact counts as intersecting. Report the first visible fraction of the line.
+    { root, rootMargin: `0px 0px 0px -${DAY_NAME_COLUMN_PX}px`, threshold: Number.EPSILON },
   );
   observer.observe(line);
   return () => observer.disconnect();
