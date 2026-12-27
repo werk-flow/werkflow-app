@@ -14,6 +14,7 @@ import {
   readOwnSicknessContract,
   readRecordSicknessContract,
 } from './absence-service-boundaries';
+import { readOwnVacationContract, readVacationDaysContract } from './own-vacation-service-boundaries';
 import { readPlannedVisitsContract } from './correction-timeline-boundaries';
 import {
   readSignatureViewContract,
@@ -42,6 +43,7 @@ import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
 import { readEquipmentContract } from './equipment-actions-boundaries';
+import { readSubstituteAbsencesContract } from './personnel-settings-service-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 declare global {
@@ -103,8 +105,6 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   )
     return readTimeApprovalContract(kind);
   if (kind === 'time-correction-planned-visits') return readPlannedVisitsContract(input);
-  // The contract asks for a single day.
-  if (kind === 'vacation-days-preview') return { success: true, totalDays: 1 };
   if (kind === 'job-material-lines') return readMaterialLinesContract();
   if (kind === 'maintenance-evidence-options') return readMaintenanceEvidenceContract();
   if (kind === 'shop-choices') return readShopChoicesContract(signal);
@@ -114,6 +114,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'absence-affected-visits')
     return readAffectedVisitsContract(absenceAffectedVisitsInputSchema.parse(input));
   if (kind === 'own-sickness-reports') return readOwnSicknessContract();
+  if (kind === 'own-vacation-overview') return readOwnVacationContract();
+  if (kind === 'vacation-days-preview') return readVacationDaysContract();
   if (kind === 'sickness-reports-for-record') return readRecordSicknessContract();
   if (kind === 'time-entries') return readBreakRuleWeekEntries(input);
   // No contract waits for an own correction or submission.
@@ -145,6 +147,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
   if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

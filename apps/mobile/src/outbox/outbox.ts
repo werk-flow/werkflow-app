@@ -134,12 +134,14 @@ export function createOutbox({
    * Runs `work`, which deletes events, after the send in flight and before the next one: the server may still
    * record what is on its way (decision 0010, invariant 6). What stays is sent afterwards.
    */
-  function betweenSends(work: () => Promise<void>): Promise<void> {
+  function betweenSends(work: () => Promise<void>) {
     deletions += 1;
-    return inLine(work).finally(() => {
+    const turn = line;
+    const done = inLine(work).finally(() => {
       deletions -= 1;
       void send();
     });
+    return { turn, done };
   }
   async function run(): Promise<void> {
     while (again) {

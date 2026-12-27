@@ -2,7 +2,7 @@ import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { chainPill, CLOCK_LOADING, MARKER_LABELS } from '@/clock-messages';
+import { CLOCK_LOADING, MARKER_LABELS } from '@/clock-messages';
 import { needsReview } from '@/clock/clock';
 import { withJobNames } from '@/clock/job-names';
 import { CLOCK_SYMBOLS, ClockNotices, ClockReview } from '@/components/clock-parts';
@@ -11,7 +11,7 @@ import { ButtonRow } from '@/components/ui/button';
 import { Figure } from '@/components/ui/figure';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Text } from '@/components/ui/text';
-import { CHAIN_PILLS } from '@/components/unsent-time-panel';
+import { ChainPill } from '@/components/unsent-time-panel';
 import { useNow } from '@/components/use-now';
 import { activityLine, endFailed, endQuestion, jobLine, NO_TOTAL, TOTAL } from '@/heute-messages';
 import { cardActions, cardFigure, type CardAction } from '@/heute/time-card';
@@ -34,11 +34,8 @@ function Total({ clock }: { clock: LiveClockState }) {
 /** Why the shown time is not the server's answer yet, in a word: the marker of the sheet, or its panel's pill. */
 function Marker() {
   const { shown } = useClock();
-  const { view } = useUnsentTime();
-  if (view) {
-    const { state, label } = chainPill(view, shown, false);
-    return <StatusPill state={CHAIN_PILLS[state]} label={label} />;
-  }
+  const { view, change } = useUnsentTime();
+  if (view) return <ChainPill view={view} change={change} outdated={false} />;
   return shown.marker && <StatusPill state={shown.marker} label={MARKER_LABELS[shown.marker]} />;
 }
 

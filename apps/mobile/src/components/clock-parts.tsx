@@ -1,5 +1,5 @@
 import type { ClockActionIcon } from '@werkflow/copy/clock-actions';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   CLOCK_FAILED,
   NEEDS_REVIEW,
@@ -61,10 +61,12 @@ export function ClockNotices({
 
 /** A session the phone can only show: its steps are on the web. */
 export function ClockReview() {
+  const [webError, setWebError] = useState<string | null>(null);
   return (
     <>
       <Banner tone="info" message={NEEDS_REVIEW} />
-      <Button variant="outline" label={OPEN_ON_WEB} onPress={openTimeOnWeb} />
+      {webError && <Banner tone="error" message={webError} />}
+      <Button variant="outline" label={OPEN_ON_WEB} onPress={() => void openTimeOnWeb().then(setWebError)} />
     </>
   );
 }

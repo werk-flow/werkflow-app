@@ -19,7 +19,7 @@ function WeekArrow({ href, label, children }: { href: string | null; label: stri
 }
 
 /** The week on screen with the way to its neighbours. `monday` is null while the week loads. */
-export function OnCallWeekSwitch({ monday }: { monday: string | null }) {
+export function OnCallWeekSwitch({ monday, handover }: { monday: string | null; handover?: ReactNode }) {
   return (
     <nav aria-label="Woche wählen" className="flex flex-wrap items-center gap-2">
       <WeekArrow href={monday && weekHref(addLocalDays(monday, -7))} label="Vorige Woche">
@@ -44,6 +44,7 @@ export function OnCallWeekSwitch({ monday }: { monday: string | null }) {
           Diese Woche
         </Button>
       )}
+      {handover && <div className="md:hidden">{handover}</div>}
     </nav>
   );
 }

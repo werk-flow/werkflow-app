@@ -26,6 +26,7 @@ import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
 import { cn } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SidebarProfileCard } from '@/components/sidebar/sidebar-profile-card';
+import { LogoImage } from '@/components/shared/logo-image';
 import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { AttentionCountProvider, useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
@@ -40,7 +41,7 @@ import { PhoneTabBar } from './phone-tab-bar';
 import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { isNavItemActive, navItemsFor, type NavGroupName, type NavItem } from './sidebar-nav-items';
 import { ServerNavEntryContext, useShownServerNavEntries, type ServerNavEntry } from './server-nav-entry';
-import { SidebarLogoImage, SidebarSkeleton } from './sidebar-skeleton';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 const OrganizationSwitcher = dynamic(
   () => import('@/components/organization/organization-switcher').then((mod) => mod.OrganizationSwitcher),
@@ -169,7 +170,7 @@ function SidebarContent({ onNavigate, onReport, desktop }: SidebarPresses & { de
     <>
       <div className="flex h-8 shrink-0 items-center justify-between px-2">
         <Link href="/dashboard" onClick={handleNavClick} className="flex items-center rounded-sm">
-          <SidebarLogoImage />
+          <LogoImage ground="dark" className="h-6" />
         </Link>
         {desktop && <ProblemReportButton placement="sidebar" />}
       </div>

@@ -1,4 +1,4 @@
-// `@/lib/on-call/actions` for the Bereitschaft dialogs.
+// `@/lib/on-call/actions` for the Bereitschaft week and its dialogs.
 import type { ActionResult } from '@/lib/action-result';
 import { holdWrite } from './held-write-boundary';
 
@@ -13,3 +13,4 @@ function heldSave(kind: string) {
 export const planOnCallShift = heldSave('plan-on-call-shift');
 export const changeOnCallShift = heldSave('change-on-call-shift');
 export const handOverOnCallShift = heldSave('hand-over-on-call-shift');
+export const endOnCallShift = heldSave('end-on-call-shift');

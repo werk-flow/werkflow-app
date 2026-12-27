@@ -228,9 +228,9 @@ test('an office edit refuses the old travel time and the next read shows the new
   expect(Date.parse((await travel()).entry.timestamp) - Date.parse(entry.timestamp)).toBe(10 * 60000);
 });
 
-test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {
+async function clockPhone(name: string) {
   await network(true);
-  const { session, client } = await phoneOf('funkloch');
+  const { session, client } = await phoneOf(name);
   const store = createOutboxStore(createDeviceStore(memoryDatabase().parts));
   const outbox = createOutbox({ session, client, store, createId: () => crypto.randomUUID() });
   const clock = async () => {
@@ -248,6 +248,22 @@ test('the clock starts clocked out, records each tap once, and refuses while the
     const { state } = await clock();
     return [state.status, state.activeJobInfo?.title];
   };
+  return { clock, press, client };
+}
+
+test('changing organization leaves the first clock running and the second clocked out', async () => {
+  const { clock, press, client } = await clockPhone('zweibetriebe');
+  const first = (await clock()).state.organizationId;
+  await press('start', { kind: 'work', allocationKind: 'unallocated', jobId: null });
+  expect((await clock()).state.status).toBe('working');
+  expect(await client.chooseOrganization('20000000-0000-4000-8000-000000000002')).toBe('chosen');
+  expect((await clock()).state.status).toBe('clocked_out');
+  expect(await client.chooseOrganization(first)).toBe('chosen');
+  expect((await clock()).state.status).toBe('working');
+});
+
+test('the clock starts clocked out, records each tap once, and refuses while the flow says so', async () => {
+  const { clock, press } = await clockPhone('funkloch');
   const recorded = async () => (await fetch(`${supabaseOf('test').url}/stand-in/time`)).json();
   const jobId = 'c0000000-0000-4000-8000-000000000001';
   expect((await clock()).state.status).toBe('clocked_out');

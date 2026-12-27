@@ -11,12 +11,7 @@ import {
   normalizeRealtimeDeletion,
   type RealtimeChangeEvent,
 } from '@/lib/realtime/events';
-import {
-  REALTIME_TABLES,
-  REALTIME_DELETION_TABLE,
-  UNFILTERED_REALTIME_TABLES,
-  type RealtimeTable,
-} from '@/lib/realtime/tables';
+import { REALTIME_TABLES, REALTIME_DELETION_TABLE, type RealtimeTable } from '@/lib/realtime/tables';
 import {
   createListenerRegistry,
   type ListenerRegistry,
@@ -40,8 +35,7 @@ type ChannelBinder = (options: {
 
 /**
  * One binding per table, generated from the single source of truth:
- * a table cannot join Realtime without its organization filter
- * (profiles is the recorded exception). All bindings ride one channel
+ * a table cannot join Realtime without its organization filter. All bindings ride one channel
  * join. Raw DELETE/TRUNCATE are disabled in the database publication;
  * tenant-authorized INSERT invalidations below replace DELETE delivery.
  */
@@ -51,16 +45,13 @@ function bindOrganizationChannel({
   dispatch,
 }: Parameters<ChannelBinder>[0] & { organizationId: string }): void {
   for (const table of REALTIME_TABLES) {
-    const filter = UNFILTERED_REALTIME_TABLES.includes(table)
-      ? undefined
-      : `organization_id=eq.${organizationId}`;
     channel.on(
       'postgres_changes',
       {
         event: '*',
         schema: 'public',
         table,
-        ...(filter ? { filter } : {}),
+        filter: `organization_id=eq.${organizationId}`,
       },
       (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
         if (payload.eventType === 'DELETE') return;

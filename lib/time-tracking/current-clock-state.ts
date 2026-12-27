@@ -23,6 +23,7 @@ import {
 } from './canonical-clock-state';
 import { createActivitySelection } from './segments';
 import { getDayBounds, getUserEntriesForDay } from './action-access';
+import { isInEntryWindow } from './work-sessions';
 
 // The one read of a person's clock state. It checks no access: the caller
 // passes the context it established (the clock's Server Action, the phone's clock read).
@@ -118,7 +119,7 @@ export async function readCurrentClockState(
   const admin = createSupabaseAdminClient();
   const now = new Date();
   const { start: dayStart, end: dayEnd } = getDayBounds(now);
-  // The evening before counts too: a break over midnight goes on with the work before it.
+  // The evening before counts too: a shift over midnight goes on from it.
   const readFrom = new Date(correctionsReadFrom(dayStart.toISOString()));
   const readSince = async (from: Date): Promise<ClockCapture | null> => {
     const [day, applications] = await Promise.all([
@@ -137,15 +138,18 @@ export async function readCurrentClockState(
 
   const legacyEntries = toTimeEntries(todayRows);
   const legacyState = deriveCurrentClockState(legacyEntries);
-  // Today's closed minutes from the records the week reads, the caller's
-  // own only: a reassignment's facts name the person who now holds the
-  // time. The running activity comes from the open session or legacy stream below.
-  const dayEntries = correctedEntriesInWindow(
+  // The records the week reads, the caller's own only: a reassignment's facts
+  // name the person who now holds the time.
+  const entries = correctedEntriesInWindow(
     [...legacyEntries, ...canonicalDay.entries],
     applications,
     organizationId,
-    { fromMs: dayStart.getTime(), toMs: dayEnd.getTime() },
+    { fromMs: readFrom.getTime(), toMs: dayEnd.getTime() },
   ).filter((entry) => entry.userId === userId);
+  // Today's closed minutes. The running activity comes from the open session or legacy stream below.
+  const dayEntries = entries.filter((entry) =>
+    isInEntryWindow(entry, { fromMs: dayStart.getTime(), toMs: dayEnd.getTime() }),
+  );
   const running = canonicalDay.openSession !== null || legacyState.isClockedIn;
   const totals = clockTotalsState(dayEntries, settings, running, now);
   const result = canonicalDay.openSession
@@ -154,6 +158,8 @@ export async function readCurrentClockState(
         totals,
         session: canonicalDay.openSession,
         capture,
+        entries,
+        readFrom,
         readSince,
         now,
       })
