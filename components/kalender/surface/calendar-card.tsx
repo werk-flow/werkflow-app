@@ -155,24 +155,11 @@ function cardTitleLine(
     ? PLANNING_OCCURRENCE_STATUS_LABELS[job.occurrenceStatus]
     : undefined;
   const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <Icon
-        className={cn(
-          'size-3 shrink-0',
-          note ? 'text-calendar-note-foreground' : 'text-calendar-planning-strong',
-        )}
-        aria-hidden="true"
-      />
-      <span
-        className={cn(
-          'min-w-0 font-medium',
-          oneLine ? 'truncate' : size === 'day' ? 'line-clamp-2 text-ellipsis' : 'line-clamp-2 break-words',
-          inactive && 'line-through',
-        )}
-      >
-        {job.title}
-      </span>
+  // On the timeline the marks can move together to a second line. Reserve a
+  // readable title beside the kind icon even when a status needs the full width.
+  const markedDay = size === 'day' && !oneLine && (inactive || locked || alert || job.seriesId);
+  const marks = (
+    <>
       {/* A day timeline card can be too short for its warning chip: its title line always carries the icon,
           clear of the end resize handle that covers the card's last 16 px. */}
       {(oneLine || size === 'day') && alert && (
@@ -188,8 +175,42 @@ function cardTitleLine(
         <Repeat2 className="size-3 shrink-0 opacity-70" role="img" aria-label="Serientermin" />
       )}
       {inactive && statusLabel && (
-        <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">{statusLabel}</span>
+        <span
+          className={cn(
+            'rounded-sm bg-muted px-1 text-xs text-muted-foreground',
+            markedDay ? 'truncate' : 'shrink-0',
+          )}
+          title={markedDay ? statusLabel : undefined}
+        >
+          {statusLabel}
+        </span>
       )}
+    </>
+  );
+  return (
+    <span className={cn('flex min-w-0 items-center', markedDay ? 'flex-wrap gap-x-1' : 'gap-1')}>
+      <Icon
+        className={cn(
+          'size-3 shrink-0',
+          note ? 'text-calendar-note-foreground' : 'text-calendar-planning-strong',
+        )}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          'min-w-0 font-medium',
+          markedDay && 'w-8 grow',
+          oneLine || markedDay
+            ? 'truncate'
+            : size === 'day'
+              ? 'line-clamp-2 text-ellipsis'
+              : 'line-clamp-2 break-words',
+          inactive && 'line-through',
+        )}
+      >
+        {job.title}
+      </span>
+      {markedDay ? <span className="ml-auto flex max-w-full items-center gap-1">{marks}</span> : marks}
       {size === 'month' && job.jobNumber && (
         <span className="ml-auto hidden shrink-0 tabular-nums text-xs opacity-70 sm:inline">
           {job.jobNumber}

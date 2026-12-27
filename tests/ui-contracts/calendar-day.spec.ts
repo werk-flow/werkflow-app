@@ -296,6 +296,44 @@ test('the whole now dot stays centred below the pinned hour axis through zoom an
   await expect.poll(() => axis.evaluate((el) => el.clientWidth)).toBeGreaterThan(initial);
   expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await measure()).toEqual(expected);
+
+  // The bounding box alone misses a sticky name cell painting over the disc.
+  const rail = grid.getByRole('columnheader', { name: 'Mitarbeiter' });
+  const edge = await rail.evaluate((cell) => cell.getBoundingClientRect().right);
+  const x = await indicator.evaluate((el) => el.getBoundingClientRect().x + 1);
+  await scroller.evaluate((el, shift) => {
+    el.scrollLeft += shift;
+  }, x - edge);
+  const marker = indicator.locator('div');
+  const dot = await marker.boundingBox();
+  if (!dot) throw new Error('Missing now dot at the name column');
+  expect(dot.x + 4).toBeCloseTo(edge, 0);
+  const strip = await page.screenshot({
+    clip: { x: dot.x, y: dot.y + 3, width: 8, height: 1 },
+    scale: 'css',
+  });
+  const painted = await page.evaluate(
+    async (source) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const context = new OffscreenCanvas(8, 1).getContext('2d');
+      if (!context) throw new Error('Missing pixel reader');
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, 8, 1).data;
+      return pixels.filter((red, i) => i % 4 === 0 && red > (pixels[i + 1] ?? 0)).length;
+    },
+    `data:image/png;base64,${strip.toString('base64')}`,
+  );
+  expect(painted).toBe(8);
+  await scroller.evaluate((el) => {
+    el.scrollLeft += 20;
+  });
+  await expect(marker).toBeHidden();
+  await scroller.evaluate((el) => {
+    el.scrollLeft -= 20;
+  });
+  await expect(marker).toBeVisible();
 });
 
 test('a short visit keeps its true extent and a keyboard path at 768', async ({ page }) => {
@@ -329,6 +367,7 @@ for (const width of [72, 86, 129]) {
   test(`a ${width} px day visit shows its time, customer and address inside the shortest lane`, async ({
     page,
   }) => {
+    await page.getByRole('button', { name: 'Mit Ausgeschiedenem' }).click();
     await page.setViewportSize({ width: 1920, height: 900 });
     await page.addStyleTag({ content: appFonts() });
     await boardScroller(page).evaluate((el, hour) => {
@@ -339,6 +378,15 @@ for (const width of [72, 86, 129]) {
     await expect.poll(async () => (await visit.boundingBox())?.width).toBe(width);
     await visit.scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const title of ['Entfallener Termin', 'Frühe Kontrolle']) {
+      const marked = card(page, title);
+      await expect(marked).toHaveAccessibleName(
+        title === 'Frühe Kontrolle' ? /begonnen.*Ausgeschieden/ : /Entfallener Termin/,
+      );
+      if (title === 'Entfallener Termin') await expect(marked.getByText('Abgesagt')).toBeVisible();
+      const bounds = await marked.getByText(title, { exact: true }).boundingBox();
+      expect(bounds?.width, title).toBeGreaterThanOrEqual(32);
+    }
     const box = await visit.boundingBox();
     if (!box) throw new Error('Missing visit');
     expect(box.height).toBeLessThanOrEqual(90);

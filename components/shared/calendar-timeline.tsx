@@ -161,17 +161,33 @@ export function timelineHandle(
   );
 }
 
+/** The dot can overhang the rail, but must disappear once its line passes behind the names. */
+function watchNowLine(line: HTMLDivElement | null) {
+  const root = line?.closest('[data-calendar-scroll-container]');
+  const dot = line?.firstElementChild;
+  if (!line || !root || !(dot instanceof HTMLElement)) return;
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      dot.hidden = !entry?.isIntersecting;
+    },
+    { root, rootMargin: `0px 0px 0px -${DAY_NAME_COLUMN_PX}px` },
+  );
+  observer.observe(line);
+  return () => observer.disconnect();
+}
+
 /** The line scrolls with the hours. Its disc sticks to the bottom edge of the axis. */
 export function NowIndicator({ offset }: { offset: number }) {
   return (
     <div
       aria-hidden="true"
+      ref={watchNowLine}
       data-calendar-now=""
       className="pointer-events-none absolute inset-y-0 bg-calendar-now transition-none"
       style={{ left: Math.round(offset) - 1, width: 2 }}
     >
       <div
-        className="sticky size-2 rounded-full bg-calendar-now"
+        className={cn('sticky size-2 rounded-full bg-calendar-now', CALENDAR_LAYER_CLASS.overlay)}
         style={{ top: AXIS_HEIGHT, marginLeft: -3 }}
       />
     </div>

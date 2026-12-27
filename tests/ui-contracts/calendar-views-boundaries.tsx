@@ -592,8 +592,13 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   );
 }
 
-/** The day after Erik Lindner's exit: he has no row, and two shared visits still name him. */
-const dayLeaverJobs = [
+/** After Erik Lindner's exit, shared visits still name him beside their other status marks. */
+const dayLeaverJobs: CalendarJob[] = [
+  {
+    ...visit('Entfallener Termin', 'o-cancelled', '2026-09-08', '11:00', ['r1'], ['worker']),
+    occurrenceStatus: 'cancelled',
+  },
+  visit('Frühe Kontrolle', 'o-early', '2026-09-08', '07:00', ['r-erik', 'r1'], ['worker-erik', 'worker']),
   visit(
     'Heizung zu zweit am Tag',
     'o-day-shared',
