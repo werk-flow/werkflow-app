@@ -1,5 +1,6 @@
 -- A discard and a duplicate registration of the same upload take turns on the document id, so
--- a discarded signature never comes back. The signature, the grants and every refusal stay.
+-- a discarded signature never comes back. The function also rechecks its actor, as every
+-- privileged function does. Its signature, grants and refusals stay.
 create or replace function public.discard_work_artifact_signature_upload(
   p_actor_id uuid,
   p_organization_id uuid,
@@ -14,6 +15,10 @@ declare
   v_upload public.work_artifact_signature_uploads;
   v_document public.documents;
 begin
+  -- Holds the actor's access until commit: a suspension waits or is seen here.
+  if app_private.effective_member_role(p_organization_id, p_actor_id) is null then
+    raise exception 'work_artifact_signature_not_discardable';
+  end if;
   -- A registration takes this lock before it reads the deletion audit. Without it, a duplicate
   -- registration that read before this commit writes the document again afterwards.
   perform app_private.lock_document_id(p_document_id);
