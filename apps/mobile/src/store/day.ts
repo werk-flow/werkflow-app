@@ -38,8 +38,7 @@ export function createDay({
   // A membership recheck can return the very same assignment that the job endpoint just refused.
   const refused = new Map<string, string>();
   let recheck: string[] = [];
-  const withRefusals = (kept: KeptDay): KeptDay =>
-    refused.size ? { ...kept, refusedJobs: [...refused.keys()] } : kept;
+  let restoring = false;
   function visible(day: FieldSyncToday): FieldSyncToday {
     const assignments = day.assignments.filter(({ jobId }) => !refused.has(jobId));
     return assignments.length === day.assignments.length ? day : { ...day, assignments };
@@ -60,7 +59,7 @@ export function createDay({
 
   /** Stores the shown day in place of every other one. Call it only while the session of `binding` lives. */
   async function keep(kept: KeptDay, binding: Binding): Promise<void> {
-    const storage = await store.save(withRefusals(kept)).then(() => 'ok' as const, refusal);
+    const storage = await store.save(kept, [...refused.keys()]).then(() => 'ok' as const, refusal);
     // Also when the next load has begun: it must know what is not on the phone.
     if (session.isLive(binding) && state.day === kept.day) set({ storage });
   }
@@ -120,6 +119,19 @@ export function createDay({
       return;
     }
     const owner = { userId: binding.userId, organizationId: binding.organizationId };
+    if (restoring) {
+      // A fresh day cannot replace a restored session's unread refusals. A locked store may reopen.
+      try {
+        const ids = await store.refusals(owner);
+        if (!current()) return;
+        for (const id of ids) if (!refused.has(id)) refused.set(id, '');
+      } catch (error) {
+        if (!current()) return;
+        const storage = refusal(error);
+        if (storage !== 'unreadable') return set({ storage, loading: false, noAnswer: 'failed' });
+      }
+      restoring = false;
+    }
     dropEnded();
     const { day, confirmedAt } = state;
     if (day) {
@@ -131,11 +143,7 @@ export function createDay({
       try {
         const stored = await store.read(owner);
         if (!current()) return;
-        if (stored) {
-          // A restart may recheck access once, but only a successful pack can restore the assignment.
-          for (const id of stored.refusedJobs ?? []) if (!refused.has(id)) refused.set(id, '');
-          show(stored);
-        }
+        if (stored) show(stored);
         set({ storage: 'ok' });
       } catch (error) {
         if (!current()) return;
@@ -154,8 +162,12 @@ export function createDay({
     seen = now;
     const binding = session.binding();
     if (binding !== shownFor) {
+      // A membership refresh can replace the binding without changing the owner.
+      if (binding?.signIn !== shownFor?.signIn || binding?.organizationId !== shownFor?.organizationId) {
+        restoring = now.status === 'signedIn' && now.check === 'restored';
+        refused.clear();
+      }
       shownFor = binding;
-      refused.clear();
       recheck = [];
       clearTimeout(ending);
       set(NONE);
@@ -182,11 +194,9 @@ export function createDay({
       refused.set(jobId, state.day?.version ?? '');
       const day = state.day && visible(state.day);
       const owner = { userId: binding.userId, organizationId: binding.organizationId };
-      const writing = store.refuseJob(
-        owner,
-        jobId,
-        day && withRefusals({ day, confirmedAt: state.confirmedAt }),
-      );
+      const writing = store.refuseJob(owner, jobId, day && { day, confirmedAt: state.confirmedAt }, [
+        ...refused.keys(),
+      ]);
       if (day !== state.day) set({ day });
       await writing.catch((error: unknown) => {
         if (session.isLive(binding)) set({ storage: refusal(error) });
