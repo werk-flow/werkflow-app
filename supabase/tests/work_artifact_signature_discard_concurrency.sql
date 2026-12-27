@@ -1,5 +1,6 @@
--- Two registered drawings for one revision. Discard wins for the first,
--- the decision wins for the second. Both calls reach the document lock.
+-- Three registered drawings for one revision. Discard wins against the decision for the
+-- first and loses for the second. For the third it wins against a late duplicate
+-- registration, which must not bring the drawing back.
 \connect postgres supabase_admin
 begin;
 set local search_path = public, extensions, pg_temp;
@@ -36,7 +37,7 @@ begin
     'customer_facing', now(), 'Arbeitsbericht',
     '{"summary":"Anlage geprüft","performedWork":"Brenner gereinigt","visitStartedAt":"2037-12-01T06:00:00Z","visitEndedAt":"2037-12-01T07:00:00Z"}',
     null, null, false, null);
-  for n in 1..2 loop
+  for n in 1..3 loop
     photo := ('72420000-0000-4000-8000-00000000008' || n)::uuid;
     perform public.reserve_work_artifact_revision_signature_upload(actor, org, artifact, revision, photo);
     perform public.finalize_document_upload(actor, org, photo, null, org || '/' || photo || '/ink.png',
@@ -55,16 +56,22 @@ declare
     '72420000-0000-4000-8000-000000000030', '72420000-0000-4000-8000-000000000031', 'customer_acknowledged', null,
     '{"signerName":"Erika Beispiel","signerRelationship":"Eigentümerin","captureMethod":"Unterschrift auf dem Gerät","wordingSnapshot":"Die Bestätigung gilt dieser Version."}',
     gen_random_uuid(), '72420000-0000-4000-8000-00000000008%s')$q$;
+  register constant text := $q$select (public.finalize_document_upload(
+    '72420000-0000-4000-8000-000000000001', '72420000-0000-4000-8000-000000000010',
+    '72420000-0000-4000-8000-00000000008%1$s', null,
+    '72420000-0000-4000-8000-000000000010/72420000-0000-4000-8000-00000000008%1$s/ink.png',
+    'Unterschrift-%1$s.png', 'Unterschrift-%1$s.png', 'photo', 'image/png', 20, 'job',
+    '72420000-0000-4000-8000-000000000020')).id::text$q$;
   first_pid integer;
   second_pid integer;
   refusal text;
 begin
   select pid into strict first_pid from dblink('ink_first', 'select pg_backend_pid()') as session(pid integer);
   select pid into strict second_pid from dblink('ink_second', 'select pg_backend_pid()') as session(pid integer);
-  for n in 1..2 loop
+  for n in 1..3 loop
     perform dblink_exec('ink_first', 'begin');
-    perform * from dblink('ink_first', format(case when n = 1 then discard else decide end, n)) as winner(value text);
-    perform dblink_send_query('ink_second', format(case when n = 1 then decide else discard end, n));
+    perform * from dblink('ink_first', format(case when n = 2 then decide else discard end, n)) as winner(value text);
+    perform dblink_send_query('ink_second', format(case n when 1 then decide when 2 then discard else register end, n));
     while not (first_pid = any(pg_blocking_pids(second_pid))) loop
       if dblink_is_busy('ink_second') = 0 then
         raise exception 'signature %: second call did not wait for the first', n;
@@ -78,6 +85,8 @@ begin
       raise exception 'the decision must refuse the discarded signature, got %', refusal;
     elsif n = 2 and refusal is distinct from 'ERROR:  work_artifact_signature_in_use' then
       raise exception 'discard must keep the signature the decision took, got %', refusal;
+    elsif n = 3 and refusal is distinct from 'ERROR:  already_finalized' then
+      raise exception 'a late duplicate registration must not bring the discarded signature back, got %', refusal;
     end if;
   end loop;
   if (select count(*) from public.document_audit_events where organization_id = '72420000-0000-4000-8000-000000000010'
