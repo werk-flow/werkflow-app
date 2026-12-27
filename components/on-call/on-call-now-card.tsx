@@ -47,7 +47,7 @@ function OnCallNow({
   canPlan: boolean;
 }): ReactElement {
   const live = useLiveView<OnCallOverview>({
-    tables: ['on_call_shifts', 'profiles', 'employee_records'],
+    tables: ['on_call_shifts', 'profile_signals', 'employee_records'],
     read: async ({ signal }) => {
       const result = await readInBackground('on-call-overview', { organizationId }, signal);
       return result.success ? { ok: true, data: result.overview } : { ok: false, error: result.error };
