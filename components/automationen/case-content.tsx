@@ -5,8 +5,8 @@ import { useState, type ReactNode } from 'react';
 
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { requestOutcome } from '@/components/anfragen/request-outcome-notices';
+import { contactActions } from '@/components/shared/contact-actions';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -28,19 +28,11 @@ import {
 import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
 import { PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
-import { phoneHref, routeHref } from '@/lib/ui/contact-links';
+import { phoneHref } from '@/lib/ui/contact-links';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { cn, formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import {
-  ASK_CUSTOMER,
-  CALL_CUSTOMER,
-  caseBack,
-  CLOSE_CASE,
-  CONVERT_CASE,
-  PHOTO_CHECK_NOTE,
-  ROUTE_TO_CUSTOMER,
-} from './case-frame';
+import { ASK_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE, PHOTO_CHECK_NOTE } from './case-frame';
 import { CaseFailed } from './case-failed';
 import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
 import { CasePhotos } from './case-photos';
@@ -91,35 +83,6 @@ const section = (
 function callHref(phone: string | null): string | null {
   const { value, invalid } = PHONE_KIND.normalize(phone ?? '');
   return value && !invalid ? phoneHref(value) : null;
-}
-
-function quickActions(
-  { sent, customerName, customerPhone }: PhotoCaseDetail,
-  address: string | null,
-): RecordAction[] {
-  const call = callHref(sent ? sent.request.callerPhone : customerPhone);
-  return [
-    ...(call
-      ? [
-          {
-            ...CALL_CUSTOMER,
-            id: 'anrufen',
-            href: call,
-            accessibleName: `${customerName} anrufen`,
-          },
-        ]
-      : []),
-    ...(address
-      ? [
-          {
-            ...ROUTE_TO_CUSTOMER,
-            id: 'route',
-            href: routeHref(address),
-            accessibleName: `Route zu ${address} öffnen`,
-          },
-        ]
-      : []),
-  ];
 }
 
 /** Hidden while neither the office nor the customer gave a number. The address stands in the header. */
@@ -457,7 +420,11 @@ function LoadedCase({
           feedback: (
             <CaseFeedback settling={settling} refreshFailed={refreshFailed} failure={request.goneError} />
           ),
-          quick: quickActions(data, address),
+          quick: contactActions({
+            person: data.customerName,
+            callHref: callHref(sent ? sent.request.callerPhone : data.customerPhone),
+            address,
+          }),
           menu: data.deletable
             ? [
                 {
