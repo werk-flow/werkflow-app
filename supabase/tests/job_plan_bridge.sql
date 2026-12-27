@@ -1742,6 +1742,15 @@ begin
       and event_type = 'materialized') is distinct from v_next
   then raise exception 'the extension history must leave out the source check'; end if;
 
+  -- The three visits the save read still match. Only the extension has changed the plan.
+  v_items := jsonb_set(v_items, '{2,expectedEmployeeRecordIds}', '[]');
+  perform pg_temp.expect_refused_save('a series save that missed the new fourth visit', v_job,
+    format(v_save, v_anna, v_ids[1], v_version, v_series, pg_temp.expects(to_jsonb(v_read)), v_items, v_read),
+    'stale_planning_occurrence');
+  if (select generated_through_local from public.planning_series where id = v_series_id)
+     is distinct from (v_next->>'originalStartLocal')::timestamp
+  then raise exception 'a refused series save rolled back the extension horizon'; end if;
+
   -- A visit can start after the form opens. Its crew stays on the historical visit alone.
   perform public.update_planning_occurrence(v_org, v_anna, v_ids[1], v_version,
     pg_temp.timed_item(v_job, pg_temp.day(-1), '07:00', 60), pg_temp.people(v_read),
