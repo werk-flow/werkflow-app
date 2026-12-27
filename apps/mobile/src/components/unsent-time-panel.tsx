@@ -47,9 +47,11 @@ type Action = 'send' | 'resend' | 'delete';
 function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeState['change'] }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
+  const [webError, setWebError] = useState<string | null>(null);
   const pending = change === 'pending';
   const busy = running !== null || pending;
   const status = chainStatus(view);
+  const canCorrect = status !== 'pending' && status !== 'unreadable';
   const { confirmed, shown } = useClock();
   const pill = chainPill(view, shown);
   const steps = pending ? null : chainSteps(view, confirmed);
@@ -103,6 +105,7 @@ function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeStat
         ))}
       </View>
       {(failed || change === 'failed') && <Banner tone="error" message={STORAGE_FAILED} />}
+      {canCorrect && webError && <Banner tone="error" message={webError} />}
       <View style={styles.actions}>
         {status === 'pending' && (
           <Button variant="outline" label={SEND_NOW} busy={busy} onPress={() => void send()} />
@@ -110,8 +113,13 @@ function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeStat
         {status === 'failed' && (
           <Button variant="outline" label={SEND_AGAIN} busy={busy} onPress={() => void resend()} />
         )}
-        {status !== 'pending' && status !== 'unreadable' && (
-          <Button variant="link" label={CORRECT_ON_WEB} busy={busy} onPress={openTimeOnWeb} />
+        {canCorrect && (
+          <Button
+            variant="link"
+            label={CORRECT_ON_WEB}
+            busy={busy}
+            onPress={() => void openTimeOnWeb().then(setWebError)}
+          />
         )}
         {status !== 'pending' && (
           <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />

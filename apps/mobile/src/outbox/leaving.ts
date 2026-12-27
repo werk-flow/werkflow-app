@@ -137,9 +137,10 @@ export function createLeaving({
       const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
       if (isHere()) await waitFor(isRead ? clock.settled() : clock.retry(), binding);
       // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
-      const saved = isHere() && holdsTap() && (await clock.saveAgain());
+      const unsaved = isHere() && holdsTap() ? clock.state().unsaved : null;
+      const savedEnd = unsaved && (await clock.saveAgain()) && unsaved.action === 'end';
       if (!isHere()) return false;
-      failed = clock.running() !== null && !(await clock.act(null)) && !saved;
+      failed = !savedEnd && clock.running() !== null && !(await clock.act(null));
       // With signal the end is then with the server, and the next question need not name it.
       if (!failed) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       // The server refused it. The read behind that knows whether another device has ended the clock.

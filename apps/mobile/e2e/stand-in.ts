@@ -150,7 +150,7 @@ type SignedIn = {
   asked: number;
   tokens: number;
   /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
-  clock: ReturnType<typeof createStandInClock>;
+  clocks: Map<string, ReturnType<typeof createStandInClock>>;
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
@@ -194,7 +194,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
-    const session = { name, asked: 0, tokens: 0, clock: createStandInClock(titleOf) };
+    const session: SignedIn = { name, asked: 0, tokens: 0, clocks: new Map() };
     sessions.set(id, session);
     latest = session;
     // The refusals belong to the flow that asked for them, and the flows run in any order.
@@ -216,12 +216,18 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (path === FIELD_SYNC_ME_PATH) session.asked += 1;
     const given = answers({ asked: session.asked, renewed: Number(count) > 1, connected });
     if (given === 'person') {
-      if (path === FIELD_SYNC_OPERATIONS_PATH)
-        return json(response, 200, session.clock.take(await bodyOf(request), refuses));
       const organization = request.headers['x-werkflow-organization'];
-      if (path === FIELD_SYNC_CLOCK_PATH) {
+      if (path === FIELD_SYNC_CLOCK_PATH || path === FIELD_SYNC_OPERATIONS_PATH) {
         const { userId, organizationId } = meOf(session.name, organization);
-        return json(response, 200, session.clock.read({ userId, organizationId }));
+        const clock = session.clocks.get(organizationId) ?? createStandInClock(titleOf);
+        session.clocks.set(organizationId, clock);
+        return json(
+          response,
+          200,
+          path === FIELD_SYNC_CLOCK_PATH
+            ? clock.read({ userId, organizationId })
+            : clock.take(await bodyOf(request), refuses),
+        );
       }
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
@@ -251,8 +257,11 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         refuses = searchParams.get('refuses') === 'true';
         return json(response, 200, {});
       }
-      if (pathname === '/stand-in/time')
-        return json(response, 200, { recorded: latest?.clock.recorded() ?? 0 });
+      if (pathname === '/stand-in/time') {
+        let recorded = 0;
+        for (const clock of latest?.clocks.values() ?? []) recorded += clock.recorded();
+        return json(response, 200, { recorded });
+      }
       if (pathname !== '/auth/v1/token') return json(response, 404, {});
       return searchParams.get('grant_type') === 'password'
         ? signIn(request, response)
