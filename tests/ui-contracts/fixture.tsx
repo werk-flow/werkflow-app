@@ -107,6 +107,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { OpenItemsContractFixture } from './open-items-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
   initializeInventoryImportBoundary,
@@ -158,6 +159,7 @@ import {
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
 } from './invoice-editor-boundaries';
+import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
 import { TimeSettingsContractFixture } from './time-settings-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
@@ -811,6 +813,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'open-items' ? (
+    <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
@@ -961,6 +965,8 @@ createRoot(root).render(
     <InvoiceEditorContractFixture />
   ) : window.uiContractFixture === 'invoice-list' ? (
     <InvoiceListContractFixture />
+  ) : window.uiContractFixture === 'invoice-release' ? (
+    <InvoiceReleaseContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'time-settings' ? (

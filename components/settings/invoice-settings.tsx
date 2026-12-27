@@ -5,9 +5,9 @@ import { numberSeriesGroup } from '@/components/settings/invoice-number-series';
 import { releaseGroup } from '@/components/settings/invoice-release-setting';
 import { usePaymentTermsGroup } from '@/components/settings/invoice-settings-form';
 import { SERIES_GROUP, TERMS_GROUP } from '@/components/settings/invoice-settings-parts';
-import { useGroupRead } from '@/components/settings/use-group-read';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
+import { useGroupRead } from '@/hooks/use-group-read';
 import type { InvoiceNumbering, InvoiceSettings } from '@/lib/invoices/settings';
 
 type InvoiceRead = InvoiceSettings & { numbering: InvoiceNumbering };

@@ -13,9 +13,9 @@ import {
   TimeRulesLink,
 } from '@/components/settings/time-settings-parts';
 import { useBreakRuleGroup } from '@/components/settings/time-tracking-settings-form';
-import { useGroupRead } from '@/components/settings/use-group-read';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { ClosureDay } from '@/lib/personnel/targets';
