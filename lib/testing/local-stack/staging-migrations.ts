@@ -21,7 +21,7 @@ function readLinkedProjectRef(repositoryRoot: string): string | null {
   try {
     return readFileSync(resolve(repositoryRoot, 'supabase/.temp/project-ref'), 'utf8').trim();
   } catch (error) {
-    // -- The query reaches staging directly. Only a missing CLI link is safe.
+    // -- Only a missing link is safe. The query pins staging.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;
     }
@@ -36,24 +36,24 @@ export function committedMigrationVersions(repositoryRoot = process.cwd()): stri
     .sort();
 }
 
-async function remoteDevMigrationVersions(): Promise<string[]> {
+async function stagingMigrationVersions(): Promise<string[]> {
   return ledgerRowsSchema
     .parse(await queryDevReadOnly('migration-history', LEDGER_QUERY))
     .map((row) => row.version);
 }
 
-export async function getDevMigrationHistoryProblems(repositoryRoot = process.cwd()): Promise<string[]> {
+export async function stagingMigrationProblems(repositoryRoot = process.cwd()): Promise<string[]> {
   return [
     ...validateSupabaseCliLink(readLinkedProjectRef(repositoryRoot)),
     ...compareMigrationVersions({
       committed: committedMigrationVersions(repositoryRoot),
-      remote: await remoteDevMigrationVersions(),
+      remote: await stagingMigrationVersions(),
     }),
   ];
 }
 
-export async function assertDevMigrationHistoryParity(repositoryRoot = process.cwd()): Promise<void> {
-  const problems = await getDevMigrationHistoryProblems(repositoryRoot);
+export async function assertStagingMigrationsMatch(repositoryRoot = process.cwd()): Promise<void> {
+  const problems = await stagingMigrationProblems(repositoryRoot);
   if (problems.length > 0) {
     throw new Error(
       ['Staging migration check failed:', ...problems.map((problem) => `  - ${problem}`)].join('\n'),
