@@ -9,7 +9,7 @@ name: CI
 #   (lib/testing/selection/fast-tier.ts, e-invoice-selection.ts). A job whose selection is empty is
 #   skipped with the plan's reason.
 # - The merge queue's run (`integration`) adds Component contracts, the plan's browser shards and,
-#   when the diff reaches the phone app, the Android job.
+#   when the diff reaches the phone app, the Android shards.
 #   These run once per PR, on the PR on top of main and of every PR ahead of it (owner decision D1,
 #   werk-flow/werkflow-planning#503).
 # - A push to main runs the same, unless a green queue run passed its exact tree: then Check cites
@@ -95,6 +95,7 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       static: ${{ steps.plan.outputs.static }}
       sql: ${{ steps.plan.outputs.sql }}
+      android_shards: ${{ steps.plan.outputs.android_shards }}
       component_shards: ${{ steps.plan.outputs.component_shards }}
     steps:
       - id: checkout
@@ -281,11 +282,15 @@ jobs:
   # When a change reaches the app, run the Release build on an Android emulator
   # (lib/testing/selection/device-selection.ts). The nightly run saves the compiler cache.
   android:
-    name: Android app
+    name: Android app ${{ matrix.shard }}
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs || '[]'), 'android')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: ${{ github.event_name == 'merge_group' }}
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.android_shards || '[]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/setup
@@ -295,6 +300,7 @@ jobs:
       - uses: ./.github/actions/ci-job
         with:
           job: android
+          shard: ${{ matrix.shard }}
 
   sql:
     name: SQL

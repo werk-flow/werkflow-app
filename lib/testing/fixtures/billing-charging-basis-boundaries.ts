@@ -471,7 +471,7 @@ for (const role of ['admin', 'buero'] as const) {
   // „Alles Offene abrechnen“: the 330 € that remain billable, Lena's time excluded as included, at the
   // time revision the action read.
   world.rpcCalls.length = 0;
-  assert.deepEqual(await remaining(festpreisJob), { success: true, stepId, number: 2 });
+  assert.deepEqual(await remaining(festpreisJob), { success: true, stepId, number: 2, omittedTime: null });
   assert.equal(world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_time_revision, 3);
   // „Alles Offene abrechnen“ reviews and saves in one press: every position names the version it read.
   assert.deepEqual(

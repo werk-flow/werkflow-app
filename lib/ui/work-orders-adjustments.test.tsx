@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { AcceptedScopeList } from '@/components/angebote/offer-decision';
 import { WorkOrdersSection } from '@/components/auftraege/job-detail/work-orders-section';
+import { BannerProvider } from '@/components/ui/banner';
 import type { WorkOrder } from '@/lib/orders/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 
@@ -52,15 +53,17 @@ test('the office work scope renders Nachlass and Zuschlag with the same amounts 
     ],
   };
   const offer = renderToStaticMarkup(<AcceptedScopeList scope={order.scope} totals={order.totals} />);
-  // „Alles Offene abrechnen“ beside the scope reads the router.
+  // „Alles Offene abrechnen“ beside the scope uses the router and the app banner.
   const work = renderToStaticMarkup(
     <AppRouterContext.Provider value={inertRouter}>
-      <WorkOrdersSection
-        orders={[order]}
-        extras={null}
-        offerWork={{ baseline: true, customer: true }}
-        skontoTerms={null}
-      />
+      <BannerProvider>
+        <WorkOrdersSection
+          orders={[order]}
+          extras={null}
+          offerWork={{ baseline: true, customer: true }}
+          skontoTerms={null}
+        />
+      </BannerProvider>
     </AppRouterContext.Provider>,
   );
   expect(work).toContain(offer);

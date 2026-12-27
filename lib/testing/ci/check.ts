@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { canonicalize } from '../../format/canonical-json';
-import { CI_JOBS, type CiEvent } from './dag';
+import { ANDROID_SHARDS, CI_JOBS, type CiEvent } from './dag';
 import type { CiResult, CiShard, PlanIdentity, RunPlan } from './results';
 import { jobShards, missingPlannerOutputs, plannedGroups } from './run-plan';
 
@@ -119,7 +119,8 @@ export function checkRun(input: CheckInput): { passed: boolean; lines: string[] 
     if (scheduled === 'skipped') fail(`${job}: the plan runs it, but the scheduler skipped it`);
     let sharded: CiShard[] | undefined;
     try {
-      sharded = jobShards(job, ownPlan.plan);
+      // The cost report reads historical matrices. A missing or shortened one must never waive a part here.
+      sharded = job === 'android' ? ANDROID_SHARDS : jobShards(job, ownPlan.plan);
     } catch (error) {
       fail(`${job}: ${error instanceof Error ? error.message : String(error)}`);
       continue;
