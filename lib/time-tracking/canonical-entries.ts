@@ -243,6 +243,7 @@ export function projectedTransitionEntries(
       activityKind: segment.kind,
       ...(segment.kind === 'standby' ? { standbyContext: segment.standbyContext } : {}),
       canonicalSegmentId: segment.id,
+      ...(point.endedBreakSegmentId ? { endedBreakSegmentId: point.endedBreakSegmentId } : {}),
       ...(segment.endedAt ? {} : { isRunning: true }),
       sourceKind: 'canonical_segment',
       sourceVersion: row.updated_at,
