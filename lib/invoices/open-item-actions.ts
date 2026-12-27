@@ -42,11 +42,19 @@ const refused = writeRefusalFor(
   ]),
 );
 
-function saved({ data, error }: { data: string | null; error: { message: string } | null }): ActionResult {
-  if (error || !uuidSchema.safeParse(data).success)
+function saved(
+  invoiceId: string | null,
+  { data, error }: { data: string | null; error: { message: string } | null },
+): ActionResult {
+  const stale =
+    error?.message === 'open_amount_changed' ||
+    error?.message === 'payment_exceeds_claim' ||
+    error?.message === 'refund_exceeds_credit';
+  if (!stale && (error || !uuidSchema.safeParse(data).success))
     return refused(error, 'save_failed', 'Open item write failed');
   revalidatePath('/rechnungen/offene-posten');
-  return { success: true };
+  if (invoiceId) revalidatePath('/rechnungen/' + invoiceId);
+  return error ? refused(error, 'save_failed', 'Open item write failed') : { success: true };
 }
 
 export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): Promise<ActionResult> {
@@ -69,6 +77,7 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
     const customer = input.side === 'customer';
     if (input.kind === 'skonto' || input.kind === 'reduction') {
       return saved(
+        customer ? input.invoiceId : null,
         await admin.rpc(
           'record_payment_with_rest',
           rpcArgs('record_payment_with_rest', {
@@ -83,6 +92,7 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
       );
     }
     return saved(
+      customer ? input.invoiceId : null,
       customer
         ? await admin.rpc('record_invoice_payment', {
             ...args,

@@ -1,7 +1,7 @@
 import type { DialogInventoryEntry } from './dialog-inventory';
 export const INVOICE_DIALOG_INVENTORY = {
   'components/rechnungen/open-item-payment.tsx#PaymentDialog|{title}': {
-    audits: [{ route: '/rechnungen/offene-posten', role: 'admin', opener: 'commercial.payment' }],
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.payment' }],
   },
   'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
     audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],

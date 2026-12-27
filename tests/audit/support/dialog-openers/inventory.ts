@@ -515,12 +515,8 @@ async function offerDecisionButton(
 export const COMMERCIAL_OPENERS = {
   'commercial.payment': {
     trigger: async ({ page, world }) => {
-      const seed = invoiceChainSeed(world, 'issued');
-      const { originalNumber } = parseInvoiceChain(await surfaceFixture(world, seed.name, seed.create));
-      await page.goto('/rechnungen/offene-posten?q=' + encodeURIComponent(originalNumber));
-      return confirmed(page.getByRole('row'))
-        .filter({ hasText: originalNumber })
-        .getByRole('button', { name: 'Zahlung erfassen' });
+      await openIssuedInvoice(page, world);
+      return page.getByRole('main').getByRole('button', { name: 'Zahlung erfassen', exact: true });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Zahlung erfassen' }),
   },

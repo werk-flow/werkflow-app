@@ -150,3 +150,6 @@ begin
           order by page.place)
         from page), '[]')));
 end $$;
+
+-- The issued invoice reads one snapshot under the same office guard.
+alter function app_private.get_invoice_payments(uuid, uuid, uuid, date) set schema public;

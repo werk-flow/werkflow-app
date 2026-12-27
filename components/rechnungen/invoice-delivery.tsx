@@ -2,8 +2,10 @@
 
 import { Mail, Stamp } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { use, useState } from 'react';
+import { use, useState, type ReactNode } from 'react';
 
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { DeliveryEntryList } from '@/components/delivery/delivery-entry-list';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { Section } from '@/components/shared/section';
@@ -85,9 +87,13 @@ function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: Send
  * The next step of an issued invoice nobody sent yet. Nothing once it went out or while that is unknown.
  * After the first send its buttons wait for the read that takes the step away.
  */
-export function InvoiceSendStep({ deliveries, send }: InvoiceSends) {
+export function sentInvoice(list: InvoiceDeliveryState['list']) {
+  return list?.earlierSent || list?.entries.some((entry) => entry.state === 'sent');
+}
+export function InvoiceSendStep({ deliveries, send, children }: InvoiceSends & { children?: ReactNode }) {
   const { list, sendMode } = use(deliveries);
-  if (!sendMode || list?.total !== 0) return null;
+  if (sentInvoice(list)) return children;
+  if (!sendMode || !list || list.entries.some((entry) => entry.state === 'sending')) return null;
   const { preferred, manual } = sendActions(send, sendMode);
   return (
     <RecordNextStep
@@ -116,50 +122,56 @@ export function InvoiceDeliverySection({
   send,
 }: InvoiceSends & { invoiceId: string; invoiceNumber: string }) {
   const { list, sendMode } = use(deliveries);
+  const { shown, stale } = useGroupRead(list, invoiceId);
   const router = useRouter();
   const retry = useServerAction(retryInvoiceDelivery);
   const actions = sendMode && sendActions(send, sendMode);
   return (
     <>
-      {!list && (
+      {(!shown || (!list && !shown.total)) && (
         <Section
           title="Versand"
           state={{ kind: 'failed', message: 'Der Versand konnte nicht geladen werden' }}
         />
       )}
-      {list && (!actions || list.total > 0) && (
-        <Section
-          title="Versand"
-          {...(list.total > 0 && { count: list.total })}
-          {...(actions && {
-            actions: [actions.manual, actions.preferred].map((step) => ({
-              ...step,
-              outline: true as const,
-            })),
-          })}
-          state={{
-            kind: 'ready',
-            content: (
-              <div className="space-y-3">
-                {send.read.failure && <SectionError failure={send.read.failure} />}
-                <DeliveryEntryList
-                  list={list}
-                  empty={NEVER_SENT}
-                  host={
-                    actions && {
-                      retry: retry.run,
-                      failureMessages: DELIVERY_FAILURE_MESSAGES,
-                      onChange: () => router.refresh(),
+      {shown && ((!actions && list) || shown.total > 0) && (
+        <StaleRegion
+          stale={stale.stale}
+          onRetry={stale.onRetry}
+          notice="Der Versand konnte nicht geladen werden"
+        >
+          <Section
+            title="Versand"
+            count={shown.total}
+            actions={
+              actions && sentInvoice(list)
+                ? [actions.manual, actions.preferred].map((step) => ({ ...step, outline: true }))
+                : undefined
+            }
+            state={{
+              kind: 'ready',
+              content: (
+                <>
+                  {sentInvoice(list) && send.read.failure && <SectionError failure={send.read.failure} />}
+                  <DeliveryEntryList
+                    list={shown}
+                    empty={NEVER_SENT}
+                    host={
+                      actions && {
+                        retry: retry.run,
+                        failureMessages: DELIVERY_FAILURE_MESSAGES,
+                        onChange: () => router.refresh(),
+                      }
                     }
-                  }
-                />
-              </div>
-            ),
-          }}
-        />
+                  />
+                </>
+              ),
+            }}
+          />
+        </StaleRegion>
       )}
       {actions && (
-        <InvoiceSendDialogs invoiceId={invoiceId} invoiceNumber={invoiceNumber} list={list} send={send} />
+        <InvoiceSendDialogs invoiceId={invoiceId} invoiceNumber={invoiceNumber} list={shown} send={send} />
       )}
     </>
   );
@@ -180,9 +192,6 @@ function InvoiceSendDialogs({
   list: DeliveryList | null;
   send: InvoiceSend;
 }) {
-  // What the last successful read says about an earlier email.
-  const [known, setKnown] = useState(list);
-  if (list && list !== known) setKnown(list);
   return (
     <>
       {open === 'email' && proposed && (
@@ -190,7 +199,7 @@ function InvoiceSendDialogs({
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
           defaults={proposed}
-          sentBefore={known && priorEmailAdvice(known.entries)}
+          sentBefore={list && priorEmailAdvice(list.entries)}
           onSent={onSent}
           onClose={() => setOpen(null)}
         />

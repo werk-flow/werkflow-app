@@ -101,16 +101,16 @@ declare
   page uuid[];
   detail jsonb;
 begin
-  detail := app_private.get_invoice_payments(office, org, plain, issued + 3);
+  detail := public.get_invoice_payments(office, org, plain, issued + 3);
   if (detail @> jsonb_build_object('owed_cents',11900,'paid_cents',0,'open_cents',11900,'credit_cents',0,
     'recipient_client_id','10620000-0000-4000-8000-000000000021','due_date',issued + 3,'days_overdue',0))
     is distinct from true or detail -> 'facts' is distinct from '[]'::jsonb then
     raise exception 'plain invoice must use its recipient, issued gross and own term, due today: %', detail;
   end if;
-  if app_private.get_invoice_payments(office, org, part) ->> 'owed_cents' is distinct from '35700' then
+  if public.get_invoice_payments(office, org, part) ->> 'owed_cents' is distinct from '35700' then
     raise exception 'Abschlagsrechnung must owe its issued gross';
   end if;
-  if app_private.get_invoice_payments(office, org, final_id) ->> 'owed_cents' is distinct from '57120' then
+  if public.get_invoice_payments(office, org, final_id) ->> 'owed_cents' is distinct from '57120' then
     raise exception 'Schlussrechnung must deduct instalments and Skonto für Anzahlung exactly once';
   end if;
   select array_agg(invoice_id) into page from app_private.list_open_receivables(office, org, false, 2);
@@ -164,7 +164,7 @@ begin
     admin_id,org,plain,attempt,day_paid,'Überweisung'), 'attempt_changed');
   perform public.record_invoice_payment(admin_id,org,plain,gen_random_uuid(),'skonto',200,day_paid);
   reduction := public.record_invoice_payment(office,org,plain,gen_random_uuid(),'reduction',700,day_paid,'Mangel');
-  detail := app_private.get_invoice_payments(admin_id,org,plain);
+  detail := public.get_invoice_payments(admin_id,org,plain);
   if (detail @> '{"paid_cents":9000,"skonto_cents":200,"reduction_cents":700,"open_cents":2000,
       "credit_cents":0}') is distinct from true or jsonb_array_length(detail -> 'facts') is distinct from 3
     or not exists (select 1 from jsonb_array_elements(detail -> 'facts') f
@@ -190,7 +190,7 @@ begin
       'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),%L,''Fehler'')',office,org,target,day_paid),
       'payment_not_reversible');
   end loop;
-  detail := app_private.get_invoice_payments(office,org,plain);
+  detail := public.get_invoice_payments(office,org,plain);
   if detail ->> 'open_cents' is distinct from '2700' or jsonb_array_length(detail -> 'facts') is distinct from 4
     or not exists (select 1 from jsonb_array_elements(detail -> 'facts') f
       where f @> jsonb_build_object('id',undo,'reverses_payment_id',reduction,'amount_cents',700,
@@ -202,7 +202,7 @@ begin
     raise exception 'settled invoice is still open';
   end if;
   perform public.record_invoice_payment(office,org,plain,gen_random_uuid(),'payment',101,day_paid);
-  detail := app_private.get_invoice_payments(office,org,plain,day_paid + 36500);
+  detail := public.get_invoice_payments(office,org,plain,day_paid + 36500);
   if (detail @> '{"paid_cents":11801,"open_cents":0,"credit_cents":101,"days_overdue":0}') is distinct from true
     or (select credit_cents from app_private.list_open_receivables(office,org) where invoice_id = plain)
       is distinct from 101 then
@@ -211,9 +211,9 @@ begin
   storno := (public.cancel_invoice(admin_id,org,plain,gen_random_uuid(),'Doppelt',false,
     public.get_invoice_next_number(org,plain) ->> 'nextInvoiceNumber',
     (clock_timestamp() at time zone 'Europe/Berlin')::date) ->> 'stornoId')::uuid;
-  detail := app_private.get_invoice_payments(admin_id,org,plain);
+  detail := public.get_invoice_payments(admin_id,org,plain);
   if (detail @> '{"owed_cents":0,"paid_cents":11801,"open_cents":0,"credit_cents":11801}') is distinct from true
-    or (app_private.get_invoice_payments(office,org,storno) @> '{"owed_cents":0,"open_cents":0,"credit_cents":0}')
+    or (public.get_invoice_payments(office,org,storno) @> '{"owed_cents":0,"open_cents":0,"credit_cents":0}')
       is distinct from true
     or (select credit_cents from app_private.list_open_receivables(office,org) where invoice_id = plain)
       is distinct from 11801
@@ -229,7 +229,7 @@ begin
       case when target = plain then 'payment_exceeds_claim' else 'invoice_not_issued' end);
   end loop;
   perform app_private.reverse_invoice_payment(office,org,cash,gen_random_uuid(),day_paid,'Falsch zugeordnet');
-  if app_private.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
+  if public.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
     raise exception 'a mistaken receipt must remain reversible after cancellation';
   end if;
 
@@ -244,13 +244,13 @@ begin
     'select public.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''refund'',1,%L)',office,org,draft,day_paid),
     'invoice_not_issued');
   refund := public.record_invoice_payment(office,org,plain,gen_random_uuid(),'refund',2801,day_paid);
-  if (app_private.get_invoice_payments(office,org,plain)
+  if (public.get_invoice_payments(office,org,plain)
       @> '{"paid_cents":2801,"refunded_cents":2801,"open_cents":0,"credit_cents":0}') is distinct from true
     or exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
     raise exception 'a refund must settle the credit';
   end if;
   perform app_private.reverse_invoice_payment(office,org,refund,gen_random_uuid(),day_paid,'Nicht überwiesen');
-  if app_private.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
+  if public.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
     raise exception 'a reversed refund must bring the credit back';
   end if;
 
@@ -260,7 +260,7 @@ begin
   select id into strict target from public.invoice_payments
   where invoice_id = plain and kind = 'payment' and amount_cents = 2700;
   perform app_private.reverse_invoice_payment(office,org,target,gen_random_uuid(),day_paid,'Rücklastschrift');
-  detail := app_private.get_invoice_payments(office,org,plain,day_paid + 36500);
+  detail := public.get_invoice_payments(office,org,plain,day_paid + 36500);
   if (detail @> '{"owed_cents":0,"open_cents":2700,"credit_cents":0,"days_overdue":0}') is distinct from true
     or (select open_cents from app_private.list_open_receivables(office,org) where invoice_id = plain)
       is distinct from 2700
@@ -280,7 +280,7 @@ begin
   end if;
 
   -- An issued invoice with a negative total is money the company owes.
-  detail := app_private.get_invoice_payments(office,org,credit_invoice,day_paid + 36500);
+  detail := public.get_invoice_payments(office,org,credit_invoice,day_paid + 36500);
   if (detail @> '{"owed_cents":-5950,"open_cents":0,"credit_cents":5950,"days_overdue":0}') is distinct from true
     or (select credit_cents from app_private.list_open_receivables(office,org) where invoice_id = credit_invoice)
       is distinct from 5950 then
@@ -300,7 +300,7 @@ declare
   org constant uuid := '10620000-0000-4000-8000-000000000010';
   issued constant uuid := '10620000-0000-4000-8000-000000000102';
   before constant jsonb := (select jsonb_agg(b) from app_private.list_open_receivables(office, org) b);
-  detail constant jsonb := app_private.get_invoice_payments(office, org, issued);
+  detail constant jsonb := public.get_invoice_payments(office, org, issued);
   received uuid;
   paid uuid;
   given record;
@@ -316,7 +316,7 @@ begin
   end loop;
   paid := public.record_supplier_invoice_payment(office,org,received,gen_random_uuid(),'payment',200,'2037-01-01');
   if (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before
-    or app_private.get_invoice_payments(office,org,issued) is distinct from detail then
+    or public.get_invoice_payments(office,org,issued) is distinct from detail then
     raise exception 'a payment to a supplier must change no customer balance';
   end if;
   perform pg_temp.refused('a supplier invoice paid as a customer''s', format(
@@ -353,7 +353,7 @@ begin
     perform pg_temp.refused('unauthorized reversal', format(
       'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
       actor,org,payment),'not_authorized');
-    perform pg_temp.refused('unauthorized detail', format('select app_private.get_invoice_payments(%L,%L,%L)',
+    perform pg_temp.refused('unauthorized detail', format('select public.get_invoice_payments(%L,%L,%L)',
       actor,org,invoice),'not_authorized');
     perform pg_temp.refused('unauthorized list', format('select app_private.list_open_receivables(%L,%L)',
       actor,org),'not_authorized');
@@ -364,7 +364,7 @@ begin
   perform pg_temp.refused('foreign payment', format(
     'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
     other_admin,other_org,payment),'payment_not_reversible');
-  perform pg_temp.refused('foreign detail', format('select app_private.get_invoice_payments(%L,%L,%L)',
+  perform pg_temp.refused('foreign detail', format('select public.get_invoice_payments(%L,%L,%L)',
     other_admin,other_org,invoice),'invoice_not_found');
   if exists (select 1 from app_private.list_open_receivables(other_admin,other_org)) then
     raise exception 'foreign organization sees open invoices';

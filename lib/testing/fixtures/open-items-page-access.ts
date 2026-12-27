@@ -168,8 +168,11 @@ for (const role of ['buero', 'admin'] as const) {
 
 assert.deepEqual(refreshed, []);
 world.rpc = () => ({ data: ROW.id, error: null });
-for (const [, write] of writes) {
+for (const [operation, write] of writes) {
   refreshed.length = 0;
   assert.deepEqual(await write(), { success: true });
-  assert.deepEqual(refreshed, ['/rechnungen/offene-posten']);
+  assert.deepEqual(refreshed, [
+    '/rechnungen/offene-posten',
+    ...(operation === 'record_supplier_invoice_payment' ? [] : ['/rechnungen/' + ROW.id]),
+  ]);
 }

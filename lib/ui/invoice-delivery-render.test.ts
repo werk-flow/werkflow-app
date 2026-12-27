@@ -9,18 +9,19 @@ async function readWithFailedDefaults(): Promise<void> {
   const world = installActionWorld({});
   world.failingTables.add('clients');
   const { readIssuedInvoice } = await import('@/lib/invoices/reads');
+  let truncated = false;
   world.rpc = (call) => {
     if (call.name === 'get_invoice_with_billing_positions')
       return { data: issuedDeliveryInvoice(), error: null };
     return call.name === 'list_document_deliveries'
       ? {
           data: {
-            total: 1,
+            total: truncated ? 51 : 1,
             rows: [
               {
                 id: crypto.randomUUID(),
                 channel: 'manual',
-                state: 'sent',
+                state: truncated ? 'failed' : 'sent',
                 recipient: null,
                 subject: null,
                 note: 'Per Post am 20.11.',
@@ -44,6 +45,37 @@ async function readWithFailedDefaults(): Promise<void> {
   assert.ok(invoice);
   const state = await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice);
   assert.equal(state.list?.entries[0]?.note, 'Per Post am 20.11.', 'history survives the defaults failure');
+  truncated = true;
+  const earlier = {
+    id: crypto.randomUUID(),
+    organization_id: ORGANIZATION_A,
+    invoice_id: invoice.id,
+    state: 'sent',
+  };
+  world.tables.document_deliveries = [
+    { ...earlier, organization_id: crypto.randomUUID() },
+    { ...earlier, invoice_id: crypto.randomUUID() },
+    { ...earlier, state: 'failed' },
+  ];
+  const wasSent = async () =>
+    (await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice)).list
+      ?.earlierSent;
+  assert.equal(await wasSent(), false);
+  world.tables.document_deliveries.push(earlier);
+  assert.equal(await wasSent(), true);
+  world.failingTables.clear();
+  const { readInvoicePhone } = await import('@/lib/invoices/invoice-payment-read');
+  const customer = { id: crypto.randomUUID(), organization_id: ORGANIZATION_A, phone: '123' };
+  const recipient = { ...customer, id: invoice.recipient.id, phone: '456' };
+  const parties = { ...invoice, client: { ...invoice.client, id: customer.id } };
+  world.tables.clients = [
+    { ...recipient, organization_id: crypto.randomUUID(), phone: '789' },
+    customer,
+    recipient,
+  ];
+  assert.equal(await readInvoicePhone(ORGANIZATION_A, parties), '456');
+  recipient.phone = '  ';
+  assert.equal(await readInvoicePhone(ORGANIZATION_A, parties), '123');
   assert.equal(state.sendMode, 'unknown', 'the office can still send, and no channel is claimed');
 }
 

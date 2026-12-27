@@ -38,10 +38,25 @@ export type SendMode = 'email' | 'post' | 'unknown';
 
 export type InvoiceDeliveryState = {
   /** Null when the read failed. */
-  list: DeliveryList | null;
+  list: (DeliveryList & { earlierSent?: boolean }) | null;
   /** The recipient's preferred channel, unknown when its read failed; null for a cancelled invoice: no further send. */
   sendMode: SendMode | null;
 };
+
+/** An older successful send still counts when the newest fifty attempts all failed. */
+async function invoiceSends(orgId: string, invoiceId: string) {
+  const list = await readDocumentDeliveries(orgId, { kind: 'invoice', id: invoiceId });
+  if (list.total <= list.entries.length || list.entries.some((entry) => entry.state === 'sent')) return list;
+  const { data, error } = await createSupabaseAdminClient()
+    .from('document_deliveries')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('invoice_id', invoiceId)
+    .eq('state', 'sent')
+    .limit(1);
+  if (error) throw error;
+  return { ...list, earlierSent: data.length > 0 };
+}
 
 /** An issued invoice's deliveries and how it goes out next. It never rejects: „Versand“ shows its own failure. */
 export async function readInvoiceDeliveryState(
@@ -50,7 +65,7 @@ export async function readInvoiceDeliveryState(
 ): Promise<InvoiceDeliveryState> {
   const canSend = caller.isManagerOrAbove && invoice.status === 'ausgestellt';
   const [list, sendMode] = await Promise.all([
-    readDocumentDeliveries(caller.orgId, { kind: 'invoice', id: invoice.id }).catch((error: unknown) => {
+    invoiceSends(caller.orgId, invoice.id).catch((error: unknown) => {
       logError('rechnung.versand_read_failed', error);
       return null;
     }),

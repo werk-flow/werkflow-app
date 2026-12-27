@@ -25449,6 +25449,15 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
         Returns: Json;

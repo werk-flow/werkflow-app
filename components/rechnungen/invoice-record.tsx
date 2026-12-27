@@ -1,13 +1,17 @@
 'use client';
 
-import { FileCheck2 } from 'lucide-react';
+import { FileCheck2, Phone } from 'lucide-react';
 import { type ReactNode, Suspense, useState } from 'react';
 
-import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { TextLink } from '@/components/ui/text-link';
+import { contactTelHref } from '@/lib/clients/contact-phone';
+import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
+import type { CustomerOpenItem } from '@/lib/invoices/open-items';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
-import { issuedTerms } from '@/lib/invoices/issued-terms';
+import { PaymentFacts, PaymentSection, PaymentStep } from './invoice-payments';
+import { PaymentDialog } from './open-item-payment';
 import { INVOICE_WORK_TABLES, INVOICES_CRUMB, isInstalment, type InvoiceDetail } from '@/lib/invoices/types';
 import { CANCEL_MODES, CancelInvoiceDialog, type CancelMode } from './invoice-cancel';
 import { InvoiceChainRows } from './invoice-chain';
@@ -20,13 +24,17 @@ import { InvoicePositions } from './invoice-positions-table';
 import { IssuedSkonto } from './invoice-prepayment-skonto';
 import { InvoiceTexts } from './invoice-texts';
 import { InvoiceStatusBadge } from './invoice-status-badge';
-import { InvoiceDeliverySkeleton } from './invoices-skeleton';
+import { InvoiceDeliverySkeleton, PaymentFactsSkeleton, PaymentSectionSkeleton } from './invoices-skeleton';
 
 function section(id: string, title: string, content: ReactNode) {
   return { id, title, state: { kind: 'ready', content } as const };
 }
 
-function issuedInvoiceFacts(invoice: InvoiceDetail) {
+function issuedInvoiceFacts(
+  invoice: InvoiceDetail,
+  call: { href: string; phone: string } | null,
+  payments: Promise<InvoicePayments | null>,
+) {
   const { client, recipient, work } = invoice;
   return [
     section(
@@ -51,8 +59,47 @@ function issuedInvoiceFacts(invoice: InvoiceDetail) {
         <span className="text-muted-foreground">Ohne Bezug</span>
       ),
     ),
-    section('zahlung', 'Leistung und Zahlung', <MetadataFacts fields={issuedTerms(invoice)} />),
+
+    ...(call ? [section('telefon', 'Telefon', <TextLink href={call.href}>{call.phone}</TextLink>)] : []),
+    {
+      id: 'zahlung',
+      region: (
+        <Suspense fallback={<PaymentFactsSkeleton />}>
+          <PaymentFacts invoice={invoice} payments={payments} />
+        </Suspense>
+      ),
+    },
   ];
+}
+
+function issuedPositions(invoice: InvoiceDetail) {
+  return [
+    {
+      ...section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />),
+      count: invoice.lines.length,
+    },
+    ...(invoice.allowances.length > 0
+      ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
+      : []),
+    ...(invoice.kind === 'schlussrechnung'
+      ? [section('abzuege', 'Abzüge', <DeductionsContent invoice={invoice} />)]
+      : []),
+    ...(isInstalment(invoice.kind)
+      ? [section('abschlaege', 'Anzahlungen und Abschläge', <InstalmentsContent invoice={invoice} />)]
+      : []),
+  ];
+}
+function issuedSide(invoice: InvoiceDetail, original: string | null) {
+  return {
+    ...((invoice.openingText || invoice.closingText) && {
+      afterMain: [section('texte', 'Texte', <InvoiceTexts invoice={invoice} />)],
+    }),
+    ...(original && {
+      afterFacts: [
+        section('original', 'Original', <InvoiceOriginalRow issueDate={invoice.issueDate} href={original} />),
+      ],
+    }),
+  };
 }
 
 /** „Korrigieren“ beside the title and „Stornieren“ in the menu, each as far as the caller may. */
@@ -81,7 +128,11 @@ function useCancelTools(invoice: InvoiceDetail, modes: readonly CancelMode[]) {
 }
 
 /** „Versand“ and the step to the first send, both once the page's delivery read answers. */
-function useDeliveryRegions(invoice: InvoiceDetail, deliveries: Promise<InvoiceDeliveryState> | null) {
+function useDeliveryRegions(
+  invoice: InvoiceDetail,
+  deliveries: Promise<InvoiceDeliveryState> | null,
+  payment: ReactNode,
+) {
   const send = useInvoiceSend(invoice.id);
   if (!deliveries) return { sends: [] };
   return {
@@ -89,7 +140,9 @@ function useDeliveryRegions(invoice: InvoiceDetail, deliveries: Promise<InvoiceD
     next: {
       region: (
         <Suspense fallback={null}>
-          <InvoiceSendStep deliveries={deliveries} send={send} />
+          <InvoiceSendStep deliveries={deliveries} send={send}>
+            {payment}
+          </InvoiceSendStep>
         </Suspense>
       ),
     },
@@ -111,34 +164,40 @@ function useDeliveryRegions(invoice: InvoiceDetail, deliveries: Promise<InvoiceD
   };
 }
 
+type RecordProps = {
+  invoice: InvoiceDetail;
+  title: string;
+  cancelModes: readonly CancelMode[];
+  payments: Promise<InvoicePayments | null>;
+  phone: string | null;
+  deliveries: Promise<InvoiceDeliveryState> | null;
+};
+
 /**
  * An issued or cancelled invoice to read, send, correct and cancel. It has no field: nothing on it changes
  * any more. `cancelModes` says what the server lets the caller do, and `deliveries` is null while nothing
  * can have gone out, because the original is not filed.
  */
-export function InvoiceRecord({
-  invoice,
-  title,
-  cancelModes,
-  deliveries,
-}: {
-  invoice: InvoiceDetail;
-  title: string;
-  cancelModes: readonly CancelMode[];
-  deliveries: Promise<InvoiceDeliveryState> | null;
-}) {
+export function InvoiceRecord({ invoice, title, cancelModes, payments, phone, deliveries }: RecordProps) {
   // The facts show the customer's and recipient's names and the work's label, which other sessions change.
   useRealtimeRouterRefresh({
     tables: [
       'invoices',
       'clients',
       'document_deliveries',
+      'open_item_signals',
       ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : []),
     ],
   });
   const { tools, dialog } = useCancelTools(invoice, cancelModes);
   const originalStep = useOriginalStep(invoice);
-  const { next, sends } = useDeliveryRegions(invoice, deliveries);
+  const [payment, onPayment] = useState<CustomerOpenItem | null>(null);
+  const { next, sends } = useDeliveryRegions(
+    invoice,
+    deliveries,
+    <PaymentStep invoice={invoice} payments={payments} onPayment={onPayment} />,
+  );
+  const tel = phone && contactTelHref(phone);
   const original = invoice.original?.filed ? `/dokumente?document=${invoice.original.documentId}` : null;
   const step = original ? next : originalStep;
   return (
@@ -153,47 +212,39 @@ export function InvoiceRecord({
           badges: <InvoiceStatusBadge status={invoice.status} />,
           customer: invoice.client.name,
           ...tools,
-          ...(original && {
-            quick: [{ id: 'original', label: 'Original öffnen', icon: FileCheck2, href: original }],
-          }),
+          quick: [
+            ...(original
+              ? [{ id: 'original', label: 'Original öffnen', icon: FileCheck2, href: original }]
+              : []),
+            ...(tel ? [{ id: 'call', label: 'Anrufen', icon: Phone, href: tel }] : []),
+          ],
           ...(step && { next: step }),
           main: [
             ...sends,
             {
-              ...section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />),
-              count: invoice.lines.length,
+              id: 'zahlungen',
+              region: (
+                <Suspense fallback={<PaymentSectionSkeleton />}>
+                  <PaymentSection
+                    invoice={invoice}
+                    payments={payments}
+                    onPayment={onPayment}
+                    deliveries={deliveries}
+                  />
+                </Suspense>
+              ),
             },
-            ...(invoice.allowances.length > 0
-              ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
-              : []),
-            ...(invoice.kind === 'schlussrechnung'
-              ? [section('abzuege', 'Abzüge', <DeductionsContent invoice={invoice} />)]
-              : []),
-            ...(isInstalment(invoice.kind)
-              ? [section('abschlaege', 'Anzahlungen und Abschläge', <InstalmentsContent invoice={invoice} />)]
-              : []),
+            ...issuedPositions(invoice),
           ],
-          side: {
-            ...((invoice.openingText || invoice.closingText) && {
-              afterMain: [section('texte', 'Texte', <InvoiceTexts invoice={invoice} />)],
-            }),
-            ...(original && {
-              afterFacts: [
-                section(
-                  'original',
-                  'Original',
-                  <InvoiceOriginalRow issueDate={invoice.issueDate} href={original} />,
-                ),
-              ],
-            }),
-          },
-          facts: issuedInvoiceFacts(invoice),
+          side: issuedSide(invoice, original),
+          facts: issuedInvoiceFacts(invoice, tel && phone ? { href: tel, phone } : null, payments),
           ...(invoice.chain.length > 1 && {
             history: [section('verlauf', 'Storno und Korrektur', <InvoiceChainRows invoice={invoice} />)],
           }),
         }}
       />
       {dialog}
+      {payment && <PaymentDialog item={payment} onClose={() => onPayment(null)} />}
     </>
   );
 }

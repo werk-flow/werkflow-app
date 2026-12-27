@@ -5,6 +5,7 @@ import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 import type { OpenItemFigures, OpenItemListQuery, OpenItemPage } from './open-items';
+import { agreedSkonto } from './invoice-payment-history';
 import { INVOICE_KINDS, ISSUED_STATUSES } from './types';
 
 // Internal readers of „Offene Posten“. Both functions check in the database that the actor is Admin or Büro of the
@@ -25,9 +26,7 @@ const facts = {
   credit_cents: cents,
   expected_credit_cents: cents,
   set_off_invoice_count: count,
-  agreed_skonto: z
-    .object({ until: z.iso.date(), basis_points: count.nullable(), amount_cents: cents.nullable() })
-    .nullable(),
+  agreed_skonto: agreedSkonto,
 };
 const customerRow = z.object({
   ...facts,
@@ -53,11 +52,7 @@ function openItemFactsOf(
   return {
     id: row.id,
     setOffInvoiceCount: row.set_off_invoice_count,
-    agreedSkonto: row.agreed_skonto && {
-      until: row.agreed_skonto.until,
-      basisPoints: row.agreed_skonto.basis_points,
-      amountCents: row.agreed_skonto.amount_cents,
-    },
+    agreedSkonto: row.agreed_skonto,
     number: row.number,
     phone: row.phone,
     dueDate: row.due_date,

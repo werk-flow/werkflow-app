@@ -6,8 +6,9 @@ import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryList } from '@/lib/delivery/delivery-types';
 import { stornoOf } from '@/lib/invoices/cancel-model';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
+import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import type { InvoiceDetail } from '@/lib/invoices/types';
-import { answeredDeliveries, DELIVERIES } from './invoice-editor-boundaries';
+import { answeredRead, DELIVERIES } from './invoice-editor-boundaries';
 
 // Issued invoices as the invoice page reads them, each with what makes its figures different: payment
 // terms with Skonto, a Schlussrechnung with its Skonto für Anzahlung and deductions, the Stornorechnung
@@ -244,12 +245,13 @@ const INSTALMENT: InvoiceDetail = {
   instalmentCount: 3,
 };
 
-type Example = Omit<ComponentProps<typeof InvoiceRecord>, 'deliveries'> & {
+type Example = Omit<ComponentProps<typeof InvoiceRecord>, 'deliveries' | 'payments' | 'phone'> & {
   /** Null while the original is not filed. */
   sends: InvoiceDeliveryState | null;
 };
 
 const SENT: DeliveryList = { total: 1, entries: DELIVERIES.entries.slice(-1) };
+const FAILED = { total: 2, entries: DELIVERIES.entries.slice(0, 2) };
 const UNSENT = { total: 0, entries: [] };
 const PLAIN_PAGE = {
   invoice: PLAIN,
@@ -261,6 +263,42 @@ const PLAIN_PAGE = {
 /** What the page hands an issued invoice's record, one for each state it can stand in. */
 const EXAMPLES = {
   plain: PLAIN_PAGE,
+  office: { ...PLAIN_PAGE, cancelModes: [] },
+  paid: PLAIN_PAGE,
+  partial: PLAIN_PAGE,
+  'payment-error': PLAIN_PAGE,
+  'paid-unsent': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
+  'failed-only': { ...PLAIN_PAGE, sends: { list: FAILED, sendMode: 'email' } },
+  'earlier-sent': {
+    ...PLAIN_PAGE,
+    sends: { list: { ...FAILED, total: 51, earlierSent: true }, sendMode: 'email' },
+  },
+  sending: {
+    ...PLAIN_PAGE,
+    sends: {
+      list: {
+        total: 1,
+        entries: SENT.entries.map((entry) => ({
+          ...entry,
+          state: 'sending',
+          sentAt: null,
+          channel: 'email',
+        })),
+      },
+      sendMode: 'email',
+    },
+  },
+  manual: {
+    ...PLAIN_PAGE,
+    sends: {
+      list: {
+        total: 1,
+        entries: SENT.entries.map((entry) => ({ ...entry, channel: 'manual', recipient: null })),
+      },
+      sendMode: 'email',
+    },
+  },
+
   unsent: { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
   'unsent-post': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'post' } },
   'unsent-unknown': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'unknown' } },
@@ -318,16 +356,55 @@ function isExample(name: string): name is keyof typeof EXAMPLES {
   return name in EXAMPLES;
 }
 
+function balance(invoice: InvoiceDetail, example: RecordExample | null): InvoicePayments | null {
+  if (example === 'payment-error') return null;
+  const owed = invoice.cancels || invoice.status === 'storniert' ? 0 : invoice.grossCents;
+  const paid = example === 'paid' || example === 'paid-unsent' ? owed : example === 'partial' ? 10000 : 0;
+  const receipt = { day: '2037-11-25', author: 'Mara Muster', note: null };
+  return {
+    entries: paid
+      ? [
+          {
+            id: '98000000-0000-4000-8000-000000000101',
+            kind: 'payment',
+            ...receipt,
+            amountCents: paid,
+            reversal: null,
+          },
+        ]
+      : [],
+    owedCents: owed,
+    paidCents: paid,
+    reducibleCents: Math.max(0, owed),
+    refundedCents: 0,
+    reductionCents: 0,
+    skontoCents: 0,
+    openCents: Math.max(0, owed - paid),
+    creditCents: Math.max(0, -owed),
+    daysOverdue: owed > paid ? 24 : 0,
+    dueDate: owed > 0 ? '2037-12-04' : null,
+    agreedSkonto: owed > 0 ? { until: '2037-11-27', basisPoints: 200, amountCents: 787 } : null,
+  };
+}
+
+declare global {
+  interface Window {
+    uiContractPaymentRefresh: (read: 'payment-error' | 'partial' | 'paid') => void;
+  }
+}
+
 export function InvoiceRecordContractFixture() {
   const example = recordExampleOf(window.uiContractFixture);
   const page: Example | null = example && example !== 'loading' ? EXAMPLES[example] : null;
+  const [payments, setPayments] = useState(() => answeredRead(balance(page?.invoice ?? PLAIN, example)));
   const [cancelled, setCancelled] = useState(false);
-  const [deliveries, setDeliveries] = useState(() => page?.sends && answeredDeliveries(page.sends));
+  const [deliveries, setDeliveries] = useState(() => page?.sends && answeredRead(page.sends));
   useEffect(() => {
+    window.uiContractPaymentRefresh = (read) => setPayments(answeredRead(balance(PLAIN, read)));
     window.uiContractDeliveryRefresh = (read) => {
       setCancelled(read === 'cancelled');
       setDeliveries(
-        answeredDeliveries({
+        answeredRead({
           list: read === 'failed' ? null : SENT,
           sendMode: read === 'cancelled' ? null : 'email',
         }),
@@ -340,6 +417,8 @@ export function InvoiceRecordContractFixture() {
         {page ? (
           <InvoiceRecord
             {...page}
+            phone={example === 'orphan' ? null : '030 12345678'}
+            payments={payments}
             cancelModes={cancelled ? [] : page.cancelModes}
             deliveries={deliveries ?? null}
           />

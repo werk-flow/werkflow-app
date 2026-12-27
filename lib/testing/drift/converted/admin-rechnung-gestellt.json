@@ -1,0 +1,20 @@
+{
+  "screens": ["admin-rechnung-gestellt"],
+  "files": [
+    "app/(app)/rechnungen/[invoiceId]/page.tsx",
+    "components/rechnungen/invoice-record.tsx",
+    "components/rechnungen/invoice-payments.tsx",
+    "components/rechnungen/invoices-skeleton.tsx",
+    "components/rechnungen/invoice-delivery.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "quick", "main", "facts"],
+      "components": { "quick": ["button"], "main": ["button"] }
+    },
+    "1280": { "rows": ["header", ["facts", "main"]], "components": { "main": ["button"] } },
+    "1920": { "rows": ["header", ["facts", "main", "side"]], "components": { "main": ["button"] } }
+  },
+  "note": "The next step in main follows the confirmed delivery and the outstanding balance."
+}

@@ -69,7 +69,7 @@ begin
   perform * from dblink_get_result('payment_second') as second(id uuid);
   perform * from dblink_get_result('payment_second') as done(id uuid);
   select result into strict detail from dblink('payment_second',$read$
-    select app_private.get_invoice_payments('10621000-0000-4000-8000-000000000001',
+    select public.get_invoice_payments('10621000-0000-4000-8000-000000000001',
       '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
   $read$) as answer(result jsonb);
   if (detail @> '{"paid_cents":7000,"open_cents":4900}') is distinct from true
@@ -108,7 +108,7 @@ begin
   end if;
   perform * from dblink_get_result('payment_second',false) as done(id uuid);
   select result into strict detail from dblink('payment_second',$read$
-    select app_private.get_invoice_payments('10621000-0000-4000-8000-000000000001',
+    select public.get_invoice_payments('10621000-0000-4000-8000-000000000001',
       '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
   $read$) as answer(result jsonb);
   if (detail @> '{"paid_cents":12000,"refunded_cents":70,"credit_cents":30}') is distinct from true then

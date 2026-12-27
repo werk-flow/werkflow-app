@@ -7,6 +7,7 @@ import { InvoicePageSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { readInvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
+import { readInvoicePayments, readInvoicePhone } from '@/lib/invoices/invoice-payment-read';
 import { readInvoice } from '@/lib/invoices/reads';
 import { issuesInvoices, type InvoiceRelease } from '@/lib/invoices/release';
 import { readInvoiceRelease } from '@/lib/invoices/release-reads';
@@ -23,7 +24,7 @@ import { uuidSchema } from '@/lib/validation/uuid';
 
 /** One invoice on its own route, so two drafts open in two tabs. */
 export default async function InvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
-  const { membership } = await resolvePageMembership();
+  const { membership, user } = await resolvePageMembership();
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   const role = membership.role;
   const invoiceId = uuidSchema.safeParse((await params).invoiceId);
@@ -34,6 +35,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
         return 'failed' as const;
       });
   // The release state only of an invoice of the caller's organization: a foreign id reads nothing more.
+  const phone =
+    invoice && invoice !== 'failed' && invoice.status !== 'entwurf'
+      ? readInvoicePhone(membership.orgId, invoice)
+      : null;
   const release =
     invoice && invoice !== 'failed'
       ? await readInvoiceRelease(membership.orgId, invoice.id).catch((error: unknown) => {
@@ -69,6 +74,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
     <InvoiceRecord
       invoice={invoice}
       title={title}
+      payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}
+      phone={await phone}
       cancelModes={cancelModesOf(invoice, release, role)}
       deliveries={
         sendable

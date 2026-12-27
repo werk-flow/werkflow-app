@@ -278,7 +278,7 @@ begin
   end if;
   perform pg_temp.refused('the same key for a reduction',
     format('select pg_temp.pay_with_rest(%L, null, 23324, 23800, ''reduction'', ''Kulanz'', %L)', invoice, key), 'attempt_changed');
-  detail := app_private.get_invoice_payments(office, org, invoice);
+  detail := public.get_invoice_payments(office, org, invoice);
   if detail @> '{"paid_cents":23324,"skonto_cents":476,"open_cents":0,"credit_cents":0}' is not true
     or jsonb_array_length(detail -> 'facts') is distinct from 2 or detail #>> '{facts,0,id}' is distinct from payment::text then
     raise exception 'payment and Skonto must close the invoice once: %', detail;
@@ -306,7 +306,7 @@ begin
   if app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202)) -> 'facts' @> jsonb_build_array(
       jsonb_build_object('id', payment, 'recorded_by_name', 'Erika Musterfrau'),
       jsonb_build_object('reverses_payment_id', payment, 'recorded_by_name', 'Max Mustermann')) is not true
-    or app_private.get_invoice_payments(office, org, invoice) #>> '{facts,0,recorded_by_name}' is distinct from 'Erika Musterfrau' then
+    or public.get_invoice_payments(office, org, invoice) #>> '{facts,0,recorded_by_name}' is distinct from 'Erika Musterfrau' then
     raise exception 'an entry must name the person who recorded it';
   end if;
 
@@ -319,13 +319,13 @@ begin
   perform pg_temp.refused('a rest above the invoice', format('select pg_temp.pay_with_rest(%L, null, 8074, 20000, ''skonto'')',
     pg_temp.id(101)), 'invalid_input');
   perform pg_temp.pay_with_rest(pg_temp.id(101), null, 8075, 20000, 'skonto');
-  if app_private.get_invoice_payments(office, org, pg_temp.id(101))
+  if public.get_invoice_payments(office, org, pg_temp.id(101))
     @> '{"skonto_cents":11925,"open_cents":0,"credit_cents":0}' is not true then
     raise exception 'a payment with its rest must settle the invoice';
   end if;
-  perform pg_temp.expect('the Skonto of an issued invoice', app_private.get_invoice_payments(office, org, pg_temp.id(101))
+  perform pg_temp.expect('the Skonto of an issued invoice', public.get_invoice_payments(office, org, pg_temp.id(101))
     -> 'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 5, 'basis_points', 200, 'amount_cents', 239));
-  perform pg_temp.expect('no Skonto on a cancelled invoice', app_private.get_invoice_payments(office, org, pg_temp.id(104))
+  perform pg_temp.expect('no Skonto on a cancelled invoice', public.get_invoice_payments(office, org, pg_temp.id(104))
     -> 'agreed_skonto', 'null');
   perform pg_temp.expect('a supplier''s Skonto', app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(201))
     -> 'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 7, 'basis_points', null, 'amount_cents', null));
@@ -386,8 +386,8 @@ begin
   if (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
       and proname in ('open_items', 'list_open_item_page', 'get_open_item_figures', 'list_set_off_invoices',
         'record_payment_with_rest', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit',
-        'reverse_supplier_credit_set_off', 'reverse_invoice_payment') and has_function_privilege('service_role', oid, 'EXECUTE'))
-    is distinct from array['get_open_item_figures', 'list_open_item_page', 'record_invoice_payment',
+        'reverse_supplier_credit_set_off', 'reverse_invoice_payment', 'get_invoice_payments') and has_function_privilege('service_role', oid, 'EXECUTE'))
+    is distinct from array['get_invoice_payments', 'get_open_item_figures', 'list_open_item_page', 'record_invoice_payment',
       'record_payment_with_rest', 'record_supplier_invoice_payment'] then
     raise exception 'the server must reach exactly the functions the page calls';
   end if;
