@@ -75,10 +75,8 @@ const EXPECTED = {
     before: ['0+0', '0+0', 'A 0', 'B 0', MISSING],
     deleted: [['deleted', '0+0', '0+0', 'A 0', 'B 0']],
   },
-  // `450+240` before is wrong, not a rule: the week counts a break until the next clock-in, the Zeitkonto
-  // counts none (werk-flow/werkflow-planning#1334).
   'a break without an end before other work': {
-    before: ['450+240', '450+0', 'A 4', 'B 3.5', MISSING],
+    before: ['450+0', '450+0', 'A 4', 'B 3.5', MISSING],
     deleted: [
       ['deleted', '210+0', '210+0', 'A 0', 'B 3.5'],
       ['deleted', '240+0', '240+0', 'A 4', 'B 0', MISSING],

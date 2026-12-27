@@ -5,6 +5,7 @@
 // mocks stay in the child.
 import assert from 'node:assert/strict';
 import { expect, mock, setSystemTime, test } from 'bun:test';
+import { checkMidnightBlock } from '@/lib/testing/fixtures/entry-block-midnight';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
 import { jobActivityIntervals } from './activity-intervals';
 import type { BreakPolicyHistoryEntry } from './settings';
@@ -432,6 +433,19 @@ async function runFixture(): Promise<void> {
   switchRule('manual', 'automatic', '2026-07-15T16:00:00.000Z');
   tables.time_segments = [{ ...clockedLater, ended_at: null }];
   await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+  // The member display follows the live activity. A save still checks the rule at the 14:00 clock-out.
+  switchRule('manual', 'automatic', '2026-07-15T13:15:00.000Z');
+  const [manual] = breakPolicyHistory;
+  assert.ok(manual);
+  breakMode = 'manual';
+  breakPolicyHistory.push({ ...manual, effectiveFrom: '2026-07-15T16:00:00.000Z' });
+  const work = segment('2026-07-15T12:00:00.000Z', '2026-07-15T13:00:00.000Z');
+  const pause = segment(work.ended_at, '2026-07-15T17:00:00.000Z', 2, 'break');
+  for (const live of [[{ ...work, ended_at: null }], [work, { ...pause, ended_at: null }]]) {
+    tables.time_segments = live;
+    await expectRefusal({ addedBreaks: [newBreak] }, 'break_mode_automatic');
+    assert.equal(calls, 0);
+  }
   setSystemTime();
   // An approved correction that adds a clock-out after the change moves the day to the new rule.
   switchRule('manual', 'automatic', '2026-07-15T14:15:00.000Z');
@@ -630,9 +644,7 @@ async function runFixture(): Promise<void> {
   reset();
   setSystemTime(new Date('2026-07-15T17:00:00.000Z'));
   tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', '2026-07-15T10:30:00.000Z'));
-  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
-    success: true,
-  });
+  await expectSaved(endsLater);
   setSystemTime();
 
   // Work that started again later than its break ended lacks an end. The block stays correctable, and
@@ -642,21 +654,11 @@ async function runFixture(): Promise<void> {
     tables.time_entries?.push(entry(uuid(4, 7), employee, 'clock_in', `2026-07-15T${time}:00.000Z`));
   };
   resumedAt('11:00');
-  assert.deepEqual(await save({ changes: [{ id: clockOut, timestamp: '2026-07-15T14:10:00.000Z' }] }), {
-    success: true,
-  });
+  await expectSaved(endsLater);
   resumedAt('10:30');
   await expectRefusal(
     {
-      entries: [
-        ...recordedEntries()
-          .slice(0, 4)
-          .map(({ id }) => id),
-        uuid(4, 7),
-      ].map((id) => ({
-        id,
-        version: VERSION,
-      })),
+      entries: [...blockIds, uuid(4, 7)].map((id) => ({ id, version: VERSION })),
       changes: [{ id: uuid(4, 7), timestamp: '2026-07-15T10:31:00.000Z' }],
     },
     'sequence_clock_in_while_open',
@@ -706,6 +708,7 @@ async function runFixture(): Promise<void> {
       entries: blockIds.map((id) => ({ id, version: VERSION })),
       ...named,
     });
+  await checkMidnightBlock({ tables, reset, segment, switchRule, save, remove, calls: () => calls });
   const expectNotDeleted = async (error: string, named: Partial<Named> = {}, facts = {}) => {
     const before = structuredClone(tables.time_entries);
     assert.deepEqual(await remove(named), { success: false, error, ...facts });

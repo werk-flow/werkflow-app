@@ -1,4 +1,5 @@
 import {
+  BookCheck,
   CircleDashed,
   Clock,
   CreditCard,
@@ -71,6 +72,7 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
+  Buchhaltung: BookCheck,
   Großhändler: Truck,
   Zeiterfassung: Clock,
 };

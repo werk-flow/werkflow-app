@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('moving and extending a series keeps visit identities and reserves the dates of exceptions', async () => {
+test('extending a moved series keeps its rhythm, visit count, identities and exception dates', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/planning-series-moves.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },
