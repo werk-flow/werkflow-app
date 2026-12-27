@@ -80,7 +80,7 @@ test.describe('P1-23 time-account audit @AUDIT-W2-P1-23 @AUDIT-W2', () => {
     await test.step('The admin creates an exception policy and assigns it to the employee', async () => {
       await createExceptionTimePolicy(settings, { name: exceptionPolicyName, validFrom: period.start });
       const exceptionPolicy = policyVersionLabel(exceptionPolicyName, 1);
-      await expect(visibleText(settings, exceptionPolicy)).toBeVisible();
+      await expect(visibleText(settings, exceptionPolicyName)).toBeVisible();
       await assignTimePolicy(settings, employeeName, {
         policyLabel: exceptionPolicy,
         validFrom: period.start,

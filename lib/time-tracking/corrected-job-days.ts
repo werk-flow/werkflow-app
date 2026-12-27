@@ -358,7 +358,6 @@ export async function readCorrectedJobDays(
       const entries = readSessionsWhole({
         segments,
         olderEntries,
-        handOvers: [],
         applications: correctionsOf(day.key, [
           ...segments.map(({ segment }) => segment.id),
           ...olderEntries.map(({ id }) => id),

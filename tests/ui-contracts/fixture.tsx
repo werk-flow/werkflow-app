@@ -29,6 +29,8 @@ import {
   CustomerContractFixture,
   CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
+  CustomerWorkContractFixture,
+  EmployeeWorkContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
@@ -168,6 +170,7 @@ import { PersonnelSettingsContractFixture } from './personnel-settings-boundarie
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
+import { ProfileSettingsContractFixture } from './profile-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -949,6 +952,10 @@ createRoot(root).render(
     <CustomerContractFixture />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
+  ) : window.uiContractFixture === 'customer-work' ? (
+    <CustomerWorkContractFixture />
+  ) : window.uiContractFixture === 'employee-work' ? (
+    <EmployeeWorkContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
   ) : window.uiContractFixture === 'customer-communication' ? (
@@ -998,6 +1005,8 @@ createRoot(root).render(
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
+  ) : window.uiContractFixture === 'profile-settings' ? (
+    <ProfileSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

@@ -11,6 +11,7 @@ import {
   calculateCalendarWorkBlocks,
   getCalendarBlockDisplaySegments,
 } from '@/lib/time-tracking/calendar-blocks';
+import type { TimeEntry } from '@/lib/time-tracking/types';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 
 // docs/features/calendar-and-resource-planning.md, "Actual time": a finished block that is only a break
@@ -33,10 +34,17 @@ function drawn(
   hourWidth: number,
   {
     isPending = false,
+    endState,
     breakMode = 'manual',
     blockIndex = 0,
     nowHour = 24,
-  }: { isPending?: boolean; breakMode?: 'manual' | 'automatic'; blockIndex?: number; nowHour?: number } = {},
+  }: {
+    endState?: Partial<TimeEntry>;
+    isPending?: boolean;
+    breakMode?: 'manual' | 'automatic';
+    blockIndex?: number;
+    nowHour?: number;
+  } = {},
 ) {
   const now = new Date(DAY + nowHour * 60 * MINUTE_MS);
   setSystemTime(now);
@@ -50,7 +58,13 @@ function drawn(
   );
   const recorded = calculateCalendarWorkBlocks(approvedEntriesOf(facts))[blockIndex];
   if (!recorded) throw new Error('no block');
-  const block = { ...recorded, isPending };
+  const block = {
+    ...recorded,
+    isPending,
+    sourceEntries: recorded.sourceEntries.map((entry) =>
+      entry === recorded.endEntry ? { ...entry, ...endState } : entry,
+    ),
+  };
   const minuteOf = (timestamp: string | null) =>
     ((timestamp ? Date.parse(timestamp) : now.getTime()) - DAY) / MINUTE_MS;
   const organizationSettings = { ...getDefaultTimeTrackingSettings('org'), breakMode };
@@ -117,6 +131,7 @@ function drawn(
     tooltip: markup.match(/title="([^"]*)"/)?.[1],
     hasCup: markup.includes('lucide-coffee'),
     texts: [...markup.matchAll(/>([^<>]+)</g)].map(([, text]) => text),
+    ...(endState ? { phoneStatus: phoneList.match(/>([^<>]+ ausstehend)</)?.[1] } : {}),
     phoneName: phoneList.match(/font-medium">([^<]+)</)?.[1],
   };
 }
@@ -132,6 +147,32 @@ describe('A recorded block in the day view', () => {
     ['break_end', 10],
     ['clock_out', 12],
   ];
+
+  for (const [endState, expected] of [
+    [{ status: 'pending_delete' }, 'Löschung ausstehend'],
+    [{ pendingCorrectionRequestId: 'req', pendingCorrectionKind: 'delete' }, 'Löschung ausstehend'],
+    [{ pendingCorrectionRequestId: 'req', pendingCorrectionKind: 'edit' }, 'Korrektur ausstehend'],
+    [{ status: 'pending' }, 'Freigabe ausstehend'],
+  ] as const) {
+    const source = 'status' in endState ? endState.status : endState.pendingCorrectionKind;
+    test(`an approved start with a ${source} end reads „${expected}“ on both surfaces`, () => {
+      const { spoken, phoneStatus } = drawn(onlyBreak, true, WIDE_HOUR, { endState, isPending: true });
+      expect(phoneStatus).toBe(expected);
+      expect(spoken).toBe(`Jana Beispiel, 08:00 bis 10:00, Pause 2 Std., ${expected}`);
+    });
+  }
+
+  test('the calendar excludes a pair waiting for deletion before grouping', () => {
+    setSystemTime(new Date(DAY + 24 * 60 * MINUTE_MS));
+    const facts = onlyBreak.map(([type, hour], i) =>
+      correctionFact('edge-' + i, type, DAY + hour * 60 * MINUTE_MS, {}),
+    );
+    const entries = approvedEntriesOf(facts);
+    expect(calculateCalendarWorkBlocks(entries)).toHaveLength(1);
+    expect(
+      calculateCalendarWorkBlocks(entries.map((entry) => ({ ...entry, status: 'pending_delete' }))),
+    ).toEqual([]);
+  });
 
   test('that is only a break names the break and its length, wide, narrow and spoken', () => {
     const spoken = 'Jana Beispiel, 08:00 bis 10:00, Pause 2 Std.';

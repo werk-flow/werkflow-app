@@ -145,6 +145,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
+            // The work list's project menu and create form write through these; no contract answers them.
+            builder.onResolve({ filter: /^@\/lib\/(jobs|projects)\/actions$/ }, (args) => {
+              if (
+                /(?:project-actions-menu|create-project-(?:form-content|submission))\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             // The contact guard's tel: and mailto: links are recorded, not opened.
             builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
               if (args.importer.endsWith('use-communication-contact-guard.tsx'))
@@ -644,7 +653,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -689,6 +698,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
                 return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
             });
+            // Einstellungen → Profil reads and saves through stand-ins; its picture's styles stay out.
+            builder.onResolve({ filter: /^@\/lib\/(settings\/actions|supabase\/client)$/ }, (args) => {
+              if (
+                /components\/settings\/(profile-settings-form|use-profile-avatar-upload)\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'profile-settings-boundaries.tsx') };
+            });
             // Einstellungen → Organisation saves through a held stand-in; no contract deletes.
             builder.onResolve({ filter: /^@\/lib\/org\/(settings|delete)-actions?$/ }, (args) => {
               if (
@@ -728,9 +746,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
             }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
-            builder.onResolve({ filter: /^@\/lib\/settings\/accounting-actions$/ }, () => ({
-              path: join(import.meta.dir, 'accounting-boundaries.ts'),
-            }));
+            builder.onResolve(
+              { filter: /^@\/lib\/settings\/(accounting-actions|customer-number-actions)$/ },
+              () => ({
+                path: join(import.meta.dir, 'accounting-boundaries.ts'),
+              }),
+            );
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
@@ -755,19 +776,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/org-export\/actions$/ }, () => ({
               path: join(import.meta.dir, 'organization-export-service-boundaries.ts'),
             }));
-            builder.onResolve(
-              { filter: /^(?:@\/lib\/company-profile\/actions|\.\/actions|next\/navigation)$/ },
-              (args) => {
-                if (
-                  args.path === '@/lib/company-profile/actions' ||
-                  (args.path === './actions' &&
-                    args.importer.endsWith('lib/company-profile/upload-client.ts')) ||
-                  (args.path === 'next/navigation' &&
-                    args.importer.endsWith('einstellungen-page-skeleton.tsx'))
-                )
-                  return { path: join(import.meta.dir, 'company-profile-service-boundaries.ts') };
-              },
-            );
+            builder.onResolve({ filter: /^(?:@\/lib\/company-profile\/actions|\.\/actions)$/ }, (args) => {
+              if (
+                args.path === '@/lib/company-profile/actions' ||
+                (args.path === './actions' && args.importer.endsWith('lib/company-profile/upload-client.ts'))
+              )
+                return { path: join(import.meta.dir, 'company-profile-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (args.importer.endsWith('use-export-builder.ts'))
                 return { path: join(import.meta.dir, 'organization-export-service-boundaries.ts') };

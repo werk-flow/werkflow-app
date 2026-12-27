@@ -40,10 +40,12 @@ export function useKindSeriesGroup({
   organizationId,
   numbering,
   canEdit,
+  stale,
 }: {
   organizationId: string;
   numbering: InvoiceNumbering;
   canEdit: boolean;
+  stale: boolean;
 }): FormGroupProps<typeof KINDS_GROUP.id> {
   const { showBanner } = useBanner();
   const saved = JSON.stringify(numbering.kinds);
@@ -85,12 +87,16 @@ export function useKindSeriesGroup({
     }
     showBanner({ variant: 'success', message: 'Nummernkreise der Rechnungsarten gespeichert.' });
   };
+  // The options live outside the inert group. Close them on a failed read without resetting the draft.
   const fields = (
     <KindSeriesFields
+      key={stale ? 'stale' : 'current'}
       series={active}
       kinds={kinds}
       disabled={!canEdit || isPending}
-      onChange={(part) => change({ kinds: { ...kinds, ...part } })}
+      onChange={(part) => {
+        if (!stale) change({ kinds: { ...kinds, ...part } });
+      }}
     />
   );
   if (!canEdit) return { ...KINDS_READ_GROUP, state: { kind: 'read', content: fields } };

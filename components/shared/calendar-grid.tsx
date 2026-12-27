@@ -65,9 +65,11 @@ export function CalendarGrid({
   );
 }
 
-// A stable mount ref runs before paint. Changing a filter or the data in a
-// mounted week must never take the user back to today after a manual scroll.
-function revealWeekDay(column: HTMLDivElement | null): void {
+// A week opens on today, or without today on its first day. The first header
+// stays mounted for the whole week, so this stable ref runs once per week and
+// before paint: a filter or new data never undoes a manual scroll.
+function revealWeek(firstDay: HTMLDivElement | null): void {
+  const column = firstDay?.parentElement?.querySelector<HTMLElement>('[data-today]') ?? firstDay;
   const viewport = column?.closest<HTMLElement>('[data-calendar-scroll-container], [data-loading-week]');
   if (!column || !viewport) return;
   // The day timeline shares this viewport. Start from the header's own coordinates.
@@ -115,15 +117,16 @@ export const CalendarGridHead = memo(function CalendarGridHead({
       >
         Mitarbeiter
       </div>
-      {columns.map((column) => {
+      {columns.map((column, index) => {
         const label = labels?.get(column.date);
         const today = column.isToday && loading !== 'dates';
         const date = dayMonth(column.date);
         return (
           <div
             key={column.date}
-            ref={today && columns.length <= 7 ? revealWeekDay : undefined}
+            ref={index === 0 && columns.length <= 7 && loading !== 'dates' ? revealWeek : undefined}
             role="columnheader"
+            data-today={today ? '' : undefined}
             {...(loading ? {} : { 'data-board-column': column.date })}
             className={cn(
               'relative flex min-w-0 flex-col gap-1.5 border-b border-calendar-grid py-2',

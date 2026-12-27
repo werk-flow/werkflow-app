@@ -15,7 +15,7 @@ import {
   readProject,
 } from '../lib/security/production-inspection';
 import { advisorProblems, advisorResponseSchema } from '../lib/security/supabase-project-checks';
-import { committedMigrationVersions } from '../lib/testing/local-stack/dev-migration-history';
+import { committedMigrationVersions } from '../lib/testing/local-stack/staging-migrations';
 import { loadEnvLocal } from '../tests/golden/support/env';
 
 /**
