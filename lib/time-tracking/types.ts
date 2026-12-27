@@ -164,6 +164,7 @@ export type WorkSessionBreak = {
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
   sourceEntries?: TimeEntry[];
+  dayEntries?: readonly TimeEntry[];
   breaks?: WorkSessionBreak[];
   /** The break rule that applied to the block's day. */
   breakPolicy?: BreakPolicyValues | undefined;
@@ -270,13 +271,6 @@ export type ReviewEntryResult =
   | { success: true; reviewed: number; stamp: ReviewStamp | null }
   | ActionFailure;
 
-export type UpdateEntryResult =
-  | { success: true; entry: TimeEntry }
-  | TimeValidationActionFailure
-  | ActionFailure;
-
-export type DeleteEntryResult = { success: true } | ActionFailure;
-
 /** A withdrawn pending submission: how many of its entries left the time record. */
 export type WithdrawSubmissionResult = { success: true; withdrawn: number } | ActionFailure;
 
@@ -304,6 +298,8 @@ export type PendingSession = {
   lastName: string | null;
   clockIn: TimeEntry | null;
   clockOut: TimeEntry | null;
+  /** The starts and ends of its breaks, in time order. */
+  breaks: TimeEntry[];
   /** Every entry the session owns, breaks included; a review covers all of them. */
   entryIds: string[];
   /** Entry date for display */
@@ -416,11 +412,7 @@ export type ChangeRequestWithDetails = ChangeRequest & {
   requesterLastName: string | null;
 };
 
-/**
- * Result types for change request actions
- */
-export type RequestChangeResult = { success: true; request: ChangeRequest } | ActionFailure;
-
+/** Result types for change request actions */
 export type ReviewChangeRequestResult = { success: true; request: ChangeRequest } | ActionFailure;
 
 export type GetChangeRequestsResult = { success: true; requests: ChangeRequestWithDetails[] } | ActionFailure;

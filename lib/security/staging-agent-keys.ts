@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { parseEnvironmentFile } from '../env-file';
 import { z } from '../zod';
 
-// The one owner of the keys agents hold for DEV, staging, the Stripe sandbox and
+// The one owner of the keys agents hold for staging, the Stripe sandbox and
 // Browserbase (docs/technical/machine-setup.md, "Agent keys"). Each machine keeps
 // its copy of each key in one file. Only the processes that use the keys read it,
 // through `readStagingAgentKeys`; the hook .claude/hooks/refuse-boat-key-reads.ts
@@ -156,8 +156,8 @@ export function privateModeVerdict(stat: PathStat, kind: 'file' | 'folder'): Ver
 }
 
 /**
- * Whether a Supabase token reaches DEV and not PROD, from `GET /v1/projects/{ref}` for each: a
- * project-scoped token can make both calls, unlike the account-wide project list. DEV must answer
+ * Whether a Supabase token reaches staging and not PROD, from `GET /v1/projects/{ref}` for each: a
+ * project-scoped token can make both calls, unlike the account-wide project list. Staging must answer
  * 200, PROD a refusal (401, 403 or 404). An account-wide token sees PROD and fails; an answer that
  * proves nothing (a rate limit, a server error) fails too.
  */
@@ -186,19 +186,19 @@ const readOnlyStateSchema = z.object({
 });
 
 /**
- * Whether DEV is out of Supabase's read-only mode, from `GET /v1/projects/{ref}/readonly`: only 200
+ * Whether staging is out of Supabase's read-only mode, from `GET /v1/projects/{ref}/readonly`: only 200
  * with `enabled: false` and `override_enabled: false` proves it. Any other answer fails, and its
  * reason names the status or the field, never a value of another field.
  */
 export function readOnlyModeOffOutcome(status: number, body: unknown): Outcome {
-  if (status !== 200) return failedOutcome(`DEV's read-only state answered ${status}, not 200`);
+  if (status !== 200) return failedOutcome(`staging's read-only state answered ${status}, not 200`);
   const parsed = readOnlyStateSchema.safeParse(body);
-  if (!parsed.success) return failedOutcome("DEV's read-only state is no JSON object");
+  if (!parsed.success) return failedOutcome('staging returned no JSON object for read-only mode');
   for (const field of ['enabled', 'override_enabled'] as const) {
     const value = parsed.data[field];
     if (value !== false)
       return failedOutcome(
-        `DEV's read-only state has ${field} ${value === true ? 'true' : 'missing or not a boolean'}`,
+        `staging's read-only state has ${field} ${value === true ? 'true' : 'missing or not a boolean'}`,
       );
   }
   return { verdict: 'ok' };
@@ -207,7 +207,7 @@ export function readOnlyModeOffOutcome(status: number, body: unknown): Outcome {
 /**
  * A write the token must be refused. Supabase denies a token without Database write either with 403,
  * or by running its query in a read-only transaction, which answers 400 with SQLSTATE 25006
- * (`read_only_sql_transaction`). DEV's own read-only mode answers 25006 to any token, so 25006 passes
+ * (`read_only_sql_transaction`). Staging's own read-only mode answers 25006 to any token, so 25006 passes
  * only while the same token reads that mode as off (`readOnlyModeOffOutcome`) both before and after
  * the write: one read beside the write could miss the mode ending in between. A refused sign-in
  * (401), a write that ran, another query error, or any other answer fails.
@@ -231,7 +231,7 @@ export function writeRefusedOutcome(
 }
 
 /**
- * The token a DEV Management API script sends: `SUPABASE_ACCESS_TOKEN` where the environment sets
+ * The token a staging Management API script sends: `SUPABASE_ACCESS_TOKEN` where the environment sets
  * it (CI, an older `.env.local`), else the machine's agent token from the key file, so no
  * workstation keeps a token in `.env.local`. Undefined when neither holds one.
  */

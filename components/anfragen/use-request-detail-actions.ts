@@ -99,10 +99,16 @@ function useRequestStatusToggle({
   return { shownStatus, handleStatusToggle };
 }
 
+/** What tells one caller from another: a press is armed for this one, never for the next. */
+function callerOf({ callerName, callerPhone, callerEmail, callerAddress }: ClientRequest): string {
+  return JSON.stringify([callerName, callerPhone, callerEmail, callerAddress]);
+}
+
 /**
  * The customer card's actions: assign a matching customer in one press, or
  * create a new one. While the caller matches a customer, the first press only
- * arms the create button; the second creates the customer anyway.
+ * arms the create button; the second creates the customer anyway. A refresh
+ * that brings another caller disarms it, so their matches are checked again.
  */
 function useCustomerCardActions(
   request: ClientRequest,
@@ -113,7 +119,11 @@ function useCustomerCardActions(
   'customerActionError' | 'promoteArmed' | 'assignCustomer' | 'handleAssignMatch' | 'handlePromote'
 > {
   const [customerActionError, setCustomerActionError] = useState<string | null>(null);
-  const [promoteArmed, setPromoteArmed] = useState(false);
+  const [armedCaller, setArmedCaller] = useState<string | null>(null);
+  const caller = callerOf(request);
+  // Another caller ends the confirmation for good: it does not come back with the first one.
+  if (armedCaller !== null && armedCaller !== caller) setArmedCaller(null);
+  const promoteArmed = armedCaller === caller;
   // One promotion until it succeeds: a retry after a lost answer returns its customer.
   const promotion = useAttemptKey();
 
@@ -143,7 +153,7 @@ function useCustomerCardActions(
       return;
     }
     if (hasCallerMatches && !promoteArmed) {
-      setPromoteArmed(true);
+      setArmedCaller(caller);
       return;
     }
     void runPendingTask(async () => {
@@ -154,7 +164,7 @@ function useCustomerCardActions(
       ).catch(() => null);
       if (!result?.success) {
         if (result?.error === 'caller_matches_customer') {
-          setPromoteArmed(true);
+          setArmedCaller(caller);
           router.refresh();
         }
         const message = 'Der Kunde konnte nicht angelegt werden.';
