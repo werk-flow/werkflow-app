@@ -5,6 +5,8 @@ const scans = (file: string): boolean => file.startsWith('components/');
 const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = {}): QueueCandidate => ({
   state: 'OPEN',
   isDraft: false,
+  baseRefName: 'main',
+  stacked: false,
   changedFiles: files.length,
   queuePosition: undefined,
   files,
@@ -26,6 +28,8 @@ test.each([
   ['code renamed to text', pull([{ filename: 'README.md', previous_filename: code.filename }]), 'ordinary'],
   ['Markdown that Tailwind scans', pull([{ filename: 'components/README.md' }]), 'ordinary'],
   ['no files', pull([]), 'ordinary'],
+  ['stacked text', pull([doc], { stacked: true }), 'ordinary'],
+  ['stacked text waiting further back', pull([doc], { stacked: true, queuePosition: 2 }), 'unchanged'],
 ])('%s takes the expected queue position', (_name, candidate, kind) => {
   expect(queueDecision(candidate, scans)).toMatchObject({ kind });
 });
@@ -50,6 +54,11 @@ test.each([
   ['a draft', pull([doc], { isDraft: true }), 'it is not open and ready for review'],
   ['a closed PR', pull([code], { state: 'CLOSED' }), 'it is not open and ready for review'],
   ['an incomplete list', pull([doc], { changedFiles: 2 }), 'GitHub lists 1 of its 2 files'],
+  [
+    'a PR on top of another',
+    pull([doc], { baseRefName: 'below' }),
+    'its base is below: queue the PR below it first',
+  ],
   ['AGENTS.md alone', pull([agents]), ownerMerge],
   ['AGENTS.md beside code', pull([agents, code]), ownerMerge],
   ['AGENTS.md renamed away', pull([{ ...doc, previous_filename: agents.filename }]), ownerMerge],
@@ -60,4 +69,11 @@ test.each([
       message,
     });
   }
+});
+
+test.each([undefined, 3])('a reason never takes a stacked PR out of place %p', (queuePosition) => {
+  expect(queueDecision(pull([code], { stacked: true, queuePosition }), scans, 'Repairs main')).toEqual({
+    kind: 'refuse',
+    message: 'GitHub cannot move a stacked PR to the front: dissolve its stack first',
+  });
 });

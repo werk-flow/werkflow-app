@@ -277,3 +277,42 @@ test('the form of a card shows the break of its block and moves it along to anot
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
 });
+
+test('a pending clock-out alone stays on the day it closes when typed at midnight and moved one day', async ({
+  page,
+}) => {
+  const id = '50000000-0000-4000-8000-000000000004';
+  await page.evaluate((id) => {
+    const state = window.uiContractTimeApprovals;
+    const [session] = state.sessions;
+    if (!session?.clockOut) throw new Error('The fixture starts with a pending clock-out.');
+    state.sessions = [
+      {
+        ...session,
+        id,
+        date: '2026-07-15',
+        clockIn: null,
+        clockOut: { ...session.clockOut, id, timestamp: '2026-07-15T21:30:00.000Z' },
+        entryIds: [id],
+      },
+    ];
+  }, id);
+  await page.getByRole('button', { name: 'Anträge aktualisieren', exact: true }).click();
+  await page.getByTestId(`pending-session-${id}`).getByRole('button', { name: 'Bearbeiten' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+  const day = dialog.getByRole('group', { name: 'Datum des Arbeitsblocks' });
+  const end = dialog.getByRole('group', { name: 'Arbeitsende' });
+  await expect(end).toHaveText('23:30');
+  await end.focus();
+  for (const key of ['0', 'ArrowRight', '0']) await page.keyboard.press(key);
+  await day.focus();
+  await expect(end).toHaveText('00:00');
+  await expect.soft(day).toHaveText('15.07.2026');
+  await page.keyboard.press('ArrowUp');
+  await expect.soft(day).toHaveText('16.07.2026');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-entry-block');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractEntryTimes)).toEqual([[id, '2026-07-16T22:00:00.000Z']]);
+});

@@ -10,6 +10,7 @@ import {
   scopedParkedJobs,
 } from '@/lib/calendar/member-scope';
 import { resolveShowActualTime, type CalendarPreferences } from '@/lib/calendar/preferences';
+import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { memberDisplayName, type CalendarMember } from './members';
@@ -19,6 +20,7 @@ import { memberDisplayName, type CalendarMember } from './members';
  * everyone; a caller without the manager role sees only their own records.
  */
 export function useCalendarViewScope({
+  view,
   preferences,
   showWorkingHours,
   entries,
@@ -29,6 +31,7 @@ export function useCalendarViewScope({
   isAdminOrManager,
   currentUserId,
 }: {
+  view: CalendarNavigationView;
   preferences: CalendarPreferences;
   showWorkingHours: boolean;
   entries: TimeEntry[];
@@ -56,11 +59,12 @@ export function useCalendarViewScope({
   const filteredJobs = useMemo(
     () =>
       scopedJobs(calendarJobs, preferences.showJobs, {
+        view,
         isManager: isAdminOrManager,
         currentUserId,
         selectedMemberIds,
       }),
-    [calendarJobs, preferences.showJobs, selectedMemberIds, isAdminOrManager, currentUserId],
+    [calendarJobs, view, preferences.showJobs, selectedMemberIds, isAdminOrManager, currentUserId],
   );
   const filteredParkedJobs = useMemo(
     () => scopedParkedJobs(parkedJobs, { isManager: isAdminOrManager, selectedMemberIds }),

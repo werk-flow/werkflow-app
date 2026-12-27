@@ -1,7 +1,12 @@
-// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css
+// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css lib/settings/sections.ts
 // Rule test: the living Grundlagen page (tests/ui-contracts/foundation-page.tsx) shows every registry component.
 import { describe, expect, test } from 'bun:test';
-import { registryProbeMarkup, grundlagenGlyphs } from '../../tests/audit/support/drift/registry-render';
+import {
+  glyphOf,
+  grundlagenGlyphs,
+  registryProbeMarkup,
+} from '../../tests/audit/support/drift/registry-render';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,7 +21,6 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'ui/open-dialog-context': `${DRAWS_NOTHING} it tracks whether a dialog is open`,
   'ui/photo-viewer': 'it fills the whole screen with one photo',
   'ui/press-feedback-controller': `${DRAWS_NOTHING} it marks the pressed element`,
-  'ui/scroll-region': `${DRAWS_NOTHING} it marks a region that may scroll sideways`,
   'ui/searchable-multi-select': 'the page shows it through searchable-select',
   'ui/searchable-select-popup': 'it is the open list of SearchableSelect and needs a click',
   'ui/searchable-single-select': 'the page shows it through searchable-select',
@@ -87,6 +91,13 @@ describe('the living Grundlagen page', () => {
       expect(markup).toContain(`lucide-${name}`);
       expect(glyphs).toContain(`lucide-${name}`);
     }
+  });
+
+  test('shows the icon of every settings area', () => {
+    const glyphs = grundlagenGlyphs();
+    const areas = getSettingsNavigation('admin').groups.flatMap(({ items }) => items);
+    // Missing: add the area to SETTINGS_AREAS in tests/ui-contracts/foundation-markers.tsx.
+    expect(areas.filter(({ icon }) => !glyphs.includes(glyphOf(icon))).map(({ label }) => label)).toEqual([]);
   });
 
   test('a new component, and an exception that no longer holds, fail', () => {

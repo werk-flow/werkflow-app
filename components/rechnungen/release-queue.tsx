@@ -91,7 +91,7 @@ export function ReleaseQueue({ entries }: { entries: readonly ReleaseQueueEntry[
       'organization_members',
       'personnel_access_lifecycles',
       'personnel_onboarding_requirements',
-      'profiles',
+      'profile_signals',
       'projects',
       'service_cases',
     ],

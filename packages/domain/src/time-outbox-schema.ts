@@ -29,6 +29,7 @@ export const storedHolderClockSchema = z.object({
   base: storedClockSchema.nullable(),
   after: expectationSchema.optional(),
   afterAt: z.string().optional(),
+  beforeRead: z.object({ after: expectationSchema, afterAt: z.string() }).optional(),
   recorded: z.array(z.string()).optional(),
   wipeGeneration: z.string(),
 });
