@@ -108,7 +108,7 @@ export function ProfileSettingsContractFixture(): ReactElement {
   const [hidden, setHidden] = useState(false);
   const [initialProfile, setInitialProfile] = useState(() =>
     window.profileWithoutServerRead
-      ? { failed: true as const }
+      ? { failed: true as const, id: PERSON }
       : {
           id: PERSON,
           firstName: 'Mara',
@@ -133,7 +133,10 @@ export function ProfileSettingsContractFixture(): ReactElement {
         initialActiveOrgId={ORGANIZATION}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <Button type="button" onClick={() => setInitialProfile({ failed: true })}>
+        <Button
+          type="button"
+          onClick={() => setInitialProfile({ failed: true, id: window.profileWorld.row.id })}
+        >
           Profil nicht verfügbar
         </Button>
         <Button type="button" onClick={() => setHidden(!hidden)}>
