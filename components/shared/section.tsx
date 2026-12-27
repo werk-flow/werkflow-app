@@ -100,6 +100,15 @@ function HeadingIcon({ icon: Icon, loading }: { icon: LucideIcon; loading: boole
   );
 }
 
+function HeadingNote({ note, loading }: { note: string; loading: boolean }) {
+  if (!loading) return <p className="text-action text-muted-foreground">{note}</p>;
+  return (
+    <Skeleton className="w-fit text-action">
+      <span className="invisible">{note}</span>
+    </Skeleton>
+  );
+}
+
 type SectionHeading = {
   title: string;
   /** What the title names, where the sections of a page are things of one kind. The phone keeps the room for the action. */
@@ -190,14 +199,7 @@ export function Section({
               </div>
             )}
           </div>
-          {note &&
-            (loading ? (
-              <Skeleton className="w-fit text-action">
-                <span className="invisible">{note}</span>
-              </Skeleton>
-            ) : (
-              <p className="text-action text-muted-foreground">{note}</p>
-            ))}
+          {note && <HeadingNote note={note} loading={loading} />}
         </div>
       )}
       <div data-pattern-region="content">
