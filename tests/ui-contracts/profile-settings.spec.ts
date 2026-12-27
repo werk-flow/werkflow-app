@@ -344,3 +344,21 @@ test('returning to an open crop keeps the picture usable', async ({ page }) => {
   await answerHeldWrite(page, null);
   await expect(banner(page, 'Dein Profilbild wurde aktualisiert.')).toBeVisible();
 });
+
+test('a retry as another person discards the previous crop and name draft', async ({ page }) => {
+  await openProfile(page, { stylesheet: true });
+  await firstName(page).fill('Marlene');
+  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+  await expect(cropDialog(page).getByRole('button', { name: 'Profilbild speichern' })).toBeEnabled();
+  await page
+    .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
+    .dispatchEvent('click');
+  await page.evaluate(() => {
+    // Even two people with the same name must never share a draft.
+    window.profileWorld.row.id = '20000000-0000-4000-8000-0000000000c2';
+  });
+  await cropDialog(page).getByRole('button', RETRY).click();
+  await expect(cropDialog(page)).toHaveCount(0);
+  await expect(firstName(page)).toHaveValue('Mara');
+  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
+});

@@ -52,7 +52,7 @@ export function createSupabaseBrowserClient() {
       getUser: async () =>
         world.read === 'identity-unavailable' || world.read === 'identity-rejected'
           ? { data: { user: null }, error: IDENTITY_ERRORS[world.read] }
-          : { data: { user: { id: PERSON, email: 'mara@example.com' } }, error: null },
+          : { data: { user: { id: world.row.id, email: 'mara@example.com' } }, error: null },
     },
     from: () => ({
       select: () => ({

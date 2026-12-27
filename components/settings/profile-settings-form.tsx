@@ -99,7 +99,7 @@ function useNameGroup(profile: UserProfile): FormGroupProps<typeof NAME_GROUP.id
 /** Einstellungen → Profil, for every role: the person's picture, then the name. */
 export function ProfileSettings() {
   const { profile, isLoading, readFailed, refreshProfile } = useUserProfile();
-  if (profile) return <LoadedProfile profile={profile} />;
+  if (profile) return <LoadedProfile key={profile.id} profile={profile} />;
   // A failed read is no empty profile: nobody may fill in and save an invented one.
   if (readFailed || !isLoading) return <FailedProfile onRetry={refreshProfile} />;
   return <ProfileSettingsSkeleton />;
