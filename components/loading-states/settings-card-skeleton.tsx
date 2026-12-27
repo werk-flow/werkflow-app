@@ -8,9 +8,7 @@ import { cn } from '@/lib/utils';
 
 // Every settings subpage is a stack of cards (title, description, a field
 // grid, an optional footer with the save button). Its skeleton is built from
-// the same Card parts, so padding and gaps cannot drift. A module of its own,
-// so a settings section's lazy part can show it without importing every
-// section's skeleton (components/settings/invoice-number-series.tsx).
+// the same Card parts, so padding and gaps cannot drift.
 
 /** A labelled field whose control still loads: the label and the helper text are the field's own. */
 export function SettingsFieldSkeleton({
@@ -29,15 +27,6 @@ export function SettingsFieldSkeleton({
     <Field label={label} required={required ?? false} description={description} className={cn(className)}>
       <Skeleton className={cn(FIELD_WORKER_TARGET_CLASS, 'h-9 w-full')} />
     </Field>
-  );
-}
-
-/** A checkbox that still loads, with the checkbox's own touch target and mark for a field worker. */
-export function SettingsCheckboxSkeleton(): ReactElement {
-  return (
-    <Skeleton
-      className={cn(FIELD_WORKER_TARGET_CLASS, 'field-checkbox-target relative size-4 shrink-0 rounded-xs')}
-    />
   );
 }
 

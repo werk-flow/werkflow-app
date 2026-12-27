@@ -16,12 +16,10 @@ import type { CalendarSurfaceActions } from '../board/types';
 import { useCalendarDrag, useDragSurface } from '../drag-engine/drag-engine';
 import type { CalendarMutations } from '../mutations/use-calendar-mutations';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
-import { NowIndicator } from '../surface/now-indicator';
+import { NowIndicator, TimelineHeader, DAY_ROWS_CLASS } from '@/components/shared/calendar-timeline';
 import { useClock, useNowTick } from '../surface/use-now-tick';
-import { DAY_ROWS_CLASS } from './day-parts';
 import { DayTimelineRow, type DayTimelineProps } from './day-timeline-row';
 import { DayViewList } from './day-view-list';
-import { TimelineHeader } from './timeline-header';
 import { useDayCreateDrag } from './use-day-create-drag';
 import { useDayRows } from './use-day-rows';
 import { useDaySurface } from './use-day-surface';
@@ -169,7 +167,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
   const timeline: DayTimelineProps = {
     dateIso,
     hourWidth,
-    timelineWidth,
+    headerLabel,
     canCreate,
     draggable: actions.isManager,
     nowTick,
@@ -188,7 +186,7 @@ export function DayView(props: DayViewProps): React.JSX.Element {
       role="grid"
       aria-label="Tageskalender"
       data-day-view={dateIso}
-      className="relative flex min-h-full flex-col"
+      className="relative flex min-h-full flex-col transition-none"
       style={{ width: DAY_NAME_COLUMN_PX + timelineWidth }}
     >
       <TimelineHeader hourWidth={hourWidth} label={headerLabel} />
@@ -198,15 +196,13 @@ export function DayView(props: DayViewProps): React.JSX.Element {
         ))}
         {rows.length === 0 && (
           <EmptyState
-            className="px-4"
+            className="sticky left-0 w-fit px-4"
             title="Keine Mitarbeiter für diese Auswahl"
             reason="Zu Filtern und Suche passt keine Person."
             onReset={props.onResetFilters}
           />
         )}
-        {nowMinutes !== null && (
-          <NowIndicator orientation="vertical" offset={DAY_NAME_COLUMN_PX + (nowMinutes / 60) * hourWidth} />
-        )}
+        {nowMinutes !== null && <NowIndicator offset={DAY_NAME_COLUMN_PX + (nowMinutes / 60) * hourWidth} />}
       </div>
       <div
         ref={highlightRef}
