@@ -153,7 +153,7 @@ function OrderDesktopTable({ rows }: { rows: PurchaseOrderListRow[] }) {
             <TableRow key={row.id}>
               <TableCell
                 identity
-                className="sticky left-0 max-w-56 bg-background font-semibold wrap-anywhere"
+                className="sticky left-0 max-w-72 bg-background font-semibold wrap-anywhere"
               >
                 <OrderLink row={row} />
               </TableCell>
