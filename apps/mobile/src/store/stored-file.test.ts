@@ -45,16 +45,65 @@ test('a store that is missing or empty proves nothing, and an encrypted one pass
   expect(storedFileProblems({ 'werkflow.db': randomBytes(4096) })).toEqual([]);
 });
 
-test('the file is read only once the restarted phone answers as root, not while its old connection still stands', async () => {
-  const answers = ['2000', new Error('adb: device offline'), new Error('adb: device not found'), '0'];
+async function callsUntilRoot(answers: (string | Error)[]): Promise<string[]> {
   const asked: string[] = [];
-  await becomeRoot('emulator', (...args) => {
+  await becomeRoot('emulator', (_timeout, ...args) => {
     asked.push(args.slice(2).join(' '));
-    if (args.includes('root')) return 'restarting adbd as root';
     const answer = answers.shift();
     if (answer instanceof Error) throw answer;
     return answer ?? '';
   });
   expect(answers).toEqual([]);
-  expect(asked).toEqual(['root', ...Array<string>(4).fill('shell id -u')]);
+  return asked;
+}
+
+test('an offline emulator must answer a shell before adb root and return as root before the file is read', async () => {
+  const asked = await callsUntilRoot([
+    new Error('adb: device offline'),
+    '2000',
+    'restarting adbd as root',
+    new Error('adb: device offline'),
+    new Error('adb: device not found'),
+    '0',
+  ]);
+  expect(asked).toEqual(['shell id -u', 'shell id -u', 'root', ...Array<string>(3).fill('shell id -u')]);
+});
+
+test('an adb root that fails, or an old connection that still answers after it, is asked again', async () => {
+  const asked = await callsUntilRoot([
+    '2000',
+    new Error('adb: closed'),
+    '2000',
+    'restarting adbd as root',
+    '0',
+  ]);
+  expect(asked).toEqual(['shell id -u', 'root', 'shell id -u', 'root', 'shell id -u']);
+});
+
+test('a phone that is root already is not restarted', async () => {
+  expect(await callsUntilRoot(['0'])).toEqual(['shell id -u']);
+});
+
+test('an emulator that stays offline fails with the last shell error at the deadline', async () => {
+  let elapsed = 0;
+  const limits: number[] = [];
+  const offline = (timeout: number) => {
+    limits.push(timeout);
+    elapsed += 15_000;
+    throw new Error(`offline at ${elapsed}`);
+  };
+  await expect(becomeRoot('emulator', offline, () => elapsed)).rejects.toThrow('offline at 30000');
+  expect(limits).toEqual([30_000, 15_000]);
+});
+
+test('the first shell, adb root and the restarted shell share one deadline, even for a late success', async () => {
+  let elapsed = 0;
+  const limits: number[] = [];
+  const slow = (timeout: number) => {
+    limits.push(timeout);
+    elapsed += 10_000;
+    return elapsed === 30_000 ? '0' : '2000';
+  };
+  await expect(becomeRoot('emulator', slow, () => elapsed)).rejects.toThrow('did not come back as root');
+  expect(limits).toEqual([30_000, 20_000, 10_000]);
 });
