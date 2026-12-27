@@ -247,7 +247,7 @@ export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_reopen_concurrency.sql',
 ];
 
-/** A Zeitkorrektur from filing to approval, and the jobs recorded time keeps (`sql:p1-22`). */
+/** A Zeitkorrektur from filing to approval, the job its running time holds, and the jobs recorded time keeps (`sql:p1-22`). */
 export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'p1_22_time_corrections.sql',
   'open_session_past_day_addition.sql',
@@ -255,6 +255,7 @@ export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'time_correction_shift_end.sql',
   'clock_switch_after_correction.sql',
   'clock_open_start_of_earlier_day.sql',
+  'job_completion_running_clock.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
 ];
