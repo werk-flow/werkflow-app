@@ -217,14 +217,24 @@ do $$ declare removed integer; begin
 end $$;
 
 reset role;
-do $$ begin
-  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002'
-      and organization_id = '57000000-0000-0000-0000-000000000010')
+do $$
+declare
+  person constant uuid := '57000000-0000-0000-0000-000000000002';
+  former_org constant uuid := '57000000-0000-0000-0000-000000000010';
+  previous tid;
+begin
+  select ctid into strict previous from public.employee_records
+    where user_id = person and organization_id = former_org;
+  update public.profiles set first_name = 'Later' where id = person;
+  if (select ctid from public.employee_records where user_id = person and organization_id = former_org)
+    is not distinct from previous
+  then raise exception 'retained_personnel_record_missed_profile_change'; end if;
+  if exists (select 1 from public.profile_signals where id = person and organization_id = former_org)
   then raise exception 'removed_membership_retained_profile_signal'; end if;
-  delete from public.profiles where id = '57000000-0000-0000-0000-000000000002';
-  if exists (select 1 from public.profile_signals where id = '57000000-0000-0000-0000-000000000002')
+  delete from public.profiles where id = person;
+  if exists (select 1 from public.profile_signals where id = person)
     or not exists (select 1 from public.realtime_deletions where table_name = 'profile_signals'
-      and organization_id = '57000000-0000-0000-0000-000000000011' and row_id = '57000000-0000-0000-0000-000000000002')
+      and organization_id = '57000000-0000-0000-0000-000000000011' and row_id = person)
   then raise exception 'deleted_profile_signal_not_invalidated'; end if;
 end $$;
 delete from public.organizations where id in ('57000000-0000-0000-0000-000000000010','57000000-0000-0000-0000-000000000011');

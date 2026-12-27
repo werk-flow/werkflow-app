@@ -28,22 +28,32 @@ create trigger emit_realtime_deletion after delete on public.profile_signals
 -- A person can edit their own profile but cannot write a signal directly.
 create function app_private.signal_profile_change() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  person_id uuid := coalesce(new.id, old.id);
+  memberships uuid[];
+  personnel_changed boolean := tg_op <> 'UPDATE' or
+    (new.first_name, new.last_name, new.email, new.login_deleted_at) is distinct from
+    (old.first_name, old.last_name, old.email, old.login_deleted_at);
 begin
-  if tg_op = 'UPDATE' and
-    (new.first_name, new.last_name, new.email, new.avatar_path, new.login_deleted_at)
-    is not distinct from
-    (old.first_name, old.last_name, old.email, old.avatar_path, old.login_deleted_at)
-  then return null; end if;
+  if not personnel_changed and new.avatar_path is not distinct from old.avatar_path then return null; end if;
 
-  -- The subject can still appear in personnel views while suspended. Use all
-  -- memberships here. The policy checks effective access for the reader.
-  insert into public.profile_signals (id, organization_id)
-    select new.id, public.get_user_org_ids(new.id)
-  on conflict (id, organization_id) do update set updated_at = now();
+  -- Suspended members still appear in personnel views. RLS checks the reader.
+  memberships := array(select public.get_user_org_ids(person_id));
+  if tg_op <> 'DELETE' then
+    insert into public.profile_signals (id, organization_id)
+      select person_id, unnest(memberships)
+    on conflict (id, organization_id) do update set updated_at = now();
+  end if;
+
+  -- After membership ends, only managers see the linked profile on the retained record.
+  if personnel_changed then
+    update public.employee_records set updated_at = now()
+      where user_id = person_id and organization_id <> all(memberships);
+  end if;
   return null;
 end;
 $$;
 revoke all on function app_private.signal_profile_change() from public, anon, authenticated, service_role;
 
-create trigger signal_profile_change after insert or update on public.profiles
+create trigger signal_profile_change after insert or update or delete on public.profiles
   for each row execute function app_private.signal_profile_change();

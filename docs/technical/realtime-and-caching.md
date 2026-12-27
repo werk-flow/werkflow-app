@@ -128,7 +128,7 @@ A picker receives its whole list only when the list is bounded by nature, such a
 ## Realtime model
 
 - `components/realtime/realtime-provider.tsx` filters every `REALTIME_TABLES` binding on one `postgres_changes` channel per organization. `SupportRealtimeProvider` binds only the user's `problem_report_signals`.
-- A profile edit writes `profile_signals` in the same transaction for each membership. Current members receive the profile id and read the details again. Profile and membership deletions reach those listeners even before the first edit. The previous release still needs `profiles` in the publication.
+- Profile edits write `profile_signals` per membership in the same transaction. Members receive the profile id. Deletions reach them even before the first edit. After membership ends, managers get updates through retained `employee_records`. The previous release still needs `profiles` published.
 - Neither an event nor a client filter authorizes a read.
 - An INSERT or UPDATE event reaches a receiver only while it may select the primary key, and carries only the columns it may select. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
 - Supabase applies RLS to INSERT and UPDATE events, not to raw DELETE events, so the publication carries only those two. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire and are no replay log. Application and publication changes roll out together.

@@ -2,7 +2,7 @@
 // check:changed scans app/**/*.ts app/**/*.tsx components/**/*.ts components/**/*.tsx hooks/**/*.ts lib/**/*.ts supabase/migrations/*.sql
 import { expect, test } from 'bun:test';
 import { committedMigrations, latestDatabaseFunctions } from './database-functions';
-import { liveTableProbe } from './live-view-tables-scan';
+import { liveTableProbe, subscriptionForRead } from './live-view-tables-scan';
 import { repositorySources } from './module-imports';
 import { listProductSources } from './product-sources';
 import { REALTIME_TABLES } from '@/lib/realtime/tables';
@@ -26,7 +26,10 @@ test('live views subscribe to every published table their readers use', () => {
     findings.flatMap((finding) =>
       finding.missing
         .filter((table) => !recorded[finding.site]?.includes(table))
-        .map((table) => `${finding.file}:${finding.line} ${finding.hook}: add ${table} to tables`),
+        .map(
+          (table) =>
+            `${finding.file}:${finding.line} ${finding.hook}: add ${subscriptionForRead(table)} to tables`,
+        ),
     ),
     'Add each missing published table to tables. Existing exceptions only shrink; see docs/technical/realtime-and-caching.md#add-a-live-view.',
   ).toEqual([]);

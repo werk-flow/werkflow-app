@@ -9,14 +9,13 @@ import { withoutInnerGroups } from './route-groups';
 
 type LiveTableFinding = { file: string; line: number; hook: string; missing: string[]; site: string };
 
+// Keep the gap keys tied to the source read, even when it signals through another table.
+export function subscriptionForRead(source: string): string {
+  return source === 'profiles' ? 'profile_signals' : source;
+}
+
 function missingLiveSources(sources: ReadonlySet<string>, subscriptions: ReadonlySet<string>): string[] {
-  // Report gaps by the table read so the existing baseline keeps its meaning.
-  return [...sources]
-    .filter(
-      (source) =>
-        !subscriptions.has(source) && !(source === 'profiles' && subscriptions.has('profile_signals')),
-    )
-    .sort();
+  return [...sources].filter((source) => !subscriptions.has(subscriptionForRead(source))).sort();
 }
 
 /** Tier 2 dependency probe. It reads source only, never the database. */
