@@ -1,11 +1,7 @@
 import { getDevSecurityProblems } from '../lib/testing/spec-support/cloud-security';
 
-/**
- * `bun --no-install scripts/check-dev-security.ts`: the canary's C10 (tests/canary/security-boundaries.spec.ts)
- * runs after staging migrations without a browser or install. The check reads catalogs
- * with SUPABASE_DEV_READ_TOKEN. The public log names tables, functions and roles, never rows.
- * Findings and incomplete checks both exit 1.
- */
+// After staging migrations, run canary C10 without a browser or install. Log only schema
+// findings. Both findings and incomplete checks exit 1.
 async function main(): Promise<number> {
   const token = process.env.SUPABASE_DEV_READ_TOKEN;
   if (!token) {
