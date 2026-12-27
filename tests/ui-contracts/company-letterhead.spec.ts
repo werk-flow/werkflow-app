@@ -133,14 +133,14 @@ async function dropOn(page: Page, label: string, files: Dropped[]): Promise<bool
 const FIRST_PAGE = 'Briefpapier erste Seite';
 const PAPER = { name: 'briefpapier.pdf', type: 'application/pdf' };
 
-test('one file dropped on an empty slot uploads at once, straight to storage', async ({ page }) => {
+async function dropFirstPageUntilFinalize(page: Page) {
   await answerSamples(page);
   const puts: Array<string | undefined> = [];
   await page.route('http://localhost/upload', async (route) => {
     puts.push(route.request().headers()['content-type']);
     await route.fulfill({ status: 200 });
   });
-  await openContractFixture(page, 'company-letterhead');
+  await openContractFixture(page, 'company-letterhead', { stylesheet: true });
   expect(await dropOn(page, FIRST_PAGE, [PAPER])).toBe(true);
   await expectHeldWrite(page, 'company-file-ticket');
   await answerHeldWrite(page, null);
@@ -152,10 +152,26 @@ test('one file dropped on an empty slot uploads at once, straight to storage', a
     fileId: 'contract-file',
     expectedStoragePath: null,
   });
+}
+
+test('one file dropped on an empty slot uploads at once, straight to storage', async ({ page }) => {
+  await dropFirstPageUntilFinalize(page);
   await answerHeldWrite(page, null);
   await expect(
     page.getByRole('alert').filter({ hasText: 'Briefpapier erste Seite wurde gespeichert.' }),
   ).toBeVisible();
+});
+
+test('a refused upload stays in its slot when finalization answers while away', async ({ page }) => {
+  await dropFirstPageUntilFinalize(page);
+  const navigate = page.getByRole('button', { name: 'Seite wechseln' });
+  await navigate.click();
+  await expect(page.getByRole('main')).toBeHidden();
+  await answerHeldWrite(page, 'file_unreadable');
+  await navigate.click();
+  const upload = page.getByRole('main').getByRole('button', { name: `${FIRST_PAGE} Hochladen` });
+  await expect(upload).toBeEnabled();
+  await expect(upload).toHaveAccessibleDescription(/Die Datei lässt sich nicht lesen\./);
 });
 
 test('several files, a wrong type and a file over the limit are refused in the slot before anything is sent', async ({

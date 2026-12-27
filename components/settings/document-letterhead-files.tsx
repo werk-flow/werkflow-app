@@ -53,11 +53,11 @@ function useFileTask() {
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
   const [failure, setFailure] = useState<string | null>(null);
-  const mounted = useRef(false);
+  const visible = useRef(false);
   useEffect(() => {
-    mounted.current = true;
+    visible.current = true;
     return () => {
-      mounted.current = false;
+      visible.current = false;
     };
   }, []);
 
@@ -66,9 +66,9 @@ function useFileTask() {
       setFailure(null);
       // A lost connection rejects the call; it shows like a refused one.
       const result = await task().catch((): ActionResult => ({ success: false, error: 'request_failed' }));
-      if (!mounted.current) return;
-      if (result.success) showBanner({ variant: 'success', message: success });
-      else setFailure(describeFailure(result.error, FILE_FAILURES, fallback));
+      // A hidden slot keeps its refusal on return. A banner must stay on the page that issued the write.
+      if (!result.success) setFailure(describeFailure(result.error, FILE_FAILURES, fallback));
+      else if (visible.current) showBanner({ variant: 'success', message: success });
     });
   return { perform, isPending, failure };
 }
