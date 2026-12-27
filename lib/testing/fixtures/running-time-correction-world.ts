@@ -620,17 +620,18 @@ export async function correctListed(
 }
 
 /**
- * The minutes of the day and the next one, as the week shows them and as the Zeitkonto counts them,
+ * The minutes of the first two or three days, as the week shows them and as the Zeitkonto counts them,
  * and those of the day the clock is read on, as the clock shows them.
  */
-export async function minutes() {
-  const [from, until] = [at('00:00'), at('48:00')];
+export async function minutes(end: '48:00' | '72:00' = '48:00') {
+  const [from, until] = [at('00:00'), at(end)];
+  const endExclusive = formatBerlinLocalDate(until);
   const days = buildWeeklyTimeData(
-    await weekEntries(),
+    await weekEntries('00:00', end),
     getWeekBounds(new Date(from)).monday,
     settings(),
-  ).filter(({ date }) => date === DAY || date === addLocalDays(DAY, 1));
-  const bounds = { start: DAY, end: addLocalDays(DAY, 1), endExclusive: formatBerlinLocalDate(until) };
+  ).filter(({ date }) => date >= DAY && date < endExclusive);
+  const bounds = { start: DAY, end: addLocalDays(endExclusive, -1), endExclusive };
   const prepared = await buildTimePeriodPreparation({
     admin: createSupabaseAdminClient(),
     context: { orgId: ORGANIZATION_A },

@@ -1,9 +1,12 @@
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
@@ -171,10 +174,12 @@ function AccountingFixture() {
     invoice_cases: empty ? [] : [invoiceCases[4]],
   });
   return (
-    <AccountingSettings
-      organizationId={ORGANIZATION}
-      mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
-    />
+    <RealtimeProvider>
+      <AccountingSettings
+        organizationId={ORGANIZATION}
+        mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
+      />
+    </RealtimeProvider>
   );
 }
 
@@ -228,6 +233,25 @@ function PersonnelRoute(): ReactElement {
   );
 }
 
+const INVOICES = (
+  <InvoiceSettingsPage
+    organizationId={ORGANIZATION}
+    canEdit
+    read={{
+      version: 0,
+      paymentDueDays: 14,
+      discountDays: null,
+      discountBasisPoints: null,
+      releaseRequired: false,
+      numbering: {
+        numberYear: 2037,
+        series: [],
+        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
+      },
+    }}
+  />
+);
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
@@ -240,6 +264,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
     return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
+  if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (

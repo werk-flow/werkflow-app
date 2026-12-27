@@ -53,7 +53,6 @@ function zeitkontoMinutes(time: RecordedTime): number {
   const { entries, uncorrected } = readCorrectedSessions({
     segments: segments.map((segment) => ({ row, segment })),
     olderEntries: recorded.filter(({ sourceKind }) => sourceKind === 'legacy_entry'),
-    handOvers: [],
     applications,
     organizationId: 'org',
     userByEmployee: new Map([['person-record', 'person']]),
