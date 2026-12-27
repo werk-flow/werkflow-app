@@ -1,9 +1,10 @@
 'use client';
 
 import { FileCheck2 } from 'lucide-react';
-import { type ReactNode, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { section } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
@@ -21,10 +22,6 @@ import { IssuedSkonto } from './invoice-prepayment-skonto';
 import { InvoiceTexts } from './invoice-texts';
 import { InvoiceStatusBadge } from './invoice-status-badge';
 import { InvoiceDeliverySkeleton } from './invoices-skeleton';
-
-function section(id: string, title: string, content: ReactNode) {
-  return { id, title, state: { kind: 'ready', content } as const };
-}
 
 function issuedInvoiceFacts(invoice: InvoiceDetail) {
   const { client, recipient, work } = invoice;
@@ -159,10 +156,9 @@ export function InvoiceRecord({
           ...(step && { next: step }),
           main: [
             ...sends,
-            {
-              ...section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />),
+            section('positionen', 'Positionen', <InvoicePositions lines={invoice.lines} />, {
               count: invoice.lines.length,
-            },
+            }),
             ...(invoice.allowances.length > 0
               ? [section('skonto', 'Skonto für Anzahlung', <IssuedSkonto invoice={invoice} />)]
               : []),
