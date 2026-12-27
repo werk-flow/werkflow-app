@@ -26,6 +26,7 @@ const recordedEntry = z.object({
   activitySelection: timeActivitySelectionSchema.optional(),
   standbyContext: z.enum(['on_site', 'remote', 'unspecified']).optional(),
   canonicalSegmentId: text.optional(),
+  endedBreakSegmentId: text.optional(),
   isRunning: z.literal(true).optional(),
   sourceKind: z.enum(['legacy_entry', 'canonical_segment', 'correction_application']).optional(),
   sourceVersion: text.optional(),

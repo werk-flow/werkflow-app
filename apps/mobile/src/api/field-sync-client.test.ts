@@ -67,13 +67,14 @@ async function annaWith(
     },
     { preconnect: () => undefined },
   );
-  const heard = { offline: 0 };
+  const heard = { offline: 0, answers: 0 };
   const client = createFieldSyncClient({
     session,
     app: THIS_APP,
     backendUrl: 'https://server.example.test',
     send,
     onOffline: () => (heard.offline += 1),
+    onAnswer: () => (heard.answers += 1),
   });
   await session.signIn('anna@example.test', 'x');
   /** The app after a restart of the same phone. */
@@ -407,6 +408,28 @@ describe('the way to the server', () => {
     expect(sent).toEqual([]);
   });
 
+  test('a late response cannot set the new session’s phone clock', async () => {
+    const late = Promise.withResolvers<Response>();
+    const { session, client, heard } = await annaWith(() => late.promise);
+    const request = client.request(bindingOf(session), operation, results);
+    await settled();
+    late.resolve(Response.json({ results: [] }));
+    session.signOutHere();
+    expect(await request).toEqual({ kind: 'ended' });
+    expect(heard.answers).toBe(0);
+  });
+
+  test('an offline renewal cannot mark the phone offline after sign-out', async () => {
+    const { session, client, heard } = await annaWith(me);
+    const access = Promise.withResolvers<{ kind: 'offline' }>();
+    session.accessToken = () => access.promise;
+    const request = client.request(bindingOf(session), operation, results);
+    access.resolve({ kind: 'offline' });
+    session.signOutHere();
+    await request;
+    expect(heard.offline).toBe(0);
+  });
+
   test('a handover stops what is running, and work held for Anna never goes out as Ben', async () => {
     const never = Promise.withResolvers<Response>();
     const { session, client, sent } = await annaWith((request) =>
@@ -605,6 +628,35 @@ describe('the choice of an organization', () => {
       });
     }
   });
+
+  for (const timing of ['before', 'after'] as const)
+    test(`an earlier answer ${timing} the person cancels a newer choice cannot move the session`, async () => {
+      const held = Promise.withResolvers<Response>();
+      const third = '30000000-0000-4000-8000-000000000003';
+      const me = meOf(ANNA);
+      me.memberships.push({ organizationId: third, name: 'Sanitär Muster', role: 'employee' });
+      const { session, client, sent } = await annaWith((_, count) =>
+        count === 2 ? held.promise : Response.json(me),
+      );
+      await client.checkAccess();
+      const earlier = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      expect(sent).toHaveLength(2);
+      const cancel = Promise.withResolvers<boolean>();
+      const newer = client.chooseOrganization(third, () => cancel.promise);
+      await settled();
+      // The question for the third organization is still open. No request should have gone out for it.
+      expect(sent).toHaveLength(2);
+      const answer = async () => {
+        held.resolve(Response.json({ ...me, organizationId: OTHER_ORGANIZATION }));
+        expect(await earlier).toBe('replaced');
+      };
+      if (timing === 'before') await answer();
+      cancel.resolve(false);
+      expect(await newer).toBe('stayed');
+      if (timing === 'after') await answer();
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    });
 
   test('the newest tap wins, also one on the organization the person is in', async () => {
     const held = Promise.withResolvers<Response>();

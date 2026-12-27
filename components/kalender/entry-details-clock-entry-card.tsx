@@ -28,6 +28,7 @@ export function EntryDetailsClockEntryCard({
     <div className="space-y-2 rounded-md border px-3 py-3">
       {isEditing && editedValue ? (
         <EntryDetailsTimeField
+          entryType={entry.entryType}
           value={editedValue}
           recordedAt={entry.timestamp}
           onChange={onEditedValueChange}

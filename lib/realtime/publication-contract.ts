@@ -1,6 +1,7 @@
 import {
   DEFAULT_IDENTITY_REALTIME_TABLES,
   OWN_USER_REALTIME_TABLES,
+  PUBLISHED_ONLY_TABLE,
   REALTIME_DELETION_TABLE,
   REALTIME_PUBLISHED_TABLES,
   REALTIME_TABLES,
@@ -14,6 +15,7 @@ export type PublishedTableState = {
   replident_index: string;
   replident_index_columns: string;
   deletion_trigger_valid: boolean;
+  organization_id_selectable: boolean;
   /** updated_at defaults to now() and an enabled BEFORE UPDATE row trigger sets it to now(). */
   transaction_stamp_valid: boolean;
 };
@@ -40,6 +42,10 @@ export function validateRealtimePublication(
   for (const table of tables) {
     if (table.schemaname !== 'public' || !expected.has(table.tablename))
       problems.push(`${table.schemaname}.${table.tablename}: unexpected published table.`);
+    if (table.tablename !== PUBLISHED_ONLY_TABLE && !table.organization_id_selectable)
+      problems.push(
+        `${table.tablename}: authenticated must be able to select organization_id for the Realtime filter.`,
+      );
     if (defaultIdentity.has(table.tablename)) {
       if (table.replident !== 'd') problems.push(`${table.tablename}: expected DEFAULT replica identity.`);
     } else if (table.replident !== 'i' || table.replident_index_columns !== 'id,organization_id') {

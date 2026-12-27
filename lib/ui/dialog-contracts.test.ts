@@ -144,15 +144,11 @@ const exceptions: Record<string, DialogException> = {
     kind: 'widget',
     reason: 'Interactive crop/zoom editor uses an explicit image-save action.',
   },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
     {
-      kind: 'command',
-      reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
+      kind: 'destructive',
+      reason: 'Cancellation confirmation has no editable data and must remain explicit.',
     },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    kind: 'destructive',
-    reason: 'Cancellation confirmation has no editable data and must remain explicit.',
-  },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     kind: 'multiple-actions',
     reason: 'Deletion remains an explicit command; non-delete correction forms are enforced separately.',
@@ -171,7 +167,7 @@ const longDialogOwners = new Set([
   'components/service/service-case-detail-dialogs.tsx#RelationDialog',
   'components/service/service-case-detail-dialogs.tsx#ServiceCaseEvidenceDialog',
   'components/mitarbeiter/personnel-lifecycle-section.tsx#PersonnelLifecycleSection',
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings',
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog',
   'components/inventar/location-select-with-create.tsx#CreateLocationDialog',
   'components/dokumente/contextual-documents-rename-dialog.tsx#ContextualDocumentsRenameDialog',
 ]);

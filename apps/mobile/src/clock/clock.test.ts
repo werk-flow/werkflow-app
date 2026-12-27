@@ -459,6 +459,25 @@ describe('a kept clock that has aged', () => {
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
 
+  test('leaving checks the 24-hour limit even when no screen has refreshed the clock', async () => {
+    const { clock } = await signedIn();
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+    expect(await clock.act(null)).toBe(false);
+  });
+
+  test('leaving checks the age of the confirmed clock while the shown clock settles', async () => {
+    const { clock, server } = await signedIn();
+    server.clock = () => 'cut';
+    expect(await clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(clock.state().shown.settling).toBe(true);
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+  });
+
   test('takes none either in an app that stood open past those 24 hours', async () => {
     const phone = await signedIn();
     expect(phone.clock.state().ready).toBe(true);
@@ -573,7 +592,10 @@ describe('a phone that cannot store', () => {
       stored ||= sql === 'COMMIT';
     };
     expect(await phone.clock.act(BREAK)).toBe(true);
-    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
+    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
+    phone.phone.database.phone.meddle = () => undefined;
+    await phone.unsent.refresh();
+    expect(phone.clock.state()).toMatchObject({ failed: false, shown: { state: { isOnBreak: true } } });
   });
 
   test('does not wait for a save without an end, and a late one still counts', async () => {
@@ -856,6 +878,30 @@ test('a tap stored late counts as saved, also when saving it again fails', async
     expect(phone.clock.state().unsaved, retried).toBeNull();
     expect(await phone.operationsOf(), retried).toHaveLength(1);
     jest.useRealTimers();
+  }
+});
+
+test('a refusal while the sheet is open blocks even its last start, switch and end handlers', async () => {
+  for (const running of [false, true]) {
+    const phone = app();
+    if (!running) phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.clock.state().ready).toBe(true);
+    expect(phone.clock.state().shown.state?.isClockedIn).toBe(running);
+    phone.server.clock = tooOld;
+    await phone.clock.refresh();
+    await quiet();
+    expect(phone.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    const reads = phone.server.clocksRead;
+    await phone.clock.refresh();
+    expect(phone.server.clocksRead).toBe(reads);
+    expect(
+      await phone.clock.act(running ? BREAK : { kind: 'work', allocationKind: 'unallocated', jobId: null }),
+    ).toBe(false);
+    if (running) expect(await phone.clock.act(null)).toBe(false);
+    expect(await phone.operationsOf()).toEqual([]);
+    expect(phone.server.sent).toEqual([]);
   }
 });
 

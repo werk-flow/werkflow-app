@@ -12,13 +12,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
+import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
+import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
   OrganizationExportSkeleton,
-  OrganizationSettingsSkeleton,
   WholesalerSettingsSkeleton,
   ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
@@ -122,7 +123,7 @@ const SECTION_SKELETONS = {
   profil: () => <ProfileSettingsSkeleton />,
   'konto-sicherheit': ({ email, canEdit }) => <AccountSecuritySkeleton email={email} canEdit={canEdit} />,
   'abonnement-abrechnung': () => BILLING_SECTION,
-  organisation: ({ canEdit }) => <OrganizationSettingsSkeleton canEdit={canEdit} />,
+  organisation: () => <OrganizationSettingsSkeleton />,
   dokumente: () => (
     <>
       <SettingsCardSkeleton fieldCount={6} footer />
@@ -157,6 +158,7 @@ const SECTION_SKELETONS = {
     </>
   ),
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
+  buchhaltung: () => <AccountingSettingsSkeleton />,
   kunden: () => PLACEHOLDER,
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,

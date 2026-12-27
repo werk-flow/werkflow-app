@@ -8,7 +8,7 @@ import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
 /** An event this app version cannot read. It stops what was tapped after it (decision 0010, invariant 8). */
-type UnreadableEvent = { operationId: string; capturedAt: string };
+type UnreadableEvent = { operationId: string; capturedAt: string; first: boolean };
 
 /** What the phone holds of one person's unsent time in one organization. */
 export type KeptTime = {
@@ -24,7 +24,7 @@ export type KeptTime = {
 };
 
 /** How many events of a person wait, by the organization they belong to. */
-export type UnsentCounts = { here: number; elsewhere: number };
+export type UnsentCounts = { here: number; elsewhere: number; lostAccess?: number };
 
 const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
@@ -34,7 +34,9 @@ const DELETE_EVENT = 'DELETE FROM time_events WHERE operation_id = ? AND user_id
 const DELETE_OTHER_CLOCKS = `DELETE FROM time_clocks WHERE (user_id, organization_id) <> (?, ?)
   AND (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)`;
 const clockRow = z.object({ record: z.string() }).nullable();
-const countRow = z.object({ here: z.number(), elsewhere: z.number() });
+const countsByOrganization = z.array(
+  z.object({ organization_id: z.string(), waiting: z.number(), latest: z.number() }),
+);
 
 /** The stored text as `schema` reads it, or null: a newer app version may have written it. */
 function readRecord<T>(schema: z.ZodType<T>, text: string): T | null {
@@ -65,7 +67,7 @@ export function createOutboxStore(device: DeviceStore) {
     for (const { operation_id: operationId, captured_at: capturedAt, record } of rows) {
       const event = readRecord(storedTimeEventSchema, record);
       if (event) events.push(event);
-      else unreadable.push({ operationId, capturedAt });
+      else unreadable.push({ operationId, capturedAt, first: rows[0]?.operation_id === operationId });
     }
     const kept = clock && readRecord(storedHolderClockSchema, clock.record);
     const readable = unreadable.length === 0 && (clock === null || kept !== null);
@@ -144,6 +146,7 @@ export function createOutboxStore(device: DeviceStore) {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
+      const head = unreadable[0];
       const held = await readRows(database, owner);
       const readAt = resume?.readAt ?? null;
       const next = outboxWithoutEvents(
@@ -153,6 +156,10 @@ export function createOutboxStore(device: DeviceStore) {
         resume?.state ?? null,
         'deleted',
         readAt,
+        head?.first &&
+          operationIds.includes(head.operationId) &&
+          !held.unreadable[0]?.first &&
+          held.outbox.events.length > 0,
       );
       if (next) await write(database, owner, held, next, true);
     });
@@ -178,17 +185,32 @@ export function createOutboxStore(device: DeviceStore) {
     remove,
     /** Calls `listener` after each change of any person's events. Answers the call that ends it. */
     subscribe,
-    count: ({ userId, organizationId }: Owner): Promise<UnsentCounts> =>
-      device.use(async (database) =>
-        countRow.parse(
-          await database.first(
-            `SELECT COUNT(*) FILTER (WHERE organization_id = ?) AS here,
-                    COUNT(*) FILTER (WHERE organization_id <> ?) AS elsewhere
-             FROM time_events WHERE user_id = ?`,
-            [organizationId, organizationId, userId],
+    /** The last position distinguishes a new tap from one sent while the server checked a switch. */
+    count: (
+      { userId, organizationId }: Owner,
+      memberships?: readonly string[],
+    ): Promise<UnsentCounts & { latest: number }> =>
+      device.use(async (database) => {
+        const rows = countsByOrganization.parse(
+          await database.all(
+            `SELECT organization_id, COUNT(*) AS waiting, MAX(position) AS latest
+             FROM time_events WHERE user_id = ? GROUP BY organization_id`,
+            [userId],
           ),
-        ),
-      ),
+        );
+        let here = 0;
+        let latest = 0;
+        let elsewhere = 0;
+        let lostAccess = 0;
+        for (const row of rows) {
+          if (row.organization_id === organizationId) {
+            here = row.waiting;
+            latest = row.latest;
+          } else if (memberships && !memberships.includes(row.organization_id)) lostAccess += row.waiting;
+          else elsewhere += row.waiting;
+        }
+        return { here, latest, elsewhere, ...(lostAccess ? { lostAccess } : {}) };
+      }),
     /** Whether events of `owner`'s person wait for another of their organizations. */
     waitsElsewhere: ({ userId, organizationId }: Owner): Promise<boolean> =>
       device.use(

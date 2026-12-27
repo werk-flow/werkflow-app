@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { driverErrors, lostTaps } from '../e2e/devices';
+import { AVD_CONFIG, driverErrors, lostTaps } from '../e2e/devices';
+
+test('the emulator uses on-screen navigation so Android can darken the buttons over a light sheet', () => {
+  expect(AVD_CONFIG).toMatchObject({ 'hw.mainKeys': 'no' });
+});
 
 test('a driver that ended by itself is named, and a run without one names nothing', () => {
   const log = [

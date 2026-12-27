@@ -17,6 +17,8 @@ import type { EntryDetailsSnapshot } from './use-entry-details-session';
 
 export type EntryDetailsDisplayedBreaks = {
   displayedBreaks: EditableBreak[];
+  /** The minutes a shown break takes of the block, as the totals count it. */
+  breakMinutes: (workBreak: EditableBreak) => number;
   totalBreakMinutes: number;
   totalWorkMinutes: number | null;
 };
@@ -56,7 +58,9 @@ function endWithoutClockOut(
   const lastBreak = editedBreaks.find((workBreak) => workBreak.breakEndEntry?.id === end.id);
   if (lastBreak?.breakEnd) return lastBreak.breakEnd;
   const recordedEnd = new Date(end.timestamp);
-  return editedBlockDate ? applyDatePart(recordedEnd, editedBlockDate) : recordedEnd;
+  return editedBlockDate
+    ? applyDatePart(recordedEnd, editedBlockDate, end.timestamp, end.entryType)
+    : recordedEnd;
 }
 
 /**
@@ -109,15 +113,9 @@ export function useEntryDetailsDisplayedBreaks(
     ],
   );
   const displayedBreaks = isAutomaticBreakMode ? automaticDisplayBreaks : editedBreaks;
-  const totalBreakMinutes = useMemo(
-    () =>
-      displayedBreaks.reduce(
-        (total, workBreak) => total + getBreakMinutesInBlock(workBreak, blockStart, blockEnd),
-        0,
-      ),
-    [displayedBreaks, blockStart, blockEnd],
-  );
+  const breakMinutes = (workBreak: EditableBreak) => getBreakMinutesInBlock(workBreak, blockStart, blockEnd);
+  const totalBreakMinutes = displayedBreaks.reduce((total, workBreak) => total + breakMinutes(workBreak), 0);
   const totalWorkMinutes = blockStart ? getBlockWorkMinutes(blockStart, blockEnd, displayedBreaks) : null;
 
-  return { displayedBreaks, totalBreakMinutes, totalWorkMinutes };
+  return { displayedBreaks, breakMinutes, totalBreakMinutes, totalWorkMinutes };
 }

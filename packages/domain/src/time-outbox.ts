@@ -263,7 +263,10 @@ export type TimeEventCapture = {
  * What the chain left on the server, where it was settled after a read of the server's clock from `readAt`;
  * null where that read is the fresher one.
  */
-function leftSince(clock: StoredClock | null, readAt: Date | null): NonNullable<StoredClock['after']> | null {
+function leftSince(
+  clock: Pick<StoredClock, 'after' | 'afterAt'> | null,
+  readAt: Date | null,
+): NonNullable<StoredClock['after']> | null {
   const { after, afterAt } = clock ?? {};
   if (!after || !readAt || !afterAt) return after ?? null;
   return Date.parse(afterAt) > readAt.getTime() ? after : null;
@@ -297,7 +300,10 @@ export function outboxWithEvent(
     ...clockToKeep(holder, base, capture.wipeGeneration),
     recorded: current.clock?.recorded,
   };
-  const after = leftSince(current.clock, capture.readAt);
+  // After an offline restart the tap saw the kept clock. Only a settlement later than the tap can supersede it.
+  const after =
+    leftSince(current.clock, capture.readAt) ??
+    leftSince(current.clock?.beforeRead ?? null, capture.readAt ?? capture.capturedAt);
   // Kept behind events the outbox has sent since the page read the server: it expects what the last of them left.
   if (after) return { clock: current.clock, events: [{ ...event, expected: after }] };
   return { clock: kept ?? current.clock, events: [event] };
@@ -318,7 +324,12 @@ export function outboxWithClock(
   if (current.events.length > 0) return null;
   if (clock?.afterAt && Date.parse(clock.afterAt) > confirmed.readAt.getTime()) return null;
   return {
-    clock: { ...clockToKeep(holder, confirmed.state, wipeGeneration), recorded: clock?.recorded },
+    clock: {
+      ...clockToKeep(holder, confirmed.state, wipeGeneration),
+      recorded: clock?.recorded,
+      beforeRead:
+        clock?.after && clock.afterAt ? { after: clock.after, afterAt: clock.afterAt } : clock?.beforeRead,
+    },
     events: [],
   };
 }
@@ -426,15 +437,17 @@ export function outboxWithoutEvents(
   resume: LiveClockState | null,
   reason: RemovalReason,
   readAt?: Date | null,
+  unreadableHeadRemoved = false,
 ): TimeOutbox | null {
   const onlyNotes = outboxIsOnlyNotes(current);
   if (reason === 'filed' && onlyNotes) return null;
   const left = current.events.filter((event) => !operationIds.includes(event.operationId));
-  if (left.length === current.events.length) return null;
+  if (!unreadableHeadRemoved && left.length === current.events.length) return null;
   const [head, ...behind] = left;
   // No event stays, but the clock record keeps the recorded ids against a late copy of a sent action.
   if (!head) return { clock: current.clock && { ...current.clock, base: null }, events: [] };
-  if (head.operationId === current.events[0]?.operationId) return { clock: current.clock, events: left };
+  if (!unreadableHeadRemoved && head.operationId === current.events[0]?.operationId)
+    return { clock: current.clock, events: left };
   const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
   const after = readAt === undefined ? null : leftSince(current.clock, readAt);
   const resumed = resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION;

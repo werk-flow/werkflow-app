@@ -11,7 +11,7 @@ import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-test('a newer push to a pull request cancels its older run, and nothing else cancels a run', () => {
+test('only a newer push to a pull request cancels its older run through concurrency', () => {
   const ci = readWorkflow('ci.yml');
   // The whole key: an ordinary push to a PR (first attempt) keys `ci-<number>-diff`, since the
   // rerun suffix falls back to an empty string; any other fallback, such as a run id, would give
@@ -39,6 +39,26 @@ test('scheduled=true on a branch leaves the nightly on the manual path', () => {
   expect(nightly.text('jobs', 'decide', 'if')).toBe(
     "github.ref == 'refs/heads/main' && inputs.scheduled && !inputs.alert_proof",
   );
+});
+
+test('release and nightly read Actions runs and jobs, while main still reads check runs', () => {
+  for (const file of ['main-full-run.yml', 'nightly.yml', 'release.yml']) {
+    const caller = readWorkflow(file);
+    expect(caller.at('permissions', 'actions'), file).toBe('read');
+    expect(caller.at('jobs', 'full', 'permissions', 'actions'), file).toBe('write');
+  }
+  expect(readWorkflow('release.yml').at('jobs', 'candidate', 'permissions')).toEqual({
+    contents: 'read',
+    actions: 'read',
+    issues: 'read',
+  });
+  expect(readWorkflow('nightly.yml').at('jobs', 'decide', 'permissions')).toEqual({
+    contents: 'read',
+    actions: 'read',
+  });
+  const fullRun = readWorkflow('main-full-run.yml');
+  expect(fullRun.at('jobs', 'decide', 'permissions')).toMatchObject({ checks: 'read' });
+  expect(fullRun.at('jobs', 'alert', 'permissions')).toMatchObject({ checks: 'read', actions: 'read' });
 });
 
 test('a scheduled nightly skips only on a successful decision that found a green full run', () => {
