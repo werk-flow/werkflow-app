@@ -358,9 +358,17 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     const holders = new Map(
       [...shown].flatMap(([name, elements]) => elements.map((element) => [element, name])),
     );
-    const drawn = (element: Element): boolean =>
-      (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
-      helpers.box(element) !== null;
+    const dock = arrangement.docked?.includes(region) ? holder.getBoundingClientRect() : null;
+    const drawn = (element: Element): boolean => {
+      if ((holders.get(element) ?? helpers.regionAround(part, element)) !== region || !helpers.box(element))
+        return false;
+      if (!dock) return true;
+      // A fixed child can leave its dock and cover the shell clock even when the dock ends above it.
+      const box = element.getBoundingClientRect();
+      return (
+        box.top >= dock.top && box.bottom <= dock.bottom && box.left >= dock.left && box.right <= dock.right
+      );
+    };
     for (const slot of slots) {
       const selector = `[data-slot="${slot}"]`;
       const candidates = [

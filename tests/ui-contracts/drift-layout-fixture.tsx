@@ -84,7 +84,7 @@ function FieldRecord({ example }: { example: RecordExample }): ReactNode {
             </div>
             {wide && (
               <div data-pattern-region="side" className="flex-1">
-                Fotos
+                {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="ghost">Foto</Button>}
               </div>
             )}
             {!phone && (

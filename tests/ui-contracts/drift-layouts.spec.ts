@@ -207,6 +207,30 @@ test('the field layout detects a missing quick link and an undocked action on a 
   expect(found).toContainEqual(expect.stringMatching(/^record-page: next ends at .*not at the root/));
 });
 
+test('the field action stays inside its dock above the clock', async ({ page }) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  await page.addStyleTag({
+    content:
+      '[data-pattern-region="next"] {height:52px} [data-pattern-region="next"] button {position:fixed;bottom:0}',
+  });
+  expect(await problems(page, 375, shown)).toContain('record-page: button does not render in next');
+});
+
+test('the field layout detects an empty second work column even if the grid stretches it', async ({
+  page,
+}) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 1920, shown);
+  await page
+    .getByRole('main')
+    .locator('[data-pattern-region="side"]')
+    .evaluate((side) => {
+      document.querySelector('[data-pattern-region="main"]')?.append(...side.childNodes);
+    });
+  expect(await problems(page, 1920, shown)).toContain('record-page: button does not render in side');
+});
+
 test('the desktop field action is present once and belongs to the header', async ({ page }) => {
   const shown = { page: 'field' } as const;
   await show(page, 1280, shown);

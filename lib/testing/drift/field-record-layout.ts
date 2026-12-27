@@ -18,7 +18,11 @@ export function fieldRecordLayout(state: 'ready' | 'loading' | 'no-step'): Field
       components,
     },
     1280: { rows: ['header', ['main', 'facts']], inside, components },
-    1920: { rows: ['header', ['main', 'side', 'facts']], inside, components },
+    1920: {
+      rows: ['header', ['main', 'side', 'facts']],
+      inside,
+      components: { ...components, side: actions },
+    },
   };
 }
 
@@ -42,7 +46,8 @@ export function fieldRecordProblems(
     );
   if (!isDeepStrictEqual(plan.docked ?? [], expected.docked ?? []))
     problems.push(width === 375 ? 'only next docks on the phone' : 'no field region docks on desktop');
-  for (const region of ['quick', 'next'] as const)
-    if (!plan.components?.[region]?.includes('button')) problems.push(`${region} needs a button`);
+  for (const region of ['quick', 'next', 'side'] as const)
+    if (expected.components?.[region] && !plan.components?.[region]?.includes('button'))
+      problems.push(`${region} needs a button`);
   return problems;
 }
