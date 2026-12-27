@@ -28,6 +28,7 @@ import type { TimeEntry } from '@/lib/time-tracking/types';
 import { toLocalDateString } from '@/lib/utils';
 import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { contractJob, CalendarOrganizationContext } from './calendar-service-boundaries';
+import { closedHour } from './return-focus-fixture';
 
 /**
  * The three calendar views against the real range owner, the real drag
@@ -769,11 +770,18 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
       <WithBoardAbsences board={board}>
         <ViewHarness
           cardsOpen={phone}
-          jobs={monthJobs}
+          jobs={[
+            ...monthJobs.map((job) => (job.id === 'm-0' ? { ...job, jobNumber: 'A-125' } : job)),
+            {
+              ...visit('Solarthermie', 'locked', '2026-06-03', '09:00', ['r1'], ['worker']),
+              jobNumber: 'A-126',
+            },
+          ]}
+          entries={closedHour('month', '2026-06-03', 6).sourceEntries}
           board={board}
           needed={getCalendarFetchRange(monthAnchor, 'month')}
         >
-          {({ jobs, mutations, actions, scroller }) => {
+          {({ jobs, entries, mutations, actions, scroller }) => {
             if (loading)
               return (
                 <KalenderContentSkeleton
@@ -785,7 +793,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
             const shared = {
               todayIso: '2026-06-15',
               jobs,
-              entries: [],
+              entries,
               members,
               holidays: crowded
                 ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }

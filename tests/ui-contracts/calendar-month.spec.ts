@@ -157,6 +157,30 @@ test('dragging across dates paints a valid target without rendering the day cell
   expect(await writeCount(page)).toBe(0);
 });
 
+test('at 768 the locked visit leaves room for its title and overflow still shows job numbers', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  const visit = card(page, 'Solarthermie');
+  await expect(visit).toHaveAttribute('data-locked', '');
+  const title = visit.getByText('Solarthermie', { exact: true });
+  expect(await title.evaluate((element) => element.clientWidth)).toBeGreaterThan(30);
+  await expect(visit).toHaveAccessibleName(/Solarthermie.*A-126/);
+  await expect(visit.getByText('A-126')).toBeHidden();
+  await monthDay(page, '2026-06-17').getByRole('button', { name: '+1 mehr' }).click();
+  await expect(monthDayPopover(page, '2026-06-17').getByText('A-125')).toBeVisible();
+});
+
+test('the time range fits at 1280 and gives way to the name at 768', async ({ page }) => {
+  const block = monthDay(page, '2026-06-03').getByRole('button', { name: /Alex Test/ });
+  const range = block.getByText(/^\d\d:\d\d–\d\d:\d\d$/);
+  await expect(range).toBeVisible();
+  expect(await block.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(range).toBeHidden();
+  await expect(block.getByText('Alex Test')).toBeVisible();
+});
+
 test('the planning shortcut appears on hover and on keyboard focus', async ({ page }) => {
   const cell = monthCell(page, '2026-06-15');
   const plan = cell.getByRole('button', { name: 'Termin am 15.6. planen' });
@@ -197,6 +221,8 @@ test.describe('month on touch screens', () => {
       await page.getByRole('button', { name: 'Mit Abwesenheit' }).tap();
       const closure = monthCell(page, '2026-06-17');
       await expect(closure).toHaveAccessibleName(/Betriebsruhe, 5 Einträge/);
+      await expect(closure.getByText('17', { exact: true })).toHaveCSS('text-decoration-line', 'underline');
+      await expect(closure.getByRole('button')).toHaveCSS('text-decoration-line', 'none');
       await expect(closure.getByRole('button')).toContainText('+2');
       await expect(closure.locator('[aria-hidden="true"]')).toHaveCount(3);
       await page.getByRole('button', { name: 'Persönlich' }).tap();
