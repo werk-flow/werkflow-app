@@ -1,11 +1,18 @@
-import Image from 'next/image';
-
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** The product's name on the rail, whose ground is dark in both themes. */
 export function SidebarLogoImage() {
   return (
-    <Image src="/logo-text-dark.svg" alt="WerkFlow" width={160} height={35} className="h-6 w-auto" priority />
+    // eslint-disable-next-line @next/next/no-img-element -- next/image serves an SVG as it is, and its library would be on every page
+    <img
+      src="/logo-text-dark.svg"
+      alt="WerkFlow"
+      width={160}
+      height={35}
+      className="h-6 w-auto"
+      decoding="async"
+      fetchPriority="high"
+    />
   );
 }
 
