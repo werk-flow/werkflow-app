@@ -668,3 +668,79 @@ test('even a changed day hides a refused assignment until the job confirms acces
   await rest();
   expect(day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
 });
+
+test('closing a screen cannot keep a pending pack alive past the clock exception', async () => {
+  const { signIn, packs, clock, server, checked } = app();
+  await signIn();
+  const close = packs.watch(ONE);
+  await clock.runOn(ONE);
+  server.day = () => dayWith([TWO], '2');
+  server.reply = () => 'offline';
+  await checked();
+  const late = Promise.withResolvers<Reply>();
+  server.reply = () => late.promise;
+  const pending = packs.reload(ONE);
+  close();
+  server.reply = () => 'offline';
+  await clock.runOn(null);
+  packs.watch(ONE);
+  late.resolve(packOf(ONE));
+  await pending;
+  await rest();
+  expect(packs.state(ONE)).toMatchObject({ pack: null, noAnswer: 'offline' });
+});
+
+test('a day answered after restart cannot overrule a refused pack, even across another restart', async () => {
+  const first = app();
+  await first.signIn();
+  await first.packs.refuse(ONE);
+  for (const version of ['1', '2']) {
+    const again = app(first.phone);
+    again.server.day = () => dayWith([ONE, TWO], version);
+    again.server.reply = () => 'offline';
+    await again.session.restore();
+    await again.checked();
+    expect(again.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([TWO]);
+    expect(again.packs.state(ONE).noAnswer).toBe('gone');
+  }
+  const allowed = app(first.phone);
+  await allowed.session.restore();
+  await allowed.checked();
+  expect(allowed.server.asked).toContain(ONE);
+  expect(allowed.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
+  const last = app(first.phone);
+  await last.session.restore();
+  await last.checked('offline');
+  expect(last.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
+});
+
+test('an unsent clock-out removes the overnight pack from storage and the screen', async () => {
+  const { signIn, packs, server, clock, checked, store } = app();
+  await signIn();
+  server.reply = () => ({ ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' });
+  packs.watch(ONE);
+  await clock.runOn(ONE);
+  jest.setSystemTime(MIDNIGHT);
+  server.reply = () => 'offline';
+  await checked('offline');
+  expect(await store.read(anna, ONE)).not.toBeNull();
+  await clock.runOn(null, { marker: 'waiting' });
+  expect(packs.state(ONE).pack).toBeNull();
+  expect(await store.read(anna, ONE)).toBeNull();
+});
+
+test('a queued stop and restart on the same job refresh once the new start settles', async () => {
+  const { signIn, server, clock, store } = app();
+  await signIn();
+  await clock.runOn(ONE);
+  server.asked = [];
+  const extended = { ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' };
+  server.reply = () => extended;
+  await clock.runOn(null, { marker: 'waiting' });
+  await clock.runOn(ONE, { marker: 'waiting' });
+  expect(server.asked).toEqual([]);
+  await clock.runOn(ONE);
+  await clock.runOn(ONE);
+  expect(server.asked).toEqual([ONE]);
+  expect(await store.read(anna, ONE)).toEqual(extended);
+});
