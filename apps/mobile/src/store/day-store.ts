@@ -67,7 +67,27 @@ export function createDayStore(device: DeviceStore) {
       }),
     );
 
-  return { save, read, wipe, startNew: device.replace };
+  /** Redact both sources before attempting physical deletion. Failed cleanup must not restore either. */
+  const refuseJob = ({ userId, organizationId }: Owner, jobId: string, kept: KeptDay | null) =>
+    device.use((database) =>
+      inTransaction(database, async () => {
+        await database.run(
+          "UPDATE work_packs SET valid_until = 0, pack = 'null' WHERE user_id = ? AND organization_id = ? AND job_id = ?",
+          [userId, organizationId, jobId],
+        );
+        await database.run(
+          'UPDATE day_snapshots SET snapshot = ?, valid_until = ? WHERE user_id = ? AND organization_id = ?',
+          [
+            kept ? JSON.stringify({ ...kept.day, confirmedAt: kept.confirmedAt }) : 'null',
+            kept ? Date.parse(kept.day.validUntil) : 0,
+            userId,
+            organizationId,
+          ],
+        );
+      }),
+    );
+
+  return { save, read, wipe, refuseJob, startNew: device.replace };
 }
 
 export type DayStore = ReturnType<typeof createDayStore>;

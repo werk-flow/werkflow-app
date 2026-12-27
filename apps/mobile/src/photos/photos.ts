@@ -21,6 +21,8 @@ export type PhotoFiles = {
   /** The size of a kept file; null when there is none. */
   size: (name: string) => Promise<number | null>;
   names: () => Promise<string[]>;
+  /** Clears failed or interrupted encodes while no save can be using the files. */
+  clearRenders: () => Promise<void>;
   /** Deletes a kept file. None is no failure. */
   remove: (name: string) => Promise<void>;
   /** Deletes the copy the camera or the picker left in the app's cache, and nothing outside it. */
@@ -85,6 +87,7 @@ export function createPhotos({
    * broke off left. It reads the rows first: a store that does not answer deletes nothing.
    */
   async function clean(): Promise<void> {
+    await files.clearRenders().catch(() => undefined);
     for (const { source } of await store.pendingSources()) await discard(source).catch(() => undefined);
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);

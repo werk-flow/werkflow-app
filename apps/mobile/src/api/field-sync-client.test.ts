@@ -851,3 +851,31 @@ describe('the version of the app', () => {
     expect(sent).toHaveLength(2);
   });
 });
+
+test('a job refusal reaches the screen before the membership check returns', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const { session, client } = await annaWith((request, count) =>
+    count === 1
+      ? me(request)
+      : request.url.endsWith(FIELD_SYNC_ME_PATH)
+        ? pending.promise
+        : verdict(403, 'forbidden'),
+  );
+  await client.checkAccess();
+  let refused = false;
+  const answer = client.request(
+    bindingOf(session),
+    {
+      path: '/api/field-sync/v1/jobs/1',
+      onForbidden: () => {
+        refused = true;
+      },
+    },
+    z.unknown(),
+  );
+  await settled();
+  const duringCheck = refused;
+  pending.resolve(Response.json(meOf(ANNA)));
+  await answer;
+  expect(duringCheck).toBe(true);
+});

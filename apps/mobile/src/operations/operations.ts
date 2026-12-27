@@ -33,7 +33,9 @@ const answerSchema = z.object({
  */
 export function answerOf({ outcome, code, reference }: OperationVerdict, status: number): OperationAnswer {
   const verdict = { outcome, code, reference };
-  if (outcome === 'accepted' || outcome === 'replayed') return { ...verdict, means: 'done' };
+  // Only an individual operation result can establish success. A whole-request refusal never can.
+  if (status === 200 && code === outcome && (outcome === 'accepted' || outcome === 'replayed'))
+    return { ...verdict, means: 'done' };
   // Another organization answers now: the operation waits for its own.
   if (outcome === 'retry' || code === 'organization_mismatch') return { ...verdict, means: 'waiting' };
   const known = outcome === 'rejected' || outcome === 'conflict';

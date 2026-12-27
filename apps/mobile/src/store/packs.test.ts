@@ -18,6 +18,7 @@ import {
 import { createSession } from '../session/session';
 import { createSessionStore } from '../session/session-store';
 import { createDay } from './day';
+import { createDocumentOpener } from './documents';
 import { clearingDay, createDayStore } from './day-store';
 import { createDeviceStore } from './device-store';
 import { memoryDatabase, packOf, todayOf } from './fixtures';
@@ -527,4 +528,143 @@ describe('changes while an Einsatz is open', () => {
     expect(server.asked).toEqual([ONE, ONE]);
     expect(packs.state(ONE).pack).toEqual(longer);
   });
+});
+
+describe('the end of an exception to today’s assignments', () => {
+  test('clocking out after a removed assignment hides the open pack and invalidates earlier reads', async () => {
+    const { signIn, packs, clock, server, checked, kept } = app();
+    await signIn();
+    packs.watch(ONE);
+    await clock.runOn(ONE);
+    server.day = () => dayWith([TWO], '2');
+    server.reply = () => 'offline';
+    await checked();
+    expect(packs.state(ONE).pack).not.toBeNull();
+    const late = Promise.withResolvers<Reply>();
+    server.reply = () => late.promise;
+    const pending = packs.reload(ONE);
+    server.reply = () => 'offline';
+    await clock.runOn(null);
+    late.resolve(packOf(ONE));
+    await pending;
+    expect(packs.state(ONE).pack).toBeNull();
+    expect(kept()).toEqual([TWO]);
+  });
+
+  test('a fresh overnight pack never substitutes for the missing new day after clock-out', async () => {
+    const { signIn, packs, clock, server, checked, kept } = app();
+    await signIn();
+    const close = packs.watch(ONE);
+    server.reply = () => ({ ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' });
+    await clock.runOn(ONE);
+    jest.setSystemTime(MIDNIGHT);
+    server.day = () => 'offline';
+    await checked();
+    server.reply = () => ({
+      ...packOf(ONE),
+      confirmedAt: MIDNIGHT.toISOString(),
+      validUntil: '2026-12-24T23:00:00.000Z',
+    });
+    await packs.reload(ONE);
+    expect(packs.state(ONE).pack?.confirmedAt).toBe(MIDNIGHT.toISOString());
+    server.reply = () => 'offline';
+    await clock.runOn(null);
+    expect(packs.state(ONE).pack).toBeNull();
+    expect(kept()).toEqual([]);
+    close();
+    packs.watch(ONE);
+    await rest();
+    expect(packs.state(ONE).pack).toBeNull();
+  });
+
+  test('a second start refreshes after a pending read even with a previous extension', async () => {
+    const { signIn, packs, clock, server } = app();
+    await signIn();
+    packs.watch(ONE);
+    server.reply = () => ({ ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' });
+    await clock.runOn(ONE);
+    await clock.runOn(null);
+    const late = Promise.withResolvers<Reply>();
+    const next = { ...packOf(ONE), validUntil: '2026-12-24T12:00:00.000Z' };
+    server.asked = [];
+    server.reply = () => (server.asked.length === 1 ? late.promise : next);
+    const pending = packs.reload(ONE);
+    await clock.runOn(ONE);
+    late.resolve(packOf(ONE));
+    await pending;
+    await rest();
+    expect(server.asked).toEqual([ONE, ONE]);
+    expect(packs.state(ONE).pack).toEqual(next);
+  });
+});
+
+test('a refused assignment leaves every day consumer and stays gone after restart despite failed deletion', async () => {
+  const running = app();
+  await running.signIn();
+  running.packs.watch(ONE);
+  await running.clock.runOn(ONE);
+  running.phone.database.phone.meddle = (sql) => {
+    if (sql.includes('DELETE FROM work_packs WHERE user_id')) throw new Error('device busy');
+  };
+  await running.packs.refuse(ONE);
+  expect(running.day.state().day?.assignments.map((job) => job.jobId)).toEqual([TWO]);
+  await running.checked();
+  expect(running.day.state().day?.assignments.map((job) => job.jobId)).toEqual([TWO]);
+  const again = app(running.phone);
+  again.server.day = () => 'offline';
+  again.server.reply = () => 'offline';
+  await again.session.restore();
+  await again.clock.runOn(ONE);
+  again.packs.watch(ONE);
+  await rest();
+  expect(again.day.state().day?.assignments.map((job) => job.jobId)).toEqual([TWO]);
+  expect(again.packs.state(ONE).pack).toBeNull();
+});
+
+test('a late document cannot open over a job refusal or an update gate', async () => {
+  for (const reason of ['forbidden', 'outdated']) {
+    const { signIn, session, packs } = app();
+    await signIn();
+    packs.watch(ONE);
+    await rest();
+    const pending = Promise.withResolvers<void>();
+    const opened: string[] = [];
+    const open = createDocumentOpener({
+      session,
+      packs,
+      request: async (_, __, schema) => {
+        await pending.promise;
+        return {
+          kind: 'ok',
+          value: schema.parse({
+            items: [{ id: 'plan', name: 'Plan.pdf', signedUrl: 'https://files.example.test/plan' }],
+            overflow: false,
+          }),
+        };
+      },
+      openAddress: async (address) => opened.push(address),
+    });
+    const waiting = open(ONE, 'plan');
+    const binding = session.binding();
+    if (!binding) throw new Error('No session');
+    if (reason === 'forbidden') await packs.refuse(ONE);
+    else session.checked(binding, 'outdated');
+    pending.resolve();
+    await waiting;
+    expect(opened, reason).toEqual([]);
+  }
+});
+
+test('even a changed day hides a refused assignment until the job confirms access', async () => {
+  const { signIn, packs, day, server, checked } = app();
+  await signIn();
+  await packs.refuse(ONE);
+  server.day = () => dayWith([ONE, TWO], '2');
+  const pending = Promise.withResolvers<Reply>();
+  server.reply = (jobId) => (jobId === ONE ? pending.promise : packOf(jobId));
+  await checked();
+  expect(day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([TWO]);
+  pending.resolve(packOf(ONE));
+  await rest();
+  expect(day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
 });

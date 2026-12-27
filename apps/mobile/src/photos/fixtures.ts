@@ -187,6 +187,7 @@ function memoryFiles(put: (address: string, bytes: number) => Promise<number>) {
     },
     size: async (name) => disk.kept.get(name) ?? null,
     names: async () => [...disk.kept.keys()],
+    clearRenders: async () => undefined,
     remove: async (name) => {
       disk.meddle('remove');
       disk.kept.delete(name);
