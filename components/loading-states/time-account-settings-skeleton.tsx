@@ -1,10 +1,15 @@
 'use client';
 import { useOrganization } from '@/components/organization/organization-context';
-import { AreaForm, AreaFormGroup, AreaFieldRow } from '@/components/shared/area-form';
+import {
+  AreaActionRow,
+  AreaVersionList,
+  AreaFieldSkeleton,
+  AreaChoiceSkeleton,
+  AreaLoadingGroup,
+  AreaForm,
+  AreaFieldRow,
+} from '@/components/shared/area-form';
 import { FormPair } from '@/components/shared/form-pair';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Field } from '@/components/ui/field';
-import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import {
   SETTINGS_DESCRIPTION,
   POLICY_DESCRIPTION,
@@ -18,136 +23,52 @@ import { canAdminister } from '@/lib/org/can-administer';
 import { startDateHint } from '@/lib/time-accounts/opening-dates';
 import { PAYROLL_CODE_ROWS } from '@/lib/time-accounts/payroll-mapping';
 
-function PersonRow({ account = false }: { account?: boolean }) {
-  return (
-    <div
-      className={
-        account
-          ? 'flex flex-col gap-x-4 gap-y-2 py-3.5 md:flex-row md:items-center md:justify-between'
-          : 'flex items-center justify-between gap-3 py-3.5'
-      }
-    >
-      <div className="space-y-1">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-4 w-40" />
-      </div>
-      <ButtonSkeleton variant="outline" size="sm">
-        {account ? 'Zeitkonto korrigieren' : 'Regel ändern'}
-      </ButtonSkeleton>
-    </div>
-  );
-}
-
 function RuleFields() {
   return (
     <>
-      {['standard', 'exception'].map((key) => (
-        <div key={key} className="space-y-1">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-11 w-full" />
-        </div>
-      ))}
+      <AreaVersionList loading />
+      <AreaVersionList loading />
       <FormPair>
-        <Field density="form" label={POLICY_NAME} required>
-          <Skeleton className="h-11 w-full md:h-9" />
-        </Field>
-        <Field
-          density="form"
-          label={POLICY_DATE}
-          required
-          description={
-            <span {...skeletonProps('block')}>
-              <span className="invisible">{startDateHint('2000-01-01')}</span>
-            </span>
-          }
-        >
-          <Skeleton className="h-11 w-full md:h-9" />
-        </Field>
+        <AreaFieldSkeleton label={POLICY_NAME} />
+        <AreaFieldSkeleton label={POLICY_DATE} hint={startDateHint('2000-01-01')} />
       </FormPair>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <ButtonSkeleton variant="outline" className="w-full">
-          Standardversion bestätigen
-        </ButtonSkeleton>
-        <ButtonSkeleton variant="outline" className="w-full">
-          Neue Ausnahmeregel anlegen
-        </ButtonSkeleton>
-      </div>
+      <AreaChoiceSkeleton labels={['Standardversion bestätigen', 'Neue Ausnahmeregel anlegen']} />
     </>
-  );
-}
-
-/** Let the description itself reserve the lines it wraps onto, without displaying example data. */
-function DescriptionSpace({ children }: { children: string }) {
-  return (
-    <Skeleton className="text-action">
-      <span className="invisible">{children}</span>
-    </Skeleton>
   );
 }
 
 /** Reserve a default and an exception with one version each, one person and an open account. */
 export function TimeAccountSettingsPlaceholder({ admin }: { admin: boolean }) {
+  const account = <AreaActionRow loading stacked action="Zeitkonto korrigieren" />;
   return (
     <AreaForm description={SETTINGS_DESCRIPTION}>
       {admin && (
         <>
-          <AreaFormGroup
-            title="Arbeitszeitregel"
-            description={POLICY_DESCRIPTION}
-            state={{ kind: 'loading', sections: [{ fields: <RuleFields /> }] }}
-          />
-          <AreaFormGroup
-            title="Individuelle Regeln"
-            description={ASSIGNMENT_DESCRIPTION}
-            state={{ kind: 'loading', sections: [{ fields: <PersonRow /> }] }}
-          />
+          <AreaLoadingGroup title="Arbeitszeitregel" description={POLICY_DESCRIPTION}>
+            <RuleFields />
+          </AreaLoadingGroup>
+          <AreaLoadingGroup title="Individuelle Regeln" description={ASSIGNMENT_DESCRIPTION}>
+            <AreaActionRow loading action="Regel ändern" />
+          </AreaLoadingGroup>
         </>
       )}
-      <AreaFormGroup
-        title="Zeitkonten"
-        state={{
-          kind: 'loading',
-          sections: [
-            {
-              fields: admin ? (
-                <div className="space-y-1">
-                  <DescriptionSpace>{accountDescription(1, 1)}</DescriptionSpace>
-                  <div className="space-y-5">
-                    <Skeleton className="h-5 w-48" />
-                    <PersonRow account />
-                  </div>
-                </div>
-              ) : (
-                <PersonRow account />
-              ),
-            },
-          ],
-        }}
-      />
+      <AreaLoadingGroup title="Zeitkonten" placeholder={admin ? accountDescription(1, 1) : ''} summary>
+        {account}
+      </AreaLoadingGroup>
       {admin && (
-        <AreaFormGroup
+        <AreaLoadingGroup
           title="Lohnarten-Zuordnung"
-          state={{
-            kind: 'loading',
-            sections: [
-              {
-                fields: (
-                  <div className="space-y-1">
-                    <DescriptionSpace>{mappingDescription(null)}</DescriptionSpace>
-                    <div className="divide-y">
-                      {PAYROLL_CODE_ROWS.map(({ key, label }) => (
-                        <AreaFieldRow key={key} id={key} label={label}>
-                          <Skeleton className="h-11 w-full md:h-9" />
-                        </AreaFieldRow>
-                      ))}
-                    </div>
-                  </div>
-                ),
-              },
-            ],
-            submit: { label: 'Zuordnung bestätigen' },
-          }}
-        />
+          placeholder={mappingDescription(null)}
+          submit="Zuordnung bestätigen"
+        >
+          <div className="divide-y">
+            {PAYROLL_CODE_ROWS.map(({ key, label }) => (
+              <AreaFieldRow key={key} id={key} label={label}>
+                <AreaFieldSkeleton />
+              </AreaFieldRow>
+            ))}
+          </div>
+        </AreaLoadingGroup>
       )}
     </AreaForm>
   );

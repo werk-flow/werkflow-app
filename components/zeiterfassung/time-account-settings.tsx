@@ -3,10 +3,8 @@ import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { PayrollMapping } from '@/components/zeiterfassung/time-account-payroll-mapping';
 import { TimePolicySection } from '@/components/zeiterfassung/time-account-policy-card';
-import {
-  EmployeeTimePolicyAssignments,
-  PendingTimeAccountAdjustments,
-} from '@/components/zeiterfassung/time-account-settings-sections';
+import { EmployeeTimePolicyAssignments } from '@/components/zeiterfassung/time-account-settings-sections';
+import { PendingTimeAccountAdjustments } from '@/components/zeiterfassung/time-account-pending-adjustments';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 

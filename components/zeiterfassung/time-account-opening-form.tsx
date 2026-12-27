@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { AreaFormGroup } from '@/components/shared/area-form';
+import { AreaReadGroup } from '@/components/shared/area-form';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -344,35 +344,31 @@ export function MissingTimeAccountsCard({
   // Kept here: the form goes when another session opens the last account, the refusal of this one stays.
   const [error, setError] = useState<string | null>(null);
   return (
-    <AreaFormGroup
+    <AreaReadGroup
       title="Zeitkonten"
       description={accountDescription(settings.openAccountCount, settings.employeeCount)}
-      state={{
-        kind: 'read',
-        content: (
-          <div className="space-y-5">
-            {settings.missingAccounts.length === 0 ? (
-              <div>
-                <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
-                <ErrorText className="mt-2">{error}</ErrorText>
-              </div>
-            ) : (
-              <OpenTimeAccountsForm
-                missingAccounts={settings.missingAccounts}
-                suggestedStartDate={settings.suggestedStartDate}
-                error={error}
-                onError={setError}
-              />
-            )}
-            <TimeAccountList
-              accounts={settings.accounts}
-              today={today}
-              suggestedStartDate={settings.suggestedStartDate}
-              isAdmin
-            />
+    >
+      <div className="space-y-5">
+        {settings.missingAccounts.length === 0 ? (
+          <div>
+            <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+            <ErrorText className="mt-2">{error}</ErrorText>
           </div>
-        ),
-      }}
-    />
+        ) : (
+          <OpenTimeAccountsForm
+            missingAccounts={settings.missingAccounts}
+            suggestedStartDate={settings.suggestedStartDate}
+            error={error}
+            onError={setError}
+          />
+        )}
+        <TimeAccountList
+          accounts={settings.accounts}
+          today={today}
+          suggestedStartDate={settings.suggestedStartDate}
+          isAdmin
+        />
+      </div>
+    </AreaReadGroup>
   );
 }

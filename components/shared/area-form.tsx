@@ -1,6 +1,10 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { AREA_COLUMN } from '@/components/shared/page-shell';
 import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import { SectionTitle } from '@/components/shared/section-title';
+import { ListRow } from '@/components/ui/list-row';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Field } from '@/components/ui/field';
 
 /** Independently saved sections below the area's own persistent header. */
@@ -52,6 +56,167 @@ export function AreaFormGroup(props: Pick<FormGroupProps, 'title' | 'description
   return (
     <div className="min-w-0 not-first:mt-7.5">
       <FormGroupBody primary={false} id={props.title} {...props} />
+    </div>
+  );
+}
+
+/** Independently acting rows have no shared submit or enclosing form. */
+export function AreaReadGroup({
+  children,
+  ...heading
+}: Pick<FormGroupProps, 'title' | 'description'> & { children: ReactNode }) {
+  return <AreaFormGroup {...heading} state={{ kind: 'read', content: children }} />;
+}
+
+/** A named series with its effective dates and the status of each version. */
+export function AreaVersionList(
+  props:
+    | { loading: true }
+    | {
+        label: string;
+        title: ReactNode;
+        versions: readonly { label: string; dates: string; status: ReactNode }[];
+      },
+) {
+  if ('loading' in props)
+    return (
+      <div className="space-y-1">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-11 w-full" />
+      </div>
+    );
+  return (
+    <section className="space-y-1" aria-label={props.label}>
+      <SectionTitle className="text-foreground wrap-anywhere">
+        <span>{props.title}</span>
+      </SectionTitle>
+      <ul className="text-sm">
+        {props.versions.map((row) => (
+          <li key={row.label} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b py-2">
+            <span>{row.label}</span>
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 text-muted-foreground">
+              {row.dates}
+              {row.status}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Short actions stay beside the value. Longer ones go below it on a phone. */
+export function AreaActionRow(
+  props: { stacked?: boolean } & (
+    | { loading: true; action: string }
+    | { loading?: false; title: string; detail: string; action: ReactNode }
+  ),
+) {
+  return (
+    <ListRow
+      variant="result"
+      className={
+        props.stacked
+          ? 'flex flex-col gap-x-4 gap-y-2 md:flex-row md:items-center md:justify-between'
+          : 'flex items-center justify-between gap-3'
+      }
+    >
+      {props.loading ? (
+        <div className="space-y-1">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      ) : (
+        <div className="min-w-0 wrap-anywhere">
+          <p className="text-sm font-semibold">{props.title}</p>
+          <p className="text-action text-muted-foreground">{props.detail}</p>
+        </div>
+      )}
+      {props.loading ? (
+        <ButtonSkeleton variant="outline" size="sm">
+          {props.action}
+        </ButtonSkeleton>
+      ) : (
+        props.action
+      )}
+    </ListRow>
+  );
+}
+
+/** Let variable copy reserve the lines it wraps onto, without displaying example data. */
+export function AreaLoadingGroup({
+  title,
+  description,
+  placeholder,
+  summary,
+  children,
+  submit,
+}: {
+  title: string;
+  description?: string;
+  placeholder?: string;
+  summary?: boolean;
+  children: ReactElement;
+  submit?: string;
+}) {
+  const fields = placeholder ? (
+    <div className="space-y-1">
+      <Skeleton className="text-action">
+        <span className="invisible">{placeholder}</span>
+      </Skeleton>
+      {summary ? (
+        <div className="space-y-5">
+          <Skeleton className="h-5 w-48" />
+          {children}
+        </div>
+      ) : (
+        children
+      )}
+    </div>
+  ) : (
+    children
+  );
+  const sections = [{ fields }];
+  return (
+    <AreaFormGroup
+      title={title}
+      {...(description && { description })}
+      state={
+        submit ? { kind: 'loading', sections, submit: { label: submit } } : { kind: 'loading', sections }
+      }
+    />
+  );
+}
+
+export function AreaFieldSkeleton({ label, hint }: { label?: string; hint?: string }) {
+  const control = <Skeleton className="h-11 w-full md:h-9" />;
+  if (!label) return control;
+  return (
+    <Field
+      density="form"
+      label={label}
+      required
+      description={
+        hint && (
+          <span {...skeletonProps('block')}>
+            <span className="invisible">{hint}</span>
+          </span>
+        )
+      }
+    >
+      {control}
+    </Field>
+  );
+}
+
+export function AreaChoiceSkeleton({ labels }: { labels: readonly [string, string] }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {labels.map((label) => (
+        <ButtonSkeleton key={label} variant="outline" className="w-full">
+          {label}
+        </ButtonSkeleton>
+      ))}
     </div>
   );
 }

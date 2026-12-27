@@ -1,5 +1,5 @@
 import { StatusPill } from '@/components/ui/badge';
-import { SectionTitle } from '@/components/shared/section-title';
+import { AreaVersionList } from '@/components/shared/area-form';
 import { StarterTimePolicyForm } from '@/components/zeiterfassung/time-account-settings-forms';
 import type { PolicyVersionLine } from '@/lib/time-accounts/policy-versions';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
@@ -14,37 +14,29 @@ function versionSpan(line: PolicyVersionLine): string {
 
 function PolicyVersionList({ policy }: { policy: TimeAccountSettingsData['policies'][number] }) {
   return (
-    <section className="space-y-1" aria-label={`Versionen von ${policy.name}`}>
-      <SectionTitle className="text-foreground wrap-anywhere">
-        <span>
+    <AreaVersionList
+      label={`Versionen von ${policy.name}`}
+      title={
+        <>
           {policy.name}
           {policy.isDefault && <span className="text-muted-foreground"> · Standard</span>}
-        </span>
-      </SectionTitle>
-      <ul className="text-sm">
-        {policy.versions.map((line) => (
-          <li
-            key={line.version}
-            className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b py-2"
-          >
-            <span>Version {line.version}</span>
-            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 text-muted-foreground">
-              {versionSpan(line)}
-              {line.status === 'in_force' && (
-                <StatusPill domain="timePolicy" state="in_force">
-                  Gilt heute
-                </StatusPill>
-              )}
-              {line.status === 'planned' && (
-                <StatusPill domain="timePolicy" state="planned">
-                  Geplant
-                </StatusPill>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+        </>
+      }
+      versions={policy.versions.map((line) => ({
+        label: `Version ${line.version}`,
+        dates: versionSpan(line),
+        status:
+          line.status === 'in_force' ? (
+            <StatusPill domain="timePolicy" state="in_force">
+              Gilt heute
+            </StatusPill>
+          ) : line.status === 'planned' ? (
+            <StatusPill domain="timePolicy" state="planned">
+              Geplant
+            </StatusPill>
+          ) : null,
+      }))}
+    />
   );
 }
 

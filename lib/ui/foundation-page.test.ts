@@ -24,7 +24,6 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'ui/searchable-multi-select': 'the page shows it through searchable-select',
   'ui/searchable-select-popup': 'it is the open list of SearchableSelect and needs a click',
   'ui/searchable-single-select': 'the page shows it through searchable-select',
-  'shared/area-form': 'it arranges the form groups and fields shown on the page below an area header',
   'shared/confirm-action-dialog': 'it adds the request to AlertDialog, which the page shows',
   'shared/dialog-loading-shell': 'it is an empty Dialog while its content downloads',
   'shared/embedded-auftraege-lists': 'it is a feature list built from the rows the page shows',
