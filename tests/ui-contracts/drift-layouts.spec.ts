@@ -223,6 +223,30 @@ test('the field action stays inside its dock above the clock', async ({ page }) 
   expect(await problems(page, 375, shown)).toContain(missing);
 });
 
+test('a fixed primary escapes a clipped dock beside a second button, but its display-none twin does not count', async ({
+  page,
+}) => {
+  const shown = { page: 'field' } as const;
+  await show(page, 375, shown);
+  await page.getByRole('button', { name: 'Arbeitszeit beenden' }).evaluate((other) => {
+    document.querySelector('[data-pattern-region="next"]')?.append(other);
+  });
+  await page.addStyleTag({
+    content:
+      '[data-pattern-region="next"] {height:52px;overflow:hidden} [data-pattern-region="next"] button:first-child {position:fixed;bottom:0}',
+  });
+  const primary = page.getByRole('button', { name: 'Einsatz abschließen' });
+  await expect(primary).toBeInViewport();
+  await primary.evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    if (!button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)))
+      throw new Error('The fixed primary must be reachable over the clock');
+  });
+  expect(await problems(page, 375, shown)).toContain('record-page: button does not render in next');
+  await primary.evaluate((button) => (button.style.display = 'none'));
+  expect(await problems(page, 375, shown)).toEqual([]);
+});
+
 for (const [region, other, slot] of [
   ['side', 'main', 'button'],
   ['main', 'side', 'tabs-list'],
