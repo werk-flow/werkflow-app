@@ -28,8 +28,8 @@ export function storedFileProblems(files: Files): string[] {
 const ROOT_WAIT_MS = 30_000;
 
 /**
- * Wait for a live shell before restarting adbd. The old connection can still answer after `adb root`,
- * so only a shell that reports uid 0 proves that the files can be read.
+ * Asks a live shell for root until one reports uid 0. The old connection can still answer after `adb root`,
+ * and the request itself fails while the device goes offline, so both count as one more try.
  */
 export async function becomeRoot(
   id: string,
@@ -37,7 +37,6 @@ export async function becomeRoot(
   now = () => performance.now(),
 ): Promise<void> {
   const end = now() + ROOT_WAIT_MS;
-  let requested = false;
   let last: unknown = 'no shell answer';
   const remaining = () => {
     const ms = Math.ceil(end - now());
@@ -45,21 +44,24 @@ export async function becomeRoot(
     return ms;
   };
 
-  for (;;) {
-    const timeout = remaining();
-    let uid: string | undefined;
+  const attempt = (timeout: number, ...args: string[]) => {
     try {
-      uid = run(timeout, '-s', id, 'shell', 'id', '-u');
-      last = `shell uid: ${uid}`;
+      return run(timeout, '-s', id, ...args);
     } catch (error) {
       last = error;
+      return '';
     }
+  };
+
+  for (;;) {
+    const uid = attempt(remaining(), 'shell', 'id', '-u');
     const left = remaining();
-    if (requested && uid === '0') return;
-    if (!requested && uid) {
-      run(left, '-s', id, 'root');
-      requested = true;
-    } else await Bun.sleep(Math.min(200, left));
+    if (uid === '0') return;
+    if (uid) {
+      last = `shell uid: ${uid}`;
+      attempt(left, 'root');
+    }
+    await Bun.sleep(Math.min(200, remaining()));
   }
 }
 
