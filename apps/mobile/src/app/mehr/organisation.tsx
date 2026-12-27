@@ -1,7 +1,7 @@
 import { useNavigation } from 'expo-router';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { useOrganizationChoice } from '@/components/organization-choice';
-import { askBeforeLeaving } from '@/components/questions';
+import { questionsBefore } from '@/components/questions';
 import { ChoiceRow } from '@/components/ui/list-row';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
@@ -13,7 +13,7 @@ export default function OrganisationScreen() {
   const me = useMe();
   const { busy, failure, select } = useOrganizationChoice({
     choose: async (organizationId) =>
-      (await mayChangeOrganization(organizationId, askBeforeLeaving('changeOrganization')))
+      (await mayChangeOrganization(organizationId, questionsBefore('changeOrganization')))
         ? chooseOrganization(organizationId)
         : 'stayed',
     announce: AccessibilityInfo.announceForAccessibility,
