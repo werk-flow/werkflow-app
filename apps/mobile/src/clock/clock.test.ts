@@ -422,6 +422,25 @@ describe('a kept clock that has aged', () => {
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
 
+  test('leaving checks the 24-hour limit even when no screen has refreshed the clock', async () => {
+    const { clock } = await signedIn();
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+    expect(await clock.act(null)).toBe(false);
+  });
+
+  test('leaving checks the age of the confirmed clock while the shown clock settles', async () => {
+    const { clock, server } = await signedIn();
+    server.clock = () => 'cut';
+    expect(await clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(clock.state().shown.settling).toBe(true);
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+  });
+
   test('takes none either in an app that stood open past those 24 hours', async () => {
     const phone = await signedIn();
     expect(phone.clock.state().ready).toBe(true);

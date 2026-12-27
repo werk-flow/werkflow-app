@@ -340,7 +340,9 @@ export function createClock({
       const stopped = unsent.state().view?.status === 'stopped';
       const clock = stopped || shown.settling ? known : shown.state;
       if (!clock?.isClockedIn) return null;
-      return stopped || needsReview(clock) || wrongClock() === 'refused' ? 'cannot_end' : 'can_end';
+      return stopped || needsReview(keptClockAt(clock, new Date())) || wrongClock() === 'refused'
+        ? 'cannot_end'
+        : 'can_end';
     },
   };
 }
