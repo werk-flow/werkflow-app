@@ -282,6 +282,117 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
 
+// The Admin's release list (docs/features/commercial-and-finance.md, "Batch release").
+test('on a phone the amount keeps the ordinary release rows at their loading height', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'invoice-release', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Freigabe',
+  });
+  const rows = page.getByRole('main').locator('[data-slot="list-row"]');
+  const heights = () => rows.evaluateAll((items) => items.slice(0, 2).map((item) => item.clientHeight));
+  await expect(rows).toHaveCount(3);
+  const loaded = await heights();
+  await page.getByRole('button', { name: 'Lädt' }).dispatchEvent('click');
+  await expect(rows).toHaveCount(4);
+  expect(await heights()).toEqual(loaded);
+});
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px one press keeps the batch it showed and names the invoice it could not release`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'invoice-release', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Freigabe',
+    });
+    // The header's and the phone's button open the same confirmation, and one shows at a time.
+    const opener = page.getByRole('button', { name: 'Alle unauffälligen freigeben (2)' });
+    await opener.click();
+    const dialog = page.getByRole('alertdialog', { name: '2 Rechnungen freigeben?' });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    await opener.click();
+    // More invoices arrive behind the open confirmation: it still names and releases only its own two.
+    await page
+      .getByRole('button', { name: 'Viele', exact: true, includeHidden: true })
+      .dispatchEvent('click');
+    await expect(
+      page.getByRole('button', { name: 'Die ältesten 20 freigeben', includeHidden: true }),
+    ).not.toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Freigeben' }).click();
+    await expectHeldWrite(page, 'releaseUnremarkableInvoices');
+    await answerHeldWrite(page, 'batch_release_failed');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    // The repeated press names the same invoices under the same keys.
+    await dialog.getByRole('button', { name: 'Freigeben' }).click();
+    await expectHeldWrite(page, 'releaseUnremarkableInvoices', 'releaseUnremarkableInvoices');
+    const [first, second] = await page.evaluate(() =>
+      window.uiContractWrites.calls.map(({ input }) => input),
+    );
+    expect(first).toMatchObject({
+      invoices: [
+        { invoiceId: '96000000-0000-4000-8000-000000000001', expectedVersion: 3 },
+        { invoiceId: '96000000-0000-4000-8000-000000000002', expectedVersion: 3 },
+      ],
+    });
+    expect(second).toEqual(first);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+
+    const refused = page.getByRole('alert').filter({ hasText: 'keine Freigabe bestätigt' });
+    await expect(refused.getByRole('link', { name: 'Familie Sommer 2' })).toBeVisible();
+    await expect(refused).toContainText('Die Liste hat sich geändert. Prüfe sie, bevor du erneut freigibst.');
+    // Both notices outlive the refresh, also when the next read fails.
+    await page.getByRole('button', { name: 'Fehler' }).dispatchEvent('click');
+    await expect(visibleText(page, 'Die Freigabe konnte nicht geladen werden')).toBeVisible();
+    await expect(page.getByRole('button', { name: /freigeben/ })).toHaveCount(0);
+    await expect(refused).toBeVisible();
+    await expect(page.getByRole('main')).toContainText('Beleg ausstehend.');
+  });
+
+  test(`at ${width} px the release list offers its button only for ordinary invoices and names the oldest 20`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'invoice-release', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Freigabe',
+    });
+    const show = (view: string) =>
+      page.getByRole('button', { name: view, exact: true }).dispatchEvent('click');
+    const release = page.getByRole('main').getByRole('button', { name: /freigeben/ });
+    const unusual = page.getByRole('region', { name: 'Auffällig', exact: true });
+    // Long names and reasons wrap or shorten inside the page, each reason on a line of its own.
+    const row = unusual.getByRole('link', { name: /^Rechnung öffnen: Wohnungseigentümergemeinschaft/ });
+    await row.scrollIntoViewIfNeeded();
+    await expect(unusual.getByRole('listitem').filter({ visible: true })).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    await show('Auffällige');
+    await expect(visibleText(page, 'Keine unauffällige Rechnung wartet.')).toBeVisible();
+    await expect(release).toHaveCount(0);
+    await show('Viele');
+    await expect(release).toHaveAccessibleName('Die ältesten 20 freigeben');
+    await release.click();
+    await expect(page.getByRole('alertdialog', { name: '20 Rechnungen freigeben?' })).toContainText(
+      'Die übrigen 3 gibst du danach frei.',
+    );
+    await page.keyboard.press('Escape');
+    await show('Leer');
+    await expect(visibleText(page, 'Keine Rechnung wartet auf Freigabe')).toBeVisible();
+    await expect(release).toHaveCount(0);
+  });
+}
+
 // The invoice list: a number series' prefix is free text, so a number can be wider than its place.
 test('at 375 px a long invoice number wraps before the amount and ordinary details stay whole', async ({
   page,

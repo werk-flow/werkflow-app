@@ -36,8 +36,7 @@ import { repository, run, step, verify } from './run';
 //                   main commit of a push. Any git revision; plan records the commit it names.
 //                   Required except for full. Every later job takes the base its plan recorded.
 //   CI_FULL_REASON  plan: why every browser group runs. Required for full.
-//   CI_SHARD        browser, components: the shard's number in the plan (plan.json .plan.shards for
-//                   browser, .plan.outputs.component_shards for components). Required for both.
+//   CI_SHARD        Required for browser, components and android. See jobShards in lib/testing/ci/run-plan.ts.
 //   CI_PRODUCER     The CI runner's name, recorded in every result. Unset on a workstation, whose
 //                   results never count. A checkout that differs from its commit records none,
 //                   and a job whose checkout changes while it runs fails and records none. No child
@@ -70,8 +69,10 @@ if (!jobName || !eventName || !directory)
     `Usage: CI_EVENT=<${CI_EVENTS.join('|')}> CI_RESULTS_DIR=<directory> bun scripts/ci/job.ts <${CI_JOBS.join('|')}>`,
   );
 const ci = { job: jobName, event: eventName, directory };
-// Browser and component jobs run once per shard of the plan (jobShards in lib/testing/ci/run-plan.ts).
-const shard = ci.job === 'browser' || ci.job === 'components' ? Number(environment.CI_SHARD) : null;
+const shard =
+  ci.job === 'browser' || ci.job === 'components' || ci.job === 'android'
+    ? Number(environment.CI_SHARD)
+    : null;
 if (shard !== null && !(Number.isInteger(shard) && shard > 0))
   throw new Error(`A ${ci.job} job needs CI_SHARD, a shard number of the plan.`);
 mkdirSync(ci.directory, { recursive: true });
@@ -322,7 +323,11 @@ async function invoices(): Promise<boolean> {
 
 /** Run the Release build on an Android emulator. Logs stay under .agent-logs/mobile/. */
 async function android(): Promise<boolean> {
-  record([await step(ANDROID_STEP, [[process.execPath, ['apps/mobile/e2e/run.ts', 'android']]])]);
+  record([
+    await step(ANDROID_STEP, [
+      [process.execPath, ['apps/mobile/e2e/run.ts', 'android', `--part=${shard}`, '--queue']],
+    ]),
+  ]);
   return everyGroupPassed();
 }
 

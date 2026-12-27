@@ -2,14 +2,16 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { cn, toLocalDateString } from '@/lib/utils';
-import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
+import { CalendarMonth, useDesktopMonth } from '@/components/shared/calendar-month';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { useBoardHeaderLabels } from '../board/board-header';
 import { canManageBlock } from '@/lib/calendar/day-row-status';
 import type { OrgRole } from '@/lib/roles';
 import { monthCellItemsByDate, type MonthCellItem } from '@/lib/calendar/month-cell-items';
 import { monthGridRange, monthWeeks } from '@/lib/calendar/month-layout';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
-import { getHolidayContextDays, type OrganizationHolidayCalendar } from '@/lib/personnel/targets';
+import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
 import type { SchoolCalendarEntry } from '@/lib/calendar/board-model';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
@@ -23,7 +25,7 @@ import type { CalendarMutations } from '../mutations/use-calendar-mutations';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { useClock, useNowTick } from '../surface/use-now-tick';
 import { MonthCellEntry } from './month-cell-entry';
-import { MonthWeek } from './month-week';
+import { monthBars, MonthWeek } from './month-week';
 import { useMonthKeyboard } from './use-month-keyboard';
 import { useMonthSurface } from './use-month-surface';
 
@@ -49,16 +51,6 @@ export type MonthViewProps = {
   onSessionClick: (session: InteractiveCalendarSession) => void;
   verticalScroller: () => HTMLElement | null;
 };
-
-/** Holiday and closure labels by date, a year either side so the grid's edge weeks carry theirs. */
-function monthDayLabels(holidays: OrganizationHolidayCalendar, anchorIso: string): Map<string, string> {
-  const map = new Map<string, string>();
-  const year = Number(anchorIso.slice(0, 4));
-  for (const holiday of getHolidayContextDays(holidays, year - 1, year + 1))
-    map.set(holiday.date, holiday.name);
-  for (const closure of holidays.closureDays) map.set(closure.closureDate, closure.label ?? 'Betriebsruhe');
-  return map;
-}
 
 function workBlocksByUser(entries: TimeEntry[]) {
   const byUser = new Map<string, TimeEntry[]>();
@@ -86,7 +78,7 @@ function useMonthViewState(props: MonthViewProps) {
   const weeks = useMemo(() => monthWeeks(anchorIso, todayIso), [anchorIso, todayIso]);
   const range = useMemo(() => monthGridRange(weeks), [weeks]);
 
-  const labels = useMemo(() => monthDayLabels(holidays, anchorIso), [anchorIso, holidays]);
+  const labels = useBoardHeaderLabels(anchorIso, holidays);
 
   const nameByUser = useMemo(
     () => new Map(members.map((member) => [member.user_id, memberDisplayName(member)])),
@@ -117,7 +109,8 @@ function useMonthViewState(props: MonthViewProps) {
     closedPeriods: actions.closedPeriods,
     nowMs: clock,
   });
-  useDragSurface(surface);
+  const desktop = useDesktopMonth();
+  useDragSurface(desktop ? surface : null);
   const keyboard = useMonthKeyboard({ weeks, rootRef, onOpenDay });
 
   const roleByUser = useMemo(
@@ -128,6 +121,7 @@ function useMonthViewState(props: MonthViewProps) {
     rootRef,
     highlightRef,
     startDrag,
+    desktop,
     openMore,
     setOpenMore,
     nowTick,
@@ -139,26 +133,26 @@ function useMonthViewState(props: MonthViewProps) {
   };
 }
 
-/**
- * The month view (P1-24a, package D): a CSS grid of the month's weeks that
- * grows with its content, absences and multi-day visits as bars per week,
- * visits and recorded blocks as one-line items, „+n mehr" in a popover,
- * past days dimmed, and date moves through the shared engine.
- */
+/** Each day opens the day view. Desktop also offers the entries and drag surface in place. */
 export function MonthView(props: MonthViewProps): React.JSX.Element {
   const { jobs, vacation, sickness, school, organizationSettings, currentUserId, currentUserRole } = props;
   const { isAdminOrManager, actions, onOpenDay, onSessionClick } = props;
   const state = useMonthViewState(props);
   const { rootRef, highlightRef, startDrag, openMore, setOpenMore, nowTick } = state;
-  const { anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
+  const { desktop, anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
 
-  const draggable = isAdminOrManager;
-  const itemFor = (item: MonthCellItem, full: boolean): React.JSX.Element => (
+  const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
+  const bars = useMemo(
+    () => monthBars({ vacation, sickness, school, jobs }),
+    [vacation, sickness, school, jobs],
+  );
+  const itemFor = (item: MonthCellItem, full: boolean, lane?: number): React.JSX.Element => (
     <MonthCellEntry
       key={item.key}
       item={item}
       full={full}
-      draggable={draggable}
+      lane={lane}
+      draggable={isAdminOrManager}
       canManage={
         item.kind === 'block' &&
         canManageBlock(item.block, roleByUser.get(item.block.userId), {
@@ -183,21 +177,20 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
       role="grid"
       aria-label="Monatskalender"
       data-month-view={anchorIso.slice(0, 7)}
-      className="relative flex min-h-full min-w-[640px] flex-col"
+      className="relative flex min-h-full min-w-0 flex-col"
       onFocus={keyboard.onFocus}
       onKeyDown={keyboard.onKeyDown}
     >
-      <MonthWeekdayHeader />
-      <div role="rowgroup" className="grid flex-1 auto-rows-fr">
+      <CalendarMonth desktop={desktop}>
         {keyboard.weeks.map((week) => (
           <MonthWeek
             key={week[0]?.date}
             week={week}
+            nowTick={nowTick}
             labels={labels}
-            vacation={vacation}
-            sickness={sickness}
-            school={school}
-            jobs={jobs}
+            desktop={desktop}
+            touch={touch}
+            bars={bars}
             itemsByDate={itemsByDate}
             itemFor={itemFor}
             openMore={openMore}
@@ -205,10 +198,10 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
             onOpenDay={onOpenDay}
             canAdd={isAdminOrManager}
             onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
-            onOpenCard={(job, element) => actions.onOpenCard(job, element, null)}
+            onOpenCard={actions.onOpenCard}
           />
         ))}
-      </div>
+      </CalendarMonth>
       <div
         ref={highlightRef}
         hidden
@@ -220,32 +213,6 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
           CALENDAR_LAYER_CLASS.overlay,
         )}
       />
-    </div>
-  );
-}
-
-/** The sticky weekday names above the grid, the weekend columns tinted. */
-function MonthWeekdayHeader(): React.JSX.Element {
-  return (
-    <div
-      role="row"
-      className={cn(
-        'sticky top-0 grid grid-cols-7 border-b border-calendar-grid bg-background',
-        CALENDAR_LAYER_CLASS.sticky,
-      )}
-    >
-      {WEEKDAY_SHORT.map((weekday, index) => (
-        <div
-          key={weekday}
-          role="columnheader"
-          className={cn(
-            'px-2 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground',
-            index >= 5 && 'bg-calendar-cell-off',
-          )}
-        >
-          {weekday}
-        </div>
-      ))}
     </div>
   );
 }

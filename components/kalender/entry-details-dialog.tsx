@@ -42,6 +42,7 @@ interface EntryDetailsDialogProps {
   currentUserRole: OrgRole;
   currentUserId?: string | undefined;
   onRefresh: () => void;
+  reviewOnCard?: boolean;
   startInEditMode?: boolean | undefined;
   jobName?: string | null | undefined;
   entryUserRole?: OrgRole | undefined;
@@ -55,6 +56,7 @@ function useEntryDetailsDialog({
   currentUserRole,
   currentUserId,
   onRefresh,
+  reviewOnCard,
   startInEditMode = false,
   jobName,
   entryUserRole,
@@ -68,7 +70,7 @@ function useEntryDetailsDialog({
   const { resolvedJob, jobDetailUrl } = useEntryDetailsResolvedJob({ open, session, jobName });
   const editFormId = useId();
   const closedPeriods = useClosedTimePeriods(snapshot.entryOrganizationId, open);
-  const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open);
+  const approvalHolder = useTimeApprovalHolder(snapshot.entryOrganizationId, open && !reviewOnCard);
   const { canEdit, editsByCorrectionOnly, canApprove, pendingEntries, hasPendingEntry, inClosedPeriod } =
     getEntryDetailsPermissions({
       snapshot,
@@ -111,7 +113,7 @@ function useEntryDetailsDialog({
     snapshot,
     editFormId,
     canEdit,
-    canApprove,
+    canApprove: !reviewOnCard && canApprove,
     hasPendingEntry,
     inClosedPeriod,
     draft,

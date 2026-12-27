@@ -555,9 +555,9 @@ for (const other of [movesStart, movesEnd]) {
   );
   await withApproved([other], async () => {
     assert.deepEqual(await outcomeOf(() => approve(endsWork)), { result: refused, writes: [] });
-    // Filed after that approval, the deletion is refused too.
+    // A new deletion names the whole shift, including the segment that approval replaced.
     assert.deepEqual(await outcomeOf(() => submit(deletionOf('canonical_segment', lastWork))), {
-      result: refused,
+      result: { success: false, error: 'time_correction_stale_source' },
       writes: [],
     });
   });

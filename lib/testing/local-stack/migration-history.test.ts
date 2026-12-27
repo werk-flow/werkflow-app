@@ -33,12 +33,12 @@ describe('migration history parity', () => {
   });
 
   test('rejects a production-linked Supabase CLI before migration checks', () => {
-    const nonDevProjectRef = 'non-dev-project';
+    const otherProjectRef = 'another-project';
 
     expect(validateSupabaseCliLink(null)).toEqual([]);
     expect(validateSupabaseCliLink('mbkkzuqjbdvzelqvuzcn')).toEqual([]);
-    expect(validateSupabaseCliLink(nonDevProjectRef)).toEqual([
-      `Supabase CLI is linked to ${nonDevProjectRef}, not DEV mbkkzuqjbdvzelqvuzcn. Relink DEV before any CLI migration command.`,
+    expect(validateSupabaseCliLink(otherProjectRef)).toEqual([
+      `Supabase CLI targets ${otherProjectRef}. Link staging (mbkkzuqjbdvzelqvuzcn) before running migration commands.`,
     ]);
   });
 });

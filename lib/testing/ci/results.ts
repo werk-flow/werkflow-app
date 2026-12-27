@@ -53,7 +53,7 @@ export type JobCost = z.infer<typeof jobCostSchema>;
 const ciResultSchema = z.object({
   version: z.literal(1),
   job: z.enum(CI_JOBS),
-  /** A browser or component shard's number, otherwise null. */
+  /** A shard's number, otherwise null. */
   shard: z.number().int().positive().nullable(),
   event: z.enum(CI_EVENTS),
   tree: z.string().regex(/^[0-9a-f]{40}$/),
