@@ -210,18 +210,25 @@ const dayVisit = {
   myOpenChallengeReason: null,
 } satisfies EmployeeDispatchCard;
 
-for (const cards of [
-  [dayVisit],
-  [dayVisit, { ...dayVisit, dispatchId: 'next', startDate: '2001-01-06', endDateExclusive: '2001-01-07' }],
-]) {
-  test(`the worker’s schedule excludes another worker’s earlier appointment (visit count ${cards.length})`, () => {
-    const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+
+for (const [state, cards, expected] of [
+  ['failed read', undefined, 'Termin nicht verfügbar'],
+  ['successful empty read', [], '04.01.2001'],
+  ['date-only visit', [dayVisit], '05.01.2001'],
+  [
+    'multiple visits',
+    [dayVisit, { ...dayVisit, dispatchId: 'next', startDate: '2001-01-06', endDateExclusive: '2001-01-07' }],
+    'Mehrere Einsätze',
+  ],
+] as const) {
+  test(`only a successful empty dispatch read falls back to the job appointment (${state})`, () => {
     const { schedule, planning } = fieldVisit(fieldJob, cards, undefined);
     for (const section of [schedule, planning]) {
       const html = renderToStaticMarkup(section);
-      expect(html).toContain(cards.length === 1 ? '05.01.2001' : 'Mehrere Einsätze');
-      expect(html).not.toContain('04.01.2001');
-      expect(html).not.toContain('08:00');
+      expect(html).toContain(expected);
+      expect(html.includes('04.01.2001')).toBe(cards?.length === 0);
+      expect(html.includes('08:00')).toBe(cards?.length === 0);
     }
   });
 }

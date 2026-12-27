@@ -39,6 +39,8 @@ import {
   fieldPackNavigationLink,
   fieldPrimaryNextAction,
   instructionPrerequisite,
+  jobInstructionItem,
+  jobInstructionLabel,
   lifecycleSavedBanner,
   openFieldWorkPack,
   parkJobOnJobPage,
@@ -362,8 +364,9 @@ test.describe('P1-16 exhaustive field work pack flows @AUDIT-W2-P1-16 @AUDIT-W2'
       workTemplateName: templateName,
     });
     const pack = await openFieldWorkPack(employeePage, jobNumber);
-    await expect(pack.getByText(firstInstruction, { exact: true })).toBeVisible();
-    await expect(pack.getByText(secondInstruction, { exact: true })).toBeVisible();
+    for (const label of [firstInstruction, secondInstruction]) {
+      await expect(jobInstructionLabel(jobInstructionItem(employeePage, label), label)).toBeVisible();
+    }
     await expect(instructionPrerequisite(pack, firstInstruction)).toBeVisible();
 
     await transitionWork(employeePage, 'not_started', 'in_progress');

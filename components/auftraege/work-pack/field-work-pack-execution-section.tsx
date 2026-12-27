@@ -2,6 +2,8 @@
 
 import { useState, type ReactElement } from 'react';
 
+import { useFieldTab } from '@/components/shared/field-record-slots';
+import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
 import {
   dispatchBlocksLifecycle,
@@ -31,16 +33,27 @@ export function FieldWorkPackExecutionSection({
   const [blockLifecycleActions, setBlocked] = useState(initiallyBlocked);
 
   // Adopted during render, never in an effect (realtime-and-caching checklist).
-  const [adoptedProps, setAdoptedProps] = useState({ initialDispatchCards, initialDispatchError });
+  const visitError = useFieldTab() && initialDispatchError;
+  const [adoptedProps, setAdoptedProps] = useState({
+    initialDispatchCards,
+    initialDispatchError,
+    opened: !visitError,
+  });
   if (
     initialDispatchCards !== adoptedProps.initialDispatchCards ||
     initialDispatchError !== adoptedProps.initialDispatchError
   ) {
-    setAdoptedProps({ initialDispatchCards, initialDispatchError });
+    setAdoptedProps({
+      initialDispatchCards,
+      initialDispatchError,
+      opened: adoptedProps.opened || !visitError,
+    });
     setBlocked(initiallyBlocked());
   }
 
-  const dispatch = (
+  // The first successful route supplies the cards and both schedule labels together.
+  // A later route failure must leave the live cards and an open challenge mounted.
+  const dispatch = adoptedProps.opened && (
     <JobDispatchSection
       key={jobId}
       jobId={jobId}
@@ -70,15 +83,12 @@ export function FieldWorkPackExecutionSection({
     </FieldWorkPackSource>
   );
 
-  return blockLifecycleActions ? (
+  return (
     <>
-      {dispatch}
+      {visitError && <RegionLoadError title={visitError} />}
+      {blockLifecycleActions && dispatch}
       {lifecycle}
-    </>
-  ) : (
-    <>
-      {lifecycle}
-      {dispatch}
+      {!blockLifecycleActions && dispatch}
     </>
   );
 }

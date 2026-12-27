@@ -1,3 +1,4 @@
+import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
 import { FieldRecordFixture } from './foundation-field-record';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
@@ -253,6 +254,20 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
     window.addEventListener(ROUTE_REFRESH_EVENT, reconcile);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, reconcile);
   }, []);
+  if (window.uiContractFieldTabs === 'dispatch-error') {
+    // The page read recovers on the first route refresh, with no pending dispatch.
+    const unavailable = routeSnapshot === window.uiContractLifecycle.snapshot;
+    return (
+      <FieldWorkPackExecutionSection
+        jobId={routeSnapshot.targetId}
+        jobTitle="Prüfauftrag"
+        initialDispatchCards={unavailable ? undefined : []}
+        initialDispatchError={unavailable ? 'Die Einsatzdaten konnten nicht geladen werden.' : null}
+        lifecycleSnapshot={routeSnapshot}
+        readOnly={false}
+      />
+    );
+  }
   return (
     <section aria-label="Arbeitsstand und Auftragsdetails">
       <output aria-label="Auftragsstatus">

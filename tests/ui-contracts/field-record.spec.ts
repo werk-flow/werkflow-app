@@ -1,3 +1,4 @@
+import { jobInstructionItem, jobInstructionLabel } from '../golden/support/steps/work';
 import { inScope } from '../../lib/testing/drift/patterns';
 import { expect, test, type Page } from '@playwright/test';
 import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
@@ -80,6 +81,9 @@ test('the field checklist keeps attribution in order outside its checkboxes', as
   await expect(page.getByRole('region', { name: 'Arbeitsschritte' })).not.toContainText('Erstellt von');
   const history = page.getByRole('list', { name: 'Verlauf der Arbeitsschritte' });
   await expect(history).toBeVisible();
+  for (const label of ['Absperrventil prüfen', 'Leitung entleeren']) {
+    await expect(jobInstructionLabel(jobInstructionItem(page, label), label)).toBeVisible();
+  }
   await expect(history.getByRole('listitem')).toHaveText([
     /Absperrventil prüfen.*Erstellt von Anne.*Zuletzt offen von Otto/,
     /Leitung entleeren.*Erstellt von Anne.*Zuletzt offen von Otto/,

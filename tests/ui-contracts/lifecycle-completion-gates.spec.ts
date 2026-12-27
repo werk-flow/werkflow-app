@@ -8,7 +8,7 @@ import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
-    uiContractFieldTabs?: boolean;
+    uiContractFieldTabs?: true | 'dispatch-error';
     markClockTransitioned: () => Promise<void>;
   }
 }
@@ -318,4 +318,23 @@ test('the dock reports a refused clock end on Details and Auftrag, then clears i
   await expect(refusal).toBeVisible();
   await action.click();
   await expect(refusal).toHaveCount(0);
+});
+
+test('retrying a failed dispatch refreshes the route before the job offers completion as primary', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'dispatch-error';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  const error = page.getByRole('alert').filter({ hasText: 'Die Einsatzdaten konnten nicht geladen werden' });
+  await expect(error).toBeVisible();
+  await expect(primary).toHaveCount(0);
+  await error.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(error).toHaveCount(0);
+  await expect(
+    primary.and(page.getByRole('button', { name: 'Einsatz abschließen', exact: true })),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
 });

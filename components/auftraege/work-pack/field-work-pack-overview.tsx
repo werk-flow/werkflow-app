@@ -162,7 +162,7 @@ function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): React
 
 export function fieldVisit(
   job: FieldWorkPackJob,
-  cards: EmployeeDispatchCard[] | undefined,
+  cards: readonly EmployeeDispatchCard[] | undefined,
   siteAccess: FieldSiteAccessSlots | undefined,
 ) {
   const phone = job.contactPhone ?? job.customerPhone;
@@ -221,7 +221,10 @@ export function fieldVisit(
     ),
     planning: (
       <div className="space-y-2 text-sm">
-        <p className="flex flex-wrap gap-2">Termin: {cards?.length ? schedule : formatSchedule(job)}</p>
+        <p className="flex flex-wrap gap-2">
+          {cards && 'Termin: '}
+          {cards?.length === 0 ? formatSchedule(job) : schedule}
+        </p>
         {job.plannedWorkingMinutes ? <p>Geplant: {formatDuration(job.plannedWorkingMinutes)}</p> : null}
         {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
       </div>
@@ -261,9 +264,10 @@ function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | un
   );
 }
 
-function fieldSchedule(job: FieldWorkPackJob, cards: EmployeeDispatchCard[] | undefined) {
-  if (cards && cards.length > 1) return 'Mehrere Einsätze';
-  const visit = cards?.[0];
+function fieldSchedule(job: FieldWorkPackJob, cards: readonly EmployeeDispatchCard[] | undefined) {
+  if (!cards) return 'Termin nicht verfügbar';
+  if (cards.length > 1) return 'Mehrere Einsätze';
+  const visit = cards[0];
   const date = visit ? (visit.startAt ?? visit.startDate) : job.plannedDate;
   if (!date) return 'Noch kein Termin geplant';
   const today = formatBerlin(date, 'date') === formatBerlin(new Date(), 'date');
