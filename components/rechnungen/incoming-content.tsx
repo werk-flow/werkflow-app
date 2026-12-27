@@ -5,10 +5,12 @@ import { useDocumentLibraryUpload } from '@/components/dokumente/use-document-li
 import { ListDropSurface } from '@/components/shared/list-drop-surface';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
-import type { RegionState } from '@/components/shared/section';
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { incomingLabels, incomingStates, type IncomingQuery } from '@/lib/incoming-invoices/list';
@@ -20,7 +22,7 @@ import { IncomingUpload } from './incoming-upload';
 
 type Change = (update: Partial<IncomingQuery>, delay?: number) => void;
 function results(
-  page: IncomingPage | null,
+  { shown: page, stale }: ReturnType<typeof useGroupRead<IncomingPage>>,
   query: IncomingQuery,
   change: Change,
   upload: ReactElement,
@@ -31,6 +33,24 @@ function results(
       message: 'Eingangsrechnungen konnten nicht geladen werden',
       detail: 'Du kannst weiterhin Rechnungen hochladen.',
     };
+  const state = loadedResults(page, query, change, upload);
+  if (!stale.stale) return state;
+  return {
+    kind: 'ready',
+    content: (
+      <StaleRegion stale onRetry={stale.onRetry}>
+        <RegionContent state={state} />
+      </StaleRegion>
+    ),
+  };
+}
+
+function loadedResults(
+  page: IncomingPage,
+  query: IncomingQuery,
+  change: Change,
+  upload: ReactElement,
+): RegionState {
   if (page.rows.length) return { kind: 'ready', content: <IncomingRows page={page} /> };
   if (!page.has_any)
     return {
@@ -95,7 +115,7 @@ function useIncomingFilters(query: IncomingQuery) {
   return { shown, change, filters, busy: navigation.busy };
 }
 
-export function IncomingContent({ page, query }: { page: IncomingPage | null; query: IncomingQuery }) {
+export function IncomingContent({ page: read, query }: { page: IncomingPage | null; query: IncomingQuery }) {
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
@@ -107,10 +127,18 @@ export function IncomingContent({ page, query }: { page: IncomingPage | null; qu
       'personnel_onboarding_requirements',
     ],
   });
+  const queryKey = `${query.status}:${query.page}:${query.search}`;
+  const rows = useGroupRead(read, queryKey);
+  const page = rows.shown;
   const { shown, change, filters, busy } = useIncomingFilters(query);
   const { fileInputRef, uploadDialogOpen, uploadItems, setUploadDialogOpen, ...files } =
     useDocumentLibraryUpload({ canUseUploadActions: true, isNavigationPending: false });
   const choose = () => fileInputRef.current?.click();
+  const upload = (
+    <Button type="button" variant="outline" onClick={choose}>
+      Erste Rechnung hochladen
+    </Button>
+  );
   const summary = page
     ? page.has_any
       ? page.to_check_count +
@@ -137,17 +165,11 @@ export function IncomingContent({ page, query }: { page: IncomingPage | null; qu
           search={{ ...incomingSearch, value: shown.search, onChange: (search) => change({ search }, 250) }}
           phoneFilter={<ListFilterSheet filters={filters} />}
           filters={<ListFilters filters={filters} />}
+          resetKey={queryKey}
           results={
             shown.status !== query.status
               ? { kind: 'loading', skeleton: <IncomingRowsSkeleton /> }
-              : results(
-                  page,
-                  query,
-                  change,
-                  <Button type="button" variant="outline" onClick={choose}>
-                    Erste Rechnung hochladen
-                  </Button>,
-                )
+              : results(rows, query, change, upload)
           }
           pagination={{
             label: 'Eingangsrechnungen',

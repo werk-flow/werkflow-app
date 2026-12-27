@@ -45,6 +45,34 @@ for (const width of [375, 1280]) {
     await expect(rows.filter({ hasText: 'R-1' })).toContainText('15.01.2027');
     await expect(rows.filter({ hasText: 'R-1' })).not.toContainText(/Skonto|30.12.2026/);
   });
+  test('a failed refresh keeps only the same query until retry at ' + width, async ({ page }) => {
+    await open(page, width);
+    const results = page.getByRole('main').locator('[data-pattern-region="results"]');
+    const upload = page.getByRole('button', { name: 'Rechnung hochladen', exact: true });
+    const retry = results.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(results).toContainText('M-144');
+    await page.evaluate(() => {
+      window.incomingMode = 'failed';
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    });
+    await expect(results.getByRole('status')).toContainText('nicht aktualisiert');
+    await expect(results.locator('[inert]')).toContainText('M-144');
+    await expect(upload).toBeEnabled();
+    await page.evaluate(() => {
+      window.incomingMode = 'filled';
+    });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await expect(results).toContainText('M-144');
+    await page.evaluate(() => {
+      window.incomingMode = 'failed';
+      window.listNavigationContract.commit('/ui-contracts?status=approved');
+    });
+    await expect(results.getByRole('alert')).toContainText('Du kannst weiterhin Rechnungen hochladen.');
+    await expect(results).not.toContainText('M-144');
+    await expect(retry).toBeVisible();
+    await expect(upload).toBeEnabled();
+  });
   test('no invoices, all checked, disputed, failed and no match at ' + width, async ({ page }) => {
     await open(page, width);
     await show(page, 'empty', 'Erste Rechnung hochladen');
@@ -57,8 +85,8 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('main').getByText('0 zu prüfen, 1 strittig', { exact: true })).toBeVisible();
     expect(await nav.boundingBox()).toEqual(ready);
     await expect(page.getByRole('main').getByText('Strittige anzeigen')).toBeVisible();
-    await show(page, 'failed', 'Du kannst weiterhin Rechnungen hochladen.');
-    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+    await show(page, 'failed', 'Erneut versuchen');
+    await expect(page.getByRole('main').locator('[inert]')).toContainText('Alles geprüft');
     await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=fehlt'));
     await show(page, 'filled', 'Keine Eingangsrechnungen gefunden');
     await page.evaluate(() => {
