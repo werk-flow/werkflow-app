@@ -28,6 +28,8 @@ import {
   CustomerContractFixture,
   CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
+  CustomerWorkContractFixture,
+  EmployeeWorkContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
@@ -158,8 +160,10 @@ import {
   InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
+  mountInvoiceEditorHydration,
 } from './invoice-editor-boundaries';
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
+import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
@@ -784,6 +788,8 @@ if (!root) throw new Error('UI contract fixture root is missing.');
 const hydrationRoot = document.getElementById('hydration-root');
 if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
   mountInvoiceDeliveriesHydration(hydrationRoot);
+else if (hydrationRoot?.dataset.fixture === 'invoice-editor-hydration')
+  mountInvoiceEditorHydration(hydrationRoot);
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
@@ -942,6 +948,10 @@ createRoot(root).render(
     <CustomerContractFixture />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
+  ) : window.uiContractFixture === 'customer-work' ? (
+    <CustomerWorkContractFixture />
+  ) : window.uiContractFixture === 'employee-work' ? (
+    <EmployeeWorkContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
   ) : window.uiContractFixture === 'customer-communication' ? (
@@ -966,6 +976,8 @@ createRoot(root).render(
     <InvoiceListContractFixture />
   ) : window.uiContractFixture === 'invoice-release' ? (
     <InvoiceReleaseContractFixture />
+  ) : recordExampleOf(window.uiContractFixture) ? (
+    <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'personnel-settings' ? (

@@ -5,8 +5,9 @@ Privat
 Lindenstraße 4, 71032 Böblingen
 Anrufen
 Route
-Zugeordnete Aufträge & Projekte
+Aufträge & Projekte
 1
+Erstellen
 Alle
 1
 Nicht begonnen
@@ -14,8 +15,6 @@ Nicht begonnen
 In Ausführung
 0
 Unterbrochen
-0
-Erstellen
 Filter
 Gastherme warten und Abgasmessung
 Nicht begonnen
@@ -36,9 +35,6 @@ Keine offenen Nachfassaktionen.
 Bei diesem Kunden ist gerade nichts nachzufassen.
 Angebote
 1
-Austausch Gas-Brennwerttherme
-Entwurf
-ANG-2026-001 · gültig bis 12.01.2026
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen
