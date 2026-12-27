@@ -154,6 +154,10 @@ begin
 
   -- The employment steps.
   perform pg_temp.step(pg_temp.person('Exit', '2026-01-01'), 'exit', '2026-06-15');
+  perform pg_temp.step(pg_temp.person('Later exit', '2026-01-01', '2026-06-15'), 'exit', '2026-06-24');
+  perform pg_temp.step(pg_temp.person('Earlier exit', '2026-01-01', '2026-06-24'), 'exit', '2026-06-15');
+  perform pg_temp.step(pg_temp.person('Exit planned', '2026-01-01'), 'plan_exit', '2999-01-01');
+  perform pg_temp.step(pg_temp.person('Exit planned over an exit', '2026-01-01', '2026-06-15'), 'plan_exit', '2999-01-01');
   perform pg_temp.step(pg_temp.person('Comeback', '2026-01-01', '2026-05-31'), 'start', '2026-07-06');
   perform pg_temp.step(pg_temp.person('Reactivated', '2026-01-01', '2026-05-31'), 'reactivate', '2026-07-06');
   perform pg_temp.step(pg_temp.person('Exit withdrawn', '2026-01-01', '2026-06-15'), 'reverse', '2026-07-06');
@@ -203,6 +207,9 @@ begin
     ('Exit added', array[v_june, v_july], '2026-06-16', null),
     ('Exit moved', array[v_june, v_july], '2026-06-16', '2026-07-15'),
     ('Exit', array[v_june, v_july], '2026-06-16', null),
+    ('Later exit', array[v_june, v_july], '2026-06-16', null),
+    ('Earlier exit', array[v_june, v_july], '2026-06-16', null),
+    ('Exit planned over an exit', array[v_june, v_july], '2026-06-16', null),
     ('Comeback', array[v_july], '2026-07-06', null),
     ('Reactivated', array[v_july], '2026-07-06', null),
     ('Exit withdrawn', array[v_june, v_july], '2026-01-01', null),

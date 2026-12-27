@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { PageHeaderActions } from '@/components/shared/page-action';
+import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import type { CalendarBoardContext } from '@/lib/calendar/board';
@@ -18,12 +19,12 @@ import { useCalendarDrag, useDragSurface } from '../drag-engine/drag-engine';
 import type { CalendarMutations } from '../mutations/use-calendar-mutations';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 import { useClock, useNowTick } from '../surface/use-now-tick';
-import { BoardHeader, useBoardHeaderLabels } from './board-header';
+import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
 import { PhoneBoard } from './phone-board';
-import { BOARD_COLUMN_MIN_PX, BOARD_NAME_COLUMN_PX, type CalendarSurfaceActions } from './types';
+import type { CalendarSurfaceActions } from './types';
 import { useBoardSurface } from './use-board-surface';
 import { usePlantafelModel, type PlantafelModel } from './use-plantafel-model';
 
@@ -115,7 +116,6 @@ function sharedRowProps(
     dispatch: model.dispatch,
     materialDemandJobIds: model.materialDemandJobIds,
     compact: preferences.density === 'compact',
-    scrollable: preferences.horizonWeeks > 1,
     actions,
   };
 }
@@ -249,7 +249,6 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
   const { columns, rowModels, jobsByRow } = model;
-  const scrollable = preferences.horizonWeeks > 1;
 
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
@@ -277,48 +276,38 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const shared = sharedRowProps(props, model, view.rowView);
   const { peopleCount, visitCount } = model.summary;
   return (
-    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- APG grid with roving focus: the cells take tabIndex (board-cell.tsx), the grid itself is no tab stop
-    <div
-      ref={rootRef}
-      role="grid"
-      aria-label="Plantafel"
-      data-plantafel=""
-      data-density={preferences.density}
-      className="relative min-w-0"
-      onKeyDown={handleKeyDown}
-    >
+    <>
       <PageHeaderActions>
         {actions.isManager && ` · ${peopleCount} Mitarbeiter`}
         {` · ${visitCount} ${visitCount === 1 ? 'Einsatz' : 'Einsätze'}`}
       </PageHeaderActions>
-      <div className="min-w-0">
+      <CalendarGrid
+        ref={rootRef}
+        role="grid"
+        aria-label="Plantafel"
+        data-plantafel=""
+        data-density={preferences.density}
+        columns={columns}
+        onKeyDown={handleKeyDown}
+      >
+        <CalendarGridHead columns={columns} labels={headerLabels} />
+        <CalendarGridRows columns={columns}>
+          {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
+        </CalendarGridRows>
         <div
-          className="relative"
-          style={{
-            minWidth: scrollable ? BOARD_NAME_COLUMN_PX + columns.length * BOARD_COLUMN_MIN_PX : undefined,
-          }}
-        >
-          <BoardHeader columns={columns} scrollable={scrollable} labels={headerLabels} />
-          <div role="rowgroup">
-            {boardTeamGroups(model, collapsedTeams, setCollapsedTeams, shared)}
-            {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
-            {rowModels.length > 0 && model.searchHidesVisits && (
-              <NoBoardVisits onReset={props.onResetFilters} />
-            )}
-          </div>
-          <div
-            ref={highlightRef}
-            hidden
-            aria-hidden="true"
-            data-board-highlight=""
-            data-state="valid"
-            className={cn(
-              'pointer-events-none absolute left-0 top-0 rounded-sm ring-2 ring-inset will-change-transform data-[state=valid]:bg-calendar-drop-valid data-[state=valid]:ring-success data-[state=refused]:bg-calendar-drop-refused data-[state=refused]:ring-destructive',
-              CALENDAR_LAYER_CLASS.overlay,
-            )}
-          />
-        </div>
-      </div>
-    </div>
+          ref={highlightRef}
+          hidden
+          aria-hidden="true"
+          data-board-highlight=""
+          data-state="valid"
+          className={cn(
+            'pointer-events-none absolute left-0 top-0 rounded-sm ring-2 ring-inset will-change-transform data-[state=valid]:bg-calendar-drop-valid data-[state=valid]:ring-success data-[state=refused]:bg-calendar-drop-refused data-[state=refused]:ring-destructive',
+            CALENDAR_LAYER_CLASS.overlay,
+          )}
+        />
+      </CalendarGrid>
+      {rowModels.length === 0 && <NoBoardRows onReset={props.onResetFilters} />}
+      {rowModels.length > 0 && model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
+    </>
   );
 }

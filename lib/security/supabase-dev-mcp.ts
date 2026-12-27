@@ -1,10 +1,6 @@
-// The DEV Supabase MCP server agents use in Claude Code and Codex, the same on every machine
-// (docs/technical/machine-setup.md, step 4). `scripts/mcp/supabase-dev.ts` starts Supabase's MCP
-// server, pinned in package.json, on DEV in read-only mode with the machine's read-only agent
-// token. The token reaches the server only in its environment: never in an agent's environment,
-// a configuration file or a command line. The configuration names DEV's ref, so the MCP hook
-// (lib/security/production-access.ts) sees the server's scope; this check makes the wrapper refuse
-// any other ref.
+// `scripts/mcp/supabase-dev.ts` starts the pinned Supabase MCP server read-only on staging.
+// The hook checks the configured ref. The wrapper refuses any other ref and passes the agent
+// token only in the server's environment (docs/technical/machine-setup.md, step 4).
 
 /** How the wrapper starts the server, or why it refuses to. */
 export type DevMcpLaunch =
@@ -33,11 +29,10 @@ const INHERITED = [
   'SSL_CERT_DIR',
 ] as const;
 
-const USAGE = 'Start it as `bun scripts/mcp/supabase-dev.ts --project-ref=<DEV ref>`';
+const USAGE = 'Start it as `bun scripts/mcp/supabase-dev.ts --project-ref=<staging ref>`';
 
 /**
- * Bun's arguments and the server's environment for one start. It refuses without both refs from
- * the environments doc, an argument list other than DEV's ref, PROD's ref, or the agent token.
+ * Require both documented refs, only staging's ref as an argument and the agent token.
  * Bun loads no `.env` file from the working directory, and the server gets only INHERITED and the
  * key file's token, never the agent's `SUPABASE_ACCESS_TOKEN`.
  */
@@ -53,8 +48,8 @@ export function devMcpLaunch(input: {
   const ref = args.length === 1 ? /^--project-ref=([a-z]{20})$/.exec(args[0] ?? '')?.[1] : undefined;
   if (ref === undefined) return { refusal: `${USAGE}, with nothing else.` };
   if (ref === refs.production)
-    return { refusal: 'The ref names PROD. The agent MCP server reaches DEV only.' };
-  if (ref !== refs.dev) return { refusal: `The ref is not DEV's. ${USAGE}.` };
+    return { refusal: 'Production ref refused. The agent MCP server only reaches staging.' };
+  if (ref !== refs.dev) return { refusal: `Expected the staging ref. ${USAGE}.` };
   if (!token)
     return {
       refusal:

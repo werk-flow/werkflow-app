@@ -10,6 +10,7 @@ import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
 import { ORGANIZATION_A } from './action-boundary-world';
+import { remove } from './entered-day-world';
 import {
   adminId,
   adminRecordId,
@@ -36,7 +37,7 @@ import {
   type Submission,
 } from './running-time-correction-world';
 
-const { addManualEntry, deleteEntriesBatch } = await import('@/lib/time-tracking/entry-write-actions');
+const { addManualEntry } = await import('@/lib/time-tracking/entry-write-actions');
 const { reviewEntries } = await import('@/lib/time-tracking/review-actions');
 
 /** The table's defaults for what an insert leaves out. */
@@ -53,16 +54,13 @@ let beforeReview: (() => Promise<void>) | null = null;
 const correctionFunctions = world.rpc;
 world.rpc = async (call) => {
   const named = call.args.p_entry_ids;
-  if (call.name !== 'review_time_entries' && call.name !== 'delete_time_entries')
-    return correctionFunctions(call);
+  if (call.name !== 'review_time_entries') return correctionFunctions(call);
   assert.ok(Array.isArray(named));
   const meanwhile = beforeReview;
   beforeReview = null;
   await meanwhile?.();
-  if (call.name === 'review_time_entries')
-    for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
-      row.status = call.args.p_decision;
-  else world.tables.time_entries = rowsOf('time_entries').filter(({ id }) => !named.includes(id));
+  for (const row of rowsOf('time_entries').filter(({ id }) => named.includes(id)))
+    row.status = call.args.p_decision;
   return { data: named.length, error: null };
 };
 
@@ -184,9 +182,7 @@ async function deleteBlock(index: number): Promise<string> {
   goTo('34:00');
   const block = calculateCalendarWorkBlocks(await weekEntries())[index];
   assert.ok(block);
-  as('admin');
-  const result = await deleteEntriesBatch(block.sourceEntries.map(({ id }) => id));
-  return result.success ? 'deleted' : result.error;
+  return remove(block.sourceEntries.map(({ id }) => id));
 }
 
 const shiftSince = async (start: string): Promise<void> => {
@@ -226,10 +222,11 @@ async function memberToday() {
   );
 }
 
-async function liveDayAfterManualShift() {
+async function liveDayAfterManualShift(expectedStart?: string) {
   goTo('16:10');
   const member = await memberToday();
   const { state, shows } = await readClock();
+  assert.equal(member.clockInTime, expectedStart ?? state.clockInTime, 'the member’s shift start');
   const nowMs = Date.parse(now());
   const live = memberLiveDay(member, undefined, nowMs).breakdown;
   const clockDay = computeZeiterfassungLiveTotals(state, shows.presence, undefined, nowMs).breakdown;
@@ -368,20 +365,21 @@ const cases: Record<string, Case> = {
   },
   'an admin enters afternoon work before a break that stays open': async () => {
     await activityBesideManualShift('break');
-    return liveDayAfterManualShift();
+    return liveDayAfterManualShift(at('08:00'));
   },
   'a manual shift ends while the worker is still working': async () => {
     await activityBesideManualShift('work');
-    return liveDayAfterManualShift();
+    return liveDayAfterManualShift(at('08:00'));
   },
   'the worker resumes after the manual shift ends': async () => {
     await activityBesideManualShift('break');
     await clock('16:05', 'switch', 'work');
-    return liveDayAfterManualShift();
+    return liveDayAfterManualShift(at('08:00'));
   },
   'the worker starts a break after the manual shift ends': async () => {
     await activityBesideManualShift('work');
     await clock('16:05', 'switch', 'break');
+    // Both displays lose the earlier start on this switch (werk-flow/werkflow-planning#1421).
     return liveDayAfterManualShift();
   },
   'a normal clock-out ends the member’s live day': async () => {

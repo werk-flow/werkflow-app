@@ -1,6 +1,7 @@
 'use client';
 
 import { memo } from 'react';
+import { CalendarLane, type CalendarLanePlacement } from '@/components/shared/calendar-grid';
 import { isNoteEntry, type CalendarBoardRow, type CalendarDispatchState } from '@/lib/calendar/board';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { useBoardAbsences } from '../board-absences-context';
@@ -14,14 +15,10 @@ import {
 } from '../surface/calendar-card';
 import type { CalendarSurfaceActions } from './types';
 
-type BoardRowCardProps = {
+type BoardRowCardProps = CalendarLanePlacement & {
   job: CalendarJob;
   /** The lane item's first visible date: the drag source date. */
   startDate: string;
-  /** The lane packer's placement: first column, column count and lane. */
-  column: number;
-  span: number;
-  lane: number;
   row: CalendarBoardRow | null;
   dispatchState: CalendarDispatchState;
   /** The job has open material demand. */
@@ -57,12 +54,6 @@ export function boardCardChips(
       ? []
       : [dispatchChip(dispatchState), ...readinessChips(materialDemand)];
   return [...unavailable, ...jobChips];
-}
-
-/** The card's warning sentence for assistive technology and the one-line icon; undefined without one. */
-/** The grid placement of a lane item: its first column after the name column, its column count and its lane. */
-export function boardLaneStyle({ column, span, lane }: { column: number; span: number; lane: number }) {
-  return { gridColumn: `${column + 2} / span ${span}`, gridRow: lane + 1 } as const;
 }
 
 /** The drag of a card: the ghost takes the card's size, at most 240 px wide. */
@@ -139,7 +130,7 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
   const draggable = actions.isManager && !locked;
   const allDay = !job.plannedTime;
   return (
-    <div data-board-item-date={startDate} className="relative min-w-0 p-0.5" style={boardLaneStyle(props)}>
+    <CalendarLane data-board-item-date={startDate} column={props.column} span={props.span} lane={props.lane}>
       <CalendarCard
         job={job}
         size="board"
@@ -162,6 +153,6 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
           </>
         )}
       </CalendarCard>
-    </div>
+    </CalendarLane>
   );
 });

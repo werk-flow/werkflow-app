@@ -31,7 +31,7 @@ const KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | undefined>> = {
   ui: 'components',
   golden: 'browser',
   audit: 'browser',
-  // The cloud canary runs against DEV with its credentials, a local release check.
+  // The cloud canary needs this machine's staging credentials.
   canary: undefined,
 };
 const jobOf = ({ id, kind }: Pick<TestGroup, 'id' | 'kind'>): CiJob | undefined =>

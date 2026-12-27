@@ -13,7 +13,7 @@ type SicknessAbsenceTypeSelectProps = {
   disabled: boolean;
 };
 
-/** The „Art“ select of the office's sickness dialogs, over the neutral absence-type labels. */
+/** The „Art“ select of the sickness dialogs, over the neutral absence-type labels. */
 export function SicknessAbsenceTypeSelect({ value, onChange, disabled }: SicknessAbsenceTypeSelectProps) {
   return (
     <Select

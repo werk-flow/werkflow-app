@@ -34,7 +34,7 @@ import { supabaseProjectRefs } from '../lib/security/production-access';
 import { STAGING_ORIGIN } from '../lib/testing/staging/boundary';
 
 /**
- * `bun run agent-access:check` proves that this machine's agent keys reach DEV, staging, the
+ * `bun run agent-access:check` proves that this machine's agent keys reach staging, the
  * Stripe sandbox and Browserbase, and nothing more (docs/technical/machine-setup.md, "Agent keys"), and that
  * no worktree of this repository holds the PROD key file or a link by its name. It prints each
  * check's name and `ok`, `failed` or `missing`, never a value or a response body, and exits 1 on
@@ -68,7 +68,7 @@ async function probe(check: () => Promise<Verdict>): Promise<Verdict> {
   }
 }
 
-/** Whether the token reaches DEV's project and is refused PROD's; neither body is read. */
+/** Whether the token reaches staging's project and is refused PROD's; neither body is read. */
 async function devOnly(token: string): Promise<Verdict> {
   if (!refs) return 'failed';
   return probe(async () => {
@@ -84,7 +84,7 @@ async function devOnly(token: string): Promise<Verdict> {
   });
 }
 
-/** DEV's read-only mode as the token reads it; only a 200's two flags are read from the body. */
+/** Read staging's two flags only on HTTP 200. */
 async function readOnlyModeOff(token: string, ref: string): Promise<Outcome> {
   try {
     const response = await request(`${MANAGEMENT_API}/projects/${ref}/readonly`, {
@@ -96,18 +96,18 @@ async function readOnlyModeOff(token: string, ref: string): Promise<Outcome> {
     }
     return readOnlyModeOffOutcome(200, await readLimitedJson(response, 4 * 1024 * 1024));
   } catch {
-    return { verdict: 'failed', reason: "DEV's read-only state could not be read" };
+    return { verdict: 'failed', reason: "staging's read-only state could not be read" };
   }
 }
 
 /**
  * A temporary table through the query endpoint: it needs write access, vanishes with its session if
- * it ran, and Supabase refuses it to a token without Database write (writeRefusedOutcome). DEV's
+ * it ran, and Supabase refuses it to a token without Database write (writeRefusedOutcome). Staging's
  * read-only mode is read before and after the write, never beside it. Only a 400's SQLSTATE is read;
  * every other body is discarded unread.
  */
 async function writeRefused(token: string): Promise<Outcome> {
-  if (!refs) return { verdict: 'failed', reason: 'the environments doc names no DEV project' };
+  if (!refs) return { verdict: 'failed', reason: 'the environments doc names no staging project' };
   const dev = refs.dev;
   const write = async (): Promise<[number, string | undefined]> => {
     const response = await request(`${MANAGEMENT_API}/projects/${dev}/database/query`, {
@@ -130,7 +130,7 @@ async function writeRefused(token: string): Promise<Outcome> {
   }
 }
 
-/** One row of DEV's Auth users; the body holds personal data, so only the status counts. */
+/** One row of staging's Auth users; the body holds personal data, so only the status counts. */
 async function readsDevAuth(secretKey: string): Promise<Verdict> {
   if (!refs) return 'failed';
   return probe(async () =>
@@ -220,14 +220,17 @@ async function check(): Promise<boolean> {
     return value === undefined ? verdictOf(name) : check(value);
   }
   lines.push([
-    'SUPABASE_DEV_ACCESS_TOKEN reaches DEV and not PROD',
+    'SUPABASE_DEV_ACCESS_TOKEN reaches staging and not PROD',
     withKey('SUPABASE_DEV_ACCESS_TOKEN', devOnly),
   ]);
   lines.push([
     'SUPABASE_DEV_ACCESS_TOKEN is refused a write',
     withKey('SUPABASE_DEV_ACCESS_TOKEN', writeRefused),
   ]);
-  lines.push(['SUPABASE_DEV_SECRET_KEY reads DEV Auth', withKey('SUPABASE_DEV_SECRET_KEY', readsDevAuth)]);
+  lines.push([
+    'SUPABASE_DEV_SECRET_KEY reads staging Auth',
+    withKey('SUPABASE_DEV_SECRET_KEY', readsDevAuth),
+  ]);
   lines.push(['STRIPE_SANDBOX_KEY answers livemode false', withKey('STRIPE_SANDBOX_KEY', sandboxOnly)]);
   lines.push(['staging refuses a request without the bypass', staging(undefined)]);
   lines.push([
@@ -236,7 +239,7 @@ async function check(): Promise<boolean> {
   ]);
   lines.push(['BROWSERBASE_API_KEY is accepted', withKey('BROWSERBASE_API_KEY', browserbaseAccepted)]);
 
-  // Every Supabase token this checkout's env files hold reaches DEV and not PROD. A value without a token's
+  // Every Supabase token this checkout's env files hold reaches staging and not PROD. A value without a token's
   // shape fails unsent, so another provider's key never reaches Supabase.
   const tokenVerdicts = new Map<string, Promise<Verdict>>();
   const tokenVerdict = (token: string): Verdict | Promise<Verdict> => {
@@ -260,7 +263,7 @@ async function check(): Promise<boolean> {
     }
     tokens.forEach((token, index) => {
       const which = tokens.length > 1 ? ` #${index + 1}` : '';
-      lines.push([`${name} SUPABASE_ACCESS_TOKEN${which} reaches DEV and not PROD`, tokenVerdict(token)]);
+      lines.push([`${name} SUPABASE_ACCESS_TOKEN${which} reaches staging and not PROD`, tokenVerdict(token)]);
     });
   }
 
