@@ -2,14 +2,13 @@ import type { ReactElement } from 'react';
 
 import { PHONE_DAY_CLASS } from '@/components/kalender/board/board-parts';
 import {
-  DAY_AXIS_CLASS,
-  DAY_CORNER_CLASS,
-  DAY_HEADER_CLASS,
-  DAY_ROW_HEADING_CLASS,
+  TimelineHeader,
   DAY_ROWS_CLASS,
   DAY_TIMELINE_CLASS,
+  timelineNameProps,
+  timelineRowProps,
   timelineStyle,
-} from '@/components/kalender/day-view/day-parts';
+} from '@/components/shared/calendar-timeline';
 import {
   CalendarDayCell,
   CalendarGrid,
@@ -22,7 +21,7 @@ import {
 } from '@/components/shared/calendar-grid';
 import { Skeleton } from '@/components/ui/skeleton';
 import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
-import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
+import { FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { cn } from '@/lib/utils';
 
@@ -159,55 +158,39 @@ function LoadingPerson({
   );
 }
 
-const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-
-/** The day's hour axis on desktop. On phones each list begins with a name or the employee's day label. */
 function DaySkeleton({ rows }: { rows: number }): ReactElement {
-  const people = Array.from({ length: rows }, (_, row) => row);
+  const people = PEOPLE.slice(0, rows);
   const label = <Skeleton className="h-5 w-32" />;
-  const entry = <Skeleton className="h-4 w-64 max-w-full" />;
+  const entry = <Skeleton className="h-11 w-full rounded-sm" />;
   return (
     <>
-      <div aria-hidden="true" className={cn(DAY_HEADER_CLASS, 'hidden sm:flex')} style={FITTED_DAY_CSS}>
-        <div className={DAY_CORNER_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
-          Mitarbeiter
-        </div>
-        <div className={cn(DAY_AXIS_CLASS, 'flex flex-1')}>
-          {HOURS.map((hour) => (
-            <div key={hour} className="flex-1 border-l border-calendar-grid">
-              <Skeleton className="mt-2 ml-1 h-3 w-8" />
+      <div aria-hidden="true" className="hidden flex-1 flex-col sm:flex" style={FITTED_DAY_CSS}>
+        <TimelineHeader />
+        <div role="rowgroup" className={DAY_ROWS_CLASS}>
+          {people.map((row) => (
+            <div key={row} role="row" {...timelineRowProps(1, 0)}>
+              <div role="rowheader" {...timelineNameProps}>
+                <div className="flex items-center gap-2">
+                  <Skeleton className="size-6.5 shrink-0 rounded-full" />
+                  <Skeleton className="h-3.5 w-20" />
+                </div>
+              </div>
+              <div className={DAY_TIMELINE_CLASS} style={timelineStyle()} />
             </div>
           ))}
         </div>
       </div>
-      <div aria-hidden="true" className={cn(DAY_ROWS_CLASS, 'hidden sm:flex')} style={FITTED_DAY_CSS}>
-        {people.map((row) => (
-          <div
-            key={row}
-            className="flex flex-1"
-            style={{ minHeight: DAY_LANE_HEIGHT, maxHeight: DAY_LANE_HEIGHT * 3 }}
-          >
-            <div className={DAY_ROW_HEADING_CLASS} style={{ width: DAY_NAME_COLUMN_PX }}>
-              <Skeleton className="my-0.5 h-4 w-28" />
-            </div>
-            <div
-              className={cn(DAY_TIMELINE_CLASS, 'flex-1 bg-background')}
-              style={timelineStyle(undefined, 'calc(100% / 24)', 'calc(100% / 48)')}
-            />
-          </div>
-        ))}
-      </div>
       {rows === 1 ? (
         <>
           <div className="mx-4 mt-3 sm:hidden">{label}</div>
-          <div className="mx-4 mt-2 py-0.5 sm:hidden">{entry}</div>
+          <div className="mx-4 mt-2 sm:hidden">{entry}</div>
         </>
       ) : (
-        <div aria-hidden="true" className="mx-4 my-3 space-y-5 sm:hidden">
+        <div aria-hidden="true" className="divide-y px-4 sm:hidden">
           {people.map((row) => (
-            <div key={row} className="space-y-2">
+            <div key={row} className="space-y-2 py-3">
               {label}
-              <div className="py-0.5">{entry}</div>
+              {entry}
             </div>
           ))}
         </div>

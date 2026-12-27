@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { isJsonRecord } from '@/lib/supabase/json';
 import {
   beginDragToPoint,
+  boardScroller,
   card,
   dayTimeline,
   dragGhost,
@@ -206,7 +207,15 @@ test('the phone day list exposes short activities and visits without a cropped t
   const region = page.getByRole('region', { name: 'Kalenderansicht' });
   const travel = region.getByRole('button', { name: /Fahrt.*07:00–07:02/ });
   await expect(travel).toBeVisible();
-  await expect(region.getByRole('button', { name: /Freigabe ausstehend/ })).toBeVisible();
+  const pending = region.getByRole('button', { name: /Fahrt.*10:00–10:02.*Freigabe ausstehend/ });
+  await expect(pending).toBeVisible();
+  for (const width of [390, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    const box = await pending.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeLessThanOrEqual(52);
+    expect(await boardScroller(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
   const bounds = await travel.boundingBox();
   expect(bounds?.height).toBeGreaterThanOrEqual(44);
   expect(bounds?.width).toBeGreaterThan(250);
@@ -251,4 +260,68 @@ test('every day card names a person who left, on the timeline, in the all-day tr
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   await expect(card(page, 'Heizung zu zweit am Tag')).toContainText(left);
   await expect(card(page, 'Baustelle zu zweit ganztägig')).toContainText(left);
+});
+
+test('the whole now dot stays centred below the pinned hour axis through zoom and scroll', async ({
+  page,
+}) => {
+  const grid = page.getByRole('grid', { name: 'Tageskalender' });
+  const scroller = boardScroller(page);
+  const axis = grid.getByRole('columnheader', { name: 'Uhrzeit' });
+  const indicator = grid.locator('[data-calendar-now]');
+  const measure = async () => {
+    const bottom = await axis.evaluate((el) => el.getBoundingClientRect().bottom);
+    return indicator.evaluate((el, edge) => {
+      const line = el.getBoundingClientRect();
+      const dot = el.lastElementChild?.getBoundingClientRect();
+      if (!dot) throw new Error('Missing now dot');
+      return {
+        size: [dot.width, dot.height],
+        top: dot.top - edge,
+        aligned: Math.abs(dot.x + dot.width / 2 - line.x - line.width / 2) * devicePixelRatio <= 1,
+      };
+    }, bottom);
+  };
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  const expected = { size: [8, 8], top: 0, aligned: true };
+  expect(await measure()).toEqual(expected);
+  const initial = await axis.evaluate((el) => el.clientWidth);
+  await scroller.evaluate((el) => {
+    el.style.height = '160px';
+    el.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -25, clientX: 450 }));
+    el.scrollTop = 80;
+    el.scrollLeft += 40;
+  });
+  await expect.poll(() => axis.evaluate((el) => el.clientWidth)).toBeGreaterThan(initial);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await measure()).toEqual(expected);
+});
+
+test('a short visit keeps a single title line, its true extent and a keyboard path at 768', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 812 });
+  const visit = card(page, 'Kurzer Termin');
+  await expect(visit).toHaveAccessibleName(/Kurzer Termin, 12:00–12:02/);
+  const title = visit.getByText('Kurzer Termin', { exact: true });
+  await expect(title).toHaveCSS('white-space', 'nowrap');
+  await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(visit.locator('svg')).toHaveCSS('width', '12px');
+  await expect(visit.locator('span[aria-hidden=true]')).toHaveCSS('width', '2px');
+  await visit.press('Enter');
+  expect(await page.evaluate(() => window.calendarViewContract.opened)).toContain('Kurzer Termin');
+});
+
+test('moving the pointer during a drag commits no day rows', async ({ page }) => {
+  const box = await card(page, TITLE).boundingBox();
+  if (!box) throw new Error('Missing visit');
+  const y = box.y + box.height / 2;
+  await beginDragToPoint(page, card(page, TITLE), { x: box.x + 100, y });
+  await expect(dragGhost(page)).toBeVisible();
+  const before = await page.evaluate(() => window.calendarViewContract.commits);
+  await page.mouse.move(box.x + 220, y, { steps: 10 });
+  expect(await page.evaluate(() => window.calendarViewContract.commits)).toBe(before);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(await writeCount(page)).toBe(0);
 });

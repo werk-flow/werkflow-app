@@ -41,3 +41,58 @@ for (const [date, label] of days) {
     });
   }
 }
+
+for (const [date, note] of [
+  ['2026-12-25', '1. Weihnachtstag'],
+  ['2026-12-26', 'Urlaub'],
+  ['2026-12-19', 'Kein Arbeitstag'],
+] as const) {
+  test(`office phone names the holiday once and keeps personal context on ${date}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(`${date}T09:00:00Z`));
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openContractFixture(page, 'calendar-day-loading', { stylesheet: true, heading: 'Tagesansicht' });
+    await page.getByRole('button', { name: 'Büro' }).click();
+    await page.getByRole('button', { name: 'Einträge zeigen' }).click();
+    const day = page.getByRole('main');
+    const person = day.getByRole('region', { name: 'Alex Test' });
+    await expect(person).toBeVisible();
+    if (date !== '2026-12-19')
+      expect(await day.getByText(/Weihnachtstag/).allTextContents()).toEqual([
+        date === '2026-12-25' ? '1. Weihnachtstag' : '2. Weihnachtstag',
+      ]);
+    if (date !== '2026-12-25') await expect(person.getByText(note)).toBeVisible();
+    await expect(person).not.toContainText('Der Tag ist frei.');
+  });
+}
+
+for (const width of [768, 1280, 1920]) {
+  test(`the loading day opens at the same hour with the same person rail and lane at ${width}`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(new Date('2026-12-18T09:00:00Z'));
+    await page.setViewportSize({ width, height: 800 });
+    await switchScheme(page, 'light', { reducedMotion: 'reduce' });
+    await openContractFixture(page, 'calendar-day-loading', {
+      stylesheet: true,
+      extraCss: appFonts(),
+      heading: 'Tagesansicht',
+    });
+    const main = page.getByRole('main');
+    await main.evaluate((el) => {
+      const viewport = el.closest<HTMLElement>('[data-calendar-scroll-container]');
+      if (viewport) viewport.style.width = '100%';
+    });
+    await expect.poll(() => main.evaluate((el) => el.clientWidth)).toBe(width);
+    const positions = () =>
+      main.evaluate((el) => {
+        const rail = el.querySelector('[role=rowheader]')?.getBoundingClientRect();
+        const five = el.querySelector('[aria-label=Uhrzeit]')?.children[5]?.getBoundingClientRect();
+        if (!rail || !five) throw new Error('Missing day rail or 05:00');
+        return [rail.x, rail.width, rail.y, rail.height, Math.round(five.x)];
+      });
+    const loading = await positions();
+    await page.getByRole('button', { name: 'Einträge zeigen' }).click();
+    await expect(main.getByRole('grid', { name: 'Tageskalender' })).toBeVisible();
+    await expect.poll(positions).toEqual(loading);
+  });
+}

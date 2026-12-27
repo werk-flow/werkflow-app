@@ -18,6 +18,15 @@ import {
   CalendarRow,
   CalendarTeamRow,
 } from '@/components/shared/calendar-grid';
+import {
+  TimelineHeader,
+  NowIndicator,
+  DAY_TIMELINE_CLASS,
+  timelineNameProps,
+  timelineRowProps,
+  timelineStyle,
+} from '@/components/shared/calendar-timeline';
+import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
@@ -155,6 +164,21 @@ export function ListBlock() {
         note="Beim Scrollen bleiben die Namen und die Wochentage sichtbar. Ein Rahmen markiert den heutigen Tag."
       >
         <WeekGridExample />
+      </Group>
+      <Group title="Tageskalender" note="Die rote Linie zeigt die aktuelle Uhrzeit.">
+        <ScrollRegion name="calendar" axes="both">
+          <div role="grid" aria-label="Tageskalender" style={{ width: DAY_NAME_COLUMN_PX + 24 * 60 }}>
+            <TimelineHeader hourWidth={60} />
+            <div role="row" {...timelineRowProps(1, 0)}>
+              <div role="rowheader" {...timelineNameProps}>
+                <InitialsStack names people={[GRID_PEOPLE[0]]} />
+              </div>
+              <div role="gridcell" className={DAY_TIMELINE_CLASS} style={timelineStyle(60)}>
+                <NowIndicator offset={90} />
+              </div>
+            </div>
+          </div>
+        </ScrollRegion>
       </Group>
       <Group title="Tabelle" note="Zahlen stehen rechts, ein Strich heißt: keine Angabe.">
         <RowTable />
