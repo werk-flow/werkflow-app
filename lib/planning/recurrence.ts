@@ -13,6 +13,7 @@ function getCandidateDates(
   draft: PlanningSeriesDraft,
   horizonLocalDate: string,
   afterDate: string,
+  originalWeekday?: number,
 ): string[] {
   if (!Number.isInteger(draft.interval) || draft.interval < 1) {
     throw new Error('invalid_recurrence_interval');
@@ -36,12 +37,14 @@ function getCandidateDates(
 
   if (draft.frequency === 'weekly') {
     const weekdays = new Set(draft.weekdays ?? [getLocalWeekday(startDate)]);
+    // The active week moves with its visits, even when they cross Monday.
+    const weekOffset = originalWeekday ?? getLocalWeekday(startDate);
     for (
       let date = startDate, offset = 0;
       date <= endDate && dates.length < limit;
       date = addLocalDays(date, 1), offset += 1
     ) {
-      const weekIndex = Math.floor((offset + getLocalWeekday(startDate)) / 7);
+      const weekIndex = Math.floor((offset + weekOffset) / 7);
       if (date > afterDate && weekIndex % draft.interval === 0 && weekdays.has(getLocalWeekday(date))) {
         dates.push(date);
       }
@@ -73,8 +76,9 @@ export function materializeSeries(
   draft: PlanningSeriesDraft,
   horizonLocalDate: string,
   afterDate = '',
+  originalWeekday?: number,
 ): MaterializedOccurrence[] {
-  return materializeDates(draft, getCandidateDates(draft, horizonLocalDate, afterDate));
+  return materializeDates(draft, getCandidateDates(draft, horizonLocalDate, afterDate, originalWeekday));
 }
 
 export function materializeDates(draft: PlanningSeriesDraft, dates: string[]): MaterializedOccurrence[] {

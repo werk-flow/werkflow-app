@@ -32,6 +32,22 @@ const finalInvoice = (page: Page) =>
     .getByRole('region', { name: 'Abrechnungsschritte' })
     .getByRole('button', { name: 'Schlussrechnung über alle Schritte', exact: true });
 
+test('the time warning precedes the empty state and disappears when all time is approved', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'billing-review');
+  const section = page.getByRole('region', { name: 'Arbeitszeit und Fahrtzeit' });
+  const link = section.getByRole('link', { name: 'Zeiten im Auftrag ansehen' });
+  await expect(section).toHaveText(
+    /2 Zeitbuchungen sind hier nicht dabei: 1 ohne Ende, 1 noch ohne Freigabe\.[\s\S]*Noch keine freigegebene Zeit\./,
+  );
+  await expect(link).toHaveAttribute('href', '/auftraege/AUF-2026-031');
+  await page.getByRole('button', { name: 'Zeitkorrektur laden', exact: true }).click();
+  await expect(section.getByRole('group')).toBeVisible();
+  await expect(section).not.toContainText('Zeitbuchung');
+  await expect(link).toHaveCount(0);
+});
+
 test('a project order superseding an empty job review shows where du record new steps', async ({ page }) => {
   await openContractFixture(page, 'billing-review');
   await page.getByRole('button', { name: 'Projektauftrag laden', exact: true }).click();

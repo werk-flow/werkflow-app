@@ -45,6 +45,22 @@ test('Verlauf can correct added time using the same application source as the ca
   ).toEqual([{ kind: 'correction_application', id: 'application', version: 'fingerprint' }]);
 });
 
+// A shift over midnight has several entries of one type, so the dialog says which one it opened.
+test('the dialog names a live entry by its recorded time, and the own-time read does not', () => {
+  const live: TimeEntry = {
+    ...entry,
+    correctionApplicationId: undefined,
+    sourceKind: 'canonical_segment',
+    canonicalSegmentId: 'segment',
+    correctionSourceFingerprint: undefined,
+    sourceVersion: 'version',
+    timestamp: '2026-09-08T22:00:00+00:00',
+  };
+  const source = { kind: 'canonical_segment' as const, id: 'segment' };
+  expect(entryCorrectionTarget(live)).toEqual({ ...source, originalTimestamp: '2026-09-08T22:00:00.000Z' });
+  expect(entryCorrectionSource(live)).toEqual({ ...source, version: 'version' });
+});
+
 test('clock and legacy entries keep their correction sources', () => {
   const base: TimeEntry = { ...entry, correctionApplicationId: undefined };
   expect(
