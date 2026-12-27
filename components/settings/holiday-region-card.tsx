@@ -73,7 +73,10 @@ export function useHolidayRegionGroup({
 }): FormGroupProps<typeof HOLIDAY_GROUP.id> {
   const { showBanner } = useBanner();
   const savedRegion = holidayRegion && isHolidayRegion(holidayRegion) ? holidayRegion : NO_REGION_VALUE;
-  const [selectedRegion, setSelectedRegion] = useState<string>(savedRegion);
+  // Null while the field is untouched: it then shows the saved region, also one another admin saved meanwhile.
+  const [choice, setChoice] = useState<string | null>(null);
+  if (choice === savedRegion) setChoice(null);
+  const selectedRegion = choice ?? savedRegion;
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(setHolidayRegion);
 
@@ -103,7 +106,7 @@ export function useHolidayRegionGroup({
         <HolidayRegionField
           disabled={!canEdit || isPending}
           selectedRegion={selectedRegion}
-          onChange={setSelectedRegion}
+          onChange={setChoice}
         />
       }
     />
