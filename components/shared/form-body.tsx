@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useId, useRef } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
+import { ChoiceButtons, type ChoiceSubmit } from '@/components/shared/choice-buttons';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { StaleRegion } from '@/components/shared/stale-region';
@@ -52,20 +53,6 @@ type SingleSubmit = Submit & {
   /** A prerequisite is unavailable. Invalid input still goes through onSubmit. */
   blockedReason?: string;
   choices?: never;
-};
-type SubmitChoice = { label: string; value: string; selected?: boolean };
-/** The form ends in a choice: outlined buttons, each sending its own value. Enter sends none of them. */
-type ChoiceSubmit = {
-  /** Names the buttons as a group. */
-  label: string;
-  /** The form field that carries the pressed button's value. */
-  name: string;
-  choices: readonly [SubmitChoice, ...SubmitChoice[]];
-  pending: boolean;
-  /** The value being sent: its button is busy, the others wait. */
-  pendingValue: string | null;
-  disabled?: never;
-  blockedReason?: never;
 };
 type Edit = {
   kind: 'ready';
@@ -245,53 +232,6 @@ function FormActions({
 
 function SubmitGlyph({ icon: Icon }: { icon: LucideIcon | undefined }) {
   return Icon && <Icon aria-hidden="true" className="size-4" />;
-}
-
-/** Makes room for the spinner and its gap, so a pressed choice keeps its width and no button wraps. */
-const PENDING_CHOICE_PADDING = { paddingInline: 'var(--spacing)' };
-
-/** Equal widths side by side, one below the other on the phone. */
-function ChoiceButtons({
-  submit,
-  look,
-}: {
-  submit: ChoiceSubmit;
-  look: ComponentProps<typeof FormActions>['look'];
-}) {
-  const { choices } = submit;
-  const variable = choices.some((choice) => choice.selected !== undefined);
-  return (
-    <div
-      role="group"
-      aria-label={submit.label}
-      className={cn(
-        'grid gap-2',
-        choices.length > 1 && (choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'),
-        variable && '-mx-1 min-w-0 max-h-48 overflow-y-auto p-1',
-      )}
-    >
-      {choices.map(({ label, value, selected }) => {
-        const pressedPending = submit.pending && submit.pendingValue === value;
-        return (
-          <Button
-            key={value}
-            type="submit"
-            name={submit.name}
-            value={value}
-            {...look}
-            size={variable ? 'choice' : look.size}
-            aria-pressed={selected}
-            variant={selected ? 'selected' : 'outline'}
-            style={pressedPending ? PENDING_CHOICE_PADDING : undefined}
-            pending={pressedPending}
-            disabled={submit.pending}
-          >
-            {variable ? <span className="min-w-0 wrap-anywhere">{label}</span> : label}
-          </Button>
-        );
-      })}
-    </div>
-  );
 }
 
 /** Enter presses a form's first submit button. Before a choice that one is disabled, so Enter sends nothing. */
