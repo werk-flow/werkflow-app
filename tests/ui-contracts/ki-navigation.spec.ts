@@ -304,6 +304,196 @@ test('a long thread renders only what is in view, and older history pages in abo
   expect(await page.evaluate(() => window.uiContractKiReadInputs.length)).toBe(1);
 });
 
+for (const from of ['the end', 'an earlier entry'] as const)
+  test(`a resize before the scroll event preserves a jump to the top from ${from}`, async ({ page }) => {
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(101, 40, true));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Frage 140', { exact: true })).toBeInViewport();
+
+    const top = await timeline(page).evaluate(async (list, start) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      if (!body) throw new Error('The timeline needs a scroll region.');
+      window.uiContractKiHeldReads = [];
+      if (start === 'an earlier entry') body.scrollTop -= 100;
+      // This frame has delivered the first scroll. ResizeObserver runs after the frame callback,
+      // before the browser delivers the jump to the top in the next frame.
+      await new Promise(requestAnimationFrame);
+      const last = list.lastElementChild;
+      if (!(last instanceof HTMLElement)) throw new Error('The timeline needs a rendered entry.');
+      body.scrollTop = 0;
+      last.style.paddingBottom = '64px';
+      await new Promise(requestAnimationFrame);
+      return body.scrollTop;
+    }, from);
+    expect(top, 'the resize must not undo the jump').toBe(0);
+    await expect.poll(() => heldReads(page)).toBe(1);
+  });
+
+for (const change of [
+  'narrower',
+  'wider',
+  'two entries grow',
+  'jump back to the end',
+  'scroll into new text',
+] as const)
+  test(`the chat respects the chosen position when entries reflow: ${change}`, async ({ page }) => {
+    const wide = { width: 1280, height: 900 };
+    const narrow = { width: 780, height: 900 };
+    await page.setViewportSize(change === 'wider' ? narrow : wide);
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(100, 40, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    const distance = () =>
+      pageBody(page).evaluate((body) => body.scrollHeight - body.clientHeight - body.scrollTop);
+    await expect(timeline(page).getByText('Antwort 139, Absatz 1')).toBeInViewport();
+    await expect.poll(distance).toBe(0);
+
+    const answer = timeline(page).locator(':scope > li').filter({ hasText: 'Antwort 139, Absatz 1' });
+    if (change === 'scroll into new text') {
+      await answer.evaluate(async (entry) => {
+        const body = entry.closest<HTMLElement>('[data-page-body]');
+        if (!body) throw new Error('The timeline needs a scroll region.');
+        await new Promise(requestAnimationFrame);
+        const oldEnd = body.scrollTop;
+        entry.style.paddingBottom = '320px';
+        body.scrollTop = oldEnd + 40;
+        await new Promise(requestAnimationFrame);
+      });
+      expect(await distance(), 'the reader still has 280 px of new text below the view').toBe(280);
+      return;
+    }
+    const height = () => answer.evaluate((entry) => entry.getBoundingClientRect().height);
+    const before = await height();
+    if (change === 'two entries grow') {
+      await timeline(page).evaluate(async (list) => {
+        // Grow both entries after this frame's scroll events, before ResizeObserver runs.
+        await new Promise(requestAnimationFrame);
+        const first = list.firstElementChild;
+        const last = list.lastElementChild;
+        const body = list.closest('[data-page-body]');
+        if (!(first instanceof HTMLElement) || !(last instanceof HTMLElement) || !body)
+          throw new Error('The timeline needs rendered entries.');
+        if (first.getBoundingClientRect().bottom > body.getBoundingClientRect().top)
+          throw new Error('The first rendered entry must be above the view.');
+        first.style.paddingBottom = '80px';
+        last.style.paddingBottom = '64px';
+      });
+    } else if (change === 'jump back to the end') {
+      await answer.evaluate(async (entry) => {
+        const body = entry.closest<HTMLElement>('[data-page-body]');
+        if (!body) throw new Error('The timeline needs a scroll region.');
+        body.scrollTop -= 180;
+        await new Promise(requestAnimationFrame);
+        body.scrollTop = body.scrollHeight;
+        entry.style.paddingBottom = '64px';
+      });
+    } else await page.setViewportSize(change === 'wider' ? wide : narrow);
+    expect(await height(), 'the answer changed height').not.toBe(before);
+    await expect.poll(distance, 'the reflow keeps the latest answer in view').toBe(0);
+
+    await answer.evaluate((entry) => {
+      entry.style.paddingBottom = '128px';
+    });
+    await expect.poll(distance, 'the growing answer is still followed').toBe(0);
+  });
+
+for (const change of ['widening while reading', 'losing height below the reader'] as const)
+  test(`the chat handles a browser clamp after ${change}, then the answer grows`, async ({ page }) => {
+    await openChat(page);
+    await setWindow(page, THREAD_A, longHistory(136, 4, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Antwort 139, Absatz 4')).toBeInViewport();
+
+    const positions = await timeline(page).evaluate(async (list, kind) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      const answer = list.lastElementChild;
+      if (!body || !(answer instanceof HTMLElement)) throw new Error('The chat needs a scrollable answer.');
+      const offset = () => answer.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      const gap = () => body.scrollHeight - body.clientHeight - body.scrollTop;
+      // Widening reflows the previous answer. Keep the one being read the same height.
+      const inset = body.getBoundingClientRect().bottom - answer.getBoundingClientRect().bottom + gap();
+      await new Promise(requestAnimationFrame);
+      list.style.width = '65%';
+      answer.style.height = `${body.clientHeight + 100 - inset}px`;
+      await new Promise(requestAnimationFrame);
+      body.scrollTop -= 50;
+      await new Promise(requestAnimationFrame);
+      const before = offset();
+      const height = body.scrollHeight;
+      if (kind === 'widening while reading') list.style.width = '';
+      else answer.style.height = `${answer.offsetHeight - 140}px`;
+      const shrink = height - body.scrollHeight;
+      await new Promise(requestAnimationFrame);
+      const after = { offset: offset(), gap: gap() };
+      answer.style.height = `${answer.offsetHeight + 64}px`;
+      await new Promise(requestAnimationFrame);
+      return { before, shrink, after, grown: { offset: offset(), gap: gap() } };
+    }, change);
+    expect(positions.before).toBe(-50);
+    expect(positions.shrink).toBeGreaterThan(50);
+    if (change === 'widening while reading') {
+      expect(positions.after.offset).toBe(positions.before);
+      expect(positions.grown.offset).toBe(positions.before);
+    } else {
+      expect(positions.after.gap).toBe(0);
+      expect(positions.grown.gap).toBe(0);
+    }
+  });
+
+for (const movement of [
+  'rounding during reflow',
+  'rounding at the follow threshold',
+  'slow scrolling',
+] as const)
+  test(`the chat follows fractional movement correctly: ${movement}`, async ({ page }) => {
+    await openChat(page);
+    // Double scale gives Chromium half-pixel scroll steps. Scale the boxes back so the
+    // timeline measures them in the same CSS pixels as scrollTop, as at browser zoom.
+    await pageBody(page).evaluate((body) => {
+      body.style.zoom = '2';
+      body.style.transform = 'scale(0.5)';
+    });
+    await setWindow(page, THREAD_A, longHistory(100, 2, false));
+    await threadLink(page, 'Material für die Heizung').click();
+    await expect(timeline(page).getByText('Antwort 101, Absatz 4')).toBeInViewport();
+
+    const result = await timeline(page).evaluate(async (list, kind) => {
+      const body = list.closest<HTMLElement>('[data-page-body]');
+      if (!body) throw new Error('The timeline needs a scroll region.');
+      if (kind === 'rounding at the follow threshold') {
+        body.scrollTop = body.scrollHeight - body.clientHeight - 8;
+      }
+      await new Promise(requestAnimationFrame);
+      const start = body.scrollTop;
+      const height = body.scrollHeight;
+      const initialGap = height - body.clientHeight - start;
+      body.scrollTop -= 0.5;
+      const step = start - body.scrollTop;
+      if (kind === 'slow scrolling') {
+        for (let i = 1; i < 20; i++) {
+          await new Promise(requestAnimationFrame);
+          body.scrollTop -= 0.5;
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      list.style.width = '70%';
+      await new Promise(requestAnimationFrame);
+      return {
+        initialGap,
+        step,
+        growth: body.scrollHeight - height,
+        moved: start - body.scrollTop,
+        gap: body.scrollHeight - body.clientHeight - body.scrollTop,
+      };
+    }, movement);
+    if (movement === 'rounding at the follow threshold') expect(result.initialGap).toBe(8);
+    expect(result.step).toBe(0.5);
+    expect(result.growth).toBeGreaterThan(0);
+    if (movement === 'slow scrolling') expect(result.moved).toBe(10);
+    else expect(Math.abs(result.gap), 'rounding must not stop following').toBeLessThan(1);
+  });
+
 /** A read of turn `c`, saved after the turn's answer, which its turn saves when it starts. */
 const turnRead = (key: string, sequence: number, label: string, summary: string): AiToolRow => ({
   key,
