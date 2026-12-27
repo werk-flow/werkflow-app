@@ -148,3 +148,21 @@ test('backgrounding during the first operation leaves the next for the return', 
   await comeBack();
   expect(await waiting()).toEqual([]);
 });
+
+test('only a recognized success pair for the operation can release its work', async () => {
+  for (const [outcome, code] of [
+    ['accepted', 'new_code'],
+    ['replayed', 'accepted'],
+    ['accepted', 'accepted'],
+  ] as const) {
+    const { phone, operations, waiting } = await twoWaiting();
+    const whole = outcome === code;
+    phone.server.reply = () =>
+      whole ? Response.json({ operationId: SECOND, outcome, code }, { status: 400 }) : answers(outcome, code);
+    await operations.send();
+    expect(await waiting()).toEqual([
+      [FIRST, 'refused'],
+      [SECOND, whole ? 'refused' : 'waiting'],
+    ]);
+  }
+});

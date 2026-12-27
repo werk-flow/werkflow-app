@@ -21,16 +21,22 @@ export function createDocumentOpener({
 }: {
   session: AppSession;
   request: ReturnType<typeof createFieldSyncClient>['request'];
-  packs: Pick<ReturnType<typeof createPacks>, 'reload' | 'refuse'>;
+  packs: Pick<ReturnType<typeof createPacks>, 'reload' | 'refuse' | 'documentAccess'>;
   openAddress: (address: string) => Promise<unknown>;
 }) {
   return async (jobId: string, documentId: string): Promise<DocumentFailure | null> => {
     const binding = session.binding();
-    if (!binding) return null;
+    const access = packs.documentAccess(jobId);
+    if (!binding || !access || session.isOutdated()) return null;
     const path = `/api/field-sync/v1/jobs/${jobId}/documents` as const;
-    const answer = await request(binding, { path }, fieldJobDocumentsSchema);
+    const answer = await request(
+      binding,
+      { path, onForbidden: () => void packs.refuse(jobId) },
+      fieldJobDocumentsSchema,
+    );
     // Whoever left meanwhile gets no file of the former person.
-    if (answer.kind === 'ended' || !session.isLive(binding)) return null;
+    if (answer.kind === 'ended' || !session.isLive(binding) || session.isOutdated()) return null;
+    if (packs.documentAccess(jobId) !== access) return 'gone';
     if (answer.kind === 'refused') {
       if (answer.verdict.code !== FORBIDDEN.code) return 'failed';
       await packs.refuse(jobId);

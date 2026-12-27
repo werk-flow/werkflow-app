@@ -41,7 +41,6 @@ export const reportFormSchema = z.object({
   picking: z.boolean().optional(),
 });
 export type ReportForm = z.infer<typeof reportFormSchema>;
-export type ReportLine = ReportForm['lines'][number];
 
 /** An empty report of `now`. `startedAt` is since when the person's clock runs on the job, if it does. */
 export function newReportForm(
@@ -86,7 +85,7 @@ export const shownFields = ({
 });
 
 /** What stands in a choice: the person's own, else the one the form opens with. */
-export const chosen = (field: Extract<ReportField, { type: 'choice' }>, texts: ReportTexts): string =>
+const chosen = (field: Extract<ReportField, { type: 'choice' }>, texts: ReportTexts): string =>
   texts[field.key] ?? field.initial;
 
 /** A field's value for the server, undefined when it is empty, or what is wrong with it. */
@@ -108,7 +107,11 @@ function valueOf(field: ReportField, texts: ReportTexts): { value?: unknown; pro
       return !typed ? {} : value ? { value } : { problem: DAY_INVALID };
     }
     case 'minutes':
-      return !typed ? {} : /^\d{1,6}$/.test(typed) ? { value: typed } : { problem: MINUTES_INVALID };
+      return !typed
+        ? {}
+        : saveWorkArtifactFields.shape.content.shape.actualLaborMinutes.safeParse(typed).success
+          ? { value: typed }
+          : { problem: MINUTES_INVALID };
     case 'line':
     case 'text':
       return typed ? { value: typed } : {};
@@ -128,7 +131,7 @@ const { title, kind, visibility, capturedAt, content } = saveWorkArtifactFields.
 const savedSchema = z.object({ title, kind, visibility, capturedAt, content });
 
 /** What is wrong with a form, by the key of its field; a position's by `<field>.<index>`. */
-export type ReportProblems = Readonly<Record<string, string>>;
+type ReportProblems = Readonly<Record<string, string>>;
 type CheckedForm =
   | { saved: z.infer<typeof savedSchema>; problems: null }
   | { saved: null; problems: ReportProblems };

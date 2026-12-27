@@ -1,5 +1,6 @@
 import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
+import { maySendOperation } from '@/reports/report-send';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -79,6 +80,8 @@ export function createOperationStore(device: DeviceStore) {
             return { ...row, payload };
           }),
       ),
+    maySend: (owner: Owner, operation: StoredOperation) =>
+      device.use((database) => maySendOperation(database, owner, operation)),
     /** Applies the server's answer to one operation of `owner`, with what `rule` changes beside it. */
     settle: (
       owner: Owner,

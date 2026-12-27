@@ -484,3 +484,126 @@ test('one unreadable form does not hide every report on the phone', async () => 
   await device.use((db) => db.run('UPDATE reports SET form = ? WHERE report_id = ?', ['{', id]));
   expect(await reportStore.read(anna)).toMatchObject([{ form: null }, { form: another.form }]);
 });
+
+test('a later autosave cannot ride along with an earlier explicit save', async () => {
+  const running = await writing(0);
+  const { reports, report } = running;
+  const [finished] = await Promise.all([
+    reports.finish(report),
+    reports.write(typed(report, { title: 'Nachtrag' })),
+  ]);
+  await signalBack(running);
+  expect(finished).toBe(false);
+  expect(running.phone.server.drafts.size).toBe(0);
+  expect(await running.reportStore.read(anna)).toMatchObject([
+    { state: 'draft', form: { texts: { title: 'Nachtrag' } } },
+  ]);
+});
+
+async function queued() {
+  const running = await saved(0);
+  running.phone.server.reply = () => 'cut';
+  await signalBack(running);
+  expect(await stands(running)).toEqual([['sent', null]]);
+  running.phone.server.reply = () => undefined;
+  return running;
+}
+
+test('a sealed report waits after seven days and replays its original operation only on request', async () => {
+  const running = await queued();
+  const [operation] = await running.box.read(anna);
+  setSystemTime(new Date(+NOW + 8 * DAY_MS));
+  // Sign in again so an expired token cannot be the reason nothing was sent.
+  await running.signIn('anna');
+  expect(running.phone.server.drafts.size).toBe(0);
+  expect(await stands(running)).toEqual([['sent', 'past_limit']]);
+  expect(await running.reports.resend(running.id)).toBe(true);
+  await quiet();
+  if (!operation) throw new Error('No queued report');
+  expect([...running.phone.server.drafts.keys()]).toEqual([operation.operationId]);
+});
+
+test.each(['sealed', 'photos'])('an unreadable report holds its %s until deletion', async (step) => {
+  const running = step === 'sealed' ? await queued() : await saved();
+  await running.device.use((db) => db.run('UPDATE reports SET form = ?', ['{']));
+  await signalBack(running);
+  expect(running.phone.server.envelopes).toEqual([]);
+  expect(running.phone.server.documents).toEqual([]);
+  expect(await running.reports.remove(running.id)).toBe(true);
+  expect(await running.box.read(anna)).toEqual([]);
+  expect(await stands(running)).toEqual([]);
+});
+
+test('reopening a report holds even the next picture and a queued registration', async () => {
+  const running = await saved(2);
+  const { phone, reports } = running;
+  const transfer = Promise.withResolvers<number>();
+  phone.disk.transfer = () => transfer.promise;
+  await signalBack(running);
+  await reports.open(running.id);
+  phone.disk.transfer = null;
+  transfer.resolve(200);
+  await quiet();
+  expect(phone.server.documents).toEqual([]);
+  expect(phone.server.asked.filter(({ what }) => what === 'POST uploads')).toHaveLength(1);
+  expect(await running.box.read(anna)).toHaveLength(1);
+});
+
+test('two additions racing for the last place keep only twenty and clean every overflow source', async () => {
+  const { reports, report, cached, phone, reportStore } = await writing(19);
+  const add = () => reports.addPhotos(report, [cached()]);
+  expect((await Promise.all([add(), add()])).map(({ problem }) => problem)).toEqual([null, 'too_many']);
+  expect((await reportStore.read(anna))[0]?.photos).toHaveLength(20);
+  expect((await add()).problem).toBe('too_many');
+  expect(phone.disk.cache.size).toBe(0);
+});
+
+test('a failed refresh after deletion never lets a late letter recreate the report', async () => {
+  const { reports, report, phone, id, reportStore } = await writing(1);
+  let gone = false;
+  phone.database.phone.meddle = (sql) => {
+    if (sql.startsWith('DELETE FROM reports')) gone = true;
+    if (gone && sql.startsWith('SELECT report_id')) throw new Error('busy');
+  };
+  expect(await reports.remove(id)).toBe(true);
+  phone.database.phone.meddle = () => undefined;
+  expect(await reports.write(report)).toBe(false);
+  expect(await reportStore.read(anna)).toEqual([]);
+});
+
+test('a sealed report refuses a late write and deletion visibly', async () => {
+  const { reports, report, id } = await queued();
+  expect(await reports.write(report)).toBe(false);
+  expect(await reports.remove(id)).toBe(false);
+});
+
+test.each(['ready', 'sent'])('membership loss stops a %s report even after rejoining', async (step) => {
+  const running = step === 'sent' ? await queued() : await saved(1);
+  const { phone, client, signIn, session } = running;
+  phone.server.members.delete(anna.userId);
+  phone.server.away = false;
+  await client.checkAccess();
+  expect(session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  phone.server.members.add(anna.userId);
+  await signIn('anna');
+  expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
+  expect(phone.server.documents).toEqual([]);
+  expect(phone.server.drafts.size).toBe(0);
+  setSystemTime(new Date(+NOW + 7 * DAY_MS));
+  await running.comeBack();
+  expect(await stands(running)).toEqual([]);
+  expect(await running.box.read(anna)).toEqual([]);
+});
+
+test('only the last picker on the phone can recover a pending Android result', async () => {
+  const { reports, phone, signIn, session, reportStore, report } = await writing(0);
+  phone.server.away = false;
+  await reports.write({ ...report, form: { ...report.form, picking: true } });
+  session.signOutHere();
+  await signIn('ben');
+  const second = reports.start(WORK);
+  if (!second) throw new Error('No session');
+  await reports.write({ ...second, form: { ...second.form, picking: true } });
+  expect((await reportStore.read(anna))[0]?.form?.picking).toBeUndefined();
+  expect((await reportStore.read(ben))[0]?.form?.picking).toBe(true);
+});

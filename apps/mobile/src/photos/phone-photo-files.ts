@@ -9,9 +9,6 @@ import { protect } from '../../modules/file-protection';
 const folder = (): Directory => new Directory(Paths.document, 'photos');
 const kept = (name: string): File => new File(folder(), name);
 
-/** Where a kept photo lies, for the screen that shows it. */
-export const photoUri = (name: string): string => kept(name).uri;
-
 /** UIKit and Glide decode HEIC as well as JPEG and apply the source orientation before encoding. */
 async function render(uri: string): Promise<Uint8Array | null> {
   const context = ImageManipulator.manipulate(uri);
@@ -23,7 +20,10 @@ async function render(uri: string): Promise<Uint8Array | null> {
       const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
       const temporary = new File(result.uri);
       try {
-        return cleanJpeg(await temporary.bytes());
+        // Android can report success after a short write. The source must stay retryable.
+        const bytes = cleanJpeg(await temporary.bytes());
+        if (!bytes) throw new Error('The rendered photo is incomplete.');
+        return bytes;
       } finally {
         temporary.delete();
       }
@@ -37,7 +37,6 @@ async function render(uri: string): Promise<Uint8Array | null> {
 
 /** The phone's own parts: a protected folder of the app, and Expo's uploads. */
 export const phonePhotoFiles: PhotoFiles = {
-  sizeOf: async (uri) => new File(uri).size,
   startOf: async (uri) => {
     const open = new File(uri).open(FileMode.ReadOnly);
     try {
@@ -45,6 +44,18 @@ export const phonePhotoFiles: PhotoFiles = {
     } finally {
       open.close();
     }
+  },
+  sizeOf: async (uri) => {
+    const size = new File(uri).size;
+    // Expo also returns zero when it cannot read the size.
+    if (!size) throw new Error('Cannot read the photo size.');
+    return size;
+  },
+  // Expo writes here on both platforms. This app renders only job photos and serializes saves with cleanup.
+  clearRenders: async () => {
+    const cache = new Directory(Paths.cache, 'ImageManipulator');
+    if (!cache.exists) return;
+    for (const entry of cache.list()) if (entry instanceof File && entry.uri.endsWith('.jpg')) entry.delete();
   },
   keep: async (uri, name) => {
     const bytes = await render(uri);

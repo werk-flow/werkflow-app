@@ -2,6 +2,8 @@ import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { addOperation, type AnswerRule } from '@/operations/operation-store';
+import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+import { maySendPhoto } from '@/reports/report-send';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -104,10 +106,12 @@ export function createPhotoStore(device: DeviceStore) {
     discard: (source: string) => device.use((database) => schedule(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
+    maySend: (owner: Owner, id: string) => device.use((database) => maySendPhoto(database, owner, id)),
     /** Remember the original in the same transaction that takes responsibility for the clean copy. */
-    add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<void> =>
-      device.use((database) =>
-        inTransaction(database, async () => {
+    add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<boolean> =>
+      device.use(async (database) => {
+        let added = false;
+        await inTransaction(database, async () => {
           if (
             photo.reportId !== null &&
             !(await database.first(
@@ -117,6 +121,14 @@ export function createPhotoStore(device: DeviceStore) {
           )
             throw new Error('Photo no longer belongs to an open report');
           await schedule(database, source);
+          if (
+            photo.reportId &&
+            (await database.first('SELECT 1 FROM photos WHERE report_id = ? LIMIT 1 OFFSET ?', [
+              photo.reportId,
+              WORK_ARTIFACT_DRAFT_PHOTO_LIMIT - 1,
+            ]))
+          )
+            return;
           await database.run(
             `INSERT INTO photos (document_id, user_id, organization_id, report_id, link_id, job_id, file_name, content_type, size_bytes, taken_at, state)
            VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, 'saved')`,
@@ -133,8 +145,10 @@ export function createPhotoStore(device: DeviceStore) {
               photo.takenAt,
             ],
           );
-        }),
-      ),
+          added = true;
+        });
+        return added;
+      }),
     /** The photos of `owner`, in the order they were taken. */
     read: ({ userId, organizationId }: Owner): Promise<StoredPhoto[]> =>
       device.use(async (database) =>
