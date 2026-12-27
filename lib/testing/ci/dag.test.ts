@@ -133,18 +133,19 @@ test("a browser shard runs the plan's groups untimed, one worker", () => {
 
 // The PR at the front leaves the queue at the first failure, and the entries behind it wait for the
 // run to end. A PR, push, full, nightly or release run exists to find every failure.
-test("a failed browser or component shard cancels the other shards only in the merge queue's run", () => {
-  for (const job of ['browser', 'components'])
+test("a failed shard cancels the other shards only in the merge queue's run", () => {
+  for (const job of ['browser', 'components', 'android'])
     expect(ci.at('jobs', job, 'strategy', 'fail-fast'), job).toBe(
       "${{ github.event_name == 'merge_group' }}",
     );
   expect(readWorkflow('date-lookahead.yml').at('jobs', 'leg', 'strategy', 'fail-fast')).toBe(false);
 });
 
-test("the browser and component jobs run one job per shard of the plan, each passing its shard's number", () => {
+test("the workflow runs one job per shard of the plan, each passing its shard's number", () => {
   for (const [job, output] of [
     ['browser', 'shards'],
     ['components', 'component_shards'],
+    ['android', 'android_shards'],
   ] as const) {
     expect(ci.text('jobs', job, 'name')).toEndWith(' ${{ matrix.shard }}');
     expect(ci.at('jobs', job, 'strategy', 'matrix', 'include')).toBe(

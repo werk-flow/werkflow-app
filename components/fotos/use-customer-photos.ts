@@ -11,7 +11,7 @@ export function useCustomerPhotos(
   token: string,
   stored: readonly CustomerPhotoName[],
   interrupted: readonly UnsettledPhoto[],
-  actions: Pick<CustomerActions, 'storePhoto' | 'removePhoto'>,
+  actions: Pick<CustomerActions, 'storePhoto' | 'removePhoto' | 'checkPhoto'>,
 ): { photos: PhotoWishes; unsettled: UnsettledPhoto[] } {
   const [photos] = useState(() => new PhotoWishes(token, stored, interrupted, actions));
   const wishes = useSyncExternalStore(photos.subscribe, photos.read, photos.read);

@@ -1,6 +1,6 @@
 import 'server-only';
 import type { AdminClient } from '@/lib/supabase/admin';
-import { getCanonicalTimeEntries } from '@/lib/time-tracking/canonical-entries';
+import { readCanonicalTime, type CanonicalSegment } from '@/lib/time-tracking/canonical-entries';
 import { windowReadEnd } from '@/lib/time-tracking/work-sessions';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import { addsWorkOnStampedTime } from './added-overlap';
@@ -23,7 +23,7 @@ export type StampedDay = Pick<
 export async function readStampedDays(
   admin: AdminClient,
   scope: { organizationId: string; userId: string; days: readonly Date[] },
-): Promise<StampedDay[]> {
+): Promise<(StampedDay & { segments: CanonicalSegment[] })[]> {
   const { organizationId, userId } = scope;
   return Promise.all(
     scope.days.map(async (day) => {
@@ -31,7 +31,7 @@ export async function readStampedDays(
       const from = new Date(window.fromMs).toISOString();
       const to = new Date(windowReadEnd(window.toMs)).toISOString();
       const [stamped, applications] = await Promise.all([
-        getCanonicalTimeEntries({ organizationId, userId, from, to }),
+        readCanonicalTime({ organizationId, userId, from, to }),
         loadApprovedCorrectionProjection(admin, {
           organizationId,
           userIds: [userId],
@@ -43,6 +43,7 @@ export async function readStampedDays(
       return {
         window,
         stamped: stamped.entries,
+        segments: stamped.segments,
         applications: keepEffectiveFacts(applications, stamped.recordByUser),
       };
     }),

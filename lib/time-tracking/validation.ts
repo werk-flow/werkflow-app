@@ -6,7 +6,7 @@ import {
 } from '@werkflow/domain/time-entries';
 import type { BreakSession, TimeEntry, ValidationResult, WorkSession } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
-import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-sessions';
+import { breakWindows, calculateWorkSessions, isToday } from './work-sessions';
 import { splitIntoBlocks } from './calendar-blocks';
 
 // A refusal answers a code and the instants it names, never a sentence:
@@ -312,7 +312,7 @@ function validateSingleManualEntry(existingEntries: TimeEntry[], newEntry: Entry
   );
   const previousEntry = sortedDayEntries.length > 0 ? sortedDayEntries[sortedDayEntries.length - 1] : null;
   const workSessions = calculateWorkSessions(dayEntries);
-  const breakSessions = calculateBreakSessions(dayEntries);
+  const breakSessions = breakWindows(dayEntries);
   const beforeTimestamp = new Date(timestamp.getTime() - 1);
   const stateBefore = deriveSequenceStateAtTimestamp(dayEntries, beforeTimestamp);
 
@@ -437,7 +437,7 @@ function validateManualPair(
     return windowOverlap;
   }
 
-  const existingBreakSessions = calculateBreakSessions(existingEntries);
+  const existingBreakSessions = breakWindows(existingEntries);
   const breakOverlap = validateBreakWindowOverlap(existingBreakSessions, clockInTimestamp, clockOutTimestamp);
   if (!breakOverlap.valid) {
     return breakOverlap;

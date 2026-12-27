@@ -16,14 +16,27 @@ KS
 Kevin Schmid
 Handwerker/in
 Aufgaben
-Offene Aufgaben
+0
+offen ·
+0
+neue
+Benachrichtigungen
+Zu erledigen
+0
+Benachrichtigungen
+0
+Meine Anträge
+0
+Alle
+Team
+Ausführung
+Verkauf
+Betrieb
 Alles erledigt.
 Keine Aufgabe wartet auf dich; neue erscheinen hier sofort.
+Zur Zeiterfassung
 Benachrichtigungen
+0
 Keine Benachrichtigungen.
 Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
-Meine Anträge
-Zur Zeiterfassung
-Keine eigenen Urlaubsanträge.
-Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Nicht eingestempelt

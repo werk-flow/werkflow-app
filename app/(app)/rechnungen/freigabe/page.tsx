@@ -1,10 +1,8 @@
 import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { INVOICE_RELEASE_SUBTITLE, ReleaseQueueSkeleton } from '@/components/rechnungen/invoices-skeleton';
 import { ReleaseQueue } from '@/components/rechnungen/release-queue';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { InvoiceReleasePageSkeleton } from '@/components/rechnungen/release-queue-skeleton';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { TextLink } from '@/components/ui/text-link';
 import { RELEASE_QUEUE_CAP, RELEASE_QUEUE_OVERFLOW, readReleaseQueue } from '@/lib/invoices/release-queue';
@@ -33,15 +31,21 @@ async function ReleaseQueueData({ organizationId }: { organizationId: string }) 
   const entries = await readWaitingInvoices(organizationId);
   if (entries === 'overflow') {
     return (
-      <RegionLoadError title="Zu viele Rechnungen warten">
-        Mehr als {RELEASE_QUEUE_CAP} Rechnungen warten auf Freigabe. Gib sie in der{' '}
-        <TextLink href="/rechnungen?status=zur_freigabe">Liste „Zur Freigabe“</TextLink> einzeln frei, bis es
-        weniger sind.
-      </RegionLoadError>
+      <ReleaseQueue
+        unavailable={
+          <RegionLoadError title="Zu viele Rechnungen warten">
+            Mehr als {RELEASE_QUEUE_CAP} Rechnungen warten auf Freigabe. Gib sie in der{' '}
+            <TextLink href="/rechnungen?status=zur_freigabe">Liste „Zur Freigabe“</TextLink> einzeln frei, bis
+            es weniger sind.
+          </RegionLoadError>
+        }
+      />
     );
   }
   if (!entries) {
-    return <RegionLoadError title="Die Freigabe konnte nicht geladen werden" />;
+    return (
+      <ReleaseQueue unavailable={<RegionLoadError title="Die Freigabe konnte nicht geladen werden" />} />
+    );
   }
   return <ReleaseQueue entries={entries} />;
 }
@@ -52,17 +56,8 @@ export default async function InvoiceReleasePage() {
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
   if (!canAdminister(membership.role)) redirect('/rechnungen?status=zur_freigabe');
   return (
-    <PageShell>
-      <PageHeader
-        title="Freigabe"
-        subtitle={INVOICE_RELEASE_SUBTITLE}
-        breadcrumbs={[{ label: 'Rechnungen', href: '/rechnungen' }]}
-      />
-      <PageBody>
-        <Suspense fallback={<ReleaseQueueSkeleton />}>
-          <ReleaseQueueData organizationId={membership.orgId} />
-        </Suspense>
-      </PageBody>
-    </PageShell>
+    <Suspense fallback={<InvoiceReleasePageSkeleton />}>
+      <ReleaseQueueData organizationId={membership.orgId} />
+    </Suspense>
   );
 }

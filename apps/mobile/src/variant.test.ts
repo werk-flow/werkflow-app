@@ -24,6 +24,13 @@ describe('app variants', () => {
     expect(new Set(Object.values(APP_VARIANTS).map((variant) => variant.applicationId)).size).toBe(4);
   });
 
+  test('the version is one the server can compare, and both phones carry the same build number', () => {
+    const { version, android, ios } = configWith('APP_BUILD_NUMBER', '17');
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(android?.versionCode).toBeGreaterThan(0);
+    expect(ios?.buildNumber).toBe(String(android?.versionCode));
+  });
+
   test('staging sends every field request through the phone firewall and opens web links on browser staging', () => {
     const { backendUrl, webUrl } = APP_VARIANTS.staging;
     expect(backendUrl).toBe('https://werkflow-staging-app.vercel.app');

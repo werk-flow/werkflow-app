@@ -21,7 +21,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | An icon or a choice that can wrap | `Button`: `size="icon"` for a labelled icon, `size="choice"` for text, both at least 44 px high on phones, 36 px on desktop; `shape="round-on-phone"` for the action inside a round field |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
-| Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
+| Link inside running text | `TextLink`; standalone: `Button variant="link"`, `flushStart` below text |
 | State | `StatusPill` (`domain`, `state`; the map picks the color) |
 | Exception on an item | `Marker` (`name`, or a free one its `family`); a job's priority `jobPriorityMark` |
 | What an item is | `KindIcon` (`kind`) |
@@ -87,8 +87,8 @@ Use them instead of re-implementing: focus return to opener or neighbour (re-ren
 
 Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use.
 
-- `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap. `ListPage` owns its separate bottom action.
-- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
+- `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap.
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Pass `back` for a parent list and `primary={null}` when no action applies. Group `results` by title. The create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
 - `primary` with `kind: 'link'` opens a creation page.
 - `eyebrow` names the area above the title.
 - `refresh` serves lists without `search`.

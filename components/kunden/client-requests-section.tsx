@@ -7,10 +7,8 @@ import type { OpenClientRequest } from '@/lib/requests/open-client-requests';
 import { requestDetailHref } from '@/lib/requests/types';
 import { formatBerlinDateTime, formatGermanDate } from '@/lib/utils';
 
-/** What the customer has reported and nobody has closed yet. Null is a failed read. */
+/** What the customer has reported and nobody has closed yet. Null is a failed read; the page leaves an empty list out. */
 export function ClientRequestsSection({ requests }: { requests: OpenClientRequest[] | null }) {
-  // Hidden while empty: most customers have no open Anfrage, and the history keeps the finished ones.
-  if (requests?.length === 0) return null;
   return (
     <Section
       title="Offene Anfragen"
