@@ -36,8 +36,9 @@ Familie Hoffmann
 Privat
 ·
 Lindenstraße 4, 71032 Böblingen
-Zugeordnete Aufträge & Projekte
+Aufträge & Projekte
 1
+Erstellen
 Alle
 1
 Nicht begonnen
@@ -46,7 +47,6 @@ In Ausführung
 0
 Unterbrochen
 0
-Erstellen
 Filter
 Auftrag
 Nr
@@ -80,8 +80,6 @@ Konditionen
 Noch keine Kundenkonditionen
 Neue Positionen in Angeboten bekommen den Listenpreis.
 Konditionen festlegen
-Zahlungsbedingungen
-Ändern
 Ansprechpartner
 Hinzufügen
 Jürgen Hoffmann
