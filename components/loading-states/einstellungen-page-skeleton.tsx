@@ -13,6 +13,7 @@ import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
+import { PersonnelSettingsSkeleton } from './personnel-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
@@ -139,24 +140,7 @@ const SECTION_SKELETONS = {
   ),
   rechnungen: ({ canEdit }) => <InvoiceSettingsSkeleton canEdit={canEdit} />,
   grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
-  mitarbeiter: () => (
-    <>
-      <div className="space-y-4 border-b pb-5">
-        <Skeleton className="h-5 w-44" />
-        <Skeleton className="h-4 w-full max-w-md" />
-        <Skeleton className="h-20 w-full rounded-lg" />
-      </div>
-      <SettingsCardSkeleton>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton footer>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton footer>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-    </>
-  ),
+  mitarbeiter: () => <PersonnelSettingsSkeleton />,
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
   buchhaltung: () => <AccountingSettingsSkeleton />,
   kunden: () => PLACEHOLDER,

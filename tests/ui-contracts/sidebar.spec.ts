@@ -264,7 +264,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings strip reveals a deep link and lines its picker up with the page tools`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const people = page
       .getByRole('navigation', { name: 'Einstellungsbereiche' })
       .getByRole('link', { name: 'Mitarbeiter' });
@@ -299,7 +299,7 @@ for (const role of Constants.public.Enums.org_role) {
   test(`the ${role} settings sheet returns focus or follows a link, and Back reveals the last one`, async ({
     page,
   }) => {
-    await openSettings(page, role, 375, '/einstellungen/mitarbeiter');
+    await openSettings(page, role, 375, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
     const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
     const people = strip.getByRole('link', { name: 'Mitarbeiter' });
     const trigger = page.getByRole('button', { name: 'Einstellungsbereiche' });
@@ -350,9 +350,9 @@ for (const role of Constants.public.Enums.org_role) {
 test('Back in the settings moves only the link strip and keeps the page where it was read', async ({
   page,
 }) => {
-  await openSettings(page, 'admin', 375, '/einstellungen/mitarbeiter');
+  await openSettings(page, 'admin', 375, '/einstellungen/kunden');
   const strip = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
-  const people = strip.getByRole('link', { name: 'Mitarbeiter' });
+  const customers = strip.getByRole('link', { name: 'Kunden' });
   const profile = strip.getByRole('link', { name: 'Profil' });
   await profile.click();
   await expect(profile).toHaveAttribute('aria-current', 'page');
@@ -373,8 +373,8 @@ test('Back in the settings moves only the link strip and keeps the page where it
     });
   expect(await scrolled()).toEqual([[true, 400, 0]]);
   await page.goBack();
-  await expect(people).toHaveAttribute('aria-current', 'page');
-  await expect.poll(() => visibleInStrip(people)).toBe(true);
+  await expect(customers).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => visibleInStrip(customers)).toBe(true);
   expect(await scrolled()).toEqual([[true, 400, 0]]);
 });
 
@@ -383,6 +383,7 @@ const JOBS = 'Aufträge & Projekte';
 for (const [name, loadedControl] of [
   [JOBS, 'Ansicht speichern'],
   ['Organisation', 'Organisation speichern'],
+  ['Mitarbeiter', 'Erneut versuchen'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -587,8 +588,8 @@ test('a settings page keeps its scroll position on every return, and another pag
     await visit('Profil', 'Einstellungen', 200);
   }
   await visit(JOBS, JOBS, 120);
-  await visit('Mitarbeiter', 'Einstellungen', 0);
-  // Mitarbeiter and Profil take turns using the same body.
+  await visit('Kunden', 'Einstellungen', 0);
+  // Kunden and Profil take turns using the same body.
   await visit(JOBS, JOBS, 120);
   await visit('Profil', 'Einstellungen', 200);
 });
@@ -1090,3 +1091,20 @@ for (const width of [375, 1280]) {
     await expect(count).toHaveCSS('color', width === 375 ? 'rgb(245, 250, 255)' : 'rgb(106, 223, 255)');
   });
 }
+
+test('a dismissed template keeps its draft across a visit to another settings page', async ({ page }) => {
+  await openSettings(page, 'admin', 1280, '/einstellungen/mitarbeiter', 'section', 'Mitarbeiter');
+  const create = page.getByRole('button', { name: 'Vorlage', exact: true });
+  await create.click();
+  const dialog = page.getByRole('dialog', { name: 'Onboardingvorlage veröffentlichen' });
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  await name.fill('Neu im Kundendienst');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const areas = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
+  await areas.getByRole('link', { name: 'Profil' }).click();
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeVisible();
+  await areas.getByRole('link', { name: 'Mitarbeiter' }).click();
+  await create.click();
+  await expect(name).toHaveValue('Neu im Kundendienst');
+});

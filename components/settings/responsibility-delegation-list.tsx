@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonnelRow, PersonnelRows } from '@/components/settings/personnel-settings-parts';
 import {
   ERROR_MESSAGES,
   responsibilityErrorMessage,
@@ -61,27 +62,24 @@ export function DelegationList({
   };
 
   return (
-    <ul className="grid gap-2">
+    <PersonnelRows>
       {delegations.map((delegation) => {
         const state = delegationWindowState(delegation, data.businessDate);
         const action = state === 'planned' ? PLANNED_ACTION : state === 'active' ? ACTIVE_ACTION : null;
+        const delegator = personName(data.people, delegation.delegatorEmployeeRecordId);
+        const from = formatGermanDate(delegation.validFrom);
         return (
-          <li
+          <PersonnelRow
             key={delegation.id}
-            className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="text-sm">
-              <p className="font-medium">{personName(data.people, delegation.substituteEmployeeRecordId)}</p>
-              <p className="text-muted-foreground">
-                Für {personName(data.people, delegation.delegatorEmployeeRecordId)} ·{' '}
-                {formatGermanDate(delegation.validFrom)}–{formatGermanDate(delegation.validUntil)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
+            title={personName(data.people, delegation.substituteEmployeeRecordId)}
+            status={
               <StatusPill domain="delegation" state={state}>
                 {DELEGATION_LABELS[state]}
               </StatusPill>
-              {canEdit && action ? (
+            }
+            lines={[`Für ${delegator} · ${from}–${formatGermanDate(delegation.validUntil)}`]}
+            action={
+              canEdit && action ? (
                 <Button
                   type="button"
                   size="sm"
@@ -91,11 +89,11 @@ export function DelegationList({
                 >
                   {ending.isBusy(delegation.id) ? action.pending : action.label}
                 </Button>
-              ) : null}
-            </div>
-          </li>
+              ) : null
+            }
+          />
         );
       })}
-    </ul>
+    </PersonnelRows>
   );
 }

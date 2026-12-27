@@ -17,9 +17,13 @@ const ADA = id('b1');
 const BERTA = id('b2');
 const EMIL = id('b3');
 
+// With the stylesheet: „Vorlage“ stands in the header or below the page, never in both places.
+const openPage = (page: Page) =>
+  openContractFixture(page, 'personnel-settings', { heading: 'Mitarbeiter', stylesheet: true });
 type Change = Parameters<NonNullable<Window['uiContractPersonnelSettings']>>[0];
 const show = (page: Page, change: Change) =>
   page.evaluate((next) => window.uiContractPersonnelSettings?.(next), change);
+const STALE = 'Diese Angaben konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
 const inputs = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((call) => call.input));
 const rule = (page: Page, responsibility = 'time_approval') =>
   page.getByTestId(`responsibility-${responsibility}`);
@@ -94,7 +98,7 @@ async function openHolderChecklist(page: Page) {
 }
 
 test('a changed responsibility is previewed first, and only the confirmation saves it', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
   const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
@@ -157,7 +161,7 @@ test('a changed responsibility is previewed first, and only the confirmation sav
 test('a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const open = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
   const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
   const berta = dialog.getByRole('checkbox', { name: /Berta Büro/ });
@@ -205,7 +209,7 @@ test('a rule saved elsewhere reaches an open dialog, and never a confirmation of
 test('a rule saved elsewhere leaves the entered substitution, and the person it no longer allows is marked', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
   const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });
@@ -270,7 +274,7 @@ test('a rule saved elsewhere leaves the entered substitution, and the person it 
 test('a refused save after the responsibility dialog unmounts still reaches the owner once', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   await answerHeldWrite(page, null);
@@ -286,7 +290,7 @@ test('a refused save after the responsibility dialog unmounts still reaches the 
 test('a rule changed while the preview was loading cannot be confirmed from its late answer', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
   await preview.click();
@@ -300,7 +304,7 @@ test('a rule changed while the preview was loading cannot be confirmed from its 
 });
 
 test('a change during preview discards both the old effect and a late refusal', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
   const emil = dialog.getByRole('checkbox', { name: /Emil Einsatz/ });
@@ -323,7 +327,7 @@ test('a change during preview discards both the old effect and a late refusal', 
 test('an empty holder selection focuses the group and names the error until a person is chosen', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   const group = dialog.getByRole('group', { name: 'Personen auswählen' });
   await group.getByRole('checkbox', { name: /Ada Admin/ }).uncheck();
@@ -342,7 +346,7 @@ test('a phone shows the effect below a long list and a double click on preview c
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'personnel-settings', { stylesheet: true });
+  await openPage(page);
   await show(page, {
     data: {
       people: Array.from({ length: 24 }, (_, index) => ({
@@ -374,7 +378,7 @@ test('a phone shows the effect below a long list and a double click on preview c
 });
 
 test('a dismissed change is forgotten, and focus returns to its button', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const open = rule(page, 'leave_approval').getByRole('button', { name: 'Verantwortung ändern' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Urlaubsfreigaben ändern' });
@@ -390,7 +394,7 @@ test('a dismissed change is forgotten, and focus returns to its button', async (
 });
 
 test('a substitute is entered for a holder, and an absent one only after the warning', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await page.evaluate((employeeRecordId) => {
     window.uiContractSubstituteAbsences.spans = [
       { employeeRecordId, startDate: '2037-03-04', endDate: '2037-03-06' },
@@ -458,7 +462,7 @@ test('a substitute is entered for a holder, and an absent one only after the war
 
 test('a server warning about an absent substitute requires a separate click', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openContractFixture(page, 'personnel-settings', { stylesheet: true });
+  await openPage(page);
   await page.evaluate(() => {
     window.uiContractSubstituteAbsences.spans = null;
   });
@@ -482,7 +486,7 @@ test('a server warning about an absent substitute requires a separate click', as
 });
 
 test('a template needs its name and first point, and the next one starts with its kind', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const open = page.getByRole('button', { name: 'Vorlage', exact: true });
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Onboardingvorlage veröffentlichen' });
@@ -547,7 +551,7 @@ test('a template needs its name and first point, and the next one starts with it
 test('a planned substitution is removed, a running one ends today, a past one stays as history', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await show(page, {
     data: {
       delegations: [
@@ -584,7 +588,7 @@ test('a planned substitution is removed, a running one ends today, a past one st
 });
 
 test('Büro reads every rule and is offered no change', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await show(page, {
     data: {
       currentUserRole: 'buero',
@@ -614,7 +618,7 @@ test('Büro reads every rule and is offered no change', async ({ page }) => {
 });
 
 test('an employee sees only what concerns them', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const own = {
     currentUserRole: 'employee',
     currentUserId: EMIL,
@@ -638,10 +642,12 @@ test('an employee sees only what concerns them', async ({ page }) => {
 test('failed templates leave the responsibilities usable, and every table of the page refreshes it', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
+  const create = page.getByRole('button', { name: 'Vorlage', exact: true });
+  await expect(create).toHaveCount(1);
   await show(page, { templates: null });
   await expect(visibleText(page, 'Die Onboardingvorlagen konnten nicht geladen werden')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Vorlage', exact: true, disabled: false })).toHaveCount(0);
+  await expect(create).toHaveCount(0);
   await expect(rule(page).getByRole('button', { name: 'Verantwortung ändern' })).toBeEnabled();
   expect(await page.evaluate(() => window.uiContractPersonnelTables)).toEqual([
     'employee_records',
@@ -652,3 +658,42 @@ test('failed templates leave the responsibilities usable, and every table of the
     'personnel_onboarding_templates',
   ]);
 });
+
+test('failed responsibilities leave the templates usable, and a failed refresh keeps an open change', async ({
+  page,
+}) => {
+  await openPage(page);
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  await dialog.getByRole('combobox', { name: 'Verantwortliche Personen' }).click();
+  await page.getByRole('option', { name: 'Bestimmte Personen' }).click();
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await show(page, { data: null });
+  await expect(visibleText(page, STALE)).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+  await show(page, { data: {} });
+  await expect(page.getByRole('main').locator('[data-stale]')).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+
+  await show(page, { data: null, anew: true });
+  await expect(visibleText(page, 'Die Verantwortlichkeiten konnten nicht geladen werden')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Noch keine Vorlage eingerichtet.');
+  await expect(page.getByRole('button', { name: 'Vorlage', exact: true })).toBeEnabled();
+  await expect(rule(page)).toHaveCount(0);
+});
+
+for (const width of [375, 1280])
+  test(`the page has one filled button at ${width} px, and a phone lists the people before a rule's steps`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openPage(page);
+    const main = page.getByRole('main');
+    await expect(main.locator('button.bg-primary:visible')).toHaveText(['Vorlage']);
+    const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? 0;
+    const step = await top(rule(page).getByRole('button', { name: 'Verantwortung ändern' }));
+    const people = await top(rule(page).getByText('Berta Büro', { exact: true }));
+    expect(step > people).toBe(width === 375);
+    await show(page, { data: { currentUserRole: 'buero', isOwner: false } });
+    await expect(main.locator('button.bg-primary:visible')).toHaveCount(0);
+  });

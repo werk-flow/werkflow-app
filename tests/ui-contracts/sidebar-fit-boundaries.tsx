@@ -1,3 +1,5 @@
+import { PersonnelSettings } from '@/components/settings/personnel-settings';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
@@ -250,6 +252,17 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+function PersonnelRoute(): ReactElement {
+  return (
+    <PersonnelSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      templates={[]}
+      responsibilities={null}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
@@ -257,6 +270,8 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'mitarbeiter')
+    return loading ? <PersonnelSettingsSkeleton /> : <PersonnelRoute />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (

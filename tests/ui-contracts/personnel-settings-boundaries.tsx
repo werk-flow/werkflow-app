@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
-import { PersonnelOnboardingTemplateSettings } from '@/components/settings/personnel-onboarding-template-settings';
-import { ResponsibilitySettings } from '@/components/settings/responsibility-settings';
+import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { PersonnelOnboardingTemplateSummary } from '@/lib/personnel/lifecycle-rows';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
@@ -11,7 +10,10 @@ import type { OrgRole } from '@/lib/roles';
 
 // Einstellungen → Mitarbeiter with every group of the page. A spec renders a newer read as a refresh would.
 type PersonnelSettingsRead = {
-  data: ResponsibilitySettingsData;
+  visit: number;
+  role: OrgRole;
+  /** Null when its read failed. */
+  data: ResponsibilitySettingsData | null;
   templates: PersonnelOnboardingTemplateSummary[] | null;
 };
 declare global {
@@ -19,8 +21,11 @@ declare global {
     uiContractPersonnelSettings:
       | ((change: {
           templates?: PersonnelSettingsRead['templates'];
-          data?: Partial<ResponsibilitySettingsData>;
+          data?: Partial<ResponsibilitySettingsData> | null;
+          /** One responsibility's rule as somebody else saved it. */
           rule?: EffectiveResponsibility;
+          /** Mounts the page anew with this read, as a first visit. */
+          anew?: boolean;
         }) => void)
       | null;
   }
@@ -85,12 +90,20 @@ const withRule = (
   rule ? { ...data, effective: { ...data.effective, [rule.responsibility]: rule } } : data;
 
 export function PersonnelSettingsContractFixture(): React.JSX.Element {
-  const [{ data, templates }, setRead] = useState<PersonnelSettingsRead>({ data: DATA, templates: [] });
+  const [{ visit, role, data, templates }, setRead] = useState<PersonnelSettingsRead>({
+    visit: 0,
+    role: 'admin',
+    data: DATA,
+    templates: [],
+  });
   useEffect(() => {
     window.uiContractPersonnelSettings = (change) =>
       setRead((current) => ({
+        visit: current.visit + (change.anew ? 1 : 0),
+        role: change.data?.currentUserRole ?? current.role,
         templates: change.templates === undefined ? current.templates : change.templates,
-        data: withRule({ ...current.data, ...change.data }, change.rule),
+        data:
+          change.data === null ? null : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
       }));
   }, []);
   return (
@@ -108,15 +121,14 @@ export function PersonnelSettingsContractFixture(): React.JSX.Element {
         initialActiveOrgId={ORGANIZATION_ID}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <main>
-          <h1>Komponentenverträge</h1>
-          {data.currentUserRole !== 'employee' && (
-            <PersonnelOnboardingTemplateSettings
-              templates={templates}
-              isAdmin={data.currentUserRole === 'admin'}
-            />
-          )}
-          <ResponsibilitySettings data={data} />
+        <main style={{ height: '100vh' }}>
+          <PersonnelSettings
+            key={visit}
+            organizationId={ORGANIZATION_ID}
+            role={role}
+            templates={role === 'employee' ? null : templates}
+            responsibilities={data}
+          />
         </main>
       </OrganizationProvider>
     </BannerProvider>
