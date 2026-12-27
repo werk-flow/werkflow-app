@@ -76,7 +76,7 @@ export function createPacks({
   let seenDay: FieldSyncToday | null = null;
   /** The last day whose packs were fetched. */
   let fetchedFor: FieldSyncToday | null = null;
-  let running: string | null | undefined;
+  let running: { jobId: string | null; sessionId: string | null } | undefined;
   let previousJob: string | null | undefined;
   const refused = (jobId: string) => day.refusedFor(jobId) !== undefined;
   /** Counts the rounds over the day's jobs. Only the latest one goes on. */
@@ -277,17 +277,22 @@ export function createPacks({
    * server answers both only once it recorded the start.
    */
   async function followClock(held: NonNullable<ReturnType<typeof holder>>): Promise<void> {
-    const { marker, settling } = clock.state().shown;
-    if (marker !== null || settling) return;
+    const { marker, settling, state } = clock.state().shown;
     const now = runningJob(clock);
-    if (now === running || now === undefined) return;
-    running = now;
+    if (now === undefined || !state) return;
+    if (running?.jobId === now && running.sessionId === state.sessionId) return;
+    // Even an unsent departure ends the extension. A queued return needs its own confirmed refresh.
+    running = undefined;
+    if (marker !== null || settling) return;
+    const start = { jobId: now, sessionId: state.sessionId };
+    running = start;
     const pending = now && asking.get(now);
     const kept = await tidy(held.owner);
     if (now === null || !kept || !session.isLive(held.binding)) return;
     if (pending) await pending.done;
-    if (!session.isLive(held.binding) || running !== now || runningJob(clock) !== now || refused(now)) return;
-    if ((await ask(now, held)) === 'offline' && session.isLive(held.binding) && running === now)
+    if (!session.isLive(held.binding) || running !== start || runningJob(clock) !== now || refused(now))
+      return;
+    if ((await ask(now, held)) === 'offline' && session.isLive(held.binding) && running === start)
       running = undefined;
   }
 
@@ -316,15 +321,21 @@ export function createPacks({
     const { day: today, loading, noAnswer } = day.state();
     const currentJob = runningJob(clock);
     const left = previousJob;
-    if (currentJob !== undefined) previousJob = currentJob;
-    for (const [jobId, { state }] of open) {
-      if (state.pack && Date.parse(state.pack.validUntil) <= Date.now()) set(jobId, { pack: null });
+    if (currentJob !== undefined) {
+      previousJob = currentJob;
+      // The visible clock can leave before the next day arrives or any time event reaches the server.
+      if (left && left !== currentJob && !belongsHere(left))
+        void store.remove(held.owner, [left]).catch(() => undefined);
+    }
+    for (const jobId of new Set([...open.keys(), ...asking.keys()])) {
+      const pack = open.get(jobId)?.state.pack;
+      if (pack && Date.parse(pack.validUntil) <= Date.now()) set(jobId, { pack: null });
       if (belongsHere(jobId) || refused(jobId)) continue;
       const removed = seenDay !== today && seenDay?.assignments.some((job) => job.jobId === jobId);
       const clockLeft = left === jobId && currentJob !== undefined && currentJob !== jobId;
       if (removed || clockLeft) {
         clear(jobId, today ? NO_PACK : { ...NO_PACK, loading: false, noAnswer: 'offline' });
-        if (clockLeft) void ask(jobId, held);
+        if (clockLeft && open.has(jobId)) void ask(jobId, held);
       }
     }
     const answered = today !== null && !loading && noAnswer === null && today !== fetchedFor;
