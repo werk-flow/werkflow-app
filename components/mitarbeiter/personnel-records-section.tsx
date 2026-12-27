@@ -4,7 +4,7 @@ import { PreviewTrigger, type PersonPreview } from './personnel-preview';
 import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ContactRound } from 'lucide-react';
+import { Users } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -138,7 +138,7 @@ export function PersonnelRecordsSection({ rows, preview }: PersonnelRecordsSecti
     <section className="mt-7.5">
       <SectionTitle
         as="h2"
-        icon={<ContactRound className="size-4 text-muted-foreground" />}
+        icon={<Users className="size-4 text-muted-foreground" />}
         className="mb-1 text-foreground"
       >
         Weiteres Personal
