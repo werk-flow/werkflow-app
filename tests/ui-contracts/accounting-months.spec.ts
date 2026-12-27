@@ -24,6 +24,29 @@ async function change(page: Page, result: Window['accountingMonths']) {
   }, result);
 }
 
+function tabsTop(page: Page) {
+  return page
+    .getByRole('navigation', { name: 'Rechnungsbereiche' })
+    .evaluate((nav) => nav.getBoundingClientRect().top);
+}
+
+test('at 375 the tabs stay in place with one outstanding month or none', async ({ page }) => {
+  await open(page, 375);
+  const filled = await page.evaluate(() => window.accountingMonths);
+  if (!filled || filled === 'loading' || filled.kind !== 'months') throw new Error('Expected month rows');
+  await change(page, 'loading');
+  await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+  const top = await tabsTop(page);
+  for (const [state, label] of [
+    ['open', 'Offen'],
+    ['accepted', 'Angenommen'],
+  ] as const) {
+    await change(page, { kind: 'months', rows: filled.rows.filter((row) => row.state === state) });
+    await expect(results(page).getByText(label, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    expect.soft(await tabsTop(page), state).toBe(top);
+  }
+});
+
 for (const width of [375, 1280]) {
   const phone = width === 375;
   const rows = (page: Page) =>
@@ -125,9 +148,7 @@ for (const width of [375, 1280]) {
     await open(page, width);
     const measure = () =>
       phone
-        ? page
-            .getByRole('navigation', { name: 'Rechnungsbereiche' })
-            .evaluate((nav) => nav.getBoundingClientRect().top)
+        ? tabsTop(page)
         : page
             .getByRole('columnheader', { name: 'Status' })
             .evaluate((cell) => cell.getBoundingClientRect().width);

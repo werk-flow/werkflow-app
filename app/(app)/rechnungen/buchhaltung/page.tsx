@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { AccountingMonthsContent } from '@/components/rechnungen/accounting-months-content';
 import {
   AccountingMonthsSkeleton,
-  AccountingSummarySkeleton,
+  AccountingSummary,
 } from '@/components/rechnungen/accounting-months-skeleton';
 import { ACCOUNTING_MONTHS_HEAD } from '@/components/rechnungen/invoice-area';
 import { ListPage } from '@/components/shared/list-page';
@@ -30,7 +30,7 @@ export default async function AccountingMonthsPage() {
     <ListPage
       title={ACCOUNTING_MONTHS_HEAD.title}
       nav={ACCOUNTING_MONTHS_HEAD.nav}
-      summary={<Suspense fallback={<AccountingSummarySkeleton />}>{data.then(accountingSummary)}</Suspense>}
+      summary={<AccountingSummary>{data.then(accountingSummary)}</AccountingSummary>}
     >
       <Suspense fallback={<AccountingMonthsSkeleton />}>
         <Months data={data} />
