@@ -1,0 +1,89 @@
+# The server no longer answers this version of the app: the update screen takes the app's place, keeps
+# showing the unsent time and offers nothing that needs the server. A start without signal opens the
+# app, and the server's yes opens it without a restart and sends the time once.
+appId: ${APP_ID}
+name: Update required
+tags:
+  - E16-F03
+---
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- runFlow:
+    file: ../steps/sign-in.yaml
+    env:
+      PERSON: funkloch
+- runFlow: ../steps/signed-in.yaml
+- assertVisible: 3 Einsätze
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- tapOn: Zeiterfassung starten
+- tapOn: Arbeit starten
+- assertVisible: Laufende Zeiterfassung öffnen
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&outdated=true')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: screen-aktualisieren
+    timeout: 60000
+- assertVisible: Bitte aktualisiere die App
+- assertNotVisible: Laufende Zeiterfassung öffnen
+- assertNotVisible: Mehr
+# The test app has a store page on Android alone, so the flow sees the button and the help in its place.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: App aktualisieren
+      # No link leads past the screen. iOS would ask first whether to open it.
+      - openLink: ${APP_ID}://uhr
+      - assertVisible:
+          id: screen-aktualisieren
+      - assertNotVisible:
+          id: screen-uhr
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: Frag in deinem Büro, wie du die neue Version bekommst.
+      - assertNotVisible: App aktualisieren
+- scrollUntilVisible:
+    element: Wartet auf Update
+- assertVisible: Noch nicht übertragen
+- assertNotVisible: Jetzt senden
+- scrollUntilVisible:
+    element: Abmelden
+- tapOn: Abmelden
+- assertVisible: Deine Zeiterfassung läuft noch
+- assertNotVisible: Erfassung beenden
+- tapOn: Trotzdem abmelden
+- assertVisible: .*Aktualisiere vorher die App\.
+- assertNotVisible: Jetzt senden
+- tapOn: Abbrechen
+- assertVisible:
+    id: screen-aktualisieren
+# Without signal nobody can update, so the app opens and goes on recording.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Gerade kein Netz
+    timeout: 60000
+- assertVisible: 3 Einsätze
+- assertVisible: Laufende Zeiterfassung öffnen
+# The next answer closes the app again, while it runs.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&outdated=true')}
+- tapOn: Erneut versuchen
+- assertVisible:
+    id: screen-aktualisieren
+- evalScript: ${output.blocked = json(http.get('http://localhost:4698/stand-in/time').body)}
+# The app asks at each return, and the yes ends the block.
+- evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true')}
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- assertVisible:
+    id: screen-heute
+- tapOn: Laufende Zeiterfassung öffnen
+- assertVisible: Arbeit · .*seit .*
+- assertNotVisible: Noch nicht übertragen
+- evalScript: ${output.released = json(http.get('http://localhost:4698/stand-in/time').body)}
+- assertTrue: ${output.blocked.recorded === 0 && output.released.recorded === 1}

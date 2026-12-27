@@ -113,6 +113,8 @@ export type TimeEntry = {
   /** The place of a standby segment's entries (`standby-rule.ts`); absent on every other activity. */
   standbyContext?: TimeStandbyContext | undefined;
   canonicalSegmentId?: string | undefined;
+  /** On a live resume, the break that ended where `canonicalSegmentId` began. */
+  endedBreakSegmentId?: string | undefined;
   /** Present on every entry of a live segment that has no end yet, also when the read stops before now. */
   isRunning?: true | undefined;
   /** Stable optimistic-lock source for a correction request. */
@@ -125,8 +127,9 @@ export type TimeEntry = {
   pendingCorrectionKind?: Database['public']['Enums']['time_correction_kind'] | undefined;
   isProvisionalCorrection?: boolean | undefined;
   /**
-   * Beside a corrected break (`withCorrectedBreaks`): the entries this one stands for, as their
-   * sources hold them. A further correction changes those. Absent when the entry is stored as it is.
+   * Beside a corrected break (`withCorrectedBreaks`), and for an end that the phone captured earlier
+   * (`replacedSegmentEnd`): the entries this one stands for, as their sources hold them. A further
+   * correction changes those. Absent when the entry is stored as it is.
    */
   recorded?: TimeEntry[] | undefined;
 };
@@ -163,6 +166,9 @@ export type WorkSessionBreak = {
 
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
+  /** End of a closed block when the entry that closes it is outside the reader's scope. */
+  boundaryAt?: string;
+  sharedBreakEndId?: string;
   sourceEntries?: TimeEntry[];
   dayEntries?: readonly TimeEntry[];
   breaks?: WorkSessionBreak[];
@@ -308,6 +314,10 @@ export type PendingSession = {
   /** Resolved job title (if a job is linked to this session) */
   jobTitle: string | null;
 };
+
+export function submittedEntries(session: PendingSession): TimeEntry[] {
+  return [session.clockIn, ...session.breaks, session.clockOut].filter((entry) => entry !== null);
+}
 
 export type GetPendingSessionsResult = { success: true; sessions: PendingSession[] } | ActionFailure;
 

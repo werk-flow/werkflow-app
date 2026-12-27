@@ -9,7 +9,7 @@ import type { InvoicePreset } from './create-invoice-dialog';
 
 // Only Admin and Büro see the button. The dialog downloads on the button's
 // intent, so a page's first load, and a field worker's, never carries it.
-const lazyCreateInvoiceDialog = lazyDialog(() =>
+export const lazyCreateInvoiceDialog = lazyDialog(() =>
   import('./create-invoice-dialog').then((mod) => mod.PresetCreateInvoiceDialog),
 );
 

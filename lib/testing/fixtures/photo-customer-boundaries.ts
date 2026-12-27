@@ -33,7 +33,7 @@ const ENTRY = {
 
 const CASE = '12771000-0000-4000-8000-0000000000c1';
 const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
-const STORED_ID = '12771000-0000-4000-8000-000000000012';
+const STORED_PHOTO = { ...PHOTO, id: '12771000-0000-4000-8000-000000000012' };
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -46,8 +46,10 @@ const world = installActionWorld({
   // Organization B has no release: it never had one, or it ended.
   automation_releases: [{ organization_id: ORGANIZATION_A }],
   photo_case_files: [
-    { organization_id: ORGANIZATION_A, case_id: CASE, id: STORED_ID },
-    { organization_id: ORGANIZATION_A, case_id: '12771000-0000-4000-8000-0000000000c2', id: PHOTO.id },
+    { ...STORED_PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
+    // Another case of the same organization, and the same case id under another organization.
+    { ...PHOTO, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
+    { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
   ],
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
@@ -74,7 +76,7 @@ world.rpc = ({ name, args }) => {
       : invalid;
   }
   if (args.p_link_hash === hash(TOKENS.valid))
-    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_ID, error: null };
+    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_PHOTO.id, error: null };
   if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
   return invalid;
 };
@@ -86,6 +88,7 @@ const handlers = {
   'foto-ticket': (await import('@/app/api/fotos/foto-ticket/route')).POST,
   'foto-fertig': (await import('@/app/api/fotos/foto-fertig/route')).POST,
   'foto-entfernen': (await import('@/app/api/fotos/foto-entfernen/route')).POST,
+  'foto-pruefen': (await import('@/app/api/fotos/foto-pruefen/route')).POST,
 };
 type Step = keyof typeof handlers;
 
@@ -116,8 +119,16 @@ const BODIES = {
   'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
   'foto-fertig': { token: TOKENS.valid, ...PHOTO },
   'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
+  'foto-pruefen': { token: TOKENS.valid, id: STORED_PHOTO.id },
 } as const;
-const LINK_STEPS = ['oeffnen', 'senden', 'foto-ticket', 'foto-fertig', 'foto-entfernen'] as const;
+const LINK_STEPS = [
+  'oeffnen',
+  'senden',
+  'foto-ticket',
+  'foto-fertig',
+  'foto-entfernen',
+  'foto-pruefen',
+] as const;
 const STEPS = ['code', ...LINK_STEPS] as const;
 const withToken = (step: (typeof LINK_STEPS)[number], token: string) =>
   call(step, { ...BODIES[step], token });
@@ -145,7 +156,7 @@ for (const refused of ['', 'photo_page_per_organization'])
     }
 limits.refused = '';
 // The database decides again under its lock: a link that closed since the read is refused alike.
-for (const step of ['oeffnen', 'senden', 'foto-ticket', 'foto-entfernen'] as const)
+for (const step of ['oeffnen', 'senden', 'foto-ticket', 'foto-entfernen', 'foto-pruefen'] as const)
   assert.deepEqual(await withToken(step, TOKENS.closing), REFUSED, `${step}: closed in between`);
 
 // Refused before the database: a page of another origin, a form, and a body that is no entry.
@@ -188,7 +199,7 @@ for (const [step, action, error] of [
   assert.deepEqual(storeCalls(), []);
 }
 // The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
-const recovery = { ...BODIES['foto-ticket'], id: STORED_ID };
+const recovery = { ...BODIES['foto-ticket'], id: STORED_PHOTO.id };
 limits.refused = 'photo_upload_per_link';
 assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
 assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
@@ -217,7 +228,8 @@ limits.unavailable = false;
 const business = { name: 'Haustechnik Sonnenberg GmbH', phone: '0221 5550100' };
 assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
   status: 200,
-  body: { state: 'ready', business },
+  // Of its photos, the page gets what it asked for, never a picture or a path, and none of another case.
+  body: { state: 'ready', business, photos: [STORED_PHOTO] },
 });
 assert.deepEqual(storeCalls(), [{ name: 'open_photo_case', args: { p_link_hash: hash(TOKENS.valid) } }]);
 assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {

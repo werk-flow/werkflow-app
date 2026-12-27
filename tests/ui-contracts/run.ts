@@ -439,6 +439,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
+                args.importer.endsWith('task-link.tsx') ||
+                args.importer.endsWith('aufgaben-preview.tsx') ||
                 args.importer.endsWith('vacation-approvals-list.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('account-deletion-task-row.tsx') ||
@@ -472,6 +474,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
+            // Only the panel's batch: its row dialogs hold their writes in calendar-dialog-service-boundaries.
+            builder.onResolve({ filter: /^@\/lib\/dispatch\/actions$/ }, (args) => {
+              if (args.importer.endsWith('use-dispatch-panel-batch.ts'))
+                return { path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx') };
+            });
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve(
               { filter: /^@\/lib\/(jobs|parking|planning|work-lifecycle)\/actions$/ },
@@ -497,6 +504,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
+            builder.onResolve(
+              { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (!/\/open-items-[^/]+\.tsx$/.test(args.importer)) return;
+                if (args.path === 'next/navigation')
+                  return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+                return {
+                  path: join(
+                    import.meta.dir,
+                    args.path === 'next/link' ? 'day-view-link-boundary.tsx' : 'open-items-boundaries.tsx',
+                  ),
+                };
+              },
+            );
             // The service-case evidence link and its dialog module write through these actions.
             builder.onResolve(
               { filter: /^@\/lib\/(service-cases|customer-relationships)\/actions$/ },
@@ -618,11 +640,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions|cancel-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -761,12 +783,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offline-today.tsx'))
                 return { path: join(import.meta.dir, 'offline-today-service-boundaries.ts') };
             });
-            // Aufgaben hands its counts to the badge provider and marks notifications read; this contract
-            // judges neither.
+            // Aufgaben uses the shell's badge while loading, then hands it the overview counts.
             builder.onResolve(
               { filter: /^@\/(components\/realtime\/attention-count-provider|lib\/attention\/actions)$/ },
               (args) => {
-                if (args.importer.endsWith('use-aufgaben-overview.ts'))
+                if (
+                  args.importer.endsWith('use-aufgaben-overview.ts') ||
+                  args.importer.endsWith('aufgaben-page-skeleton.tsx')
+                )
                   return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
               },
             );
@@ -932,6 +956,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/(lib\/supabase\/client|components\/organization\/organization-context|components\/user\/user-profile-context)$/,
               },
               (args) => {
+                if (args.importer.endsWith('aufgaben-page-skeleton.tsx'))
+                  return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
                 if (
                   args.importer.endsWith('work-artifact-customer-decision.tsx') ||
                   args.importer.endsWith('realtime-provider.tsx') ||

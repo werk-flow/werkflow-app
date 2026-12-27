@@ -54,7 +54,12 @@ const movedByDays = (days: number, rows: readonly TimeEntryRow[] = BLOCK) =>
 /** Saves an edited block through the dialog's save, two days after it was recorded; `lostCall` is the action call whose request is lost. */
 async function setUp(
   rows: readonly TimeEntryRow[],
-  options: { lostCall?: number; breakMode?: 'automatic'; closedPeriods?: readonly ClosedTimePeriod[] } = {},
+  options: {
+    blockIndex?: number;
+    lostCall?: number;
+    breakMode?: 'automatic';
+    closedPeriods?: readonly ClosedTimePeriod[];
+  } = {},
 ) {
   setSystemTime(new Date('2026-07-17T12:00:00.000Z'));
   const { getDefaultTimeTrackingSettings } = await import('@/lib/time-tracking/settings');
@@ -110,7 +115,7 @@ async function setUp(
   const { buildEditableBreaks } = await import('@/components/kalender/entry-details-timeline');
   const { saveEntryDetailsEdit } = await import('@/components/kalender/entry-details-save');
 
-  const block = calculateCalendarWorkBlocks(toTimeEntries([...rows]))[0];
+  const block = calculateCalendarWorkBlocks(toTimeEntries([...rows]))[options.blockIndex ?? 0];
   assert.ok(block);
   const session = createSessionFromCalendarBlock(block, undefined, settings);
   const openDraft = (day?: Date) => {
@@ -142,6 +147,7 @@ async function setUp(
   const save = async (edit: Edit): Promise<string> => {
     let error: string | null = null;
     let banner = '';
+    let closed = false;
     let done: Promise<unknown> = Promise.resolve();
     const nothing = () => {};
     const setError: Draft['setError'] = (next) => {
@@ -181,7 +187,9 @@ async function setUp(
           return nothing;
         },
         setError,
-        onOpenChange: nothing,
+        onOpenChange: (open) => {
+          closed = !open;
+        },
         onRefresh: nothing,
       },
       session,
@@ -191,11 +199,16 @@ async function setUp(
       closedPeriods: options.closedPeriods ?? [],
     });
     await done;
+    if (error) {
+      assert.equal(banner, '');
+      assert.equal(closed, false);
+    }
     return error ?? banner;
   };
   const moveTo = (day: Date): Edit => openDraft(day).edit;
   const recorded = () => tables.time_entries ?? [];
-  return { save, moveTo, asOpened, recordedBreaks, recorded, requests, calls: () => requests.length };
+  const calls = () => requests.length;
+  return { snapshot, save, moveTo, asOpened, recordedBreaks, recorded, requests, calls };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
@@ -222,6 +235,74 @@ const EVENING = [
 ];
 
 const CASES: Record<string, () => Promise<void>> = {
+  'only open blocks are live, never a job switch or a midnight break end': async () => {
+    const switched = BLOCK.map((row) => (row.id === breakEndId ? { ...row, job_id: caller } : row));
+    const open = [entry(clockInId, 'clock_in', '2026-07-17T06:00:00.000Z')];
+    const live = [];
+    for (const rows of [switched, EVENING.slice(0, -1), open])
+      live.push((await setUp(rows)).snapshot.isActiveBlock);
+    assert.deepEqual(live, [false, false, true]);
+  },
+  'moving a complete block before an older start never gives the older start its end': async () => {
+    const earlier = entry('40000000-0000-4000-8000-000000000005', 'clock_in', '2026-07-15T06:00:00.000Z');
+    const rows = [
+      earlier,
+      ...BLOCK.map((row, index) => ({
+        ...row,
+        timestamp: '2026-07-15T' + ['10:00', '11:00', '11:30', '14:00'][index] + ':00.000Z',
+      })),
+    ];
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    for (const remove of [true, false]) {
+      const dialog = await setUp(rows, { blockIndex: 1 });
+      const result = await dialog.save({
+        editedClockIn: new Date('2026-07-15T05:00:00.000Z'),
+        ...(remove ? { editedBreaks: [], removedBreaks: dialog.recordedBreaks } : {}),
+      });
+      assert.equal(dialog.calls(), 1);
+      assert.equal(result, formatActionError('block_changes_other_time'));
+      assert.deepEqual(dialog.recorded(), rows);
+    }
+    const shifts = [
+      { ...earlier, timestamp: '2026-07-15T04:00:00.000Z' },
+      entry(clockInId, 'clock_in', '2026-07-15T09:00:00.000Z'),
+      entry(clockOutId, 'clock_out', '2026-07-15T10:00:00.000Z'),
+      entry(breakStartId, 'clock_in', '2026-07-15T12:00:00.000Z'),
+      entry(breakEndId, 'clock_out', '2026-07-15T14:00:00.000Z'),
+    ];
+    assert.equal(
+      await refused(shifts, () => ({ editedClockIn: new Date('2026-07-15T03:00:00.000Z') }), {
+        blockIndex: 1,
+      }),
+      formatActionError('block_changes_other_time'),
+    );
+  },
+  'moving a shared break end cannot shorten the next block, even when removing another break': async () => {
+    const rows = [
+      entry(clockInId, 'clock_in', '2026-07-15T06:00:00.000Z'),
+      entry('40000000-0000-4000-8000-000000000005', 'break_start', '2026-07-15T07:00:00.000Z'),
+      entry('40000000-0000-4000-8000-000000000006', 'break_end', '2026-07-15T07:15:00.000Z'),
+      ...BLOCK.slice(1).map((row) =>
+        row.id === breakEndId ? { ...row, job_id: '30000000-0000-4000-8000-000000000001' } : row,
+      ),
+    ];
+    const { formatActionError } = await import('@/components/kalender/entry-details-labels');
+    for (const remove of [true, false]) {
+      const dialog = await setUp(rows);
+      const [early, late] = dialog.recordedBreaks;
+      assert.ok(early && late);
+      const result = await dialog.save({
+        editedBreaks: [
+          ...(remove ? [] : [early]),
+          { ...late, breakEnd: new Date('2026-07-15T11:30:00.000Z') },
+        ],
+        removedBreaks: remove ? [early] : [],
+      });
+      assert.equal(dialog.calls(), 1);
+      assert.equal(result, formatActionError('block_moves_shared_break_end'));
+      assert.deepEqual(dialog.recorded(), rows);
+    }
+  },
   'a move keeps the closing midnight with no break, an explicit or implicit end, and hidden breaks':
     async () => {
       const closedPeriods = [{ startDate: '2026-07-17', endDate: '2026-07-31' }];
@@ -260,6 +341,16 @@ const CASES: Record<string, () => Promise<void>> = {
         assert.equal(message, SAVED);
         assert.equal(calls(), 1);
         assert.deepEqual(times(recorded()), times(EVENING));
+        // The break still belongs to this block. It can end before midnight again.
+        const reopened = await setUp(
+          rows.map((row) => (row.id === breakEndId ? { ...row, timestamp: midnight } : row)),
+        );
+        const back = reopened.recordedBreaks.map((shown) => ({
+          ...shown,
+          breakEnd: new Date('2026-07-15T21:45:00.000Z'),
+        }));
+        assert.equal(await reopened.save({ editedBreaks: back }), SAVED);
+        assert.deepEqual(times(reopened.recorded()), times(rows));
         continue;
       }
       const refusal = { error: 'entry_minute_taken', at: midnight };
@@ -280,8 +371,22 @@ const CASES: Record<string, () => Promise<void>> = {
   },
   'removing the final break sends its midnight as the moved clock-out': async () => {
     const rows = EVENING.slice(0, 3);
-    const dialog = await setUp(rows, { lostCall: 1 });
-    await dialog.save({ ...dialog.moveTo(NEXT_DAY), editedBreaks: [], removedBreaks: dialog.recordedBreaks });
+    const dialog = await setUp(rows);
+    assert.equal(
+      await dialog.save({
+        ...dialog.moveTo(NEXT_DAY),
+        editedBreaks: [],
+        removedBreaks: dialog.recordedBreaks,
+      }),
+      SAVED,
+    );
+    assert.deepEqual(
+      dialog.recorded().map((row) => [row.entry_type, row.timestamp]),
+      [
+        ['clock_in', '2026-07-16T16:00:00.000Z'],
+        ['clock_out', '2026-07-16T22:00:00.000Z'],
+      ],
+    );
     assert.deepEqual(dialog.requests, [
       {
         organizationId: organization,
