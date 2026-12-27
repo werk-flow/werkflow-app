@@ -1,4 +1,5 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -6,6 +7,7 @@ import { AppState } from 'react-native';
 import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { endAfterQuestion } from '@/heute/time-card';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
@@ -77,7 +79,7 @@ export const chooseOrganization = (
 ): Promise<ChoiceResult> =>
   client.chooseOrganization(to, (leave) => leaving({ scope: 'organization', to, ask, askUnsaved, leave }));
 
-export const { wipe } = session;
+export const { wipe, isOutdated } = session;
 export const { checkAccess } = client;
 export const { reload: reloadDay } = day;
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
@@ -91,6 +93,12 @@ export const {
   retry: retryClock,
   watch: watchClock,
 } = clock;
+/** A confirmation belongs to the sign-in and organization that opened the question. */
+export function prepareEnd(asked: LiveClockState) {
+  const binding = session.binding();
+  return () =>
+    binding && session.isLive(binding) ? endAfterQuestion(clock, asked) : Promise.resolve('refused' as const);
+}
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {

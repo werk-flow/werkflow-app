@@ -15,7 +15,10 @@ tags:
 - assertVisible: 3 Einsätze
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - tapOn: Zeiterfassung starten
-- tapOn: Arbeit starten
+- tapOn:
+    text: Arbeit starten
+    childOf:
+      id: screen-uhr
 - assertVisible: Laufende Zeiterfassung öffnen
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&outdated=true')}
 - stopApp

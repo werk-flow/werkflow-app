@@ -53,7 +53,10 @@ tags:
 - assertTrue: ${output.dead.recorded === 0 && output.sent.recorded === 1}
 - assertVisible: Arbeit · Heizung warten.* · seit .*
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&refuses=true')}
-- tapOn: Pause
+- tapOn:
+    text: Pause
+    childOf:
+      id: screen-uhr
 - assertVisible: Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.
 - tapOn: Zeiterfassung öffnen
 # What the server holds stays the shown clock.
@@ -87,5 +90,8 @@ tags:
       - assertVisible: 3 Einsätze
       # The new store takes the clock's taps at once.
       - tapOn: Zeiterfassung starten
-      - tapOn: Arbeit starten
+      - tapOn:
+          text: Arbeit starten
+          childOf:
+            id: screen-uhr
       - assertVisible: Laufende Zeiterfassung öffnen
