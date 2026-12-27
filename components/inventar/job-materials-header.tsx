@@ -2,7 +2,7 @@
 
 import { PackagePlus, Plus } from 'lucide-react';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { IdsWaitingBasketLink } from '@/lib/ids/basket-schemas';
@@ -42,39 +42,40 @@ export function jobMaterialsHeader({
 }) {
   return (
     <>
-      <JobSectionHeading
-        title="Material"
-        count={lineCount}
-        note={totalCount > 0 ? `${totalCount} zusammengefasste Artikel aus Projekt und Aufträgen` : null}
-        action={
-          readOnly
-            ? undefined
-            : {
-                label: isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen',
-                icon: PackagePlus,
-                onClick: onTake,
-                pending: isPickerLoading,
-                // The office's stock holds no item to take.
-                disabled: isAdminOrManager && inventoryItemCount === 0,
-              }
-        }
-      >
-        {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
-        {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
-        {isAdminOrManager && (
-          <Button
-            variant="ghost"
-            size="sm"
-            flushStart
-            onClick={onPlan}
-            // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
-            disabled={inventoryItemCount === 0}
-          >
-            <Plus />
-            Material planen
-          </Button>
-        )}
-      </JobSectionHeading>
+      {jobSectionHeading({
+        title: 'Material',
+        count: lineCount,
+        note: totalCount > 0 ? `${totalCount} zusammengefasste Artikel aus Projekt und Aufträgen` : null,
+        action: readOnly
+          ? undefined
+          : {
+              label: isPickerLoading ? 'Material wird geladen…' : 'Aus Lager entnehmen',
+              icon: PackagePlus,
+              onClick: onTake,
+              pending: isPickerLoading,
+              // The office's stock holds no item to take.
+              disabled: isAdminOrManager && inventoryItemCount === 0,
+            },
+        children: (
+          <>
+            {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
+            {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
+            {isAdminOrManager && (
+              <Button
+                variant="ghost"
+                size="sm"
+                flushStart
+                onClick={onPlan}
+                // eslint-disable-next-line ui/action-disabled-only-while-pending -- availability: the stock holds no item to plan
+                disabled={inventoryItemCount === 0}
+              >
+                <Plus />
+                Material planen
+              </Button>
+            )}
+          </>
+        ),
+      })}
       {/* Mounted only while a basket waits, so an office job open without one renders nothing more. */}
       {isAdminOrManager && waitingIdsBaskets && waitingIdsBaskets.length > 0 && (
         <IdsBasketWaitingLines baskets={waitingIdsBaskets} />

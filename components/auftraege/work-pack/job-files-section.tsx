@@ -3,7 +3,7 @@
 import { Camera, Upload } from 'lucide-react';
 import { useRef, useState, type ReactElement } from 'react';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading as JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { useFieldTab } from '@/components/shared/field-record-slots';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { EmptyState } from '@/components/ui/empty-state';

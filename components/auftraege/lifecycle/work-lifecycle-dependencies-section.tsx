@@ -75,7 +75,7 @@ function DependencyRowActions({
   );
 }
 
-export function WorkLifecycleDependenciesSection({
+export function workLifecycleDependenciesSection({
   snapshot,
   isManager,
   rowBusy,

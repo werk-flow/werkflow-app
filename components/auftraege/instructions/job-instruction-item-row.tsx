@@ -73,7 +73,7 @@ export function JobInstructionItemRow({
         isAdminOrManager && <JobInstructionItemEditor item={item} editing={editing} focusDraft={focusDraft} />
       }
     >
-      <JobInstructionItemDetails item={item} />
+      {jobInstructionItemDetails({ item })}
       {isAdminOrManager ? (
         <span className="flex flex-wrap items-end gap-x-3">
           {history}
@@ -139,7 +139,7 @@ function JobInstructionItemEditor({
 }
 
 /** Notes, group, kind, requirement, prerequisites and expected evidence of one row; a plain step has none. */
-function JobInstructionItemDetails({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
+function jobInstructionItemDetails({ item }: Pick<JobInstructionItemRowProps, 'item'>) {
   const isPlain =
     !item.groupLabel &&
     item.requirementState === 'required' &&

@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -82,21 +82,21 @@ export function JobInstructionItemsCard({
   return (
     <>
       <section aria-label="Arbeitsschritte" className="min-w-0">
-        <JobSectionHeading
-          title="Arbeitsschritte"
-          count={items.length && `${doneCount} von ${items.length}`}
-          note={instructionNote(isAdminOrManager, items.length > 0 && readOnly)}
-        />
-        <Steps
-          items={items}
-          isAdminOrManager={isAdminOrManager}
-          readOnly={readOnly !== false}
-          isBusy={busy.isBusy}
-          editing={editing}
-          rowActions={rowActions}
-          draftState={draftState}
-          setDetailsItem={setDetailsItem}
-        />
+        {jobSectionHeading({
+          title: 'Arbeitsschritte',
+          count: items.length && `${doneCount} von ${items.length}`,
+          note: instructionNote(isAdminOrManager, items.length > 0 && readOnly),
+        })}
+        {instructionSteps({
+          items,
+          isAdminOrManager,
+          readOnly: readOnly !== false,
+          isBusy: busy.isBusy,
+          editing,
+          rowActions,
+          draftState,
+          setDetailsItem,
+        })}
       </section>
       {detailsItem && (
         <lazyInstructionItemDetailsDialog.Dialog
@@ -122,7 +122,7 @@ type StepsProps = Pick<
 > & { draftState: ReturnType<typeof useJobInstructionDraft> };
 
 /** The steps and the office's draft row. That row always stands there, so only a field worker's list can be empty. */
-function Steps({ items, draftState, ...row }: StepsProps) {
+function instructionSteps({ items, draftState, ...row }: StepsProps) {
   const { draft } = draftState;
   if (items.length === 0 && !draft) {
     const reason = 'Das Büro hat für diesen Auftrag keine Schritte angelegt.';

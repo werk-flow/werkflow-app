@@ -10,12 +10,12 @@ import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
 import type { WorkBlocker, WorkExecutionState, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import {
-  WorkLifecycleBlockersSection,
+  workLifecycleBlockersSection,
   WorkLifecycleResolvedBlockers,
 } from './work-lifecycle-blockers-section';
-import { WorkLifecycleDependenciesSection } from './work-lifecycle-dependencies-section';
+import { workLifecycleDependenciesSection } from './work-lifecycle-dependencies-section';
 import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
-import { WorkLifecycleGatesAndHistory } from './work-lifecycle-gates-history';
+import { workLifecycleGatesAndHistory } from './work-lifecycle-gates-history';
 import { WorkLifecycleReadinessSection } from './work-lifecycle-status';
 import { FieldTransitionActions, WorkLifecycleTransitionActions } from './work-lifecycle-transition-actions';
 
@@ -115,7 +115,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   } = props;
   const tab = useFieldTab();
   const actions = transitionActions(props);
-  const history = <WorkLifecycleGatesAndHistory snapshot={snapshot} />;
+  const history = workLifecycleGatesAndHistory({ snapshot });
   const readiness = <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />;
   return (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
@@ -137,21 +137,16 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
         id="offene-punkte"
         className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
       >
-        <WorkLifecycleBlockersSection
-          snapshot={snapshot}
-          isManager={isManager}
-          readOnly={readOnly}
-          ownerNames={ownerNames}
-          ownOwnerId={ownOwnerId}
-          rowBusy={rowBusy}
-          openDialog={openDialog}
-        />
-        <WorkLifecycleDependenciesSection
-          snapshot={snapshot}
-          isManager={isManager}
-          rowBusy={rowBusy}
-          openDialog={openDialog}
-        />
+        {workLifecycleBlockersSection({
+          snapshot,
+          isManager,
+          readOnly,
+          ownerNames,
+          ownOwnerId,
+          rowBusy,
+          openDialog,
+        })}
+        {workLifecycleDependenciesSection({ snapshot, isManager, rowBusy, openDialog })}
       </div>
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />

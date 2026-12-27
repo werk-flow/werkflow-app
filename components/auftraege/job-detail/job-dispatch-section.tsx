@@ -21,7 +21,7 @@ import { blocksFieldLifecycleActions, type FieldDispatchState } from '@/lib/disp
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
-import { JobSectionHeading } from '../shared/job-section-heading';
+import { jobSectionHeading } from '../shared/job-section-heading';
 
 type JobDispatchSectionProps = {
   jobId: string;
@@ -139,7 +139,7 @@ function jobDispatchFrame(children: ReactNode, count = 0, loading = false) {
       aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      <JobSectionHeading title={DISPATCH_TITLE} count={count} />
+      {jobSectionHeading({ title: DISPATCH_TITLE, count })}
       {children}
     </section>
   );
