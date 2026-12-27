@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
-import { useFieldTab } from '@/components/shared/field-record-slots';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
 import {
-  dispatchBlocksLifecycle,
-  JobDispatchSection,
+  JobDispatchCards,
+  useJobDispatchCards,
 } from '@/components/auftraege/job-detail/job-dispatch-section';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
 import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
@@ -28,41 +27,8 @@ export function FieldWorkPackExecutionSection({
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   readOnly: boolean;
 }): ReactElement {
-  const initiallyBlocked = () =>
-    dispatchBlocksLifecycle(initialDispatchCards, initialDispatchError ? 'error' : 'loading');
-  const [blockLifecycleActions, setBlocked] = useState(initiallyBlocked);
-
-  // Adopted during render, never in an effect (realtime-and-caching checklist).
-  const visitError = useFieldTab() && initialDispatchError;
-  const [adoptedProps, setAdoptedProps] = useState({
-    initialDispatchCards,
-    initialDispatchError,
-    opened: !visitError,
-  });
-  if (
-    initialDispatchCards !== adoptedProps.initialDispatchCards ||
-    initialDispatchError !== adoptedProps.initialDispatchError
-  ) {
-    setAdoptedProps({
-      initialDispatchCards,
-      initialDispatchError,
-      opened: adoptedProps.opened || !visitError,
-    });
-    setBlocked(initiallyBlocked());
-  }
-
-  // The first successful route supplies the cards and both schedule labels together.
-  // A later route failure must leave the live cards and an open challenge mounted.
-  const dispatch = adoptedProps.opened && (
-    <JobDispatchSection
-      key={jobId}
-      jobId={jobId}
-      initialCards={initialDispatchCards}
-      initialError={initialDispatchError}
-      readOnly={readOnly}
-      onBlockedChange={setBlocked}
-    />
-  );
+  const view = useJobDispatchCards(jobId, initialDispatchCards, initialDispatchError);
+  const dispatch = !view.waiting && <JobDispatchCards key={jobId} view={view} readOnly={readOnly} />;
   const lifecycle = (
     <FieldWorkPackSource
       sourceId={`${jobId}:lifecycle`}
@@ -76,7 +42,7 @@ export function FieldWorkPackExecutionSection({
           targetLabel={jobTitle}
           isManager={false}
           fieldMode
-          hasPendingDispatch={blockLifecycleActions}
+          hasPendingDispatch={view.blocked}
           readOnly={readOnly}
         />
       ) : null}
@@ -85,10 +51,10 @@ export function FieldWorkPackExecutionSection({
 
   return (
     <>
-      {visitError && <RegionLoadError title={visitError} />}
-      {blockLifecycleActions && dispatch}
+      {view.visitError && <RegionLoadError title={view.visitError} />}
+      {view.blocked && dispatch}
       {lifecycle}
-      {!blockLifecycleActions && dispatch}
+      {!view.blocked && dispatch}
     </>
   );
 }

@@ -8,7 +8,7 @@ import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
-    uiContractFieldTabs?: true | 'dispatch-error';
+    uiContractFieldTabs?: true | 'dispatch-error' | 'pending' | 'empty';
     markClockTransitioned: () => Promise<void>;
   }
 }
@@ -337,4 +337,64 @@ test('retrying a failed dispatch refreshes the route before the job offers compl
     primary.and(page.getByRole('button', { name: 'Einsatz abschließen', exact: true })),
   ).toBeVisible();
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+});
+
+test('a failed live read of a newly dispatched job keeps the retry even after an empty list', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'empty';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  await expect(primary).toHaveText('Einsatz abschließen');
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'pending';
+    window.uiContractLifecycle.failDispatch = true;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    window.calendarContract.emit('planning_dispatches');
+  });
+  const retry = page
+    .getByRole('region', { name: 'Mein Einsatz' })
+    .getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(primary).toHaveCount(0);
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failDispatch = false;
+  });
+  await retry.click();
+  await expect(primary).toHaveText('Einsatz bestätigen');
+});
+
+test('a withdrawal reaching the route before the cards never offers both primary actions', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const primary = page.getByTestId('field-primary-next-action');
+  await expect(primary).toHaveText('Einsatz bestätigen');
+  const release = await page.evaluateHandle(() => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    window.uiContractLifecycle.readsHeld = promise;
+    window.uiContractFieldTabs = 'empty';
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    window.calendarContract.emit('planning_dispatches');
+    return resolve;
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractServices.navigation))
+    .toContain('read-dispatch');
+  await expect(primary).toHaveText(['Einsatz bestätigen']);
+  await page.getByRole('button', { name: 'Rückfrage stellen' }).click();
+  const reason = page.getByRole('textbox', { name: 'Begründung' });
+  await reason.fill('Termin bereits belegt');
+  // Move to the dialog buttons so the typing hold lets the in-flight response commit.
+  await reason.press('Tab');
+  await release.evaluate((resolve) => resolve());
+  await expect(primary).toHaveText(['Einsatz abschließen']);
+  await expect(reason).toHaveValue('Termin bereits belegt');
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(primary).toBeVisible();
 });

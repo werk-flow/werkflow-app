@@ -212,7 +212,11 @@ import { SignOutAndRedirectButton } from '@/app/invite-error/sign-out-redirect-b
 import { initializeServiceBoundaries } from './service-boundaries';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
 import { jobStatusPill } from '@/components/auftraege/job-status';
-import { initializeLifecycleBoundary, ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import {
+  contractDispatchCards,
+  initializeLifecycleBoundary,
+  ROUTE_REFRESH_EVENT,
+} from './lifecycle-boundaries';
 
 import { PersonnelLifecycleSection } from '@/components/mitarbeiter/personnel-lifecycle-section';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
@@ -254,14 +258,16 @@ function LifecycleRouteFixture({ fieldMode = false }: { fieldMode?: boolean }): 
     window.addEventListener(ROUTE_REFRESH_EVENT, reconcile);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, reconcile);
   }, []);
-  if (window.uiContractFieldTabs === 'dispatch-error') {
+  if (typeof window.uiContractFieldTabs === 'string') {
     // The page read recovers on the first route refresh, with no pending dispatch.
-    const unavailable = routeSnapshot === window.uiContractLifecycle.snapshot;
+    const unavailable =
+      window.uiContractFieldTabs === 'dispatch-error' &&
+      routeSnapshot === window.uiContractLifecycle.snapshot;
     return (
       <FieldWorkPackExecutionSection
         jobId={routeSnapshot.targetId}
         jobTitle="Prüfauftrag"
-        initialDispatchCards={unavailable ? undefined : []}
+        initialDispatchCards={unavailable ? undefined : contractDispatchCards()}
         initialDispatchError={unavailable ? 'Die Einsatzdaten konnten nicht geladen werden.' : null}
         lifecycleSnapshot={routeSnapshot}
         readOnly={false}
@@ -1176,7 +1182,9 @@ createRoot(root).render(
         <main>
           <h1>Komponentenverträge</h1>
           {window.uiContractFieldTabs ? (
-            <FieldRecordFixture execution={<LifecycleRouteFixture fieldMode />} />
+            <RealtimeProvider>
+              <FieldRecordFixture execution={<LifecycleRouteFixture fieldMode />} />
+            </RealtimeProvider>
           ) : (
             <LifecycleRouteFixture fieldMode />
           )}
