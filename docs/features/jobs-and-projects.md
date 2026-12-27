@@ -4,6 +4,14 @@ A job (`Auftrag`) is work a team plans, performs, documents and completes. A pro
 
 ## Current Product Baseline
 
+| Surface | Value |
+| --- | --- |
+| Web desktop | `required` |
+| Web phone | `required` |
+| Android | `required` |
+| iOS | `required` |
+| Offline | `yes` |
+
 Admin and Büro create and steer jobs and projects from request handoff through an explicit execution lifecycle, site evidence and an office-reviewed handover. Assigned field workers work from one focused job view. Keep this behavior unless a deliberate migration replaces it.
 
 - **Work settings.** „Einstellungen → Aufträge & Projekte“ holds each person’s table columns. Admin also sets the organization’s due-maintenance lookahead there ([Service and maintenance](service-and-maintenance.md#current-product-baseline)).
@@ -33,7 +41,7 @@ Admin and Büro create and steer jobs and projects from request handoff through 
 - **Time, documents and material.** Time references one job or stays unallocated, and projects sum their jobs. `Dokumente & Bilder` links work to the central documents. Assigned employees upload and view on their jobs, and view a project's own documents when they have a job in it. On their job the photos stand as tiles above the other files: „Foto“ opens the phone's camera and „Hochladen“ takes any file, both through the same upload dialog. `Material` follows the [inventory baseline](inventory.md#current-product-baseline).
 - **Usage statistics.** For WerkFlow alone, never as a view for the customer or a savings metric, WerkFlow's server counts per organization how often a workflow is started, completed or abandoned: Arbeitsnachweis (first save, submit, void), own time (clock-in, clock-out, ending a session left open), Rückruf (created, done, cancelled), `Anfrage` (captured, converted into a job, project or Servicefall, closed), Übergabe (first draft, release), Wartungsbesuch (visit created, due work completed) and Blocker (reported, resolved). Nothing names a person, a record or content, and nothing runs in the browser or on the phone. An organization is counted only after it signed its AVV's usage-statistics clause; [security](../technical/security.md#mail-and-providers) owns the rule.
 
-The phone app shows under „Heute“ how many visits the person has today, across all their jobs, also without signal and after a restart. When the app cannot read what it stored, it says so and starts anew only on a tap. The visits themselves are not in the app yet.
+**Heute on the phone.** The phone app opens on „Heute“: the greeting and the date, the [time card](time-tracking.md#capture), and the person's Einsätze of today, across all their jobs, in the order of the web's start page. Each says its times, title, customer and place, and what the clock runs on it: „Läuft“, „Fahrt“ or „Pause“. „Route“ opens the phone's maps and stands there only with an address, „Anrufen“ its phone app and only with a number, the contact's before the customer's. A phone without such an app names the address or the number instead. A pull from the top asks the server again. Without signal the list stays, headed „Offline · Stand 07:42“, also after a restart. A day without Einsätze, a day the phone does not hold and a failed answer each say why and what comes next. When the app cannot read what it stored, it says so and starts anew only on a tap. An Einsatz does not open yet, so its instructions, evidence and state are on the web, and no clock starts from it.
 
 The phone can read an assigned job's field work pack through field-sync v1 with the same field readers as the web page. The pack lists summaries of Arbeitsnachweise. For every role, a separate online read requires the job assignment and returns only the current customer-facing revision, its shared attachment names and kinds, and the customer's decision status. A voided Arbeitsnachweis returns no content. Pack lists report overflow. The server confirms when the pack was read and when it expires, normally at the next Berlin midnight. An own open session on the job extends this until at most its start plus 24 hours. Documents carry names only and open online. Material shows the planned lines with their Lager, the caller's own takes, use, and returns, and the job's totals over everyone's bookings, as the web page shows them.
 
@@ -45,4 +53,4 @@ The server keeps each phone operation of a known kind for the caller's organizat
 - A project lead assigned to none of its jobs finds the project in no list; they open it from its link.
 - The field worker's start shows no daily target, no Aufgaben items beside their count and no material for today. Its „Als Nächstes“ is the first open instruction, not the job's lifecycle step. A phone without a stored day cannot tell a refresh that failed on the server from one still running, so the start page waits 15 seconds for the first refresh and then says the day is not on the phone, with „Für offline neu laden“. Its Einsätze change when the start page opens or the signal returns, not while it stays open, and today's working time counts to the clock's last update without ticking.
 - Site evidence is not a handover package, commercial acceptance, invoice basis or qualified electronic signature.
-- Not built: customer delivery of a handover package, a planned-versus-actual or profitability view, contracts, payments, accounting, offline work beyond reading today's assignments, drafting a new job Arbeitsnachweis and the visit report that field sync v1 takes, a screen that sends that report, the visits and the field work pack in the phone app.
+- Not built: customer delivery of a handover package, a planned-versus-actual or profitability view, contracts, payments, accounting, offline work beyond reading today's assignments, drafting a new job Arbeitsnachweis and the visit report that field sync v1 takes, a screen that sends that report, the field work pack in the phone app.
