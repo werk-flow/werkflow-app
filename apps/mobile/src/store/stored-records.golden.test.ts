@@ -269,6 +269,25 @@ async function writeOtherRows(device: DeviceStore) {
   );
 }
 
+// A server read replaces the clock after a recorded end. It keeps what the end left, and where recovery starts.
+async function writeRereadRows(device: DeviceStore) {
+  await createDayStore(device).save(todayOf(anna.userId));
+  const { keep, tap, answer } = outboxWriters(device);
+  const ended = await tap(anna, null, working);
+  await answer(
+    anna,
+    ended,
+    { kind: 'recorded', state: { sessionId: null, segmentId: null, version: null } },
+    -1,
+  );
+  await keep(anna, {
+    ...working,
+    recoveryMeasuredFrom: '2026-12-22T17:00:00.000Z',
+    recoveryReason: 'unusually_long',
+  });
+  await tap(anna, BREAK);
+}
+
 function schema(sqlite: Database) {
   return sqlite
     .query("SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND sql IS NOT NULL ORDER BY rowid")
@@ -299,6 +318,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
     'd9641c13cd02314483150b9d7dbc5dccde38d3e90fae9247f351d553b7215f8a',
+    'e00b1700926ad756288eef0fc68b0e3e71cf655d9aacd229954af825fe33fdb0',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',
@@ -339,7 +359,7 @@ async function writtenBy(write: typeof writeRows) {
 }
 
 test('every table and every row written today has a matching golden record', async () => {
-  const written = await Promise.all([writeRows, writeOtherRows].map(writtenBy));
+  const written = await Promise.all([writeRows, writeOtherRows, writeRereadRows].map(writtenBy));
   expect(written, 'Append a new sample and its digest. Keep earlier records and their readers.').toEqual(
     golden.records,
   );
@@ -395,7 +415,11 @@ async function expectTime(device: DeviceStore, records: Records) {
       ]),
     );
     expect((await store.read({ userId, organizationId })).unreadable).toEqual(
-      taps.map((row) => ({ operationId: row.operation_id, capturedAt: row.captured_at })),
+      taps.map((row, index) => ({
+        operationId: row.operation_id,
+        capturedAt: row.captured_at,
+        first: index === 0,
+      })),
     );
   }
 }

@@ -65,6 +65,7 @@ const storedClockFactsSchema = z.object({
   // with a field this code does not know is a stop.
   currentActivity: timeActivitySelectionSchema.nullable(),
   resumeActivity: timeActivitySelectionSchema.nullable(),
+  recoveryMeasuredFrom: text.exactOptional(),
   recoveryReason: text.nullable(),
   legacyOpen: z.boolean(),
   fetchedAt: text,

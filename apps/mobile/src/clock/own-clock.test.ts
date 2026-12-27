@@ -17,7 +17,8 @@ const read = (body: unknown) =>
 const FAILED: Answer<never> = { kind: 'failed' };
 
 test('the shared clock rules run on the answer: the end of a break resumes its job', async () => {
-  const answer = await read(ownClockAnswer);
+  const recoveryMeasuredFrom = '2026-12-23T05:30:00.000Z';
+  const answer = await read({ ...ownClockAnswer, recoveryMeasuredFrom });
   if (answer.kind !== 'ok') throw new Error('No clock.');
   const clock = answer.value;
   expect(clock).toMatchObject({
@@ -34,6 +35,7 @@ test('the shared clock rules run on the answer: the end of a break resumes its j
     { outcome: 'active', sessionId: clock.sessionId, segmentId: null, version: 5, recoveryReason: null },
     new Date('2026-12-23T11:15:00.000Z'),
   );
+  expect(resumed.recoveryMeasuredFrom).toBe(recoveryMeasuredFrom);
   expect([resumed.status, resumed.activeJobInfo?.title, resumed.breakMinutes]).toEqual([
     'working',
     ownClockAnswer.resumeJob.title,

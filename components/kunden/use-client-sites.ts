@@ -20,7 +20,7 @@ import {
   type SiteDialogState,
 } from './client-relation-drafts';
 import { SITE_PLACEMENT } from './list-placements';
-import { toggleRelationActive } from './toggle-relation-active';
+import { archiveOpenedRelation, toggleRelationActive } from './toggle-relation-active';
 import type { RelationRowTasks } from './use-relation-row-tasks';
 
 interface ClientSitesState {
@@ -34,6 +34,8 @@ interface ClientSitesState {
   adoptAddressAsSite: () => void;
   saveSite: () => void;
   toggleSiteActive: (site: ClientSite) => void;
+  /** Closes the editor and archives its site; null while none is open or it is archived already. */
+  archiveSite: (() => void) | null;
 }
 
 /** A new site's dialog; the first active site starts as the primary one. */
@@ -96,7 +98,6 @@ export function useClientSites({
   setSectionError: (error: string | null) => void;
 }): ClientSitesState {
   const router = useRouter();
-  const { settleRow } = rowTasks;
   const siteList = useOptimisticList({ items: sites, getId: getRelationId, placement: SITE_PLACEMENT });
   const waitForSites = useSettleOnChange(sites);
   const { showBanner } = useBanner();
@@ -123,15 +124,16 @@ export function useClientSites({
     if (invalidDialog) return setSiteDialog(invalidDialog);
     const { siteId, draft } = siteDialog;
     const stored = sites.find((site) => site.id === siteId);
-    const echoId = stored?.id ?? provisionalRelationId();
+    const echoId = siteId ?? provisionalRelationId();
     const echo = buildSiteEcho(stored ?? { id: echoId, clientId }, draft);
     const demoted = demotePrimaryHolders(siteList, echo);
-    if (stored) siteList.update(echoId, echo);
+    // The opened id decides, never the list: a site missing from it must not become a second one.
+    if (siteId) siteList.update(echoId, echo);
     else siteList.insert(echoId, echo);
     setSiteDialog(null);
     void (async () => {
       const result = await (
-        stored ? updateClientSite(stored.id, draft) : createClientSite(clientId, draft)
+        siteId ? updateClientSite(siteId, draft) : createClientSite(clientId, draft)
       ).catch(() => ({ success: false as const, error: 'unexpected_error' }));
 
       if (!result.success) {
@@ -141,7 +143,7 @@ export function useClientSites({
       }
       showBanner({ variant: 'success', message: 'Einsatzort gespeichert.' });
       for (const id of demoted) siteList.settle(id);
-      if (stored) return settleRow(siteList, echoId, waitForSites);
+      if (siteId) return rowTasks.settleRow(siteList, echoId, waitForSites);
       siteList.commit(echoId, result.site);
       router.refresh();
     })();
@@ -168,5 +170,6 @@ export function useClientSites({
     adoptAddressAsSite,
     saveSite,
     toggleSiteActive,
+    archiveSite: archiveOpenedRelation(activeSites, siteDialog?.siteId, setSiteDialog, toggleSiteActive),
   };
 }

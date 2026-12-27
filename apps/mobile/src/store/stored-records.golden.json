@@ -1232,6 +1232,154 @@
           }
         }
       ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "time_events": [
+        {
+          "position": 2,
+          "operation_id": "50000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "captured_at": "2026-12-23T11:02:00.000Z",
+          "record": {
+            "version": 1,
+            "operationId": "50000000-0000-4000-8000-000000000002",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "sequence": 1,
+            "capturedAt": "2026-12-23T11:02:00.000Z",
+            "action": "start",
+            "selection": {
+              "kind": "break",
+              "allocationKind": "none"
+            },
+            "expected": {
+              "sessionId": null,
+              "version": null
+            },
+            "triedOnline": false,
+            "verdict": null
+          }
+        }
+      ],
+      "time_clocks": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "record": {
+            "version": 1,
+            "holder": "a0000000-0000-4000-8000-000000000001:10000000-0000-4000-8000-000000000001",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "base": {
+              "organizationId": "10000000-0000-4000-8000-000000000001",
+              "breakPolicy": {
+                "breakMode": "manual",
+                "autoBreakThresholdMinutes": 360,
+                "autoBreakDurationMinutes": 30,
+                "secondStep": null
+              },
+              "dayBreakPolicy": null,
+              "status": "working",
+              "isClockedIn": true,
+              "isOnBreak": false,
+              "clockInTime": "2026-12-23T06:00:00.000Z",
+              "statusStartedAt": "2026-12-23T06:00:00.000Z",
+              "breakStartTime": null,
+              "todayMinutes": 0,
+              "workMinutes": 0,
+              "breakMinutes": 0,
+              "trackedBreakMinutes": 0,
+              "standbyMinutes": 0,
+              "uncountedStandbyMinutes": 0,
+              "standbyCountsAsWorkingTime": true,
+              "travelMinutes": 0,
+              "calloutMinutes": 0,
+              "internalMinutes": 0,
+              "timelineSegments": [],
+              "activeJobId": "30000000-0000-4000-8000-000000000001",
+              "captureModel": "canonical",
+              "sessionId": "40000000-0000-4000-8000-000000000001",
+              "sessionVersion": 3,
+              "currentSegmentId": null,
+              "currentActivity": {
+                "kind": "work",
+                "allocationKind": "job",
+                "jobId": "30000000-0000-4000-8000-000000000001"
+              },
+              "resumeActivity": {
+                "kind": "work",
+                "allocationKind": "job",
+                "jobId": "30000000-0000-4000-8000-000000000001"
+              },
+              "recoveryMeasuredFrom": "2026-12-22T17:00:00.000Z",
+              "recoveryReason": "unusually_long",
+              "legacyOpen": false,
+              "fetchedAt": "2026-12-23T11:00:00.000Z"
+            },
+            "wipeGeneration": "phone",
+            "recorded": ["50000000-0000-4000-8000-000000000001"],
+            "beforeRead": {
+              "after": {
+                "sessionId": null,
+                "version": null
+              },
+              "afterAt": "2026-12-23T10:59:00.000Z"
+            }
+          }
+        }
+      ]
     }
   ],
   "sessions": {
