@@ -136,6 +136,23 @@ function orGroupTerm(term: string): (row: Row) => boolean {
   return (row) => terms.every((test) => test(row));
 }
 
+type OrderKey = { column: string; ascending: boolean };
+
+function orderedRows(items: Row[], keys: OrderKey[]): Row[] {
+  return items.toSorted((left: Row, right: Row) => {
+    for (const { column, ascending } of keys) {
+      const a = left[column] ?? null;
+      const b = right[column] ?? null;
+      if (a === b) continue;
+      const direction = ascending ? 1 : -1;
+      if (a === null || b === null) return a === null ? direction : -direction;
+      const [x, y] = comparable(a, String(b));
+      if (x !== y) return x < y ? -direction : direction;
+    }
+    return 0;
+  });
+}
+
 class InMemoryQuery implements PromiseLike<QueryResult> {
   private operation: 'select' | 'update' | 'delete' | 'insert' | 'upsert' | null = null;
   private payload: Row | Row[] = {};
@@ -153,7 +170,8 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   private readonly outerEmbeds = new Set<string>();
   /** Filters on a seeded embed: they drop or narrow its rows, never its parent row (PostgREST). */
   private readonly embedFilters = new Map<string, Array<(item: Row) => Row | null>>();
-  private readonly embedOrders = new Map<string, Array<{ column: string; ascending: boolean }>>();
+  private readonly embedOrders = new Map<string, OrderKey[]>();
+  private readonly rowOrders: OrderKey[] = [];
   /** Limits on embedded arrays, by embed name. */
   private readonly embedLimits = new Map<string, number>();
 
@@ -287,15 +305,13 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
   }
   order(column: string, options?: { referencedTable?: string; ascending?: boolean }): this {
     const embed = options?.referencedTable;
-    if (embed) {
-      const keys = this.embedOrders.get(embed) ?? [];
-      keys.push({ column, ascending: options.ascending ?? true });
-      this.embedOrders.set(embed, keys);
-    }
+    const keys = embed ? (this.embedOrders.get(embed) ?? []) : this.rowOrders;
+    keys.push({ column, ascending: options?.ascending ?? true });
+    if (embed) this.embedOrders.set(embed, keys);
     return this;
   }
   /**
-   * The first selected rows in table order, as `range` pages them. A limit on an embed keeps its
+   * Lists keep table order. Single-row reads order before the limit. A limit on an embed keeps its
    * first items after ordering, and makes it a to-many embed: a row that carries none reads `[]`.
    */
   limit(count: number, options?: { referencedTable?: string }): this {
@@ -406,6 +422,9 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
         error: null,
         count: affected.length,
       };
+    // An ordered single-row read picks its row before PostgREST checks cardinality.
+    if (this.page && this.rowOrders.length > 0)
+      affected = orderedRows(affected, this.rowOrders).slice(this.page.from, this.page.to + 1);
     if (this.cardinality === 'single' && affected.length !== 1)
       // PostgREST's own answer to a `.single()` that matched no row or several.
       return {
@@ -452,18 +471,7 @@ class InMemoryQuery implements PromiseLike<QueryResult> {
     for (const [embedded, keys] of this.embedOrders) {
       const items = copy[embedded];
       if (!Array.isArray(items)) continue;
-      copy[embedded] = items.toSorted((left: Row, right: Row) => {
-        for (const { column, ascending } of keys) {
-          const a = left[column] ?? null;
-          const b = right[column] ?? null;
-          if (a === b) continue;
-          const direction = ascending ? 1 : -1;
-          if (a === null || b === null) return a === null ? direction : -direction;
-          const [x, y] = comparable(a, String(b));
-          if (x !== y) return x < y ? -direction : direction;
-        }
-        return 0;
-      });
+      copy[embedded] = orderedRows(items, keys);
     }
     for (const [embedded, count] of this.embedLimits) {
       const items = copy[embedded] ?? [];
