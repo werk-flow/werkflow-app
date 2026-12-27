@@ -349,6 +349,9 @@ for (const { example, says, positions, without = [] } of ISSUED) {
     await expect(main.getByRole('textbox')).toHaveCount(0);
 
     const section = page.getByRole('region', { name: 'Positionen', exact: true });
+    await expect(section.locator('li[data-slot="list-row"]:not([data-press-feedback])')).toHaveCount(
+      positions.length,
+    );
     await expect(section.getByRole('listitem')).toHaveText(
       positions.map(
         (line, index) =>
@@ -497,6 +500,38 @@ test('a manual record keeps its note and its key while „Versand“ cannot be r
   const [first, second] = await heldInputs(page, 'markInvoiceSentManually');
   expect(first).toMatchObject({ note: 'Per Post um 15 Uhr', attemptKey: expect.any(String) });
   expect(second).toEqual(first);
+});
+
+test('the open correction closes as soon as its mode disappears and stays closed', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037' });
+  const correct = page.getByRole('button', { name: 'Korrigieren', exact: true });
+  await correct.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Falsche Menge');
+  await refreshDeliveries(page, 'failed');
+  await expect(textInDom(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(1);
+  await expect(dialog.getByRole('textbox')).toHaveValue('Falsche Menge');
+  await refreshDeliveries(page, 'cancelled');
+  await expect(dialog).toHaveCount(0);
+  await refreshDeliveries(page);
+  await expect(correct).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+test('the customer and work links show the registry outline on keyboard focus', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-plain', { stylesheet: true, heading: 'RE-2037' });
+  const customer = page.getByRole('link', { name: 'Familie Sommer' });
+  const work = page.getByRole('link', { name: /Heizkörper tauschen/ });
+  await work.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(customer).toBeFocused();
+  await expect(customer).toHaveCSS('outline-style', 'solid');
+  await expect(customer).toHaveCSS('outline-offset', '2px');
+  await page.keyboard.press('Tab');
+  await expect(work).toBeFocused();
+  await expect(work).toHaveCSS('outline-style', 'solid');
+  await expect(work).toHaveCSS('outline-offset', '2px');
 });
 
 test('an invoice another session cancelled closes the open send dialog', async ({ page }) => {
@@ -728,11 +763,19 @@ for (const width of [375, 1280]) {
     await expectHeldWrite(page, 'releaseUnremarkableInvoices');
     await answerHeldWrite(page, 'batch_release_failed');
     await expect(dialog.getByRole('alert')).toBeVisible();
+    await showQueue(page, 'Fehler');
+    const confirm = dialog.getByRole('button', { name: 'Freigeben' });
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByText('Die Freigabe konnte nicht geladen werden')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+    await confirm.dispatchEvent('click');
+    expect(await heldInputs(page, 'releaseUnremarkableInvoices')).toHaveLength(1);
     // The repeated press names the same invoices under the same keys, also when the list behind it empties.
     await showQueue(page, 'Leer');
     await expect(page.getByRole('button', { name: /freigeben/, includeHidden: true })).toHaveCount(0);
     await expect(dialog.getByRole('alert')).toBeVisible();
-    await dialog.getByRole('button', { name: 'Freigeben' }).click();
+    await expect(confirm).toBeEnabled();
+    await confirm.click();
     await expectHeldWrite(page, 'releaseUnremarkableInvoices', 'releaseUnremarkableInvoices');
     const [first, second] = await page.evaluate(() =>
       window.uiContractWrites.calls.map(({ input }) => input),

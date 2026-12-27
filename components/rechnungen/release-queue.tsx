@@ -158,6 +158,7 @@ export function ReleaseQueue({
       {(pressed || batch.length > 0) && (
         <BatchReleaseDialog
           pressed={pressed}
+          unavailable={unavailable}
           next={{ entries: batch, waiting }}
           onClose={() => setPressed(null)}
           onNotices={setNotices}
@@ -186,11 +187,13 @@ function batchReleaseInputFor(entries: readonly ReleaseQueueEntry[]): BatchRelea
  */
 function BatchReleaseDialog({
   pressed,
+  unavailable,
   next,
   onClose,
   onNotices,
 }: {
   pressed: Press | null;
+  unavailable: ReactElement | undefined;
   /** What the next press would take, shown while the dialog fades out. */
   next: Pick<Press, 'entries' | 'waiting'>;
   onClose: () => void;
@@ -209,8 +212,9 @@ function BatchReleaseDialog({
       title={entries.length === 1 ? 'Eine Rechnung freigeben?' : `${entries.length} Rechnungen freigeben?`}
       description={<BatchReleaseDescription remaining={waiting - entries.length} />}
       confirmLabel="Freigeben"
+      confirmDisabled={Boolean(unavailable)}
       onConfirm={async () => {
-        if (!pressed) return RELEASE_FAILED;
+        if (!pressed || unavailable) return RELEASE_FAILED;
         const result = await run(pressed.input).catch(() => null);
         if (!result) return INVOICE_FAILURE_MESSAGES.batch_release_lost ?? RELEASE_FAILED;
         if (!result.success) {
@@ -232,6 +236,7 @@ function BatchReleaseDialog({
       }}
     >
       <BatchSkontoConfirmation entries={entries} />
+      {unavailable}
     </ConfirmActionDialog>
   );
 }

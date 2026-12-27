@@ -1,3 +1,4 @@
+import { ListRow } from '@/components/ui/list-row';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
 import { INVENTORY_UNITS } from '@/lib/inventory/units';
@@ -46,18 +47,20 @@ export function InvoicePositions({ lines }: { lines: readonly Line[] }) {
     <div className="space-y-3">
       <ol className="divide-y text-sm md:hidden">
         {lines.map((line, index) => (
-          <li key={index} className="space-y-1 py-3 first:pt-0">
-            <div className="flex justify-between gap-4 font-semibold">
-              <span className="min-w-0 wrap-anywhere">
-                {index + 1}. {line.name}
-              </span>
-              <span className="shrink-0 tabular-nums">{net(index) ?? '–'}</span>
-            </div>
-            <p className="text-action text-muted-foreground tabular-nums">
-              {billedQuantity(line)} · {billedPrice(line)} · USt. {formatTaxRate(line.taxRateBasisPoints)}
-            </p>
-            <LineDetails line={line} />
-          </li>
+          <ListRow asChild key={index} variant="record" className="space-y-1 py-3 first:pt-0">
+            <li>
+              <div className="flex justify-between gap-4 font-semibold">
+                <span className="min-w-0 wrap-anywhere">
+                  {index + 1}. {line.name}
+                </span>
+                <span className="shrink-0 tabular-nums">{net(index) ?? '–'}</span>
+              </div>
+              <p className="text-action text-muted-foreground tabular-nums">
+                {billedQuantity(line)} · {billedPrice(line)} · USt. {formatTaxRate(line.taxRateBasisPoints)}
+              </p>
+              <LineDetails line={line} />
+            </li>
+          </ListRow>
         ))}
       </ol>
       <div className="hidden md:block">
