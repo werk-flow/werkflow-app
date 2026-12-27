@@ -5,103 +5,103 @@
       "stepId": "lab.field.cold-start",
       "fromDigest": "381be25548778a7dfed23bb779a586c994ff9599da7a0377ffa193206a188f8c",
       "toDigest": "4ccf41b8f07c0aa5b91401d0c278b42610f7d68742c7c35b54a3bcf3f1a3545e",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 17 gated values in the bands that commit recorded. Off the reference: api:/api/time-tracking-state#decodedBytes 2004 (reference 1530, floor 1018, ceiling 2042); direct:/rest/v1/organization_members#decodedBytes 305 to 306 (reference 273, floor 0, ceiling 785); document:/auftraege#decodedBytes 88255 to 88256 (reference 88355, floor 87471, ceiling 89239); route:/auftraege#decodedBytes 16833 to 16834 (reference 16882, floor 16370, ceiling 17394); script#encodedBytes 654564 to 654587 (reference 651738, floor 645220, ceiling 658256); stylesheet#decodedBytes 117423 (reference 117139, floor 115967, ceiling 118311)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 18 gated values in the bands that commit recorded. Off the reference: requests 15 (reference 14, floor 13, ceiling 15); api:/api/time-tracking-state#decodedBytes 2004 (reference 1530, floor 1018, ceiling 2042); direct:/rest/v1/organization_members#decodedBytes 306 (reference 273, floor 0, ceiling 785); document:/auftraege#decodedBytes 80528 (reference 80304, floor 79500, ceiling 81108); image#encodedBytes 8397 (reference 8478, floor 7966, ceiling 8990); route:/auftraege#decodedBytes 17137 (reference 16882, floor 16370, ceiling 17394); script#encodedBytes 642294 to 642303 (reference 642268, floor 635845, ceiling 648691); stylesheet#decodedBytes 116878 (reference 117139, floor 115967, ceiling 118311)."
     },
     {
       "stepId": "lab.field.job-open",
       "fromDigest": "4be8276cadb078ce24cb0c2df956b786a77bc47ca8abb5ad9c8ae7bcc3a5c36e",
       "toDigest": "5e8c7eef39c6ae39726c258fb41de00e252c016b7c90d97d8edbe6c6088d73ef",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 10 gated values in the bands that commit recorded. Off the reference: componentRenders 512 (reference 513, floor 503, ceiling 523); route:/auftraege/[jobNumber]#decodedBytes 13191 (reference 13252, floor 12740, ceiling 13764); script#encodedBytes 32254 to 32264 (reference 31727, floor 30140, ceiling 33314)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 10 gated values in the bands that commit recorded. Off the reference: componentRenders 488 (reference 495, floor 485, ceiling 505); route:/auftraege/[jobNumber]#decodedBytes 13201 (reference 13252, floor 12740, ceiling 13764); script#encodedBytes 32267 to 32286 (reference 31727, floor 30140, ceiling 33314)."
     },
     {
       "stepId": "lab.field.checklist-tick",
       "fromDigest": "2e95691ab4a09248d1892d6f9bf2be4d22e27cb0246d9d4fa86b802fcae23c82",
       "toDigest": "6cca59a64c316cb07bc61c0f685278f8cb88f6c5ef7e05960bee45988cc4ad86",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in job_instruction_items has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: action:/auftraege/[jobNumber]#decodedBytes 33452 to 33453 (reference 33484, floor 32972, ceiling 33996); background:work-lifecycle-snapshot#decodedBytes 2147 (reference 2028, floor 1516, ceiling 2540)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in job_instruction_items has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: action:/auftraege/[jobNumber]#decodedBytes 33757 to 33759 (reference 33484, floor 32972, ceiling 33996); background:work-lifecycle-snapshot#decodedBytes 2147 (reference 2028, floor 1516, ceiling 2540)."
     },
     {
       "stepId": "lab.field.evidence-add",
       "fromDigest": "a29684b6cf28fef002598e41dd293acf8ec88599b0b92df55752c6cb79a53dba",
       "toDigest": "a32fca8e7058d51394e85d923ab22b1508faff360f1248f633634a9e9cde3a10",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in work_artifacts has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: action:/auftraege/[jobNumber]#decodedBytes 35935 to 35941 (reference 35972, floor 35460, ceiling 36484)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in work_artifacts has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: action:/auftraege/[jobNumber]#decodedBytes 36246 to 36247 (reference 35972, floor 35460, ceiling 36484)."
     },
     {
       "stepId": "lab.field.clock-in",
       "fromDigest": "472d6d9ad4ef47d3a5d0c29b91561ea3bbc1e9697e4ba842fb12223afe9f6b50",
       "toDigest": "cea7c640eab8d67f5918834f08bdf6bdfa93f21ad1e4601fba06b18a9b49df21",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_sessions has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: action:/dashboard#decodedBytes 13448 to 13449 (reference 13419, floor 12907, ceiling 13931); api:/api/time-tracking-state#decodedBytes 2194 (reference 1944, floor 1432, ceiling 2456)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_sessions has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: action:/dashboard#decodedBytes 13637 (reference 13419, floor 12907, ceiling 13931); api:/api/time-tracking-state#decodedBytes 2194 (reference 1944, floor 1432, ceiling 2456)."
     },
     {
       "stepId": "lab.field.idle-clocked-in",
       "fromDigest": "16d219f5187cfb5f907fad480f18346ddf42e5fda56728351e7d78e8ea8ba60e",
       "toDigest": "4b18376aacd7097a03d90cf8a686b64fe77ac7c59778c77bb2717269b3a6e1ef",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. None is off its reference."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. None is off its reference."
     },
     {
       "stepId": "lab.field.clock-out",
       "fromDigest": "b93995f2cc0030d22dc9e01f54a70e01934c562e9e052a0c707842e2f89b3d25",
       "toDigest": "cf340b7322323a42c8aa85823621850edb533c44e3881e7e8b0eb169aed14bd5",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_sessions has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: action:/dashboard#decodedBytes 13447 to 13448 (reference 13418, floor 12906, ceiling 13930); api:/api/time-tracking-state#decodedBytes 2002 (reference 1636, floor 1124, ceiling 2148)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_sessions has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: action:/dashboard#decodedBytes 13636 (reference 13418, floor 12906, ceiling 13930); api:/api/time-tracking-state#decodedBytes 2002 (reference 1636, floor 1124, ceiling 2148)."
     },
     {
       "stepId": "lab.office.cold-start",
       "fromDigest": "30d7bacb09aaf2ff0562c57c58bc4f97fedace28b66b39f5e8f2f5265446287b",
       "toDigest": "d8813260b1610c388a6ad961fbc007820c96e15fa37f4682364ca48ea8066f01",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 17 gated values in the bands that commit recorded. Off the reference: componentRenders 7584 to 7585 (reference 7596, floor 7395, ceiling 7797); api:/api/attention-counts#decodedBytes 192 (reference 188, floor 0, ceiling 700); api:/api/time-tracking-state#decodedBytes 2004 (reference 1530, floor 1018, ceiling 2042); direct:/rest/v1/organization_members#decodedBytes 303 (reference 270, floor 0, ceiling 782); document:/auftraege#decodedBytes 406794 to 406844 (reference 406858, floor 402789, ceiling 410927); route:/auftraege#decodedBytes 60812 to 60862 (reference 60833, floor 60224, ceiling 61442); script#requests 27 (reference 28, floor none, ceiling 31); stylesheet#decodedBytes 117423 (reference 117139, floor 115967, ceiling 118311)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 19 gated values in the bands that commit recorded. Off the reference: requests 15 (reference 14, floor 13, ceiling 15); componentRenders 6352 to 6441 (reference 6402, floor 6201, ceiling 6603); api:/api/attention-counts#decodedBytes 192 (reference 188, floor 0, ceiling 700); api:/api/time-tracking-state#decodedBytes 2004 (reference 1530, floor 1018, ceiling 2042); direct:/rest/v1/organization_members#decodedBytes 303 (reference 270, floor 0, ceiling 782); document:/auftraege#decodedBytes 409001 to 409051 (reference 406858, floor 402789, ceiling 410927); image#encodedBytes 8397 (reference 8478, floor 7966, ceiling 8990); route:/auftraege#decodedBytes 61115 to 61165 (reference 60833, floor 60224, ceiling 61442); script#encodedBytes 506981 to 506988 (reference 506980, floor 501910, ceiling 512050); stylesheet#decodedBytes 116878 (reference 117139, floor 115967, ceiling 118311)."
     },
     {
       "stepId": "lab.office.job-open",
       "fromDigest": "707d026d625c1d2fe03c13533ab5aabf2d1b225f9d4e98eaeae65ff640977a82",
       "toDigest": "e630186b7cb47ba9d9173a6e68adcacc79f97f62630170f1f2d8784cdb29dcdf",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 16 gated values in the bands that commit recorded. Off the reference: componentRenders 1326 (reference 1323, floor 1292, ceiling 1354); route:/auftraege/[jobNumber]#decodedBytes 10460 to 10462 (reference 10462, floor 9950, ceiling 10974); script#encodedBytes 13725 to 13730 (reference 13739, floor 13227, ceiling 14251)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 16 gated values in the bands that commit recorded. Off the reference: componentRenders 1302 to 1303 (reference 1323, floor 1292, ceiling 1354); route:/auftraege/[jobNumber]#decodedBytes 10460 to 10462 (reference 10462, floor 9950, ceiling 10974); script#encodedBytes 13971 to 13977 (reference 13739, floor 13227, ceiling 14251)."
     },
     {
       "stepId": "lab.office.job-back",
       "fromDigest": "315a94f53761f4bd1cc33332493091449b9c9828ac228491870f36f51814fb21",
       "toDigest": "cd0f2935c1570c164caf6d4d6765fa39d0f0156503abcccfdf220779486828fc",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: componentRenders 678 (reference 689, floor 674, ceiling 704)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: componentRenders 654 (reference 668, floor 653, ceiling 683)."
     },
     {
       "stepId": "lab.office.customer-find",
       "fromDigest": "50d47079ed735c8532a98ccc62c84d55eda665602a15467c146dc14c15ebbc17",
       "toDigest": "8eb4b6241b46ba34827090c066fff79a748a268ef79d3b234a46784ef14a8dbc",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 8 gated values in the bands that commit recorded. Off the reference: componentRenders 416 to 418 (reference 416, floor 302, ceiling 530)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 8 gated values in the bands that commit recorded. Off the reference: componentRenders 416 to 418 (reference 416, floor 302, ceiling 530)."
     },
     {
       "stepId": "lab.office.job-create",
       "fromDigest": "034ca6fbfa29146256040f5c2166ec3d1d02957d4a3d19889905bf815cc9f544",
       "toDigest": "658cec2762552f3dc95560bb35f6d56ceab0dbb5563d3efa04708d801d9ccc65",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in jobs has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: componentRenders 3907 to 3915 (reference 3907, floor 3806, ceiling 4008); action:/auftraege#decodedBytes 60821 to 60870 (reference 60840, floor 60231, ceiling 61449); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in jobs has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: componentRenders 3067 (reference 3080, floor 2979, ceiling 3181); action:/auftraege#decodedBytes 61110 to 61163 (reference 60840, floor 60231, ceiling 61449); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606)."
     },
     {
       "stepId": "lab.office.entry-open",
       "fromDigest": "982ff01c68cc8d61bf526e9cb6a5b679493da41159606af5cc4bb26f71ffb503",
       "toDigest": "41643f8ddca4ae7b3b50344393cd7617ed7141fed7b8be5a8cbdf9da6bc94d0b",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. Off the reference: componentRenders 2170 to 2172 (reference 2170, floor 2125, ceiling 2215)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 7 gated values in the bands that commit recorded. None is off its reference. After them werk-flow/werkflow-app#1742 lowered componentRenders to 299 (floor 254, ceiling 344) by its own change of the calendar; these runs measured 2170, so they do not prove that band."
     },
     {
       "stepId": "lab.office.visit-move",
       "fromDigest": "7dcf7854e2dbd3bb3de609996cda5a955a6773335290e57bdc1cd32a8ded9788",
       "toDigest": "a4b3f96f49683fa396a3acbd35d61b1170d59658e3b4eb5af1cbb7ff3fa2ffa6",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in planning_occurrences has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 13 gated values in the bands that commit recorded. Off the reference: action:/kalender#decodedBytes 233 (reference 121, floor 0, ceiling 633); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606); api:/api/calendar-board#decodedBytes 20346 (reference 39964, floor 0, ceiling 79928); api:/api/calendar-window#decodedBytes 264719 (reference 529362, floor 0, ceiling 1058724)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in planning_occurrences has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 13 gated values in the bands that commit recorded. Off the reference: action:/kalender#decodedBytes 233 (reference 121, floor 0, ceiling 633); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606); api:/api/calendar-board#decodedBytes 20346 (reference 39964, floor 0, ceiling 79928); api:/api/calendar-window#decodedBytes 264719 (reference 529362, floor 0, ceiling 1058724)."
     },
     {
       "stepId": "lab.office.time-approve",
       "fromDigest": "dbb3af9e90e8d8ada632bc1068efb131089167303e28be38d6115a5e9498f826",
       "toDigest": "405345f4298368aa03f5272f261ccdce2f2ced7f57963e58afc6e01611d8ec0e",
-      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_entries has arrived, so the reads that follow it always count. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: backendRequests 42 (reference 41, floor 40, ceiling 42); action:/zeiterfassung#decodedBytes 226 (reference 120, floor 0, ceiling 632); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606); api:/api/time-tracking-state#decodedBytes 1002 (reference 765, floor 253, ceiling 1277)."
+      "reason": "werk-flow/werkflow-app#1656: the step now ends only after the live change of its own save in time_entries has arrived, so the reads that follow it always count. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: backendRequests 42 (reference 41, floor 40, ceiling 42); action:/zeiterfassung#decodedBytes 225 to 226 (reference 120, floor 0, ceiling 632); api:/api/attention-counts#decodedBytes 96 (reference 94, floor 0, ceiling 606); api:/api/time-tracking-state#decodedBytes 1002 (reference 765, floor 253, ceiling 1277)."
     },
     {
       "stepId": "lab.admin.tasks-open",
       "fromDigest": "08b2ab3f24f515d5fd048187ecafdcfbf3c4245004e05536c8aa7c813945c402",
       "toDigest": "aa64cd2707f707cddb10ad2d321e369db919e4fa284727ed9a670a7086dd2d9d",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: backendRequests 21 (reference 22, floor 21, ceiling 23); route:/aufgaben#decodedBytes 2791 (reference 2776, floor 2264, ceiling 3288); script#requests 5 (reference 6, floor none, ceiling 9)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 11 gated values in the bands that commit recorded. Off the reference: backendRequests 21 (reference 22, floor 21, ceiling 23); route:/aufgaben#decodedBytes 2791 (reference 2776, floor 2264, ceiling 3288); script#requests 3 (reference 6, floor none, ceiling 9)."
     },
     {
       "stepId": "lab.admin.settings-open",
       "fromDigest": "3167d12ef7a3ef6d78390bbd2af8f67eafea367d2028f2283ae7a3f0c74a1218",
       "toDigest": "f95c701279f054afd7e46b46e1dd9e7ce2bf6db78a82dc7ea639fafd24153a3a",
-      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit 544249ebb6 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: componentRenders 461 (reference 452, floor 443, ceiling 461); route:/einstellungen/mitarbeiter#decodedBytes 10432 to 10436 (reference 10432, floor 9920, ceiling 10944); script#requests 1 (reference 3, floor none, ceiling 6)."
+      "reason": "werk-flow/werkflow-app#1656: this step saves nothing, so only the shared recorder code changed. Five runs of commit d8e114d280 on Boat, each on its own build, kept all 9 gated values in the bands that commit recorded. Off the reference: componentRenders 458 (reference 452, floor 443, ceiling 461); route:/einstellungen/mitarbeiter#decodedBytes 10433 to 10436 (reference 10432, floor 9920, ceiling 10944); script#requests 1 (reference 3, floor none, ceiling 6)."
     }
   ]
 }
