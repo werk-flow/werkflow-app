@@ -2,7 +2,7 @@
 
 import { CODE_FIELD_ID } from '@/components/settings/email-change-wizard-state';
 import { type EmailChangeWizard } from '@/components/settings/use-email-change-wizard';
-import { FormStep, FormStepActions } from '@/components/shared/form-steps';
+import { FormStep, FormStepActions, FormStepLink } from '@/components/shared/form-steps';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -32,11 +32,8 @@ function CodeDeadline({ wizard, current }: { wizard: EmailChangeWizard; current:
   const resending = current ? wizard.isCurrentOtpResending : wizard.isNewEmailOtpResending;
   return (
     <div className="text-xs text-muted-foreground">
-      Code gültig für {expiry ?? '00:00'}{' '}
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
+      Code gültig für {expiry ?? '00:00'}
+      <FormStepLink
         onClick={current ? wizard.handleResendCurrentEmailCode : wizard.handleResendNewEmailCode}
         disabled={isResetting || resending || locked}
       >
@@ -45,7 +42,7 @@ function CodeDeadline({ wizard, current }: { wizard: EmailChangeWizard; current:
           : locked
             ? `Erneut senden in ${countdown}`
             : 'Code erneut senden'}
-      </Button>
+      </FormStepLink>
     </div>
   );
 }

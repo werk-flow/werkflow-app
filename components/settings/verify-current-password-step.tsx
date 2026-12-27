@@ -1,6 +1,6 @@
 'use client';
 
-import { FormStep, FormStepActions } from '@/components/shared/form-steps';
+import { FormStep, FormStepActions, FormStepLink } from '@/components/shared/form-steps';
 import { type UseFormReturn } from 'react-hook-form';
 
 import { type CurrentPasswordValues } from '@/components/settings/use-password-change-flow';
@@ -57,20 +57,19 @@ export function VerifyCurrentPasswordStep({
         )}
       />
 
-      <p className="text-sm text-muted-foreground">
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
+      <div>
+        <p className="text-sm text-muted-foreground">
+          Wenn du dein aktuelles Passwort nicht mehr kennst, melden wir dich ab. Danach kannst du dir per
+          E-Mail einen Link senden lassen und dein Passwort darüber zurücksetzen.
+        </p>
+        <FormStepLink
           onClick={handleForgotPassword}
           disabled={isCurrentPasswordSubmitting}
           pending={isForgotPasswordRedirecting}
         >
           {isForgotPasswordRedirecting ? 'Weiterleitung…' : 'Passwort vergessen?'}
-        </Button>{' '}
-        Wenn du dein aktuelles Passwort nicht mehr kennst, melden wir dich ab. Danach kannst du dir per E-Mail
-        einen Link senden lassen und dein Passwort darüber zurücksetzen.
-      </p>
+        </FormStepLink>
+      </div>
 
       <FormStepActions>
         <Button

@@ -320,6 +320,11 @@ for (const { fixture, confirm, busy, wrong, spent } of [
       expect(box.right).toBeLessThanOrEqual(375);
       expect(box.top).toBe(boxes[0]?.top);
     }
+    const submit = page.getByRole('button', { name: confirm, exact: true });
+    const cancel = page.getByRole('button', { name: 'E-Mail-Änderung abbrechen' });
+    expect(await submit.evaluate((node) => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+      await cancel.evaluate((node) => node.getBoundingClientRect().top),
+    );
     const first = boxes[0];
     if (!first) throw new Error('Missing first digit');
     const steps = page.getByRole('list');

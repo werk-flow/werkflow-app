@@ -1,4 +1,5 @@
-import type { FormEventHandler, ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import type { ComponentProps, FormEventHandler, ReactNode } from 'react';
 
 /** A short sequence above its form. Each label keeps its description when the steps stack. */
 export function FormSteps({
@@ -44,7 +45,18 @@ export function FormStep({
   );
 }
 
-/** The way back precedes the submit in reading, keyboard and visual order. */
+/** The way back comes first in the DOM. On phones the submit stands above it. */
 export function FormStepActions({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col justify-end gap-2 md:flex-row md:flex-wrap">{children}</div>;
+  return <div className="flex flex-col-reverse justify-end gap-2 md:flex-row md:flex-wrap">{children}</div>;
+}
+
+/** A secondary action starts on its own line, flush with the explanation above it. */
+export function FormStepLink(
+  props: Pick<ComponentProps<typeof Button>, 'children' | 'onClick' | 'disabled' | 'pending'>,
+) {
+  return (
+    <div>
+      <Button type="button" variant="link" size="sm" className="px-0" {...props} />
+    </div>
+  );
 }
