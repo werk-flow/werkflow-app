@@ -115,7 +115,16 @@ function useIncomingFilters(query: IncomingQuery) {
   return { shown, change, filters, busy: navigation.busy };
 }
 
-export function IncomingContent({ page: read, query }: { page: IncomingPage | null; query: IncomingQuery }) {
+function summaryOf(page: IncomingPage | null) {
+  if (!page) return '';
+  if (!page.has_any) return '0 Rechnungen';
+  return (
+    page.to_check_count + ' zu prüfen' + (page.disputed_count ? ', ' + page.disputed_count + ' strittig' : '')
+  );
+}
+
+type IncomingContentProps = { page: IncomingPage | null; query: IncomingQuery; organizationId: string };
+export function IncomingContent({ page: read, query, organizationId }: IncomingContentProps) {
   useRealtimeRouterRefresh({
     tables: [
       'open_item_signals',
@@ -139,19 +148,12 @@ export function IncomingContent({ page: read, query }: { page: IncomingPage | nu
       Erste Rechnung hochladen
     </Button>
   );
-  const summary = page
-    ? page.has_any
-      ? page.to_check_count +
-        ' zu prüfen' +
-        (page.disputed_count ? ', ' + page.disputed_count + ' strittig' : '')
-      : '0 Rechnungen'
-    : '';
   return (
     <ListPage
       title={INCOMING_HEAD.title}
       nav={INCOMING_HEAD.nav}
       phoneRefresh={INCOMING_HEAD.phoneRefresh}
-      summary={summary}
+      summary={summaryOf(page)}
       icon="upload"
       primary={{ ...INCOMING_HEAD.primary, kind: 'action', onClick: choose }}
     >
@@ -190,7 +192,13 @@ export function IncomingContent({ page: read, query }: { page: IncomingPage | nu
           files.resetFileInputs();
         }}
       />
-      {uploadDialogOpen && <IncomingUpload items={uploadItems} onClose={() => setUploadDialogOpen(false)} />}
+      {uploadDialogOpen && (
+        <IncomingUpload
+          organizationId={organizationId}
+          items={uploadItems}
+          onClose={() => setUploadDialogOpen(false)}
+        />
+      )}
     </ListPage>
   );
 }

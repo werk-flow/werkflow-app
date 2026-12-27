@@ -29,6 +29,7 @@ type PersonnelActions = typeof import('@/lib/personnel/lifecycle-actions');
 type ContractVersion = { versionNumber: number; uploadId: string; storagePath: string };
 
 type DocumentUploadBoundaryState = {
+  activeOrganizationId?: string;
   /** File names whose finalize registers the document, but whose answer never reaches the browser, once each. */
   loseFinalizeAnswer: string[];
   /** The file name of each issued upload ticket. */
@@ -105,6 +106,9 @@ export function contractDocument(documentId: string, fileName: string): Organiza
 export async function createDocumentUploadTicket(
   input: Parameters<UploadActions['createDocumentUploadTicket']>[0],
 ): ReturnType<UploadActions['createDocumentUploadTicket']> {
+  const active = window.uiContractDocumentUpload.activeOrganizationId ?? 'contract-organization';
+  if (input.expectedOrganizationId && input.expectedOrganizationId !== active)
+    return { success: false, error: 'organization_changed' };
   ticketCount += 1;
   const documentId = `contract-document-${ticketCount}`;
   window.uiContractDocumentUpload.tickets.push(input.fileName);

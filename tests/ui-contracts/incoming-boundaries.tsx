@@ -86,7 +86,11 @@ export function IncomingFixture() {
           {mode === 'loading' ? (
             <IncomingPageSkeleton />
           ) : (
-            <IncomingContent query={query} page={mode === 'failed' ? null : page} />
+            <IncomingContent
+              organizationId="contract-organization"
+              query={query}
+              page={mode === 'failed' ? null : page}
+            />
           )}
         </main>
       </ContractPathname>

@@ -144,9 +144,15 @@ for (const width of [375, 1280]) {
       await match.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
       const reason = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });
       const submit = reason.getByRole('button', { name: 'Trotzdem aufnehmen' });
-      await submit.click();
+      const field = reason.getByRole('textbox');
+      await field.focus();
+      await expect(reason.getByText('Gib einen Grund an.')).toHaveCount(0);
+      await field.press('Tab');
       await expect(reason.getByText('Gib einen Grund an.')).toBeVisible();
-      await reason.getByRole('textbox').fill('Zweite Lieferung');
+      await submit.click();
+      await expect(field).toBeFocused();
+      await field.fill('Zweite Lieferung');
+      await expect(reason.getByText('Gib einen Grund an.')).toHaveCount(0);
       await submit.click();
       await expect(dialog).toContainText('3 von 4 abgeschlossen');
       expect(calls).toHaveLength(6);
@@ -158,6 +164,19 @@ for (const width of [375, 1280]) {
       expect(await page.evaluate(() => window.uiContractDocumentUpload.registered)).toEqual([]);
     },
   );
+  test('a change of organization between files refuses the next upload at ' + width, async ({ page }) => {
+    const putCount = await prepareUpload(page, width);
+    await page.route('**/api/eingangsrechnungen', async (route) => {
+      await page.evaluate(() => {
+        window.uiContractDocumentUpload.activeOrganizationId = 'another-organization';
+      });
+      await route.fulfill({ json: { supplierInvoiceId: crypto.randomUUID() } });
+    });
+    const dialog = await pickFiles(page, ['Beleg.pdf', 'Kopie.pdf']);
+    await expect(dialog).toContainText('Die Organisation hat gewechselt.');
+    expect(putCount()).toBe(1);
+    expect(await page.evaluate(() => window.uiContractDocumentUpload.tickets)).toEqual(['Beleg.pdf']);
+  });
   test('closing asks before losing an open decision at ' + width, async ({ page }) => {
     const putCount = await prepareUpload(page, width);
     let calls = 0;

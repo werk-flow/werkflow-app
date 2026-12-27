@@ -52,13 +52,14 @@ const retry = 'Die Rechnung konnte nicht aufgenommen werden. Versuche es erneut.
 
 export async function transferInvoice(
   row: InvoiceUpload,
+  organizationId: string,
   progress: (value: number) => void,
   signal: AbortSignal,
 ): Promise<InvoiceUpload> {
   const base = { file: row.file, id: row.id, transferred: null };
   let request = row.request;
   if (!request) {
-    const staged = await stageDocumentUpload(row.file, progress, signal);
+    const staged = await stageDocumentUpload(row.file, progress, signal, organizationId);
     if (!staged.success) return { ...base, status: 'error', failure: staged.error };
     request = { documentId: staged.documentId, fileName: row.file.name, attemptKey: crypto.randomUUID() };
   }

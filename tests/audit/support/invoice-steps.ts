@@ -1,4 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
+import {
+  invoiceFixtureField,
+  readSupplierRegistration,
+  type PersistedSupplierRegistration,
+} from '../../golden/support/db/invoices';
 
 import { INVOICE_STATUS_LABELS, type InvoiceStatus } from '../../../lib/invoices/types';
 
@@ -93,9 +98,23 @@ export async function offerDuplicate(page: Page): Promise<Locator> {
   return uploadLayer(page).getByRole('button', { name: 'Trotzdem aufnehmen' });
 }
 
+/** Use the response only to locate the registration in this audit's organization. */
+export async function nextSupplierRegistration(
+  page: Page,
+  orgId: string,
+): Promise<PersistedSupplierRegistration> {
+  const response = await page.waitForResponse(
+    (response) =>
+      response.ok() &&
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/eingangsrechnungen',
+  );
+  return readSupplierRegistration(orgId, invoiceFixtureField(await response.json(), 'supplierInvoiceId'));
+}
+
 export async function acceptDuplicate(page: Page): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' });
-  await dialog.getByRole('textbox', { name: 'Grund' }).fill('Zweite Lieferung mit gleichem Beleg');
+  await dialog.getByRole('textbox', { name: 'Grund' }).fill(incomingUploadCopy.reason);
   await dialog.getByRole('button', { name: 'Trotzdem aufnehmen' }).click();
 }
 
@@ -103,4 +122,5 @@ export const incomingUploadCopy = {
   pending: '1 von 2 abgeschlossen',
   accepted: '2 Rechnungen sind aufgenommen.',
   copy: 'Kopie.xml',
+  reason: 'Zweite Lieferung mit gleichem Beleg',
 };

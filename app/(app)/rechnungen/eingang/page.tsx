@@ -20,5 +20,7 @@ export default async function IncomingInvoicesPage({
     logError('incoming_invoices.read_failed', error);
     return null;
   });
-  return <IncomingContent key={membership.orgId} query={query} page={page} />;
+  return (
+    <IncomingContent key={membership.orgId} organizationId={membership.orgId} query={query} page={page} />
+  );
 }

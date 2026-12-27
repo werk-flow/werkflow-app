@@ -26,10 +26,10 @@ function DuplicateDialog({
   accept: (reason: string) => void;
 }) {
   const [reason, setReason] = useState('');
-  const [attempted, setAttempted] = useState(false);
+  const [touched, setTouched] = useState(false);
   const error = reason.trim() ? undefined : 'Gib einen Grund an.';
   function submit() {
-    setAttempted(true);
+    setTouched(true);
     if (!focusFirstInvalidField({ 'duplicate-reason': error })) accept(reason.trim());
   }
   return (
@@ -55,10 +55,11 @@ function DuplicateDialog({
                   label="Grund"
                   htmlFor="duplicate-reason"
                   required
-                  error={attempted ? error : undefined}
+                  error={touched ? error : undefined}
                 >
                   <Textarea
                     value={reason}
+                    onBlur={() => setTouched(true)}
                     onChange={(event) => setReason(event.target.value)}
                     maxLength={1000}
                   />
@@ -109,7 +110,8 @@ function description(rows: InvoiceUpload[]) {
     : saved;
 }
 
-export function IncomingUpload({ items, onClose }: { items: DocumentUploadItem[]; onClose: () => void }) {
+type IncomingUploadProps = { organizationId: string; items: DocumentUploadItem[]; onClose: () => void };
+export function IncomingUpload({ organizationId, items, onClose }: IncomingUploadProps) {
   const router = useRouter();
   const [rows, setRows] = useState<InvoiceUpload[]>(() =>
     items.map((item) =>
@@ -132,7 +134,7 @@ export function IncomingUpload({ items, onClose }: { items: DocumentUploadItem[]
           setRows((current) => current.map((item) => (item.id === row.id ? next : item)));
         const progress = (value: number) => replace({ ...row, status: 'uploading', progress: value });
         progress(0);
-        const result = await transferInvoice(row, progress, abort.signal);
+        const result = await transferInvoice(row, organizationId, progress, abort.signal);
         replace(result);
         if (result.status === 'done') saved = true;
       }
