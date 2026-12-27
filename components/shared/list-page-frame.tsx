@@ -3,7 +3,7 @@ import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
-import { PageHeader } from '@/components/shared/page-header';
+import { PageHeader, type PageBreadcrumb } from '@/components/shared/page-header';
 import { ListWithPhoneAction } from '@/components/shared/list-selection';
 import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { Section, type RegionState } from '@/components/shared/section';
@@ -94,20 +94,10 @@ function PhoneSummaryEnd({
   );
 }
 
-/** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
-export function ListPageFrame({
-  icon,
-  title,
-  eyebrow,
-  nav,
-  summary,
-  phoneSummary,
-  phoneRefresh,
-  menu,
-  primary,
-  children,
-}: {
+interface ListPageFrameProps {
   icon: ReactElement;
+  /** The list this one belongs to: its path above the title. */
+  back?: PageBreadcrumb;
   title: string;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
@@ -121,9 +111,25 @@ export function ListPageFrame({
   phoneRefresh?: ComponentProps<typeof RefreshButton>;
   /** The list's rare actions as one icon button: beside the primary, on a phone at the end of the summary line. */
   menu?: ReactElement;
-  primary?: Primary;
+  /** Null while the list offers no action: the rows keep their place and their scroll position. */
+  primary?: Primary | null;
   children: ReactNode;
-}) {
+}
+
+/** One create dialog and one visible trigger. On phones the trigger follows the scroll region. */
+export function ListPageFrame({
+  icon,
+  back,
+  title,
+  eyebrow,
+  nav,
+  summary,
+  phoneSummary,
+  phoneRefresh,
+  menu,
+  primary,
+  children,
+}: ListPageFrameProps) {
   const placeholder = <Skeleton className="h-5 w-24" />;
   const body = (
     <PageBody>
@@ -138,6 +144,7 @@ export function ListPageFrame({
       <PageHeader
         pattern="list-page"
         title={title}
+        {...(back && { breadcrumbs: [back] })}
         {...(eyebrow && { eyebrow })}
         nav={nav}
         subtitle={
@@ -166,10 +173,10 @@ export function ListPageFrame({
           )
         }
       />
-      {primary ? (
+      {primary !== undefined ? (
         <ListWithPhoneAction
-          docked={Boolean(primary.docked)}
-          action={<ListAction icon={icon} primary={primary} phone />}
+          docked={Boolean(primary?.docked)}
+          action={primary && <ListAction icon={icon} primary={primary} phone />}
         >
           {body}
         </ListWithPhoneAction>
@@ -226,12 +233,16 @@ export function ListPageRows(
   );
 }
 
+/** A titled part of the results. A null count is not read yet. */
+export type ListGroup = { title: string; count: number | null; note: string; state: RegionState };
+
 type ListContentProps<Value extends string> = ListPageToolbarProps<Value> & {
   figures?: ReactElement;
   sections?: ReactNode;
   /** Place the BulkBar spacer after every section and pager. */
   selection?: ReactNode;
-  results: RegionState;
+  /** One region of rows, or groups the reader needs to see together. */
+  results: RegionState | readonly ListGroup[];
   /** Remounts only the results. A key around the frame would take the focus from its tabs and search. */
   resetKey?: string;
   detail?: ReactElement;
@@ -259,7 +270,15 @@ export function ListContentFrame<Value extends string>({
         )}
         <ListPageToolbar {...toolbar} />
         <div data-pattern-region="results">
-          <Section key={resetKey} state={results} />
+          {'kind' in results ? (
+            <Section key={resetKey} state={results} />
+          ) : (
+            results.map((group) => (
+              <div key={group.title} className="not-first:mt-7.5">
+                <Section {...group} />
+              </div>
+            ))
+          )}
           {pagination}
           {sections}
           {selection}

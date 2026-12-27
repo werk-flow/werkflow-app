@@ -119,6 +119,8 @@ type StatusPillProps<D extends StatusDomain = StatusDomain> = StatusRef<D> & {
   size?: keyof typeof PILL_SIZES;
   /** Breaks a long text onto a second line instead of leaving its row. */
   wrap?: boolean;
+  /** The row already carries the family's wash. */
+  washed?: boolean;
 };
 
 /**
@@ -135,6 +137,7 @@ function StatusPill<D extends StatusDomain>({
   children,
   size = 'md',
   wrap,
+  washed,
 }: StatusPillProps<D>): React.ReactNode {
   return (
     <span
@@ -144,6 +147,7 @@ function StatusPill<D extends StatusDomain>({
         PILL_SIZES[size],
         wrap && 'shrink whitespace-normal',
         statusPillColor(domain, state),
+        washed && 'bg-background',
       )}
     >
       {children}
