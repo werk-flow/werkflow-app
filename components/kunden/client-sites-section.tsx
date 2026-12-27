@@ -268,7 +268,7 @@ function renderSites({
         >
           {inactiveSites.map((site) => (
             <li key={site.id} className="flex items-center gap-1.5">
-              <span className="truncate">
+              <span className="min-w-0 wrap-anywhere">
                 {[site.name, formatSiteAddress(site)].filter(Boolean).join(' · ')}
               </span>
               <InlinePending active={isPendingRow(site.id)} />
