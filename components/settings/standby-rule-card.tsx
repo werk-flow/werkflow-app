@@ -113,9 +113,8 @@ function RuleChange({
 }
 
 /** Both standby forms stay editable during a save. Only mark the day the server actually refused. */
-export function useStandbyDate(suggestion: string, fieldId: string) {
+export function useStandbyDate(suggestion: string, fieldId: string, setFailure: (message: string) => void) {
   const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(suggestion);
-  const [failure, setFailure] = useState<string | null>(null);
   const day = effectiveFrom && toLocalDateString(effectiveFrom);
   const currentDay = useRef(day);
   useLayoutEffect(() => {
@@ -134,7 +133,7 @@ export function useStandbyDate(suggestion: string, fieldId: string) {
     mark(message);
     focusFirstInvalidField({ [fieldId]: message });
   };
-  return { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate };
+  return { effectiveFrom, setEffectiveFrom, refuseDate };
 }
 
 function StandbyRuleForm({
@@ -147,9 +146,11 @@ function StandbyRuleForm({
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveStandbyRule);
   const [countsAsWorkingTime, setCountsAsWorkingTime] = useState(!settings.countsToday);
-  const { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate } = useStandbyDate(
+  const [failure, setFailure] = useState<string | null>(null);
+  const { effectiveFrom, setEffectiveFrom, refuseDate } = useStandbyDate(
     settings.today,
     DATE_FIELD_ID,
+    setFailure,
   );
   const [dateError, setDateError] = useState<string | undefined>();
 

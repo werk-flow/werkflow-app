@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentProps } from 'react';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { TimeSettings } from '@/components/settings/time-settings';
+import { PageHeader } from '@/components/shared/page-header';
 import { BannerProvider } from '@/components/ui/banner';
 
 // Einstellungen → Zeiterfassung with every form of the page. A spec renders a newer read as a refresh would.
@@ -74,7 +75,7 @@ export function TimeSettingsContractFixture(): React.JSX.Element {
         initialActiveOrgCookieNeedsSync={false}
       >
         <main>
-          <h1>Komponentenverträge</h1>
+          <PageHeader title="Komponentenverträge" />
           <TimeSettings {...read} />
         </main>
       </OrganizationProvider>
