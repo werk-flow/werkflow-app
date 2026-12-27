@@ -41,11 +41,11 @@ export function timeAccountNavigation(page: Page): { periods: Locator; rules: Lo
   };
 }
 
-/** The main region of /zeiterfassung/einstellungen, proven by its title. */
+/** The main region of /zeiterfassung/einstellungen, identified by its account section for both office roles. */
 export function timeAccountSettings(page: Page): Locator {
   return page
     .getByRole('main')
-    .filter({ has: page.getByRole('heading', { name: 'Zeitregeln & Lohnexport' }) });
+    .filter({ has: page.getByRole('heading', { name: 'Zeitkonten', exact: true }) });
 }
 
 /** The open dialog with this heading. */

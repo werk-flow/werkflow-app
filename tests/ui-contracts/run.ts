@@ -145,6 +145,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
             });
+            // The work list's project menu and create form write through these; no contract answers them.
+            builder.onResolve({ filter: /^@\/lib\/(jobs|projects)\/actions$/ }, (args) => {
+              if (
+                /(?:project-actions-menu|create-project-(?:form-content|submission))\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'customer-service-boundaries.ts') };
+            });
             // The contact guard's tel: and mailto: links are recorded, not opened.
             builder.onResolve({ filter: /^@\/lib\/navigation\/document-load$/ }, (args) => {
               if (args.importer.endsWith('use-communication-contact-guard.tsx'))
@@ -640,11 +649,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions|cancel-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )

@@ -307,7 +307,7 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   for (const [next, content] of [
     [
       '/zeiterfassung/einstellungen',
-      page.getByRole('heading', { level: 2, name: 'Zeitregeln & Lohnexport' }),
+      page.getByRole('heading', { level: 2, name: 'Zeitkonten', exact: true }),
     ],
     ['/zeiterfassung', page.getByRole('tablist', { name: 'Zeitansichten' })],
   ] as const) {
