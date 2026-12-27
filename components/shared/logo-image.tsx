@@ -11,8 +11,8 @@ export function LogoImage({ ground, className }: { ground: 'light' | 'dark'; cla
     <img
       src={`/logo-text-${ground}.svg`}
       alt="WerkFlow"
-      width={160}
-      height={35}
+      width={1600}
+      height={352}
       className={cn('w-auto', className)}
       decoding="async"
       fetchPriority="high"
