@@ -253,7 +253,6 @@ function DayLaneJob({
       <CalendarCard
         job={job}
         size="day"
-        compact={style.width < 160}
         aria-label={name}
         chips={warnings.chips}
         alert={warnings.alert}

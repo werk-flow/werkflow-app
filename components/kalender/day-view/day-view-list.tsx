@@ -83,16 +83,6 @@ function dayListBlock(
   );
 }
 
-const NO_ENTRIES = (
-  <EmptyState
-    size="compact"
-    className="min-h-11"
-    title="Keine Einträge für diesen Tag."
-    reason="Wechsle den Tag."
-    done
-  />
-);
-
 function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
     <EmptyState
@@ -104,8 +94,7 @@ function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   );
 }
 
-function dayNote(day: DayRow['boardDay'], personalDate: string | null, header: string | null) {
-  const status = dayRowLabel(day);
+function dayNote(status: string | null, personalDate: string | null, header: string | null) {
   const label = personalDate
     ? employeeDayLabel(personalDate, header, status)
     : status === header
@@ -153,33 +142,44 @@ export function DayViewList({
   return (
     <div data-day-view={dateIso} data-layout="list" aria-label="Tageskalender" className="px-4">
       {!personalDate && headerLabel && <p className="py-2 text-sm text-muted-foreground">{headerLabel}</p>}
-      {rows.map(({ model, boardDay, items, untimed }) => (
-        <section
-          key={model.key}
-          aria-label={model.name}
-          className="space-y-2 border-b border-calendar-grid py-3 last:border-b-0"
-        >
-          {actions.isManager && (
-            <SectionTitle as="h2" className="wrap-anywhere text-foreground">
-              {model.name}
-            </SectionTitle>
-          )}
-          {dayNote(boardDay, personalDate, headerLabel)}
-          {untimed.map((job) => visit(job, model))}
-          {[...items]
-            .sort((left, right) => left.startMinutes - right.startMinutes)
-            .map((item) =>
-              item.kind === 'job'
-                ? visit(item.job, model)
-                : dayListBlock(item, changeRequestMap, () =>
-                    onSessionClick(
-                      createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings),
-                    ),
-                  ),
+      {rows.map(({ model, boardDay, items, untimed }) => {
+        const status = dayRowLabel(boardDay);
+        return (
+          <section
+            key={model.key}
+            aria-label={model.name}
+            className="space-y-2 border-b border-calendar-grid py-3 last:border-b-0"
+          >
+            {actions.isManager && (
+              <SectionTitle as="h2" className="wrap-anywhere text-foreground">
+                {model.name}
+              </SectionTitle>
             )}
-          {items.length === 0 && untimed.length === 0 && NO_ENTRIES}
-        </section>
-      ))}
+            {dayNote(status, personalDate, headerLabel)}
+            {untimed.map((job) => visit(job, model))}
+            {[...items]
+              .sort((left, right) => left.startMinutes - right.startMinutes)
+              .map((item) =>
+                item.kind === 'job'
+                  ? visit(item.job, model)
+                  : dayListBlock(item, changeRequestMap, () =>
+                      onSessionClick(
+                        createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings),
+                      ),
+                    ),
+              )}
+            {items.length === 0 && untimed.length === 0 && (
+              <EmptyState
+                size="compact"
+                className="min-h-11"
+                title="Keine Einträge für diesen Tag."
+                reason={headerLabel || status ? '' : 'Der Tag ist frei.'}
+                done
+              />
+            )}
+          </section>
+        );
+      })}
       {rows.length === 0 && <NoPeople onReset={onResetFilters} />}
     </div>
   );

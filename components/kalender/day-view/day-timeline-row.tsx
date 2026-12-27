@@ -55,12 +55,22 @@ function dayRowHeader(
   const { model } = row;
   return (
     <div role="rowheader" {...timelineNameProps}>
-      <span className="flex min-w-0 items-center gap-2 font-semibold">
-        {model.row || model.userId ? (
-          <InitialsStack names people={[{ name: model.name, initials: getNameInitials(model.name) }]} />
-        ) : (
-          model.name
+      <span className="flex min-w-0 items-center gap-2">
+        {(model.row || model.userId) && (
+          <span aria-hidden="true" className="flex">
+            <InitialsStack people={[{ name: model.name, initials: getNameInitials(model.name) }]} />
+          </span>
         )}
+        <span className="min-w-0">
+          <span title={model.name} className="block truncate font-semibold">
+            {model.name}
+          </span>
+          {label && (
+            <span title={label} className="block truncate text-muted-foreground">
+              {label}
+            </span>
+          )}
+        </span>
         {/* The button presets its person, which the entry dialog takes as a login. */}
         {canCreate && model.userId !== null && (
           <PlainButton
@@ -73,11 +83,6 @@ function dayRowHeader(
           </PlainButton>
         )}
       </span>
-      {label && (
-        <span title={label} className="truncate text-muted-foreground">
-          {label}
-        </span>
-      )}
     </div>
   );
 }

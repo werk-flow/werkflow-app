@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { isJsonRecord } from '@/lib/supabase/json';
 import {
   beginDragToPoint,
@@ -297,14 +298,12 @@ test('the whole now dot stays centred below the pinned hour axis through zoom an
   expect(await measure()).toEqual(expected);
 });
 
-test('a short visit keeps a single title line, its true extent and a keyboard path at 768', async ({
-  page,
-}) => {
+test('a short visit keeps its true extent and a keyboard path at 768', async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 812 });
   const visit = card(page, 'Kurzer Termin');
   await expect(visit).toHaveAccessibleName(/Kurzer Termin, 12:00–12:02/);
   const title = visit.getByText('Kurzer Termin', { exact: true });
-  await expect(title).toHaveCSS('white-space', 'nowrap');
+  await expect(title).toHaveCSS('overflow-wrap', 'normal');
   await expect(title).toHaveCSS('text-overflow', 'ellipsis');
   await expect(visit.locator('svg')).toHaveCSS('width', '12px');
   await expect(visit.locator('span[aria-hidden=true]')).toHaveCSS('width', '2px');
@@ -325,3 +324,40 @@ test('moving the pointer during a drag commits no day rows', async ({ page }) =>
   await page.mouse.up();
   expect(await writeCount(page)).toBe(0);
 });
+
+for (const width of [72, 86, 129]) {
+  test(`a ${width} px day visit shows its time, customer and address inside the shortest lane`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.addStyleTag({ content: appFonts() });
+    await boardScroller(page).evaluate((el, hour) => {
+      el.style.width = `${160 + 13 * hour}px`;
+      el.style.height = '200px';
+    }, width);
+    const visit = card(page, TITLE);
+    await expect.poll(async () => (await visit.boundingBox())?.width).toBe(width);
+    await visit.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const box = await visit.boundingBox();
+    if (!box) throw new Error('Missing visit');
+    expect(box.height).toBeLessThanOrEqual(90);
+    for (const text of [TITLE, '09:00 · 1 h', 'Musterkunde', 'Musterstraße 12']) {
+      const field = visit.getByText(text, { exact: true });
+      expect(await field.count(), text).toBe(1);
+      const bounds = await field.boundingBox();
+      if (!bounds) throw new Error(`Missing ${text}`);
+      expect(bounds.x).toBeGreaterThanOrEqual(box.x);
+      expect(bounds.y).toBeGreaterThanOrEqual(box.y);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(box.x + box.width);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(box.y + box.height);
+      expect(bounds.width).toBeGreaterThanOrEqual(text === TITLE ? 32 : 50);
+      expect(bounds.height).toBeGreaterThanOrEqual(14);
+      expect(bounds.height).toBeLessThanOrEqual(text === TITLE ? 32 : 16);
+      if (text.startsWith('09:00'))
+        expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(field).toHaveCSS('overflow', 'hidden');
+      await expect(field).toHaveCSS('text-overflow', 'ellipsis');
+    }
+  });
+}
