@@ -30,7 +30,13 @@ if (hasFlock()) {
       process.exit(await runInHeavySlot([${JSON.stringify(command)}]));`,
     );
 
-  /** The group of the command that prints "command <pid>". */
+  /**
+   * Prints "command <pid>" once the slot holds the command's record, which is written just after its start.
+   * The slot cannot end a command it has no record of, so no test kills before that.
+   */
+  const REPORT = `until [ -s "$WERKFLOW_HEAVY_SLOT_DIR/groups-0/$$" ]; do sleep 0.1; done; echo "command $$"`;
+
+  /** The group of the command that runs `REPORT`. */
   async function commandOf(run: ChildProcess): Promise<number> {
     const command = Number(/command (\d+)/.exec(await printed(run, 'command '))?.[1]);
     expect(groupExists(command)).toBe(true);
@@ -54,7 +60,7 @@ if (hasFlock()) {
     const killed = heavyRun(directory, [
       'sh',
       '-c',
-      `trap ': > "$1"; exit' TERM; echo "command $$"; while :; do sleep 1; done`,
+      `trap ': > "$1"; exit' TERM; ${REPORT}; while :; do sleep 1; done`,
       'command',
       cleaned,
     ]);
@@ -75,7 +81,7 @@ if (hasFlock()) {
       process.execPath,
       '-e',
       `const { runSessionCommand } = await import(${session});
-      await runSessionCommand(['sh', '-c', 'echo "command $$"; while :; do sleep 1; done'], { signal: new AbortController().signal });`,
+      await runSessionCommand(['sh', '-c', ${JSON.stringify(`${REPORT}; while :; do sleep 1; done`)}], { signal: new AbortController().signal });`,
     ]);
     const command = await commandOf(cancelled);
     cancelled.kill('SIGTERM');
@@ -84,7 +90,7 @@ if (hasFlock()) {
 
   test('what a killed launcher started ends before the slot frees', async () => {
     const directory = slotDirectory();
-    const run = heavyRun(directory, ['sh', '-c', `echo "command $$"; sh -c 'while :; do sleep 1; done'; :`]);
+    const run = heavyRun(directory, ['sh', '-c', `${REPORT}; sh -c 'while :; do sleep 1; done'; :`]);
     const command = await commandOf(run);
     process.kill(command, 'SIGKILL');
     expect(await outlivesSlot(directory, command)).toBe(false);
