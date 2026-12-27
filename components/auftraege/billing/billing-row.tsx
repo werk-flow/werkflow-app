@@ -28,9 +28,9 @@ function omissionMessage({ withoutEnd, pending }: OmittedTime): string {
     : `${count} Zeitbuchungen sind hier nicht dabei: Sie warten noch auf Freigabe.`;
 }
 
-export function OmittedTimeNotice({ time }: { time: OmittedTime }) {
+export function OmittedTimeNotice({ time, empty }: { time: OmittedTime; empty: boolean }) {
   return (
-    <p className="text-warning-text">
+    <p className={cn('text-warning-text', empty && 'mb-2.5')}>
       <Marker family={null} glyph={CircleAlert} wrap>
         <span>
           {omissionMessage(time)}{' '}

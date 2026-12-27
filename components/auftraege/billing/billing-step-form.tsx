@@ -151,7 +151,9 @@ function SourceSections({ review, row }: { review: BillingReview } & Pick<Source
       <SourceSection
         title="Arbeitszeit und Fahrtzeit"
         sources={review.time}
-        notice={review.omittedTime && <OmittedTimeNotice time={review.omittedTime} />}
+        notice={
+          review.omittedTime && <OmittedTimeNotice time={review.omittedTime} empty={!review.time.length} />
+        }
         row={row}
         empty={{
           title: 'Noch keine freigegebene Zeit.',
