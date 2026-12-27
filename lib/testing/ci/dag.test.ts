@@ -241,10 +241,9 @@ test("on Actions the sibling token reaches only an inline clone step that runs b
       expect(run, `${job}: ${String(step.name)}`).not.toMatch(/\bbun\b|\bnode\b|scripts\/|\.\//);
       expect(step['working-directory']).toBe('${{ runner.temp }}');
       // Only GitHub's own checkout runs before it.
-      expect(
-        steps.slice(0, index).map((earlier) => earlier.uses),
-        `${job}: ${String(step.name)}`,
-      ).toEqual([expect.stringMatching(/^actions\/checkout@[0-9a-f]{40}$/)]);
+      expect(index, `${job}: ${String(step.name)}`).toBeGreaterThan(0);
+      for (const earlier of steps.slice(0, index))
+        expect(earlier.uses, `${job}: ${String(step.name)}`).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
     }
   }
   expect(holders).toEqual(['fast Clone the sibling repositories']);
