@@ -68,7 +68,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-revision-start.tsx#StartOfferRevisionButton|{`Revision ${next} bearbeiten?`}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-revision' }],
   },
-  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|Annahme von Revision {opened.revision.revision} erfassen':
+  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|{`Annahme von Revision ${opened.revision.revision} erfassen`}':
     {
       audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-acceptance' }],
     },
@@ -557,7 +557,7 @@ export const DIALOG_INVENTORY = {
   'components/settings/settings-frame.tsx#AreaPicker|{ariaLabel}': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.areas' }],
   },
-  'components/settings/personnel-onboarding-template-settings.tsx#PersonnelOnboardingTemplateSettings|Onboardingvorlage veröffentlichen':
+  'components/settings/personnel-onboarding-template-settings.tsx#OnboardingTemplateDialog|Onboardingvorlage veröffentlichen':
     {
       audits: [
         { route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.onboarding-template' },
@@ -571,11 +571,11 @@ export const DIALOG_INVENTORY = {
   'components/settings/profile-avatar-section.tsx#ProfileAvatarSection|Profilbild anpassen': {
     audits: [{ route: '/einstellungen/profil', role: 'admin', opener: 'settings.avatar' }],
   },
-  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|Vertretung für {RESPONSIBILITY_LABELS[responsibility]}':
+  'components/settings/responsibility-delegation-dialog.tsx#DelegationDialog|{`Vertretung für ${RESPONSIBILITY_LABELS[responsibility]}`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.delegation' }],
     },
-  'components/settings/responsibility-settings.tsx#ConfigurationDialog|{RESPONSIBILITY_LABELS[responsibility]} ändern':
+  'components/settings/responsibility-configuration-dialog.tsx#ConfigurationDialog|{`${RESPONSIBILITY_LABELS[responsibility]} ändern`}':
     {
       audits: [{ route: '/einstellungen/mitarbeiter', role: 'admin', opener: 'settings.responsibility' }],
     },
@@ -608,9 +608,10 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section-report-dialog.tsx#OwnSicknessReportDialog|Krank melden': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-report' }],
   },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
+    },
   'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],

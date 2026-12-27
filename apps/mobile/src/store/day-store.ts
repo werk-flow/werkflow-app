@@ -1,5 +1,6 @@
 import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
+import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { SessionStore } from '@/session/session-store';
 import { daySchema } from '@/store/day-schema';
 import { inTransaction, type DeviceStore } from '@/store/device-store';
@@ -55,7 +56,7 @@ export function createDayStore(device: DeviceStore) {
       }),
     );
 
-  return { save, read, wipe, startNew: device.replace };
+  return { save, read, wipe, startNew: device.replace, damaged: device.damaged, onDamage: device.onDamage };
 }
 
 export type DayStore = ReturnType<typeof createDayStore>;
@@ -64,7 +65,7 @@ export type DayStore = ReturnType<typeof createDayStore>;
 export const clearingDay = (session: SessionStore, day: DayStore): SessionStore => ({
   ...session,
   clear: async () => {
-    const deletions = await Promise.allSettled([session.clear(), day.wipe()]);
+    const deletions = await Promise.allSettled([session.clear(), inTime(day.wipe(), STORE_WAIT_MS)]);
     for (const deletion of deletions) if (deletion.status === 'rejected') throw deletion.reason;
   },
 });

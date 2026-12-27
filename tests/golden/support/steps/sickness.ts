@@ -81,7 +81,8 @@ const OWN_SICKNESS_DIALOGS = {
 } as const;
 
 export function ownSicknessDialog(page: Page, dialog: keyof typeof OWN_SICKNESS_DIALOGS): Locator {
-  return page.getByRole('dialog', { name: OWN_SICKNESS_DIALOGS[dialog], exact: true });
+  const role = dialog === 'cancel' ? 'alertdialog' : 'dialog';
+  return page.getByRole(role, { name: OWN_SICKNESS_DIALOGS[dialog], exact: true });
 }
 
 /** The own report row's end date action; `rangeText` is the row's range (formatSicknessRange). */
@@ -216,8 +217,8 @@ export async function cancelOwnSicknessReport(page: Page, rangeText: string): Pr
       name: `Krankmeldung vom ${rangeText} stornieren`,
     })
     .click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: 'Krankmeldung stornieren' })).toBeVisible();
+  const dialog = ownSicknessDialog(page, 'cancel');
+  await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: SHARED_COPY.action.cancelRecord, exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }

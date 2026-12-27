@@ -19,6 +19,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'correction-timeline',
       'entry-details',
       'offline-clock',
+      'own-vacation',
       'team-qualifications',
       'time-',
       'vacation-request',
@@ -65,6 +66,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'organization',
     [
       'account-deletion',
+      'accounting-settings',
       'ai-settings',
       'automations',
       'ki-approval',
@@ -82,6 +84,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'personnel-lifecycle',
       'organization',
       'organization-',
+      'personnel-settings',
     ],
     ['personnel', 'standalone'],
   ],

@@ -3,7 +3,8 @@
 -- moves time to another month (werk-flow/werkflow-planning#847). After the
 -- close nobody could approve it. Once it is decided, the month closes.
 -- A clock-out at 00:00 counts for the day it ends, as the guard of the
--- approval counts it.
+-- approval counts it. The same holds for entered time that waits for approval
+-- (werk-flow/werkflow-planning#1358).
 begin;
 
 insert into auth.users (
@@ -99,6 +100,40 @@ grant execute on all functions in schema pg_temp to service_role;
 
 set local role service_role;
 
+-- Time that waits for approval keeps June open, also when only one entry of a day waits.
+do $$
+declare
+  v_admin constant uuid := '84700000-0000-4000-8000-000000000001';
+  v_employee constant uuid := '84700000-0000-4000-8000-000000000002';
+  v_org constant uuid := '84700000-0000-4000-8000-000000000010';
+  v_case record;
+  v_entry uuid;
+  v_refusal text;
+begin
+  -- An end of 31 May at 00:00, a start of 1 July at 00:00 and an entry of the older status
+  -- pending_delete stay to the end and never hold June.
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_out', '2026-06-01 00:00+02', true, 'pending'),
+    (v_employee, v_org, 'clock_in', '2026-07-01 00:00+02', true, 'pending'),
+    (v_employee, v_org, 'clock_in', '2026-06-10 08:00+02', true, 'pending_delete');
+
+  for v_case in select * from (values
+    ('a start', 'clock_in', '2026-06-01 00:00+02'::timestamptz),
+    ('a break start alone', 'break_start', '2026-06-15 10:00+02'),
+    ('the end of 30 June at 00:00', 'clock_out', '2026-07-01 00:00+02')
+  ) as cases(label, entry_type, recorded_at) loop
+    insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+    values (v_employee, v_org, v_case.entry_type, v_case.recorded_at, true, 'pending')
+    returning id into v_entry;
+    v_refusal := pg_temp.close_june();
+    if v_refusal is distinct from 'period_pending_time' then
+      raise exception 'June with % waiting for approval answered %', v_case.label, coalesce(v_refusal, 'closed');
+    end if;
+    perform public.review_time_entries(v_admin, v_org, array[v_entry], 'rejected', array[v_employee]);
+  end loop;
+end;
+$$;
+
 do $$
 declare
   v_case record;
@@ -137,7 +172,7 @@ begin
   end if;
   v_refusal := pg_temp.close_june();
   if v_refusal is not null then
-    raise exception 'June did not close after the deletion was approved: %', v_refusal;
+    raise exception 'June did not close after every open decision was made: %', v_refusal;
   end if;
 end;
 $$;

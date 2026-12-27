@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the edge functions to a Supabase project: DEV from staging.yml, PROD from release.yml and rollback.yml.
+# staging.yml deploys staging functions. release.yml and rollback.yml deploy production functions.
 # Usage: deploy-edge-functions.sh <project ref> [--present-only]
 #
 # The functions are named: each checks its own caller (the mail functions a secret key, health

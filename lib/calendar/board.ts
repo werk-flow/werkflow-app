@@ -206,10 +206,15 @@ export type CapacityState = 'off' | 'free' | 'partial' | 'full' | 'overbooked';
 /** Fifteen minutes of slack keep a full day from reading as overbooked. */
 const FULL_TOLERANCE_MINUTES = 15;
 
+/** Work over the target, and any work where the target is zero. */
+function exceedsTarget(plannedMinutes: number, targetMinutes: number): boolean {
+  if (plannedMinutes <= 0) return false;
+  return targetMinutes === 0 || plannedMinutes > targetMinutes + FULL_TOLERANCE_MINUTES;
+}
+
 function deriveCapacityState(day: CalendarBoardDay, plannedMinutes: number): CapacityState {
   if (plannedMinutes <= 0) return day.targetMinutes === 0 ? 'off' : 'free';
-  if (day.targetMinutes === 0) return 'overbooked';
-  if (plannedMinutes > day.targetMinutes + FULL_TOLERANCE_MINUTES) return 'overbooked';
+  if (exceedsTarget(plannedMinutes, day.targetMinutes)) return 'overbooked';
   if (plannedMinutes >= day.targetMinutes - FULL_TOLERANCE_MINUTES) return 'full';
   return 'partial';
 }
@@ -222,9 +227,10 @@ const CAPACITY_STATE_LABELS: Record<CapacityState, string> = {
   overbooked: 'überbucht',
 };
 
+const HOURS_FORMAT = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
 export function formatShortHours(minutes: number): string {
-  const hours = minutes / 60;
-  return `${hours.toLocaleString('de-DE', { maximumFractionDigits: 1 })} h`;
+  return `${HOURS_FORMAT.format(minutes / 60)} h`;
 }
 
 /** The sentence behind a capacity cell, for hover and for assistive technology. */
@@ -242,8 +248,54 @@ function describeCapacity(day: CalendarBoardDay, plannedMinutes: number): string
   return `${CAPACITY_STATE_LABELS[state]}: ${planned} von ${target} geplant${suffix}`;
 }
 
+/** Whether the board prints a day's planned hours: every working day in „Komfortabel“, else only a day over its target. */
+export function showsDayHours(
+  day: CalendarBoardDay | undefined,
+  state: CapacityState,
+  compact: boolean,
+): boolean {
+  return day !== undefined && state !== 'off' && (!compact || state === 'overbooked');
+}
+
+/** A person's planned and target hours over the days shown. */
+type PlannedHoursTotal = { plannedMinutes: number; targetMinutes: number; overbooked: boolean };
+
+/** The total of the days shown; null when no target is known for any of them. */
+export function plannedHoursTotal(
+  employeeRecordId: string,
+  dates: readonly string[],
+  days: ReadonlyMap<string, CalendarBoardDay>,
+  planned: ReadonlyMap<string, number>,
+): PlannedHoursTotal | null {
+  let known = false;
+  let plannedMinutes = 0;
+  let targetMinutes = 0;
+  for (const date of dates) {
+    const key = boardDayKey(employeeRecordId, date);
+    const day = days.get(key);
+    known ||= day !== undefined;
+    plannedMinutes += planned.get(key) ?? 0;
+    targetMinutes += day?.targetMinutes ?? 0;
+  }
+  if (!known) return null;
+  return { plannedMinutes, targetMinutes, overbooked: exceedsTarget(plannedMinutes, targetMinutes) };
+}
+
+/** „31/39 Std.“, the short form beside the week's bar, and the sentence behind it. */
+export function describePlannedHours({ plannedMinutes, targetMinutes, overbooked }: PlannedHoursTotal): {
+  label: string;
+  description: string;
+} {
+  const planned = HOURS_FORMAT.format(plannedMinutes / 60);
+  const target = HOURS_FORMAT.format(targetMinutes / 60);
+  return {
+    label: `${planned}/${target} Std.`,
+    description: `${planned} von ${target} Std. geplant${overbooked ? ', überbucht' : ''}`,
+  };
+}
+
 /** What one person-day of the board says: its capacity, whether it is off, and the sentence behind it. */
-export type BoardCellCapacity = { state: CapacityState; off: boolean; description: string };
+type BoardCellCapacity = { state: CapacityState; off: boolean; description: string };
 
 /**
  * A person-day of the board. A day the person cannot be planned (before

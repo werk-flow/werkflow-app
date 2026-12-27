@@ -110,7 +110,11 @@ function readTree(): Tree {
     (route): [string, string] => {
       const file = `app/${route}`;
       if (!route.endsWith('.tsx')) return [route, ''];
-      const imported = codeImportedFiles(file, readFileSync(join(SOURCES, file), 'utf8'), SOURCES);
+      const source = readFileSync(join(SOURCES, file), 'utf8');
+      const imported = codeImportedFiles(file, source, SOURCES);
+      // A redirect shows its destination's screen. Follow only the fallback's direct return to Heute.
+      if (route === '+not-found.tsx' && /return <Redirect href="\/" \/>;\s*}\s*$/.test(source))
+        imported.push('app/(app)/(heute)/index.tsx');
       return [
         route,
         [file, ...imported.filter((module) => existsSync(join(SOURCES, module)))].map(codeOf).join('\n'),
