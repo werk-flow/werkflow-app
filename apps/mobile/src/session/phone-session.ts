@@ -219,16 +219,8 @@ export function usePack(jobId: string): PackState {
 export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
 
-/** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
-function useUnsentTimeWaits(): boolean {
-  const [waits, setWaits] = useState(false);
-  useEffect(() => outboxStore.watchAny(setWaits), []);
-  return waits;
-}
-
 /** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useHeldWork() {
-  const time = useUnsentTimeWaits();
   const [held, setHeld] = useState<readonly WorkKind[]>([]);
   const [failed, setFailed] = useState(false);
   const retry = useRef<() => Promise<void>>(async () => undefined);
@@ -247,7 +239,7 @@ export function useHeldWork() {
     };
   }, []);
   return {
-    held: [...(time ? ['time' as const] : []), ...held.filter((kind) => kind !== 'time')],
+    held,
     failed,
     retry: () => retry.current(),
   };

@@ -301,6 +301,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       const [isUpload, documentId] = UPLOAD_PATH.exec(path) ?? [];
       if (isUpload) {
         const answer = documentId ? reports.stateOf(documentId) : reports.ticket(await bodyOf(request));
+        if (answer && 'code' in answer) return json(response, 409, answer);
         return answer ? json(response, 200, answer) : json(response, 403, FORBIDDEN);
       }
 

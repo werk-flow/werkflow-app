@@ -1,5 +1,6 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
 import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { createStandInReports } from '../e2e/stand-in-reports';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import {
   FIELD_SYNC_OPERATIONS_PATH,
@@ -435,42 +436,84 @@ test('the stand-in rejects a foreign author, another organization and a revoked 
   if (!binding) throw new Error('No session');
   const { userId, organizationId } = binding;
   const capturedAt = '2026-12-24T11:00:00Z';
-  const save = (authorId: string, organization: string | null) =>
-    client.request(
+  const operationId = crypto.randomUUID();
+  const payload = {
+    authorId: userId,
+    jobId: 'c0000000-0000-4000-8000-000000000001',
+    artifactId: crypto.randomUUID(),
+    revisionId: crypto.randomUUID(),
+    title: 'Pumpe getauscht',
+    content: { performedWork: 'Pumpe ersetzt.' },
+    kind: 'work_report',
+    visibility: 'internal_only',
+    capturedAt,
+    photos: [],
+  };
+  const operation = {
+    kind: WORK_ARTIFACT_DRAFT_KIND,
+    operationId,
+    capturedAt,
+    sentAt: capturedAt,
+    actorUserId: userId,
+    organizationId,
+    payload,
+  };
+  const save = async (change: Record<string, unknown>, outcome: string, code = outcome) => {
+    const reply = await client.request(
       binding,
       {
         path: FIELD_SYNC_OPERATIONS_PATH,
         method: 'POST',
-        body: JSON.stringify({
-          operations: [
-            {
-              kind: WORK_ARTIFACT_DRAFT_KIND,
-              operationId: crypto.randomUUID(),
-              capturedAt,
-              sentAt: capturedAt,
-              actorUserId: userId,
-              organizationId: organization,
-              payload: {
-                authorId,
-                jobId: 'c0000000-0000-4000-8000-000000000001',
-                artifactId: crypto.randomUUID(),
-                revisionId: crypto.randomUUID(),
-                title: 'Pumpe getauscht',
-                content: { performedWork: 'Pumpe ersetzt.' },
-                kind: 'work_report',
-                visibility: 'internal_only',
-                capturedAt,
-                photos: [],
-              },
-            },
-          ],
-        }),
+        body: JSON.stringify({ operations: [{ ...operation, ...change }] }),
       },
       z.unknown(),
     );
-  const refused = { value: { results: [FORBIDDEN] } };
-  expect(await save(crypto.randomUUID(), organizationId)).toMatchObject(refused);
-  expect(await save(userId, crypto.randomUUID())).toMatchObject(refused);
+    expect(reply).toMatchObject({
+      value: { results: [{ operationId: change.operationId ?? operationId, outcome, code }] },
+    });
+  };
+  await save({ payload: { ...payload, authorId: crypto.randomUUID() } }, 'retry', 'unauthenticated');
+  await save({ actorUserId: crypto.randomUUID() }, 'retry', 'unauthenticated');
+  await save({ organizationId: crypto.randomUUID() }, 'rejected', 'organization_mismatch');
+  await save({}, 'accepted');
+  await save({}, 'replayed');
+  await save(
+    { payload: { ...payload, photos: [{ documentId: crypto.randomUUID(), linkId: crypto.randomUUID() }] } },
+    'rejected',
+    'idempotency_conflict',
+  );
   await network(true, '&revoked=true');
-  expect(await save(userId, organizationId)).toMatchObject(refused);
+  await save({}, 'replayed');
+  await save({ operationId: crypto.randomUUID() }, 'rejected', 'forbidden');
+});
+
+test('a ticket renewal preserves uploaded bytes and cannot replace a registered photo', () => {
+  const userId = crypto.randomUUID(),
+    organizationId = crypto.randomUUID(),
+    jobId = crypto.randomUUID(),
+    documentId = crypto.randomUUID();
+  const reports = createStandInReports('https://example.test', { userId, organizationId }, () => true);
+  const ticket = () => reports.ticket({ jobId, documentId, contentType: 'image/jpeg', sizeBytes: 3 });
+  ticket();
+  reports.store(documentId, new Uint8Array([0xff, 0xd8, 0xff]));
+  ticket();
+  expect(reports.stateOf(documentId)?.state).toBe('uploaded');
+  const capturedAt = '2026-12-24T11:00:00Z';
+  const register = (uploaderId: string) =>
+    reports.take({
+      operations: [
+        {
+          kind: DOCUMENT_REGISTER_KIND,
+          operationId: documentId,
+          capturedAt,
+          sentAt: capturedAt,
+          organizationId,
+          payload: { documentId, jobId, uploaderId, fileName: 'Foto.jpg' },
+        },
+      ],
+    }).results[0];
+  expect(register(crypto.randomUUID())).toMatchObject({ outcome: 'retry', code: 'unauthenticated' });
+  expect(register(userId)?.code).toBe('accepted');
+  expect(ticket()).toMatchObject({ code: 'idempotency_conflict' });
+  expect(reports.stateOf(documentId)?.state).toBe('registered');
 });

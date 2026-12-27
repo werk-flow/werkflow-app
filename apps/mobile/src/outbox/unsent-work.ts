@@ -43,7 +43,7 @@ const COUNT = placeOfEach(
 const HELD = placeOfEach((kind, { from }) => `SELECT '${kind}' AS kind WHERE EXISTS (SELECT 1 FROM ${from})`);
 
 /** What waits on this phone, of every kind in one shape. A new kind of work gets its place here. */
-export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'isStopped'>) {
+export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'isStopped' | 'subscribe'>) {
   const held = (): Promise<WorkKind[]> =>
     device.use(async (database) =>
       z
@@ -97,12 +97,14 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
         if (active) show(kinds);
       };
       const unsubscribe = subscribe(retry);
+      const stopTime = time.subscribe(retry);
       void retry();
       return {
         retry,
         end: () => {
           active = false;
           unsubscribe();
+          stopTime();
         },
       };
     },

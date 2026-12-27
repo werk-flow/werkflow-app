@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DOCUMENT_REGISTER_KIND,
   fieldSyncBatchSchema,
@@ -9,13 +10,18 @@ import {
   documentRegisterPayloadSchema,
   jobPhotoUploadTicketRequestSchema,
 } from '@werkflow/contracts/uploads';
-import { workArtifactDraftSchema } from '@werkflow/contracts/work-artifact-draft';
+import {
+  workArtifactDraftSchema,
+  type WorkArtifactDraftInput,
+} from '@werkflow/contracts/work-artifact-draft';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 
 // The photos and Arbeitsnachweise of one person in one organization. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
 
 type Upload = { jobId: string; contentType: string; start: string | null; registered: boolean };
+const CONFLICT: FieldSyncVerdict = { outcome: 'rejected', code: 'idempotency_conflict' };
+const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 const ACCEPTED: FieldSyncVerdict = { outcome: 'accepted', code: 'accepted' };
 const REPLAYED: FieldSyncVerdict = { outcome: 'replayed', code: 'replayed' };
 const INVALID: FieldSyncVerdict = { outcome: 'rejected', code: 'invalid' };
@@ -27,44 +33,41 @@ export function createStandInReports(
   allowed: (jobId: string) => boolean,
 ) {
   const uploads = new Map<string, Upload>();
-  const reports = new Map<
-    string,
-    { jobId: string; artifactId: string; kind: string; title: string; photos: number }
-  >();
+  const reports = new Map<string, { capturedAt: string; draft: WorkArtifactDraftInput }>();
 
   function write(operation: unknown): FieldSyncVerdict & { operationId: string } {
-    const { operationId, kind, payload, actorUserId, organizationId } =
+    const { operationId, kind, payload, actorUserId, organizationId, capturedAt } =
       fieldSyncEnvelopeSchema.parse(operation);
     const denied = { operationId, ...FORBIDDEN };
-    if (organizationId !== owner.organizationId || (actorUserId && actorUserId !== owner.userId))
-      return denied;
+    if (organizationId !== owner.organizationId)
+      return { operationId, outcome: 'rejected', code: 'organization_mismatch' };
+    const wrongPerson = { operationId, ...UNAUTHENTICATED };
+    if (actorUserId && actorUserId.toLowerCase() !== owner.userId.toLowerCase()) return wrongPerson;
     if (kind === DOCUMENT_REGISTER_KIND) {
       const { documentId, jobId, uploaderId } = documentRegisterPayloadSchema.parse(payload);
       const upload = uploads.get(documentId);
-      if (uploaderId !== owner.userId || !allowed(jobId) || (upload && upload.jobId !== jobId)) return denied;
+      if (uploaderId !== owner.userId) return wrongPerson;
+      if (!allowed(jobId) || (upload && upload.jobId !== jobId)) return denied;
       if (!upload?.start) return { operationId, outcome: 'retry', code: 'upload_missing' };
       if (upload.registered) return { operationId, ...REPLAYED };
       upload.registered = true;
       return { operationId, ...ACCEPTED };
     }
     if (kind !== WORK_ARTIFACT_DRAFT_KIND) throw new Error(`The stand-in writes no ${kind}.`);
-    const {
-      jobId,
-      artifactId,
-      kind: artifact,
-      title,
-      photos,
-      authorId,
-    } = workArtifactDraftSchema.parse(payload);
-    if (authorId !== owner.userId || !allowed(jobId)) return denied;
-    if (reports.has(operationId)) return { operationId, ...REPLAYED };
+    const draft = workArtifactDraftSchema.parse(payload);
+    const { authorId, jobId, photos } = draft;
+    if (authorId !== owner.userId) return wrongPerson;
+    const previous = reports.get(operationId);
+    if (previous)
+      return { operationId, ...(isDeepStrictEqual(previous, { capturedAt, draft }) ? REPLAYED : CONFLICT) };
+    if (!allowed(jobId)) return denied;
     if (
       !photos.every(
         ({ documentId }) => uploads.get(documentId)?.registered && uploads.get(documentId)?.jobId === jobId,
       )
     )
       return { operationId, ...INVALID };
-    reports.set(operationId, { jobId, artifactId, kind: artifact, title, photos: photos.length });
+    reports.set(operationId, { capturedAt, draft });
     return { operationId, ...ACCEPTED };
   }
 
@@ -72,7 +75,9 @@ export function createStandInReports(
     ticket(body: unknown) {
       const { documentId, contentType, jobId } = jobPhotoUploadTicketRequestSchema.parse(body);
       if (!allowed(jobId)) return null;
-      uploads.set(documentId, { jobId, contentType, start: null, registered: false });
+      const existing = uploads.get(documentId);
+      if (existing?.registered) return CONFLICT;
+      if (!existing) uploads.set(documentId, { jobId, contentType, start: null, registered: false });
       return {
         documentId,
         contentType,
@@ -84,6 +89,7 @@ export function createStandInReports(
     store(documentId: string, bytes: Uint8Array): boolean {
       const upload = uploads.get(documentId);
       if (upload && !allowed(upload.jobId)) return false;
+      if (upload?.registered) return false;
       if (upload) upload.start = Buffer.from(bytes.subarray(0, 3)).toString('hex');
       return upload !== undefined;
     },
@@ -108,17 +114,20 @@ export function createStandInReports(
     /** The reports of a job as its work pack lists them. */
     evidenceOf: (jobId: string): FieldWorkPack['evidence']['items'] =>
       [...reports.values()]
-        .filter((report) => report.jobId === jobId)
-        .map(({ artifactId, kind, title }) => ({
+        .filter(({ draft }) => draft.jobId === jobId)
+        .map(({ draft: { artifactId, revisionId, kind, title } }) => ({
           id: artifactId,
-          revisionId: artifactId,
+          revisionId,
           kind,
           status: 'draft',
           title,
         })),
     /** What arrived, for a flow. `jpeg` says whether each photo is one, by its name and by its bytes. */
     arrived: () => ({
-      reports: [...reports.values()].map(({ title, photos }) => ({ title, photos })),
+      reports: [...reports.values()].map(({ draft: { title, photos } }) => ({
+        title,
+        photos: photos.length,
+      })),
       photos: [...uploads.values()].filter(({ registered }) => registered).length,
       jpeg: [...uploads.values()].every(
         ({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff',

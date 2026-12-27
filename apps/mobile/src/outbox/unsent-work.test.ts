@@ -151,7 +151,9 @@ test('one refused photo does not hide a sibling that can still go', async () => 
 });
 
 test('a failed notice read is visible and can be retried while blocked', async () => {
-  const { phone, work, reportStore } = app();
+  const { phone, work, reportStore, signIn, server, outbox, press } = app();
+  await signIn('anna');
+  server.reply = () => 'cut';
   await reportStore.write(anna, {
     reportId: REPORT,
     jobId: JOB,
@@ -170,5 +172,10 @@ test('a failed notice read is visible and can be retried while blocked', async (
   phone.database.phone.meddle = () => undefined;
   await notice.retry();
   expect(seen).toEqual([null, ['reports']]);
+  await outbox.save(press('switch', BREAK));
+  await quiet();
+  expect(seen.at(-1)).toEqual(['time', 'reports']);
+  await notice.retry();
+  expect(seen.at(-1)).toEqual(['time', 'reports']);
   notice.end();
 });
