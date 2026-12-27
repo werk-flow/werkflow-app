@@ -2,9 +2,7 @@
 
 import { useState } from 'react';
 
-import { useKindSeriesGroup } from '@/components/settings/invoice-kind-series';
 import {
-  GroupCard,
   InvoiceCheckbox,
   NumberSeriesList,
   NumberSeriesRow,
@@ -14,7 +12,7 @@ import {
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
 import { useSavedValues } from '@/components/settings/use-saved-values';
-import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { ErrorText } from '@/components/ui/error-text';
@@ -147,7 +145,7 @@ function useSeriesSave({ organizationId, series, numberYear, run, isPending, onS
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || event.currentTarget.closest('[inert]')) return;
     const parsed = parseSeriesForm(form, idOf, numberYear);
     setErrors({});
     if (!parsed.ok) return showErrors(parsed.errors);
@@ -261,7 +259,10 @@ function SeriesDisclosure(props: SeriesDisclosureProps) {
         key={
           series ? `${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}` : numberYear
         }
-        {...props}
+        organizationId={props.organizationId}
+        series={series}
+        numberYear={numberYear}
+        removal={props.removal}
         run={run}
         isPending={isPending}
         onSaved={() => setSaved((count) => count + 1)}
@@ -384,23 +385,11 @@ function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps)
   );
 }
 
-/** Another organization mounts new forms. */
-function numberSeriesGroup(props: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
-  const content = <NumberSeries key={props.organizationId} {...props} />;
-  return { ...(props.canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
-}
-
-/** Einstellungen → Rechnungen: the number series, and the series of each kind. Büro reads both. */
-export function InvoiceNumberSeriesSettings(props: NumberSeriesProps) {
-  const kinds = useKindSeriesGroup(props);
-  return (
-    <>
-      <GroupCard>
-        <FormGroupBody {...numberSeriesGroup(props)} primary={false} />
-      </GroupCard>
-      <GroupCard>
-        <FormGroupBody {...kinds} primary={false} />
-      </GroupCard>
-    </>
-  );
+export function numberSeriesGroup({
+  organizationId,
+  numbering,
+  canEdit,
+}: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
+  const content = <NumberSeries organizationId={organizationId} numbering={numbering} canEdit={canEdit} />;
+  return { ...(canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
 }

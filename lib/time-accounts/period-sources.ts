@@ -75,7 +75,7 @@ export function getBerlinInstant(localDateTime: string): string {
   return resolved.instant.toISOString();
 }
 
-/** Where recorded time is read from: one day before the period, so time over its first midnight pairs. */
+/** The first day's rest check needs the preceding day's last end. */
 function dayBeforePeriod(bounds: PeriodBounds): string {
   return getBerlinInstant(`${addLocalDays(bounds.start, -1)}T00:00`);
 }
@@ -471,9 +471,7 @@ function groupRecordedTimeByEmployee(
   const to = new Date(endInstant);
   const { entries, uncorrected } = readCorrectedSessions({
     segments: segments.map((row) => ({ row, segment: toTimeSegmentFact(row) })),
-    olderEntries: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id === null)),
-    // The clock writes an operation id only on an entry that ends older time.
-    handOvers: toLegacyEntries(legacyRows.filter(({ operation_id }) => operation_id !== null)),
+    olderEntries: toLegacyEntries(legacyRows),
     applications,
     organizationId: context.orgId,
     userByEmployee: new Map(employees.map((employee) => [employee.id, employee.user_id ?? employee.id])),
