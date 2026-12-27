@@ -66,7 +66,7 @@ export function CalendarGrid({
 }
 
 // A stable mount ref runs before paint. Changing a filter or the data in a
-// mounted week must never take the user back to today after a manual scroll.
+// mounted week must never take the user back to its day after a manual scroll.
 function revealWeekDay(column: HTMLDivElement | null): void {
   const viewport = column?.closest<HTMLElement>('[data-calendar-scroll-container], [data-loading-week]');
   if (!column || !viewport) return;
@@ -96,6 +96,8 @@ export const CalendarGridHead = memo(function CalendarGridHead({
   labels?: ReadonlyMap<string, string>;
   loading?: 'rows' | 'dates';
 }): ReactElement {
+  // A week without today opens on its first day, not where today put the week before it.
+  const opensOn = columns.length <= 7 ? (columns.find((column) => column.isToday) ?? columns[0]) : undefined;
   return (
     <div
       role="row"
@@ -122,7 +124,7 @@ export const CalendarGridHead = memo(function CalendarGridHead({
         return (
           <div
             key={column.date}
-            ref={today && columns.length <= 7 ? revealWeekDay : undefined}
+            ref={column === opensOn && loading !== 'dates' ? revealWeekDay : undefined}
             role="columnheader"
             {...(loading ? {} : { 'data-board-column': column.date })}
             className={cn(
