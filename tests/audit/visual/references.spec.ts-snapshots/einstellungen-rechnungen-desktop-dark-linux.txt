@@ -47,6 +47,8 @@ Dokumente & Briefpapier
 Angebote als PDF
 Rechnungen
 Nummernkreis und Zahlungsziel
+Buchhaltung
+Angaben der Steuerberatung
 Großhändler
 Zugänge für Shop und Preise
 Kalender
@@ -71,6 +73,7 @@ RE-2026-001
 ·
 Für Rechnung, Anzahlungsrechnung, Abschlagsrechnung, Schlussrechnung
 Bearbeiten
+, Nummernkreis Standard
 Nummernkreis hinzufügen
 Nummernkreis je Rechnungsart
 Jede Rechnung erhält ihre Nummer aus dem Nummernkreis ihrer Art. Eine Stornorechnung bleibt im Nummernkreis der Rechnung, die sie storniert.
@@ -84,4 +87,9 @@ Schlussrechnung
 Standard
 Speichern
 Zahlungsbedingungen für neue Entwürfe
+Zahlungsziel in Tagen
+*
+Pflichtfeld
+Skonto in %
+Skontofrist in Tagen
 Nicht eingestempelt

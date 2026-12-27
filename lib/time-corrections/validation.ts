@@ -51,17 +51,23 @@ export const submitTimeCorrectionSchema = z.object({
   reason: z.string().trim().min(3).max(2000),
   /**
    * For an approved correction, `factId` names the applied fact whose interval
-   * changes. `version` is the source's version the proposal was built on, as
+   * changes. For live time, `originalTimestamp` names the opened entry of an
+   * edit by its recorded time: a shift over midnight has several entries of
+   * one type. `version` is the source's version the proposal was built on, as
    * the phone's own time read gives it; when present, another version is a
    * stale source and files nothing.
    */
   source: timeCorrectionSourceInputSchema
     .extend({
       factId: z.string().min(1).max(200).optional(),
+      originalTimestamp: z.iso.datetime({ offset: true }).optional(),
       version: z.string().min(1).max(200).optional(),
     })
     .nullable(),
-  proposedFacts: z.array(timeCorrectionFactInputSchema).max(20),
+  proposedFacts: z
+    .array(timeCorrectionFactInputSchema)
+    .max(20)
+    .refine((facts) => new Set(facts.map((fact) => fact.factId)).size === facts.length),
   operationId: uuidSchema,
   calendarAdjustment: z.array(calendarBoundarySchema).min(2).max(20).optional(),
 });

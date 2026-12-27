@@ -238,8 +238,8 @@ export function localSchemaChangeRefusal(
 /**
  * The sync's `migration up`. Main's migrations land in merge order, but their versions are
  * authoring timestamps, so a merged migration often carries a version older than the ledger's
- * newest, and the CLI applies that one only with `--include-all` (DEV and PROD apply them the same
- * way, werk-flow/werkflow-planning#427). The sync passes it every time: it runs only after
+ * newest. As on staging and production, that requires `--include-all`
+ * (werk-flow/werkflow-planning#427). The sync passes it every time: it runs only after
  * `syncDecision` found nothing on the stack that main lacks, so the flag applies main's merged
  * migrations and nothing else, and plain `migration up` would refuse only that routine case.
  */

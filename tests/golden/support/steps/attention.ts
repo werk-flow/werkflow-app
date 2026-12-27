@@ -28,6 +28,17 @@ export async function openAufgaben(page: Page): Promise<void> {
   });
 }
 
+export async function showOwnRequests(page: Page): Promise<void> {
+  const main = page.getByRole('main');
+  const own = main.getByRole('tab', { name: /Meine Anträge/ });
+  await ((await own.isVisible()) ? own : main.getByRole('tab', { name: /Zu erledigen/ })).click();
+}
+
+export async function showNotifications(page: Page): Promise<void> {
+  const main = page.getByRole('main');
+  await main.getByRole('tab', { name: /Benachrichtigungen|Mitteilungen/ }).click();
+}
+
 /** The start pages of /dashboard that show Aufgaben, by their heading (E8). */
 const START_PAGE_HEADINGS = {
   office: 'Was jetzt ansteht',

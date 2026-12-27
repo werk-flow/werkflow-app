@@ -10686,6 +10686,33 @@ export type Database = {
           },
         ];
       };
+      open_item_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "open_item_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_change_lines: {
         Row: {
           acceptance_id: string;
@@ -14992,6 +15019,50 @@ export type Database = {
             columns: ["reporter_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profile_signals: {
+        Row: {
+          id: string;
+          member_id: string | null;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id: string;
+          member_id?: string | null;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          member_id?: string | null;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profile_signals_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profile_signals_member_id_organization_id_fkey";
+            columns: ["member_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+          {
+            foreignKeyName: "profile_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -25482,6 +25553,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_accounting_mapping: {
+        Args: { p_actor_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_artifact_extra_state: {
         Args: { p_artifact_id: string; p_organization_id: string };
         Returns: Json;
@@ -25589,6 +25664,14 @@ export type Database = {
       };
       get_offer_with_revisions: {
         Args: { p_offer_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      get_open_item_figures: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
         Returns: Json;
       };
       get_order_extra_rate_inputs: {
@@ -26418,6 +26501,19 @@ export type Database = {
           p_page_size?: number;
           p_search?: string;
           p_view?: string;
+        };
+        Returns: Json;
+      };
+      list_open_item_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_overdue_only?: boolean;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_side: string;
+          p_today?: string;
         };
         Returns: Json;
       };
@@ -28541,6 +28637,17 @@ export type Database = {
           p_sources: Json;
         };
         Returns: Json;
+      };
+      save_accounting_mapping: {
+        Args: {
+          p_accounts: Json;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_settings: Json;
+        };
+        Returns: number;
       };
       save_ai_offer_draft: {
         Args: {

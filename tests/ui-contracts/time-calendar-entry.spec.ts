@@ -103,6 +103,32 @@ for (const timezoneId of ['Europe/Berlin', 'America/New_York', 'Pacific/Kiritima
       });
     }
 
+    test('typing midnight closes the block day and changing it back stays on that day', async ({ page }) => {
+      const dialog = await editBlock(page, { ...LATE_BLOCK, clock_out: '2026-07-15T22:00:00.000Z' });
+      const end = field(dialog, 'Arbeitsende');
+      await typeInto(page, end, ['2', '3', '3', '0']);
+      await end.blur();
+      await typeInto(page, end, ['0', 'ArrowRight', '0']);
+      await end.blur();
+      await expect(end).toHaveText('00:00');
+      await typeInto(page, end, ['2', '3', '3', '0']);
+      expect(await save(page, dialog)).toEqual({ clock_out: '2026-07-15T21:30:00.000Z' });
+    });
+
+    test('a typed midnight break end and clock-out move to the end of the picked day', async ({ page }) => {
+      const dialog = await editBlock(page, LATE_BLOCK);
+      for (const name of ['Arbeitsende', 'Pausenende'])
+        await typeInto(page, field(dialog, name), ['0', 'ArrowRight', '0']);
+      await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
+      await expectShown(dialog, '16.07.2026', ['13:00', '16:00', '00:00', '00:00']);
+      expect(await save(page, dialog)).toEqual({
+        clock_in: '2026-07-16T11:00:00.000Z',
+        break_start: '2026-07-16T14:00:00.000Z',
+        break_end: '2026-07-16T22:00:00.000Z',
+        clock_out: '2026-07-16T22:00:00.000Z',
+      });
+    });
+
     test('shows the Berlin day of a block that starts after noon', async ({ page }) => {
       const dialog = await editBlock(page, LATE_BLOCK);
       await expectShown(dialog, '15.07.2026', ['13:00', '16:00', '16:30', '21:00']);
@@ -462,11 +488,24 @@ test('a block that ends with its break keeps its working time when the break end
   page,
 }) => {
   const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' });
+  await expect(dialog.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
   await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
   await expectWorkTime(dialog, '4 Std. 45 Min.');
   await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
   await expect(field(dialog, 'Datum des Arbeitsblocks')).toHaveText('15.01.2026');
   await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+test('automatic breaks do not give a closed job the live notice', async ({ page }) => {
+  const dialog = await editBlock(page, {
+    ...DAY,
+    ...NOON_BREAK,
+    jobAfterBreak: 'contract-other-job',
+    automaticBreak: true,
+  });
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog.getByRole('button', { name: 'Bearbeiten' })).toBeVisible();
+  await expect(dialog.getByText('Noch aktiv')).toHaveCount(0);
 });
 
 for (const { name, breakStart, workTime } of [

@@ -23,7 +23,7 @@ import {
   OrganizationGeneralFacts,
 } from '@/components/settings/organization-parts';
 import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useSaveChangesSubmit } from '@/components/settings/use-save-changes-submit';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import type { FormGroupProps } from '@/components/shared/form-body';

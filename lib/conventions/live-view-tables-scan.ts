@@ -9,6 +9,15 @@ import { withoutInnerGroups } from './route-groups';
 
 type LiveTableFinding = { file: string; line: number; hook: string; missing: string[]; site: string };
 
+// Keep the gap keys tied to the source read, even when it signals through another table.
+export function subscriptionForRead(source: string): string {
+  return source === 'profiles' ? 'profile_signals' : source;
+}
+
+function missingLiveSources(sources: ReadonlySet<string>, subscriptions: ReadonlySet<string>): string[] {
+  return [...sources].filter((source) => !subscriptions.has(subscriptionForRead(source))).sort();
+}
+
 /** Tier 2 dependency probe. It reads source only, never the database. */
 export function liveTableProbe(input: {
   files: readonly string[];
@@ -45,7 +54,7 @@ export function liveTableProbe(input: {
         if (sites.has(site)) throw new Error(`${site}: give each live view a distinct variable binding`);
         sites.add(site);
         if (!view.read) throw new Error(`${file}: give useLiveView a statically traceable read`);
-        const missing = [...readers.tables(view.read)].filter((table) => !view.tables.has(table)).sort();
+        const missing = missingLiveSources(readers.tables(view.read), view.tables);
         if (missing.length)
           findings.push({
             file,
@@ -67,7 +76,7 @@ export function liveTableProbe(input: {
       if (!root) continue;
       const coverage = routeSubscriptions(program, root);
       if (!coverage.refreshes) continue;
-      const missing = [...readers.tables(root, true)].filter((table) => !coverage.tables.has(table)).sort();
+      const missing = missingLiveSources(readers.tables(root, true), coverage.tables);
       if (!missing.length) continue;
       findings.push({
         file: source.fileName,

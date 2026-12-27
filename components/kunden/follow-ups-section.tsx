@@ -1,16 +1,17 @@
 'use client';
 
-import Link from 'next/link';
-import { CalendarClock, Check, ExternalLink, Pencil, Plus, X } from 'lucide-react';
+import { Check, Pencil, Plus, X } from 'lucide-react';
+import { Section } from '@/components/shared/section';
 import { Marker } from '@/components/ui/marker';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { TextLink } from '@/components/ui/text-link';
 import { isFollowUpOverdue } from '@/lib/customer-relationships/resolution';
 import type { ClientFollowUp } from '@/lib/customer-relationships/types';
 import { FOLLOW_UP_LIST_ID } from './use-follow-up-editor';
-import { formatBerlinDateTime } from '@/lib/utils';
+import { cn, formatBerlinDateTime } from '@/lib/utils';
 
 interface FollowUpsSectionProps {
   openFollowUps: ClientFollowUp[];
@@ -23,42 +24,57 @@ interface FollowUpsSectionProps {
   onTransitionFollowUp: (followUp: ClientFollowUp, status: 'completed' | 'cancelled') => void;
 }
 
+/** The customer's follow-ups; the page's next step repeats the earliest open one. */
 export function FollowUpsSection(props: FollowUpsSectionProps) {
   const { open, historic } = renderFollowUps(props);
   return (
-    <section id="nachfassaktionen" className="scroll-mt-4 space-y-3" aria-labelledby="follow-ups-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 id="follow-ups-heading" className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarClock className="size-4 text-muted-foreground" />
-            Nachfassaktionen
-            <InlinePending active={props.isBusy(FOLLOW_UP_LIST_ID)} />
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Sichtbare nächste Schritte mit Zuständigkeit und Fälligkeit.
-          </p>
-        </div>
-        <Button size="sm" className="gap-1.5" onClick={props.onCreateFollowUp}>
-          <Plus className="size-3.5" />
-          Nachfassaktion anlegen
-        </Button>
-      </div>
-
-      {open.length === 0 ? (
-        <EmptyState
-          size="compact"
-          title="Keine offenen Nachfassaktionen."
-          reason="Bei diesem Kunden ist gerade nichts nachzufassen."
-          done
-        />
-      ) : (
-        <div className="divide-y rounded-lg border bg-card" data-testid="customer-follow-ups">
-          {open}
-        </div>
-      )}
-      {historic}
-    </section>
+    <Section
+      title="Nachfassaktionen"
+      {...(open.length > 0 && { count: open.length })}
+      action={{
+        label: 'Anlegen',
+        name: 'Nachfassaktion anlegen',
+        icon: Plus,
+        onClick: props.onCreateFollowUp,
+        pending: props.isBusy(FOLLOW_UP_LIST_ID),
+      }}
+      state={{
+        kind: 'ready',
+        content: (
+          <div className="grid gap-3">
+            {open.length === 0 ? (
+              <EmptyState
+                size="compact"
+                title="Keine offenen Nachfassaktionen."
+                reason="Bei diesem Kunden ist gerade nichts nachzufassen."
+                done
+              />
+            ) : (
+              <div className="divide-y border-y" data-testid="customer-follow-ups">
+                {open}
+              </div>
+            )}
+            {historic}
+          </div>
+        ),
+      }}
+    />
   );
+}
+
+/** The signs a follow-up carries wherever it stands: late, or without a person who can do it. */
+export function FollowUpMarkers({ followUp }: { followUp: ClientFollowUp }) {
+  return (
+    <>
+      {isFollowUpOverdue(followUp.dueAt, followUp.status) && <Marker name="overdue">Überfällig</Marker>}
+      {!followUp.ownerIsActiveManager && <Marker family="waiting">Neu zuweisen</Marker>}
+    </>
+  );
+}
+
+/** „Anna Büro · fällig 10.12.2026, 16:00“ */
+export function followUpDueText(followUp: ClientFollowUp): string {
+  return `${followUp.ownerName} · fällig ${formatBerlinDateTime(followUp.dueAt)}`;
 }
 
 function renderFollowUps({
@@ -94,45 +110,36 @@ function OpenFollowUpRow({
 }: Pick<FollowUpsSectionProps, 'focusedFollowUpId' | 'isBusy' | 'onEditFollowUp' | 'onTransitionFollowUp'> & {
   followUp: ClientFollowUp;
 }) {
-  const overdue = isFollowUpOverdue(followUp.dueAt, followUp.status);
   return (
     <article
-      className={`space-y-2 px-4 py-3 ${focusedFollowUpId === followUp.id ? 'bg-accent' : ''}`}
+      className={cn('flex items-start gap-2 py-2.5', focusedFollowUpId === followUp.id && 'bg-accent')}
       data-follow-up-id={followUp.id}
-      data-overdue={overdue ? 'true' : 'false'}
+      data-overdue={isFollowUpOverdue(followUp.dueAt, followUp.status) ? 'true' : 'false'}
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium">{followUp.title}</p>
-            <InlinePending active={isBusy(followUp.id)} />
-            {overdue && <Marker name="overdue">Überfällig</Marker>}
-            {!followUp.ownerIsActiveManager && <Marker family="waiting">Neu zuweisen</Marker>}
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {followUp.ownerName} · fällig {formatBerlinDateTime(followUp.dueAt)}
-          </p>
-          {followUp.note && <p className="mt-2 text-sm text-muted-foreground">{followUp.note}</p>}
-          {followUp.sourceLabel &&
-            (followUp.sourceHref ? (
-              <Link
-                href={followUp.sourceHref}
-                className="mt-2 inline-flex items-center gap-1 text-xs text-primary-text hover:underline"
-              >
-                Quelle: {followUp.sourceLabel}
-                <ExternalLink className="size-3" />
-              </Link>
-            ) : (
-              <p className="mt-2 text-xs text-muted-foreground">Quelle: {followUp.sourceLabel}</p>
-            ))}
+      <div className="grid min-w-0 flex-1 gap-0.5 text-action wrap-anywhere text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+          <p className="text-sm font-semibold text-foreground">{followUp.title}</p>
+          <InlinePending active={isBusy(followUp.id)} />
+          <FollowUpMarkers followUp={followUp} />
         </div>
-        <OpenFollowUpActions
-          followUp={followUp}
-          isBusy={isBusy}
-          onEditFollowUp={onEditFollowUp}
-          onTransitionFollowUp={onTransitionFollowUp}
-        />
+        <p>{followUpDueText(followUp)}</p>
+        {followUp.note && <p>{followUp.note}</p>}
+        {followUp.sourceLabel && (
+          <p>
+            {followUp.sourceHref ? (
+              <TextLink href={followUp.sourceHref}>Quelle: {followUp.sourceLabel}</TextLink>
+            ) : (
+              `Quelle: ${followUp.sourceLabel}`
+            )}
+          </p>
+        )}
       </div>
+      <OpenFollowUpActions
+        followUp={followUp}
+        isBusy={isBusy}
+        onEditFollowUp={onEditFollowUp}
+        onTransitionFollowUp={onTransitionFollowUp}
+      />
     </article>
   );
 }
@@ -147,7 +154,7 @@ function OpenFollowUpActions({
   followUp: ClientFollowUp;
 }) {
   return (
-    <div className="flex shrink-0 gap-1">
+    <div className="-my-1 flex shrink-0 text-muted-foreground">
       <Button
         variant="ghost"
         size="icon"
@@ -181,21 +188,16 @@ function OpenFollowUpActions({
 /** The completed and cancelled follow-ups behind a disclosure. */
 function HistoricFollowUpList({ historicFollowUps }: { historicFollowUps: ClientFollowUp[] }) {
   return (
-    <FormDisclosure
-      className="rounded-md border px-3 py-2"
-      label={`Abgeschlossene und abgebrochene Nachfassaktionen (${historicFollowUps.length})`}
-    >
-      <div className="divide-y">
+    <FormDisclosure label={`Abgeschlossene und abgebrochene Nachfassaktionen (${historicFollowUps.length})`}>
+      <div className="divide-y border-y text-action text-muted-foreground">
         {historicFollowUps.map((followUp) => (
-          <div key={followUp.id} className="py-2 text-sm">
-            <p className="font-medium">{followUp.title}</p>
-            <p className="text-xs text-muted-foreground">
+          <div key={followUp.id} className="grid gap-0.5 py-2">
+            <p className="font-medium text-foreground">{followUp.title}</p>
+            <p>
               {followUp.status === 'completed' ? 'Erledigt' : 'Abgebrochen'} ·{' '}
               {formatBerlinDateTime(followUp.completedAt ?? followUp.cancelledAt ?? followUp.updatedAt)}
             </p>
-            {followUp.resolutionNote && (
-              <p className="mt-1 text-xs text-muted-foreground">{followUp.resolutionNote}</p>
-            )}
+            {followUp.resolutionNote && <p>{followUp.resolutionNote}</p>}
           </div>
         ))}
       </div>

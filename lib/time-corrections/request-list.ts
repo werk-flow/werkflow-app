@@ -15,11 +15,17 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { PENDING_CORRECTION_STATUSES } from './pending-projection';
+import { readCorrectionSources } from './correction-sources';
+import { correctionSource } from './entry-source';
 import { isEffectiveFact } from './person-corrections';
+import { readDaysOfEntries } from '@/lib/time-tracking/recorded-days';
+import { breakThatEnds } from './shift-end';
+import { personDayKey } from '@/lib/time-tracking/closed-period-dates';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
 import { formatBerlinTime } from '@/lib/utils';
 import { snapshotSegments } from './snapshot-segments';
 import {
+  approvalWorkWithoutEnd,
   isTimeCorrectionSnapshot,
   namesAnotherPerson,
   type CorrectionActivity,
@@ -42,9 +48,16 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 type RequestRow = Tables<'time_correction_requests'>;
 type RevisionRow = Tables<'time_correction_request_revisions'>;
 
-type CallerView = {
+export const approvalCards = { readBreakEnds: readApprovalBreakEnds };
+
+type ListScope = {
+  organizationId: string;
+  approvals?: typeof approvalCards;
   callerUserId: string;
   callerRole: OrgRole;
+};
+
+type CallerView = ListScope & {
   holder: EffectiveResponsibilityHolder | null;
 };
 
@@ -55,13 +68,11 @@ type RequestDetails = {
   revisionByKey: Map<string, RevisionRow>;
 };
 
-export async function readCorrectionRequestList(input: {
-  organizationId: string;
-  callerUserId: string;
-  callerRole: OrgRole;
-  filter: CorrectionListFilter;
-}): Promise<TimeCorrectionListResult> {
-  const { organizationId, callerUserId, callerRole, filter } = input;
+export async function readCorrectionRequestList(
+  input: ListScope & { filter: CorrectionListFilter },
+): Promise<TimeCorrectionListResult> {
+  const { filter, ...scope } = input;
+  const { organizationId, callerUserId, callerRole } = scope;
   const admin = createSupabaseAdminClient();
   // The holder lookup answers null for "not responsible" and for a failed
   // read alike; a failed read must not hide the requests the caller reviews.
@@ -98,9 +109,7 @@ export async function readCorrectionRequestList(input: {
     : roots;
   return hydrateCorrectionRequests({
     admin,
-    organizationId,
-    callerUserId,
-    callerRole,
+    ...scope,
     holder,
     roots: listed,
     recordByUser: state.recordByUser,
@@ -252,13 +261,12 @@ function toCorrectionRequest(
 export async function hydrateCorrectionRequests(
   input: CallerView & {
     admin: AdminClient;
-    organizationId: string;
     roots: RequestRow[];
     /** The employee record each person holds in the organization now (`loadResponsibilityRuntimeState`). */
     recordByUser: ReadonlyMap<string, string>;
   },
 ): Promise<TimeCorrectionListResult> {
-  const { admin, organizationId, roots } = input;
+  const { admin, organizationId, roots, approvals } = input;
   if (!roots.length) return { success: true, requests: [] };
   const details = await readRequestDetails(admin, organizationId, roots);
   if (!details) return { success: false, error: 'fetch_failed' };
@@ -279,14 +287,23 @@ export async function hydrateCorrectionRequests(
     }
     requests.push(hydrated);
   }
-  const jobLabels = await readJobLabels(admin, organizationId, requests);
-  if (!jobLabels) return { success: false, error: 'fetch_failed' };
+  const [jobLabels, ends] = await Promise.all([
+    readJobLabels(admin, organizationId, requests),
+    approvals?.readBreakEnds(admin, organizationId, requests, input.recordByUser).catch((error: unknown) => {
+      logReadFailure('getTimeCorrectionRequests: break lookup failed', error);
+      return null;
+    }) ?? new Map<TimeCorrectionSnapshot, string>(),
+  ]);
+  if (!jobLabels || !ends) return { success: false, error: 'fetch_failed' };
   const activities = (snapshot: TimeCorrectionSnapshot): CorrectionActivity[] =>
-    snapshotSegments(snapshot.facts).map((segment) => ({
-      times: `${formatBerlinTime(segment.startedAt)}–${segment.endedAt ? formatBerlinTime(segment.endedAt) : 'offen'}`,
-      kind: TIME_ACTIVITY_LABELS[segment.activityKind],
-      job: segment.jobId ? (jobLabels.get(segment.jobId) ?? null) : null,
-    }));
+    snapshotSegments(snapshot.facts).map((segment) => {
+      const until = segment.endedAt ?? ends.get(snapshot);
+      return {
+        times: `${formatBerlinTime(segment.startedAt)}–${until ? formatBerlinTime(until) : 'offen'}`,
+        kind: TIME_ACTIVITY_LABELS[segment.activityKind],
+        job: segment.jobId ? (jobLabels.get(segment.jobId) ?? null) : null,
+      };
+    });
   return {
     success: true,
     requests: requests.map((request) => ({
@@ -297,6 +314,58 @@ export async function hydrateCorrectionRequests(
       },
     })),
   };
+}
+
+// Work before a break has no end in its own snapshot. Only the cards the caller can review
+// need the approved timeline, shared by everyone with an open activity on the same Berlin day.
+async function readApprovalBreakEnds(
+  admin: AdminClient,
+  organizationId: string,
+  requests: readonly TimeCorrectionRequest[],
+  recordByUser: ReadonlyMap<string, string>,
+): Promise<Map<TimeCorrectionSnapshot, string>> {
+  const ends = new Map<TimeCorrectionSnapshot, string>();
+  const open = requests.flatMap((request) => {
+    const fact = approvalWorkWithoutEnd(request);
+    return fact && isEffectiveFact(fact, recordByUser) ? [{ request, fact }] : [];
+  });
+  if (!open.length) return ends;
+  const requestIds = open.map(({ request }) => request.id);
+  const facts = open.map(({ fact }) => fact);
+  const [sources, recorded] = await Promise.all([
+    readCorrectionSources(admin, organizationId, requestIds),
+    readDaysOfEntries(admin, organizationId, facts, recordByUser),
+  ]);
+  if (!sources || !recorded) throw new Error('Correction sources or recorded time unavailable.');
+  const approved = recorded.filter(
+    (entry) => entry.status === 'approved' && entry.organizationId === organizationId,
+  );
+  const byDay = Map.groupBy(approved, personDayKey);
+  for (const { request, fact } of open) {
+    const revisionSources = sources.get(`${request.id}:${request.currentRevision}`);
+    if (!revisionSources) throw new Error('Correction revision sources missing.');
+    const entries = byDay.get(personDayKey(fact)) ?? [];
+    const last = entries.findLast((entry) => {
+      const source = correctionSource(entry);
+      return revisionSources.some(({ kind, id }) => source?.kind === kind && source.id === id);
+    });
+    if (!last || last.entryType === 'clock_out') continue;
+    const pause = breakThatEnds(entries, last);
+    if (!pause) continue;
+    const { beforeSnapshot, proposedSnapshot } = request.revision;
+    for (const snapshot of [beforeSnapshot, proposedSnapshot]) {
+      const tail = snapshot.facts.at(-1);
+      if (
+        tail &&
+        tail.employeeRecordId === fact.employeeRecordId &&
+        personDayKey(tail) === personDayKey(pause) &&
+        Date.parse(tail.timestamp) < Date.parse(pause.timestamp)
+      ) {
+        ends.set(snapshot, pause.timestamp);
+      }
+    }
+  }
+  return ends;
 }
 
 function requestJobIds(request: TimeCorrectionRequest): string[] {

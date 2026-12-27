@@ -3,7 +3,11 @@ import 'server-only';
 import type { ActionFailure } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import type { AuthContext } from '@/lib/jobs/auth';
-import { authorizeResponsibilityForTarget } from '@/lib/responsibilities/server';
+import {
+  canHolderApproveTarget,
+  type EffectiveResponsibilityHolder,
+} from '@/lib/responsibilities/resolution';
+import { effectiveResponsibilityIn, loadResponsibilityRuntimeState } from '@/lib/responsibilities/server';
 import { isWorkLeadOf } from '@/lib/responsibilities/work-lead';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/supabase/json';
@@ -13,10 +17,31 @@ import { readArtifactForDetail } from './detail';
 import type { WorkArtifactRow, WorkArtifactTarget } from './types';
 
 // The one rule of who reviews whose Arbeitsnachweis: the review action asks it
-// before it writes, and the detail read answers with it whether to offer the review.
+// before it writes, the detail read answers with it whether to offer the review,
+// and `Aufgaben` lists the review by its `reviewHolders`.
 
 type OpenedArtifact = { artifact: Pick<WorkArtifactRow, 'kind'>; target: WorkArtifactTarget };
 type ReviewAuthority = { success: true; snapshot: Json } | ActionFailure;
+type ResponsibilityState = NonNullable<Awaited<ReturnType<typeof loadResponsibilityRuntimeState>>>;
+
+/**
+ * By author, the holders of the approval with access today who may review that
+ * person's revisions; null for an author who left the organization, whose
+ * revisions nobody reviews.
+ */
+export function reviewHolders(
+  state: ResponsibilityState,
+): (authorId: string) => EffectiveResponsibilityHolder[] | null {
+  const holders = effectiveResponsibilityIn(state, 'work_artifact_approval').holders.filter((holder) =>
+    state.recordByUser.has(holder.userId),
+  );
+  return (authorId) => {
+    const authorRole = state.roleByUser.get(authorId);
+    return authorRole
+      ? holders.filter((holder) => canHolderApproveTarget(holder, authorId, authorRole))
+      : null;
+  };
+}
 
 /** The caller leads the work of this Regie- oder Änderungsnachweis; otherwise `not_responsible`. */
 async function authorizeLeadReview(context: AuthContext, opened: OpenedArtifact): Promise<ReviewAuthority> {
@@ -40,35 +65,22 @@ async function authorizeReviewOfAuthor(
   authorId: string,
   open: () => Promise<({ success: true } & OpenedArtifact) | ActionFailure>,
 ): Promise<ReviewAuthority> {
-  const { data: membership, error: membershipError } = await loggedRead(
-    'authorizeReviewOfAuthor: organization_members read failed',
-    createSupabaseAdminClient()
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', context.orgId)
-      .eq('user_id', authorId)
-      .maybeSingle(),
-  );
-  if (membershipError) return { success: false, error: 'load_failed' };
-  if (!membership) return { success: false, error: 'work_artifact_author_not_active' };
-  const approval = await authorizeResponsibilityForTarget({
-    organizationId: context.orgId,
-    responsibility: 'work_artifact_approval',
-    actorUserId: context.userId,
-    targetUserId: authorId,
-    targetRole: membership.role,
-  });
-  if (approval.success) {
+  const state = await loadResponsibilityRuntimeState(context.orgId);
+  if (!state) return { success: false, error: 'responsibility_load_failed' };
+  const holders = reviewHolders(state)(authorId);
+  if (!holders) return { success: false, error: 'work_artifact_author_not_active' };
+  if (authorId === context.userId) return { success: false, error: 'self_approval_not_allowed' };
+  const holder = holders.find((candidate) => candidate.userId === context.userId);
+  if (holder) {
     return {
       success: true,
       snapshot: {
         responsibility: 'work_artifact_approval',
-        holder: toJson(approval.holder),
-        configurationId: approval.effective.configurationId,
+        holder: toJson(holder),
+        configurationId: holder.source.configurationId,
       },
     };
   }
-  if (approval.error !== 'not_responsible') return approval;
   const opened = await open();
   return opened.success ? authorizeLeadReview(context, opened) : opened;
 }

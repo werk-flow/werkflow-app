@@ -12,6 +12,8 @@ import {
   ITEM_FILTERS,
   OFFICE_INVENTORY,
 } from '@/components/inventar/inventory-parts';
+import { ORDER_FILTERS, OrderTools } from '@/components/inventar/order-list-skeleton';
+import { MOVEMENT_FILTERS } from '@/components/inventar/inventory-movement-columns';
 import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
@@ -35,6 +37,23 @@ const ITEM_TOOLS = {
   filters: <ListFilters loading filters={FILTERS} />,
 } as const;
 
+const historyFilters = Object.values(MOVEMENT_FILTERS);
+const HISTORY_TOOLS = {
+  search: { loading: true },
+  phoneFilter: <ListFilterSheet loading filters={historyFilters} />,
+  filters: <ListFilters loading filters={historyFilters} />,
+} as const;
+
+const orderFilters = Object.values(ORDER_FILTERS);
+const ORDER_TOOLS = {
+  filters: (
+    <OrderTools
+      phone={<ListFilterSheet loading filters={orderFilters} />}
+      desktop={<ListFilters loading filters={orderFilters} />}
+    />
+  ),
+};
+
 const SUMMARY = <Skeleton className="my-0.5 h-4 w-56" />;
 
 /** The rare actions: a button without a frame, so only its icon shows. */
@@ -52,6 +71,8 @@ function OfficeSkeleton(): ReactElement {
       <InventoryResults
         tabs={{ loading: true }}
         {...(!hasOwnFilters(tab) && ITEM_TOOLS)}
+        {...(tab === 'movements' && HISTORY_TOOLS)}
+        {...(tab === 'orders' && ORDER_TOOLS)}
         results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>
