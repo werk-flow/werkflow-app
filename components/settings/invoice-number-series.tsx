@@ -1,41 +1,33 @@
 'use client';
 
 import { useState } from 'react';
-import dynamic from 'next/dynamic';
 
-import { KindSeriesCardSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
-import { useOrganization } from '@/components/organization/organization-context';
-import { NumberSeriesFrame, NumberSeriesRow } from '@/components/settings/invoice-settings-parts';
+import { useKindSeriesGroup } from '@/components/settings/invoice-kind-series';
+import {
+  GroupCard,
+  InvoiceCheckbox,
+  NumberSeriesList,
+  NumberSeriesRow,
+  SERIES_GROUP,
+  SERIES_READ_GROUP,
+  SeriesActions,
+  SeriesFieldsFrame,
+} from '@/components/settings/invoice-settings-parts';
+import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { InvoiceNumbering, InvoiceNumberSeries, NumberSeriesValues } from '@/lib/invoices/settings';
 import { deleteInvoiceNumberSeries, saveInvoiceNumberSeries } from '@/lib/invoices/settings-actions';
 import { INVOICE_KINDS, type InvoiceKind } from '@/lib/invoices/types';
-import { canAdminister } from '@/lib/org/can-administer';
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { parseWholeNumberInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-
-/** The kind card while its part loads: Büro's has no save button, and a lazy part's placeholder gets no props. */
-function KindSeriesCardPending() {
-  const { activeOrg } = useOrganization();
-  return <KindSeriesCardSkeleton canEdit={activeOrg !== null && canAdminister(activeOrg.role)} />;
-}
-
-// The kind card's SearchableSelect loads in its own chunk group. Imported
-// statically, it made Turbopack regroup the chunks the Mitarbeiter settings and
-// the Inventar page share: one script more on each (audit:lab:office).
-const KindSeriesCard = dynamic(() => import('./invoice-kind-series').then((mod) => mod.KindSeriesCard), {
-  loading: KindSeriesCardPending,
-});
 
 const MESSAGES: Readonly<Record<string, string>> = {
   organization_changed:
@@ -56,6 +48,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
 };
 const seriesFailureMessage = (error: string | undefined) =>
   describeFailure(error ?? 'save_failed', MESSAGES, MESSAGES.save_failed ?? '');
+
+const ADD_SERIES = 'Nummernkreis hinzufügen';
 
 type SeriesForm = {
   name: string;
@@ -143,6 +137,7 @@ function useSeriesSave(
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isPending) return;
     const parsed = parseSeriesForm(form, idOf, numberYear);
     setErrors({});
     if (!parsed.ok) return showErrors(parsed.errors);
@@ -174,14 +169,21 @@ function useSeriesSave(
 }
 
 type SeriesFieldsProps = Pick<ReturnType<typeof useSeriesSave>, 'form' | 'update' | 'idOf' | 'errors'> & {
-  disabled: boolean;
+  /** The texts turn read-only and not disabled, so a refused field can take the focus. */
+  saving: boolean;
   fixed: boolean;
 };
 
 /** Name, prefix, digits, next number, year and state; a fixed series keeps all but its name and state. */
-function SeriesFields({ form, update, idOf, errors, disabled, fixed }: SeriesFieldsProps) {
+function SeriesFields({ form, update, idOf, errors, saving, fixed }: SeriesFieldsProps) {
   const text = (field: 'name' | 'prefix' | 'minDigits' | 'nextNumber', label: string, locked: boolean) => (
-    <Field label={label} htmlFor={idOf(field)} required={field === 'name'} error={errors[idOf(field)]}>
+    <Field
+      density="form"
+      label={label}
+      htmlFor={idOf(field)}
+      required={field === 'name'}
+      error={errors[idOf(field)]}
+    >
       <Input
         value={form[field]}
         onChange={(event) => update(field, event.target.value)}
@@ -189,44 +191,46 @@ function SeriesFields({ form, update, idOf, errors, disabled, fixed }: SeriesFie
         maxLength={field === 'name' ? 60 : field === 'prefix' ? 20 : undefined}
         placeholder={field === 'name' ? 'zum Beispiel Kundendienst' : undefined}
         autoComplete="off"
-        disabled={disabled || locked}
+        readOnly={saving}
+        disabled={locked}
       />
     </Field>
   );
-  const check = (field: 'withYear' | 'active', label: string, hint: string, locked: boolean) => (
-    <label className="flex items-start gap-2 text-sm">
-      <Checkbox
-        checked={form[field]}
-        disabled={disabled || locked}
-        onCheckedChange={(checked) => update(field, checked === true)}
-      />
-      <span className="font-medium">
-        {label}
-        <span className="block font-normal text-muted-foreground">{hint}</span>
-      </span>
-    </label>
+  const check = (field: 'withYear' | 'active', label: string, note: string, locked: boolean) => (
+    <InvoiceCheckbox
+      label={label}
+      note={note}
+      noteId={idOf(`${field}-note`)}
+      checkbox={
+        <ListCheckbox
+          checked={form[field]}
+          disabled={saving || locked}
+          aria-describedby={idOf(`${field}-note`)}
+          onCheckedChange={(checked) => update(field, checked === true)}
+        />
+      }
+    />
   );
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {text('name', 'Name', false)}
-        {text('prefix', 'Präfix', fixed)}
-        {text('minDigits', 'Mindestens Stellen', fixed)}
-        {text('nextNumber', 'Nächste Nummer', fixed)}
-      </div>
-      {check(
+    <SeriesFieldsFrame
+      fixed={fixed}
+      name={text('name', 'Name', false)}
+      prefix={text('prefix', 'Präfix', fixed)}
+      minDigits={text('minDigits', 'Mindestens Stellen', fixed)}
+      nextNumber={text('nextNumber', 'Nächste Nummer', fixed)}
+      withYear={check(
         'withYear',
         'Jahr in der Nummer',
         'Die Nummer enthält das Jahr des Rechnungsdatums und beginnt jedes Jahr wieder bei 1.',
         fixed,
       )}
-      {check(
+      active={check(
         'active',
         'Aktiv',
         'Nur einem aktiven Nummernkreis ordnest du Rechnungsarten zu. Stornorechnungen bleiben im Nummernkreis ihrer Rechnung.',
         false,
       )}
-    </>
+    />
   );
 }
 
@@ -239,11 +243,14 @@ function SeriesEditor({
   organizationId,
   series,
   numberYear,
+  removal,
   onSaved,
 }: {
   organizationId: string;
   series: InvoiceNumberSeries | null;
   numberYear: number;
+  /** Only for a series that never issued a number and serves no kind. */
+  removal?: ReturnType<typeof useSeriesRemoval> | undefined;
   onSaved: () => void;
 }) {
   const { form, update, idOf, errors, failure, isPending, submit } = useSeriesSave(
@@ -252,41 +259,28 @@ function SeriesEditor({
     numberYear,
     onSaved,
   );
-  const fixed = series?.numbersFixed ?? false;
   return (
-    <form onSubmit={submit} noValidate className="space-y-4 pt-3">
-      {fixed && (
-        <p className="text-sm text-muted-foreground">
-          Seit der ersten ausgestellten Rechnung bleiben Präfix, Jahr, Stellen und Nummer fest, damit keine
-          Nummer fehlt oder doppelt vorkommt.
-        </p>
-      )}
+    <form method="post" aria-label={series?.name ?? ADD_SERIES} onSubmit={submit} noValidate>
       <SeriesFields
         form={form}
         update={update}
         idOf={idOf}
         errors={errors}
-        disabled={isPending}
-        fixed={fixed}
+        saving={isPending}
+        fixed={series?.numbersFixed ?? false}
       />
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <ErrorText>{failure}</ErrorText>
-        <Button type="submit" pending={isPending} className="sm:ml-auto">
-          {series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
-        </Button>
-      </div>
+      <SeriesActions
+        label={series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
+        pending={isPending}
+        failure={failure}
+        remove={removal}
+      />
     </form>
   );
 }
 
-/** Removes a series that never issued a number and serves no kind. */
-function RemoveSeriesButton({
-  organizationId,
-  series,
-}: {
-  organizationId: string;
-  series: InvoiceNumberSeries;
-}) {
+/** Removes a series. The row holds it, so a refusal outlives a closed editor. */
+function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries) {
   const { showBanner } = useBanner();
   const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(deleteInvoiceNumberSeries);
@@ -301,14 +295,7 @@ function RemoveSeriesButton({
     }
     showBanner({ variant: 'success', message: `Nummernkreis „${series.name}“ entfernt.` });
   };
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <Button type="button" variant="outline" size="sm" pending={isPending} onClick={() => void remove()}>
-        Entfernen
-      </Button>
-      <ErrorText>{failure}</ErrorText>
-    </div>
-  );
+  return { pending: isPending, failure, onClick: () => void remove() };
 }
 
 function SeriesRow({
@@ -325,83 +312,58 @@ function SeriesRow({
   canEdit: boolean;
 }) {
   const [editing, setEditing] = useState(0);
+  const removal = useSeriesRemoval(organizationId, series);
   return (
     <NumberSeriesRow
-      name={
-        <>
-          <span className="font-medium">{series.name}</span>
-          {!series.active && (
-            <StatusPill domain="invoiceSeries" state="inactive">
-              Inaktiv
-            </StatusPill>
-          )}
-        </>
-      }
-      nextNumber={
-        series.nextInvoiceNumber === null ? (
-          'Ausgeschöpft: Es gibt keine weitere Nummer.'
-        ) : (
-          <>
-            Nächste Nummer <span className="font-medium text-foreground">{series.nextInvoiceNumber}</span>
-          </>
+      name={series.name}
+      state={
+        !series.active && (
+          <StatusPill domain="invoiceSeries" state="inactive">
+            Inaktiv
+          </StatusPill>
         )
       }
+      nextNumber={series.nextInvoiceNumber}
       kinds={kinds}
     >
       {canEdit && (
-        <div className="space-y-3">
-          {!series.numbersFixed && kinds.length === 0 && (
-            <RemoveSeriesButton organizationId={organizationId} series={series} />
-          )}
-          <FormDisclosure label="Bearbeiten" key={editing}>
-            {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
-            <SeriesEditor
-              key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
-              organizationId={organizationId}
-              series={series}
-              numberYear={numberYear}
-              onSaved={() => setEditing((count) => count + 1)}
-            />
-          </FormDisclosure>
-        </div>
+        <FormDisclosure label="Bearbeiten" labelSuffix={`, Nummernkreis ${series.name}`} key={editing}>
+          {/* A new Berlin year or new saved values mount a new form, so last year's number never saves. */}
+          <SeriesEditor
+            key={`${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}`}
+            organizationId={organizationId}
+            series={series}
+            numberYear={numberYear}
+            removal={!series.numbersFixed && kinds.length === 0 ? removal : undefined}
+            onSaved={() => setEditing((count) => count + 1)}
+          />
+        </FormDisclosure>
       )}
     </NumberSeriesRow>
   );
 }
 
-/**
- * Einstellungen → Rechnungen: the organization's number series, each with the
- * number its next invoice takes, and the series of each kind. Admin adds,
- * edits and removes series and chooses the kinds; Büro reads them. New saved
- * values or another organization mount new forms.
- */
-export function InvoiceNumberSeriesSettings({
-  organizationId,
-  numbering,
-  canEdit,
-}: {
-  organizationId: string;
-  numbering: InvoiceNumbering;
-  canEdit: boolean;
-}) {
+type NumberSeriesProps = { organizationId: string; numbering: InvoiceNumbering; canEdit: boolean };
+
+/** The organization's series, each with the number its next invoice takes. Admin adds, edits and removes them. */
+function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps) {
   const [added, setAdded] = useState(0);
   const { numberYear } = numbering;
   return (
-    <>
-      <NumberSeriesFrame
-        canEdit={canEdit}
-        rows={numbering.series.map((series) => (
-          <SeriesRow
-            key={`${organizationId}:${series.id}`}
-            organizationId={organizationId}
-            series={series}
-            kinds={INVOICE_KINDS.filter((kind) => numbering.kinds[kind] === series.id)}
-            numberYear={numberYear}
-            canEdit={canEdit}
-          />
-        ))}
-        add={
-          <FormDisclosure label="Nummernkreis hinzufügen" key={`${organizationId}:${added}`}>
+    <NumberSeriesList
+      rows={numbering.series.map((series) => (
+        <SeriesRow
+          key={series.id}
+          organizationId={organizationId}
+          series={series}
+          kinds={INVOICE_KINDS.filter((kind) => numbering.kinds[kind] === series.id)}
+          numberYear={numberYear}
+          canEdit={canEdit}
+        />
+      ))}
+      add={
+        canEdit && (
+          <FormDisclosure label={ADD_SERIES} key={added}>
             <SeriesEditor
               key={numberYear}
               organizationId={organizationId}
@@ -410,14 +372,29 @@ export function InvoiceNumberSeriesSettings({
               onSaved={() => setAdded((count) => count + 1)}
             />
           </FormDisclosure>
-        }
-      />
-      <KindSeriesCard
-        key={`${organizationId}:${JSON.stringify(numbering.kinds)}`}
-        organizationId={organizationId}
-        numbering={numbering}
-        canEdit={canEdit}
-      />
+        )
+      }
+    />
+  );
+}
+
+/** Another organization mounts new forms. */
+function numberSeriesGroup(props: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
+  const content = <NumberSeries key={props.organizationId} {...props} />;
+  return { ...(props.canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
+}
+
+/** Einstellungen → Rechnungen: the number series, and the series of each kind. Büro reads both. */
+export function InvoiceNumberSeriesSettings(props: NumberSeriesProps) {
+  const kinds = useKindSeriesGroup(props);
+  return (
+    <>
+      <GroupCard>
+        <FormGroupBody {...numberSeriesGroup(props)} primary={false} />
+      </GroupCard>
+      <GroupCard>
+        <FormGroupBody {...kinds} primary={false} />
+      </GroupCard>
     </>
   );
 }
