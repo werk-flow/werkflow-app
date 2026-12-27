@@ -193,3 +193,36 @@ test('after a failed refresh the returned request stays visible but inert until 
   await expect(locked).toHaveCount(0);
   await expect(approve).toBeEnabled();
 });
+
+test('corrections load while the vacation and submission chunks are still pending', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.holdApprovalDownloads = [];
+  });
+  await openContractFixture(page, 'approvals');
+  await expect(page.getByRole('main').getByText('Baustelle früher verlassen')).toBeVisible();
+  expect(await page.evaluate(() => window.holdApprovalDownloads?.length)).toBe(2);
+  await expect(page.getByRole('button', { name: approveName })).toHaveCount(0);
+  await page.evaluate(() => {
+    for (const release of window.holdApprovalDownloads ?? []) release();
+  });
+  await expect(page.getByRole('button', { name: approveName })).toBeEnabled();
+});
+
+test('both reason dialogs keep Abbrechen in view on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openContractFixture(page, 'approvals', { stylesheet: true });
+  const approve = page.getByRole('button', { name: approveName });
+  for (const decision of ['ablehnen', 'stornieren']) {
+    if (decision === 'stornieren') {
+      await approve.click();
+      await expect.poll(() => page.evaluate(() => window.uiContractApprovals.answer !== null)).toBe(true);
+      await page.evaluate(() => window.uiContractApprovals.answer?.(null));
+    }
+    await page.getByRole('button', { name: new RegExp('Bruno Beispiel ' + decision) }).click();
+    const dialog = page.getByRole('dialog');
+    const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+  }
+});

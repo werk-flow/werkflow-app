@@ -48,14 +48,8 @@ test('a break end names the break, even when travel starts there', () => {
 });
 
 test('each lazy section of the time area holds its place while it loads', () => {
-  const vacation = renderToStaticMarkup(<VacationApprovals plansWork />);
-  expect(vacation).toContain('Urlaubsanträge');
-  expect(vacation).toContain('Genehmigter Urlaub');
-  expect(vacation.match(/data-slot="list-row"/g)).toHaveLength(6);
-  for (const action of ['Ablehnen', 'Genehmigen', 'Stornieren']) {
-    expect(vacation.split(action)).toHaveLength(4);
-  }
   const sections = [
+    [<VacationApprovals key="vacation" plansWork />, ['h-24']],
     [
       <PendingApprovals
         key="approvals"

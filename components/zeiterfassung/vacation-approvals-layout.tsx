@@ -22,7 +22,7 @@ export function DecisionButton({
   const { icon: Icon, label } = decisions[decision];
   const content = (
     <>
-      <Icon aria-hidden className="size-3.75" />
+      <Icon aria-hidden />
       {label}
     </>
   );
@@ -59,7 +59,7 @@ export function VacationApprovalRow({
       variant="record"
       skeleton={!requestId}
       asChild
-      className="flex min-h-13 flex-col gap-3 py-3.5 md:flex-row md:py-2"
+      className="flex min-h-13 flex-col gap-3 py-3.5 md:flex-row md:py-2.5"
     >
       <li data-vacation-request={pending ? requestId : undefined}>
         <div className="min-w-0 flex-1 space-y-1 text-sm wrap-anywhere">{children}</div>
@@ -127,7 +127,7 @@ export function VacationApprovalsSkeleton({
   plansWork?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6 md:gap-7">
       <ApprovalListSkeleton pending plansWork={plansWork} />
       {children}
       <ApprovalListSkeleton pending={false} />

@@ -2,7 +2,8 @@
 
 import { SavedAbsenceNote } from '@/components/zeiterfassung/saved-absence-note';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Section } from '@/components/shared/section';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -70,7 +71,14 @@ function reasonDialogCopy(reasonDialog: Exclude<VacationReasonDialogState, { mod
 }
 
 /** The approver's vacation queue; `plansWork` (Admin, Büro) also shows the visits an approval affects. */
-export function VacationApprovals({ plansWork, children }: { plansWork: boolean; children?: ReactNode }) {
+export function VacationApprovals({
+  plansWork,
+  approvedSlot,
+}: {
+  plansWork: boolean;
+  /** Inline for leave alone. With time approvals the slot mounts after their lists. */
+  approvedSlot?: HTMLDivElement | null | undefined;
+}) {
   // Guards a second decision on the same request while its write runs.
   const busy = useBusyIds();
 
@@ -97,8 +105,13 @@ export function VacationApprovals({ plansWork, children }: { plansWork: boolean;
   const approved = approvedList.items.map((row) => row.item);
   const decisions = useVacationApprovalDecisions({ view, busy, pendingList, approvedList, plansWork });
   const { reasonDialog, setReasonDialog, dialogError, setDialogError, handleReasonSubmit } = decisions;
+  const approvedSection = view.isLoading ? (
+    <ApprovalListSkeleton pending={false} />
+  ) : (
+    <ApprovedVacationSection approved={approved} view={view} busy={busy} decisions={decisions} />
+  );
   return (
-    <div className="flex flex-col gap-7">
+    <>
       {view.isLoading ? (
         <ApprovalListSkeleton pending plansWork={plansWork} />
       ) : view.data ? (
@@ -109,7 +122,7 @@ export function VacationApprovals({ plansWork, children }: { plansWork: boolean;
           pending={pending}
           decisions={decisions}
           plansWork={plansWork}
-          showEmpty={!approved.length && (!children || view.isStale)}
+          showEmpty={!approved.length && (approvedSlot === undefined || view.isStale)}
         />
       ) : (
         <Section
@@ -121,25 +134,7 @@ export function VacationApprovals({ plansWork, children }: { plansWork: boolean;
           }}
         />
       )}
-      {children}
-      {view.isLoading ? (
-        <ApprovalListSkeleton pending={false} />
-      ) : (
-        (approved.length > 0 || reasonDialog.mode === 'cancel') && (
-          <Section
-            title="Genehmigter Urlaub"
-            count={approved.length}
-            state={{
-              kind: 'ready',
-              content: (
-                <StaleRegion stale={view.isStale} onRetry={view.replace}>
-                  <VacationApprovalList items={approved} busy={busy} setReasonDialog={setReasonDialog} />
-                </StaleRegion>
-              ),
-            }}
-          />
-        )
-      )}
+      {approvedSlot ? createPortal(approvedSection, approvedSlot) : approvedSection}
       {reasonDialog.mode !== 'closed' && (
         <VacationDecisionReasonDialog
           {...reasonDialogCopy(reasonDialog)}
@@ -152,8 +147,30 @@ export function VacationApprovals({ plansWork, children }: { plansWork: boolean;
           }}
         />
       )}
-    </div>
+    </>
   );
+}
+
+function ApprovedVacationSection({
+  approved,
+  view,
+  busy,
+  decisions,
+}: {
+  approved: ApproverVacationRequest[];
+  view: Pick<LiveViewState<ApproverVacationLists>, 'isStale' | 'replace'>;
+  busy: ReturnType<typeof useBusyIds>;
+  decisions: ReturnType<typeof useVacationApprovalDecisions>;
+}) {
+  const { reasonDialog, setReasonDialog } = decisions;
+  // Hidden while empty: there is no leave to cancel and the pending section covers an empty queue.
+  if (!approved.length && reasonDialog.mode !== 'cancel') return null;
+  const content = (
+    <StaleRegion stale={view.isStale} onRetry={view.replace}>
+      <VacationApprovalList items={approved} busy={busy} setReasonDialog={setReasonDialog} />
+    </StaleRegion>
+  );
+  return <Section title="Genehmigter Urlaub" count={approved.length} state={{ kind: 'ready', content }} />;
 }
 
 function PendingVacationSection({
@@ -278,6 +295,8 @@ function VacationDecisionReasonDialog({
       onOpenChange={(open) => !open && onClose()}
       state={{
         kind: 'form',
+        cancel: false,
+        secondaryAction: { label: 'Abbrechen', variant: 'ghost', onClick: onClose },
         form: {
           kind: 'ready',
           onSubmit: handleSubmit,
