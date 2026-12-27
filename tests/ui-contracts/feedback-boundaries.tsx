@@ -40,8 +40,10 @@ import { holdWrite } from './held-write-boundary';
 import { TimeAccountSettingsContent } from '@/components/zeiterfassung/time-account-settings';
 import { payrollCodesByKey } from '@/lib/time-accounts/payroll-mapping';
 import { TimeAreaFrame, TimeAreaTabs } from '@/components/zeiterfassung/time-area-frame';
-import { EmployeeTimePolicyAssignments } from '@/components/zeiterfassung/time-account-settings-sections';
-import { PendingTimeAccountAdjustments } from '@/components/zeiterfassung/time-account-pending-adjustments';
+import {
+  EmployeeTimePolicyAssignments,
+  PendingTimeAccountAdjustments,
+} from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
 import { CorrectionTimelineFields } from '@/components/zeiterfassung/time-correction-dialog-timeline';
 import { useCorrectionTimeline } from '@/components/zeiterfassung/time-correction-dialog-timeline-state';

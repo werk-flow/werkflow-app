@@ -5,6 +5,8 @@ import { SectionTitle } from '@/components/shared/section-title';
 import { ListRow } from '@/components/ui/list-row';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ErrorText } from '@/components/ui/error-text';
+import { cn } from '@/lib/utils';
 import { Field } from '@/components/ui/field';
 
 /** Independently saved sections below the area's own persistent header. */
@@ -107,7 +109,7 @@ export function AreaVersionList(
 
 /** Short actions stay beside the value. Longer ones go below it on a phone. */
 export function AreaActionRow(
-  props: { stacked?: boolean } & (
+  props: { stacked?: 'start' | 'center' } & (
     | { loading: true; action: string }
     | { loading?: false; title: string; detail: string; action: ReactNode }
   ),
@@ -117,7 +119,10 @@ export function AreaActionRow(
       variant="result"
       className={
         props.stacked
-          ? 'flex flex-col gap-x-4 gap-y-2 md:flex-row md:items-center md:justify-between'
+          ? cn(
+              'flex flex-col gap-x-4 gap-y-2 md:flex-row md:justify-between',
+              props.stacked === 'center' && 'md:items-center',
+            )
           : 'flex items-center justify-between gap-3'
       }
     >
@@ -140,6 +145,31 @@ export function AreaActionRow(
         props.action
       )}
     </ListRow>
+  );
+}
+
+/** A note and its action wrap together. A field sits above its two choices on a phone. */
+export function AreaRowActions(
+  props: { error: string | null } & (
+    | { note: string; children: ReactElement }
+    | { field: ReactElement; children: [ReactElement, ReactElement] }
+  ),
+) {
+  return (
+    <>
+      {'note' in props ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-action text-muted-foreground">{props.note}</p>
+          {props.children}
+        </div>
+      ) : (
+        <div className="grid gap-2 md:flex">
+          <div style={{ flex: '0 0 calc(var(--spacing) * 50)' }}>{props.field}</div>
+          <div className="grid grid-cols-2 gap-2 md:flex md:h-9 md:items-center">{props.children}</div>
+        </div>
+      )}
+      <ErrorText className="mt-2">{props.error}</ErrorText>
+    </>
   );
 }
 

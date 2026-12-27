@@ -19,6 +19,7 @@ import {
   AreaReadGroup,
   AreaVersionList,
   AreaActionRow,
+  AreaRowActions,
   AreaFieldRow,
   AreaLoadingGroup,
   AreaFieldSkeleton,
@@ -172,6 +173,29 @@ export function FormBlock() {
                 </Button>
               }
             />
+            <AreaActionRow
+              stacked="start"
+              title="Tom Muster"
+              detail="Zeitausgleich"
+              action={
+                <AreaRowActions
+                  field={<Input placeholder="Grund" aria-label="Grund" readOnly />}
+                  error={null}
+                >
+                  <Button variant="outline" size="sm" disabled>
+                    Ablehnen
+                  </Button>
+                  <Button variant="outline" size="sm" disabled>
+                    Freigeben
+                  </Button>
+                </AreaRowActions>
+              }
+            />
+            <AreaRowActions note="Wartet auf Freigabe." error={null}>
+              <Button variant="outline" size="sm" disabled>
+                Zurückziehen
+              </Button>
+            </AreaRowActions>
             <AreaFieldRow id="example-wage" label="Sollzeit">
               <Input defaultValue="100" readOnly />
             </AreaFieldRow>
@@ -183,7 +207,7 @@ export function FormBlock() {
           summary
         >
           <>
-            <AreaActionRow stacked loading action="Zeitkonto korrigieren" />
+            <AreaActionRow stacked="center" loading action="Zeitkonto korrigieren" />
             <AreaVersionList loading />
             <AreaFieldSkeleton label="Gültig ab" hint="Das Datum bestimmt die erste Version." />
             <AreaChoiceSkeleton labels={['Standardversion bestätigen', 'Neue Ausnahmeregel anlegen']} />

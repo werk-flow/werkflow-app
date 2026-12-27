@@ -39,7 +39,7 @@ function RuleFields() {
 
 /** Reserve a default and an exception with one version each, one person and an open account. */
 export function TimeAccountSettingsPlaceholder({ admin }: { admin: boolean }) {
-  const account = <AreaActionRow loading stacked action="Zeitkonto korrigieren" />;
+  const account = <AreaActionRow loading stacked="center" action="Zeitkonto korrigieren" />;
   return (
     <AreaForm description={SETTINGS_DESCRIPTION}>
       {admin && (
