@@ -1,3 +1,4 @@
+import { getLocalDayEnd } from '@werkflow/domain/berlin';
 import { FIELD_SYNC_TODAY_PATH, type FieldSyncToday } from '@werkflow/contracts/today';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
 import type { NoAnswer } from '@/session/auth';
@@ -36,10 +37,17 @@ export function createDay({
 }) {
   let state = NONE;
   // A membership recheck can return the very same assignment that the job endpoint just refused.
-  const refused = new Map<string, string>();
-  let recheck: string[] = [];
+  let refusals: { until: number; jobs: Map<string, string>; recheck: string[] } | undefined;
+  function currentRefusals() {
+    // The clock may have received a refusal before there was a day with an expiry timer.
+    const now = Date.now();
+    if (!refusals || now >= refusals.until)
+      refusals = { until: getLocalDayEnd(new Date(now)).getTime() + 1, jobs: new Map(), recheck: [] };
+    return refusals;
+  }
   let restoring = false;
   function visible(day: FieldSyncToday): FieldSyncToday {
+    const refused = currentRefusals().jobs;
     const assignments = day.assignments.filter(({ jobId }) => !refused.has(jobId));
     return assignments.length === day.assignments.length ? day : { ...day, assignments };
   }
@@ -59,7 +67,9 @@ export function createDay({
 
   /** Stores the shown day in place of every other one. Call it only while the session of `binding` lives. */
   async function keep(kept: KeptDay, binding: Binding): Promise<void> {
-    const storage = await store.save(kept, [...refused.keys()]).then(() => 'ok' as const, refusal);
+    const storage = await store
+      .save(kept, [...currentRefusals().jobs.keys()])
+      .then(() => 'ok' as const, refusal);
     // Also when the next load has begun: it must know what is not on the phone.
     if (session.isLive(binding) && state.day === kept.day) set({ storage });
   }
@@ -94,7 +104,10 @@ export function createDay({
     if (day?.userId !== owner.userId || day.organizationId !== owner.organizationId)
       return set({ loading: false, noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
     // A changed day can trigger a fresh pack request, but cannot undo the job endpoint's refusal.
-    recheck = day.assignments.filter(({ jobId }) => refused.has(jobId)).map(({ jobId }) => jobId);
+    const currentDay = currentRefusals();
+    currentDay.recheck = day.assignments
+      .filter(({ jobId }) => currentDay.jobs.has(jobId))
+      .map(({ jobId }) => jobId);
     const kept = { day, confirmedAt: new Date().toISOString() };
     show(kept);
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
@@ -122,6 +135,7 @@ export function createDay({
     if (restoring) {
       // A fresh day cannot replace a restored session's unread refusals. A locked store may reopen.
       try {
+        const refused = currentRefusals().jobs;
         const ids = await store.refusals(owner);
         if (!current()) return;
         for (const id of ids) if (!refused.has(id)) refused.set(id, '');
@@ -165,10 +179,10 @@ export function createDay({
       // A membership refresh can replace the binding without changing the owner.
       if (binding?.signIn !== shownFor?.signIn || binding?.organizationId !== shownFor?.organizationId) {
         restoring = now.status === 'signedIn' && now.check === 'restored';
-        refused.clear();
+        refusals = undefined;
       }
       shownFor = binding;
-      recheck = [];
+      if (refusals) refusals.recheck = [];
       clearTimeout(ending);
       set(NONE);
     }
@@ -186,24 +200,25 @@ export function createDay({
       return () => void listeners.delete(listener);
     },
     state: (): DayState => state,
-    jobsToRecheck: (): readonly string[] => recheck,
-    refusedFor: (jobId: string) => refused.get(jobId),
+    jobsToRecheck: (): readonly string[] => currentRefusals().recheck,
+    refusedFor: (jobId: string) => currentRefusals().jobs.get(jobId),
     async refuseJob(jobId: string): Promise<void> {
       const binding = session.binding();
       if (!binding?.organizationId) return;
+      dropEnded();
+      const { jobs: refused, until } = currentRefusals();
       refused.set(jobId, state.day?.version ?? '');
       const day = state.day && visible(state.day);
       const owner = { userId: binding.userId, organizationId: binding.organizationId };
-      const writing = store.refuseJob(owner, jobId, day && { day, confirmedAt: state.confirmedAt }, [
-        ...refused.keys(),
-      ]);
+      const snapshot = day ? { day, confirmedAt: state.confirmedAt } : { until };
+      const writing = store.refuseJob(owner, jobId, snapshot, [...refused.keys()]);
       if (day !== state.day) set({ day });
       await writing.catch((error: unknown) => {
         if (session.isLive(binding)) set({ storage: refusal(error) });
       });
     },
     allowJob(jobId: string): void {
-      if (refused.delete(jobId)) void load('ask');
+      if (currentRefusals().jobs.delete(jobId)) void load('ask');
     },
     /** Ends once no answer is awaited any more. None comes to a session that is over, or to an app that is too old. */
     answered: (): Promise<void> => {
