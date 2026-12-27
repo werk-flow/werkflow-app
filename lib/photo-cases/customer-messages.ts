@@ -4,6 +4,9 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 
 const NO_CONNECTION = 'Prüfen Sie bitte Ihre Internetverbindung und versuchen Sie es noch einmal.';
 
+export const ALREADY_SENT =
+  'Ihre Angaben waren schon angekommen. Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.';
+
 const REFUSALS: Readonly<Record<string, string>> = {
   photo_link_invalid: 'Dieser Link gilt nicht mehr. Ihr Betrieb gibt Ihnen gern einen neuen.',
   too_many_from_address:
@@ -12,6 +15,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
     'Dieser Link wurde in einer Stunde 60-mal benutzt, mehr geht nicht. Bitte warten Sie eine Stunde oder rufen Sie an.',
   too_many_for_business:
     'Bei Ihrem Betrieb kamen in 24 Stunden zu viele Aufrufe an. Bitte rufen Sie dort an oder versuchen Sie es morgen.',
+  photo_case_received: ALREADY_SENT,
   invalid_input: 'Etwas an den Angaben passt nicht. Bitte sehen Sie sie noch einmal durch.',
 };
 
@@ -35,3 +39,56 @@ export const describeCodeFailure = (code: string): string =>
     },
     `Der Code konnte nicht geprüft werden. ${NO_CONNECTION}`,
   );
+
+/**
+ * What gets the customer on after a photo failed: the same photo again, another one, or none. `limit` is `none` with
+ * the offer to call.
+ */
+export type PhotoRemedy = 'retry' | 'another' | 'none' | 'limit';
+
+const ANOTHER_PHOTO = 'bitte wählen Sie ein anderes.';
+const WITHOUT_PHOTO = 'deshalb geht es jetzt nur ohne dieses Foto weiter.';
+const PHOTO_REFUSALS: Readonly<Record<string, { remedy: PhotoRemedy; error: string }>> = {
+  photo_unreadable: {
+    remedy: 'another',
+    error: `Ihr Telefon kann dieses Foto hier nicht öffnen, ${ANOTHER_PHOTO}`,
+  },
+  /** The page was dropped before the upload finished, and the picture went with it. */
+  photo_interrupted: {
+    remedy: 'another',
+    error: `Dieses Foto ist nicht angekommen, ${ANOTHER_PHOTO}`,
+  },
+  photo_refused: {
+    remedy: 'another',
+    error: `Dieses Foto ist nicht vollständig angekommen, ${ANOTHER_PHOTO}`,
+  },
+  photo_too_large: { remedy: 'another', error: `Dieses Foto ist größer als 6 MB, ${ANOTHER_PHOTO}` },
+  too_many_photos_for_link: {
+    remedy: 'limit',
+    error: `Über diesen Link gab es in einer Stunde 30 Versuche, ${WITHOUT_PHOTO}`,
+  },
+  too_many_photos_for_case: {
+    remedy: 'limit',
+    error: `Zu Ihrem Anliegen gab es in 24 Stunden 60 Versuche, ${WITHOUT_PHOTO}`,
+  },
+  too_many_photos_for_business: {
+    remedy: 'limit',
+    error: `Bei Ihrem Betrieb gab es in 24 Stunden zu viele Versuche, ${WITHOUT_PHOTO}`,
+  },
+};
+
+/** Why a photo failed and what helps. `again`: an earlier try of the same photo had failed too. */
+export function photoFailure(code: string, again: boolean): { remedy: PhotoRemedy; error: string } {
+  const refusal = REFUSALS[code];
+  return (
+    PHOTO_REFUSALS[code] ??
+    (refusal
+      ? { remedy: 'none', error: refusal }
+      : {
+          remedy: 'retry',
+          error: again
+            ? 'Das Foto kam wieder nicht an, Sie können aber ohne es weitergehen.'
+            : 'Das Foto ist nicht angekommen, bitte versuchen Sie es noch einmal.',
+        })
+  );
+}

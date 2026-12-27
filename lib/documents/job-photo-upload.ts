@@ -125,7 +125,7 @@ async function settleRegistration(caller: ActionContext, documentId: string): Pr
 }
 
 /** Whether `path` is a copy registered from the caller's photo key of the id (`attemptStoragePath`). */
-function isThisPhotoCopy(caller: ActionContext, documentId: string, path: string): boolean {
+export function isThisPhotoCopy(caller: ActionContext, documentId: string, path: string): boolean {
   const folder = `${caller.orgId}/${documentId}/${caller.userId}/`;
   return (
     path.startsWith(folder) &&

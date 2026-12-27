@@ -146,7 +146,7 @@ export default function ClockSheet() {
     if (isSaved && !stopped) close();
   };
   const act: Act = (selection) => void settle(actOnClock(selection));
-  const picking = clock && mode;
+  const picking = clock && !needsReview(clock) && mode;
   const { title, description } = picking ? pickerHeading[picking] : clockHeading(clock);
 
   return (

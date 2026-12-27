@@ -64,8 +64,7 @@ begin
   values
     ('26100000-0000-0000-0000-000000000030', v_employee_user, v_org, 'clock_in', '2026-06-15 08:00+02', true, 'approved'),
     ('26100000-0000-0000-0000-000000000031', v_employee_user, v_org, 'clock_out', '2026-06-15 16:00+02', true, 'approved'),
-    ('26100000-0000-0000-0000-000000000032', v_employee_user, v_org, 'clock_in', '2026-07-15 08:00+02', true, 'pending'),
-    ('26100000-0000-0000-0000-000000000034', v_employee_user, v_org, 'clock_in', '2026-06-17 08:00+02', true, 'pending');
+    ('26100000-0000-0000-0000-000000000032', v_employee_user, v_org, 'clock_in', '2026-07-15 08:00+02', true, 'pending');
 
   perform set_config('app.time_capture_write', 'true', true);
   insert into public.time_sessions (
@@ -209,6 +208,12 @@ begin
   if (select state from public.time_periods where organization_id = v_org) is distinct from 'closed' then
     raise exception 'the period workflow did not close June';
   end if;
+
+  -- June closed before the close refused waiting time (werk-flow/werkflow-planning#1358), so it still holds some.
+  set local session_replication_role = replica;
+  insert into public.time_entries (id, user_id, organization_id, entry_type, timestamp, is_manual, status)
+  values ('26100000-0000-0000-0000-000000000034', v_employee_user, v_org, 'clock_in', '2026-06-17 08:00+02', true, 'pending');
+  set local session_replication_role = origin;
 end;
 $$;
 

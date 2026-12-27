@@ -1,5 +1,11 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import { TAP_NOT_SAVED, TIME_STOPPED } from '@/clock-messages';
+import {
+  LOST_ACCESS,
+  RETURN_TO_ORGANIZATION,
+  RETURN_TO_SETTLE,
+  TAP_NOT_SAVED,
+  TIME_STOPPED,
+} from '@/clock-messages';
 import type { ClockState } from '@/clock/clock';
 import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
@@ -104,10 +110,10 @@ const LOST_WHEN: Record<LeavingWay, string> = {
 };
 const SET_CLOCK_FIRST = 'Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.';
 /** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
-export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
+export function unsavedWords(way: LeavingWay, { canSave, organization }: UnsavedQuestion): LeavingWords {
   const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
   return {
-    title: 'Noch nicht gespeichert',
+    title: organization ? `Noch nicht gespeichert · ${organization}` : 'Noch nicht gespeichert',
     message: canSave ? lost : `${lost} ${SET_CLOCK_FIRST}`,
     propose: canSave ? 'Erneut versuchen' : null,
   };
@@ -124,6 +130,7 @@ const SETTLE_AFTER_UPDATE =
 export function leavingWords(
   way: LeavingWay,
   { counts, stopped, outdated, tried }: LeavingQuestion,
+  multipleOrganizations = false,
 ): LeavingWords {
   const unknown = 'Vielleicht nicht alles übertragen';
   if (counts === 'unreadable')
@@ -135,7 +142,19 @@ export function leavingWords(
       propose: 'Erneut versuchen',
     };
   const title = 'Noch nicht übertragen';
-  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${SENT_LATER[way]}.`;
+  if (counts.lostAccess) {
+    const { here, elsewhere } = counts;
+    if (!here && !elsewhere) return { title, message: LOST_ACCESS, propose: null };
+    const rest = leavingWords(
+      way,
+      { counts: { here, elsewhere }, stopped, outdated, tried },
+      multipleOrganizations,
+    );
+    return { ...rest, message: `${rest.message} ${LOST_ACCESS}` };
+  }
+  const returnHere = multipleOrganizations && way !== 'changeOrganization';
+  const whenSent = returnHere ? RETURN_TO_ORGANIZATION : SENT_LATER[way];
+  const waiting = `${NOT_AT_OFFICE} Sie werden erst gesendet, ${whenSent}.`;
   // An app that is too old changes no organization, so the update comes first. Neither sentence promises a send:
   // the server may have refused what waits elsewhere, and only the clock there says so.
   const change = outdated ? CHANGE_AFTER_UPDATE : 'Wechsle dorthin und öffne die Uhr.';
@@ -147,6 +166,11 @@ export function leavingWords(
     };
   // Those stay behind also when everything of this organization goes out.
   const others = counts.elsewhere > 0 ? ' Auch für eine andere Organisation warten noch Zeiten.' : '';
+  if (stopped && returnHere) {
+    const update = outdated ? ' Aktualisiere zuerst die App.' : '';
+    const next = others && `${others} Wechsle dorthin und öffne die Uhr.`;
+    return { title, message: `${TIME_STOPPED}${update} ${RETURN_TO_SETTLE}${next}`, propose: null };
+  }
   if (outdated && stopped)
     return {
       title,
@@ -170,7 +194,7 @@ export function leavingWords(
   return {
     title,
     message: tried
-      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${whenSent}.${elsewhere}`
       : `${waiting}${elsewhere}`,
     propose: 'Jetzt senden',
   };
@@ -181,6 +205,8 @@ export const UPDATE_TITLE = 'Bitte aktualisiere die App';
 export const UPDATE_REASON =
   'Diese Version von WerkFlow wird nicht mehr unterstützt. Nach dem Update arbeitest du hier weiter. Was auf diesem Gerät gespeichert ist, bleibt erhalten.';
 export const UPDATE_APP = 'App aktualisieren';
+export const STORE_OPEN_FAILED =
+  'Die Seite im Store hat sich nicht geöffnet. Versuche es erneut. Wenn es wieder nicht klappt, öffne den Store auf deinem Handy und suche nach WerkFlow.';
 /** Where the store has no page of the app to open. */
 export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekommst.';
 /** Of anybody, or of the person's other organization, so it names nobody. */

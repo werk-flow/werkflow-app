@@ -19,9 +19,14 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Wähle nach der nächsten Anmeldung wieder diese Organisation aus',
+  'wenn du dich hier wieder anmeldest und diese Organisation auswählst',
+  'Für eine Organisation, auf die du keinen Zugriff mehr hast',
+  'Wird bearbeitet',
   'Deine Zeit ist noch nicht gespeichert.',
   'Diese Erfassung kannst du nur im Browser prüfen',
   'Im Browser öffnen',
+  'Du kannst die Zeiterfassung gerade nicht im Browser öffnen.',
   'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.',
   'Die Erfassung konnte nicht beendet werden. Aktualisiere zuerst die App und beende dann die Erfassung.',
   'Zeitkorrektur im Browser beantragen',

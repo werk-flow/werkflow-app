@@ -154,7 +154,11 @@ export type DerivedClockState = {
   lastEntry: TimeEntry | null;
 };
 
-export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = new Date()): DerivedClockState {
+export function deriveCurrentClockState(
+  entries: TimeEntry[],
+  referenceDate = new Date(),
+  mode: 'ordered' | 'member' = 'ordered',
+): DerivedClockState {
   const todayEntries = getEffectiveTimeEntries(entries, {
     referenceDate,
     sameLocalDayOnly: true,
@@ -168,13 +172,19 @@ export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = ne
   let resumeJobId: string | null = null;
   // The week closes a break that went on without a break start at the next entry, a break start included.
   let wentOnAsBreak = false;
+  let running = false;
 
   for (const entry of todayEntries) {
+    // A manual clock-out neither stops a live activity nor prevents a live switch after it.
+    // Saves still use entry order.
+    if (mode === 'member' && entry.isRunning) running = true;
+    else if (running) continue;
+
     switch (entry.entryType) {
       case 'clock_in':
       case 'break_end':
         if (entry.entryType === 'clock_in') clockInTime = entry.timestamp;
-        else if (status === 'clocked_out') break;
+        else if (status === 'clocked_out' && !running) break;
         wentOnAsBreak = goesOnAsBreak(entry);
         status = wentOnAsBreak ? 'on_break' : 'working';
         statusStartedAt = entry.timestamp;
@@ -183,7 +193,7 @@ export function deriveCurrentClockState(entries: TimeEntry[], referenceDate = ne
         resumeJobId = activeJobId;
         break;
       case 'break_start':
-        if (status === 'working' || wentOnAsBreak) {
+        if (running || status === 'working' || wentOnAsBreak) {
           wentOnAsBreak = false;
           status = 'on_break';
           statusStartedAt = entry.timestamp;

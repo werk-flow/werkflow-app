@@ -18,10 +18,11 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
   // No outcome of its own, so the user flow catalog leaves it out. It has a row because every other
   // flow walks through the shell, and so that no flow file needs an exception.
   'E16-F01': {
-    does: 'Opens the app and moves between Heute and Mehr, and opens the clock over either',
+    does: 'Opens Heute from an unknown link, moves between Heute and Mehr, and opens the clock over either',
     platforms: BOTH,
     screens: {
       '(app)/(heute)/index.tsx': 'screen-heute',
+      '+not-found.tsx': 'screen-heute',
       'uhr.tsx': 'screen-uhr',
       '(app)/mehr/index.tsx': 'screen-mehr',
       '(app)/mehr/ueber.tsx': 'screen-ueber',

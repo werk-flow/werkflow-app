@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { cheapLocalReason, cheapPlanReason, prepareAndRun, uncommittedReason } from './verify-on-boat';
+import { cheapLocalReason, cheapPlanReason } from './boat-plan';
+import { prepareAndRun, uncommittedReason } from './verify-on-boat';
 import { boatArguments } from './boat-arguments';
 import { temporaryDirectory } from '../temporary-directory';
 
@@ -29,6 +30,13 @@ test('a single SQL or static group other than lint stays local; lint, the unit s
     'canary:security',
   ])
     expect(cheapPlanReason(plan(id)), id).toBeUndefined();
+});
+
+test('a machine that refuses the whole type check sends every plan with one to Boat', () => {
+  const none = () => undefined;
+  expect(cheapLocalReason(plan('static:typecheck'), none, true)).toBeUndefined();
+  expect(cheapLocalReason(plan('sql:security', 'static:typecheck'), none, true)).toBeUndefined();
+  expect(cheapLocalReason(plan('static:format'), none, true)).toBe('a single static:format is cheaper here.');
 });
 
 test('SQL groups with at most one other cheap group stay local, and a plan that runs nothing never starts a machine', () => {
