@@ -267,8 +267,11 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     return { uri, name: `IMG_1.${ending}` };
   };
   /** A picture for a report nobody writes any more, so nothing holds it back. */
-  const picture = (...picked: Parameters<typeof cached>) =>
-    photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));
+  const picture = (...picked: Parameters<typeof cached>) => {
+    const taken = photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));
+    if (!taken) throw new Error('Photo capture blocked');
+    return taken;
+  };
   /** Leaves the app and comes back, which is a trigger. */
   const comeBack = async (): Promise<void> => {
     session.setForeground(false);

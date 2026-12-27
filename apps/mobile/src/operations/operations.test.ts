@@ -134,3 +134,17 @@ test('only the live person’s operations of the organization they are in go out
   ]);
   expect(await box.read({ ...anna, organizationId: OTHER_ORGANIZATION })).toHaveLength(1);
 });
+
+test('backgrounding during the first operation leaves the next for the return', async () => {
+  const { session, phone, operations, waiting, comeBack } = await twoWaiting();
+  phone.server.reply = () => {
+    session.setForeground(false);
+    return undefined;
+  };
+  await operations.send();
+  expect(phone.server.asked).toHaveLength(1);
+  expect(await waiting()).toEqual([[SECOND, 'waiting']]);
+  phone.server.reply = () => undefined;
+  await comeBack();
+  expect(await waiting()).toEqual([]);
+});

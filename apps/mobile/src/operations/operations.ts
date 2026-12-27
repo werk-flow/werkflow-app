@@ -76,6 +76,7 @@ export function createOperations({
       binding,
       {
         path: FIELD_SYNC_OPERATIONS_PATH,
+        onlyOpen: true,
         method: 'POST',
         body: JSON.stringify({ operations: [envelope] }),
       },

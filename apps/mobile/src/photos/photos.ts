@@ -1,9 +1,11 @@
+import { createQueue } from '@/store/queue';
+import { jpegName } from '@/photos/image-type';
 import { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
 import type { Answer, createFieldSyncClient } from '@/api/field-sync-client';
 import { answerOf } from '@/operations/operations';
 import { createPasses } from '@/operations/passes';
-import { imageTypeOf, namedAs } from '@/photos/image-type';
+import { imageTypeOf } from '@/photos/image-type';
 import type { NewPhoto, PhotoStore, StoredPhoto } from '@/photos/photo-store';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
@@ -71,11 +73,11 @@ export function createPhotos({
   createId: () => string;
 }) {
   /** Saves and clean-ups run one after the other: a file is in place before its row, and must not look left over. */
-  let queue: Promise<unknown> = Promise.resolve();
-  function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const done = queue.then(work);
-    queue = done.catch(() => undefined);
-    return done;
+  const inTurn = createQueue();
+
+  async function discard(source: string): Promise<void> {
+    await files.removeSource(source);
+    await store.discarded(source);
   }
 
   /**
@@ -83,6 +85,7 @@ export function createPhotos({
    * broke off left. It reads the rows first: a store that does not answer deletes nothing.
    */
   async function clean(): Promise<void> {
+    for (const { source } of await store.pendingSources()) await discard(source).catch(() => undefined);
     const states = await store.names();
     for (const name of await files.names()) if (!states.has(name)) await files.remove(name);
     for (const [name, state] of states)
@@ -112,10 +115,11 @@ export function createPhotos({
     const { documentId } = photo;
     const answer = await client.request(
       binding,
-      { path: `${UPLOADS_PATH}/${documentId}` },
+      { path: `${UPLOADS_PATH}/${documentId}`, onlyOpen: true },
       uploadStateSchema,
     );
     if (answer.kind !== 'ok') return unanswered(owner, photo, answer);
+    if (answer.value.documentId !== documentId) return 'wait';
     const { state } = answer.value;
     if (state === 'none' || state === 'reserved') return 'upload';
     if (state === 'registered') await store.registered(owner, documentId);
@@ -125,6 +129,7 @@ export function createPhotos({
 
   /** Transfers the file. The end of the session ends the transfer. Answers the status, or null when it broke off. */
   async function transfer(binding: Binding, { documentId, contentType }: StoredPhoto, address: string) {
+    if (session.visit() === null) return null;
     const stopped = new AbortController();
     const ended = new Promise<null>((resolve) =>
       stopped.signal.addEventListener('abort', () => resolve(null), { once: true }),
@@ -161,6 +166,7 @@ export function createPhotos({
         binding,
         {
           path: UPLOADS_PATH,
+          onlyOpen: true,
           method: 'POST',
           body: JSON.stringify({ documentId, jobId, contentType, sizeBytes }),
         },
@@ -174,6 +180,7 @@ export function createPhotos({
         }
         return unanswered(owner, photo, ticket);
       }
+      if (ticket.value.documentId !== documentId || ticket.value.contentType !== contentType) return 'wait';
       await store.uploading(owner, documentId);
       const status = await transfer(binding, photo, ticket.value.uploadUrl);
       if (status === null) return 'broke_off';
@@ -208,16 +215,20 @@ export function createPhotos({
   const take = (
     { owner, reportId, jobId }: { owner: Owner; reportId: string; jobId: string },
     { uri, name }: { uri: string; name?: string | undefined },
-  ): TakenPhoto => ({
-    owner,
-    documentId: createId(),
-    reportId,
-    linkId: createId(),
-    jobId,
-    fileName: name?.trim().slice(0, 255) || NAMELESS,
-    takenAt: new Date().toISOString(),
-    source: uri,
-  });
+    picking = false,
+  ): TakenPhoto | null =>
+    session.isOutdated() && !picking
+      ? null
+      : {
+          owner,
+          documentId: createId(),
+          reportId,
+          linkId: createId(),
+          jobId,
+          fileName: name?.trim().slice(0, 255) || NAMELESS,
+          takenAt: new Date().toISOString(),
+          source: uri,
+        };
 
   /** Puts a photo on the phone, where it stays until its report is saved. After `not_saved` the same one can be saved again: its source stays. */
   async function save({ owner, source, ...photo }: TakenPhoto): Promise<PhotoSaveResult> {
@@ -232,14 +243,17 @@ export function createPhotos({
         if (!kept) return 'unsafe_photo';
         if (kept > DOCUMENT_MAX_FILE_SIZE_BYTES) return 'too_large';
         const contentType = 'image/jpeg';
-        const fileName = namedAs(photo.fileName, contentType);
-        await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept });
+        const fileName = jpegName(photo.fileName);
+        await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept }, source);
         return 'on_device';
       } catch {
         return 'not_saved';
       }
     });
-    if (result !== 'not_saved') await files.removeSource(source).catch(() => undefined);
+    if (result !== 'not_saved') {
+      if (result !== 'on_device') await store.discard(source).catch(() => undefined);
+      await discard(source).catch(() => undefined);
+    }
     // A copy without its row must not take the room the next try needs.
     if (result !== 'on_device') await tidy();
     return result;

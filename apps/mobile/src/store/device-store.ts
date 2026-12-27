@@ -1,3 +1,4 @@
+import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
 
 /** An open database, as far as the store uses one. */
@@ -87,6 +88,7 @@ const MIGRATIONS: readonly string[] = [
     state TEXT NOT NULL,
     answer TEXT
   ) STRICT;
+  CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT;
   CREATE TABLE photos (
     position INTEGER PRIMARY KEY AUTOINCREMENT,
     document_id TEXT NOT NULL UNIQUE,
@@ -175,13 +177,7 @@ async function migrate(database: Database, from: number, migrations: readonly st
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
-  let queue: Promise<unknown> = Promise.resolve();
-
-  function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const done = queue.then(work);
-    queue = done.catch(() => undefined);
-    return done;
-  }
+  const inTurn = createQueue();
 
   async function unlock(database: Database, key: string, finished: boolean): Promise<void> {
     await database.exec(`PRAGMA key = "x'${key}'"`);

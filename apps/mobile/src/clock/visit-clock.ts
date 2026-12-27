@@ -13,8 +13,13 @@ type VisitClockStep =
  * (components/auftraege/work-pack/field-work-pack-time-section.tsx): it ends the time that runs on the
  * job, brings time that runs elsewhere over to it, or starts. Null for a session only the web can settle.
  */
-export function visitClockStep(jobId: string, clock: LiveClockState): VisitClockStep | null {
+export function visitClockStep(
+  jobId: string,
+  assignedToday: boolean,
+  clock: LiveClockState,
+): VisitClockStep | null {
   if (needsReview(clock)) return null;
   if (clock.isClockedIn && clock.activeJobId === jobId) return { kind: 'end', selection: null };
+  if (!assignedToday) return null;
   return { kind: clock.isClockedIn ? 'switch' : 'start', selection: createActivitySelection('work', jobId) };
 }

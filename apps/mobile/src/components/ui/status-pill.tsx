@@ -29,7 +29,7 @@ const STATES = {
   sending: { box: 'bg-muted', symbol: 'cloud-upload', role: 'muted-foreground', tone: 'quiet' },
 } as const;
 
-export type PillState = keyof typeof STATES;
+type PillState = keyof typeof STATES;
 
 /** A state in a word, with its family's symbol and colour. A label its place has no room for wraps. */
 export function StatusPill({ state, label }: { state: PillState; label: string }) {

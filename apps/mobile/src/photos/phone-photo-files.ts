@@ -16,7 +16,9 @@ export const photoUri = (name: string): string => kept(name).uri;
 async function render(uri: string): Promise<Uint8Array | null> {
   const context = ImageManipulator.manipulate(uri);
   try {
-    const image = await context.renderAsync();
+    const image = await context.renderAsync().catch(() => null);
+    if (!image) return null;
+    // A failed cache write needs room and a retry. Preserve the source in that case.
     try {
       const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
       const temporary = new File(result.uri);
@@ -45,7 +47,7 @@ export const phonePhotoFiles: PhotoFiles = {
     }
   },
   keep: async (uri, name) => {
-    const bytes = await render(uri).catch(() => null);
+    const bytes = await render(uri);
     if (!bytes) return null;
     const home = folder();
     home.create({ intermediates: true, idempotent: true });
@@ -71,7 +73,7 @@ export const phonePhotoFiles: PhotoFiles = {
   },
   removeSource: async (uri) => {
     const source = new File(uri);
-    if (source.uri.startsWith(Paths.cache.uri) && source.exists) source.delete();
+    if (source.uri.startsWith(Paths.cache.uri.replace(/\/?$/, '/')) && source.exists) source.delete();
   },
   // On the iPhone the system goes on with it while the app is closed. On Android it runs in the app's own
   // process and breaks off with it (decision 0013).

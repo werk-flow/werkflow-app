@@ -217,11 +217,16 @@ export function createReports({
     async addPhotos(
       report: OpenReport,
       pictures: readonly { uri: string; name?: string | undefined }[],
+      picking = false,
     ): Promise<PhotosTaken> {
-      const taken = pictures.map((picture) => photos.take(report, picture));
-      const room =
-        WORK_ARTIFACT_DRAFT_PHOTO_LIMIT -
-        (state.reports?.find(({ reportId }) => reportId === report.reportId)?.photos.length ?? 0);
+      const stored = state.reports?.find(({ reportId }) => reportId === report.reportId);
+      const taken: TakenPhoto[] = [];
+      for (const picture of pictures) {
+        const photo = photos.take(report, picture, picking);
+        if (!photo) return { problem: 'not_saved', left: [] };
+        taken.push(photo);
+      }
+      const room = WORK_ARTIFACT_DRAFT_PHOTO_LIMIT - (stored?.photos.length ?? 0);
       if (!(await write(report))) return { problem: 'not_saved', left: taken.slice(0, room) };
       const { problem, left } = await savePhotos(taken.slice(0, room));
       return { problem: problem ?? (taken.length > room ? 'too_many' : null), left };
