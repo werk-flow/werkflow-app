@@ -21,6 +21,8 @@ type GridStyle = CSSProperties &
   Record<'--calendar-columns' | '--calendar-inset' | '--calendar-gap' | '--calendar-name-edge', string>;
 
 const NAME_WIDTH = 184;
+/** For the week's scroller: a control that focus or a script brings into view stops beside the sticky names. */
+export const CALENDAR_WEEK_SCROLL_STYLE = { scrollPaddingLeft: NAME_WIDTH } as const;
 /** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
 const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
 // Minimum occupied lane in both the skeleton and the board. Longer titles and chips can grow it.
