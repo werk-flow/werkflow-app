@@ -356,6 +356,8 @@ test('a rule saved elsewhere reaches an open dialog, and never a confirmation of
     employeeRecordIds: [BERTA, ADA],
   });
   await answerHeldWrite(page, null);
+  // The dialog stays open while an effect loads, so Escape counts only once it is there.
+  await expect(dialog.getByTestId('effective-access-preview')).toBeVisible();
 
   // Left without a save, it starts from the rule as it is now.
   await page.keyboard.press('Escape');
