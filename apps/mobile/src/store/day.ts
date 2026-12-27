@@ -35,6 +35,13 @@ export function createDay({
   store: DayStore;
 }) {
   let state = NONE;
+  // A membership recheck can return the very same assignment that the job endpoint just refused.
+  const refused = new Map<string, string>();
+  let recheck: string[] = [];
+  function visible(day: FieldSyncToday): FieldSyncToday {
+    const assignments = day.assignments.filter(({ jobId }) => !refused.has(jobId));
+    return assignments.length === day.assignments.length ? day : { ...day, assignments };
+  }
   let shownFor: Binding | null = null;
   let seen = session.state();
   /** Counts the loads. Only the latest one changes the state. */
@@ -75,7 +82,7 @@ export function createDay({
       },
       Date.parse(day.validUntil) - Date.now(),
     );
-    set({ day, confirmedAt });
+    set({ day: visible(day), confirmedAt });
   }
 
   async function ask(binding: Binding, owner: Owner, current: () => boolean): Promise<void> {
@@ -85,12 +92,14 @@ export function createDay({
     // Another person's or organization's day is a fault of the server: neither shown nor kept.
     if (day?.userId !== owner.userId || day.organizationId !== owner.organizationId)
       return set({ loading: false, noAnswer: answer.kind === 'offline' ? 'offline' : 'failed' });
+    // A changed day can trigger a fresh pack request, but cannot undo the job endpoint's refusal.
+    recheck = day.assignments.filter(({ jobId }) => refused.has(jobId)).map(({ jobId }) => jobId);
     const kept = { day, confirmedAt: new Date().toISOString() };
     show(kept);
     // By this phone's clock the day has already ended. Its clock is wrong, and the screen must not stay blank.
     if (!state.day) return set({ loading: false, noAnswer: 'failed' });
     set({ loading: false, noAnswer: null });
-    await keep(kept, binding);
+    await keep({ ...kept, day: state.day }, binding);
   }
 
   /** `ask`: also asks the server. Otherwise its last answer, `noAnswer`, was that it cannot be reached. */
@@ -140,6 +149,8 @@ export function createDay({
     const binding = session.binding();
     if (binding !== shownFor) {
       shownFor = binding;
+      refused.clear();
+      recheck = [];
       clearTimeout(ending);
       set(NONE);
     }
@@ -157,6 +168,23 @@ export function createDay({
       return () => void listeners.delete(listener);
     },
     state: (): DayState => state,
+    jobsToRecheck: (): readonly string[] => recheck,
+    refusedFor: (jobId: string) => refused.get(jobId),
+    async refuseJob(jobId: string): Promise<void> {
+      const binding = session.binding();
+      if (!binding?.organizationId) return;
+      refused.set(jobId, state.day?.version ?? '');
+      const day = state.day && visible(state.day);
+      const owner = { userId: binding.userId, organizationId: binding.organizationId };
+      const writing = store.refuseJob(owner, jobId, day && { day, confirmedAt: state.confirmedAt });
+      if (day !== state.day) set({ day });
+      await writing.catch((error: unknown) => {
+        if (session.isLive(binding)) set({ storage: refusal(error) });
+      });
+    },
+    allowJob(jobId: string): void {
+      if (refused.delete(jobId)) void load('ask');
+    },
     /** Ends once no answer is awaited any more. None comes to a session that is over, or to an app that is too old. */
     answered: (): Promise<void> => {
       const binding = session.binding();

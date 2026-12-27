@@ -27,6 +27,8 @@ type FieldSyncRequest = {
   body?: string;
   /** Starts only while the app is open, also when the app is left during the wait for a new token. */
   onlyOpen?: boolean;
+  /** Invalidate object access immediately, even when the subsequent membership check stalls. */
+  onForbidden?: () => void;
 };
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
@@ -155,7 +157,10 @@ export function createFieldSyncClient({
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person.
       if (asked.path === FIELD_SYNC_ME_PATH) session.end(binding, 'forbidden');
-      else await checkAccess();
+      else {
+        asked.onForbidden?.();
+        await checkAccess();
+      }
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
     return answer.status < 500 && answer.verdict

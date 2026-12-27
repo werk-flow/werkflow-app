@@ -20,6 +20,7 @@ async function openerWith(answer: Answer<unknown>, { opens = true, leaves = fals
   const session = createSession({ store: createSessionStore(memoryVault().vault), auth });
   await session.signIn('anna@example.test', 'x');
   const did: string[] = [];
+  const access = Symbol();
   const open = createDocumentOpener({
     session,
     request: async (_, { path }, schema) => {
@@ -28,6 +29,7 @@ async function openerWith(answer: Answer<unknown>, { opens = true, leaves = fals
       return answer.kind === 'ok' ? { kind: 'ok', value: schema.parse(answer.value) } : answer;
     },
     packs: {
+      documentAccess: () => access,
       refuse: async (jobId) => void did.push(`refuse ${jobId}`),
       reload: async (jobId) => void did.push(`reload ${jobId}`),
     },
