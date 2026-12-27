@@ -101,7 +101,7 @@ const PRIVACY = '/fotos/datenschutz';
  * only for a history entry it wrote itself (`handlePopState` in Next's `app-router`). The privacy page asks the server
  * itself, so a spec answers its request.
  */
-export function CustomerPhotosContractFixture() {
+function CustomerVisit() {
   const [isPrivacyShown, setIsPrivacyShown] = useState(false);
   const [wasPrivacyShown, setWasPrivacyShown] = useState(false);
   useEffect(() => {
@@ -137,4 +137,20 @@ export function CustomerPhotosContractFixture() {
       )}
     </div>
   );
+}
+
+/**
+ * `contract-photo-visit` ends the visit with `false` and starts one from nothing with `true`: no module of the pages
+ * keeps anything, so a spec with several visits loads the bundle, most of a test's time, only once.
+ */
+export function CustomerPhotosContractFixture() {
+  const [isVisiting, setIsVisiting] = useState(true);
+  useEffect(() => {
+    const turn = (event: Event) => {
+      if (event instanceof CustomEvent) setIsVisiting(event.detail === true);
+    };
+    window.addEventListener('contract-photo-visit', turn);
+    return () => window.removeEventListener('contract-photo-visit', turn);
+  }, []);
+  return isVisiting && <CustomerVisit />;
 }

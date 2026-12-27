@@ -1,9 +1,11 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
 import { logError } from '@/lib/logging';
-import type { BillingWork } from '@/lib/orders/billing-types';
+import { billingReviewHref, type BillingWork } from '@/lib/orders/billing-types';
 import { readReviewedPositions } from '@/lib/orders/billing-reads';
 import { resolveManagerContext } from '@/lib/org/manager-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -89,6 +91,12 @@ async function readPositionCorrections(orgId: string, work: BillingWork) {
 
 const loadFailed: ActionFailure = { success: false, error: 'load_failed' };
 
+/** The draft's answer. It carries the review the press leaves, so Back shows the step on its invoice. */
+function drafted(invoiceId: string, work: Awaited<ReturnType<typeof readStepWork>>) {
+  if (work && work !== 'load_failed') revalidatePath(billingReviewHref(work));
+  return { success: true, invoiceId } as const;
+}
+
 /**
  * A draft of a plain Rechnung or Abschlagsrechnung from the step's billable
  * positions, or of the Schlussrechnung from every step's, each position at
@@ -105,11 +113,13 @@ export async function createInvoiceDraftFromStep(
     if (!caller.success) return caller;
     const { orgId, userId } = caller.context;
     // A press repeated after a lost answer opens its draft, whatever changed on the work since.
-    const earlier = await draftOfAttempt(orgId, userId, input.attemptKey);
+    const [earlier, work] = await Promise.all([
+      draftOfAttempt(orgId, userId, input.attemptKey),
+      readStepWork(orgId, input.stepId),
+    ]);
     if (earlier === 'load_failed') return loadFailed;
-    if (earlier) return { success: true, invoiceId: earlier };
-    const work = await readStepWork(orgId, input.stepId);
-    if (work === 'load_failed') return { success: false, error: 'load_failed' };
+    if (earlier) return drafted(earlier, work);
+    if (work === 'load_failed') return loadFailed;
     if (!work) return { success: false, error: 'billing_step_not_found' };
     const [reviewed, held, corrections] = await Promise.all([
       readReviewedPositions(work),
@@ -126,7 +136,7 @@ export async function createInvoiceDraftFromStep(
       const committed = await draftOfAttempt(orgId, userId, input.attemptKey);
       if (committed === 'load_failed') return loadFailed;
       return committed
-        ? { success: true, invoiceId: committed }
+        ? drafted(committed, work)
         : {
             success: false,
             error:
@@ -159,7 +169,7 @@ export async function createInvoiceDraftFromStep(
         'save_failed',
         'createInvoiceDraftFromStep: create_invoice_from_billing_step failed',
       );
-    return { success: true, invoiceId: data };
+    return drafted(data, work);
   } catch (error) {
     logError('createInvoiceDraftFromStep: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

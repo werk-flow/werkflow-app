@@ -6,8 +6,8 @@ import {
 
 // `bun run migrations:order`: static gate static:migration-order, also a step of `check:changed`.
 // CI checks out a pull request as its merge commit and a merge-queue entry as its commit on top of
-// the entries ahead of it, so there the first parent is the main the migration lands on. Another CI
-// runner's job sets CI_BASE_SHA to the landing base its plan recorded (scripts/ci/job.ts).
+// the entries ahead of it, so there the first parent is the main the migration lands on. A local
+// run of a job sets CI_BASE_SHA to the base its plan recorded (scripts/ci/job.ts).
 const repositoryRoot = resolve(import.meta.dir, '..');
 const mainRef = process.env.GITHUB_ACTIONS === 'true' ? 'HEAD^1' : process.env.CI_BASE_SHA || 'origin/main';
 const openPullRequests = openPullRequestMigrations(repositoryRoot);

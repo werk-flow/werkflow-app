@@ -9,6 +9,7 @@ import {
   inverseChanges,
   jobInputFrom,
   planningInputFrom,
+  shownVisit,
   type MoveJobChanges,
 } from '@/lib/calendar/job-changes';
 import { copiedVisit } from '@/lib/calendar/visit-placement';
@@ -20,6 +21,8 @@ import type { ActionResult } from '@/lib/action-result';
 import type { OptimisticOperation } from './use-optimistic-run';
 import type { UseCalendarMutationsOptions } from './use-calendar-mutations';
 
+/** A saved visit answers with its new version; a legacy job card has none. */
+type VisitWriteResult = ActionResult<{ version?: number }>;
 type PendingJobMoves = { confirmed: CalendarJob; latest: number; tail: Promise<ActionResult | null> };
 
 type VisitWriteInput = Pick<
@@ -38,11 +41,11 @@ function useWriteJob({
 }: Pick<VisitWriteInput, 'coverSaveEcho' | 'requestApproval' | 'requestPlanningApproval' | 'isScopeActive'>) {
   /** The existing job write with the qualification and planning dialogs (unchanged rules). */
   return useCallback(
-    async (job: CalendarJob, changes: MoveJobChanges): Promise<ActionResult> =>
+    async (job: CalendarJob, changes: MoveJobChanges): Promise<VisitWriteResult> =>
       calendarActionResult(async () => {
         if (!isScopeActive()) return { success: false as const, error: 'calendar_scope_changed' };
         if (job.occurrenceId) {
-          const planningInput = planningInputFrom(changes);
+          const planningInput = { ...planningInputFrom(changes), ...shownVisit(job) };
           let result = await updatePlanningCalendarEntry(job.occurrenceId, planningInput);
           if (
             !result.success &&
@@ -81,6 +84,15 @@ function useWriteJob({
   );
 }
 
+/** The visit after a save, at the version the save gave it. */
+function savedVisit(
+  confirmed: CalendarJob,
+  changes: MoveJobChanges,
+  { version }: { version?: number },
+): CalendarJob {
+  return { ...applyChanges(confirmed, changes), ...(version === undefined ? {} : { version }) };
+}
+
 function useMoveJob({
   pendingJobMovesRef,
   isScopeActive,
@@ -90,7 +102,7 @@ function useMoveJob({
 }: Pick<VisitWriteInput, 'isScopeActive' | 'run'> & {
   pendingJobMovesRef: React.RefObject<Map<string, PendingJobMoves>>;
   setJob: (jobId: string, next: (job: CalendarJob) => CalendarJob) => void;
-  writeJob: (job: CalendarJob, changes: MoveJobChanges) => Promise<ActionResult>;
+  writeJob: (job: CalendarJob, changes: MoveJobChanges) => Promise<VisitWriteResult>;
 }) {
   /** Move, resize or reassign one visit; the inverse restores every changed field. */
   return useCallback(
@@ -119,9 +131,9 @@ function useMoveJob({
         const confirmed = pending.confirmed;
         inverse = inverseChanges(confirmed, changes);
         const result = await writeJob(confirmed, changes);
-        saved = result.success;
-        if (saved) {
-          pending.confirmed = applyChanges(confirmed, changes);
+        if (result.success) {
+          saved = true;
+          pending.confirmed = savedVisit(confirmed, changes, result);
           if (pending.latest === revision && isScopeActive()) setJob(job.id, () => pending.confirmed);
         }
         return result;
@@ -140,7 +152,7 @@ function useMoveJob({
           pendingJobMovesRef.current.set(job.id, pending);
           const undoExecution = pending.tail.then(async () => {
             const result = await writeJob(pending.confirmed, inverse);
-            if (result.success) pending.confirmed = applyChanges(pending.confirmed, inverse);
+            if (result.success) pending.confirmed = savedVisit(pending.confirmed, inverse, result);
             if (pending.latest === undoRevision && isScopeActive()) setJob(job.id, () => pending.confirmed);
             return result;
           });

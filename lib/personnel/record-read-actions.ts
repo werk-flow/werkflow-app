@@ -2,7 +2,7 @@
 
 import { logReadFailure } from '@/lib/data/read-request-cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
-import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
+import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { authenticateAndAuthorize } from '@/lib/jobs/auth';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import {
@@ -22,6 +22,8 @@ import type { ActionFailure } from '@/lib/action-result';
 export type PersonnelListEntry = {
   record: EmployeeRecord;
   hasPendingInvite: boolean;
+  /** The person deleted their login; the record still names them. */
+  loginDeleted: boolean;
   currentCondition: EmploymentCondition | null;
 };
 
@@ -84,9 +86,20 @@ export async function getPersonnelRecords(): Promise<
       }
     }
 
+    const deletedLogins = await readInBatches(
+      recordsResult.data.flatMap((row) => (row.user_id ? [row.user_id] : [])),
+      (batch) => admin.from('profiles').select('id').in('id', batch).not('login_deleted_at', 'is', null),
+    );
+    if (deletedLogins.error) {
+      logReadFailure('getPersonnelRecords: deleted logins failed', deletedLogins.error);
+      return { success: false, error: 'load_failed' };
+    }
+    const deletedLoginIds = new Set(deletedLogins.data.map((login) => login.id));
+
     const entries: PersonnelListEntry[] = recordsResult.data.map((row) => {
       return {
         record: toEmployeeRecord(row),
+        loginDeleted: row.user_id !== null && deletedLoginIds.has(row.user_id),
         hasPendingInvite: hasPendingInviteEmbed(row.organization_invites),
         currentCondition: currentConditionByRecord.get(row.id) ?? null,
       };

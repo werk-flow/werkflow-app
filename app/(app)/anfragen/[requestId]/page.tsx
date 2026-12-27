@@ -24,8 +24,6 @@ import {
   type RequestDetailData,
   type RequestEventEntry,
 } from '@/components/anfragen/request-detail-content';
-import { RecordPage } from '@/components/shared/record-page';
-import { requestBack } from '@/components/anfragen/request-frame';
 import {
   anyLabelReadFailed,
   readLabelWave,
@@ -92,7 +90,6 @@ function attachedLinkOf(entry: AttachedEntryRow | null): RequestDetailData['atta
   return { label: `${WORK_TARGET_KIND_LABELS[work.kind]} ${name}`.trim(), href: requestWorkHref(work) };
 }
 
-/** The page's props from both waves; the events are null when their read or the actor read failed. */
 /** The request's history as its card lists it: who acted, and whether WerkFlow KI made the change. */
 function historyEntries(
   events: ClientRequestEvent[],
@@ -111,6 +108,7 @@ function historyEntries(
   });
 }
 
+/** The page's props from both waves; the events are null when their read or the actor read failed. */
 function requestDetailData({
   request,
   events,
@@ -253,7 +251,7 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
   ]);
 
   if (requestError) {
-    return <RequestReadError />;
+    return <RequestDetailContent read={{ requestId, failure: { number: null } }} />;
   }
   if (!requestRow) notFound();
 
@@ -269,42 +267,33 @@ export default async function AnfrageDetailPage({ params }: { params: Promise<{ 
     anyLabelReadFailed(labelWave, convertedServiceCaseResult) ||
     attachedEntryResult.error
   ) {
-    return <RequestReadError request={request} />;
+    return (
+      <RequestDetailContent
+        read={{
+          requestId,
+          failure: {
+            number: request.requestNumber,
+            detail:
+              'Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.',
+          },
+        }}
+      />
+    );
   }
 
-  return (
-    <RequestDetailContent
-      data={requestDetailData({
-        request,
-        events,
-        eventsFailed: Boolean(eventsResult.error),
-        assignees: assignees.options,
-        documents: documentsResult.success ? documentsResult.documents : null,
-        convertedServiceCase: convertedServiceCaseResult.data,
-        attachedEntry: attachedEntryResult.data,
-        callerMatches: callerMatchesResult.success
-          ? { matches: callerMatchesResult.matches, moreMatches: callerMatchesResult.moreMatches }
-          : null,
-        billingParties: billingPartiesResult.success ? billingPartiesResult.parties : undefined,
-        labelWave,
-      })}
-    />
-  );
-}
-
-function RequestReadError({ request }: { request?: ClientRequest }) {
-  return (
-    <RecordPage
-      back={requestBack}
-      number={request?.requestNumber || 'Anfrage'}
-      state={{
-        kind: 'failed',
-        message: 'Die Anfrage konnte nicht geladen werden',
-        ...(request && {
-          detail:
-            'Kunde, Einsatzort, Ansprechpartner, Zuständige, Anlage oder Umwandlung sind gerade nicht erreichbar.',
-        }),
-      }}
-    />
-  );
+  const data = requestDetailData({
+    request,
+    events,
+    eventsFailed: Boolean(eventsResult.error),
+    assignees: assignees.options,
+    documents: documentsResult.success ? documentsResult.documents : null,
+    convertedServiceCase: convertedServiceCaseResult.data,
+    attachedEntry: attachedEntryResult.data,
+    callerMatches: callerMatchesResult.success
+      ? { matches: callerMatchesResult.matches, moreMatches: callerMatchesResult.moreMatches }
+      : null,
+    billingParties: billingPartiesResult.success ? billingPartiesResult.parties : undefined,
+    labelWave,
+  });
+  return <RequestDetailContent read={{ requestId, data }} />;
 }

@@ -15,7 +15,7 @@ const lazyPhotoViewer = lazyDialog(() =>
   import('@/components/ui/photo-viewer').then((mod) => mod.PhotoViewer),
 );
 
-const GRID_CLASS = 'grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4';
+const GRID_CLASS = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4';
 const PICTURE_CLASS = 'flex aspect-square w-full overflow-hidden rounded-lg bg-muted';
 
 /**

@@ -1,12 +1,13 @@
 'use client';
 
-import { Download, ExternalLink, FileText } from 'lucide-react';
+import { Download, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { usePdfRead } from '@/components/shared/pdf-frame';
 import { Button, BUTTON_VARIANTS } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { cn } from '@/lib/utils';
 import { casePdfName, type PhotoCaseDetail } from '@/lib/photo-cases/case-page';
+import { CASE_PDF } from './case-frame';
 
 /** Prepare the file in place. Opening a new window still takes a direct tap on the finished link on iOS. */
 export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
@@ -62,8 +63,7 @@ export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
   return {
     action: {
       id: 'pdf',
-      icon: FileText,
-      label: 'Als PDF',
+      ...CASE_PDF,
       disabled,
       pending: pdf.loading,
       onClick: () => (enabled ? pdf.reload() : setRequested(data.id)),

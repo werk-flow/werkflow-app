@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Building2, FolderOpen } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection, type MetadataField } from '@/components/shared/metadata-section';
 import { EntityLinkCard } from '@/components/shared/entity-link-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -201,7 +202,12 @@ export function JobDetailMainColumn({
 
   return (
     <div className="space-y-6">
-      <MetadataSection title="Details" fields={metadataFields} isEditable={isAdminOrManager} />
+      <MetadataSection
+        title="Details"
+        fields={metadataFields}
+        isEditable={isAdminOrManager}
+        editor={MetadataFieldEditor}
+      />
 
       {isAdminOrManager && ordersSection}
 
@@ -213,7 +219,7 @@ export function JobDetailMainColumn({
           currentUserActor={currentUserActor}
         />
       ) : (
-        <RegionLoadError title="Arbeitsanweisungen konnten nicht geladen werden" />
+        <RegionLoadError title="Arbeitsschritte konnten nicht geladen werden" />
       )}
 
       {initialArtifacts ? (

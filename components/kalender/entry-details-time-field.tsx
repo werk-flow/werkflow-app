@@ -1,0 +1,58 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  formatBerlinLocalDate,
+  formatBerlinLocalDateTime,
+  resolveCorrectedWallTime,
+} from '@werkflow/domain/berlin';
+
+import { StatusPill } from '@/components/ui/badge';
+import { Field } from '@/components/ui/field';
+import { TimeInput } from '@/components/ui/time-input';
+import type { EntryStatus } from './entry-details-labels';
+
+type EntryDetailsTimeFieldProps = {
+  value: Date;
+  /** The recorded instant: it decides which of the two repeated autumn hours a changed time means. */
+  recordedAt: string;
+  onChange: (date: Date) => void;
+  label: string;
+  status: EntryStatus;
+};
+
+/**
+ * One recorded time of the block, shown and set in Berlin time on every device. Its day is the
+ * block's own date field.
+ */
+export function EntryDetailsTimeField({
+  value,
+  recordedAt,
+  onChange,
+  label,
+  status,
+}: EntryDetailsTimeFieldProps) {
+  // Shown until the field loses focus: on 29 March the 2 of 21:30 already stores 03:30, and showing
+  // that would make the next digit start a new hour.
+  const [typedTime, setTypedTime] = useState<string | null>(null);
+
+  const handleTimeChange = (newTime: string) => {
+    setTypedTime(newTime);
+    const changed = resolveCorrectedWallTime(`${formatBerlinLocalDate(value)}T${newTime}`, recordedAt);
+    if (changed) onChange(changed);
+  };
+
+  return (
+    <Field label={label} className="grid-cols-[minmax(0,1fr)_auto] items-center">
+      <StatusPill domain="timeEntry" state={status.state} size="sm">
+        {status.label}
+      </StatusPill>
+      <TimeInput
+        value={typedTime ?? formatBerlinLocalDateTime(value).slice(11)}
+        onChange={handleTimeChange}
+        onBlur={() => setTypedTime(null)}
+        className="col-span-2"
+      />
+    </Field>
+  );
+}

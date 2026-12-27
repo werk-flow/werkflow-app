@@ -18,19 +18,23 @@ import { FINDING_LABELS } from '../../../lib/time-accounts/presentation';
 import { textInDom, visibleText } from '../../golden/support/steps/shared';
 import {
   assignTimePolicy,
-  closeBlockedAlert,
-  closeMonthButton,
   createExceptionTimePolicy,
-  monthlyResultListRow,
-  monthlyResults,
-  monthlyResultTerms,
   policyVersionLabel,
-  preparePeriodMonth,
   rejectTimeAccountAdjustment,
   requestTimeAccountAdjustment,
   TIME_ACCOUNT_COPY,
-  timeAccountSettings,
-} from '../../golden/support/steps/time-tracking';
+  timeAccountAdjustmentDialog,
+  timeAccountCorrectionButton,
+} from '../../golden/support/steps/time-accounts';
+import { timeAccountSettings } from '../../golden/support/steps/time-area';
+import {
+  closeBlockedAlert,
+  closeMonthButton,
+  monthlyResultListRow,
+  monthlyResults,
+  monthlyResultTerms,
+  preparePeriodMonth,
+} from '../../golden/support/steps/time-periods';
 
 // Golden P1-23 walks the configured, closed, exported and reopened month. This
 // audit keeps the employee exception, the Büro adjustment request with its
@@ -87,8 +91,10 @@ test.describe('P1-23 time-account audit @AUDIT-W2-P1-23 @AUDIT-W2', () => {
     await test.step('Büro requests an adjustment and the admin rejects it', async () => {
       await bueroPage.goto('/zeiterfassung/einstellungen');
       const bueroSettings = timeAccountSettings(bueroPage);
-      await expect(visibleText(bueroSettings, TIME_ACCOUNT_COPY.bueroMayRequest)).toBeVisible();
-      await requestTimeAccountAdjustment(bueroSettings, employeeName, {
+      await timeAccountCorrectionButton(bueroSettings, employeeName, 'correctAccount').click();
+      const dialog = timeAccountAdjustmentDialog(bueroPage);
+      await expect(visibleText(dialog, TIME_ACCOUNT_COPY.bueroMayRequest)).toBeVisible();
+      await requestTimeAccountAdjustment(dialog, employeeName, {
         hours: '+0:45',
         reason: 'Audit: nicht übernehmen',
         effectiveDate: ownedBerlinDateAtOffset('p1-23', 120),

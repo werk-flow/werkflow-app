@@ -23,6 +23,7 @@ mock.module(resolve(root, 'lib/jobs/auth.ts'), () => ({
       : { success: false, error: 'not_authenticated' },
 }));
 mock.module(resolve(root, 'lib/planning/server.ts'), () => ({
+  ASSESSED_RECORD_SELECT: '',
   assessPlanningOccurrences: () => {},
   expandPlanningTeamsForDates: () => {},
   loadPlanningCalendarEntries: () => {},

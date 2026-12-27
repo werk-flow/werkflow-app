@@ -176,6 +176,45 @@ test('a ->> filter on a nested value is refused instead of answered differently 
   await expect(Promise.resolve(query)).rejects.toThrow('not modeled');
 });
 
+test('a filter below a single embed empties only the inner embed; `!inner` on the way takes the outer one along', async () => {
+  const read = async (select: string, column: string) => {
+    const { data } = await createInMemoryAdmin({
+      jobs: [
+        {
+          id: 'job',
+          project: {
+            id: 'project',
+            client: { id: 'client', organization_id: 'other' },
+            assigned: [
+              { id: 'own', organization_id: 'own' },
+              { id: 'foreign', organization_id: 'other' },
+            ],
+          },
+        },
+      ],
+    })
+      .from('jobs')
+      .select(select)
+      .eq(column, column.startsWith('project.client') ? 'own' : 'none');
+    return Array.isArray(data) ? data.map((row) => row.project) : data;
+  };
+  const client = 'project.client.organization_id';
+  const assigned = 'project.assigned.organization_id';
+
+  expect(await read('id, project:projects(id, client:clients(id))', client)).toMatchObject([
+    { id: 'project', client: null, assigned: [{ id: 'own' }, { id: 'foreign' }] },
+  ]);
+  expect(await read('id, project:projects(id, assigned:jobs(id))', assigned)).toMatchObject([
+    { id: 'project', client: { id: 'client' }, assigned: [] },
+  ]);
+  expect(await read('id, project:projects!inner(id, client:clients(id))', client)).toMatchObject([
+    { id: 'project', client: null },
+  ]);
+  expect(await read('id, project:projects(id, client:clients!inner(id))', client)).toEqual([null]);
+  expect(await read('id, project:projects(id, assigned:jobs!inner(id))', assigned)).toEqual([null]);
+  expect(await read('id, project:projects!inner(id, client:clients!inner(id))', client)).toEqual([]);
+});
+
 test('a filter on an embed the select names never drops its parent; an embedded ->> filter tests each item; an embed limit keeps its first items, [] when unseeded', async () => {
   const tables: InMemoryTables = {
     threads: [
@@ -230,4 +269,33 @@ test('an ilike filter on an embedded ->> text keeps a !inner parent only while a
     .select('id, ai_thread_items!inner(body)')
     .filter('ai_thread_items.body->>text', 'ilike', '%viessmann%');
   expect(data).toEqual([{ id: 'match', ai_thread_items: [{ body: { text: 'Der Brenner von VIESSMANN' } }] }]);
+});
+
+test('a null column passes no comparison and no negated list, and `not is null` drops it', async () => {
+  const from = () =>
+    createInMemoryAdmin({
+      time_segments: [
+        { id: 'ended', ended_at: '2026-10-27T09:00:00.000Z' },
+        { id: 'running', ended_at: null },
+      ],
+    })
+      .from('time_segments')
+      .select('id');
+  const reads = {
+    not: from().not('ended_at', 'is', null),
+    notIn: from().not('ended_at', 'in', '(other)'),
+    neq: from().neq('ended_at', 'other'),
+    gt: from().gt('ended_at', DAY_START),
+    lt: from().lt('ended_at', '2030'),
+    lte: from().lte('ended_at', '2030'),
+    or: from().or('ended_at.lt.2030,ended_at.gt.2030'),
+  };
+  for (const [name, read] of Object.entries(reads)) {
+    const { data } = await read;
+    expect({ name, data }).toEqual({ name, data: [expect.objectContaining({ id: 'ended' })] });
+  }
+  expect((await from().not('id', 'in', '(ended,other)')).data).toEqual([
+    expect.objectContaining({ id: 'running' }),
+  ]);
+  expect(() => from().not('id', 'eq', 'ended')).toThrow('not modeled');
 });

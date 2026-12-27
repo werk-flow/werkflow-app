@@ -25,7 +25,7 @@ function assessVisitFor(input: {
     schedules: [],
     conditions: [],
     calendar: EMPTY_HOLIDAY_CALENDAR,
-    employment: { entryDate: '2020-01-01', exitDate: input.exitDate },
+    employment: { entryDate: '2020-01-01', exitDate: input.exitDate, earlier: [] },
   });
   return evaluateProposedCapacity({
     occurrences: [visit],
@@ -70,7 +70,7 @@ describe('planned load of several visits in one write', () => {
     schedules: [],
     conditions: [],
     calendar: EMPTY_HOLIDAY_CALENDAR,
-    employment: { entryDate: '2020-01-01', exitDate: null },
+    employment: { entryDate: '2020-01-01', exitDate: null, earlier: [] },
   });
   const at = (id: string, startAt: string, endAt: string): MaterializedOccurrence => ({
     ...visit,

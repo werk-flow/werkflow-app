@@ -1,0 +1,9 @@
+{
+  "screens": ["admin-ki-gedaechtnis", "buero-ki-gedaechtnis", "employee-ki-gedaechtnis"],
+  "files": ["app/(app)/ki/gedaechtnis/page.tsx", "components/ki/ki-memory.tsx"],
+  "layout": {
+    "pattern": "form",
+    "375": { "rows": ["header", "fields", "actions"] },
+    "1280": { "rows": ["header", "fields", "actions"] }
+  }
+}

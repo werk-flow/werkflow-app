@@ -3,6 +3,7 @@
 import type { ActionFailure } from '@/lib/action-result';
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { useRouter } from 'next/navigation';
+import { flushSync } from 'react-dom';
 
 import { useJobEntityOptions, type JobEntityOptionsState } from '@/hooks/use-job-entity-options';
 import { useServerAction } from '@/hooks/use-server-action';
@@ -20,18 +21,19 @@ import type {
 } from '@/lib/installed-equipment/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import {
-  EQUIPMENT_REQUIRED_FIELD_IDS,
+  EQUIPMENT_CHECKED_FIELD_IDS,
   GENERIC_EQUIPMENT_FORM_ERROR,
   equipmentErrorMessage,
   initialEquipmentForm,
-  missingEquipmentFields,
+  equipmentFieldErrors,
+  hasEquipmentDateError,
   toEquipmentFormPayload,
   equipmentParentOptions,
   equipmentSiteOptions,
   type EquipmentFormMode,
   type EquipmentFormState,
   type EquipmentParentOption,
-  type EquipmentRequiredField,
+  type EquipmentCheckedField,
   type EquipmentSiteOption,
 } from './equipment-form-state';
 import type { EquipmentCarryOverController } from './equipment-carry-over';
@@ -66,9 +68,11 @@ export type EquipmentFormController = {
   setForm: Dispatch<SetStateAction<EquipmentFormState>>;
   updateField: <Key extends keyof EquipmentFormState>(key: Key, value: EquipmentFormState[Key]) => void;
   error: string | null;
-  fieldErrors: Partial<Record<EquipmentRequiredField, string>>;
+  fieldErrors: Partial<Record<EquipmentCheckedField, string>>;
   /** A submit was tried, so missing input shows its message. */
   attempted: boolean;
+  /** Submits a date refused. Each one opens the dates' section, which holds no field while closed. */
+  refusedDates: number;
   isPending: boolean;
   clientSearch: JobEntityOptionsState;
   clientOption: ReturnType<typeof useClientOption>;
@@ -178,13 +182,13 @@ async function saveEquipment({
   };
 }
 
-/** Missing input by control id, in visual order: the form's fields, then a replacement's choices. */
+/** Missing or refused input by control id, in visual order: the form's fields, then a replacement's choices. */
 function submitErrorsById(
-  missingFields: Partial<Record<EquipmentRequiredField, string>>,
+  invalidFields: Partial<Record<EquipmentCheckedField, string>>,
   carryOver: EquipmentCarryOverController | undefined,
 ): Record<string, string | undefined> {
   return {
-    ...Object.fromEntries(EQUIPMENT_REQUIRED_FIELD_IDS.map(([key, id]) => [id, missingFields[key]])),
+    ...Object.fromEntries(EQUIPMENT_CHECKED_FIELD_IDS.map(([key, id]) => [id, invalidFields[key]])),
     ...carryOver?.errors,
   };
 }
@@ -209,6 +213,40 @@ function useEquipmentFormOptions(
   return { clientSearch, clientOption, siteOptions, parentOptions };
 }
 
+/** The fields whose values must be unique: a serial number per manufacturer, an operator number per organization. */
+const UNIQUE_IDENTIFIER_FIELDS = ['manufacturer', 'serialNumber', 'operatorNumber'] as const;
+
+/** Why the last save failed. A used number is answered once its fields differ from the refused save's. */
+function useEquipmentSaveFailure(
+  form: EquipmentFormState,
+  carryOver: EquipmentCarryOverController | undefined,
+) {
+  const [failure, setFailure] = useState<{ code: string; refused: EquipmentFormState } | null>(null);
+  const answered =
+    failure?.code === 'installed_equipment_duplicate_identifier' &&
+    UNIQUE_IDENTIFIER_FIELDS.some((field) => form[field] !== failure.refused[field]);
+  return {
+    error:
+      failure && !answered
+        ? (carryOver?.errorMessage(failure.code) ?? equipmentErrorMessage(failure.code))
+        : null,
+    setFailure,
+  };
+}
+
+/** Whether a submit was tried, and how many a date refused. */
+function useSubmitMarks() {
+  const [attempted, setAttempted] = useState(false);
+  const [refusedDates, setRefusedDates] = useState(0);
+  /** Renders at once: the dates' section is open before the focus looks for its date. */
+  const markSubmit = (dateRefused: boolean): void =>
+    flushSync(() => {
+      setAttempted(true);
+      if (dateRefused) setRefusedDates((count) => count + 1);
+    });
+  return { attempted, refusedDates, markSubmit };
+}
+
 /** Form state, dependent option lists and the create/edit/replace submit of the equipment dialog. */
 export function useEquipmentForm({
   onOpenChange,
@@ -224,13 +262,13 @@ export function useEquipmentForm({
   const { run: runUpdate, isPending: isUpdating } = useServerAction(updateInstalledEquipment);
   const { run: runReplace, isPending: isReplacing } = useServerAction(replaceInstalledEquipment);
   const [form, setForm] = useState<EquipmentFormState>(() => initialEquipmentForm(mode, initial));
-  const [error, setError] = useState<string | null>(null);
-  const [attempted, setAttempted] = useState(false);
+  const { error, setFailure } = useEquipmentSaveFailure(form, carryOver);
+  const { attempted, refusedDates, markSubmit } = useSubmitMarks();
 
-  const { clientSearch, clientOption, siteOptions, parentOptions } = useEquipmentFormOptions(form, initial);
+  const options = useEquipmentFormOptions(form, initial);
   const isPending = isCreating || isUpdating || isReplacing;
-  const missingFields = missingEquipmentFields(form, mode);
-  const fieldErrors = attempted ? missingFields : {};
+  const invalidFields = equipmentFieldErrors(form, mode);
+  const fieldErrors = attempted ? invalidFields : {};
 
   const payload = useMemo<EquipmentFormInput>(() => toEquipmentFormPayload(form), [form]);
 
@@ -239,9 +277,9 @@ export function useEquipmentForm({
   }
 
   async function handleSubmit(): Promise<void> {
-    setError(null);
-    setAttempted(true);
-    if (focusFirstInvalidField(submitErrorsById(missingFields, mode === 'replace' ? carryOver : undefined))) {
+    setFailure(null);
+    markSubmit(hasEquipmentDateError(invalidFields));
+    if (focusFirstInvalidField(submitErrorsById(invalidFields, mode === 'replace' ? carryOver : undefined))) {
       return;
     }
     const idempotencyKey = crypto.randomUUID();
@@ -249,7 +287,7 @@ export function useEquipmentForm({
     if (mode === 'create' && onSubmitted) {
       const equipmentId = crypto.randomUUID();
       onSubmitted({
-        draft: pendingEquipmentDraft(equipmentId, form, clientSearch.options, siteOptions),
+        draft: pendingEquipmentDraft(equipmentId, form, options.clientSearch.options, options.siteOptions),
         result: equipmentSubmissionResult(
           runCreate({ ...payload, equipmentId, idempotencyKey, effectiveAt }),
         ),
@@ -266,9 +304,9 @@ export function useEquipmentForm({
       effectiveAt,
       carryOver: carryOver?.input ?? { plans: [], components: [] },
       runners: { runCreate, runUpdate, runReplace },
-    });
+    }).catch(() => ({ success: false as const, error: 'unexpected_error' }));
     if (!result.success) {
-      setError(carryOver?.errorMessage(result.error) ?? equipmentErrorMessage(result.error));
+      setFailure({ code: result.error, refused: form });
       return;
     }
     if (mode === 'replace' && onReplaced?.(result.equipment, idempotencyKey)) return;
@@ -288,11 +326,9 @@ export function useEquipmentForm({
     error,
     fieldErrors,
     attempted,
+    refusedDates,
     isPending,
-    clientSearch,
-    clientOption,
-    siteOptions,
-    parentOptions,
+    ...options,
     handleSubmit,
   };
 }

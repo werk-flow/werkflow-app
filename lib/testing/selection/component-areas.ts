@@ -21,6 +21,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'offline-clock',
       'team-qualifications',
       'time-',
+      'vacation-request',
     ],
     ['time', 'personnel'],
   ],
@@ -63,6 +64,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   [
     'organization',
     [
+      'account-deletion',
       'ai-settings',
       'automation-case',
       'automation-case-pdf',
@@ -89,8 +91,9 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
   // Its browser-side import of the redraw bundle has no resolvable path, so it runs for every code
   // change (fast-tier.ts); alone, that costs seconds.
   ['report-redraw', ['problem-report-redraw'], ['*']],
+  // How the shared parts look and measure; `shell` holds how they behave.
   [
-    'shell',
+    'design',
     [
       'audit-measures',
       'drift-measures',
@@ -98,16 +101,26 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'drift-fonts',
       'whole-height',
       'skeleton-geometry',
+      'foundation',
+      'hidden-copy',
+      'presentation',
+      'table-columns',
+    ],
+    ['*'],
+  ],
+  [
+    'shell',
+    [
       'browser-observation',
       'busy-elements',
       'wait-line',
       'controls',
       'focus',
+      'return-focus',
+      'return-focus-month',
       'font-arrival',
-      'foundation',
       'forgiving-field',
       'global-search',
-      'hidden-copy',
       'hydration-settle',
       'interaction',
       'interaction-audit',
@@ -122,14 +135,13 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'options',
       'owner-start',
       'photo-viewer',
-      'presentation',
       'receiver-navigation',
       'route-refresh',
       'live-read-cause',
       'sidebar',
       'streamed-content',
-      'table-columns',
       'aufgaben',
+      'refused-phone-work',
       'task-section-anchor',
       'task-sections',
       'today-refresh',

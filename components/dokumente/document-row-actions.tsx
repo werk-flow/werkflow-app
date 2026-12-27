@@ -45,6 +45,36 @@ export type FolderActionHandlers = {
   onDelete: () => void;
 };
 
+/** What the library does with a document; every list of its files hands these to its rows. */
+export type DocumentRowActions = {
+  onOpenDocument: (document: OrganizationDocument) => void;
+  onDetailsDocument: (document: OrganizationDocument) => void;
+  onRenameDocument: (document: OrganizationDocument) => void;
+  onLinkDocument: (document: OrganizationDocument) => void;
+  onMoveDocument: (document: OrganizationDocument) => void;
+  onCopyDocument: (document: OrganizationDocument) => void;
+  onDeleteDocument: (document: OrganizationDocument) => void;
+  onRestoreDocument: (document: OrganizationDocument) => void;
+  onPermanentDeleteDocument: (document: OrganizationDocument) => void;
+};
+
+export function getDocumentActionHandlers(
+  document: OrganizationDocument,
+  actions: DocumentRowActions,
+): DocumentActionHandlers {
+  return {
+    onOpen: () => actions.onOpenDocument(document),
+    onDetails: () => actions.onDetailsDocument(document),
+    onRename: () => actions.onRenameDocument(document),
+    onLink: () => actions.onLinkDocument(document),
+    onMove: () => actions.onMoveDocument(document),
+    onCopy: () => actions.onCopyDocument(document),
+    onDelete: () => actions.onDeleteDocument(document),
+    onRestore: () => actions.onRestoreDocument(document),
+    onPermanentDelete: () => actions.onPermanentDeleteDocument(document),
+  };
+}
+
 type DocumentActionsProps = {
   document: OrganizationDocument;
   isTrashView: boolean;

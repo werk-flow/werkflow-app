@@ -8,7 +8,7 @@
 --    Organization and case come from the link's row; the organization the server read is only compared with it.
 -- 4. send_photo_case keeps its signature and files the photos of the sent topic with the Anfrage.
 --
--- Expand-only: one new table and new functions; send_photo_case does the same for a case without photos.
+-- Expand-only: new tables and functions. send_photo_case does the same for a case without photos.
 --
 -- Prevention: Tier 1 (the checks, the trigger and the grants), Tier 2 supabase/tests/photo_cases.sql.
 
@@ -23,22 +23,36 @@ create table public.photo_case_files (
   title text not null check (length(btrim(title)) between 1 and 60),
   storage_path text,
   size_bytes integer not null check (size_bytes between 1 and 6291456),
-  document_id uuid references public.documents (id) on delete cascade,
+  document_id uuid,
   created_at timestamptz not null default now(),
   primary key (case_id, id),
   constraint photo_case_files_slot_key unique (case_id, topic, slot),
-  constraint photo_case_files_document_key unique (document_id),
+  constraint photo_case_files_document_key unique (document_id, organization_id),
   constraint photo_case_files_one_owner check (num_nonnulls(storage_path, document_id) = 1),
   constraint photo_case_files_path_in_case check (
     storage_path = organization_id::text || '/fotos/' || case_id::text || '/' || id::text || '.jpg'
   ),
-  foreign key (case_id, organization_id) references public.photo_cases (id, organization_id) on delete cascade
+  foreign key (case_id, organization_id) references public.photo_cases (id, organization_id) on delete cascade,
+  foreign key (document_id, organization_id) references public.documents (id, organization_id) on delete cascade
 );
 create index photo_case_files_organization_case_idx on public.photo_case_files (organization_id, case_id);
 
 alter table public.photo_case_files enable row level security;
 revoke all on public.photo_case_files from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.photo_case_files to service_role;
+
+-- Photos the customer removed or replaced. A removal can arrive before registration.
+-- Keep the ids off the case row that the office and the export read.
+create table app_private.photo_case_removals (
+  case_id uuid not null,
+  organization_id uuid not null,
+  file_id uuid not null,
+  primary key (case_id, organization_id, file_id),
+  foreign key (case_id, organization_id) references public.photo_cases (id, organization_id) on delete cascade
+);
+alter table app_private.photo_case_removals enable row level security;
+revoke all on app_private.photo_case_removals from public, anon, authenticated, service_role;
+grant select, insert on app_private.photo_case_removals to service_role;
 
 create function app_private.queue_photo_case_file_purge()
 returns trigger language plpgsql security invoker set search_path = '' as $$
@@ -103,8 +117,9 @@ revoke all on function public.reserve_photo_case_file(uuid, text, uuid, text[]) 
 grant execute on function public.reserve_photo_case_file(uuid, text, uuid, text[]) to service_role;
 
 -- Records a photo the server checked and stored under its key. It takes the place of an earlier one of the same
--- motif; a repeat finds its own row and changes nothing.
--- Refusals: photo_link_invalid, photo_case_received.
+-- motif, which then counts as removed, so its own late repeat cannot bring it back. A repeat finds its own row and
+-- changes nothing.
+-- Refusals: photo_link_invalid, photo_case_received, photo_missing.
 create function public.store_photo_case_file(
   p_organization_id uuid,
   p_link_hash text,
@@ -120,12 +135,21 @@ declare
   v_case public.photo_cases := app_private.lock_unsent_photo_case(p_organization_id, p_link_hash);
 begin
   if exists (
+    select 1 from app_private.photo_case_removals removal
+    where removal.organization_id = p_organization_id and removal.case_id = v_case.id and removal.file_id = p_file_id
+  ) then raise exception 'photo_missing'; end if;
+  if exists (
     select 1 from public.photo_case_files file
     where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id
   ) then return; end if;
-  delete from public.photo_case_files file
-  where file.organization_id = p_organization_id and file.case_id = v_case.id
-    and file.topic = p_topic and file.slot = p_slot;
+  with replaced as (
+    delete from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = v_case.id
+      and file.topic = p_topic and file.slot = p_slot
+    returning file.case_id, file.organization_id, file.id
+  )
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  select replaced.case_id, replaced.organization_id, replaced.id from replaced;
   insert into public.photo_case_files (
     id, organization_id, case_id, topic, slot, title, storage_path, size_bytes
   ) values (p_file_id, p_organization_id, v_case.id, p_topic, p_slot, p_title, p_storage_path, p_size_bytes);
@@ -137,13 +161,15 @@ revoke all on function public.store_photo_case_file(uuid, text, uuid, text, text
 grant execute on function public.store_photo_case_file(uuid, text, uuid, text, text, text, text, integer)
   to service_role;
 
--- Takes a photo back before the case is sent. A photo that is not there, such as one of another case, changes nothing.
+-- Remember the removal under the same case lock as registration, even when the photo has no row yet.
 -- Refusals: photo_link_invalid, photo_case_received.
 create function public.remove_photo_case_file(p_organization_id uuid, p_link_hash text, p_file_id uuid)
 returns void language plpgsql security invoker set search_path = '' as $$
 declare
   v_case public.photo_cases := app_private.lock_unsent_photo_case(p_organization_id, p_link_hash);
 begin
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  values (v_case.id, p_organization_id, p_file_id) on conflict do nothing;
   delete from public.photo_case_files file
   where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = p_file_id;
   if found then perform app_private.note_photo_case_files(p_organization_id, v_case.id); end if;
@@ -151,6 +177,10 @@ end;
 $$;
 revoke all on function public.remove_photo_case_file(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function public.remove_photo_case_file(uuid, text, uuid) to service_role;
+
+-- Filing runs as the service role, which already reads the library.
+grant execute on function app_private.free_document_name(uuid, uuid, text),
+  app_private.is_document_name_taken(uuid, uuid, text) to service_role;
 
 -- Turns the photos of the sent topic into documents of the Anfrage; the photos of a topic the customer left again go.
 -- A document names a member: here the one who gave the link, else the organization's Admin. metadata.photoCaseId says
@@ -177,30 +207,30 @@ begin
     order by file.created_at, file.id
   loop
     v_document_id := gen_random_uuid();
-    v_name := v_file.title || ' zu ' || p_request_number;
-    -- A name is unique in the library's root; the second attempt carries the document's own id.
-    for v_attempt in 1..2 loop
+    loop
       begin
+        v_name := app_private.free_document_name(
+          p_case.organization_id, null, v_file.title || ' zu ' || p_request_number || '.jpg'
+        );
         insert into public.documents (
           id, organization_id, storage_path, original_file_name, display_name, category, mime_type, size_bytes,
           uploaded_by, metadata
         ) values (
-          v_document_id, p_case.organization_id, v_file.storage_path, v_name || '.jpg', v_name || '.jpg', 'photo',
+          v_document_id, p_case.organization_id, v_file.storage_path, v_name, v_name, 'photo',
           'image/jpeg', v_file.size_bytes, v_member_id,
           jsonb_build_object('photoCaseId', p_case.id, 'documentId', v_document_id)
         );
         exit;
       exception when unique_violation then
         get stacked diagnostics v_constraint = constraint_name;
-        if v_constraint is distinct from 'documents_unique_active_folder_name_idx' or v_attempt = 2 then raise; end if;
-        v_name := v_name || ' ' || v_document_id::text;
+        if v_constraint is distinct from 'documents_unique_active_folder_name_idx' then raise; end if;
       end;
     end loop;
     insert into public.document_links (organization_id, document_id, request_id, created_by)
     values (p_case.organization_id, v_document_id, p_request_id, v_member_id);
     insert into public.document_audit_events (organization_id, document_id, event_type, event_payload)
     values (p_case.organization_id, v_document_id, 'uploaded', jsonb_build_object(
-      'source', 'photo_case', 'photoCaseId', p_case.id, 'requestId', p_request_id, 'displayName', v_name || '.jpg',
+      'source', 'photo_case', 'photoCaseId', p_case.id, 'requestId', p_request_id, 'displayName', v_name,
       'sizeBytes', v_file.size_bytes, 'mimeType', 'image/jpeg'
     ));
     update public.photo_case_files file set document_id = v_document_id, storage_path = null

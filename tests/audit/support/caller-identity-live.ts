@@ -63,6 +63,7 @@ mock.module('next/headers', () => ({
     const jar = cookieJars.getStore() ?? new Map<string, string>();
     return {
       get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined),
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
       set: ({ name, value }: { name: string; value: string }) => jar.set(name, value),
     };
   },

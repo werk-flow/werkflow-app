@@ -1,13 +1,13 @@
 'use client';
 
 import { useLinkToken } from '@/components/fotos/use-link-token';
-import { phoneHref } from '@/components/on-call/on-call-labels';
 import { Button } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClientRead } from '@/hooks/use-client-read';
 import { customerActions, type CustomerBusiness } from '@/lib/photo-cases/customer-client';
 import { describeBusinessFailure } from '@/lib/photo-cases/customer-messages';
+import { phoneHref } from '@/lib/ui/contact-links';
 
 /** As high as a name, a street, a city and a phone number, so the text below keeps its place. */
 export function ResponsibleBusinessLoading() {

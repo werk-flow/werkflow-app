@@ -21,6 +21,9 @@ const NAME = { column: 'name', label: 'Name' } as const;
 const TYPE = { column: 'type', label: 'Typ' } as const;
 const LINKED_TO = { column: 'linkedTo', label: 'Verknüpft mit' } as const;
 
+/** The widths come from the columns, so a long name never pushes the row menu out of the page. */
+export const DOCUMENT_TABLE_CLASS = 'table-fixed text-action';
+
 // One column definition for the loaded header and the skeleton (design canon):
 // widths, breakpoints and cell count cannot drift apart. The name appears twice,
 // because the type and the links stand under it until the screen has room for

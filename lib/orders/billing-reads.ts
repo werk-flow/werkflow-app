@@ -166,8 +166,15 @@ async function readReviewRow(orgId: string, work: BillingWork): Promise<ReviewRo
   return row.data;
 }
 
+const clientSchema = z.object({ id: uuidSchema, name: z.string(), organization_id: uuidSchema }).nullable();
+
 const projectHeaderSchema = z
-  .object({ id: uuidSchema, project_number: z.string().nullable(), name: z.string() })
+  .object({
+    id: uuidSchema,
+    project_number: z.string().nullable(),
+    name: z.string(),
+    client: clientSchema,
+  })
   .nullable();
 
 const jobHeaderSchema = z
@@ -176,10 +183,16 @@ const jobHeaderSchema = z
     job_number: z.string().nullable(),
     title: z.string().nullable(),
     job_project: z.object({ id: uuidSchema, project_number: z.string().nullable() }).nullable(),
+    client: clientSchema,
   })
   .nullable();
 
-type WorkHeader = { number: string; title: string; href: string };
+type WorkHeader = Omit<BillingReview['work'], keyof BillingWork>;
+
+/** The work's customer, or null without one. The admin client bypasses RLS, so another organization's is dropped here. */
+function ownCustomer(orgId: string, client: z.infer<typeof clientSchema>): WorkHeader['customer'] {
+  return client?.organization_id === orgId ? { id: client.id, name: client.name } : null;
+}
 
 /** The answer of a header read: null for no row, `load_failed` for a failed read or a malformed row. */
 function parsedHeader<Row>(
@@ -197,7 +210,7 @@ function parsedHeader<Row>(
   return row.data && toHeader(row.data);
 }
 
-/** The job's or project's number, title and detail route; null for none of the organization. */
+/** The job's or project's number, title, detail route and customer; null for none of the organization. */
 async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHeader | null | 'load_failed'> {
   const admin = createSupabaseAdminClient();
   if (work.targetType === 'project') {
@@ -206,7 +219,7 @@ async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHea
       label,
       admin
         .from('projects')
-        .select('id, project_number, name')
+        .select('id, project_number, name, client:clients!projects_client_id_fkey(id, name, organization_id)')
         .eq('organization_id', orgId)
         .eq('id', work.targetId)
         .maybeSingle(),
@@ -215,6 +228,7 @@ async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHea
       number: project.project_number ?? '',
       title: project.name,
       href: projectDetailHref({ id: project.id, projectNumber: project.project_number }),
+      customer: ownCustomer(orgId, project.client),
     }));
   }
   const label = 'readBillingReview: jobs read failed';
@@ -222,7 +236,9 @@ async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHea
     label,
     admin
       .from('jobs')
-      .select('id, job_number, title, job_project:projects!jobs_project_id_fkey(id, project_number)')
+      .select(
+        'id, job_number, title, job_project:projects!jobs_project_id_fkey(id, project_number), client:clients!jobs_client_id_fkey(id, name, organization_id)',
+      )
       .eq('organization_id', orgId)
       .eq('id', work.targetId)
       .maybeSingle(),
@@ -234,6 +250,7 @@ async function readWorkHeader(orgId: string, work: BillingWork): Promise<WorkHea
       { id: job.id, jobNumber: job.job_number },
       job.job_project && { id: job.job_project.id, projectNumber: job.job_project.project_number },
     ),
+    customer: ownCustomer(orgId, job.client),
   }));
 }
 

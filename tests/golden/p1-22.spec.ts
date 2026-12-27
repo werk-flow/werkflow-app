@@ -1,6 +1,6 @@
 import { createAdminClient } from './support/db/shared';
 import {
-  calendarLayerCheckbox,
+  enableWorkingHours,
   calendarViewTab,
   calendarWorkTimeBlock,
   dayRow,
@@ -28,15 +28,14 @@ import {
   calendarTimeCorrectionDialog,
   expectNoTimeCorrectionCard,
   fillOwnPastTime,
-  manualEntryDialog,
   openOwnTimeDialog,
   submitCalendarTimeCorrection,
   TIME_CORRECTION_COPY,
   timeCorrectionCard,
   timeCorrectionSaveButton,
   timeCorrectionStatus,
-  timeHistoryTab,
-} from './support/steps/time-tracking';
+} from './support/steps/time-corrections';
+import { manualEntryDialog, timeHistoryTab } from './support/steps/time-entries';
 
 // The browser walks the correction as a user does. Applications, revisions,
 // events, source preservation, batch atomicity and tenant isolation are proven
@@ -148,7 +147,7 @@ test.describe('P1-22 consistent time corrections @P1-22', () => {
     await dismissDialog(creation);
     await expect(creation).toHaveCount(0);
     await calendarViewTab(adminPage, 'day').click();
-    await calendarLayerCheckbox(adminPage, 'work').check();
+    await enableWorkingHours(adminPage);
     const row = dayRow(adminPage, world.users.employee.id);
     const block = calendarWorkTimeBlock(row, '08:00', '09:00');
     await expect(block).toBeVisible();
@@ -174,7 +173,7 @@ test.describe('P1-22 consistent time corrections @P1-22', () => {
     );
     expect(state.applications.filter((item) => item.request_id === revision.request_id)).toHaveLength(1);
     await adminPage.reload();
-    await calendarLayerCheckbox(adminPage, 'work').check();
+    await enableWorkingHours(adminPage);
     await expect(calendarWorkTimeBlock(row, '08:00', '09:30')).toBeVisible();
   });
 });

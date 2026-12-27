@@ -12,8 +12,8 @@ import ts from 'typescript';
 // costs the files it reaches instead of the whole project, which the
 // TypeScript project service loads for any path tsconfig.json includes
 // (twenty seconds and more per test file).
-// ESLint loads eslint.config.mjs once per process, which reads these ratchets.
-// check:changed scans eslint-rules/{type-assertion,visible-page-lookup}-ratchet.json
+// ESLint loads eslint.config.mjs once per process, which reads these ratchets and page files.
+// check:changed scans eslint-rules/{type-assertion,visible-page-lookup}-ratchet.json lib/testing/drift/converted/*.json
 const repositoryRoot = resolve(import.meta.dirname, '..');
 const TYPE_AWARE_RULES = [
   '@typescript-eslint/switch-exhaustiveness-check',

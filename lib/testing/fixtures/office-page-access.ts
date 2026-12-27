@@ -260,7 +260,7 @@ for (const [route, page] of Object.entries(pages)) {
   assert.equal(field(await render(page), 'props', 'href'), undefined, `buero on ${route} was redirected`);
 }
 const request = await render(pages['/anfragen/[requestId]']);
-assert.equal(field(request, 'props', 'data', 'request', 'summary'), 'Heizung fällt aus');
+assert.equal(field(request, 'props', 'read', 'data', 'request', 'summary'), 'Heizung fällt aus');
 const customer = await render(pages['/kunden/[clientId]']);
 assert.equal(field(customer, 'props', 'client', 'name'), 'Geschützter Kunde');
 const bueroNavigation = navItemsFor('buero').map((item) => item.href);

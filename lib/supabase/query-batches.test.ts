@@ -131,6 +131,39 @@ test('batched reads concatenate rows and keep the first error', async () => {
   expect(failed).toEqual({ data: [], error: { message: 'URI too long' } });
 });
 
+test('a batch that fills the response limit fails instead of losing the rows behind it', async () => {
+  const batches: string[] = [];
+  const cut = await readInBatches(
+    ['short', 'full', 'later'],
+    async ([id = '']) => {
+      batches.push(id);
+      return { data: Array.from({ length: id === 'full' ? ROW_PAGE_SIZE : 1 }, () => ({ id })), error: null };
+    },
+    1,
+  );
+  expect(batches).toEqual(['short', 'full', 'later']);
+  expect(cut.data).toEqual([]);
+  expect(cut.error).toMatchObject({ code: 'row_overflow' });
+
+  const longest = await readInBatches(['a'], async () => ({
+    data: Array.from({ length: ROW_PAGE_SIZE - 1 }, (_, index) => ({ index })),
+    error: null,
+  }));
+  expect(longest.error).toBeNull();
+  expect(longest.data).toHaveLength(ROW_PAGE_SIZE - 1);
+});
+
+test('a batch paged to its end may hold exactly the response limit', async () => {
+  const rows = Array.from({ length: ROW_PAGE_SIZE }, (_, index) => ({ index }));
+  const paged = await readInBatches(['a'], () =>
+    readCompleteRows(
+      async (from, to) => ({ data: rows.slice(from, to + 1), error: null }),
+      2 * ROW_PAGE_SIZE,
+    ),
+  );
+  expect(paged).toEqual({ data: rows, error: null });
+});
+
 test('batched reads keep at most BATCH_CONCURRENCY requests in flight', async () => {
   let inFlight = 0;
   let peak = 0;

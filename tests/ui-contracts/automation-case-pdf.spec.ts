@@ -48,8 +48,14 @@ for (const width of [375, 1280]) {
 
     const action = page.getByRole(width === 375 ? 'menuitem' : 'button', { name: 'Als PDF', exact: true });
     const start = async (first: boolean) => {
-      if (width === 375) await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+      if (width === 375) {
+        const menu = page.getByRole('button', { name: 'Weitere Aktionen' });
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        await menu.click();
+        await expect(page.getByRole('menuitem', { name: 'Löschen' })).toBeInViewport({ ratio: 1 });
+      }
       await expect(action).toBeVisible();
+      await expect(action).toBeInViewport({ ratio: 1 });
       if (first) await capture(page, width, 'rest');
       await action.press('Enter');
     };

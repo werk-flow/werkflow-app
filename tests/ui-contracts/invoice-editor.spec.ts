@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { appFonts } from './app-fonts';
 import { answerHeldWrite, expectHeldWrite, openContractFixture, openHydrationFixture } from './open-fixture';
 
 // The invoice page (docs/features/commercial-and-finance.md, "Invoice drafts" and "Issuing"): an
@@ -120,6 +121,23 @@ test('a kind series chosen but not saved stays when another series is added', as
   await expect(rechnung).toHaveText('Kundendienst 1');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
+
+for (const width of [375, 1280]) {
+  test(`at ${width} px the number series take the same room while they load`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'invoice-settings', { stylesheet: true });
+    const card = page
+      .getByRole('main')
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Jeder Nummernkreis vergibt seine Nummern lückenlos' });
+    const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
+    await expect(card.getByRole('button', { name: 'Nummernkreis hinzufügen' })).toBeVisible();
+    const ready = await height();
+    await page.evaluate(() => window.uiContractInvoiceSettingsLoading?.());
+    await expect(card.getByRole('button')).toHaveCount(0);
+    expect(await height()).toBe(ready);
+  });
+}
 
 // „Versand“ on the invoice page ("Sending invoices"): a cancelled invoice keeps the history of how
 // it went out, read-only, since the database refuses every further send of it.
@@ -263,3 +281,47 @@ test('the explicit manual record opens without reading mail defaults', async ({ 
   await expect(manual.getByText(/WerkFlow verschickt dabei nichts/)).toHaveCSS('position', 'static');
   expect(await page.evaluate(() => window.uiContractWrites.calls.length)).toBe(0);
 });
+
+// The invoice list: a number series' prefix is free text, so a number can be wider than its place.
+test('at 375 px a long invoice number wraps before the amount and ordinary details stay whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openContractFixture(page, 'invoice-list', { stylesheet: true, extraCss: appFonts() });
+  await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  /** The lines a text takes and how far its glyphs reach, whatever box holds them. */
+  const extent = (text: string) =>
+    visibleText(page, text).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { left, right } = range.getBoundingClientRect();
+      return { left, right, lines: new Set([...range.getClientRects()].map((line) => line.top)).size };
+    });
+
+  const number = await extent('WERKFLOW-HAMBURG-RE-2026-0000000001');
+  expect(number.right).toBeLessThanOrEqual((await extent('12.345,67')).left);
+  expect(number.lines).toBe(2);
+  for (const detail of ['RE-2037-004', 'Storno zu RE-2037-003', 'Korrektur zu SHK-HAMBURG-2026-000001'])
+    expect((await extent(detail)).lines, detail).toBe(1);
+});
+
+for (const width of [1280, 1920]) {
+  test(`at ${width} px long invoice numbers wrap in their column and move no other column`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await openContractFixture(page, 'invoice-list', { stylesheet: true, extraCss: appFonts() });
+    const columns = () =>
+      page
+        .getByRole('columnheader')
+        .evaluateAll((headers) => headers.map((header) => header.getBoundingClientRect().left));
+    const before = await columns();
+    expect(before).toHaveLength(5);
+    await page.getByRole('button', { name: 'Lange Nummern zeigen' }).click();
+    await expect(visibleText(page, 'Korrektur zu SHK-HAMBURG-2026-000001')).toBeVisible();
+    expect(await columns()).toEqual(before);
+  });
+}

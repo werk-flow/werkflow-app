@@ -364,6 +364,15 @@ function payloadRows(
   const count = observed.requests - reference.requests.reference;
   const judged = count === 0 ? 'both bounds' : count < 0 || shape === SCRIPT ? 'growth' : 'nothing';
   rows.push(...byteRows(shape, observed, reference, ungated, judged));
+  if (observed.scriptNameBytes && observed.decodedBytes !== null)
+    rows.push({
+      target: `${shape}#withScriptNames`,
+      reference: null,
+      now: observed.decodedBytes + observed.scriptNameBytes,
+      ceiling: null,
+      floor: null,
+      status: 'ungated',
+    });
   if (reference.rows && observed.rows === null)
     rows.push(missingRow(`${shape}#rows`, reference.rows.reference, ungated));
   else if (reference.rows && observed.rows !== null) {

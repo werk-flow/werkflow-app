@@ -1,10 +1,8 @@
-import type { ReactNode } from 'react';
-
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
 import { PayrollMappingCard } from '@/components/zeiterfassung/time-account-payroll-mapping';
 import { TimePolicyCard } from '@/components/zeiterfassung/time-account-policy-card';
-import { AdjustmentRequestForms } from '@/components/zeiterfassung/time-account-settings-forms';
 import {
   EmployeeTimePolicyAssignmentCard,
   PendingTimeAccountAdjustments,
@@ -17,36 +15,6 @@ import { TIME_ACCOUNT_SETTINGS_LIVE_TABLES } from '@/lib/time-accounts/live-tabl
 import { getTimeAccountSettings, type TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 
-/** Proposals and the open requests: the proposer withdraws, another person in scope decides. */
-function TimeAccountAdjustmentCard({
-  settings,
-  today,
-  canOpenAccounts = false,
-  children,
-}: {
-  settings: TimeAccountSettingsData;
-  today: string;
-  canOpenAccounts?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Zeitkonto korrigieren</CardTitle>
-        <CardDescription>{children}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <AdjustmentRequestForms
-          accounts={settings.accounts}
-          today={today}
-          canOpenAccounts={canOpenAccounts}
-        />
-        <PendingTimeAccountAdjustments pendingAdjustments={settings.pendingAdjustments} />
-      </CardContent>
-    </Card>
-  );
-}
-
 function TimeAccountSettingsContent({
   settings,
   access,
@@ -55,25 +23,42 @@ function TimeAccountSettingsContent({
   access: Awaited<ReturnType<typeof getTimeAccountAccess>>;
 }) {
   const today = getBusinessTodayIso();
-  return !access.isAdmin ? (
-    access.canProposeAdjustments ? (
-      <TimeAccountAdjustmentCard settings={settings} today={today}>
-        Büro-Nutzer können Korrekturen, Verfall und Auszahlung beantragen. Eine getrennte Freigabe ist
-        erforderlich.
-      </TimeAccountAdjustmentCard>
-    ) : (
+  if (!access.isAdmin && !access.canProposeAdjustments)
+    return (
       <p className="text-sm text-muted-foreground">Nur Administratoren können diese Einstellungen ändern.</p>
-    )
-  ) : (
+    );
+  return (
     <>
-      <TimePolicyCard policies={settings.policies} suggestedStartDate={settings.suggestedStartDate} />
-      <EmployeeTimePolicyAssignmentCard settings={settings} today={today} />
-      <MissingTimeAccountsCard settings={settings} />
-      <TimeAccountAdjustmentCard settings={settings} today={today} canOpenAccounts>
-        Korrekturen, Verfall und Auszahlung werden beantragt und erst nach einer getrennten Freigabe in den
-        Saldo übernommen.
-      </TimeAccountAdjustmentCard>
-      <PayrollMappingCard settings={settings} />
+      {/* Hidden while empty: no adjustment waits for a release. */}
+      {settings.pendingAdjustments.length > 0 && (
+        <Card>
+          <CardContent>
+            <PendingTimeAccountAdjustments pendingAdjustments={settings.pendingAdjustments} />
+          </CardContent>
+        </Card>
+      )}
+      {access.isAdmin ? (
+        <>
+          <TimePolicyCard policies={settings.policies} suggestedStartDate={settings.suggestedStartDate} />
+          <EmployeeTimePolicyAssignmentCard settings={settings} today={today} />
+          <MissingTimeAccountsCard settings={settings} today={today} />
+          <PayrollMappingCard settings={settings} />
+        </>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Zeitkonten</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <TimeAccountList
+              accounts={settings.accounts}
+              today={today}
+              suggestedStartDate={settings.suggestedStartDate}
+              isAdmin={false}
+            />
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }

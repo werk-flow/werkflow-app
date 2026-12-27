@@ -13,6 +13,7 @@ import { countAttentionItems } from '@/lib/attention/resolution';
 import type { AttentionCounts, AttentionOverview } from '@/lib/attention/types';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
+import { repeatBrokenRead } from '@/lib/data/repeat-broken-read';
 import { readCauseHeaders } from '@/lib/realtime/read-cause';
 
 const ZERO_COUNTS: AttentionCounts = {
@@ -51,12 +52,16 @@ const attentionCountsResponseSchema = z.union([
  * PF-29). Authorization lives in getAttentionCounts on the server.
  */
 async function readAttentionCounts(signal: AbortSignal): Promise<LiveViewResult<AttentionCounts>> {
-  const response = await fetch('/api/attention-counts', {
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: readCauseHeaders(signal),
+  const response = await repeatBrokenRead(
+    () =>
+      fetch('/api/attention-counts', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: readCauseHeaders(signal),
+        signal,
+      }),
     signal,
-  });
+  );
   if (!response.ok) return { ok: false };
   const parsed = attentionCountsResponseSchema.safeParse(await response.json());
   if (!parsed.success || !parsed.data.success) return { ok: false };
@@ -85,6 +90,8 @@ export function AttentionCountProvider({
       'employee_capabilities',
       'organization_capabilities',
       'organization_join_requests',
+      'account_deletion_requests',
+      'field_sync_refusals',
       'client_requests',
       'client_follow_ups',
       'site_access_proposals',

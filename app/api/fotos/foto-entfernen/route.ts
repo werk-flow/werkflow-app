@@ -1,7 +1,7 @@
 import { answerCustomer, handleLinkRequest, refuseCall } from '@/lib/photo-cases/customer-route';
 import { photoSchema } from '@/lib/photo-cases/photo-upload';
 
-/** Takes a photo back before the case is sent. A repeat, or a photo of another case, changes nothing. */
+/** Takes a photo back in this case, even if its upload has yet to finish. */
 export async function POST(request: Request): Promise<Response> {
   return handleLinkRequest(request, photoSchema, async (admin, link, { id }) => {
     const { error } = await admin.rpc('remove_photo_case_file', {

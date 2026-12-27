@@ -5,7 +5,15 @@ import { RecordPage } from '@/components/shared/record-page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShownServerNavEntries } from '@/components/sidebar/server-nav-entry';
 import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/case-page';
-import { ASK_CUSTOMER, CALL_CUSTOMER, caseBack, CLOSE_CASE, CONVERT_CASE } from './case-frame';
+import {
+  ASK_CUSTOMER,
+  CALL_CUSTOMER,
+  caseBack,
+  CASE_PDF,
+  CLOSE_CASE,
+  CONVERT_CASE,
+  ROUTE_TO_CUSTOMER,
+} from './case-frame';
 import { CasePhotosSkeleton } from './case-photos';
 
 /** The topic above what the customer wrote. */
@@ -43,8 +51,9 @@ export function CasePageSkeleton() {
         badges: true,
         customer: true,
         address: true,
+        action: CASE_PDF,
         menu: true,
-        quick: [CALL_CUSTOMER],
+        quick: [CALL_CUSTOMER, ROUTE_TO_CUSTOMER],
         next: { action: CONVERT_CASE, secondary: [ASK_CUSTOMER, CLOSE_CASE] },
         facts: [
           { id: 'kontakt', title: 'Kontakt', state: { kind: 'loading' } },

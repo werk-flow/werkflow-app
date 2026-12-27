@@ -1,6 +1,6 @@
 'use client';
 
-import type { ComponentProps, ReactElement } from 'react';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { Folder, type LucideIcon } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
@@ -32,24 +32,18 @@ import {
   DocumentContextMenuContent,
   FolderActionsMenu,
   FolderContextMenuContent,
+  getDocumentActionHandlers,
+  type DocumentActionHandlers,
+  type DocumentRowActions,
 } from './document-row-actions';
 
 /** What a folder or document row can do; the table and the phone rows share it. */
-export type DocumentLibraryRowActions = {
+export type DocumentLibraryRowActions = DocumentRowActions & {
   onOpenFolder: (folder: DocumentFolder) => void;
   onRenameFolder: (folder: DocumentFolder) => void;
   onMoveFolder: (folder: DocumentFolder) => void;
   onCopyFolder: (folder: DocumentFolder) => void;
   onDeleteFolder: (folder: DocumentFolder) => void;
-  onOpenDocument: (document: OrganizationDocument) => void;
-  onDetailsDocument: (document: OrganizationDocument) => void;
-  onRenameDocument: (document: OrganizationDocument) => void;
-  onLinkDocument: (document: OrganizationDocument) => void;
-  onMoveDocument: (document: OrganizationDocument) => void;
-  onCopyDocument: (document: OrganizationDocument) => void;
-  onDeleteDocument: (document: OrganizationDocument) => void;
-  onRestoreDocument: (document: OrganizationDocument) => void;
-  onPermanentDeleteDocument: (document: OrganizationDocument) => void;
 };
 
 type RowLink = NonNullable<ComponentProps<typeof ListResultRow>['link']>;
@@ -164,35 +158,57 @@ function DocumentLibraryDocumentRow({
   rowActions,
   onToggleSelection,
 }: DocumentRowProps) {
-  const links = summarizeLinks(getLinkBadges(document));
-  const handlers = {
-    onOpen: () => rowActions.onOpenDocument(document),
-    onDetails: () => rowActions.onDetailsDocument(document),
-    onRename: () => rowActions.onRenameDocument(document),
-    onLink: () => rowActions.onLinkDocument(document),
-    onMove: () => rowActions.onMoveDocument(document),
-    onCopy: () => rowActions.onCopyDocument(document),
-    onDelete: () => rowActions.onDeleteDocument(document),
-    onRestore: () => rowActions.onRestoreDocument(document),
-    onPermanentDelete: () => rowActions.onPermanentDeleteDocument(document),
-  };
+  return (
+    <DocumentPhoneRow
+      document={document}
+      links={summarizeLinks(getLinkBadges(document))}
+      selected={isSelected}
+      leading={
+        <DocumentLibraryRowLead
+          selected={isSelected}
+          label={`Datei ${document.displayName} auswählen`}
+          icon={getFileIcon(document)}
+          onToggle={() => onToggleSelection(document.id)}
+        />
+      }
+      isBusy={isBusy}
+      isTrashView={isTrashView}
+      handlers={getDocumentActionHandlers(document, rowActions)}
+    />
+  );
+}
 
+/** One file on the phone, wherever the library lists it: what it is, who uploaded it and, where given, its links. */
+export function DocumentPhoneRow({
+  document,
+  links,
+  leading,
+  selected = false,
+  indented = false,
+  isBusy,
+  isTrashView,
+  handlers,
+}: {
+  document: OrganizationDocument;
+  /** What the file belongs to, unless the row already stands under it. */
+  links?: string;
+  leading: ReactNode;
+  selected?: boolean;
+  indented?: boolean;
+  isBusy: boolean;
+  isTrashView: boolean;
+  handlers: DocumentActionHandlers;
+}): ReactElement {
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger asChild>
         <div>
           <ListResultRow
             title={document.displayName}
-            selected={isSelected}
+            selected={selected}
+            indented={indented}
             link={rowLink(document.displayName, getDocumentHref(document), handlers.onOpen)}
-            leading={
-              <DocumentLibraryRowLead
-                selected={isSelected}
-                label={`Datei ${document.displayName} auswählen`}
-                icon={getFileIcon(document)}
-                onToggle={() => onToggleSelection(document.id)}
-              />
-            }
+            leading={leading}
             status={<InlinePending active={isBusy} />}
             subtitle={[
               DOCUMENT_CATEGORY_LABELS[document.category],

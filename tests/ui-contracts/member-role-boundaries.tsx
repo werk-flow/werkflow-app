@@ -61,7 +61,7 @@ function DayWithLongReason(): React.JSX.Element {
       ...EMPTY_HOLIDAY_CALENDAR,
       closureDays: [{ closureDate: '2026-10-30', label: LONG_CLOSURE }],
     },
-    employment: { entryDate: null, exitDate: null },
+    employment: { entryDate: null, exitDate: null, earlier: [] },
   });
   return (
     <section aria-label="Tagesfortschritt">

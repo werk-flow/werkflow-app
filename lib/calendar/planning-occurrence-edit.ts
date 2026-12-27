@@ -1,6 +1,8 @@
 import { parseHoursInputToMinutes } from '@/lib/jobs/planned-working';
 import type { UpdatePlanningCalendarInput } from '@/lib/planning/actions';
 import type { PlanningConflict } from '@/lib/planning/types';
+import { shownVisit } from './job-changes';
+import { calendarRefusalMessage } from './messages';
 import type { PlanningMissingInput, PlanningTimeKind } from './planning-entry-draft';
 
 /** Which occurrences of a series one edit changes. */
@@ -19,6 +21,8 @@ type PlanningOccurrenceField = keyof PlanningOccurrenceFieldErrors;
 
 /** The occurrence edit dialog's inputs as typed, with the warnings of its last check. */
 export interface PlanningOccurrenceEditDraft {
+  /** The visit the form was filled from. */
+  visit: Parameters<typeof shownVisit>[0];
   /** `YYYY-MM-DD`, empty while unset. */
   date: string;
   /** `HH:MM`. */
@@ -79,6 +83,7 @@ export function checkPlanningOccurrenceEdit(draft: PlanningOccurrenceEditDraft):
       selectedEmployeeRecordIds: draft.employeeRecordIds,
       overrideReason: draft.conflicts.length ? draft.reason || null : null,
       assessmentFingerprint: draft.conflicts.length ? draft.fingerprint : null,
+      ...shownVisit(draft.visit),
     },
   };
 }
@@ -90,6 +95,13 @@ export function planningEditSuccessMessage(scope: PlanningEditScope): string {
     : scope === 'future'
       ? 'Dieser und zukünftige Termine wurden angepasst.'
       : 'Alle noch änderbaren Serientermine wurden angepasst.';
+}
+
+/** The refusal's sentence in the dialog, which keeps showing the visit as it was when it opened. */
+export function planningEditRefusalMessage(code: string): string {
+  return code === 'stale_occurrence'
+    ? 'Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'
+    : (calendarRefusalMessage(code) ?? 'Die Änderung konnte nicht gespeichert werden.');
 }
 
 /** The success message of a skipped or cancelled occurrence. */

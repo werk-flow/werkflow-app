@@ -30,6 +30,9 @@ export type WorkSchedule = {
   updatedAt: string;
 };
 
+/** What decides which Wochenplan applies on a day, and its minutes. */
+export type EffectiveSchedule = Pick<WorkSchedule, 'validFrom' | 'dayMinutes'>;
+
 export function toWorkSchedule(row: WorkScheduleRow): WorkSchedule {
   return {
     id: row.id,
@@ -62,7 +65,10 @@ export function getWeeklyScheduleMinutes(schedule: WorkSchedule): number {
  * `valid_from <= date` (same rule as `getEffectiveCondition`). Historical days
  * therefore keep the version that was effective then.
  */
-export function getEffectiveSchedule(schedules: WorkSchedule[], onDateIso: string): WorkSchedule | null {
+export function getEffectiveSchedule<Schedule extends EffectiveSchedule>(
+  schedules: readonly Schedule[],
+  onDateIso: string,
+): Schedule | null {
   const applicable = schedules
     .filter((schedule) => schedule.validFrom <= onDateIso)
     .sort((a, b) => b.validFrom.localeCompare(a.validFrom));

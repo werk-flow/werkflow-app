@@ -5,11 +5,11 @@ description: Use for the monthly mistake mining, and when asked to turn repeated
 
 # Mistake mining
 
-Every review finding the author kept is a mistake that reached a PR. When the same wrong turn reaches two PRs, a reviewer is doing a check's job. This skill finds those wrong turns in the last 30 days of CodeRabbit, Greptile and astra-loop findings and gives each one a prevention at the highest tier that works ([decision 0005](../../../docs/decisions/0005-enforcement-ladder.md)).
+Each month, review inactive planning issues and turn repeated CodeRabbit, Greptile and astra-loop findings into checks at the highest effective tier ([decision 0005](../../../docs/decisions/0005-enforcement-ladder.md)).
 
 ## Run unattended
 
-- The run never waits on the owner and never depends on the PC coordinator. An owner item goes once under "Owner queue" on werk-flow/werkflow-planning#790, recommendation first; keep working on everything that does not depend on it.
+- Run without the coordinator. Post owner decisions once under "Owner queue" on werk-flow/werkflow-planning#790, recommendation first. Continue independent work.
 - `werkflow-app` is public. Finding text, PR evidence and the class table stay in `~/scratch/review-mining/` and on planning issues. A prevention PR cites its run issue as `werk-flow/werkflow-planning#<n>` and describes the mistake in its own words.
 
 ## 1. Collect
@@ -58,15 +58,24 @@ A new check must be proven: it fails on the real offending commit, and a fixture
 
 A class seen once gets no prevention. List it for the next run.
 
-## 5. Report
+## 5. Review inactive issues and report
 
-File one issue per run in `werk-flow/werkflow-planning`, labelled `infra`, titled `Mistake mining <YYYY-MM>`, and link it in a comment on werk-flow/werkflow-planning#790. Its body:
+In the collection window's scratch directory, save the open planning issues untouched for 30 days before commenting.
 
+```bash
+gh api --paginate 'repos/werk-flow/werkflow-planning/issues?state=open&per_page=100' --jq '.[] | select(.pull_request == null and (.updated_at | fromdateiso8601) <= now - 30*86400) | .number' > inactive.txt
+```
+
+Once the command succeeds, fetch `origin/main`. Read each issue and its comments. Check the code on `origin/main`, the feature's Current Product Baseline and newer issues. For completed, superseded or obsolete work, comment with the evidence and close the issue. Keep live work open. See [werk-flow/werkflow-planning#1379](https://github.com/werk-flow/werkflow-planning/issues/1379#issuecomment-8096229698).
+
+File one issue per run in `werk-flow/werkflow-planning`, labelled `infra`, titled `Mistake mining <YYYY-MM>`, and link it in a comment on werk-flow/werkflow-planning#790. Include these results.
+
+- Counts of inactive issues found and closed alongside last month's counts.
 - The window with its `until`, the PRs read, and per source: findings, kept, declined, unsettled.
 - The class table, most occurrences first, with the columns Class (the wrong turn), Count, Evidence (a link to each finding), Tier, Mechanism (one line: the check and what it refuses) and PR (empty until opened).
 - The classes seen once, one line each with their evidence, carried forward from earlier runs until the class recurs.
 
-Done when the issue exists, #790 links it, and every class seen at least twice has a tier and a mechanism.
+Check that #790 links the report and every recurring class has a tier and a mechanism.
 
 ## 6. Build
 

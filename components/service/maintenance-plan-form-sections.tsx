@@ -24,10 +24,10 @@ import {
 } from '@/lib/maintenance/types';
 import type { ServiceCaseClientOption } from '@/lib/service-cases/types';
 import { maintenanceFirstDueDateError } from '@/lib/maintenance/first-due-date';
-import { getBusinessTodayIso, formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { MaintenanceContractPicker } from './maintenance-plan-contract-dialog';
 import type { MaintenancePlanFormController } from './use-maintenance-plan-form';
-import { parseIsoLocalDate } from '@/lib/utils';
+import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 
 type MaintenancePlanFieldsProps = Pick<MaintenancePlanFormController, 'form' | 'setForm' | 'fieldErrors'>;
 
@@ -250,7 +250,7 @@ export function MaintenancePlanScheduleFields({
             onChange={(date) =>
               setForm((value) => ({
                 ...value,
-                effectiveFromDate: date ? formatBerlinLocalDate(date) : '',
+                effectiveFromDate: date ? toLocalDateString(date) : '',
               }))
             }
           />
@@ -270,7 +270,7 @@ export function MaintenancePlanScheduleFields({
             onChange={(date) =>
               setForm((value) => ({
                 ...value,
-                firstDueDate: date ? formatBerlinLocalDate(date) : '',
+                firstDueDate: date ? toLocalDateString(date) : '',
               }))
             }
           />
