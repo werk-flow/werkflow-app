@@ -99,6 +99,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
       // expo-secure-store adds biometrics and expo-network declares Wi-Fi access it never uses.
       // Expo's template adds storage (also in expo-file-system), overlays and vibration.
       // The debug manifests declare the performance monitor's overlay separately.
+      // expo-application asks Google Play who referred the install; the app never reads that.
       blockedPermissions: [
         'android.permission.USE_BIOMETRIC',
         'android.permission.USE_FINGERPRINT',
@@ -107,6 +108,7 @@ export default function appConfig({ config }: Pick<ConfigContext, 'config'>): Ex
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.VIBRATE',
+        'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
       ],
     },
     plugins: [
