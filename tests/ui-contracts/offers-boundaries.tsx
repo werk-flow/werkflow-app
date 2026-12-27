@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { CreateOfferDialog } from '@/components/angebote/create-offer-dialog';
 import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
+import { OfferReasonButton } from '@/components/angebote/offer-decision-reason';
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
 import { EditOfferHeaderButton } from '@/components/angebote/offer-header-dialog';
 import { StartOfferRevisionButton } from '@/components/angebote/offer-revision-start';
@@ -39,6 +40,8 @@ declare global {
     uiContractOfferProfileId: string | null;
     uiContractOfferMovedOnRender: ((version: number) => void) | null;
     uiContractOfferSent?: boolean;
+    uiContractOfferRevised?: boolean;
+    uiContractOfferWork?: 'job' | 'project';
     uiContractOfferSkontoTiers?: boolean;
     uiContractOfferAccepted?: boolean;
     uiContractOfferLegacyRecipient?: boolean;
@@ -85,7 +88,7 @@ const LEGACY_RECIPIENT_OFFER: OfferWithCosts = {
   },
 };
 
-// Revision 1 as sent: a boiler and a Neutralisationsbox if needed.
+// Revision 1 as sent: a boiler, with a Neutralisationsbox and a Magnetfilter if needed.
 const SENT_CONTENT: RevisionContent = [
   {
     number: '1',
@@ -119,6 +122,20 @@ const SENT_CONTENT: RevisionContent = [
         amountCents: 18500,
         positionType: 'bedarf',
       },
+      {
+        number: '1.3',
+        kind: 'free',
+        name: 'Magnetfilter',
+        description: '',
+        quantity: '1',
+        unit: 'piece',
+        unitLabel: 'Stk',
+        unitPriceCents: 9500,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 9500,
+        positionType: 'bedarf',
+      },
     ],
   },
 ];
@@ -150,6 +167,10 @@ export function OffersContractFixture(): React.JSX.Element {
         ? LEGACY_RECIPIENT_OFFER
         : OFFER,
   );
+  const status = window.uiContractOfferRevised ? 'entwurf' : 'gesendet';
+  const work = window.uiContractOfferWork
+    ? { kind: window.uiContractOfferWork, id: 'contract-work', label: 'Heizung Hofweg' }
+    : null;
   const [converted, setConverted] = useState(false);
   const [movedOn, setMovedOn] = useState(false);
   useEffect(() => {
@@ -171,12 +192,19 @@ export function OffersContractFixture(): React.JSX.Element {
         <h1>Komponentenverträge</h1>
         <Button onClick={() => setOpen(true)}>Neues Angebot</Button>
         {open && <CreateOfferDialog onClose={() => setOpen(false)} />}
-        {accepted && <ConvertOfferButton offer={{ ...OFFER, version }} converted={converted} />}
+        {accepted && (
+          <>
+            <ConvertOfferButton offer={{ ...OFFER, version, work }} converted={converted} />
+            <OfferReasonButton offer={{ ...OFFER, version, status: 'angenommen' }} step="annahme" />
+          </>
+        )}
         {sent ? (
           <>
             <StartOfferRevisionButton offer={{ ...OFFER, version }} sentRevision={1} startable={!movedOn} />
+            <OfferReasonButton offer={{ ...OFFER, status, version }} step="abgelehnt" />
+            <OfferReasonButton offer={{ ...OFFER, status, version }} step="zurueckgezogen" />
             <AcceptOfferButton
-              offer={{ ...OFFER, status: 'gesendet', version }}
+              offer={{ ...OFFER, status, version }}
               revision={{ revision: 1, sentOn: '2026-01-02', validUntil: '2099-12-31' }}
               sent={movedOn ? null : { content: SENT_CONTENT, skontoTiers }}
             />

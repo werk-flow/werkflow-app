@@ -75,7 +75,7 @@ and active and schedule='*/5 * * * *' and command='select app_private.prune_real
 `;
 
 /**
- * The problems DEV's live schema has, by object name. No Zod here: staging.yml runs this module
+ * Staging schema problems by object name. No Zod here: staging.yml runs this module
  * without an install. Any answer but a list of problems throws, so it never counts as clean.
  */
 export async function getDevSecurityProblems(
@@ -83,10 +83,10 @@ export async function getDevSecurityProblems(
   request: typeof fetch = fetch,
 ): Promise<string[]> {
   const rows = await runDevReadOnlyQuery(token, 'security metadata', CLOUD_SECURITY_QUERY, request);
-  if (!Array.isArray(rows)) throw new Error('DEV security metadata query returned no list of problems.');
+  if (!Array.isArray(rows)) throw new Error('Staging security metadata query returned no list of problems.');
   return rows.map((row: unknown) => {
     if (!isJsonRecord(row) || typeof row.problem !== 'string')
-      throw new Error('DEV security metadata query returned no list of problems.');
+      throw new Error('Staging security metadata query returned no list of problems.');
     return row.problem;
   });
 }

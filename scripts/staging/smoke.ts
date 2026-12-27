@@ -17,7 +17,7 @@ import {
   withStagingBrowser,
 } from './kit';
 
-// `bun run staging:smoke` (.claude/skills/staging-journey/SKILL.md): a new DEV actor signs in on
+// `bun run staging:smoke` (.claude/skills/staging-journey/SKILL.md): a new actor signs in on
 // staging, pays the subscription in the Stripe sandbox, creates `Agenten-Test <run>` through the
 // onboarding and sees its dashboard. The readers check the rows and the sandbox subscription; the
 // cleanup deletes the organization and the account through the app, then clears runs older than a day.
@@ -57,7 +57,7 @@ async function journey(): Promise<string> {
     });
     const subscriptionId = String(subscription?.stripe_subscription_id ?? '');
     if (subscription?.status !== 'active' || !subscriptionId.startsWith('sub_'))
-      throw new StagingFailure('The organization holds no active subscription on DEV.');
+      throw new StagingFailure('The organization has no active subscription on staging.');
     const [atStripe] = await readStripe(kit, `subscriptions/${subscriptionId}`);
     if (atStripe?.status !== 'active')
       throw new StagingFailure('The sandbox subscription is not active at Stripe.');

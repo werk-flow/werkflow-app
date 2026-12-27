@@ -35,6 +35,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TextLink } from '@/components/ui/text-link';
 import { Textarea } from '@/components/ui/textarea';
 import { TimeInput } from '@/components/ui/time-input';
+import { FieldTableExample } from './foundation-field-table';
 import { Block, Columns, Example, Group, ignore, Row } from './foundation-parts';
 
 type ButtonVariant = NonNullable<VariantProps<typeof buttonVariants>['variant']>;
@@ -426,6 +427,7 @@ export function FieldBlock() {
     >
       <TextFields />
       <ValueFields />
+      <FieldTableExample />
     </Block>
   );
 }

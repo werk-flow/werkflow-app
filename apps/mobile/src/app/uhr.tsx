@@ -143,10 +143,12 @@ function Jobs({
 
 /** A session the phone can only show: its steps are on the web. */
 function Review() {
+  const [webError, setWebError] = useState<string | null>(null);
   return (
     <>
       <Banner tone="info" message={NEEDS_REVIEW} />
-      <Button variant="outline" label={OPEN_ON_WEB} onPress={openTimeOnWeb} />
+      {webError && <Banner tone="error" message={webError} />}
+      <Button variant="outline" label={OPEN_ON_WEB} onPress={() => void openTimeOnWeb().then(setWebError)} />
     </>
   );
 }
@@ -178,7 +180,7 @@ export default function ClockSheet() {
     if (isSaved && !stopped) close();
   };
   const act: Act = (selection) => void settle(actOnClock(selection));
-  const picking = clock && mode;
+  const picking = clock && !needsReview(clock) && mode;
   const { title, description } = picking ? pickerHeading[picking] : clockHeading(clock);
 
   return (

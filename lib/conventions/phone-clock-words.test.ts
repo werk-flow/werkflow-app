@@ -20,9 +20,11 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Wird bearbeitet',
   'Deine Zeit ist noch nicht gespeichert.',
   'Diese Erfassung kannst du nur im Browser prüfen',
   'Im Browser öffnen',
+  'Du kannst die Zeiterfassung gerade nicht im Browser öffnen.',
   'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.',
   'Zeitkorrektur im Browser beantragen',
   'Die Uhr deines Geräts geht falsch. Stelle sie auf automatisch, dann',

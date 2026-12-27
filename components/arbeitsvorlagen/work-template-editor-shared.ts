@@ -3,7 +3,7 @@ import type { WorkTemplateDraft, WorkTemplateTargetType } from '@/lib/work-templ
 
 export const ERROR_MESSAGES = {
   validation_failed: 'Bitte prüfe die markierten Angaben.',
-  work_template_item_required: 'Füge mindestens eine Aufgabe oder einen Checklistenpunkt hinzu.',
+  work_template_item_required: 'Füge mindestens einen Arbeitsschritt hinzu.',
   work_template_dependency_cycle: 'Abhängigkeiten dürfen keinen Kreis bilden.',
   work_template_reference_unavailable:
     'Mindestens ein Material, Lager oder eine Qualifikation ist nicht mehr aktiv.',

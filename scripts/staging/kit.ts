@@ -55,10 +55,9 @@ import { z } from '../../lib/zod';
 import { hydrated } from '../../tests/golden/support/steps/interaction';
 import { checkoutFailureDetails } from './checkout';
 
-// The staging journey kit (.claude/skills/staging-journey/SKILL.md): a DEV actor, a browser that
-// passes staging's Vercel Authentication, read-only readers, and the cleanup. It reads the machine's
-// agent keys through lib/security/staging-agent-keys.ts and prints ids and states only: never a key,
-// the actor's password, an address or a response body.
+// Staging journeys (.claude/skills/staging-journey/SKILL.md) use this machine's keys through
+// lib/security/staging-agent-keys.ts. Print only ids and states. Never print a key, password,
+// address or response body.
 
 const checkout = resolve(import.meta.dir, '../..');
 const MANAGEMENT_API = 'https://api.supabase.com/v1';
@@ -93,7 +92,9 @@ export function loadKit(): Kit {
   const read = readStagingAgentKeys();
   const refs = supabaseProjectRefs(checkout);
   if (read.file === 'missing' || !refs)
-    throw new StagingFailure('No agent key file or no DEV ref: run bun run agent-access:check.');
+    throw new StagingFailure(
+      'Missing agent key file or staging project ref. Check with bun run agent-access:check.',
+    );
   const missing = STAGING_JOURNEY_KEYS.map((name) => [name, read.verdicts[name]] as const).filter(
     ([, verdict]) => verdict !== 'ok',
   );
@@ -150,7 +151,7 @@ async function json(response: Response, step: string): Promise<unknown> {
   }
 }
 
-// --- DEV readers: the read-only token through the Management API ---
+// --- Read staging through the read-only Management API endpoint ---
 
 async function readOnlySql(kit: Kit, query: string, parameters: readonly string[]): Promise<unknown[]> {
   const response = await call(`${MANAGEMENT_API}/projects/${kit.devRef}/database/query/read-only`, {
@@ -161,7 +162,7 @@ async function readOnlySql(kit: Kit, query: string, parameters: readonly string[
     },
     body: JSON.stringify({ query, parameters }),
   });
-  return z.array(z.unknown()).parse(await json(response, 'The DEV read'));
+  return z.array(z.unknown()).parse(await json(response, 'The staging query'));
 }
 
 /** The run's own organization; only `runOrganization` makes one, so a reader never takes another id. */
@@ -210,7 +211,7 @@ const actorRows = z.array(
 );
 const organizationRows = z.array(z.object({ id: uuidSchema, name: z.string(), admin_id: uuidSchema }));
 
-/** Every run's actor and organization on DEV: the database filters by the run's marks, so no other user reaches the kit. */
+/** Read marked actors and candidate organizations. `selectRuns` checks ownership before cleanup. */
 async function readRunRows(kit: Kit): Promise<{ actors: ActorRow[]; organizations: OrganizationRow[] }> {
   const actorsRead = runActorsQuery();
   const [actors, organizations] = await Promise.all([
@@ -262,7 +263,7 @@ export async function readStripe(kit: Kit, path: string): Promise<StripeFacts[]>
   return sandboxAnswer(await json(response, 'The Stripe read'));
 }
 
-// --- The actor: a confirmed DEV user through the secret key, so no sign-up mail goes out ---
+// --- The actor: a confirmed staging user through the secret key, so no sign-up mail goes out ---
 
 export type Actor = {
   readonly runId: string;
@@ -349,7 +350,7 @@ async function actorFor(kit: Kit, run: RunRows): Promise<Actor | 'retired'> {
   const email = user.email;
   if (actorRunId(email) !== run.runId || user.app_metadata[RUN_MARKER] !== run.runId)
     throw new StagingFailure('The user does not carry its run address and marker; nothing changed.');
-  // Another machine's cleanup retired it after this one read DEV.
+  // Another machine's cleanup retired it after this one queried staging.
   const retired = retiredAs(user.app_metadata[RETIRED_MARKER]);
   if (retired !== null) {
     kit.log('retired', { run: run.runId, actor: run.actorId, reason: retired });
@@ -435,7 +436,7 @@ export async function withStagingBrowser<T>(kit: Kit, journey: (page: Page) => P
           );
       }
     });
-    // Realtime's socket passes no request route: DEV's project only.
+    // WebSockets bypass request routing. Allow only staging's Supabase project.
     await context.routeWebSocket(/.*/, async (socket) => {
       const asked = { url: socket.url(), navigation: false, mainFrame: false };
       if (requestVerdict(asked, kit.devRef) === 'elsewhere') socket.connectToServer();
@@ -664,7 +665,7 @@ async function markRetired(kit: Kit, actorId: string, runId: string, reason: Ret
 /**
  * Retires the run whose organization the app keeps for `reason`. It cancels the organization's sandbox
  * subscriptions, then marks each member that is a run's actor, and the Admin last, so a cleanup after a
- * failed step repeats the whole retirement. It writes no DEV row and leaves recorded time as it is.
+ * failed step repeats the whole retirement. The organization and recorded time stay intact.
  */
 async function retireRun(
   kit: Kit,
@@ -719,7 +720,7 @@ async function retireRun(
   await markRetired(kit, admin.id, admin.runId, reason);
 }
 
-/** Throws unless the actor administers exactly `expected` organizations on DEV, whatever their names. */
+/** Throws unless the actor administers exactly `expected` organizations on staging, whatever their names. */
 async function requireAdministered(kit: Kit, actorId: string, expected: number): Promise<void> {
   const administered = z
     .array(z.object({ id: uuidSchema }))
@@ -770,9 +771,8 @@ async function cleanUpRun(
 }
 
 /**
- * Removes `runId`'s rows, or with `null` every run older than a day, and proves on DEV that they are
- * gone. A retired run is skipped and printed as `retired`. Answers whether every selected run went or
- * is retired.
+ * Remove one run, or with `null` all runs older than a day. Skip and report retired runs.
+ * Verify on staging that every selected run is gone or retired.
  */
 export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> {
   try {
@@ -795,7 +795,7 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
       selectRuns(after.actors, after.organizations, runId, new Date()),
     );
     for (const run of left)
-      kit.log('left on DEV', { run: run.runId, organizations: run.organizationIds.length });
+      kit.log('left on staging', { run: run.runId, organizations: run.organizationIds.length });
     kit.log('cleanup', {
       selected: plan.clean.length + plan.retired.length,
       retired: retired.length,
@@ -803,7 +803,7 @@ export async function cleanUp(kit: Kit, runId: string | null): Promise<boolean> 
     });
     return passed && left.length === 0;
   } catch (error) {
-    // A DEV read that fails proves nothing is gone.
+    // A failed staging query cannot confirm deletion.
     kit.log('cleanup failed', { reason: failureLine(kit, error) });
     return false;
   }

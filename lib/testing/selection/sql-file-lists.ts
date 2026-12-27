@@ -10,6 +10,7 @@ export const WORK_EXECUTION_SQL_FILES: readonly string[] = [
   'project_state_from_jobs_concurrency.sql',
   'work_artifact_customer_decisions.sql',
   'work_artifact_customer_decision_operations.sql',
+  'work_artifact_signature_discard_concurrency.sql',
   'work_artifact_draft_attach.sql',
   'handover_time_warning.sql',
 ];
@@ -246,13 +247,22 @@ export const PAYROLL_EXPORT_SQL_FILES: readonly string[] = [
   'payroll_export_reopen_concurrency.sql',
 ];
 
-/** A Zeitkorrektur from filing to approval, and the jobs recorded time keeps (`sql:p1-22`). */
+/** A Zeitkorrektur from filing to approval, the job its running time holds, and the jobs recorded time keeps (`sql:p1-22`). */
 export const TIME_CORRECTION_SQL_FILES: readonly string[] = [
   'p1_22_time_corrections.sql',
   'open_session_past_day_addition.sql',
   'late_chain_replacement.sql',
   'time_correction_shift_end.sql',
   'clock_switch_after_correction.sql',
+  'clock_open_start_of_earlier_day.sql',
+  'job_completion_running_clock.sql',
   'job_delete_recorded_time.sql',
   'job_delete_recorded_time_concurrency.sql',
+];
+
+/** The clock's live segments, the job they start on, and the rule a captured break follows (`sql:p1-21`). */
+export const TIME_SEGMENT_SQL_FILES: readonly string[] = [
+  'p1_21_time_segments.sql',
+  'clock_job_row_lock.sql',
+  'captured_break_rule.sql',
 ];

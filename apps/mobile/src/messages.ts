@@ -185,6 +185,8 @@ export const UPDATE_TITLE = 'Bitte aktualisiere die App';
 export const UPDATE_REASON =
   'Diese Version von WerkFlow wird nicht mehr unterstützt. Nach dem Update arbeitest du hier weiter. Was auf diesem Gerät gespeichert ist, bleibt erhalten.';
 export const UPDATE_APP = 'App aktualisieren';
+export const STORE_OPEN_FAILED =
+  'Die Seite im Store hat sich nicht geöffnet. Versuche es erneut. Wenn es wieder nicht klappt, öffne den Store auf deinem Handy und suche nach WerkFlow.';
 /** Where the store has no page of the app to open. */
 export const UPDATE_HELP = 'Frag in deinem Büro, wie du die neue Version bekommst.';
 /** Of anybody, or of the person's other organization, so it names nobody. */

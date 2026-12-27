@@ -6,8 +6,13 @@ import { z } from '@werkflow/contracts/zod';
 import { EMULATOR, SYSTEM_IMAGE } from './tools.ts';
 
 /** The trimmed output of a command; a failure throws with its errors. */
-export function output(command: string, args: readonly string[]): string {
-  const ran = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+export function output(command: string, args: readonly string[], timeout = 0): string {
+  const ran = spawnSync(command, args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    timeout,
+    killSignal: 'SIGKILL',
+  });
   if (ran.status !== 0)
     throw new Error(
       `${command} ${args.join(' ')} ended with ${ran.error?.message ?? ran.status}: ${ran.stderr}`,
@@ -27,7 +32,11 @@ export function androidSdk(): string {
   if (!sdk) throw new Error('ANDROID_HOME names no Android SDK.');
   return sdk;
 }
-export const adb = (...args: string[]): string => output(join(androidSdk(), 'platform-tools/adb'), args);
+
+export const adbWithTimeout = (timeout: number, ...args: string[]): string =>
+  output(join(androidSdk(), 'platform-tools/adb'), args, timeout);
+
+export const adb = (...args: string[]): string => adbWithTimeout(0, ...args);
 
 /** What adb says of every device, such as `emulator-5584 offline`, or why it says nothing. It never throws. */
 export function deviceStates(): string {
@@ -78,14 +87,19 @@ export async function setButtonBar(id: string, bar: ButtonBar): Promise<void> {
 }
 
 const AVD = 'werkflow-e2e';
-/** The emulator's hardware: a mid-size phone. */
-const AVD_CONFIG = {
+/**
+ * The emulator's hardware: a mid-size phone.
+ * @internal The device test checks that Android owns the navigation buttons.
+ */
+export const AVD_CONFIG = {
   AvdId: AVD,
   'abi.type': 'x86_64',
   'disk.dataPartition.size': '4G',
   'hw.cpu.arch': 'x86_64',
   'hw.cpu.ncore': '4',
   'hw.keyboard': 'yes',
+  // With physical Back and Home keys, API 36 draws white buttons even on a light navigation bar.
+  'hw.mainKeys': 'no',
   'hw.lcd.density': '420',
   'hw.lcd.height': '2400',
   'hw.lcd.width': '1080',

@@ -53,6 +53,8 @@ export type StoredClock = {
   after?: Expectation | undefined;
   /** When the device applied the answer that left `after`. */
   afterAt?: string | undefined;
+  /** A later clock read supersedes this answer except for a tap still waiting to be saved. */
+  beforeRead?: { after: Expectation; afterAt: string } | undefined;
   /** The operation ids the server recorded last, newest last: a kept copy that outlived its send is not taken in again. */
   recorded?: string[] | undefined;
   /** The wipe signal when the clock was last saved in the person's own session. */
