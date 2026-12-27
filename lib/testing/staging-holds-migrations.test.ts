@@ -1,7 +1,5 @@
-// Rule test: the release reads DEV's migration ledger before it touches PROD
-// (.github/scripts/dev-holds-migrations.sh). A refused read names its HTTP status and cause but
-// never Supabase's body, curl's error text or the token, and only a list of versions counts as
-// the ledger.
+// A release requires a complete staging ledger. A failed read reports its status and cause
+// without exposing the response body, curl errors or the token.
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 import { temporaryDirectory } from './temporary-directory';
 
-const script = resolve(import.meta.dir, '../../.github/scripts/dev-holds-migrations.sh');
+const script = resolve(import.meta.dir, '../../.github/scripts/staging-holds-migrations.sh');
 const TOKEN = 'supabase-token-value';
 const BODY_MARKER = 'provider-body-text';
 const CURL_ERROR_MARKER = 'curl-error-text';
@@ -73,7 +71,7 @@ function check(status: string, body: string, { exit = 0, trace = false } = {}) {
       PATH: `${stub}:${process.env.PATH ?? ''}`,
       STUB: stub,
       SUPABASE_DEV_READ_TOKEN: TOKEN,
-      DEV_PROJECT_REF: 'devref',
+      STAGING_PROJECT_REF: 'stagingref',
     },
   });
   const read = (name: string) => (existsSync(join(stub, name)) ? readFileSync(join(stub, name), 'utf8') : '');
@@ -97,9 +95,11 @@ const LEDGER = rows([...VERSIONS, '20261001090000']);
 test('a ledger that holds every committed version passes, and the token reaches curl in its config only', () => {
   const result = check('201', LEDGER);
   expect(result.status, result.output).toBe(0);
-  expect(result.output).toContain('DEV holds all 2 migrations');
+  expect(result.output).toContain('Staging has all 2 migrations');
   expect(result.arguments).toStartWith('--disable ');
-  expect(result.arguments).toContain('https://api.supabase.com/v1/projects/devref/database/query/read-only');
+  expect(result.arguments).toContain(
+    'https://api.supabase.com/v1/projects/stagingref/database/query/read-only',
+  );
   expect(result.arguments).not.toContain(TOKEN);
   expect(result.environment).toBe('unset');
   const children = result.children.trim().split('\n');
@@ -123,7 +123,7 @@ test('under bash -x neither a pass nor a refusal traces the token', () => {
 test('a ledger without a committed version names it and fails', () => {
   const result = check('201', rows([VERSIONS[0] ?? '']));
   expect(result.status).toBe(1);
-  expect(result.output).toContain(`DEV lacks 1 migrations of this commit: ${VERSIONS[1]}`);
+  expect(result.output).toContain(`Missing from staging (1): ${VERSIONS[1]}`);
 });
 
 test('a refused read names its status and cause', () => {
@@ -132,9 +132,9 @@ test('a refused read names its status and cause', () => {
     ['401', 'expired, revoked or malformed. Replace the repository secret SUPABASE_DEV_READ_TOKEN.'],
     [
       '403',
-      'needs the permission database_read on project devref. Fix the token behind the repository secret SUPABASE_DEV_READ_TOKEN.',
+      'needs the permission database_read on project stagingref. Fix the token behind the repository secret SUPABASE_DEV_READ_TOKEN.',
     ],
-    ['404', 'found no project devref'],
+    ['404', 'found no project stagingref'],
     ['429', 'rate-limited'],
     ['500', 'failed to run the query'],
     ['302', 'does not expect'],

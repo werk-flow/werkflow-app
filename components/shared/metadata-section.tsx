@@ -31,6 +31,8 @@ export class MetadataSaveError extends Error {
 
 export interface MetadataField {
   label: string;
+  /** What the narrow label column of a compact section shows; `label` stays the accessible name. */
+  shortLabel?: string;
   value: React.ReactNode;
   editableConfig?:
     | {

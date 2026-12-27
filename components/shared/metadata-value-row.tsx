@@ -6,6 +6,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export const COMPACT_FIELDS = 'grid gap-1.5 text-action leading-normal wrap-anywhere';
 
+/** A label the narrow column shortens. Assistive technology reads the full word. */
+function ShortFieldLabel({ label, short }: { label: string; short: string }) {
+  return (
+    <>
+      <span aria-hidden>{short}</span>
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
 export function MetadataValueRow({
   field,
   compact,
@@ -34,7 +44,7 @@ export function MetadataValueRow({
       aria-label={compact ? undefined : field.label}
     >
       <Term className={compact ? 'text-muted-foreground' : 'text-xs font-medium text-muted-foreground'}>
-        {field.label}
+        {compact && field.shortLabel ? <ShortFieldLabel {...field} short={field.shortLabel} /> : field.label}
       </Term>
       <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
         {loading ? (

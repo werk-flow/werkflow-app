@@ -5,15 +5,15 @@ import { compareMigrationVersions, migrationVersionFromFileName } from './migrat
 import { LEDGER_QUERY, ledgerRowsSchema } from '../../security/production-inspection';
 import { queryDevReadOnly } from '../../security/dev-management-api';
 
-const DEV_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';
+const STAGING_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';
 
 export function validateSupabaseCliLink(linkedProjectRef: string | null): string[] {
-  if (linkedProjectRef === null || linkedProjectRef === DEV_PROJECT_REF) {
+  if (linkedProjectRef === null || linkedProjectRef === STAGING_PROJECT_REF) {
     return [];
   }
 
   return [
-    `Supabase CLI is linked to ${linkedProjectRef}, not DEV ${DEV_PROJECT_REF}. Relink DEV before any CLI migration command.`,
+    `Supabase CLI targets ${linkedProjectRef}. Link staging (${STAGING_PROJECT_REF}) before running migration commands.`,
   ];
 }
 
@@ -21,7 +21,7 @@ function readLinkedProjectRef(repositoryRoot: string): string | null {
   try {
     return readFileSync(resolve(repositoryRoot, 'supabase/.temp/project-ref'), 'utf8').trim();
   } catch (error) {
-    // -- An absent local CLI link is safe because migration history queries DEV directly; other read errors propagate.
+    // -- The query reaches staging directly. Only a missing CLI link is safe.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null;
     }
@@ -56,10 +56,7 @@ export async function assertDevMigrationHistoryParity(repositoryRoot = process.c
   const problems = await getDevMigrationHistoryProblems(repositoryRoot);
   if (problems.length > 0) {
     throw new Error(
-      [
-        'DEV migration-history parity failed before browser setup:',
-        ...problems.map((problem) => `  - ${problem}`),
-      ].join('\n'),
+      ['Staging migration check failed:', ...problems.map((problem) => `  - ${problem}`)].join('\n'),
     );
   }
 }

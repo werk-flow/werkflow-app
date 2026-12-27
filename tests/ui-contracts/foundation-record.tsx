@@ -14,6 +14,7 @@ import {
   Stamp,
   Upload,
 } from 'lucide-react';
+import { FactLine } from '@/components/shared/fact-line';
 import { MetadataFieldEditor } from '@/components/shared/metadata-field-editor';
 import { MetadataSection } from '@/components/shared/metadata-section';
 import { MaterialMarker, ReadinessStrip, RecordRow } from '@/components/shared/record-rows';
@@ -105,7 +106,15 @@ export function FoundationRecord() {
               ],
             },
           }),
-          facts: section('Kunde', 'Hausverwaltung Mitte'),
+          facts: section(
+            'Kunde',
+            <>
+              <p>Hausverwaltung Mitte</p>
+              <FactLine className="mt-1" icon={Phone} name="Telefon">
+                030 23125000
+              </FactLine>
+            </>,
+          ),
           main: section('Details', 'Bitte vor dem Termin anrufen.'),
           side: {
             afterMain: section(

@@ -158,7 +158,7 @@ type Shift = { entries: TimeEntry[]; ended: boolean };
  * end that `mayResume` admits goes on with the shift, any other one starts the next. Entries before
  * the first clock-in belong to none.
  */
-function shiftsOf(
+export function shiftsOf(
   day: readonly TimeEntry[],
   mayResume: (clockIn: TimeEntry, breakEnd: TimeEntry) => boolean,
 ): Shift[] {

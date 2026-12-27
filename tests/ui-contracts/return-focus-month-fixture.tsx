@@ -4,6 +4,7 @@ import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
 import { MonthDayCell } from '@/components/kalender/month-view/month-day-cell';
 import { CalendarClockContext } from '@/components/kalender/surface/use-now-tick';
+import { CalendarMonthWeek } from '@/components/shared/calendar-month';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
@@ -74,11 +75,12 @@ export function ReturnFocusMonthFixture(): React.JSX.Element {
     closedPeriods: [],
     approvalHolder: null,
   };
-  const itemFor = (item: MonthCellItem, full: boolean): React.JSX.Element => (
+  const itemFor = (item: MonthCellItem, full: boolean, lane?: number): React.JSX.Element => (
     <MonthCellEntry
       key={item.key}
       item={item}
       full={full}
+      lane={lane}
       draggable={false}
       canManage
       isAdminOrManager
@@ -95,7 +97,7 @@ export function ReturnFocusMonthFixture(): React.JSX.Element {
         <main className="space-y-4 p-6">
           <h1>Komponentenverträge</h1>
           <div role="grid" aria-label="Monat">
-            <div role="row" className="grid grid-cols-7" style={{ gridTemplateRows: 'auto auto' }}>
+            <CalendarMonthWeek desktop>
               {DAYS.map((date, index) => (
                 <MonthDayCell
                   key={date}
@@ -109,6 +111,10 @@ export function ReturnFocusMonthFixture(): React.JSX.Element {
                     tabStop: index === 0,
                   }}
                   index={index}
+                  desktop
+                  touch={false}
+                  bars={[]}
+                  barFor={() => <></>}
                   label={undefined}
                   items={items.filter((entry) => entry.date === date).map(({ item }) => item)}
                   itemFor={itemFor}
@@ -119,7 +125,7 @@ export function ReturnFocusMonthFixture(): React.JSX.Element {
                   onAdd={() => {}}
                 />
               ))}
-            </div>
+            </CalendarMonthWeek>
           </div>
           <JobEventPopover
             card={card}

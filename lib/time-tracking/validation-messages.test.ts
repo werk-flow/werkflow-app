@@ -17,6 +17,14 @@ const AFTER_SWITCH = '2026-03-29T01:15:00.000Z';
 
 const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
   [
+    { error: 'block_moves_shared_break_end' },
+    'Nicht gespeichert: Zu dieser Uhrzeit endet eine Pause und beginnt zugleich der nächste Eintrag. Ändere die Uhrzeit im „Verlauf“ mit einer Zeitkorrektur, dann passen beide.',
+  ],
+  [
+    { error: 'block_changes_other_time' },
+    'Nicht gespeichert: Damit würde sich auch die Zeit eines anderen Eintrags ändern. Prüfe die Einträge dieses Tages im „Verlauf“.',
+  ],
+  [
     { error: 'clock_in_during_break' },
     'Während einer laufenden Pause kann kein manueller Arbeitsbeginn hinzugefügt werden.',
   ],

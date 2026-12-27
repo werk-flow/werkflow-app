@@ -27,6 +27,9 @@ Einsatzbereitschaft
 Kapazität & Verfügbarkeit
 Nicht bewertet
 Prüft das Büro bei der Einplanung.
+Qualifikationen
+Nicht bewertet
+Prüft das Büro bei der Einplanung.
 Heute
 Kalender
 Aufgaben

@@ -52,6 +52,7 @@ type SectionAction = {
       /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
       focusKey?: string;
     }
+  /** Its place beside a real heading while the page loads. */
   | { loading: true }
 );
 
