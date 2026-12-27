@@ -500,3 +500,34 @@ for (const [name, first, second, expected] of cases) {
   );
 }
 assert.deepEqual(settled.review.omittedTime, { ...oneJob, href: '/auftraege/AUF-1' });
+
+// A concurrent press bills both approved hours after the retry's first lookup.
+// The later review sees an open booking that may not have existed at the save.
+const attemptKey = crypto.randomUUID();
+world.readAnswers.set('billing_steps', () => {
+  world.readAnswers.delete('billing_steps');
+  handedOn = { billable: '2.000', excluded: '0' };
+  world.tables.billing_steps = [
+    {
+      id: stepId,
+      number: 1,
+      organization_id: ORGANIZATION_A,
+      created_by: CALLER_ID,
+      job_id: ownJob,
+      attempt_key: attemptKey,
+    },
+  ];
+  return { data: null, error: null };
+});
+world.rpcCalls.length = 0;
+assert.deepEqual(
+  await saveRemainingBillingStep({ work: own, attemptKey }),
+  {
+    success: true,
+    stepId,
+    number: 1,
+    omittedTime: null,
+  },
+  'a recovered step never carries omissions from a later review',
+);
+assert.ok(world.rpcCalls.every((call) => call.name !== 'save_billing_step'));

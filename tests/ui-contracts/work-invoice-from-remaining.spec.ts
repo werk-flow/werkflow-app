@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { visibleText } from '../golden/support/steps/shared';
+import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, openContractFixture } from './open-fixture';
 
 // „Alles Offene abrechnen“ (docs/features/commercial-and-finance.md): one
@@ -23,8 +23,21 @@ async function expectOpenWrite(page: Page, count: number, kind: string) {
     .toEqual([kind, String(count)]);
 }
 
-test('the opened draft names omitted bookings and links back to the affected project', async ({ page }) => {
-  await page.clock.install();
+const openDraft = (page: Page) => page.getByRole('button', { name: 'Seite verlassen' }).click();
+const backToJob = (page: Page) => page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+const missingTime = '3 Zeitbuchungen sind in dieser Rechnung nicht dabei: 1 ohne Ende, 2 noch ohne Freigabe.';
+
+async function saveDraft(page: Page, number: number) {
+  await button(page).click();
+  await expectOpenWrite(page, number * 2 - 1, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, number * 2, 'createInvoiceDraftFromStep');
+  await expect.soft(page.getByRole('alert')).toHaveCount(0);
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(number);
+}
+
+async function startWithOmissions(page: Page) {
   await openContractFixture(page, 'work-invoice-from-remaining');
   await page.evaluate(() => {
     window.uiContractOmittedTime = {
@@ -34,20 +47,69 @@ test('the opened draft names omitted bookings and links back to the affected pro
       href: '/auftraege/projekt/PRJ-1',
     };
   });
-  await button(page).click();
-  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
-  await answerHeldWrite(page, null);
-  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await saveDraft(page, 1);
+}
+
+test('the omission notice on draft A leaves no text or action on draft B without omissions', async ({
+  page,
+}) => {
+  await startWithOmissions(page);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toContainText(missingTime);
+  await backToJob(page);
+  await page.evaluate(() => {
+    window.uiContractOmittedTime = null;
+  });
+  await saveDraft(page, 2);
+  await openDraft(page);
+  expect(await page.evaluate(() => window.uiContractServices.navigation.at(-1))).toBe(
+    '/rechnungen/95600000-0000-4000-8000-000000000502',
+  );
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Projekt ansehen' })).toHaveCount(0);
+  await expect(page.getByRole('alert', { includeHidden: true })).toHaveCount(0);
+});
+
+test('an organization switch removes the omission notice even on the same draft path', async ({ page }) => {
+  await startWithOmissions(page);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toContainText(missingTime);
+  await page.getByRole('button', { name: 'Organisation wechseln' }).click();
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await answerHeldWrite(page, null);
-  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
-  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+});
+
+test('ordinary feedback replaces a hidden notice without showing its exit copy and survives navigation', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-03-01T10:00:00Z') });
+  await startWithOmissions(page);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toContainText(missingTime);
+  await backToJob(page);
+  await page.clock.pauseAt(new Date('2026-03-01T10:01:00Z'));
+  await page.getByRole('button', { name: 'Hinweis anzeigen' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Gespeichert');
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toHaveText('Gespeichert');
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+});
+
+test('the opened draft names omitted bookings and links back to the affected project', async ({ page }) => {
+  await page.clock.install();
+  await startWithOmissions(page);
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+  await openDraft(page);
+  await expect(page.getByRole('alert')).toContainText(missingTime);
+  await backToJob(page);
+  await expect(textInDom(page, missingTime)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Projekt ansehen' })).toHaveCount(0);
+  await openDraft(page);
   // An ordinary action banner would have disappeared by now.
   await page.clock.fastForward(60_000);
   const banner = page.getByRole('alert');
-  await expect(banner).toContainText(
-    '3 Zeitbuchungen sind in dieser Rechnung nicht dabei: 1 ohne Ende, 2 noch ohne Freigabe.',
-  );
+  await expect(banner).toContainText(missingTime);
   await banner.getByRole('button', { name: 'Projekt ansehen' }).click();
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([
     '/rechnungen/95600000-0000-4000-8000-000000000501',
@@ -96,7 +158,7 @@ test('a failed draft keeps the step, and the next press retries the draft under 
   expect(secondDraft?.input).toEqual(firstDraft?.input);
   // Leaving for the draft, the button stays pending.
   await expect(button(page)).toBeDisabled();
-  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await openDraft(page);
   const banner = page.getByRole('alert');
   await expect(banner).toContainText(
     'Eine Zeitbuchung ist in dieser Rechnung nicht dabei: Sie hat noch kein Ende.',
@@ -153,9 +215,9 @@ test('after its draft opened, a press after Back is a new press with new keys', 
   await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
-  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await openDraft(page);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+  await backToJob(page);
 
   await button(page).click();
   await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
@@ -179,8 +241,8 @@ test('a step keeps its key after a lost answer and takes a new one once its draf
   await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
-  await page.getByRole('button', { name: 'Seite verlassen' }).click();
-  await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
+  await openDraft(page);
+  await backToJob(page);
 
   // The draft may be deleted by now: its key would open it again and draft nothing.
   await press();

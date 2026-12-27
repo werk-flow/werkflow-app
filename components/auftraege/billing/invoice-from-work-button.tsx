@@ -108,15 +108,17 @@ export function InvoiceFromWorkButton({ work }: { work: BillingWork }) {
         return;
       }
       setAttempt(newAttempt());
+      const page = `/rechnungen/${draft.invoiceId}`;
       if (omittedTime) {
         showBanner({
           variant: 'info',
+          page,
           autoDismissMs: null,
           ...omissionNotice(omittedTime, 'in dieser Rechnung'),
           onAction: () => router.push(omittedTime.href),
         });
       }
-      router.push(`/rechnungen/${draft.invoiceId}`);
+      router.push(page);
       return untilPageLeaves();
     });
 
