@@ -1,26 +1,15 @@
 'use client';
 
-import { useCallback, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 
 import { FieldWorkPackSource } from '@/components/auftraege/work-pack/field-work-pack-source';
-import { JobDispatchSection } from '@/components/auftraege/job-detail/job-dispatch-section';
+import {
+  dispatchBlocksLifecycle,
+  JobDispatchSection,
+} from '@/components/auftraege/job-detail/job-dispatch-section';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
-import { blocksFieldLifecycleActions, type FieldDispatchState } from '@/lib/dispatch/field-state';
 import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
-
-function initialFieldDispatchState(
-  cards: EmployeeDispatchCard[] | undefined,
-  error: string | null,
-): FieldDispatchState {
-  if (cards) {
-    return {
-      status: 'ready',
-      hasPending: cards.some((card) => card.myState === 'ausstehend'),
-    };
-  }
-  return { status: error ? 'error' : 'loading', hasPending: false };
-}
 
 export function FieldWorkPackExecutionSection({
   jobId,
@@ -37,9 +26,9 @@ export function FieldWorkPackExecutionSection({
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   readOnly: boolean;
 }): ReactElement {
-  const [dispatchState, setDispatchState] = useState<FieldDispatchState>(() =>
-    initialFieldDispatchState(initialDispatchCards, initialDispatchError),
-  );
+  const initiallyBlocked = () =>
+    dispatchBlocksLifecycle(initialDispatchCards, initialDispatchError ? 'error' : 'loading');
+  const [blockLifecycleActions, setBlocked] = useState(initiallyBlocked);
 
   // Adopted during render, never in an effect (realtime-and-caching checklist).
   const [adoptedProps, setAdoptedProps] = useState({ initialDispatchCards, initialDispatchError });
@@ -48,13 +37,9 @@ export function FieldWorkPackExecutionSection({
     initialDispatchError !== adoptedProps.initialDispatchError
   ) {
     setAdoptedProps({ initialDispatchCards, initialDispatchError });
-    setDispatchState(initialFieldDispatchState(initialDispatchCards, initialDispatchError));
+    setBlocked(initiallyBlocked());
   }
 
-  const handleDispatchStateChange = useCallback((state: FieldDispatchState) => {
-    setDispatchState(state);
-  }, []);
-  const blockLifecycleActions = blocksFieldLifecycleActions(dispatchState);
   const dispatch = (
     <JobDispatchSection
       key={jobId}
@@ -62,7 +47,7 @@ export function FieldWorkPackExecutionSection({
       initialCards={initialDispatchCards}
       initialError={initialDispatchError}
       readOnly={readOnly}
-      onStateChange={handleDispatchStateChange}
+      onBlockedChange={setBlocked}
     />
   );
   const lifecycle = (

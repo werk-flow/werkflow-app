@@ -8,15 +8,7 @@
 import { createPortal } from 'react-dom';
 import { FieldNoticeSlot, FieldStale } from '@/components/shared/field-record-slots';
 import { StaleRegion } from '@/components/shared/stale-region';
-import {
-  useContext,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { useContext, useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -25,7 +17,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { acknowledgeDispatch, challengeDispatch } from '@/lib/dispatch/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
-import type { FieldDispatchState } from '@/lib/dispatch/field-state';
+import { blocksFieldLifecycleActions, type FieldDispatchState } from '@/lib/dispatch/field-state';
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
@@ -36,8 +28,18 @@ type JobDispatchSectionProps = {
   initialCards?: EmployeeDispatchCard[] | undefined;
   initialError?: string | null;
   readOnly?: boolean;
-  onStateChange?: (state: FieldDispatchState) => void;
+  onBlockedChange?: (blocked: boolean) => void;
 };
+
+export function dispatchBlocksLifecycle(
+  cards: EmployeeDispatchCard[] | undefined,
+  missing: Exclude<FieldDispatchState['status'], 'ready'>,
+): boolean {
+  return blocksFieldLifecycleActions({
+    status: cards ? 'ready' : missing,
+    hasPending: cards?.some((card) => card.myState === 'ausstehend') ?? false,
+  });
+}
 
 // The live cards of this job and the load state reported to the parent. The
 // background read stays in this file (lib/data/background-read-http.test.ts).
@@ -45,12 +47,12 @@ function useJobDispatchCards({
   jobId,
   initialCards,
   initialError,
-  onStateChange,
+  onBlockedChange,
 }: {
   jobId: string;
   initialCards: JobDispatchSectionProps['initialCards'];
   initialError: string | null;
-  onStateChange: JobDispatchSectionProps['onStateChange'];
+  onBlockedChange: JobDispatchSectionProps['onBlockedChange'];
 }) {
   const view = useLiveView<EmployeeDispatchCard[]>({
     tables: ['planning_dispatches', 'planning_dispatch_recipients', 'planning_dispatch_acknowledgements'],
@@ -74,18 +76,11 @@ function useJobDispatchCards({
         ? initialError
         : (view.error ?? dispatchErrorMessage('load_failed'));
 
-  // Latest-callback ref: an inline parent callback must not refire this
-  // effect (its own setState would re-render the parent every time).
-  const onStateChangeRef = useRef(onStateChange);
   useEffect(() => {
-    onStateChangeRef.current = onStateChange;
-  });
-  useEffect(() => {
-    onStateChangeRef.current?.({
-      status: view.data !== undefined ? 'ready' : view.isLoading && !initialError ? 'loading' : 'error',
-      hasPending: view.data?.some((card) => card.myState === 'ausstehend') ?? false,
-    });
-  }, [view.data, view.isLoading, initialError]);
+    onBlockedChange?.(
+      dispatchBlocksLifecycle(view.data, view.isLoading && !initialError ? 'loading' : 'error'),
+    );
+  }, [view.data, view.isLoading, initialError, onBlockedChange]);
 
   return {
     cards,
@@ -155,7 +150,7 @@ export function JobDispatchSection({
   initialCards,
   initialError = null,
   readOnly = false,
-  onStateChange,
+  onBlockedChange,
 }: JobDispatchSectionProps): ReactElement | null {
   const notice = useContext(FieldNoticeSlot);
   // The acknowledge failure belongs to the card it was clicked on.
@@ -169,7 +164,7 @@ export function JobDispatchSection({
     jobId,
     initialCards,
     initialError,
-    onStateChange,
+    onBlockedChange,
   });
 
   const handleAcknowledge = useCallback(
