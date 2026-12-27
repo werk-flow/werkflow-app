@@ -665,7 +665,7 @@ async function markRetired(kit: Kit, actorId: string, runId: string, reason: Ret
 /**
  * Retires the run whose organization the app keeps for `reason`. It cancels the organization's sandbox
  * subscriptions, then marks each member that is a run's actor, and the Admin last, so a cleanup after a
- * failed step repeats the whole retirement. It leaves staging rows and recorded time intact.
+ * failed step repeats the whole retirement. The organization and recorded time stay intact.
  */
 async function retireRun(
   kit: Kit,
