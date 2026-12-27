@@ -51,6 +51,7 @@ function InvoiceReleaseSetting({ organizationId, required, canEdit }: ReleasePro
   const { run, isPending, isSettling } = useServerAction(setInvoiceReleaseRequired, {
     settle: (result) => (result.success ? settle(since.current) : Promise.resolve()),
   });
+  const pending = isPending || isSettling;
   const change = async (next: boolean) => {
     setFailure(null);
     since.current = settle.markChange();
@@ -65,12 +66,12 @@ function InvoiceReleaseSetting({ organizationId, required, canEdit }: ReleasePro
   return (
     <InvoiceReleaseFrame
       required={required}
-      pending={<InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />}
+      pending={<InlinePending active={pending} label="Die Einstellung wird gespeichert" />}
       failure={failure}
       checkbox={
         <ListCheckbox
           checked={required}
-          disabled={!canEdit || isPending}
+          disabled={!canEdit || pending}
           aria-describedby={RELEASE_NOTE_ID}
           onCheckedChange={(checked) => void change(checked === true)}
         />

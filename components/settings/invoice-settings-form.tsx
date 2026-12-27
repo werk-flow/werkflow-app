@@ -124,7 +124,7 @@ export function usePaymentTermsGroup({
   // Keyed by the saved values, not the version: a write that changed none of them, such as the release
   // switch creating the row, keeps what is typed, and the save sends the current version.
   const saved = JSON.stringify(settingsFormOf(settings));
-  const { values, change } = useSavedValues<Values>(saved, () => ({
+  const { values, change } = useSavedValues<Values>(`${canEdit}:${saved}`, () => ({
     form: settingsFormOf(settings),
     errors: {},
     failure: null,

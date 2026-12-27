@@ -233,8 +233,11 @@ test('a removed series drops out of the draft and the save while other choices s
 
 test('Büro reads every value without a control that changes one', async ({ page }) => {
   await openContractFixture(page, 'invoice-settings');
+  const due = page.getByLabel('Zahlungsziel in Tagen');
+  await due.fill('30');
   await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
   const main = page.getByRole('main');
+  await expect(due).toHaveValue('14');
   await expect(visibleText(page, 'RE-2037-057')).toBeVisible();
   for (const [group, reason] of [
     ['nummernkreise', 'Nur Admins ändern die Nummernkreise.'],
@@ -334,6 +337,27 @@ test('the release switch waits for the server, keeps its value on a refusal and 
       'Rechnungen brauchen keine Freigabe mehr. 2 vorgelegte Rechnungen sind wieder Entwürfe.',
     ),
   ).toBeVisible();
+  await expect(release).toBeDisabled();
+  await showRead(page, { version: 5, releaseRequired: false });
+  await expect(release).not.toBeChecked();
+  await expect(release).toBeEnabled();
+});
+
+test('a failed refresh closes the series picker but keeps the draft choice', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await showSeries(page, STANDARD, series({}));
+  const invoice = page.getByRole('combobox', { name: 'Rechnung', exact: true });
+  await invoice.click();
+  await page.getByRole('option', { name: LONG_NAME }).click();
+  await invoice.click();
+  await expect(page.getByRole('option', { name: 'Standard' })).toBeVisible();
+  await page.evaluate(() => window.uiContractInvoiceReadFails?.(true));
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await page.evaluate(() => window.uiContractInvoiceReadFails?.(false));
+  await expect(invoice).toHaveText(LONG_NAME);
+  await invoice.click();
+  await expect(page.getByRole('option', { name: 'Standard' })).toBeVisible();
 });
 
 test('a failed refresh shows one notice, holds every form with its draft and gives them back', async ({
@@ -343,15 +367,20 @@ test('a failed refresh shows one notice, holds every form with its draft and giv
   const main = page.getByRole('main');
   const due = main.getByLabel('Zahlungsziel in Tagen');
   await due.fill('30');
+  await main.getByRole('button', { name: 'Nummernkreis hinzufügen' }).click();
+  const name = main.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Service');
   await page.evaluate(() => window.uiContractInvoiceReadFails?.(true));
   await expect(main.getByRole('status')).toHaveCount(1);
   await expect(main.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   for (const group of ['nummernkreise', 'rechnungsarten', 'zahlungsbedingungen', 'freigabe'])
     await expect(main.locator(`#${group} [inert]`)).toHaveCount(1);
   await main.locator('#zahlungsbedingungen form').dispatchEvent('submit');
+  await main.locator('#nummernkreise form').dispatchEvent('submit');
   expect(await inputs(page)).toEqual([]);
   await page.evaluate(() => window.uiContractInvoiceReadFails?.(false));
   await expect(main.locator('[inert]')).toHaveCount(0);
+  await expect(name).toHaveValue('Service');
   await expect(due).toHaveValue('30');
 });
 

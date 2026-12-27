@@ -145,7 +145,7 @@ function useSeriesSave({ organizationId, series, numberYear, run, isPending, onS
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || event.currentTarget.closest('[inert]')) return;
     const parsed = parseSeriesForm(form, idOf, numberYear);
     setErrors({});
     if (!parsed.ok) return showErrors(parsed.errors);

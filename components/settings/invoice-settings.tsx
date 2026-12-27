@@ -55,7 +55,7 @@ function InvoiceSettingsGroups({
 }) {
   const header = useSettingsHeader('rechnungen');
   const { numbering, releaseRequired } = read;
-  const kinds = useKindSeriesGroup({ organizationId, numbering, canEdit });
+  const kinds = useKindSeriesGroup({ organizationId, numbering, canEdit, stale: stale.stale });
   const terms = usePaymentTermsGroup({ organizationId, settings: read, canEdit });
   return (
     <FormGroupsLayout
