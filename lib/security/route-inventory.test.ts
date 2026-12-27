@@ -127,7 +127,7 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/field-sync/v1/jobs/[jobId]/artifacts/[artifactId]/route.ts': {
     authorization:
-      'Verified bearer or same-origin JSON cookie session and current membership. Every role needs the job assignment. Only the current customer-facing revision and shared attachment names and kinds leave the server. Private, no-store.',
+      'Verified bearer or same-origin JSON cookie session and current membership. A requested organization other than the selected one is refused. Every role needs the job assignment. Only the current customer-facing revision and shared attachment names and kinds leave the server. Private, no-store.',
     mustCall: ['resolveFieldSyncContext', 'readFieldArtifact', 'fieldArtifactSchema', 'withReadRequest'],
   },
   'app/api/field-sync/v1/jobs/[jobId]/documents/route.ts': {

@@ -121,10 +121,10 @@ function membership(role: Parameters<typeof signInAs>[1], orgId = ORGANIZATION_A
 membership('employee');
 const { GET, HEAD } = await import('@/app/api/field-sync/v1/jobs/[jobId]/artifacts/[artifactId]/route');
 
-async function requestArtifact(id: string, job: string, etag?: string) {
+async function requestArtifact(id: string, job: string, extra: Record<string, string> = {}) {
   const response = await GET(
     new Request(`http://localhost/api/field-sync/v1/jobs/${job}/artifacts/${id}`, {
-      headers: { Authorization: 'Bearer token', ...(etag ? { 'If-None-Match': etag } : {}) },
+      headers: { Authorization: 'Bearer token', ...extra },
     }),
     { params: Promise.resolve({ jobId: job, artifactId: id }) },
   );
@@ -283,10 +283,10 @@ switch (process.argv[2] ?? '') {
     assert.deepEqual(await read(), { status: 200, body: expected });
     const etag = (await requestArtifact(artifactId, jobId)).headers.get('etag');
     assert.ok(etag);
-    assert.equal((await requestArtifact(artifactId, jobId, etag)).status, 304);
+    assert.equal((await requestArtifact(artifactId, jobId, { 'If-None-Match': etag })).status, 304);
     for (const decision of ['customer_acknowledged', 'customer_reserved', 'customer_refused']) {
       world.tables.work_artifact_actions = [action, { ...action, action_type: decision }];
-      const changed = await requestArtifact(artifactId, jobId, etag);
+      const changed = await requestArtifact(artifactId, jobId, { 'If-None-Match': etag });
       assert.equal(changed.status, 200);
       assert.deepEqual(await changed.json(), { ...expected, decision });
     }
@@ -326,6 +326,11 @@ switch (process.argv[2] ?? '') {
     membership('employee', ORGANIZATION_B);
     assert.deepEqual(await read(), forbidden, 'the selected organization no longer holds the artifact');
     membership('employee');
+    const named = (id: string) => requestArtifact(artifactId, jobId, { 'X-WerkFlow-Organization': id });
+    assert.equal((await named(ORGANIZATION_A.toUpperCase())).status, 200);
+    const other = await named(ORGANIZATION_B);
+    assert.equal(other.status, 403, 'a report of another organization never answers the one asked for');
+    assert.deepEqual(await other.json(), forbidden.body);
     assert.deepEqual(await read(foreign), forbidden);
     assert.deepEqual(await read(crypto.randomUUID()), forbidden);
     assert.deepEqual(await read(artifactId, otherJob), forbidden);

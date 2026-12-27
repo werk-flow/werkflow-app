@@ -27,6 +27,9 @@ export async function GET(
     try {
       const caller = await resolveFieldSyncContext(request);
       if (!caller.success) return refuse(caller.extra.status, caller.extra.verdict);
+      const organization = request.headers.get('x-werkflow-organization');
+      if (organization !== null && organization.toLowerCase() !== caller.context.orgId)
+        return refuse(403, FORBIDDEN);
       const params = await route.params;
       const jobId = uuidSchema.safeParse(params.jobId);
       const artifactId = uuidSchema.safeParse(params.artifactId);
