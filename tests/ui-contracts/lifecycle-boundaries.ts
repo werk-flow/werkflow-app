@@ -199,6 +199,7 @@ declare global {
       | 'maintenance-create'
       | 'maintenance-settings'
       | 'profile-settings'
+      | 'time-settings'
       | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
