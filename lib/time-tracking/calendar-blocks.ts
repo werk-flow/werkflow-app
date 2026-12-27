@@ -1,6 +1,7 @@
 import type { InteractiveCalendarSession, TimeEntry, TimeSegmentKind, WorkSessionBreak } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { isMomentary } from './activity-intervals';
+import { personDayKey } from './closed-period-dates';
 import { entryBusinessDate, getEffectiveTimeEntries, goesOnAsBreak } from '@werkflow/domain/time-entries';
 import type { BreakPolicyValues } from '@werkflow/domain/clock-state';
 import {
@@ -30,6 +31,8 @@ export type CalendarWorkBlock = {
   endEntry: TimeEntry | null;
   segments: CalendarBlockSegment[];
   sourceEntries: TimeEntry[];
+  /** The dialog checks a moved break end against clock-outs outside this block too. */
+  dayEntries?: readonly TimeEntry[];
   isOpen: boolean;
   isOnBreak: boolean;
   isComposite: boolean;
@@ -396,6 +399,7 @@ export function createSessionFromCalendarBlock(
     isOrphan: false,
     calendarBlockId: block.id,
     sourceEntries: block.sourceEntries,
+    ...(block.dayEntries ? { dayEntries: block.dayEntries } : {}),
     breaks: getCalendarBlockDisplayBreaks(block, referenceDate, settings),
     ...(displayPolicy ? { breakPolicy: displayPolicy } : {}),
     ...(block.breakDayPosition ? { breakDayPosition: block.breakDayPosition } : {}),
@@ -404,11 +408,18 @@ export function createSessionFromCalendarBlock(
   };
 }
 
+const DAY_END_ID = '-day-end';
+
+/** Whether the calendar made the entry up to close a day whose clock-out is missing (`dayEndClockOut`). */
+export function isMadeUpDayEnd({ id }: Pick<TimeEntry, 'id'>): boolean {
+  return id.endsWith(DAY_END_ID);
+}
+
 /** The synthetic clock_out that closes a segment still open at the end of its own Berlin day. */
 function dayEndClockOut(segmentStart: TimeEntry): TimeEntry {
   return {
     ...segmentStart,
-    id: `${segmentStart.id}-day-end`,
+    id: `${segmentStart.id}${DAY_END_ID}`,
     entryType: 'clock_out',
     timestamp: getLocalDayEnd(new Date(segmentStart.timestamp)).toISOString(),
     createdAt: segmentStart.updatedAt,
@@ -540,13 +551,14 @@ export function splitIntoBlocks(effectiveEntries: readonly TimeEntry[]): Calenda
 
 /** A person's recorded blocks; a block shorter than a minute is left out, as the day would show it as „08:15–08:15“. */
 export function calculateCalendarWorkBlocks(entries: TimeEntry[]): CalendarWorkBlock[] {
-  const blocks = splitIntoBlocks(getEffectiveTimeEntries(entries));
+  const effectiveEntries = getEffectiveTimeEntries(entries);
+  const blocks = splitIntoBlocks(effectiveEntries);
   // Work that nothing ended runs only on its own day.
   const isShown = ({ isOpen, segments }: CalendarWorkBlock) => {
     const openSince = segments.at(-1)?.start;
     return !isOpen || (openSince !== undefined && isSameLocalDay(new Date(openSince), new Date()));
   };
-  return withBreakDayPositions(blocks.filter(isShown));
+  return withBreakDayPositions(blocks.filter(isShown), effectiveEntries);
 }
 
 /** Standby counts as presence but not toward the automatic break, as in the totals. */
@@ -557,11 +569,17 @@ function countsTowardBreak(block: CalendarWorkBlock): boolean {
 /**
  * The shown blocks, a block shorter than a minute left out, each with its
  * place in the same person's counted presence that day and the time the day's
- * rule is resolved at. The left-out blocks still count toward the steps.
+ * rule is resolved at: its last recorded entry, as the totals do, never an end
+ * the calendar made up. The left-out blocks still count toward the steps.
  */
-function withBreakDayPositions(blocks: CalendarWorkBlock[], now = Date.now()): CalendarWorkBlock[] {
+function withBreakDayPositions(
+  blocks: CalendarWorkBlock[],
+  sortedEntries: readonly TimeEntry[],
+  now = Date.now(),
+): CalendarWorkBlock[] {
   const dayOf = (block: CalendarWorkBlock) =>
     `${block.userId}:${formatBerlinLocalDate(new Date(block.start))}`;
+  const entriesByDay = Map.groupBy(sortedEntries, personDayKey);
   const countedMinutes = (block: CalendarWorkBlock) =>
     countsTowardBreak(block)
       ? Math.max(
@@ -570,25 +588,20 @@ function withBreakDayPositions(blocks: CalendarWorkBlock[], now = Date.now()): C
         )
       : 0;
   const isShown = (block: CalendarWorkBlock) => !isMomentary(block.start, block.end);
-  type DayTotals = { shownMinutes: number; hiddenMinutes: number; lastEntryAt: string };
+  type DayTotals = { shownMinutes: number; hiddenMinutes: number };
   const days = new Map<string, DayTotals>();
   for (const block of blocks) {
-    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0, lastEntryAt: block.start };
+    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0 };
     if (isShown(block)) day.shownMinutes += countedMinutes(block);
     else day.hiddenMinutes += countedMinutes(block);
-    // The totals resolve the day's rule at its last entry, a break start in an open block included.
-    const lastEntryAt = [
-      block.end ?? block.start,
-      ...block.sourceEntries.map((entry) => entry.timestamp),
-    ].reduce((latest, timestamp) => (Date.parse(timestamp) > Date.parse(latest) ? timestamp : latest));
-    if (Date.parse(lastEntryAt) > Date.parse(day.lastEntryAt)) day.lastEntryAt = lastEntryAt;
     days.set(dayOf(block), day);
   }
   const beforeByDay = new Map<string, number>();
   return blocks.filter(isShown).map((block) => {
-    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0, lastEntryAt: block.start };
+    const day = days.get(dayOf(block)) ?? { shownMinutes: 0, hiddenMinutes: 0 };
     const beforeMinutes = beforeByDay.get(dayOf(block)) ?? 0;
     const ownMinutes = countedMinutes(block);
+    const dayEntries = entriesByDay.get(dayOf(block)) ?? [];
     beforeByDay.set(dayOf(block), beforeMinutes + ownMinutes);
     return {
       ...block,
@@ -598,7 +611,8 @@ function withBreakDayPositions(blocks: CalendarWorkBlock[], now = Date.now()): C
         afterMinutes: day.shownMinutes - beforeMinutes - ownMinutes,
         hiddenMinutes: day.hiddenMinutes,
       },
-      breakPolicyAt: day.lastEntryAt,
+      dayEntries,
+      breakPolicyAt: dayEntries.at(-1)?.timestamp ?? block.start,
     };
   });
 }
