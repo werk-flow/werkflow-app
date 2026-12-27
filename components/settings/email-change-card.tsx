@@ -20,6 +20,16 @@ type EmailChangeCardProps = {
   onActiveChange?: (active: boolean) => void;
 };
 
+function sameVerification(a: EmailChangeWizardState, b: EmailChangeWizardState) {
+  return (
+    a.step === b.step &&
+    a.currentEmail === b.currentEmail &&
+    a.newEmail === b.newEmail &&
+    a.currentOtpExpiresAt === b.currentOtpExpiresAt &&
+    a.newEmailOtpExpiresAt === b.newEmailOtpExpiresAt
+  );
+}
+
 export function EmailChangeCard({ initialState, onActiveChange }: EmailChangeCardProps) {
   const [shown, setShown] = useState(initialState);
   const [session, setSession] = useState({ read: initialState, key: 0 });
@@ -27,13 +37,10 @@ export function EmailChangeCard({ initialState, onActiveChange }: EmailChangeCar
   // A local step can be ahead of the last read. Keep its input on a matching refresh.
   // A replacement gets a fresh wizard so even late answers stay with the old code.
   if (session.read !== initialState) {
-    const same =
-      initialState.step === shown.step &&
-      initialState.currentEmail === shown.currentEmail &&
-      initialState.newEmail === shown.newEmail &&
-      initialState.currentOtpExpiresAt === shown.currentOtpExpiresAt &&
-      initialState.newEmailOtpExpiresAt === shown.newEmailOtpExpiresAt;
-    setSession({ read: initialState, key: same ? session.key : session.key + 1 });
+    setSession({
+      read: initialState,
+      key: sameVerification(initialState, shown) ? session.key : session.key + 1,
+    });
   }
   return (
     <EmailChangeFlow
@@ -54,6 +61,14 @@ function EmailChangeFlow({
   const { wizardState, completionState, formError } = wizard;
   const startButton = useRef<HTMLButtonElement>(null);
   const shownStep = useRef(wizardState.step);
+
+  // An action can report a replacement before the next page read, even when it refused the old code.
+  const [codeOwner, setCodeOwner] = useState(wizardState);
+  if (!sameVerification(codeOwner, wizardState)) {
+    setCodeOwner(wizardState);
+    wizard.setCurrentOtpCode('');
+    wizard.setNewEmailOtpCode('');
+  }
 
   // Both forms stay open. Only a step with a submit takes priority over the password form.
   const active =

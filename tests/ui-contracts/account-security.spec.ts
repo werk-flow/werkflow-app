@@ -120,6 +120,30 @@ test('a replacement code for the same inbox clears the previous input', async ({
   await expect(code).toHaveValue('');
 });
 
+test('a refusal that already reports a different recipient leaves the new code field clean', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+  await openAccount(page, 'verify_new');
+  const main = page.getByRole('main');
+  const code = main.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'anders@example.test' }));
+  await expect(main.getByText('Wir haben einen sechsstelligen Code an anders@example.test')).toBeVisible();
+  await code.fill('123456');
+  await code.press('Enter');
+  await expectHeldWrite(page, 'verify_new');
+  await page.evaluate(() => window.readAccountMail?.(null));
+  await expect(main.locator('[data-stale]')).toHaveCount(1);
+  await answerHeldWrite(page, 'code');
+  await expect(main.getByText('Wir haben einen sechsstelligen Code an neu@example.test')).toBeVisible();
+  await expect(code).toHaveValue('');
+  await expect(code).not.toHaveAttribute('aria-invalid');
+  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'neu@example.test' }));
+  await expect(main.locator('[data-stale]')).toHaveCount(0);
+  await expect(code).toHaveValue('');
+  await expect(code).not.toHaveAttribute('aria-invalid');
+});
+
 test('a late refusal cannot reopen a verification cancelled elsewhere', async ({ page }) => {
   await openAccount(page, 'verify_new');
   const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
