@@ -54,8 +54,8 @@ const EXPECTED = {
     ],
   },
   'work past midnight': {
-    before: ['0+0', '360+0', 'A 0', 'B 0'],
-    deleted: [['invalid_input', '0+0', '360+0', 'A 0', 'B 0']],
+    before: ['0+0', '0+0', 'A 0', 'B 0', MISSING],
+    deleted: [['invalid_input', '0+0', '0+0', 'A 0', 'B 0', MISSING]],
   },
   'clocked work beside the blocks': {
     before: ['510+30', '510+30', 'A 4', 'B 3.5'],

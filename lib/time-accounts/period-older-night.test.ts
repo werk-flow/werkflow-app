@@ -71,6 +71,33 @@ if (ownProcess)
       expect({ work, rest, blocked }).toEqual({ work: 0, rest: 0, blocked: ['missing_clock'] });
     });
 
+    test.each(['00:00', '02:00'])(
+      'moving Wednesday’s hour leaves the start at 20:00 unpaired even with a Friday end at %s',
+      async (end) => {
+        const days = { ...DAYS, start: '2026-11-04' };
+        for (const [from, to] of [
+          ['22:00', '23:00'],
+          ['08:00', '09:00'],
+        ] as const) {
+          const time = older(
+            ['clock_in', at('20:00', -2)],
+            ['clock_in', at(from, -2)],
+            ['clock_out', at(to, -2)],
+            ['clock_out', at(end)],
+          );
+          expect(weekSeconds(time, days).work / 60).toBe(60);
+          const wednesday = await prepareLiveTime(time, {
+            ...days,
+            end: '2026-11-04',
+            endExclusive: '2026-11-05',
+          });
+          expect([wednesday.work / 60, wednesday.blocked]).toEqual([60, ['missing_clock']]);
+          const { work, blocked } = await prepareLiveTime(time, days);
+          expect([work / 60, blocked]).toEqual([60, ['missing_clock']]);
+        }
+      },
+    );
+
     test('deleting both entries and adding the night in one correction counts it whole', async () => {
       const repaired = addedNight({ segments: [], applications: [] });
       expect(weekSeconds(repaired, DAYS)).toEqual({ work: 480 * 60, rest: 0 });
