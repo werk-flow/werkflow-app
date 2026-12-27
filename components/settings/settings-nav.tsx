@@ -133,10 +133,10 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
       });
     };
   }, [pathname, inFrame]);
-  // The column replaces the strip there. Each page brings its own strip, so its hidden links would be built
-  // again on every change of page.
+  // The column replaces the strip there. Each page brings its own strip, so its hidden links and button would
+  // be built again on every change of page.
   const hasColumn = useMediaQuery('(min-width: 64rem)');
-  const items = useMemo(() => (hasColumn ? [] : groups.flatMap((group) => group.items)), [groups, hasColumn]);
+  const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // A role update can insert links before a current link that was already mounted.
   useLayoutEffect(() => {
     const link = strip.current?.querySelector<HTMLAnchorElement>('[aria-current]') ?? null;
@@ -147,20 +147,21 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     if (focused === PICKER) focusPicker();
     restored?.focus({ preventScroll: true });
     return keepInStrip(link, leftStrip?.pathname === pathname, restored);
-  }, [pathname, items]);
+  }, [pathname, items, hasColumn]);
   return (
     // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
     // so the outer row keeps it below the page tools.
     <div className="flex min-h-11 items-end lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div ref={strip} className="min-w-0 flex-1" onClickCapture={() => (destination = null)}>
-          <AreaNav items={items} ariaLabel={ariaLabel} />
+          {!hasColumn && <AreaNav items={items} ariaLabel={ariaLabel} />}
         </div>
-        {picker ?? (
-          <span className={AREA_PICKER_CLASS}>
-            <ChevronDown className="size-4" />
-          </span>
-        )}
+        {!hasColumn &&
+          (picker ?? (
+            <span className={AREA_PICKER_CLASS}>
+              <ChevronDown className="size-4" />
+            </span>
+          ))}
       </div>
     </div>
   );
