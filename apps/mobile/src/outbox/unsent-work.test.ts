@@ -1,6 +1,6 @@
 import { app as reportApp, quiet as reportsQuiet } from '../photos/fixtures';
 import { createOutboxStore } from './outbox-store';
-import { createUnsentWork, type WorkKind } from './unsent-work';
+import { createUnsentWork, type UnsentCount, type WorkKind } from './unsent-work';
 import { expect, test } from 'bun:test';
 import { newReportForm } from '../reports/report-form';
 import { OTHER_ORGANIZATION } from '../session/fixtures';
@@ -115,4 +115,18 @@ test('the update notice sees a picker that finishes after the block without a re
   await reportsQuiet();
   expect(seen.at(-1)).toEqual(['reports', 'photos']);
   end();
+});
+
+test('handover counts unreadable and expired envelopes without suggesting a send', async () => {
+  const { reportStore, work, device } = app();
+  const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
+  await reportStore.write(anna, { reportId: REPORT, jobId: JOB, form });
+  await reportStore.release(anna, REPORT);
+  const [released] = await reportStore.read(anna);
+  if (!released) throw new Error('Report missing');
+  await device.use((db) => db.exec("UPDATE reports SET state='sent', since='2000-01-01T00:00:00Z'"));
+  const stopped: UnsentCount[] = [{ kind: 'reports', here: 1, elsewhere: 0, sendable: 0 }];
+  expect(await work.count(anna)).toEqual(stopped);
+  await device.use((db) => db.run("UPDATE reports SET form='{', since=?", [released.since]));
+  expect(await work.count(anna)).toEqual(stopped);
 });

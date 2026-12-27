@@ -1,3 +1,5 @@
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
+import { readForm } from '@/reports/report-send';
 import { z } from '@werkflow/contracts/zod';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { Owner } from '@/store/day-store';
@@ -24,6 +26,7 @@ const placeOfEach = (query: (kind: WorkKind, place: (typeof PLACES)[WorkKind]) =
   KINDS.map((kind) => query(kind, PLACES[kind])).join(' UNION ALL ');
 
 const kindSchema = z.enum(KINDS);
+const candidateReports = z.array(z.object({ since: z.string(), form: z.string() }));
 const countSchema = z.object({
   kind: kindSchema,
   /** In the organization the person is in, and in their others. */
@@ -56,13 +59,29 @@ export function createUnsentWork(device: DeviceStore, time: Pick<OutboxStore, 'i
     /** What `owner` has unsent, only the kinds of which something waits. */
     async count(owner: Owner): Promise<UnsentCount[]> {
       const [rows, timeStopped] = await Promise.all([
-        device.use((database) => database.all(COUNT, [owner.userId, owner.organizationId])),
+        device.use(async (database) => {
+          const values = [owner.userId, owner.organizationId];
+          const counts = z.array(countSchema).parse(await database.all(COUNT, values));
+          const reports = counts.find(({ kind }) => kind === 'reports');
+          if (reports?.sendable) {
+            // A sealed operation may now need its author. Its stored state alone cannot tell.
+            const candidates = candidateReports.parse(
+              await database.all(
+                `SELECT since, form FROM reports WHERE user_id = ?1 AND (?2 = '' OR organization_id = ?2)
+               AND ${PLACES.reports.sendable}`,
+                values,
+              ),
+            );
+            reports.sendable = candidates.filter(
+              ({ since, form }) => !isPastUnsentLimit({ updatedAt: since }) && readForm(form),
+            ).length;
+          }
+          return counts;
+        }),
         time.isStopped(owner.userId, owner.organizationId),
       ]);
       // The time events are one chain: behind a first one that stopped, none goes.
-      return z
-        .array(countSchema)
-        .parse(rows)
+      return rows
         .filter(({ here, elsewhere }) => here + elsewhere > 0)
         .map((count) => (count.kind === 'time' && timeStopped ? { ...count, sendable: 0 } : count));
     },
