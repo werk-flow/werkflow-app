@@ -1,11 +1,20 @@
 'use client';
 
 import { PlainButton } from '@/components/ui/plain-button';
+import { InitialsStack } from '@/components/ui/avatar';
+import {
+  CalendarHoursBar,
+  CalendarLane,
+  CalendarNameCell,
+  CalendarRow,
+} from '@/components/shared/calendar-grid';
 import { memo, useMemo } from 'react';
 import {
   boardDayKey,
+  describePlannedHours,
   dispatchStateFor,
   isStartedOccurrence,
+  plannedHoursTotal,
   type CalendarBoardDay,
   type CalendarBoardRow,
 } from '@/lib/calendar/board';
@@ -27,14 +36,14 @@ import type { CalendarJob } from '@/lib/jobs/types';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import type { VacationCalendarEntry } from '@/lib/vacation/calendar-actions';
 import type { DispatchRecipientDerivedState } from '@/lib/dispatch/types';
+import { getNameInitials } from '@/lib/members/profile-name';
 import { unavailabilityOn } from '@/lib/planning/availability';
 import { getRoleLabel } from '@/lib/roles';
 import { memoPropsEqual } from '@/lib/ui/memo-equality';
 import { BarSegment } from '../surface/bar-segment';
 import type { DragSession } from '../drag-engine/drag-engine';
 import { BoardCell } from './board-cell';
-import { BOARD_ROW_HEADING_CLASS, boardGridColumns, boardGridRows } from './board-parts';
-import { BoardRowCard, boardLaneStyle } from './board-row-card';
+import { BoardRowCard } from './board-row-card';
 import type { CalendarSurfaceActions } from './types';
 
 type LaneEntry = BoardSpanItem &
@@ -59,7 +68,6 @@ export type BoardRowProps = {
   dispatch: ReadonlyMap<string, DispatchRecipientDerivedState>;
   materialDemandJobIds: ReadonlySet<string>;
   compact: boolean;
-  scrollable: boolean;
   /** The wall clock for the started-occurrence lock; a minute tick from the board. */
   nowMs: number;
   actions: CalendarSurfaceActions;
@@ -104,42 +112,68 @@ function boardRowLanes(
   return packLanes(items, columns);
 }
 
-/** The sticky name cell: the name isolates the person's row, the role sits below it. */
-function boardRowHeader(
-  row: CalendarBoardRow | null,
-  compact: boolean,
-  isolate: BoardRowProps['isolate'],
-): React.JSX.Element {
-  return (
-    <div role="rowheader" className={BOARD_ROW_HEADING_CLASS} style={{ gridColumn: 1, gridRow: '1 / -1' }}>
-      {row ? (
-        <PlainButton
-          type="button"
-          className="min-w-0 truncate text-left text-sm font-medium hover:underline focus-control rounded-sm"
-          title="Nur diese Zeile anzeigen"
-          onClick={() => isolate(row.employeeRecordId)}
-        >
-          {row.displayName}
-        </PlainButton>
-      ) : (
-        <span className="truncate text-sm font-medium">Ohne Zuweisung</span>
-      )}
-      {row && !compact && (
-        <span className="truncate text-xs text-muted-foreground">
-          {row.role ? getRoleLabel(row.role) : 'Ohne App-Zugang'}
-        </span>
-      )}
-    </div>
+/** Planned against target hours of the days shown, under the name. */
+function plannedWeek({ columns, days, planned }: BoardRowProps, row: CalendarBoardRow) {
+  const total = plannedHoursTotal(
+    row.employeeRecordId,
+    columns.map((column) => column.date),
+    days,
+    planned,
   );
+  if (!total) return null;
+  const share = total.targetMinutes > 0 ? total.plannedMinutes / total.targetMinutes : 0;
+  return (
+    <CalendarHoursBar
+      share={total.overbooked ? 1 : share}
+      over={total.overbooked}
+      {...describePlannedHours(total)}
+    />
+  );
+}
+
+/** The sticky name cell: the office isolates the person's row by its name, the role sits below it. */
+function boardRowHeader(props: BoardRowProps, row: CalendarBoardRow | null): React.JSX.Element {
+  if (!row) return <CalendarNameCell name={<span className="truncate">Ohne Zuweisung</span>} />;
+  const { compact, actions, isolate } = props;
+  return (
+    <CalendarNameCell
+      avatar={
+        <span aria-hidden="true" className="flex">
+          <InitialsStack people={[{ name: row.displayName, initials: getNameInitials(row.displayName) }]} />
+        </span>
+      }
+      name={
+        actions.isManager && row.userId ? (
+          <PlainButton
+            type="button"
+            className="min-w-0 truncate text-left hover:underline rounded-sm"
+            title="Nur diese Zeile anzeigen"
+            onClick={() => isolate(row.employeeRecordId)}
+          >
+            {row.displayName}
+          </PlainButton>
+        ) : (
+          <span className="truncate">{row.displayName}</span>
+        )
+      }
+      detail={!compact && (row.role ? getRoleLabel(row.role) : 'Ohne App-Zugang')}
+      hours={plannedWeek(props, row)}
+    />
+  );
+}
+
+function recordedOn({ actual }: BoardRowProps, row: CalendarBoardRow | null, date: string) {
+  return row?.userId && actual ? actual.get(`${row.userId}:${date}`) : undefined;
 }
 
 /** One day column of the row, with the day's capacity, planned and actual minutes. */
 function boardRowCell(
-  { rowIndex, days, planned, workDays, actual, compact, actions }: BoardRowProps,
+  props: BoardRowProps,
   row: CalendarBoardRow | null,
   column: BoardColumn,
   columnIndex: number,
 ): React.JSX.Element {
+  const { rowIndex, days, planned, workDays, compact, actions } = props;
   const key = row ? boardDayKey(row.employeeRecordId, column.date) : '';
   return (
     <BoardCell
@@ -150,7 +184,7 @@ function boardRowCell(
       row={row}
       day={row ? days.get(key) : undefined}
       plannedMinutes={row ? (planned.get(key) ?? 0) : 0}
-      actual={row?.userId && actual ? actual.get(`${row.userId}:${column.date}`) : undefined}
+      actual={recordedOn(props, row, column.date)}
       compact={compact}
       actions={actions}
       hasPlannedWork={row ? workDays.has(key) : false}
@@ -170,7 +204,7 @@ function boardRowLane(
   if (item.kind === 'absence') {
     // Positioned like a card: the day cells are `relative`, so a static bar would paint beneath them.
     return (
-      <div key={item.key} className="relative min-w-0 p-0.5" style={boardLaneStyle(placement)}>
+      <CalendarLane key={item.key} {...placement}>
         <BarSegment
           tone={item.pending ? 'absence-pending' : 'absence'}
           edge="single"
@@ -178,7 +212,7 @@ function boardRowLane(
           startDate={item.startDate}
           className="h-full min-h-5"
         />
-      </div>
+      </CalendarLane>
     );
   }
   return (
@@ -207,7 +241,7 @@ function boardRowLane(
  * content and a multi-day occurrence is one element.
  */
 export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
-  const { model, columns, jobs, vacation, sickness, school, compact, scrollable, isolate } = props;
+  const { model, columns, jobs, vacation, sickness, school, compact } = props;
   const row = model.kind === 'person' ? model.row : null;
 
   const { lanes, laneCount } = useMemo(
@@ -217,19 +251,15 @@ export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
 
   const rowLabel = row ? row.displayName : 'Ohne Zuweisung';
   return (
-    <div
-      role="row"
+    <CalendarRow
       data-board-row={model.key}
       aria-label={rowLabel}
-      className="grid"
-      style={{
-        gridTemplateColumns: boardGridColumns(columns.length, scrollable),
-        gridTemplateRows: boardGridRows(laneCount, { compact, person: row !== null }),
-      }}
+      lanes={laneCount}
+      density={compact ? 'compact' : 'comfortable'}
     >
-      {boardRowHeader(row, compact, isolate)}
+      {boardRowHeader(props, row)}
       {columns.map((column, columnIndex) => boardRowCell(props, row, column, columnIndex))}
       {lanes.map((lane) => boardRowLane(props, row, lane))}
-    </div>
+    </CalendarRow>
   );
 }, memoPropsEqual<BoardRowProps>(BOARD_ROW_CONTENT_CHECKS));

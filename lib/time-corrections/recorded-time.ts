@@ -36,11 +36,11 @@ export function setsFutureTime(
   return proposed.some((fact) => Date.parse(fact.timestamp) > newest && !keepsRecordedTime(before, fact));
 }
 
-type RecordedTime = {
+export type RecordedTime = {
   /** Hand-entered, older and live entries, before any correction. */
   entries: TimeEntry[];
   applications: TimeCorrectionApplicationProjection[];
-  /** The live segments without an end; `entries` holds them as if they ended now. */
+  /** The live segments without an end; `entries` holds them as if they ended at `endRunningAt`. */
   running: ReadonlyMap<string, RunningActivity>;
 };
 
@@ -51,10 +51,17 @@ export async function readRecordedTimeWindow(
     organizationId: string;
     userIds: string[];
     from: string;
+    applicationsFrom?: string;
     to: string;
+    /**
+     * Where time that still runs ends. By default the newest accepted time, so that a check accepts
+     * nothing that its end would break.
+     */
+    endRunningAt?: Date;
   },
 ): Promise<RecordedTime | null> {
   const { organizationId, userIds, from, to } = scope;
+  const applicationWindow = { ...scope, from: scope.applicationsFrom ?? from };
   const [legacy, canonical, applications] = await Promise.all([
     // One user sits in exactly one batch, so each user's entries keep their timestamp order.
     readInBatches(userIds, (batch) =>
@@ -74,17 +81,15 @@ export async function readRecordedTimeWindow(
         LIST_ROW_CAP,
       ),
     ),
-    // Time that still runs is checked as if it ended at the newest accepted time, so nothing is
-    // accepted that its end would break.
     getCanonicalEntriesOfUsers(admin, {
       organizationId,
       userIds,
       from,
       to,
-      endRunningAt: new Date(newestAcceptedTime()),
+      endRunningAt: scope.endRunningAt ?? new Date(newestAcceptedTime()),
     }),
     // eslint-disable-next-line no-restricted-syntax -- the null is refused together with the two other reads on the next line
-    loadApprovedCorrectionProjection(admin, scope).catch(() => null),
+    loadApprovedCorrectionProjection(admin, applicationWindow).catch(() => null),
   ]);
   if (legacy.error || !canonical || !applications) return null;
   return {

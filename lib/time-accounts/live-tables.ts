@@ -51,5 +51,5 @@ export const TIME_ACCOUNT_SETTINGS_LIVE_TABLES = [
   'time_account_adjustment_requests',
   'time_periods',
   'employee_records',
-  'profiles',
+  'profile_signals',
 ] as const satisfies readonly RealtimeTable[];

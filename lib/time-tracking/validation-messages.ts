@@ -15,6 +15,10 @@ export const CHANGES_BY_CORRECTION_ONLY =
 
 /** Codes whose sentence names nothing but the rule. */
 const RULE_SENTENCES = {
+  block_moves_shared_break_end:
+    'Nicht gespeichert: Zu dieser Uhrzeit endet eine Pause und beginnt zugleich der nächste Eintrag. Ändere die Uhrzeit im „Verlauf“ mit einer Zeitkorrektur, dann passen beide.',
+  block_changes_other_time:
+    'Nicht gespeichert: Damit würde sich auch die Zeit eines anderen Eintrags ändern. Prüfe die Einträge dieses Tages im „Verlauf“.',
   clock_in_during_break:
     'Während einer laufenden Pause kann kein manueller Arbeitsbeginn hinzugefügt werden.',
   clock_in_while_working:

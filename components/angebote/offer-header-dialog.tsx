@@ -5,19 +5,11 @@ import { useState } from 'react';
 
 import { SiteContactFields } from '@/components/auftraege/shared/site-contact-fields';
 import { SiteRecipientChoice } from '@/components/auftraege/shared/site-recipient-choice';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -146,15 +138,7 @@ export function EditOfferHeaderButton({
  * session made meanwhile refuses this one instead of being overwritten. The
  * dialog stays pending until the page shows the saved header.
  */
-function OfferHeaderDialog({
-  offer,
-  owners,
-  onClose,
-}: {
-  offer: OfferDetail;
-  owners: readonly ManagerAssigneeOption[];
-  onClose: () => void;
-}) {
+function useOfferHeader(offer: OfferDetail, onClose: () => void) {
   const { showBanner } = useBanner();
   // The saved header is on screen once the page renders the version the save answered.
   const settle = useSettleOnChange(offer.version);
@@ -172,8 +156,7 @@ function OfferHeaderDialog({
   const errors = headerErrors(form);
   const shown = attempted ? errors : {};
 
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors)) return;
     void run(async () => {
@@ -198,117 +181,137 @@ function OfferHeaderDialog({
     });
   };
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={pending}>
-      <DialogContent size="2xl">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Angebotskopf bearbeiten</DialogTitle>
-            <DialogDescription>
-              {`${offer.offerNumber} für ${offer.client.name}. Den Kunden kannst du nicht ändern.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-6">
-            <OfferHeaderFields
-              offer={offer}
-              owners={owners}
-              form={form}
-              setForm={setForm}
-              shown={shown}
-              pending={pending}
-            />
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={pending}>
-              Speichern
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+  return { form, setForm, shown, pending, submit, error };
 }
 
-/** Every header field but the customer; the marks show after the first press. */
-function OfferHeaderFields({
+function OfferHeaderDialog({
   offer,
   owners,
-  form,
-  setForm,
-  shown,
-  pending,
+  onClose,
 }: {
   offer: OfferDetail;
   owners: readonly ManagerAssigneeOption[];
-  form: HeaderForm;
-  setForm: (form: HeaderForm) => void;
-  shown: Record<string, string | undefined>;
-  pending: boolean;
+  onClose: () => void;
 }) {
+  const { form, setForm, shown, pending, submit, error } = useOfferHeader(offer, onClose);
+  return (
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Angebotskopf bearbeiten"
+      description={`${offer.offerNumber} für ${offer.client.name}. Den Kunden kannst du nicht ändern.`}
+      size="form"
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Speichern', pending },
+          error,
+          sections: [
+            {
+              fields: (
+                <OfferHeaderFields
+                  offer={offer}
+                  owners={owners}
+                  form={form}
+                  setForm={setForm}
+                  shown={shown}
+                  pending={pending}
+                />
+              ),
+            },
+            {
+              title: 'Skonto für Anzahlung',
+              fields: (
+                <OfferSkontoTierFields
+                  inForm
+                  tiers={form.skontoTiers}
+                  onChange={(skontoTiers) => setForm({ ...form, skontoTiers })}
+                  errors={shown}
+                  pending={pending}
+                />
+              ),
+            },
+            { title: 'Texte', fields: <OfferTextFields form={form} setForm={setForm} pending={pending} /> },
+          ],
+        },
+      }}
+    />
+  );
+}
+
+type HeaderFieldsProps = Pick<ReturnType<typeof useOfferHeader>, 'form' | 'setForm' | 'shown' | 'pending'> & {
+  offer: OfferDetail;
+  owners: readonly ManagerAssigneeOption[];
+};
+
+/** Title, parties, validity and owner; the marks show after the first press. */
+function OfferHeaderFields({ offer, owners, form, setForm, shown, pending }: HeaderFieldsProps) {
   const recipient = shownHeaderRecipient(offer, form.siteId, form.recipient);
   return (
     <>
-      <div className="space-y-4">
-        <OfferTitleField
-          value={form.title}
-          onChange={(title) => setForm({ ...form, title })}
-          error={shown[OFFER_TITLE_FIELD]}
-          disabled={pending}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SiteContactFields
-            clientId={offer.client.id}
-            siteId={form.siteId}
-            contactId={form.contactId}
-            onSiteChange={(siteId) => setForm({ ...form, siteId })}
-            onContactChange={(contactId) => setForm({ ...form, contactId })}
-            disabled={pending}
-            idPrefix="offer"
-          />
-        </div>
-        <RecipientField
-          recipient={recipient}
-          onChange={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
-          disabled={pending}
-        />
-        <SiteRecipientChoice
-          siteId={form.siteId || null}
-          chosenId={recipient?.id ?? offer.client.id}
-          onChoose={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
-          disabled={pending}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Gültig bis" htmlFor={VALID_UNTIL_FIELD} required error={shown[VALID_UNTIL_FIELD]}>
-            <DatePicker
-              value={parseIsoLocalDate(form.validUntil)}
-              onChange={(date) => setForm({ ...form, validUntil: date ? toLocalDateString(date) : '' })}
-              disabled={pending}
-            />
-          </Field>
-          <Field label="Verantwortlich" htmlFor={OWNER_FIELD} required error={shown[OWNER_FIELD]}>
-            <SearchableSelect
-              value={form.ownerUserId}
-              onChange={(ownerUserId) => setForm({ ...form, ownerUserId })}
-              options={ownerOptions(owners, offer.owner)}
-              placeholder="Person wählen"
-              searchPlaceholder="Person suchen…"
-              emptyMessage="Niemand gefunden"
-              disabled={pending}
-            />
-          </Field>
-        </div>
-      </div>
-      <OfferSkontoTierFields
-        tiers={form.skontoTiers}
-        onChange={(skontoTiers) => setForm({ ...form, skontoTiers })}
-        errors={shown}
-        pending={pending}
+      <OfferTitleField
+        value={form.title}
+        onChange={(title) => setForm({ ...form, title })}
+        error={shown[OFFER_TITLE_FIELD]}
+        disabled={pending}
       />
-      <OfferTextFields form={form} setForm={setForm} pending={pending} />
+      <SiteContactFields
+        pairs
+        density="form"
+        clientId={offer.client.id}
+        siteId={form.siteId}
+        contactId={form.contactId}
+        onSiteChange={(siteId) => setForm({ ...form, siteId })}
+        onContactChange={(contactId) => setForm({ ...form, contactId })}
+        disabled={pending}
+        idPrefix="offer"
+      />
+      <RecipientField
+        recipient={recipient}
+        onChange={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
+        disabled={pending}
+      />
+      <SiteRecipientChoice
+        siteId={form.siteId || null}
+        chosenId={recipient?.id ?? offer.client.id}
+        onChoose={(next) => setForm({ ...form, recipient: { chosen: true, recipient: next } })}
+        disabled={pending}
+      />
+      <FormPair>
+        <Field
+          density="form"
+          label="Gültig bis"
+          htmlFor={VALID_UNTIL_FIELD}
+          required
+          error={shown[VALID_UNTIL_FIELD]}
+        >
+          <DatePicker
+            value={parseIsoLocalDate(form.validUntil)}
+            onChange={(date) => setForm({ ...form, validUntil: date ? toLocalDateString(date) : '' })}
+            disabled={pending}
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Verantwortlich"
+          htmlFor={OWNER_FIELD}
+          required
+          error={shown[OWNER_FIELD]}
+        >
+          <SearchableSelect
+            value={form.ownerUserId}
+            onChange={(ownerUserId) => setForm({ ...form, ownerUserId })}
+            options={ownerOptions(owners, offer.owner)}
+            placeholder="Person wählen"
+            searchPlaceholder="Person suchen…"
+            emptyMessage="Niemand gefunden"
+            disabled={pending}
+          />
+        </Field>
+      </FormPair>
     </>
   );
 }
@@ -318,15 +321,10 @@ function OfferTextFields({
   form,
   setForm,
   pending,
-}: {
-  form: HeaderForm;
-  setForm: (form: HeaderForm) => void;
-  pending: boolean;
-}) {
+}: Pick<HeaderFieldsProps, 'form' | 'setForm' | 'pending'>) {
   return (
-    <section className="space-y-4 border-t pt-4">
-      <h3 className="text-sm font-semibold">Texte</h3>
-      <Field label="Einleitung" htmlFor="offer-opening-text">
+    <>
+      <Field density="form" label="Einleitung" htmlFor="offer-opening-text">
         <Textarea
           value={form.openingText}
           onChange={(event) => setForm({ ...form, openingText: event.target.value })}
@@ -343,7 +341,7 @@ function OfferTextFields({
         onInsert={(openingText) => setForm({ ...form, openingText })}
         disabled={pending}
       />
-      <Field label="Schluss" htmlFor="offer-closing-text">
+      <Field density="form" label="Schluss" htmlFor="offer-closing-text">
         <Textarea
           value={form.closingText}
           onChange={(event) => setForm({ ...form, closingText: event.target.value })}
@@ -360,7 +358,7 @@ function OfferTextFields({
         onInsert={(closingText) => setForm({ ...form, closingText })}
         disabled={pending}
       />
-    </section>
+    </>
   );
 }
 
@@ -392,6 +390,7 @@ function RecipientField({
   );
   return (
     <Field
+      density="form"
       label="Rechnungsempfänger"
       htmlFor={RECIPIENT_FIELD}
       description={recipient ? undefined : 'Ohne Auswahl bekommt der Kunde die Rechnung.'}

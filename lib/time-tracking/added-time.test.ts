@@ -80,6 +80,43 @@ test('new time goes back at most ten years and counts alike in the week and the 
         240,
         0,
       ),
+      'an admin enters afternoon work before a break that stays open': counted(
+        { presence: 450, break: 0, status: 'on_break', since: '12:00', liveWork: 450, liveBreak: 250 },
+        450,
+        0,
+        ['open_session'],
+      ),
+      'a manual shift ends while the worker is still working': counted(
+        { presence: 210, break: 0, status: 'working', since: '08:00', liveWork: 700, liveBreak: 0 },
+        210,
+        0,
+        ['open_session'],
+      ),
+      'the worker resumes after the manual shift ends': counted(
+        { presence: 695, break: 245, status: 'working', since: '16:05', liveWork: 455, liveBreak: 245 },
+        450,
+        245,
+        ['open_session', 'overlap'],
+      ),
+      'the worker starts a break after the manual shift ends': {
+        ...counted(
+          { presence: 210, break: 0, status: 'on_break', since: '16:05', liveWork: 210, liveBreak: 5 },
+          210,
+          0,
+          ['open_session', 'overlap'],
+        ),
+        zeitkonto: { work: 695, break: 0 },
+      },
+      'a normal clock-out ends the member’s live day': counted('clocked_out', 510, 30),
+      'a break ends at its own clock-out despite the manual shift starting inside it': {
+        ...counted({ memberBreak: 180, clockBreak: 180 }, 240, 180, ['overlap']),
+        zeitkonto: { work: 450, break: 180 },
+      },
+      'a break ends when work resumes despite the manual shift starting inside it': {
+        ...counted({ memberBreak: 180, clockBreak: 180 }, 270, 180, ['overlap']),
+        zeitkonto: { work: 480, break: 180 },
+      },
+      'the office adds a shift after work that followed an unpaired break': missesEnd('accepted', 510, 0),
       'by hand beside clocked work': counted('approved', 570, 30),
       'by hand, where the office gave the work to a colleague: the person, then the colleague': counted(
         ['approved', 'pair_overlaps_work'],

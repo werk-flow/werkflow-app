@@ -358,16 +358,33 @@ function checkComponents({ path, arrangement }: PartCheck): void {
     const holders = new Map(
       [...shown].flatMap(([name, elements]) => elements.map((element) => [element, name])),
     );
+    const dock = arrangement.docked?.includes(region) ? holder.getBoundingClientRect() : null;
     const drawn = (element: Element): boolean =>
       (holders.get(element) ?? helpers.regionAround(part, element)) === region &&
-      helpers.box(element) !== null;
+      // A fixed child escapes overflow clipping and can cover the clock beside a second, in-bounds control.
+      (dock
+        ? element.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        : helpers.box(element) !== null);
+    const insideDock = (element: Element): boolean => {
+      if (!dock) return true;
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        box.top >= dock.top &&
+        box.bottom <= dock.bottom &&
+        box.left >= dock.left &&
+        box.right <= dock.right
+      );
+    };
     for (const slot of slots) {
       const selector = `[data-slot="${slot}"]`;
       const candidates = [
         ...(holder.matches(selector) ? [holder] : []),
         ...holder.querySelectorAll(selector),
       ];
-      if (!candidates.some(drawn))
+      const visible = candidates.filter(drawn);
+      if (!visible.length || !visible.every(insideDock))
         helpers.problems.push(`${part.getAttribute('data-pattern')}: ${slot} does not render in ${region}`);
     }
   }

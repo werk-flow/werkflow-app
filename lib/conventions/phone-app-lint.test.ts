@@ -23,6 +23,18 @@ const text = (props: string): string =>
 const COLOR = 'A colour of the phone app is a role';
 const TEXT_SIZE = 'Text follows the size the reader set';
 
+test('the phone can read update details but cannot reload in the middle of a save', async () => {
+  for (const source of [
+    "import * as Updates from 'expo-updates'; Updates.reloadAsync();",
+    "import * as Expo from 'expo-updates'; Expo['reloadAsync']();",
+    "import { reloadAsync as restart } from 'expo-updates'; restart();",
+    "import * as Updates from 'expo-updates'; const { reloadAsync: restart } = Updates;",
+  ]) {
+    expect(await findings(source), source).toEqual([expect.stringContaining('Updates.reloadAsync')]);
+  }
+  expect(await findings("import { runtimeVersion, updateId } from 'expo-updates';")).toEqual([]);
+});
+
 test.each([
   ['a hex value', [`style={{ color: '#0d2038' }}`, `style={{ color: '#fff' }}`]],
   ['a hex value in a class', [`className="bg-[${'#0d2038'}]"`, `className="[color:${'#fff'}]"`]],
