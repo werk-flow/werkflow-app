@@ -28,6 +28,8 @@ const { pullRequest: pull } = z
           id: z.string(),
           state: z.string(),
           isDraft: z.boolean(),
+          baseRefName: z.string(),
+          stack: z.object({ size: z.number() }).nullable(),
           headRefOid: z.string(),
           changedFiles: z.number(),
           mergeQueueEntry: z.object({ position: z.number() }).nullable(),
@@ -43,7 +45,7 @@ const { pullRequest: pull } = z
       `query=query($number: Int!) {
         repository(owner: "werk-flow", name: "werkflow-app") {
           pullRequest(number: $number) {
-            id state isDraft headRefOid changedFiles mergeQueueEntry { position }
+            id state isDraft baseRefName stack { size } headRefOid changedFiles mergeQueueEntry { position }
           }
         }
       }`,
@@ -69,8 +71,31 @@ async function readScan() {
 }
 
 const queuePosition = pull.mergeQueueEntry?.position;
-const decision = queueDecision({ ...pull, files, queuePosition }, await readScan(), values.reason);
+const stacked = pull.stack !== null;
+const decision = queueDecision({ ...pull, stacked, files, queuePosition }, await readScan(), values.reason);
 const write = (...args: string[]) => execFileSync('gh', args, { stdio: ['ignore', 'ignore', 'inherit'] });
+
+/** GitHub queues a stacked PR only through this request, and answers before it knows the result. */
+async function queueStacked() {
+  const path = `repos/${REPOSITORY}/pulls/${number}/merge-async`;
+  const answer = z.object({
+    status: z.string(),
+    details: z.object({ message: z.string(), uuid: z.string().optional() }),
+  });
+  let result = answer.parse(
+    read(
+      ...['api', '-X', 'PUT', path, '-f', `sha=${pull.headRefOid}`],
+      ...['-f', 'merge_action=merge_queue', '-F', 'bypass_rules=false'],
+    ),
+  );
+  const { uuid } = result.details;
+  for (let reads = 0; result.status === 'pending' && uuid && reads < 60; reads++) {
+    await Bun.sleep(1000);
+    result = answer.parse(read('api', `${path}/${uuid}`));
+  }
+  if (result.status !== 'enqueued')
+    throw new Error(`#${number} has no place yet. GitHub says ${result.status}: ${result.details.message}`);
+}
 
 if (decision.kind === 'refuse') {
   console.error(`#${number} cannot queue because ${decision.message}.`);
@@ -78,18 +103,20 @@ if (decision.kind === 'refuse') {
 } else if (decision.kind === 'unchanged') {
   console.info(`#${number} ${decision.message}.`);
 } else if (decision.kind === 'ordinary') {
-  write(
-    'pr',
-    'merge',
-    number,
-    '--squash',
-    '--auto',
-    '--match-head-commit',
-    pull.headRefOid,
-    '-R',
-    REPOSITORY,
-  );
-  console.info(`#${number} diff may affect the build, ordinary place.`);
+  if (stacked) await queueStacked();
+  else
+    write(
+      'pr',
+      'merge',
+      number,
+      '--squash',
+      '--auto',
+      '--match-head-commit',
+      pull.headRefOid,
+      '-R',
+      REPOSITORY,
+    );
+  console.info(`#${number} ${stacked ? 'is stacked' : 'diff may affect the build'}, ordinary place.`);
 } else {
   // The reason goes first, so a jump never lacks one, whatever fails after it.
   if (decision.reason)

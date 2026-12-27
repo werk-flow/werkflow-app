@@ -702,6 +702,16 @@ Decided for werk-flow/werkflow-planning#1254. It replaces "`clockInTime` stays t
 - **Use.** The field is for display. No client counts minutes from it: those come from the counted minutes and `statusStartedAt`, as before.
 - **Shape.** No field, version or status changes. A corrected start gives the answer a new content version, as before.
 
+## Amendment 2026-12-25: the clock a phone keeps
+
+Decided for werk-flow/werkflow-planning#700. The native app keeps the server's last clock, so a person can clock in or out at a start without signal. This adds one item to [device data](#device-data) and replaces the "Device" point of [reading the caller's own clock](#amendment-2026-12-24-reading-the-callers-own-clock). The web keeps its own rules.
+
+- **One clock.** Without unsent time the phone keeps one clock: that of the live session's person in their organization. Each read of the outbox deletes every other clock that no unsent time stands on. So a deletion that failed at a sign-out is repeated at the next sign-in, and a change of organization leaves none behind. A clock with unsent time stays for its person.
+- **Not deleted at midnight.** Somebody who clocked out yesterday must be able to clock in at seven in a cellar without signal, and a shift over midnight goes on. What ends with the Berlin day are its minutes: on a later day than the clock was confirmed, its closed minutes and its timeline count as zero, and the running activity counts from midnight.
+- **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
+- **Content.** The clock holds no job, customer or project name, only the job's id.
+- **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
 ## Amendment 2026-12-26: a correction request names the opened live entry by its time
 
 Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request names the source version it was built on](#amendment-2026-12-10-a-correction-request-names-the-source-version-it-was-built-on).
