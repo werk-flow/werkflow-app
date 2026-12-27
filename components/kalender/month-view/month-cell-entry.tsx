@@ -152,11 +152,18 @@ function monthBlockLine(
       }}
     >
       <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span className="truncate">{what}</span>{' '}
-      <span className={figureClass('entry', cn('shrink-0 whitespace-nowrap', !full && 'hidden xl:block'))}>
-        {time}
+      <span
+        className={cn('flex min-w-0 flex-1 items-center gap-1', !full && 'h-4 flex-wrap overflow-hidden')}
+      >
+        <span className="min-w-5 flex-1 truncate">{what}</span>{' '}
+        <span className={figureClass('entry', cn('shrink-0 whitespace-nowrap', !full && 'hidden xl:block'))}>
+          {time}
+        </span>
+        <span className={figureClass('entry', cn('truncate', !full && 'hidden 2xl:block'))}>
+          {' '}
+          · {workTime}
+        </span>
       </span>
-      <span className={figureClass('entry', cn('truncate', !full && 'hidden 2xl:block'))}> · {workTime}</span>
     </PlainButton>
   );
 }

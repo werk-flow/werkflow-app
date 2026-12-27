@@ -156,8 +156,9 @@ function cardTitleLine(
     ? PLANNING_OCCURRENCE_STATUS_LABELS[job.occurrenceStatus]
     : undefined;
   const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
-  return (
-    <span className="flex min-w-0 items-center gap-1">
+  const number = size === 'month' ? job.jobNumber : null;
+  const title = (
+    <span className={cn('flex min-w-0 items-center gap-1', number && compact && 'w-20 grow')}>
       <Icon
         className={cn(
           'size-3 shrink-0',
@@ -191,13 +192,21 @@ function cardTitleLine(
       {inactive && statusLabel && (
         <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">{statusLabel}</span>
       )}
-      {size === 'month' && job.jobNumber && (
-        <span
-          className={cn('ml-auto shrink-0 tabular-nums text-xs opacity-70', compact && 'hidden xl:block')}
-        >
-          {job.jobNumber}
-        </span>
-      )}
+    </span>
+  );
+  if (!number) return title;
+  // Keep the title and its marks together. Only a number that fits on the first line is visible.
+  return (
+    <span className={cn('flex min-w-0 items-center gap-1', compact && 'h-4 flex-wrap overflow-hidden')}>
+      {title}
+      <span
+        className={cn(
+          'ml-auto shrink-0 whitespace-nowrap tabular-nums text-xs opacity-70',
+          compact && 'hidden xl:block',
+        )}
+      >
+        {number}
+      </span>
     </span>
   );
 }
