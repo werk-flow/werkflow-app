@@ -60,6 +60,7 @@ const clockStateSchema = z
     currentActivity: timeActivitySelectionSchema.nullable(),
     resumeActivity: timeActivitySelectionSchema.nullable(),
     resumeJobInfo: clockJobInfoSchema.nullable(),
+    recoveryMeasuredFrom: text.exactOptional(),
     recoveryReason: nullableText,
     legacyOpen: z.boolean(),
     standbyMinutes: z.number(),

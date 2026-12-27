@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { monthGridRange, monthRowTemplate, monthWeeks } from './month-layout';
+import { monthGridRange, monthWeeks } from './month-layout';
 
 describe('month layout', () => {
-  test('the week row template never uses repeat(0)', () => {
-    expect(monthRowTemplate(0)).toBe('auto minmax(64px, 1fr)');
-    expect(monthRowTemplate(2)).toBe('auto minmax(22px, auto) minmax(22px, auto) minmax(64px, 1fr)');
-    expect(monthRowTemplate(-1)).not.toContain('repeat');
+  test('a Sunday start can need six complete weeks, a four-week February stays short', () => {
+    const march = monthWeeks('2026-03-15', '2026-03-15');
+    expect(march).toHaveLength(6);
+    expect(monthGridRange(march)).toEqual({ from: '2026-02-23', to: '2026-04-05' });
+    expect(monthWeeks('2027-02-01', '2026-03-15')).toHaveLength(4);
   });
 
   test('September 2026 spans five Monday-to-Sunday weeks with today, past and out-of-month marks', () => {

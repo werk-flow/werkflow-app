@@ -7,7 +7,6 @@
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { Send } from 'lucide-react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -20,8 +19,7 @@ import type { FieldDispatchState } from '@/lib/dispatch/field-state';
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
-import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
-import { skeletonProps } from '@/components/ui/skeleton';
+import { JobSectionHeading } from '../shared/job-section-heading';
 
 type JobDispatchSectionProps = {
   jobId: string;
@@ -127,28 +125,16 @@ async function acknowledgeDispatchCard({
 
 const DISPATCH_TITLE = 'Mein Einsatz';
 
-/**
- * The same region frame for its ready, failed and loading states. The loading title is host
- * markup with a placeholder icon, so a pending first read mounts no component of its own.
- */
+/** The same region frame for its ready, failed and loading states. */
 function jobDispatchFrame(children: ReactNode, loading = false) {
   return (
     <section
-      className="rounded-lg border bg-card p-4 sm:p-5"
-      aria-labelledby="job-dispatch-heading"
+      className="min-w-0"
+      aria-label={DISPATCH_TITLE}
       aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      {loading ? (
-        <h3 id="job-dispatch-heading" {...sectionTitleProps('mb-4')}>
-          <span {...skeletonProps('size-4')} />
-          {DISPATCH_TITLE}
-        </h3>
-      ) : (
-        <SectionTitle id="job-dispatch-heading" icon={<Send className="size-4" />} className="mb-4">
-          {DISPATCH_TITLE}
-        </SectionTitle>
-      )}
+      <JobSectionHeading title={DISPATCH_TITLE} count={0} />
       {children}
     </section>
   );
@@ -196,7 +182,7 @@ export function JobDispatchSection({
 
   return jobDispatchFrame(
     <>
-      <StaleRegion stale={isStale} onRetry={retry} className="space-y-3">
+      <StaleRegion stale={isStale} onRetry={retry}>
         {cards.map((card) => (
           <JobDispatchCard
             key={card.dispatchId}

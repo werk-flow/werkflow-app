@@ -33,6 +33,11 @@ const PHONES_OWN = [
   'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle',
   'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version.',
   'Die Uhr deines Geräts ging beim Senden falsch',
+  'Wartet auf Update',
+  'Deine Zeiten sind auf diesem Gerät gespeichert und werden nach dem Update gesendet.',
+  'Nach dem Update kannst du die Zeiten erneut senden.',
+  'Diese Zeiten warten seit mehr als 7 Tagen. Erst nach dem Update',
+  'Diese Zeiten gehören zu einer anderen Organisation. Aktualisiere zuerst die App.',
 ];
 
 /** A sentence the web writes around a value, and the web's parts of it. */

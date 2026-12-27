@@ -11,9 +11,8 @@ name: Health
 # PR images (the file-pr skill); `staging-door` fails when the phone app's staging address shows
 # the web app or refuses the phone (docs/technical/phone-setup.md). A failed check opens or
 # updates one issue, keys that expire within 30 days another with the first date in its title.
-# The next run without either closes it. A prod failure or a prod key's expiry assigns the
-# owner. GitHub and Vercel tell a token its own expiry date: those checks also fail when it
-# differs from credential-expiry.tsv.
+# A clean run closes the issues. The `prod` scope assigns the owner. GitHub and Vercel
+# report token expiry dates. A mismatch with credential-expiry.tsv fails the check.
 on:
   schedule:
     # Monday 05:00 UTC: 06:00 in Berlin in winter, 07:00 in summer.
@@ -80,20 +79,20 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: SUPABASE_ACCESS_TOKEN lists the DEV edge functions
+      - name: SUPABASE_ACCESS_TOKEN lists staging edge functions
         id: supabase-access-token-dev
         if: ${{ !cancelled() }}
         run: $CHECK dev supabase-access-token-dev bearer SUPABASE_ACCESS_TOKEN https://api.supabase.com/v1/projects/mbkkzuqjbdvzelqvuzcn/functions
-      - name: SUPABASE_ACCESS_TOKEN lists the PROD edge functions
+      - name: SUPABASE_ACCESS_TOKEN lists production edge functions
         id: supabase-access-token-prod
         if: ${{ !cancelled() }}
         run: $CHECK prod supabase-access-token-prod bearer SUPABASE_ACCESS_TOKEN https://api.supabase.com/v1/projects/jbgaqpdjauzoocplgdsn/functions
-      - name: DEV_DATABASE_URL runs select 1
+      - name: DEV_DATABASE_URL runs select 1 on staging
         id: dev-database-url
         if: ${{ !cancelled() }}
         run: $CHECK dev dev-database-url database DEV_DATABASE_URL
-      # The release's migration check depends on it, so a failure stops PROD's next release.
-      - name: SUPABASE_DEV_READ_TOKEN runs select 1 on DEV
+      # The release checks staging migrations with this token. Failure blocks production.
+      - name: SUPABASE_DEV_READ_TOKEN runs select 1 on staging
         id: supabase-dev-read-token
         if: ${{ !cancelled() }}
         env:
@@ -122,20 +121,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: $CHECK dev sibling-repositories-token bearer SIBLING_REPOSITORIES_TOKEN https://api.github.com/repos/werk-flow/werkflow-business
       # The app checks its own runtime credentials in Vercel (app/api/health/route.ts).
-      - name: Staging app runtime credentials (Vercel preview, DEV)
+      - name: Staging app runtime credentials (Vercel Preview)
         id: app-staging
         if: ${{ !cancelled() }}
         run: $CHECK dev app-staging protected-endpoint HEALTH_CHECK_TOKEN https://werkflow-app-git-main-werkflows-projects.vercel.app/api/health
-      - name: Production app runtime credentials (Vercel production, PROD)
+      - name: Production app runtime credentials
         id: app-production
         if: ${{ !cancelled() }}
         run: $CHECK prod app-production endpoint HEALTH_CHECK_TOKEN https://app.werk-flow.app/api/health
       # The edge functions check their own secrets in Supabase (supabase/functions/health).
-      - name: DEV edge function secrets
+      - name: Staging edge function secrets
         id: supabase-function-dev
         if: ${{ !cancelled() }}
         run: $CHECK dev supabase-function-dev endpoint HEALTH_CHECK_TOKEN https://mbkkzuqjbdvzelqvuzcn.supabase.co/functions/v1/health
-      - name: PROD edge function secrets
+      - name: Production edge function secrets
         id: supabase-function-prod
         if: ${{ !cancelled() }}
         run: $CHECK prod supabase-function-prod endpoint HEALTH_CHECK_TOKEN https://jbgaqpdjauzoocplgdsn.supabase.co/functions/v1/health

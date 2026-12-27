@@ -1,5 +1,5 @@
+import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
 import { formatQuantity } from '@/lib/document-rendering/format';
 import type { FieldScopeOrder } from '@/lib/orders/types';
 
@@ -15,13 +15,13 @@ export function FieldScopeSection({ scope }: { scope: FieldScopeOrder[] | 'faile
   // Hidden while empty: work without an order has no agreed scope.
   if (scope.length === 0) return null;
   return (
-    <section aria-labelledby="field-scope-title" className="space-y-3">
-      <SectionTitle id="field-scope-title">Auftragsumfang</SectionTitle>
+    <section aria-label="Auftragsumfang" className="min-w-0">
+      <JobSectionHeading title="Auftragsumfang" count={0} />
       {scope.map((order, index) => (
         <div
           // A change „nach Aufwand“ carries its order's number, so the place keeps keys apart.
           key={`${order.workKind}-${order.offerNumber}-${index}`}
-          className="space-y-3 rounded-lg border bg-card p-4 text-sm"
+          className="space-y-3 border-b py-3 text-sm last:border-b-0"
         >
           {order.change ? (
             <p className="font-medium">
