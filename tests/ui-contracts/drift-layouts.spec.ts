@@ -212,24 +212,34 @@ test('the field action stays inside its dock above the clock', async ({ page }) 
   await show(page, 375, shown);
   await page.addStyleTag({
     content:
-      '[data-pattern-region="next"] {height:52px} [data-pattern-region="next"] button {position:fixed;bottom:0}',
+      '[data-pattern-region="next"] {height:52px} [data-pattern-region="next"] button:first-child {position:fixed;bottom:0}',
   });
-  expect(await problems(page, 375, shown)).toContain('record-page: button does not render in next');
+  const missing = 'record-page: button does not render in next';
+  expect(await problems(page, 375, shown)).toContain(missing);
+  // A second, correctly docked control must not hide the displaced primary.
+  await page.getByRole('button', { name: 'Arbeitszeit beenden' }).evaluate((other) => {
+    document.querySelector('[data-pattern-region="next"]')?.append(other);
+  });
+  expect(await problems(page, 375, shown)).toContain(missing);
 });
 
-test('the field layout detects an empty second work column even if the grid stretches it', async ({
-  page,
-}) => {
-  const shown = { page: 'field' } as const;
-  await show(page, 1920, shown);
-  await page
-    .getByRole('main')
-    .locator('[data-pattern-region="side"]')
-    .evaluate((side) => {
-      document.querySelector('[data-pattern-region="main"]')?.append(...side.childNodes);
-    });
-  expect(await problems(page, 1920, shown)).toContain('record-page: button does not render in side');
-});
+for (const [region, other, slot] of [
+  ['side', 'main', 'button'],
+  ['main', 'side', 'tabs-list'],
+] as const)
+  test(`the field layout detects an empty ${region} work column even if the grid stretches it`, async ({
+    page,
+  }) => {
+    const shown = { page: 'field' } as const;
+    await show(page, 1920, shown);
+    await page
+      .getByRole('main')
+      .locator(`[data-pattern-region="${region}"]`)
+      .evaluate((source, to) => {
+        document.querySelector(`[data-pattern-region="${to}"]`)?.append(...source.childNodes);
+      }, other);
+    expect(await problems(page, 1920, shown)).toContain(`record-page: ${slot} does not render in ${region}`);
+  });
 
 test('the desktop field action is present once and belongs to the header', async ({ page }) => {
   const shown = { page: 'field' } as const;
