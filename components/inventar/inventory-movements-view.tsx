@@ -18,7 +18,7 @@ import type {
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import { cn, formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
+import { INVENTORY_MOVEMENT_COLUMNS, MOVEMENT_DATE_WIDTH } from './inventory-movement-columns';
 import { formatMovementTarget, movesStock, type MovementEnd } from './inventory-row-format';
 import type { InventoryFilters } from './use-inventory-filters';
 
@@ -180,7 +180,7 @@ function DateBound({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="min-w-0 lg:w-40">
+    <div className={MOVEMENT_DATE_WIDTH}>
       <DatePicker
         value={value ? parseIsoLocalDate(value) : undefined}
         onChange={(date) => onChange(date ? toLocalDateString(date) : '')}
