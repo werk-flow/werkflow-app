@@ -30,7 +30,7 @@ export function hashValue(value: unknown): string {
 /**
  * Files no test executes: agent tooling, and the ignore files that only shape this listing. The MCP
  * configurations `.mcp.json` and `.codex/config.toml` are inputs: lib/security/production-access.test.ts
- * pins them to the DEV wrapper.
+ * pins them to the staging wrapper.
  */
 const AGENT_TOOLING_INPUTS: readonly string[] = ['t3.json'];
 

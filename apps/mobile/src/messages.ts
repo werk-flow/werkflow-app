@@ -1,5 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import type { LeavingQuestion } from '@/outbox/leaving';
+import type { LeavingQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
@@ -84,19 +84,36 @@ const SENT_LATER: Record<LeavingWay, string> = {
   changeOrganization: 'wenn du wieder in dieser Organisation arbeitest',
 };
 
-/** The question before somebody leaves unsent time behind. `send` is null when a send cannot help. */
-export function leavingWords(
-  way: LeavingWay,
-  { counts, stopped, tried }: LeavingQuestion,
-): { title: string; message: string; send: string | null } {
+/** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
+export type LeavingWords = { title: string; message: string; propose: string | null };
+
+const LOST_WHEN: Record<LeavingWay, string> = {
+  signOut: 'wenn du dich jetzt abmeldest',
+  handOver: 'wenn du das Gerät jetzt übergibst',
+  changeOrganization: 'wenn du jetzt die Organisation wechselst',
+};
+/** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
+export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
+  const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
+  return {
+    title: 'Noch nicht gespeichert',
+    message: canSave
+      ? lost
+      : `${lost} Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.`,
+    propose: canSave ? 'Erneut versuchen' : null,
+  };
+}
+
+/** The question before somebody leaves unsent time behind. */
+export function leavingWords(way: LeavingWay, { counts, stopped, tried }: LeavingQuestion): LeavingWords {
   const unknown = 'Vielleicht nicht alles übertragen';
   if (counts === 'unreadable')
-    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, send: null };
+    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, propose: null };
   if (!counts)
     return {
       title: unknown,
       message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
-      send: 'Erneut versuchen',
+      propose: 'Erneut versuchen',
     };
   const title = 'Noch nicht übertragen';
   if (counts.here === 0)
@@ -104,7 +121,7 @@ export function leavingWords(
       title,
       message:
         'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
-      send: null,
+      propose: null,
     };
   // Those stay behind also when everything of this organization goes out.
   const elsewhere =
@@ -115,14 +132,14 @@ export function leavingWords(
     return {
       title,
       message: `Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.${elsewhere}`,
-      send: null,
+      propose: null,
     };
   return {
     title,
     message: tried
       ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
       : `Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, ${SENT_LATER[way]}.${elsewhere}`,
-    send: 'Jetzt senden',
+    propose: 'Jetzt senden',
   };
 }
 

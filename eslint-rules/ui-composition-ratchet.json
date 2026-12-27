@@ -86,9 +86,6 @@
     "components/auftraege/work-pack/field-work-pack-time-section.tsx:07fff82136845d20:1",
     "components/clock-action-list.tsx:82c99dea36bb124c:1",
     "components/clock-unsent-events.tsx:5d830fa8e4c19d15:1",
-    "components/dashboard/worker-start-skeleton.tsx:d8b814a256b2d0a0:1",
-    "components/dashboard/worker-start-skeleton.tsx:d8b814a256b2d0a0:2",
-    "components/dashboard/worker-start-skeleton.tsx:d8b814a256b2d0a0:3",
     "components/delivery/delivery-entry-list.tsx:28ae74b7693b19fa:1",
     "components/dokumente/contextual-documents-layout.tsx:07fff82136845d20:1",
     "components/dokumente/document-details-dialog.tsx:4903559494127635:1",
@@ -180,10 +177,7 @@
     "components/settings/email-change-steps.tsx:1758ee9908407ec3:1",
     "components/settings/ki-organization-memory.tsx:5d830fa8e4c19d15:1",
     "components/settings/password-change-card.tsx:b5faef66d89f7363:1",
-    "components/settings/responsibility-configuration-sections.tsx:4903559494127635:1",
-    "components/settings/responsibility-configuration-sections.tsx:5d830fa8e4c19d15:1",
     "components/settings/responsibility-delegation-dialog.tsx:82c99dea36bb124c:1",
-    "components/settings/responsibility-delegation-dialog.tsx:82c99dea36bb124c:2",
     "components/settings/responsibility-delegation-list.tsx:8909ca3809c2f855:1",
     "components/settings/responsibility-settings.tsx:8909ca3809c2f855:1",
     "components/settings/responsibility-settings.tsx:8909ca3809c2f855:2",
@@ -210,7 +204,6 @@
     "components/angebote/leistungen/leistung-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/leistungen/leistung-price-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/leistungen/leistung-price-dialog.tsx:0de689f68bec35cf:2",
-    "components/angebote/offer-header-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/offer-skonto-tier-fields.tsx:0de689f68bec35cf:1",
     "components/arbeitsvorlagen/work-template-capabilities-editor.tsx:87e86ce38eafb01f:1",
     "components/arbeitsvorlagen/work-template-editor-dialog.tsx:87e86ce38eafb01f:1",
@@ -243,7 +236,6 @@
     "components/dashboard/office-start-sections.tsx:5b74312de4e4f715:1",
     "components/dashboard/owner-start.tsx:0de689f68bec35cf:1",
     "components/dashboard/owner-start.tsx:5b74312de4e4f715:1",
-    "components/dashboard/worker-start-sections.tsx:0de689f68bec35cf:1",
     "components/inventar/project-material-sections.tsx:0de689f68bec35cf:1",
     "components/inventar/project-material-sections.tsx:0de689f68bec35cf:2",
     "components/inventar/stock-count-results.tsx:87e86ce38eafb01f:1",
@@ -310,9 +302,7 @@
     "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:757071a1d1c4a86b:1",
     "components/zeiterfassung/time-correction-requests.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/vacation-approvals-cards.tsx:cbfbc7f8472e257e:1",
-    "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1"
+    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1"
   ],
   "nestedCards": []
 }

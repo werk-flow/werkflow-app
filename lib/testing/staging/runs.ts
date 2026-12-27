@@ -1,6 +1,5 @@
-// A staging journey's run: its id, the DEV actor and organization it creates, which of them a cleanup
-// may remove, and what the kit may print (.claude/skills/staging-journey/SKILL.md). DEV also serves the
-// partner preview, so a cleanup selects only rows that carry a run's marks (Tier 1).
+// The beta partner also uses staging. Cleanup selects only rows marked for the run
+// (.claude/skills/staging-journey/SKILL.md, Tier 1).
 
 import type { OrganizationRetentionRefusal } from '../../org/types';
 
@@ -69,8 +68,8 @@ export function runMemberEmail(runId: string, role: MemberRole): string {
 export const RUN_ORGANIZATION_PATTERN = `${ORGANIZATION_PREFIX}%`;
 
 /**
- * The read of every run's actor on DEV: a user only when its address is a run address filled with its
- * own run marker, which only the secret key writes. No other user's id or address leaves the database.
+ * Staging returns only actors whose run address matches their own marker. Only the secret key
+ * writes the marker. No other user's id or address leaves the database.
  */
 export function runActorsQuery(): { query: string; parameters: string[] } {
   const addresses = RUN_ADDRESSES.map((_, index) => `replace($${index + 1}, '${RUN_SLOT}', run.marker)`);
@@ -106,7 +105,7 @@ export type OrganizationRow = { id: string; name: string; adminId: string };
 
 /**
  * One run's rows a cleanup removes: its actor, and the organizations that actor administers. A retired
- * run (`retired`, its reason) stays on DEV, and no cleanup touches it again.
+ * run (`retired`, its reason) stays on staging, and no cleanup touches it again.
  */
 export type RunRows = {
   runId: string;

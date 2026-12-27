@@ -2,18 +2,9 @@
 
 import { useState } from 'react';
 
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -96,8 +87,7 @@ function useConversion(offer: ConvertibleOffer, onClose: () => void) {
   const settle = useSettleOnChange(offer.version);
   const [expectedVersion] = useState(offer.version);
   const titleError = target !== 'offer_work' && !title.trim() ? 'Gib einen Titel an.' : undefined;
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField({ [FIELD.title]: titleError })) return;
     void run(async () => {
@@ -146,65 +136,58 @@ function OfferConversionDialog({ offer, onClose }: { offer: ConvertibleOffer; on
     offer,
     onClose,
   );
+  const fields = (
+    <>
+      <Field density="form" label="Übernehmen als" htmlFor={FIELD.target} required>
+        <Select
+          value={target}
+          disabled={isPending}
+          onValueChange={(value) => {
+            if (isOrderTarget(value)) setTarget(value);
+          }}
+        >
+          <SelectTrigger id={FIELD.target} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ownWork && <SelectItem value="offer_work">{ownWork}</SelectItem>}
+            <SelectItem value="job">Neuer Auftrag</SelectItem>
+            <SelectItem value="project">Neues Projekt</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      {target !== 'offer_work' && (
+        <Field density="form" label="Titel" htmlFor={FIELD.title} required error={titleError}>
+          <Input
+            id={FIELD.title}
+            value={title}
+            maxLength={200}
+            disabled={isPending}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </Field>
+      )}
+    </>
+  );
   return (
-    <Dialog
+    <DialogLayout
       open
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      onOpenChange={(open) => !open && onClose()}
+      title="In Arbeit übernehmen"
+      description={
+        'Der Auftragsumfang wird einmal zur Arbeit: mit den Rechnungsparteien des Angebots und den Artikeln als geplantem Material. Geplant, zugewiesen oder versendet wird nichts.'
+      }
+      size="md"
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: submit,
+          submit: { label: 'Übernehmen', pending: isPending },
+          error,
+          sections: [{ fields }],
+        },
       }}
-      pending={isPending}
-    >
-      <DialogContent size="md">
-        <form onSubmit={submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>In Arbeit übernehmen</DialogTitle>
-            <DialogDescription>
-              Der Auftragsumfang wird einmal zur Arbeit: mit den Rechnungsparteien des Angebots und den
-              Artikeln als geplantem Material. Geplant, zugewiesen oder versendet wird nichts.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Field label="Übernehmen als" htmlFor={FIELD.target} required>
-              <Select
-                value={target}
-                disabled={isPending}
-                onValueChange={(value) => {
-                  if (isOrderTarget(value)) setTarget(value);
-                }}
-              >
-                <SelectTrigger id={FIELD.target} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ownWork && <SelectItem value="offer_work">{ownWork}</SelectItem>}
-                  <SelectItem value="job">Neuer Auftrag</SelectItem>
-                  <SelectItem value="project">Neues Projekt</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            {target !== 'offer_work' && (
-              <Field label="Titel" htmlFor={FIELD.title} required error={titleError}>
-                <Input
-                  id={FIELD.title}
-                  value={title}
-                  maxLength={200}
-                  disabled={isPending}
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-              </Field>
-            )}
-            <ErrorText>{error}</ErrorText>
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Abbrechen
-            </Button>
-            <Button type="submit" pending={isPending} disabled={isPending}>
-              Übernehmen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    />
   );
 }

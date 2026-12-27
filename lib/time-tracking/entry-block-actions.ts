@@ -52,13 +52,7 @@ async function checkAndSaveBlock(
     if (!timeline.success) return { success: false, error: 'load_failed' };
     const block = await readEditedBlock(admin, edit);
     if (!block.success) return block;
-    if (
-      await touchesClosedTimePeriod(
-        admin,
-        orgId,
-        block.written.map(({ timestamp }) => timestamp),
-      )
-    )
+    if (await touchesClosedTimePeriod(admin, orgId, block.written))
       return { success: false, error: 'period_closed' };
     const refusal = await refuseBlockEdit(admin, edit, block, { callerRole: role, breakPolicy });
     if (refusal) return refusal;
@@ -155,13 +149,7 @@ export async function deleteEntry(
     const deletion = await planBlockDeletion(admin, named);
     if (!deletion.success) return deletion;
     const { edit, written } = deletion;
-    if (
-      await touchesClosedTimePeriod(
-        admin,
-        orgId,
-        written.map(({ timestamp }) => timestamp),
-      )
-    )
+    if (await touchesClosedTimePeriod(admin, orgId, written))
       return { success: false, error: 'period_closed' };
     const { error } = await admin.rpc('save_time_entry_block', {
       p_actor_id: userId,

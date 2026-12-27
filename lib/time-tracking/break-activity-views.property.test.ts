@@ -10,6 +10,7 @@ import {
   closedBreakActivityFactsArbitrary,
 } from '@/lib/testing/break-activity-arbitraries';
 import { automaticBreakRuleArbitrary } from '@/lib/testing/break-rule-arbitraries';
+import { pendingTime } from '@/lib/testing/fixtures/pending-time';
 import {
   approvedEntriesOf,
   readerMinutes,
@@ -17,8 +18,8 @@ import {
 } from '@/lib/testing/fixtures/shift-ended-in-break';
 import { MINUTE_MS, correctionFact } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-summary';
-import type { TimeCorrectionFact, TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
+import { summarizePendingTime } from '@/lib/time-corrections/provisional-summary';
+import type { TimeCorrectionFact } from '@/lib/time-corrections/types';
 import {
   calculateCalendarWorkBlocks,
   getCalendarBlockDisplaySegments,
@@ -74,28 +75,15 @@ const sumOf = (segments: readonly ClockTimelineSegment[]): CountedMinutes => {
 };
 
 /** The minutes „Vorgemerkte Zeit“ counts for a pending correction that proposes these facts. */
-function provisionalWork(facts: Facts): number {
-  const snapshot = (...list: TimeCorrectionFact[]): TimeCorrectionSnapshot => ({
-    schemaVersion: 1,
-    facts: list,
-  });
-  return summarizePendingCorrections(
-    [
+const provisionalWork = (facts: Facts): number =>
+  summarizePendingTime(
+    pendingTime('person', [
       {
-        kind: 'reclassify',
-        revision: {
-          revision: 1,
-          reason: 'Pause',
-          beforeSnapshot: snapshot(),
-          proposedSnapshot: snapshot(...facts),
-          createdBy: 'person',
-          createdAt: '2026-01-01T00:00:00.000Z',
-        },
+        beforeSnapshot: { schemaVersion: 1, facts: [] },
+        proposedSnapshot: { schemaVersion: 1, facts: [...facts] },
       },
-    ],
-    'person',
+    ]),
   ).proposedMinutes;
-}
 
 const at = (minutes: number): number => berlinMidnightMs('2025-06-10') + minutes * MINUTE_MS;
 type Row = [entryType: TimeCorrectionFact['entryType'], hour: number, onBreak?: 'onBreak'];
