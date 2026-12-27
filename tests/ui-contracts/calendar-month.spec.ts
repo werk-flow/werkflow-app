@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
 import { recordRenders } from './render-recorder';
 import {
   card,
@@ -193,6 +194,38 @@ test('a started span takes the first free lane after a crowded day and stays loc
   const copy = monthDayPopover(page, '2026-06-09').getByRole('button', { name: /Badsanierung/ });
   await expect(copy).toHaveAttribute('data-locked', '');
   await expect(copy).toHaveAccessibleName(/begonnen oder vergangen/);
+});
+
+async function reserveDesktopRail(page: Page) {
+  // Reserve the desktop rail alongside the same CalendarColumn and ParkplatzPanel used in the app.
+  await page.addStyleTag({ content: appFonts() + 'body { padding-left: 248px; }' });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test('at 1280 the sidebar and parking panel leave the visit title legible', async ({ page }) => {
+  await reserveDesktopRail(page);
+  const numbered = card(page, 'Heizkreis');
+  await expect(numbered).toHaveAccessibleName(/Heizkreis.*AUF-2026-001/);
+  const title = numbered.getByText('Heizkreis', { exact: true });
+  expect(await title.evaluate((element) => element.clientWidth)).toBeGreaterThan(30);
+  await expect(numbered.getByText('AUF-2026-001')).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Parkplatz öffnen' }).click();
+  const short = card(page, 'Solarthermie').getByText('Solarthermie', { exact: true });
+  expect(await short.evaluate((element) => element.clientWidth)).toBeGreaterThan(30);
+  await page.getByRole('button', { name: 'Parkplatz schließen' }).click();
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect(card(page, 'Solarthermie').getByText('A-126')).toBeInViewport();
+});
+
+test('at 1280 the parking panel cannot squeeze the name out of a work block', async ({ page }) => {
+  await reserveDesktopRail(page);
+  const block = monthDay(page, '2026-06-03').getByRole('button', { name: /Alex Test/ });
+  const range = block.getByText(/^\d\d:\d\d–\d\d:\d\d$/);
+  await expect(range).toBeInViewport();
+  await page.getByRole('button', { name: 'Parkplatz öffnen' }).click();
+  expect(await block.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await expect(block.getByText('Alex Test')).toBeInViewport();
+  await expect(range).not.toBeInViewport();
 });
 
 test('the time range fits at 1280 and gives way to the name at 768', async ({ page }) => {

@@ -808,6 +808,10 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                   jobNumber: 'A-126',
                 },
                 {
+                  ...visit('Heizkreis', 'numbered', '2026-06-04', '09:00', ['r1'], ['worker']),
+                  jobNumber: 'AUF-2026-001',
+                },
+                {
                   ...visit('Badsanierung', 'span', '2026-06-09', null, ['r1'], ['worker']),
                   endDateExclusive: '2026-06-13',
                 },
