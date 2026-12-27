@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adb, output } from './devices.ts';
+import { adb, adbWithTimeout, output } from './devices.ts';
 import { STORED_CUSTOMER } from './stand-in.ts';
 
 // Proves on the built app that its store is encrypted: it reads the files from the phone, as somebody
@@ -25,25 +25,41 @@ export function storedFileProblems(files: Files): string[] {
   return files[FILE_NAME]?.length ? problems : [...problems, `${FILE_NAME} is missing or empty`];
 }
 
-/** How long an emulator may take to come back as root. */
 const ROOT_WAIT_MS = 30_000;
 
 /**
- * Makes the device's adb root. That restarts it, and `adb wait-for-device` can still see the old connection
- * and end before the device goes offline. So this waits for a shell that answers as root.
+ * Wait for a live shell before restarting adbd. The old connection can still answer after `adb root`,
+ * so only a shell that reports uid 0 proves that the files can be read.
  */
-export async function becomeRoot(id: string, run: typeof adb = adb): Promise<void> {
-  run('-s', id, 'root');
-  const end = performance.now() + ROOT_WAIT_MS;
+export async function becomeRoot(
+  id: string,
+  run = adbWithTimeout,
+  now = () => performance.now(),
+): Promise<void> {
+  const end = now() + ROOT_WAIT_MS;
+  let requested = false;
+  let last: unknown = 'no shell answer';
+  const remaining = () => {
+    const ms = Math.ceil(end - now());
+    if (ms <= 0) throw new Error(`${id} did not come back as root. Last: ${String(last)}`);
+    return ms;
+  };
+
   for (;;) {
-    let last: unknown = 'its shell is not root';
+    const timeout = remaining();
+    let uid: string | undefined;
     try {
-      if (run('-s', id, 'shell', 'id', '-u') === '0') return;
+      uid = run(timeout, '-s', id, 'shell', 'id', '-u');
+      last = `shell uid: ${uid}`;
     } catch (error) {
       last = error;
     }
-    if (performance.now() > end) throw new Error(`${id} did not come back as root. Last: ${String(last)}`);
-    await Bun.sleep(200);
+    const left = remaining();
+    if (requested && uid === '0') return;
+    if (!requested && uid) {
+      run(left, '-s', id, 'root');
+      requested = true;
+    } else await Bun.sleep(Math.min(200, left));
   }
 }
 
