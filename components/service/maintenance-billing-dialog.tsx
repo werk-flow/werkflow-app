@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useServerAction } from '@/hooks/use-server-action';
-import { describeFailure } from '@werkflow/copy/action-messages';
+import { ANSWER_LOST, describeFailure } from '@werkflow/copy/action-messages';
 import {
   recordMaintenanceBillingDecision,
   reverseMaintenanceBillingDecision,
@@ -99,7 +99,7 @@ function useBillingDecision({ target, onSaving, onFailed, onDenied, onSaved }: B
         onDenied();
         return;
       }
-      onFailed('Die Antwort ist ausgeblieben. Versuche es erneut.', setError);
+      onFailed(ANSWER_LOST, setError);
     }
   });
   const errors =

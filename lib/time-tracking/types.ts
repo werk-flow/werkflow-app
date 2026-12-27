@@ -164,6 +164,7 @@ export type WorkSessionBreak = {
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
   sourceEntries?: TimeEntry[];
+  dayEntries?: readonly TimeEntry[];
   breaks?: WorkSessionBreak[];
   /** The break rule that applied to the block's day. */
   breakPolicy?: BreakPolicyValues | undefined;
@@ -270,13 +271,6 @@ export type ReviewEntryResult =
   | { success: true; reviewed: number; stamp: ReviewStamp | null }
   | ActionFailure;
 
-export type UpdateEntryResult =
-  | { success: true; entry: TimeEntry }
-  | TimeValidationActionFailure
-  | ActionFailure;
-
-export type DeleteEntryResult = { success: true } | ActionFailure;
-
 /** A withdrawn pending submission: how many of its entries left the time record. */
 export type WithdrawSubmissionResult = { success: true; withdrawn: number } | ActionFailure;
 
@@ -304,6 +298,8 @@ export type PendingSession = {
   lastName: string | null;
   clockIn: TimeEntry | null;
   clockOut: TimeEntry | null;
+  /** The starts and ends of its breaks, in time order. */
+  breaks: TimeEntry[];
   /** Every entry the session owns, breaks included; a review covers all of them. */
   entryIds: string[];
   /** Entry date for display */
@@ -323,10 +319,7 @@ export type ValidationResult = { valid: true } | { valid: false; failure: TimeVa
 /** A time rule refusal as an action answers it: the code, with the instants it names beside it. */
 export type TimeValidationActionFailure = ActionFailure<TimeValidationCode> & TimeValidationFailure;
 
-/**
- * Roles that a manager can manage (roles below manager)
- */
-/** An entry's state in an audit event of an Admin's own change. */
+/** An entry's state before or after a direct change. */
 export type AuditedEntryState = {
   entryType: TimeEntryType;
   timestamp: string;
@@ -334,11 +327,14 @@ export type AuditedEntryState = {
   status: TimeEntryStatus;
 };
 
-/** An Admin's own direct edit or deletion of a time entry; a deletion has no after state. */
+/** A direct edit or deletion. Personnel names survive a member leaving. */
 export type TimeEntryAuditEvent = {
   id: string;
   entryId: string;
+  userId: string;
+  personName: string;
   actorId: string;
+  actorName: string;
   action: 'edit' | 'delete';
   createdAt: string;
   before: AuditedEntryState;
@@ -416,11 +412,7 @@ export type ChangeRequestWithDetails = ChangeRequest & {
   requesterLastName: string | null;
 };
 
-/**
- * Result types for change request actions
- */
-export type RequestChangeResult = { success: true; request: ChangeRequest } | ActionFailure;
-
+/** Result types for change request actions */
 export type ReviewChangeRequestResult = { success: true; request: ChangeRequest } | ActionFailure;
 
 export type GetChangeRequestsResult = { success: true; requests: ChangeRequestWithDetails[] } | ActionFailure;

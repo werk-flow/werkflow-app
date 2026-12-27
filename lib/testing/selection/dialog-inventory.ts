@@ -174,7 +174,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/dashboard', role: 'employee', opener: 'field.time-activity' }],
     },
-  'components/anfragen/attach-request-dialog.tsx#AttachRequestDialog|Zu bestehender Arbeit hinzufügen': {
+  'components/anfragen/attach-request-dialog.tsx#AttachDialog|Zu bestehender Arbeit hinzufügen': {
     audits: [{ route: '/anfragen/[requestId]', role: 'admin', opener: 'requests.attach-to-work' }],
   },
   'components/auftraege/shared/work-billing-parties-dialog.tsx#WorkBillingPartiesForm|Auftraggeber und Rechnungsempfänger':
@@ -608,9 +608,10 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section-report-dialog.tsx#OwnSicknessReportDialog|Krank melden': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-report' }],
   },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
+    },
   'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],

@@ -85,7 +85,7 @@ async function payAndCreateOrganization(page: Page, admin: Actor, method: Checko
   ).toBeVisible({ timeout: 30_000 });
   const organization = await runOrganization(kit, admin);
   const subscription = await waitFor(
-    'active subscription on DEV',
+    'active subscription on staging',
     async () => {
       const [row] = await readDev(kit, organization, {
         table: 'werkflow_subscriptions',

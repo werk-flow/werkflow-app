@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { AbsencePanelSkeleton, AbsenceSection } from '@/components/zeiterfassung/absence-section';
 import {
   DayColumns,
   OverviewColumns,
@@ -19,15 +20,6 @@ function OwnDaySkeleton() {
         ))}
       </div>
     </DayColumns>
-  );
-}
-
-function AbsenceSkeleton() {
-  return (
-    <div className="space-y-3">
-      <Skeleton className="h-5 w-40" />
-      <Skeleton className="h-24 w-full" />
-    </div>
   );
 }
 
@@ -56,10 +48,14 @@ export function ZeiterfassungDashboardSkeleton() {
       aside={
         <>
           <OverviewPart>
-            <AbsenceSkeleton />
+            <AbsenceSection title="Urlaub & Abwesenheit" loading>
+              <AbsencePanelSkeleton kind="vacation" />
+            </AbsenceSection>
           </OverviewPart>
           <OverviewPart>
-            <AbsenceSkeleton />
+            <AbsenceSection title="Krankmeldung" loading>
+              <AbsencePanelSkeleton kind="sickness" />
+            </AbsenceSection>
           </OverviewPart>
         </>
       }

@@ -220,9 +220,10 @@ function OpenedLink({ token, actions }: { token: string; actions: CustomerAction
     failureMessage: describeOpenFailure,
   });
   const link = data?.link;
-  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so.
+  // Everything was sent, perhaps from another tab: what this one still holds goes too, and the page says so. An entry
+  // begins with its topic, and going back to the first screen keeps it; a further sending has a text or a photo.
   const [draft] = useState(() => readCustomerDraft(token));
-  const held = draft.step !== 'start' || draft.text !== '' || draft.unsettled.length > 0;
+  const held = draft.topic !== null || draft.text !== '' || draft.unsettled.length > 0;
   const received = link?.state === 'received';
   useEffect(() => {
     if (received) writeCustomerDraft(token, null);

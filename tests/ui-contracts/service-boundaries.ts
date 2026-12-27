@@ -1,9 +1,9 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
 import { createContext, useContext } from 'react';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
-import { unexpectedWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
-  deleteEntryContract,
+  deleteEntryBlockContract,
   reviewChangeRequestContract,
   reviewEntriesContract,
   saveEntryBlockContract,
@@ -227,12 +227,10 @@ export async function clockOutBeforeSignOut(): Promise<{ success: true; clockedO
   return { success: true, clockedOutOrgIds: [] };
 }
 
-// `@/lib/time-tracking/{entry-write,review}-actions`: the approval cards and the entry details dialog.
+// `@/lib/time-tracking/{entry-block,entry-write,review}-actions`: the approval cards and the entry details dialog.
 export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
-export const deleteEntry = deleteEntryContract;
-export const deleteEntriesBatch = unexpectedWrite;
-export const updateEntry = unexpectedWrite;
+export const deleteEntry = deleteEntryBlockContract;
 export const saveEntryBlock = saveEntryBlockContract;
 export const addManualEntry = unexpectedWrite;
 
@@ -245,7 +243,11 @@ export const deleteJobMaterialLine = unexpectedWrite;
 export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
-export const transferInventoryStock = unexpectedWrite;
+export async function transferInventoryStock(input: unknown) {
+  if (window.uiContractFixture !== 'inventory-employee-stock') return unexpectedWrite();
+  const error = await holdWrite('transfer', input);
+  return error ? { success: false, error } : { success: true };
+}
 export const setJobMaterialReservation = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;

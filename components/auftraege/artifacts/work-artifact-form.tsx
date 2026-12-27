@@ -122,17 +122,17 @@ function ArtifactInstructionItemField({
   instructionOptions: Array<{ id: string; label: string }>;
 }) {
   return (
-    <Field label="Zugehörige Aufgabe/Checkliste" htmlFor="artifact-instruction-item">
+    <Field label="Zugehöriger Arbeitsschritt" htmlFor="artifact-instruction-item">
       <SearchableSelect
-        ariaLabel="Zugehörige Aufgabe oder Checkliste"
+        ariaLabel="Zugehöriger Arbeitsschritt"
         options={instructionOptions.map((option) => ({ value: option.id, label: option.label }))}
         value={content.instructionItemId ?? ''}
         onChange={(value) => patchContent({ instructionItemId: value || undefined })}
         allowNone
         noneLabel="Keine direkte Zuordnung"
         placeholder="Keine direkte Zuordnung"
-        searchPlaceholder="Eintrag suchen…"
-        emptyMessage="Kein Eintrag gefunden"
+        searchPlaceholder="Arbeitsschritt suchen…"
+        emptyMessage="Kein Arbeitsschritt gefunden"
       />
     </Field>
   );
