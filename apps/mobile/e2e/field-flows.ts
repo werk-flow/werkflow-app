@@ -18,10 +18,11 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
   // No outcome of its own, so the user flow catalog leaves it out. It has a row because every other
   // flow walks through the shell, and so that no flow file needs an exception.
   'E16-F01': {
-    does: 'Opens the app and moves between Heute and Mehr, and opens the clock over either',
+    does: 'Opens Heute from an unknown link, moves between Heute and Mehr, and opens the clock over either',
     platforms: BOTH,
     screens: {
       '(app)/(heute)/index.tsx': 'screen-heute',
+      '+not-found.tsx': 'screen-heute',
       'uhr.tsx': 'screen-uhr',
       '(app)/mehr/index.tsx': 'screen-mehr',
       '(app)/mehr/ueber.tsx': 'screen-ueber',
@@ -47,10 +48,16 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
       'handover.yaml',
     ],
   },
+  'E16-F03': {
+    does: 'Sees the required update and the unsent time, which goes out once the server accepts the app',
+    platforms: BOTH,
+    screens: { '_layout.tsx': 'screen-aktualisieren', '(app)/(heute)/index.tsx': 'screen-heute' },
+    flows: ['update-required.yaml'],
+  },
   'E16-F04': {
-    does: 'Sees how many visits they have today and taps their clock, also without signal and after a restart',
+    does: 'Sees the running time and the visits of today and taps their clock, also without signal and after a restart',
     platforms: BOTH,
     screens: { '(app)/(heute)/index.tsx': 'screen-heute' },
-    flows: ['today-offline.yaml'],
+    flows: ['heute.yaml', 'today-offline.yaml'],
   },
 };

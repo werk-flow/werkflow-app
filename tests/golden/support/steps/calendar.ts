@@ -287,7 +287,12 @@ export function occurrenceStatusConfirmation(page: Page, status: PlanningStatusI
 }
 
 export function seriesExtendedConfirmation(page: Page, addedCount: number): Locator {
-  return visibleText(page, `Serie wurde um sechs Monate verlängert (${addedCount} neue Termine).`);
+  return visibleText(
+    page,
+    addedCount === 1
+      ? 'Serie wurde verlängert: 1 neuer Termin.'
+      : `Serie wurde verlängert: ${addedCount} neue Termine.`,
+  );
 }
 
 /** The notice that a confirmation was refused because the planning facts changed. */

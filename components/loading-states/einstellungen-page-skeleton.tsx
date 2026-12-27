@@ -14,6 +14,7 @@ import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
@@ -22,7 +23,6 @@ import {
   EmptyRegionSkeleton,
   OrganizationExportSkeleton,
   WholesalerSettingsSkeleton,
-  ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { compareMigrationVersions, migrationVersionFromFileName } from './migration-history';
-import { validateSupabaseCliLink } from './dev-migration-history';
+import { validateSupabaseCliLink } from './staging-migrations';
 
 describe('migration history parity', () => {
   test('extracts only committed SQL migration versions', () => {

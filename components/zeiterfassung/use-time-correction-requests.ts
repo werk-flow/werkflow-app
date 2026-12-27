@@ -38,10 +38,14 @@ type TimeCorrectionRequestActionsInput = {
 };
 
 type TimeCorrectionRequestActions = {
-  review: (request: TimeCorrectionRequest, decision: 'approve' | 'reject' | 'clarify') => Promise<void>;
+  review: (
+    request: TimeCorrectionRequest,
+    decision: 'approve' | 'reject' | 'clarify',
+    text?: string,
+  ) => Promise<void>;
   withdraw: (request: TimeCorrectionRequest) => Promise<void>;
   resubmit: (request: TimeCorrectionRequest) => Promise<void>;
-  reviewBatch: (decision: 'approve' | 'reject') => Promise<void>;
+  reviewBatch: (decision: 'approve' | 'reject', text?: string) => Promise<void>;
 };
 
 type CorrectionActionContext = Omit<TimeCorrectionRequestActionsInput, 'setSelected'> & {
@@ -55,11 +59,12 @@ function describeCorrectionFailure(error: string, fallback: string): string {
 }
 
 async function reviewRequest(
-  { view, list, busy, comments, leavesOnDecision, showBanner, refresh }: CorrectionActionContext,
+  { view, list, busy, leavesOnDecision, showBanner, refresh }: CorrectionActionContext,
   request: TimeCorrectionRequest,
   decision: 'approve' | 'reject' | 'clarify',
+  text?: string,
 ): Promise<void> {
-  const comment = comments[request.id]?.trim() || null;
+  const comment = text?.trim() || null;
   if (decision !== 'approve' && !comment) {
     showBanner({
       variant: 'error',
@@ -145,11 +150,12 @@ async function resubmitRequest(
 // progress): the selected cards leave at once and the progress banner
 // resolves into the result; a refusal returns every card with its selection.
 async function reviewSelection(
-  { view, list, comments, selectedRequests, showBanner, refresh }: CorrectionActionContext,
+  { view, list, selectedRequests, showBanner, refresh }: CorrectionActionContext,
   decision: 'approve' | 'reject',
+  text?: string,
 ): Promise<void> {
   if (selectedRequests.length === 0) return;
-  const batchComment = comments.batch?.trim() || null;
+  const batchComment = text?.trim() || null;
   if (decision === 'reject' && !batchComment) {
     showBanner({ variant: 'error', message: 'Bitte gib einen Ablehnungsgrund an.' });
     return;
@@ -215,9 +221,9 @@ export function useTimeCorrectionRequestActions({
   };
 
   return {
-    review: (request, decision) => reviewRequest(context, request, decision),
+    review: (request, decision, text) => reviewRequest(context, request, decision, text),
     withdraw: (request) => withdrawRequest(context, request),
     resubmit: (request) => resubmitRequest(context, request),
-    reviewBatch: (decision) => reviewSelection(context, decision),
+    reviewBatch: (decision, text) => reviewSelection(context, decision, text),
   };
 }

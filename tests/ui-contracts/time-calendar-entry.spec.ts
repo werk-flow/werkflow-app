@@ -488,11 +488,24 @@ test('a block that ends with its break keeps its working time when the break end
   page,
 }) => {
   const dialog = await editBlock(page, { ...DAY, ...NOON_BREAK, jobAfterBreak: 'contract-other-job' });
+  await expect(dialog.getByRole('button', { name: 'Entfernen' })).toHaveCount(0);
   await typeInto(page, field(dialog, 'Pausenende'), ['ArrowRight', '4', '5']);
   await expectWorkTime(dialog, '4 Std. 45 Min.');
   await typeInto(page, field(dialog, 'Datum des Arbeitsblocks'), ['ArrowUp']);
   await expect(field(dialog, 'Datum des Arbeitsblocks')).toHaveText('15.01.2026');
   await expectWorkTime(dialog, '4 Std. 45 Min.');
+});
+
+test('automatic breaks do not give a closed job the live notice', async ({ page }) => {
+  const dialog = await editBlock(page, {
+    ...DAY,
+    ...NOON_BREAK,
+    jobAfterBreak: 'contract-other-job',
+    automaticBreak: true,
+  });
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog.getByRole('button', { name: 'Bearbeiten' })).toBeVisible();
+  await expect(dialog.getByText('Noch aktiv')).toHaveCount(0);
 });
 
 for (const { name, breakStart, workTime } of [
