@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { z } from '@werkflow/contracts/zod';
-import { accepted, app, BREAK, CLOCKED_OUT, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
+import {
+  accepted,
+  app,
+  BREAK,
+  CLOCKED_OUT,
+  clockOf,
+  CONFIRMED,
+  newPhone,
+  quiet,
+  tooOld,
+} from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
 import { chainPill, chainSteps, pillOf } from '../clock-messages';
 import { ownClockAnswer } from './fixtures';
@@ -269,7 +279,7 @@ describe('with signal', () => {
     const phone = await signedIn();
     const pill = () => {
       const { view } = phone.unsent.state();
-      return view && chainPill(view, phone.clock.state().shown);
+      return view && chainPill(view, phone.clock.state().shown, false);
     };
     const reply = Promise.withResolvers<'cut'>();
     phone.server.reply = () => reply.promise;
@@ -809,5 +819,225 @@ describe('whose clock it is', () => {
     await phone.signIn('anna');
     await quiet();
     expect(phone.clock.state().shown.state?.status).toBe('on_break');
+  });
+});
+
+test('a tap stored late counts as saved, also when saving it again fails', async () => {
+  for (const retried of ['before the store took it', 'after the store took it']) {
+    setSystemTime(CONFIRMED);
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const { change, read } = phone.store;
+    const saves = Promise.withResolvers<void>();
+    const reads = Promise.withResolvers<void>();
+    phone.store.change = async (...asked) => {
+      await saves.promise;
+      return change(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const first = phone.clock.act(BREAK);
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    expect(await first).toBe(false);
+    phone.store.read = async (...asked) => {
+      await reads.promise;
+      return read(...asked);
+    };
+    const locked = Promise.withResolvers<void>();
+    phone.store.change = async () => {
+      await locked.promise;
+      throw new Error('database is locked');
+    };
+    const early = retried.startsWith('before') ? phone.clock.saveAgain() : null;
+    saves.resolve();
+    await quiet();
+    const again = early ?? phone.clock.saveAgain();
+    locked.resolve();
+    await quiet();
+    reads.resolve();
+    expect([retried, await again]).toEqual([retried, true]);
+    await quiet();
+    expect(phone.clock.state().unsaved, retried).toBeNull();
+    expect(await phone.operationsOf(), retried).toHaveLength(1);
+    jest.useRealTimers();
+  }
+});
+
+test('a refusal while the sheet is open blocks even its last start, switch and end handlers', async () => {
+  for (const running of [false, true]) {
+    const phone = app();
+    if (!running) phone.server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.clock.state().ready).toBe(true);
+    expect(phone.clock.state().shown.state?.isClockedIn).toBe(running);
+    phone.server.clock = tooOld;
+    await phone.clock.refresh();
+    await quiet();
+    expect(phone.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    const reads = phone.server.clocksRead;
+    await phone.clock.refresh();
+    expect(phone.server.clocksRead).toBe(reads);
+    expect(
+      await phone.clock.act(running ? BREAK : { kind: 'work', allocationKind: 'unallocated', jobId: null }),
+    ).toBe(false);
+    if (running) expect(await phone.clock.act(null)).toBe(false);
+    expect(await phone.operationsOf()).toEqual([]);
+    expect(phone.server.sent).toEqual([]);
+  }
+});
+
+test('an app that is too old takes no tap, but still saves the one its store refused', async () => {
+  const phone = await signedIn();
+  phone.phone.database.phone.meddle = (sql) => {
+    if (sql.startsWith('INSERT INTO time_events')) throw new Error('database or disk is full');
+  };
+  expect(await phone.clock.act(BREAK)).toBe(false);
+  phone.phone.database.phone.meddle = () => undefined;
+  phone.server.me = tooOld;
+  await phone.client.checkAccess();
+  await quiet();
+  expect(phone.clock.running()).toBe('cannot_end');
+  expect(await phone.clock.saveAgain()).toBe(true);
+  await quiet();
+  expect(phone.clock.state()).toMatchObject({ ready: false, unsaved: null });
+  expect(await phone.clock.act(null)).toBe(false);
+  expect(await phone.operationsOf()).toHaveLength(1);
+  expect(phone.server.sent).toEqual([]);
+});
+
+describe('the way to the browser while the app is too old', () => {
+  /** Anna's app, blocked after `before` has left something on it. */
+  async function blocked(before: (phone: Phone) => Promise<unknown> = async () => undefined): Promise<Phone> {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    await before(phone);
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    await quiet();
+    expect(phone.session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+    return phone;
+  }
+  const untaken = async (phone: Phone): Promise<void> => {
+    phone.phone.database.phone.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events')) throw new Error('disk I/O error');
+    };
+    expect(await phone.clock.act(BREAK)).toBe(false);
+  };
+  const changes = async (phone: Phone): Promise<void> => {
+    expect(await phone.client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+    await quiet();
+  };
+
+  test('is open where nothing of this person waits, also beside another person’s time', async () => {
+    expect((await blocked()).clock.state().nothingWaits).toBe(true);
+    const shared = await signedIn();
+    shared.server.reply = () => 'cut';
+    expect(await shared.clock.act(BREAK)).toBe(true);
+    shared.session.signOutHere();
+    await shared.signIn('ben');
+    shared.server.me = tooOld;
+    await shared.client.checkAccess();
+    await quiet();
+    expect(shared.clock.state().nothingWaits).toBe(true);
+  });
+
+  test('is closed beside their unsent time and an unsaved tap, also of their other organization', async () => {
+    const left: [string, (phone: Phone) => Promise<unknown>][] = [
+      ['unsent', (phone) => phone.clock.act(BREAK)],
+      ['unsaved', untaken],
+      ['unsent elsewhere', (phone) => phone.clock.act(BREAK).then(() => changes(phone))],
+      ['unsaved elsewhere', (phone) => untaken(phone).then(() => changes(phone))],
+    ];
+    for (const [what, before] of left)
+      expect([what, (await blocked(before)).clock.state().nothingWaits]).toEqual([what, false]);
+  });
+
+  test('is closed for the same person after a new sign-in, whose organization the server no longer names', async () => {
+    const phone = await blocked((before) => before.clock.act(BREAK));
+    phone.session.signOutHere();
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state().nothingWaits).toBe(false);
+  });
+
+  test('an unsaved tap can still be saved after a new sign-in, whose organization the server no longer names', async () => {
+    const phone = await blocked(untaken);
+    const tap = phone.clock.state().unsaved;
+    expect(tap).not.toBeNull();
+    const binding = phone.session.binding();
+    if (binding) phone.session.end(binding, 'expired');
+    await phone.signIn('ben');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state().unsaved).toBeNull();
+    phone.session.signOutHere();
+    await phone.signIn('anna');
+    await quiet();
+    expect(phone.session.binding()?.organizationId).toBeNull();
+    expect(phone.clock.state()).toMatchObject({ unsaved: tap, nothingWaits: false });
+    phone.phone.database.phone.meddle = () => undefined;
+    expect(await phone.clock.saveAgain()).toBe(true);
+    expect(await phone.operationsOf()).toEqual([String(tap?.operationId)]);
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, nothingWaits: false });
+  });
+
+  test('is closed until the phone’s store has answered, and while it takes a tap', async () => {
+    const kept = await signedIn();
+    const after = app(kept.phone);
+    after.phone.database.phone.meddle = (sql) => {
+      if (sql.startsWith('SELECT')) throw new Error('database is locked');
+    };
+    after.server.me = tooOld;
+    await after.session.restore();
+    await after.client.checkAccess();
+    await quiet();
+    expect(after.clock.state().nothingWaits).toBe(false);
+    after.phone.database.phone.meddle = () => undefined;
+    await after.clock.retry();
+    await quiet();
+    expect(after.clock.state().nothingWaits).toBe(true);
+
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const saving = phone.clock.act(BREAK);
+    expect(phone.clock.state().nothingWaits).toBe(false);
+    await saving;
+    expect(phone.clock.state().nothingWaits).toBe(false);
+  });
+
+  test('is closed after a late save until the store was read again', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    const { change, read } = phone.store;
+    const saves = Promise.withResolvers<void>();
+    const reads = Promise.withResolvers<void>();
+    phone.store.change = async (...asked) => {
+      await saves.promise;
+      return change(...asked);
+    };
+    jest.useFakeTimers({ now: CONFIRMED });
+    const saved = phone.clock.act(BREAK);
+    await quiet();
+    jest.advanceTimersByTime(3000);
+    expect(await saved).toBe(false);
+    phone.server.me = tooOld;
+    await phone.client.checkAccess();
+    await quiet();
+    phone.store.read = async (...asked) => {
+      await reads.promise;
+      return read(...asked);
+    };
+    const open: boolean[] = [];
+    phone.clock.subscribe(() => open.push(phone.clock.state().nothingWaits));
+    saves.resolve();
+    await quiet();
+    expect(phone.clock.state().nothingWaits).toBe(false);
+    reads.resolve();
+    await quiet();
+    expect(await phone.operationsOf()).toHaveLength(1);
+    expect(phone.clock.state()).toMatchObject({ unsaved: null, nothingWaits: false });
+    expect(open).not.toContain(true);
   });
 });
