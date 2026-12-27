@@ -48,17 +48,7 @@ export type InventoryFilters = {
 };
 
 type Query = InventoryOverview['page']['query'];
-type FilterKey =
-  | 'search'
-  | 'type'
-  | 'stock'
-  | 'location'
-  | 'kind'
-  | 'person'
-  | 'from'
-  | 'to'
-  | 'orderState'
-  | 'supplier';
+type FilterKey = Exclude<keyof Query, 'page' | 'tab'>;
 type FilterValues = Record<FilterKey, string> & { tab: InventoryTab };
 
 /** The URL value of the tab and each filter, an empty search and date bound included. */
@@ -101,14 +91,12 @@ export function useInventoryFilters(
   navigation: ReturnType<typeof useListNavigation>,
 ): InventoryFilters {
   const [values, setValues] = useState(() => filterValues(query));
-  const filterKey = JSON.stringify(filterValues(query));
+  // A timed-out read settles on the same URL. Restore its filters in that case too.
+  const filterKey = navigation.busy ? null : JSON.stringify(filterValues(query));
   const [appliedFilterKey, setAppliedFilterKey] = useState(filterKey);
-  if (appliedFilterKey !== filterKey && !navigation.busy) {
+  if (appliedFilterKey !== filterKey) {
     setAppliedFilterKey(filterKey);
-    setValues(filterValues(query));
-  } else if (values.tab !== query.tab && !navigation.busy) {
-    // The clicked tab's read was given up, so the next navigation starts from the open tab.
-    setValues((previous) => ({ ...previous, tab: query.tab }));
+    if (filterKey !== null) setValues(filterValues(query));
   }
 
   const change =

@@ -16,7 +16,7 @@ import {
   INVENTORY_STOCK_STATUS_LABELS,
 } from '@/lib/inventory/types';
 import { formatGermanDate, formatGermanDateRange } from '@/lib/utils';
-import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
+import { PURCHASE_ORDER_STATES, PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import { ORDER_FILTERS } from './order-list-skeleton';
 import { MOVEMENT_FILTERS } from './inventory-movement-columns';
 import { ITEM_FILTERS } from './inventory-parts';
@@ -38,7 +38,9 @@ function choiceFilter(
   base: Base,
   all: string,
   labels: Readonly<Record<string, string>>,
-  { value, onChange }: Choice,
+  value: string,
+  onChange: (value: string) => void,
+  entries = Object.entries(labels),
 ): Filter {
   return {
     ...base,
@@ -48,7 +50,7 @@ function choiceFilter(
         <RadioGroup
           options={[
             { value: ALL_VALUE, label: all },
-            ...Object.entries(labels).map(([key, label]) => ({ value: key, label })),
+            ...entries.map(([key, label]) => ({ value: key, label })),
           ]}
           value={value}
           onChange={onChange}
@@ -109,15 +111,16 @@ function placeFilter(filters: InventoryFilters, locations: InventoryLocation[]):
 
 /** Type, stock state and place of the articles, for the desktop row, the phone's sheet and the chips. */
 export function inventoryItemFilters(filters: InventoryFilters, locations: InventoryLocation[]): Filter[] {
+  const { typeFilter, stockFilter } = filters;
   return [
-    choiceFilter(ITEM_FILTERS.type, 'Alle Typen', INVENTORY_ITEM_TYPE_LABELS, {
-      value: filters.typeFilter,
-      onChange: filters.changeType,
-    }),
-    choiceFilter(ITEM_FILTERS.stock, 'Alle Bestände', INVENTORY_STOCK_STATUS_LABELS, {
-      value: filters.stockFilter,
-      onChange: filters.changeStock,
-    }),
+    choiceFilter(ITEM_FILTERS.type, 'Alle Typen', INVENTORY_ITEM_TYPE_LABELS, typeFilter, filters.changeType),
+    choiceFilter(
+      ITEM_FILTERS.stock,
+      'Alle Bestände',
+      INVENTORY_STOCK_STATUS_LABELS,
+      stockFilter,
+      filters.changeStock,
+    ),
     placeFilter(filters, locations),
   ];
 }
@@ -146,18 +149,25 @@ export function inventoryMovementFilters(
   locations: InventoryLocation[],
   history: InventoryMovementPage | null,
 ): Filter[] {
-  const { fromDate, toDate } = filters;
+  const { fromDate, toDate, kindFilter } = filters;
+  const kinds = KINDS.map((kind) => ({
+    value: kind,
+    label: kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind],
+  }));
+  // A saved link can name one direction instead of both.
+  if (kindFilter === 'transfer_in' || kindFilter === 'transfer_out')
+    kinds.push({
+      value: kindFilter,
+      label: kindFilter === 'transfer_in' ? 'Umlagerung (Eingang)' : 'Umlagerung (Ausgang)',
+    });
   const loaded = history?.status === 'loaded';
   return [
     placeFilter(filters, locations),
     searchFilter(
       MOVEMENT_FILTERS.kind,
-      { value: filters.kindFilter, onChange: filters.changeKind },
+      { value: kindFilter, onChange: filters.changeKind },
       {
-        options: KINDS.map((kind) => ({
-          value: kind,
-          label: kind === 'transfer' ? 'Umlagerung' : INVENTORY_HISTORY_KIND_LABELS[kind],
-        })),
+        options: kinds,
         all: 'Alle Bewegungen',
         ariaLabel: 'Nach Bewegung filtern',
         searchPlaceholder: 'Bewegung suchen …',
@@ -209,10 +219,14 @@ export function inventoryOrderFilters(
   suppliers: readonly { id: string; name: string }[],
 ): Filter[] {
   return [
-    choiceFilter(ORDER_FILTERS.state, 'Alle Status', PURCHASE_ORDER_STATE_LABELS, {
-      value: filters.orderStateFilter,
-      onChange: filters.changeOrderState,
-    }),
+    choiceFilter(
+      ORDER_FILTERS.state,
+      'Alle Status',
+      PURCHASE_ORDER_STATE_LABELS,
+      filters.orderStateFilter,
+      filters.changeOrderState,
+      PURCHASE_ORDER_STATES.map((state) => [state, PURCHASE_ORDER_STATE_LABELS[state]]),
+    ),
     searchFilter(
       ORDER_FILTERS.supplier,
       { value: filters.supplierFilter, onChange: filters.changeSupplier },
