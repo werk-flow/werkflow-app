@@ -144,7 +144,7 @@ function UnmatchedCaller({
           Es gibt schon passende Kunden. Drück noch einmal, um trotzdem einen neuen Kunden anzulegen.
         </p>
       )}
-      <ErrorText>{customerActionError}</ErrorText>
+      <ErrorText className="mt-2">{customerActionError}</ErrorText>
     </>
   );
 }

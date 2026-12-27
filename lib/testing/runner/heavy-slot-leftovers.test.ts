@@ -30,6 +30,13 @@ if (hasFlock()) {
       process.exit(await runInHeavySlot([${JSON.stringify(command)}]));`,
     );
 
+  /**
+   * Waits in a command until the slot holds its record, which its gate writes just after the start.
+   * The slot cannot end a command it has no record of, so a test kills nothing before that. Without a
+   * record the command ends with the test's slot folder.
+   */
+  const RECORDED = `until [ -s "$WERKFLOW_HEAVY_SLOT_DIR/groups-0/$$" ]; do [ -d "$WERKFLOW_HEAVY_SLOT_DIR" ] || exit; sleep 0.1; done`;
+
   /** The group of the command that prints "command <pid>". */
   async function commandOf(run: ChildProcess): Promise<number> {
     const command = Number(/command (\d+)/.exec(await printed(run, 'command '))?.[1]);
@@ -54,7 +61,7 @@ if (hasFlock()) {
     const killed = heavyRun(directory, [
       'sh',
       '-c',
-      `trap ': > "$1"; exit' TERM; echo "command $$"; while :; do sleep 1; done`,
+      `trap ': > "$1"; exit' TERM; ${RECORDED}; echo "command $$"; while :; do sleep 1; done`,
       'command',
       cleaned,
     ]);
@@ -75,7 +82,7 @@ if (hasFlock()) {
       process.execPath,
       '-e',
       `const { runSessionCommand } = await import(${session});
-      await runSessionCommand(['sh', '-c', 'echo "command $$"; while :; do sleep 1; done'], { signal: new AbortController().signal });`,
+      await runSessionCommand(['sh', '-c', ${JSON.stringify(`${RECORDED}; echo "command $$"; while :; do sleep 1; done`)}], { signal: new AbortController().signal });`,
     ]);
     const command = await commandOf(cancelled);
     cancelled.kill('SIGTERM');
@@ -84,7 +91,11 @@ if (hasFlock()) {
 
   test('what a killed launcher started ends before the slot frees', async () => {
     const directory = slotDirectory();
-    const run = heavyRun(directory, ['sh', '-c', `echo "command $$"; sh -c 'while :; do sleep 1; done'; :`]);
+    const run = heavyRun(directory, [
+      'sh',
+      '-c',
+      `${RECORDED}; sh -c 'while :; do sleep 1; done' & echo "command $$"; wait`,
+    ]);
     const command = await commandOf(run);
     process.kill(command, 'SIGKILL');
     expect(await outlivesSlot(directory, command)).toBe(false);

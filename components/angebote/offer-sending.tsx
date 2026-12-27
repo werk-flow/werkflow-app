@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { PdfFrame, usePdfRead } from '@/components/shared/pdf-frame';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
+import { Button, BUTTON_WIDTH } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
@@ -93,7 +93,7 @@ function ChannelField({
   onChange: (channel: OfferChannel | null) => void;
 }) {
   return (
-    <Field label="Gesendet per" htmlFor={CHANNEL_FIELD_ID} required error={error}>
+    <Field density="form" label="Gesendet per" htmlFor={CHANNEL_FIELD_ID} required error={error}>
       <Select
         value={channel ?? ''}
         onValueChange={(value) => onChange(OFFER_CHANNELS.find((option) => option === value) ?? null)}
@@ -217,17 +217,11 @@ function OfferPreviewDialog({
   const unsaved = useOfferUnsaved();
   const blocker = offerSendBlocker(offer, getBusinessTodayIso());
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      pending={send.pending}
-    >
-      <DialogContent size="4xl">
+    <Dialog open onOpenChange={(open) => !open && onClose()} pending={send.pending}>
+      <DialogContent data-pattern="dialog" size="form">
         <form onSubmit={send.submit} className="contents" noValidate>
-          <DialogHeader>
-            <DialogTitle>Vorschau {offer.offerNumber}</DialogTitle>
+          <DialogHeader data-pattern-region="header" className="text-left">
+            <DialogTitle className="pr-8">Vorschau {offer.offerNumber}</DialogTitle>
             <DialogDescription>
               So bekommt dein Kunde das Angebot, wenn du es heute als gesendet festhältst. Die Vorschau zeigt
               den gespeicherten Stand. WerkFlow verschickt nichts: Du hältst fest, wie du es selbst gesendet
@@ -235,13 +229,15 @@ function OfferPreviewDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody
-            className="space-y-4"
+            data-pattern-region="body"
+            className="space-y-4 pb-5"
             // A blocked draft's body holds no control (the frame is out of the tab order), so
             // the body itself takes focus and the keyboard can scroll it (WCAG 2.1.1).
             role={blocker ? 'region' : undefined}
             aria-label={blocker ? `Vorschau ${offer.offerNumber}` : undefined}
             tabIndex={blocker ? 0 : undefined}
           >
+            {blocker && <p className="text-sm text-muted-foreground">{SEND_FAILURE_MESSAGES[blocker]}</p>}
             {preview.failure ? (
               <SectionError failure={preview.failure} />
             ) : (
@@ -251,32 +247,31 @@ function OfferPreviewDialog({
                 loadingLabel="Vorschau wird erstellt."
               />
             )}
-            {blocker ? (
-              // The server would refuse this draft: the preview names why instead of offering the send.
-              <p className="text-sm text-muted-foreground">{SEND_FAILURE_MESSAGES[blocker]}</p>
-            ) : (
+            {!blocker && (
               <>
                 {unsaved && <p className="text-sm text-muted-foreground">{UNSAVED_MESSAGE}</p>}
                 <ChannelField channel={send.channel} error={send.channelError} onChange={send.setChannel} />
-                <ErrorText>{send.error}</ErrorText>
               </>
             )}
           </DialogBody>
-          <DialogFooter>
-            {preview.data && (
-              <Button variant="outline" asChild>
-                <a href={preview.data.url} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-4" />
-                  In neuem Tab öffnen
-                </a>
-              </Button>
-            )}
-            {!blocker && (
-              <Button pending={send.pending} type="submit" disabled={send.pending}>
-                Als gesendet festhalten
-              </Button>
-            )}
-          </DialogFooter>
+          {!blocker && <ErrorText>{send.error}</ErrorText>}
+          {(!blocker || preview.data) && (
+            <DialogFooter data-pattern-region="actions" className="shrink-0 border-t pt-4">
+              {preview.data && (
+                <Button variant="outline" className={BUTTON_WIDTH['form-submit']} asChild>
+                  <a href={preview.data.url} target="_blank" rel="noreferrer">
+                    <ExternalLink className="size-4" />
+                    In neuem Tab öffnen
+                  </a>
+                </Button>
+              )}
+              {!blocker && (
+                <Button size="form-submit" pending={send.pending} type="submit" disabled={send.pending}>
+                  Als gesendet festhalten
+                </Button>
+              )}
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>
