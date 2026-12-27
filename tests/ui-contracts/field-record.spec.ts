@@ -40,9 +40,13 @@ for (const width of [375, 768, 1280, 1920] as const) {
     await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
     await expect(contact).toBeVisible();
     await page.getByRole('tab', { name: 'Arbeitsnachweis' }).click();
+    await next.focus();
+    const originalAction = await next.elementHandle();
     await page.setViewportSize({ width: width === 375 ? 1920 : 375, height: 812 });
     await expect(contact).toBeVisible({ visible: width === 375 });
     await expect(next).toBeVisible();
+    await expect(next).toBeFocused();
+    expect(await next.evaluate((button, original) => button === original, originalAction)).toBe(true);
     await expect(draft).toHaveValue('Druck geprüft');
   });
 }

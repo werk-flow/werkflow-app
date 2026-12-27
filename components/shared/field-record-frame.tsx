@@ -1,7 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { PageTabs } from '@/components/ui/page-tabs';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 import { FieldActionSlot, FieldNoticeSlot, FieldPanel, type FieldTab } from './field-record-slots';
@@ -30,24 +31,29 @@ const FIELD_TABS: readonly { value: FieldTab; label: string }[] = [
   { value: 'order', label: 'Auftrag' },
 ];
 
-type FieldTargets = { action: HTMLElement; notice: HTMLElement };
-
-// The second mount publishes the pair once. Header and dock trade places on
-// resize, so releasing an older target must leave its replacement alone.
-function makeFieldRefs(publish: (targets: FieldTargets) => void) {
-  const nodes: Partial<FieldTargets> = {};
-  function register(key: keyof FieldTargets) {
-    return (node: HTMLDivElement | null) => {
-      if (!node) return;
-      nodes[key] = node;
-      const { action, notice } = nodes;
-      if (action && notice) publish({ action, notice });
-      return () => {
-        if (nodes[key] === node) delete nodes[key];
-      };
+// A portal keeps its subtree when its host moves between the header and dock.
+function fieldTargets() {
+  if (typeof document === 'undefined') return null;
+  const action = document.createElement('div');
+  action.dataset.patternRegion = 'next';
+  const notice = document.createElement('div');
+  notice.className = 'mb-4 empty:hidden';
+  let focused: HTMLElement | null = null;
+  function placeAction(parent: HTMLDivElement | null) {
+    if (!parent) return;
+    action.className = cn('shrink-0 empty:hidden', parent.dataset.dock !== undefined && 'border-t px-4 py-2');
+    parent.append(action);
+    focused?.focus({ preventScroll: true });
+    focused = null;
+    return () => {
+      const current = document.activeElement;
+      if (current instanceof HTMLElement && action.contains(current)) focused = current;
     };
   }
-  return { action: register('action'), notice: register('notice') };
+  function placeNotice(parent: HTMLDivElement | null) {
+    parent?.append(notice);
+  }
+  return { action, notice, placeAction, placeNotice };
 }
 
 function useFieldAnchor(setTab: (tab: FieldTab) => void) {
@@ -81,60 +87,52 @@ function useFieldAnchor(setTab: (tab: FieldTab) => void) {
 /** The phone and the wide work tracks share the same live sections, even across a resize. */
 export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) {
   const desktop = useMediaQuery('(min-width: 72rem)');
-  const [targets, setTargets] = useState<FieldTargets | null>(null);
-  const [{ action, notice }] = useState(() => makeFieldRefs(setTargets));
+  const [hosts] = useState(fieldTargets);
+  const targets = useHydrated() ? hosts : null;
   const [tab, setTab] = useState<FieldTab>('work');
   useFieldAnchor(setTab);
 
-  // Publishing the portal targets must not rebuild the frame and tab strip.
-  const frame = useMemo(
-    () => (
-      <PageShell pattern="record-page">
-        <PageBody className="p-0 sm:p-0">
-          <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
-            <StandardRecordHeader
-              breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Einsatz' }]}
-              actions={
-                <>
-                  {parts.tools}
-                  {desktop && (
-                    <div ref={action} data-pattern-region="next" className="shrink-0 empty:hidden" />
-                  )}
-                </>
-              }
-            />
+  const frame = (
+    <PageShell pattern="record-page">
+      <PageBody className="p-0 sm:p-0">
+        <div className="record-body mx-auto px-4 wrap-anywhere sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
+          <StandardRecordHeader
+            breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }, { label: 'Einsatz' }]}
+            actions={
+              <>
+                {parts.tools}
+                {desktop && <div ref={targets?.placeAction} className="contents" />}
+              </>
+            }
+          />
 
-            {parts.summary}
-            <div ref={notice} className="mb-4 empty:hidden" />
-            <DetailColumns layout="field">
-              <div
-                data-pattern-region={desktop ? 'facts' : undefined}
-                className={cn(
-                  'col-start-[-2] row-start-1 min-w-0 space-y-3 text-action',
-                  desktop && 'border-l pl-6',
-                )}
-              >
-                {parts.place}
-                <div data-pattern-region="quick" className="flex gap-2 empty:hidden">
-                  {parts.quick}
-                </div>
-                {desktop && parts.contact}
-              </div>
-              {fieldWork(
-                parts,
-                tab,
-                desktop,
-                <PageTabs label="Einsatz" value={tab} onChange={setTab} items={FIELD_TABS} />,
+          {parts.summary}
+          <div ref={targets?.placeNotice} className="contents" />
+          <DetailColumns layout="field">
+            <div
+              data-pattern-region={desktop ? 'facts' : undefined}
+              className={cn(
+                'col-start-[-2] row-start-1 min-w-0 space-y-3 text-action',
+                desktop && 'border-l pl-6',
               )}
-            </DetailColumns>
-          </div>
-        </PageBody>
-        {!desktop && (
-          <div ref={action} data-pattern-region="next" className="shrink-0 border-t px-4 py-2 empty:hidden" />
-        )}
-      </PageShell>
-    ),
-    [parts, tab, desktop, action, notice],
+            >
+              {parts.place}
+              <div data-pattern-region="quick" className="flex gap-2 empty:hidden">
+                {parts.quick}
+              </div>
+              {desktop && parts.contact}
+            </div>
+            {fieldWork(
+              parts,
+              tab,
+              desktop,
+              <PageTabs label="Einsatz" value={tab} onChange={setTab} items={FIELD_TABS} />,
+            )}
+          </DetailColumns>
+        </div>
+      </PageBody>
+      {!desktop && <div ref={targets?.placeAction} data-dock="" className="contents" />}
+    </PageShell>
   );
 
   return (
