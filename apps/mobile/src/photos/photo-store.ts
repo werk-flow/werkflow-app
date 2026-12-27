@@ -1,3 +1,4 @@
+import { NO_ACCESS } from '@/reports/report-access';
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
@@ -68,17 +69,26 @@ const schedule = (database: Database, source: string): Promise<void> =>
   database.run('INSERT OR IGNORE INTO photo_cleanup (source) VALUES (?)', [source]);
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
 
-const move = (
+const move = async (
   database: Database,
   { userId, organizationId }: Owner,
   documentId: string,
   state: PhotoState,
   reason = '',
-): Promise<void> =>
-  database.run(
+): Promise<void> => {
+  await database.run(
     "UPDATE photos SET state = ?, reason = NULLIF(?, '') WHERE document_id = ? AND user_id = ? AND organization_id = ?",
     [state, reason, documentId, userId, organizationId],
   );
+  if (reason === NO_ACCESS)
+    await database.run(
+      `UPDATE reports SET state='stopped',reason=?,since=? WHERE user_id=? AND organization_id=?
+     AND report_id=(SELECT report_id FROM photos WHERE document_id=?) AND reason IS NOT ?1`,
+      [NO_ACCESS, new Date().toISOString(), userId, organizationId, documentId],
+    );
+};
+const editable = `document_id = ? AND user_id = ? AND organization_id = ?
+            AND (report_id IS NULL OR EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state <> 'sent' AND reason IS NOT ?))`;
 
 /**
  * What the answer to a photo's registration changes. A refusal goes to the photo and not to the box: the
@@ -95,7 +105,7 @@ export const registrationAnswered: AnswerRule = async (database, owner, { operat
 /** The photos on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
 export function createPhotoStore(device: DeviceStore) {
   const change = (owner: Owner, documentId: string, state: PhotoState, reason?: string): Promise<void> =>
-    device.use((database) => move(database, owner, documentId, state, reason));
+    device.use((database) => inTransaction(database, () => move(database, owner, documentId, state, reason)));
 
   return {
     /** The camera's cache file may outlive registration if a deletion fails or the app stops. */
@@ -106,7 +116,7 @@ export function createPhotoStore(device: DeviceStore) {
     discard: (source: string) => device.use((database) => schedule(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
-    maySend: (owner: Owner, id: string) => device.use((database) => maySendPhoto(database, owner, id)),
+    maySend: (owner: Owner, id: string) => device.useReports((database) => maySendPhoto(database, owner, id)),
     /** Remember the original in the same transaction that takes responsibility for the clean copy. */
     add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<boolean> =>
       device.use(async (database) => {
@@ -205,20 +215,27 @@ export function createPhotoStore(device: DeviceStore) {
       ),
     /** Takes a photo out of its report, with its registration, unless the report lies in the box. */
     remove: (owner: Owner, documentId: string): Promise<void> =>
-      device.use((database) =>
+      device.useReports((database) =>
         inTransaction(database, async () => {
-          const mine = [documentId, owner.userId, owner.organizationId];
-          const free = `document_id = ? AND user_id = ? AND organization_id = ?
-            AND NOT EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state = 'sent')`;
+          const mine = [documentId, owner.userId, owner.organizationId, NO_ACCESS];
           await database.run(
-            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${free})`,
+            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${editable})`,
             mine,
           );
-          await database.run(`DELETE FROM photos WHERE ${free}`, mine);
+          await database.run(`DELETE FROM photos WHERE ${editable}`, mine);
+          if (!(await database.first('SELECT 1 WHERE changes()=1')))
+            throw new Error('Photo cannot be removed');
         }),
       ),
     /** Lets a photo that stopped go again. It asks the server first where it stands. */
-    retry: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'uploading'),
+    retry: (owner: Owner, documentId: string): Promise<void> =>
+      device.useReports(async (database) => {
+        await database.run(
+          `UPDATE photos SET state='uploading',reason=NULL WHERE ${editable} AND state='stopped' AND reason IS NOT 'file_missing'`,
+          [documentId, owner.userId, owner.organizationId, NO_ACCESS],
+        );
+        if (!(await database.first('SELECT 1 WHERE changes()=1'))) throw new Error('Photo cannot be retried');
+      }),
   };
 }
 

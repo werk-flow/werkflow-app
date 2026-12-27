@@ -90,13 +90,13 @@ export function createReports({
     );
     if (session.isLive(binding)) set(read);
   }
-  let previous = ownerNow();
+  let previous = session.binding();
   session.subscribe(() => {
     const owner = ownerNow();
     const now = session.state();
     if (previous && now.status === 'signedOut' && now.reason === 'forbidden')
       void store.revoke(previous).catch(() => set({ failed: true }));
-    previous = owner;
+    previous = session.binding();
     const key = keyOf(owner);
     if (key === state.person) return;
     set({ ...NOTHING, person: key });
@@ -160,10 +160,12 @@ export function createReports({
     let isNew = false;
     for (let [next] = unwritten.values(); next; [next] = unwritten.values()) {
       unwritten.delete(next.reportId);
-      await store.write(next.owner, next).then(
-        () => (isNew ||= !isListed(next.reportId)),
-        () => (stored = false),
-      );
+      await store
+        .write(next.owner, next, () => !deleted.has(next.reportId))
+        .then(
+          () => (isNew ||= !isListed(next.reportId)),
+          () => (stored = false),
+        );
     }
     writing = null;
     // The Einsatz lists it from its first letter on. Its further text the lists get when the form is left.
@@ -266,7 +268,7 @@ export function createReports({
     resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
     async remove(reportId: string): Promise<boolean> {
       const binding = session.binding();
-      if (!binding || session.isOutdated()) return false;
+      if (!binding || session.isOutdated() || deleted.has(reportId)) return false;
       deleted.add(reportId);
       unwritten.delete(reportId);
       await writing;
@@ -301,6 +303,8 @@ export function createReports({
       const report = arrivedSchema.parse(operation.payload);
       const binding = session.binding();
       return () => {
+        deleted.add(report.reportId);
+        unwritten.delete(report.reportId);
         if (!binding || !session.isLive(binding) || keyOf(owner) !== state.person) return;
         set({ arrived: [...state.arrived, report] });
         onArrived(report.jobId);

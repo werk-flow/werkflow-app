@@ -787,3 +787,45 @@ for (const mode of ['missing day', 'locked snapshot', 'locked store']) {
     expect(last.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
   });
 }
+
+test('a clock check while refusal recovery is blocked preserves unrelated offline packs', async () => {
+  const first = app();
+  await first.signIn();
+  await first.packs.refuse(ONE);
+  const again = app(first.phone);
+  again.server.day = () => 'offline';
+  again.server.reply = () => 'offline';
+  first.phone.database.phone.meddle = (sql) => {
+    if (sql.includes('json_each')) throw new Error('database is locked');
+  };
+  await again.session.restore();
+  await again.checked();
+  expect(again.day.state()).toMatchObject({ day: null, storage: 'failed' });
+  first.phone.database.phone.meddle = () => undefined;
+  await again.clock.runOn(null);
+  await again.day.reload();
+  again.packs.watch(TWO);
+  await rest();
+  expect(again.packs.state(TWO).pack).toEqual(packOf(TWO));
+  expect(again.packs.state(ONE).noAnswer).toBe('gone');
+});
+
+test('a refusal before the first day arrives cannot renew itself past Berlin midnight', async () => {
+  const { phone, server, signIn, clock, day } = app();
+  server.day = () => 'offline';
+  await signIn();
+  server.reply = () => 'forbidden';
+  await clock.runOn(ONE);
+  const stored = createDayStore(createDeviceStore(phone.database.parts));
+  expect(await stored.refusals(anna)).toEqual([ONE]);
+  jest.setSystemTime(MIDNIGHT);
+  server.day = () => ({
+    ...dayWith([], '2'),
+    berlinDate: '2026-12-24',
+    validUntil: '2026-12-24T23:00:00.000Z',
+  });
+  await day.reload();
+  expect(day.state().day?.version).toBe('2');
+  expect(await stored.refusals(anna)).toEqual([]);
+  expect(day.refusedFor(ONE)).toBeUndefined();
+});
