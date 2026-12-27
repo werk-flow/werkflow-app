@@ -129,7 +129,7 @@ function interaction(node: Opening): string {
   // A committed row is interactive; a temporary optimistic ID cannot open.
   if (source === '!isPending') return 'true';
   // An open item of a customer opens its invoice; a supplier's opens nothing, live and as a skeleton.
-  if (source === "side === 'customer'") return 'true';
+  if (source === "side === 'customer'") return source;
   // A library row at rest selects; only a running drag that dims or targets it takes that away.
   if (source === "drag ? undefined : 'select'") return 'select';
   if (source === 'true' || source === 'false') return source;
@@ -179,13 +179,15 @@ function rowPrefetchViolations(file: string, source: string): string[] {
       for (const handler of ['onMouseEnter', 'onPointerEnter'])
         if (attribute(node, handler)?.getText().includes('prefetch'))
           violations.push(`${file}: ${handler} prefetches on pointer enter`);
-      const push = attribute(node, 'onClick')
-        ?.getText()
-        .match(/router\.push\(([^)]+)\)/)?.[1];
+      const click = attribute(node, 'onClick')?.getText();
+      const push = click?.match(/router\.push\(([^)]+)\)/)?.[1];
+      const warm = `rowIntentPrefetch(() => router.prefetch(${push}))`;
+      // A conditional row warms exactly when it can open, for the same destination.
+      const guarded = click === `onClick={${push} ? () => router.push(${push}) : undefined}`;
       const intent = node.attributes.properties.some(
         (item) =>
           ts.isJsxSpreadAttribute(item) &&
-          item.expression.getText() === `rowIntentPrefetch(() => router.prefetch(${push}))`,
+          item.expression.getText() === (guarded ? `(${push} && ${warm})` : warm),
       );
       if (push && node.tagName.getText() === 'TableRow' && !intent)
         violations.push(`${file}: ${push} does not warm through rowIntentPrefetch`);
@@ -299,12 +301,15 @@ describe('row interaction and mobile-table contracts', () => {
       <TableRow onClick={() => router.push(b)} {...rowIntentPrefetch(() => router.prefetch(c))} />
       <ListRow onClick={() => router.push(d)} onPointerEnter={() => router.prefetch(d)} />
       <TableRow onClick={() => router.push(e)} {...rowIntentPrefetch(() => router.prefetch(e))} />
+      <TableRow onClick={f ? () => router.push(f) : undefined} {...(g && rowIntentPrefetch(() => router.prefetch(f)))} />
+      <TableRow onClick={h ? () => router.push(h) : undefined} {...(h && rowIntentPrefetch(() => router.prefetch(h)))} />
     </>`;
     expect(rowPrefetchViolations('probe.tsx', probe)).toEqual([
       'probe.tsx: onMouseEnter prefetches on pointer enter',
       'probe.tsx: a does not warm through rowIntentPrefetch',
       'probe.tsx: b does not warm through rowIntentPrefetch',
       'probe.tsx: onPointerEnter prefetches on pointer enter',
+      'probe.tsx: f does not warm through rowIntentPrefetch',
     ]);
   });
 

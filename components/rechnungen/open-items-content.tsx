@@ -3,20 +3,24 @@
 import { useState, type ReactElement } from 'react';
 
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPagePager } from '@/components/shared/list-page';
+import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { RegionLoadError } from '@/components/shared/region-load-error';
-import type { RegionState } from '@/components/shared/section';
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import type { EmptyStateProps } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
   openItemListParams,
+  openItemSummary,
   type OpenItemFigures,
   type OpenItemListQuery,
   type OpenItemPage,
 } from '@/lib/invoices/open-items';
+import { OPEN_ITEMS_HEAD } from './invoice-area';
 import { OpenItemRows } from './open-items-list';
 import {
   OpenItemFigureCells,
@@ -107,20 +111,30 @@ function emptyStateOf(
 }
 
 function resultsOf(
-  page: OpenItemPage | null,
+  { shown: page, stale }: ReturnType<typeof useGroupRead<OpenItemPage>>,
   query: OpenItemListQuery,
   change: OpenItemsChange,
 ): RegionState {
   if (!page) return { kind: 'failed', message: 'Offene Posten konnten nicht geladen werden' };
-  return page.items.length > 0
-    ? { kind: 'ready', content: <OpenItemRows page={page} /> }
-    : { kind: 'empty', empty: emptyStateOf(page, query, change) };
+  const results: RegionState =
+    page.items.length > 0
+      ? { kind: 'ready', content: <OpenItemRows page={page} /> }
+      : { kind: 'empty', empty: emptyStateOf(page, query, change) };
+  if (!stale.stale) return results;
+  return {
+    kind: 'ready',
+    content: (
+      <StaleRegion stale onRetry={stale.onRetry}>
+        <RegionContent state={results} />
+      </StaleRegion>
+    ),
+  };
 }
 
 /** Each of the two reads fails on its own; null is a failed one. */
 export function OpenItemsContent({
-  page,
-  figures,
+  page: pageRead,
+  figures: figuresRead,
   query,
 }: {
   page: OpenItemPage | null;
@@ -140,6 +154,10 @@ export function OpenItemsContent({
       'personnel_onboarding_requirements',
     ],
   });
+  const queryKey = `${query.side}:${query.overdueOnly}:${query.page}:${query.search}`;
+  const rows = useGroupRead(pageRead, queryKey);
+  const page = rows.shown;
+  const { shown: figures, stale: figuresStatus } = useGroupRead(figuresRead);
   const navigation = useListNavigation();
   // The controls keep the latest choice while its read is pending; the rows stay those of the read before.
   const [pending, setPending] = useState(query);
@@ -152,39 +170,49 @@ export function OpenItemsContent({
   // One side's rows never stand under the other side's name.
   const otherSide = shown.side !== query.side;
   const filters = openItemFilters(shown, change);
+  const cells = figures && <OpenItemFigureCells figures={figures} onOpen={change} />;
   return (
-    <OpenItemsFrame
-      query={shown}
-      onChange={change}
-      phoneFilter={<ListFilterSheet filters={filters} />}
-      filters={<ListFilters filters={filters} />}
-      chips={<ListFilterChips filters={filters} />}
-      // Without either read the list's own failure says it once; its retry reads both again.
-      figures={
-        figures ? (
-          <OpenItemFigureCells figures={figures} onOpen={change} />
-        ) : (
-          page && <RegionLoadError title="Die Summen konnten nicht geladen werden" />
-        )
-      }
-      resetKey={`${shown.side}:${query.overdueOnly}:${query.page}:${query.search}`}
-      results={
-        otherSide
-          ? { kind: 'loading', skeleton: <OpenItemRowsSkeleton side={shown.side} /> }
-          : resultsOf(page, query, change)
-      }
-      pagination={
-        page &&
-        !otherSide && (
-          <ListPagePager
-            label="Offene Posten"
-            page={page.page}
-            total={page.total}
-            busy={navigation.busy}
-            onPageChange={(next) => change({ page: next })}
-          />
-        )
-      }
-    />
+    <ListPage
+      title={OPEN_ITEMS_HEAD.title}
+      nav={OPEN_ITEMS_HEAD.nav}
+      phoneRefresh={OPEN_ITEMS_HEAD.phoneRefresh}
+      summary={figures ? openItemSummary(query.side, figures[query.side]) : ''}
+    >
+      <OpenItemsFrame
+        query={shown}
+        onChange={change}
+        phoneFilter={<ListFilterSheet filters={filters} />}
+        filters={<ListFilters filters={filters} />}
+        chips={<ListFilterChips filters={filters} />}
+        // Without either read the list's own failure says it once; its retry reads both again.
+        figures={
+          figuresStatus.stale ? (
+            <StaleRegion stale onRetry={figuresStatus.onRetry}>
+              {cells}
+            </StaleRegion>
+          ) : (
+            (cells ?? (page && <RegionLoadError title="Die Summen konnten nicht geladen werden" />))
+          )
+        }
+        resetKey={queryKey}
+        results={
+          otherSide
+            ? { kind: 'loading', skeleton: <OpenItemRowsSkeleton side={shown.side} /> }
+            : resultsOf(rows, query, change)
+        }
+        pagination={
+          page &&
+          !otherSide && (
+            <ListPagePager
+              label="Offene Posten"
+              page={page.page}
+              total={page.total}
+              busy={navigation.busy}
+              onPageChange={(next) => change({ page: next })}
+            />
+          )
+        }
+      />
+    </ListPage>
   );
 }
