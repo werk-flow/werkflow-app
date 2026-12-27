@@ -174,6 +174,7 @@ test('a settled search keeps the space before the next word', async ({ page }) =
   await page.clock.runFor(200);
   await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?search=Rohr+&page=1'));
   await expect.poll(() => page.getByLabel('Angezeigte Artikelsuche').textContent()).toBe('Rohr ');
+  expect(await page.getByLabel('Suche für die Trefferzahl').textContent()).toBe('Rohr');
   await search.pressSequentially('rot');
   await expect(search).toHaveValue('Rohr rot');
 });

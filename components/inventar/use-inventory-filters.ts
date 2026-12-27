@@ -13,6 +13,7 @@ export type InventoryFilters = {
   changeTab: (tab: InventoryTab) => void;
   /** Opens exactly the articles a figure counts: every other item filter clears. */
   openFigure: (figure: InventoryFigure) => void;
+  searchInput: string;
   search: string;
   typeFilter: string;
   stockFilter: string;
@@ -84,14 +85,16 @@ export function useInventoryFilters(
   navigation: ReturnType<typeof useListNavigation>,
 ): InventoryFilters {
   const [values, setValues] = useState(() => filterValues(query));
+  const search = values.search.trim();
   // A timed-out read settles on the same URL. Restore its filters in that case too.
   const filterKey = navigation.busy ? null : JSON.stringify(filterValues(query));
   const [appliedFilterKey, setAppliedFilterKey] = useState(filterKey);
   if (appliedFilterKey !== filterKey) {
     setAppliedFilterKey(filterKey);
     if (filterKey !== null) {
-      const search = query.search && values.search.trim() === query.search ? values.search : query.search;
-      setValues({ ...filterValues(query), search });
+      const next = filterValues(query);
+      if (search && search === query.search) next.search = values.search;
+      setValues(next);
     }
   }
 
@@ -117,7 +120,8 @@ export function useInventoryFilters(
       setValues((previous) => ({ ...previous, ...ITEMS_RESET, ...figure }));
       navigation.navigate({ ...ITEMS_RESET, ...figure, page: 1 });
     },
-    search: values.search,
+    searchInput: values.search,
+    search,
     typeFilter: values.type,
     stockFilter: values.stock,
     locationFilter: values.location,
@@ -144,7 +148,7 @@ export function useInventoryFilters(
       navigation.navigate({ orderState: null, supplier: null, page: 1 });
     },
     itemsFiltered:
-      values.search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all',
+      search !== '' || values.type !== 'all' || values.stock !== 'all' || values.location !== 'all',
     resetItemFilters: () => reset(ITEMS_RESET),
   };
 }

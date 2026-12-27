@@ -384,19 +384,10 @@ function tabTools(
   const phone = <ListFilterSheet filters={tools} />;
   const desktop = <ListFilters filters={tools} />;
 
-  const chips = (
-    <ListFilterChips
-      filters={tools}
-      reset={
-        <Button variant="link" onClick={reset}>
-          Alle zurücksetzen
-        </Button>
-      }
-    />
-  );
   if (orders)
     return {
-      chips,
+      tools,
+      reset,
       filters: (
         <OrderTools phone={phone} desktop={desktop}>
           <IdsShopAction locations={overview.locations} />
@@ -407,8 +398,9 @@ function tabTools(
       ),
     };
   return {
-    chips,
-    search: { value: filters.search, onChange: filters.changeSearch, pending: busy },
+    tools,
+    reset,
+    search: { value: filters.searchInput, onChange: filters.changeSearch, pending: busy },
     phoneFilter: phone,
     filters: desktop,
   };
@@ -449,6 +441,7 @@ function InventoryTabFrame({
     tabs: { value: tab, onChange: filters.changeTab },
     resetKey: tab,
   };
+  const { tools, reset, ...controls } = tabTools(overview, history, filters, navigation.busy, item);
   const pages =
     tab === 'locations'
       ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
@@ -460,7 +453,17 @@ function InventoryTabFrame({
   return (
     <InventoryResults
       {...frame}
-      {...tabTools(overview, history, filters, navigation.busy, item)}
+      {...controls}
+      chips={
+        <ListFilterChips
+          filters={tools}
+          reset={
+            <Button variant="link" onClick={reset}>
+              Alle zurücksetzen
+            </Button>
+          }
+        />
+      }
       results={results(
         hasOwnFilters(tab) ? (
           <>{children}</>
