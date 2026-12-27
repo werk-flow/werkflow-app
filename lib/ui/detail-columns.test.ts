@@ -83,7 +83,7 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
     skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
-const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
+const FIELD_RECORD = 'components/shared/field-record-page.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
