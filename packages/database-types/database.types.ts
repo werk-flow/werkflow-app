@@ -14807,34 +14807,44 @@ export type Database = {
       profile_signals: {
         Row: {
           id: string;
+          member_id: string | null;
           organization_id: string;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
           id: string;
+          member_id?: string | null;
           organization_id: string;
           updated_at?: string;
         };
         Update: {
           id?: string;
+          member_id?: string | null;
           organization_id?: string;
           updated_at?: string;
         };
         Relationships: [
           {
-            foreignKeyName: "profile_signals_id_fkey";
-            columns: ["id"];
+            foreignKeyName: "profile_signals_member_id_fkey";
+            columns: ["member_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "profile_signals_id_organization_id_fkey";
-            columns: ["id", "organization_id"];
-            isOneToOne: true;
+            foreignKeyName: "profile_signals_member_id_organization_id_fkey";
+            columns: ["member_id", "organization_id"];
+            isOneToOne: false;
             referencedRelation: "organization_members";
             referencedColumns: ["user_id", "organization_id"];
+          },
+          {
+            foreignKeyName: "profile_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
           },
         ];
       };

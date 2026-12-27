@@ -87,7 +87,8 @@ insert into auth.users(id,instance_id,aud,role,email,encrypted_password,email_co
 
 -- Only a profile write can create a signal, even for the service role.
 do $$ begin
-  if has_table_privilege('anon', 'public.profile_signals', 'SELECT')
+  if has_any_column_privilege('anon', 'public.profile_signals', 'SELECT')
+    or has_column_privilege('authenticated', 'public.profile_signals', 'member_id', 'SELECT')
     or has_table_privilege('authenticated', 'public.profile_signals', 'INSERT,UPDATE,DELETE,TRUNCATE')
     or has_table_privilege('service_role', 'public.profile_signals', 'INSERT,UPDATE,DELETE,TRUNCATE')
     or has_function_privilege('authenticated', 'app_private.signal_profile_change()', 'EXECUTE')
@@ -217,22 +218,43 @@ do $$ declare removed integer; begin
 end $$;
 
 reset role;
+-- An employee of the former organization sees the on-call change, but
+-- only its office may read the former member's profile signal.
+insert into public.organization_members(organization_id,user_id,role) values
+('57000000-0000-0000-0000-000000000010','57000000-0000-0000-0000-000000000003','employee');
 do $$
 declare
   person constant uuid := '57000000-0000-0000-0000-000000000002';
   former_org constant uuid := '57000000-0000-0000-0000-000000000010';
   previous tid;
+  shift_id uuid;
+  shift_before tid;
 begin
+  if exists (select 1 from public.profile_signals where id = person and organization_id = former_org)
+  then raise exception 'removed_membership_retained_profile_signal'; end if;
   select ctid into strict previous from public.employee_records
+    where user_id = person and organization_id = former_org;
+  insert into public.on_call_shifts (organization_id, starts_at, ends_at)
+    values (former_org, now(), now() + interval '1 hour') returning id, ctid into shift_id, shift_before;
+  insert into public.on_call_shift_members (shift_id, organization_id, employee_record_id)
+    select shift_id, former_org, id from public.employee_records
     where user_id = person and organization_id = former_org;
   update public.profiles set first_name = 'Later' where id = person;
   if (select ctid from public.employee_records where user_id = person and organization_id = former_org)
-    is not distinct from previous
-  then raise exception 'retained_personnel_record_missed_profile_change'; end if;
+    is distinct from previous
+  then raise exception 'profile_edit_changed_retained_record_timestamp'; end if;
+  set local role authenticated;
+  if not exists (select 1 from public.profile_signals where id = person and organization_id = former_org)
+  then raise exception 'manager_missed_retained_profile_change'; end if;
+  perform set_config('request.jwt.claims','{"sub":"57000000-0000-0000-0000-000000000003","role":"authenticated"}',true);
   if exists (select 1 from public.profile_signals where id = person and organization_id = former_org)
-  then raise exception 'removed_membership_retained_profile_signal'; end if;
+  then raise exception 'employee_reads_retained_profile_signal'; end if;
+  reset role;
+  if (select ctid from public.on_call_shifts where id = shift_id and organization_id = former_org)
+    is not distinct from shift_before
+  then raise exception 'retained_on_call_shift_missed_profile_name_change'; end if;
   delete from public.profiles where id = person;
-  if exists (select 1 from public.profile_signals where id = person)
+  if exists (select 1 from public.profile_signals where id = person and organization_id = '57000000-0000-0000-0000-000000000011')
     or not exists (select 1 from public.realtime_deletions where table_name = 'profile_signals'
       and organization_id = '57000000-0000-0000-0000-000000000011' and row_id = person)
   then raise exception 'deleted_profile_signal_not_invalidated'; end if;

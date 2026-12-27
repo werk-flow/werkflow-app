@@ -17,7 +17,7 @@ This doc owns virtue 2 in `AGENTS.md`: immediate feedback, complete reads, cachi
 
 1. Confirm a route refresh falls short. Publish the mutable root, never its ledger or links. Grant `authenticated` SELECT on `organization_id`.
 2. Add the table to `supabase_realtime` (INSERT and UPDATE only). Set `REPLICA IDENTITY USING INDEX` on a unique `(id, organization_id)` index. Reuse a constraint or create `<table>_replident_idx`.
-3. Copy the `emit_realtime_deletion` trigger and its organization teardown guard from `20271222120085_profile_signals.sql`. For select-own rows, omit the trigger and list the table in `OWN_USER_REALTIME_TABLES`. Notices reach every member.
+3. Copy the `emit_realtime_deletion` trigger and its organization teardown guard from `20270111100001_index_every_foreign_key_and_skip_teardown_triggers.sql`. For select-own rows, omit the trigger and list the table in `OWN_USER_REALTIME_TABLES`. Notices reach every member.
 4. Add the table to `REALTIME_TABLES` in `lib/realtime/tables.ts`. Run `bun run realtime:check` for publication, filter and identity errors.
 
 ### Add a list
@@ -128,7 +128,7 @@ A picker receives its whole list only when the list is bounded by nature, such a
 ## Realtime model
 
 - `components/realtime/realtime-provider.tsx` filters every `REALTIME_TABLES` binding on one `postgres_changes` channel per organization. `SupportRealtimeProvider` binds only the user's `problem_report_signals`.
-- Profile edits write `profile_signals` per membership in the same transaction. Members receive the profile id. Deletions reach them even before the first edit. After membership ends, managers get updates through retained `employee_records`. The previous release still needs `profiles` published.
+- Profile edits write `profile_signals` per membership in the same transaction. Deletions reach members even before the first edit. Only managers receive retained personnel signals. Employees see name changes through active and upcoming shifts. The previous release still needs `profiles` published.
 - Neither an event nor a client filter authorizes a read.
 - An INSERT or UPDATE event reaches a receiver only while it may select the primary key, and carries only the columns it may select. A published table with column grants keeps `id`, `organization_id` and `updated_at` granted.
 - Supabase applies RLS to INSERT and UPDATE events, not to raw DELETE events, so the publication carries only those two. Triggers insert minimal rows into `realtime_deletions`, whose SELECT policy checks current membership. The provider turns a permitted notice into a DELETE invalidation with only `id` and `organization_id`. Notices expire and are no replay log. Application and publication changes roll out together.
