@@ -10,7 +10,7 @@ import { IdsBasketWaitingLines } from './ids-basket-list';
 import { IdsShopAction } from './ids-shop-action';
 
 /** The section heading with the plan and take commands. */
-export function JobMaterialsHeader({
+export function jobMaterialsHeader({
   shopTarget,
   waitingIdsBaskets,
   isUpdating,
@@ -59,7 +59,7 @@ export function JobMaterialsHeader({
               }
         }
       >
-        <InlinePending active={isUpdating} label="Material wird aktualisiert" />
+        {isUpdating && <InlinePending active label="Material wird aktualisiert" />}
         {isAdminOrManager && !readOnly && shopTarget && <IdsShopAction target={shopTarget} compact />}
         {isAdminOrManager && (
           <Button

@@ -4,8 +4,8 @@ import { useId } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import type { InventoryLocation, ProjectMaterialSummary } from '@/lib/inventory/types';
-import { MaterialLineRow } from './job-material-line-row';
-import { MaterialQuantityPills } from './material-movement-pill';
+import { materialLineRow } from './job-material-line-row';
+import { materialQuantityPills } from './material-movement-pill';
 
 /** The read-only material lines a project inherits from its jobs. */
 export function InheritedJobMaterialGroups({
@@ -32,22 +32,21 @@ export function InheritedJobMaterialGroups({
             <span className="text-sm font-medium">{group.jobTitle}</span>
           </div>
           <div className="space-y-2">
-            {group.lines.map((line) => (
-              <MaterialLineRow
-                key={line.id}
-                line={line}
-                isAdminOrManager={false}
-                showBillableData={isAdminOrManager}
-                isBusy={false}
-                locations={locations}
-                readOnly
-                onTake={() => undefined}
-                onUse={() => undefined}
-                onReturn={() => undefined}
-                onEdit={() => undefined}
-                onDelete={() => undefined}
-              />
-            ))}
+            {group.lines.map((line) =>
+              materialLineRow({
+                line,
+                isAdminOrManager: false,
+                showBillableData: isAdminOrManager,
+                isBusy: false,
+                locations,
+                readOnly: true,
+                onTake: () => undefined,
+                onUse: () => undefined,
+                onReturn: () => undefined,
+                onEdit: () => undefined,
+                onDelete: () => undefined,
+              }),
+            )}
           </div>
         </div>
       ))}
@@ -77,14 +76,14 @@ export function ProjectMaterialTotals({
             className="py-2 wrap-anywhere"
           >
             <p className="text-sm font-medium">{total.itemName}</p>
-            <MaterialQuantityPills
-              unit={total.unit}
-              plannedQuantity={total.plannedQuantity}
-              takenQuantity={total.takenQuantity}
-              usedQuantity={total.usedQuantity}
-              returnedQuantity={total.returnedQuantity}
-              billableQuantity={isAdminOrManager ? total.billableQuantity : null}
-            />
+            {materialQuantityPills({
+              unit: total.unit,
+              plannedQuantity: total.plannedQuantity,
+              takenQuantity: total.takenQuantity,
+              usedQuantity: total.usedQuantity,
+              returnedQuantity: total.returnedQuantity,
+              billableQuantity: isAdminOrManager ? total.billableQuantity : null,
+            })}
           </div>
         ))}
       </div>
