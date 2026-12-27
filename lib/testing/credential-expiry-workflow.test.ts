@@ -31,7 +31,7 @@ function writeFixture() {
   writeFileSync(
     join(folder, dates),
     `Credential\tEnvironment\tExpires\tRenew
-DEV_TOKEN\tdev\t2027-01-30\tCreate it in DEV.
+DEV_TOKEN\tdev\t2027-01-30\tUse staging.
 PROD_TOKEN\tprod\t2027-02-01\tCreate it in PROD.
 `,
   );
@@ -56,7 +56,7 @@ test('expiry warnings start at 30 days, with the first date in the title and the
   expect(dev.status, dev.log).toBe(0);
   expect(dev.outputs).toContain('expiry_environment=dev\n');
   expect(dev.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
-  expect(dev.outputs).toContain('- `DEV_TOKEN` (dev). Expires on 2027-01-30. Renew: Create it in DEV.\n');
+  expect(dev.outputs).toContain('- `DEV_TOKEN` (dev). Expires on 2027-01-30. Renew: Use staging.\n');
   expect(dev.outputs).toContain(`record the new expiry date in \`${dates}\``);
   expect(dev.outputs).not.toContain('PROD_TOKEN');
 
@@ -74,7 +74,7 @@ test('the expiry date still warns and the day after fails with the steps', () =>
   const expired = runExpiry(folder, '2027-01-31');
   expect(expired.status, expired.log).toBe(1);
   expect(expired.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
-  expect(expired.outputs).toContain('- `DEV_TOKEN` (dev). Expired on 2027-01-30. Renew: Create it in DEV.\n');
+  expect(expired.outputs).toContain('- `DEV_TOKEN` (dev). Expired on 2027-01-30. Renew: Use staging.\n');
 });
 
 test('every tracked expiry has its steps and matches exactly one row of the credential tables', () => {
@@ -98,7 +98,7 @@ test('every tracked expiry has its steps and matches exactly one row of the cred
 test('a tracked expiry without renewal steps fails', () => {
   const folder = writeFixture();
   const file = join(folder, dates);
-  writeFileSync(file, readFileSync(file, 'utf8').replace('Create it in DEV.', ''));
+  writeFileSync(file, readFileSync(file, 'utf8').replace('Use staging.', ''));
   const silent = runExpiry(folder, '1970-01-01');
   expect(silent.status).toBe(1);
   expect(silent.log).toContain('DEV_TOKEN needs its renewal steps.');
