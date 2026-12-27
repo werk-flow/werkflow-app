@@ -218,6 +218,103 @@ test('a substitution error follows the submitted person and the current pair', a
   await expect(substitute).not.toHaveAccessibleDescription(/müssen verschieden sein/);
 });
 
+test('a refreshed read invalidates a proposed holder’s delegation even when the saved holders look unchanged', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  // Only Berta holds the saved rule. Ada regaining access would now pass approval to Emil
+  // under the proposed rule. Neither Ada’s access nor this effect is part of the current rule.
+  await saveElsewhere(page, id('ea'), { delegations: [delegation({})] });
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  const ada = dialog.getByRole('checkbox', { name: /Ada Admin/ });
+  await ada.check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(confirm).toBeVisible();
+  await show(page, { data: {} });
+  await expect(confirm).toHaveCount(0);
+  await expect(ada).toBeChecked();
+  await expect(visibleText(dialog, OUTDATED)).toBeVisible();
+});
+
+test('a suspended holder who can no longer delegate invalidates an unchanged rule preview', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  const configurationId = id('ea');
+  const source = { kind: 'direct_assignment', assignmentId: id('ec'), configurationId } as const;
+  const holder = { employeeRecordId: BERTA, userId: BERTA, isLastingHolder: true, source };
+  const substitute = {
+    employeeRecordId: EMIL,
+    userId: EMIL,
+    isLastingHolder: false,
+    source: {
+      kind: 'delegation',
+      configurationId,
+      delegationId: id('d1'),
+      delegatedFromEmployeeRecordId: BERTA,
+      validFrom: '2037-03-01',
+      validUntil: '2037-03-10',
+      inheritedSource: source,
+    },
+  } as const;
+  const saved = { responsibility: 'time_approval', configurationId, mode: 'selected' } as const;
+  await show(page, {
+    data: { delegations: [delegation({ delegatorEmployeeRecordId: BERTA })] },
+    rule: { ...saved, holders: [holder, substitute] },
+  });
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  await dialog.getByRole('checkbox', { name: /Ada Admin/ }).check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(confirm).toBeVisible();
+  await show(page, { rule: { ...saved, holders: [{ ...holder, isLastingHolder: false }] } });
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByRole('checkbox', { name: /Ada Admin/ })).toBeChecked();
+});
+
+test('a server refusal expires once the page confirms then restores eligibility', async ({ page }) => {
+  await openContractFixture(page, 'personnel-settings');
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await save.click();
+  await answerHeldWrite(page, 'responsibility_substitute_not_active_member');
+  await expect(substitute).toHaveAccessibleDescription(/kein aktives Organisationsmitglied/);
+  await show(page, { data: { people: WITHOUT_EMIL } });
+  await expect(rule(page).getByText('Berta Büro', { exact: true })).toHaveCount(1);
+  await show(page, { data: { people: [...WITHOUT_EMIL, person(EMIL, 'Emil', 'Einsatz', 'employee')] } });
+  await expect(substitute).not.toHaveAccessibleDescription(/kein aktives Organisationsmitglied/);
+  await save.click();
+  await answerHeldWrite(page, 'responsibility_delegator_not_current_holder');
+  await expect(delegator).toHaveAccessibleDescription(/trägt diese Verantwortung nicht mehr/);
+  await saveElsewhere(page, id('eb'));
+  await expect(rule(page).getByText('Ada Admin', { exact: true })).toHaveCount(0);
+  await show(page, {
+    rule: {
+      responsibility: 'time_approval',
+      configurationId: id('ec'),
+      mode: 'selected',
+      holders: [
+        {
+          employeeRecordId: ADA,
+          userId: ADA,
+          isLastingHolder: true,
+          source: { kind: 'direct_assignment', configurationId: id('ec'), assignmentId: id('ed') },
+        },
+      ],
+    },
+  });
+  await expect(delegator).not.toHaveAccessibleDescription(/trägt diese Verantwortung nicht mehr/);
+});
+
 test('a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect', async ({
   page,
 }) => {

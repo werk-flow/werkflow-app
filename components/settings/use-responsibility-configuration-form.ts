@@ -43,49 +43,21 @@ const withPerson = (ids: string[], employeeRecordId: string, checked: boolean | 
 type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] };
 
 type PreviewRequest = {
-  membershipAndDelegations: string;
-  configurationId: string | null;
-  selection: Selection;
+  read: ResponsibilitySettingsData;
   effect: ResponsibilityPreview;
 };
 
-function usePreviewResult(
-  configurationId: string | null,
-  data: ResponsibilitySettingsData,
-  responsibility: OrganizationResponsibility,
-  chosen: Selection | null,
-  isSaving: boolean,
-) {
-  const { people, businessDate, delegations } = data;
-  // A promotion or a substitution can change the effect without a new rule version.
-  const membershipAndDelegations = useMemo(
-    () =>
-      JSON.stringify([
-        businessDate,
-        people.map(({ employeeRecordId, role }) => [employeeRecordId, role]),
-        delegations.filter((entry) => entry.responsibility === responsibility),
-      ]),
-    [businessDate, people, delegations, responsibility],
-  );
+function usePreviewResult(data: ResponsibilitySettingsData, isSaving: boolean) {
   const [result, setResult] = useState<PreviewRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const outdated = (message = ERROR_MESSAGES.responsibility_configuration_changed) => {
     setResult(null);
     setError(message);
   };
-  // The preview may already know a newer version than the page. Once the page changes, only
-  // a matching answer still applies, even if it arrived after the refresh.
-  if (
-    result &&
-    !isSaving &&
-    (result.selection !== chosen ||
-      result.membershipAndDelegations !== membershipAndDelegations ||
-      (configurationId !== result.configurationId &&
-        configurationId !== result.effect.expectedConfigurationId))
-  ) {
-    outdated();
-  }
-  return { membershipAndDelegations, preview: result?.effect ?? null, setResult, error, setError, outdated };
+  // The read omits operational access for a proposed holder. A fresh read can therefore
+  // change who inherits a delegation even if the visible rule and people look identical.
+  if (result && !isSaving && result.read !== data) outdated();
+  return { preview: result?.effect ?? null, setResult, error, setError, outdated };
 }
 
 function useChosenHolders(people: ResponsibilityPerson[]) {
@@ -103,13 +75,11 @@ function useChosenHolders(people: ResponsibilityPerson[]) {
  * shows until the person chooses, and what they chose stays when somebody else saves another rule.
  */
 function useHolderSelection({
-  configurationId,
   saved,
   data,
   responsibility,
   isSaving,
 }: {
-  configurationId: string | null;
   saved: Selection;
   data: ResponsibilitySettingsData;
   /** The answer of an own save brings its rule along; that one outdates nothing. */
@@ -118,8 +88,8 @@ function useHolderSelection({
 }) {
   const { chosen, setChosen } = useChosenHolders(data.people);
   const { mode, selectedIds } = chosen ?? saved;
-  const result = usePreviewResult(configurationId, data, responsibility, chosen, isSaving);
-  const { setError, setResult, membershipAndDelegations } = result;
+  const result = usePreviewResult(data, isSaving);
+  const { setError, setResult } = result;
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [holderError, setHolderError] = useState<string | null>(null);
   const revision = useRef(0);
@@ -150,8 +120,7 @@ function useHolderSelection({
     }
     const requestedRevision = revision.current;
     // Looking at an effect is a choice too, even of the rule as it is.
-    const selection = { mode, selectedIds };
-    setChosen(selection);
+    setChosen({ mode, selectedIds });
     setIsLoadingPreview(true);
     setError(null);
     try {
@@ -165,7 +134,7 @@ function useHolderSelection({
         setError(responsibilityErrorMessage(result.error));
         return;
       }
-      setResult({ configurationId, membershipAndDelegations, selection, effect: result.preview });
+      setResult({ read: data, effect: result.preview });
     } catch {
       if (requestedRevision === revision.current) setError(ERROR_MESSAGES.save_failed);
     } finally {
@@ -208,7 +177,6 @@ export function useResponsibilityConfigurationForm({
   );
   const { run: runSave, isPending: isSaving } = useServerAction(applyResponsibilityConfiguration);
   const selection = useHolderSelection({
-    configurationId: current.configurationId,
     saved: { mode: current.mode, selectedIds: baseHolderIds },
     data,
     responsibility,
