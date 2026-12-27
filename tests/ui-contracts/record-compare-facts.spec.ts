@@ -88,7 +88,16 @@ for (const width of [1280, 1920] as const) {
       });
       const initial = await work.evaluate((body) => body.scrollTop);
       expect(initial).toBeGreaterThan(0);
-      await expect.poll(() => facts.evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
+      // The pane refits in the frame after the scroll. Focusing the shorter pane before that moves the body.
+      const bottom = await work.evaluate((body) => body.getBoundingClientRect().bottom);
+      await expect
+        .poll(() =>
+          facts.evaluate((el) => {
+            const { top, bottom } = el.getBoundingClientRect();
+            return { top, bottom };
+          }),
+        )
+        .toEqual({ top: 0, bottom });
       await facts.focus();
       await page.keyboard.press('End');
       await expect.poll(() => facts.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
