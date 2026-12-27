@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { RoleLoading } from '@/components/organization/organization-context';
 import { FieldRecordFrame } from '@/components/shared/field-record-frame';
 import { photoGridProps } from '@/components/shared/photo-grid';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,7 +15,11 @@ const block = (
   </div>
 );
 
-export default function FieldJobLoading() {
+export default function FieldJobLoading({ office }: { office: ReactNode }) {
+  return <RoleLoading office={office} field={<FieldPlaceholder />} />;
+}
+
+function FieldPlaceholder() {
   return (
     <FieldRecordFrame
       tab="work"
