@@ -18,7 +18,11 @@ import type { Owner } from '@/store/day-store';
 
 /** A report as the form holds it. It names its person, so a late write never lands with somebody else. */
 export type OpenReport = { readonly owner: Owner; reportId: string; jobId: string; form: ReportForm };
+/** The job a report is started for, and since when the person's clock runs on it, if it does. */
+type ReportStart = { jobId: string; jobLabel: string; startedAt: string | null };
 export type ReportsState = {
+  /** Names whose reports these are; empty while nobody's. */
+  person: string;
   /** The person's reports on this phone; null until its store answered. */
   reports: readonly StoredReport[] | null;
   /** The phone's store did not answer. */
@@ -27,7 +31,7 @@ export type ReportsState = {
   /** What the server took since the app started. The phone holds nothing of it any more. */
   arrived: readonly { reportId: string; jobId: string; title: string }[];
 };
-const NOTHING: ReportsState = { reports: null, failed: false, sending: false, arrived: [] };
+const NOTHING: ReportsState = { person: '', reports: null, failed: false, sending: false, arrived: [] };
 
 /** Why a picture is not at the report. `left` can be saved again: their files are still there. */
 export type PhotosTaken = {
@@ -54,6 +58,7 @@ export function createReports({
   photos,
   sendOperations,
   createId,
+  onArrived,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'checkAccess'>;
@@ -61,9 +66,10 @@ export function createReports({
   photos: Pick<ReturnType<typeof createPhotos>, 'take' | 'save' | 'send' | 'tidy' | 'remove' | 'retry'>;
   sendOperations: () => Promise<void>;
   createId: () => string;
+  /** The server has a report of this job. */
+  onArrived: (jobId: string) => void;
 }) {
   let state = NOTHING;
-  let shownFor = '';
   const listeners = new Set<() => void>();
   const ownerNow = (): Owner | null => {
     const binding = session.binding();
@@ -76,19 +82,19 @@ export function createReports({
 
   /** Reads the person's reports again. */
   async function refresh(): Promise<void> {
-    const owner = ownerNow();
+    const binding = session.binding();
+    const owner = binding && ownerOf(binding);
     if (!owner) return;
     const read = await store.read(owner).then(
       (reports) => ({ reports, failed: false }),
       () => ({ failed: true }),
     );
-    if (keyOf(ownerNow()) === keyOf(owner)) set(read);
+    if (session.isLive(binding)) set(read);
   }
   session.subscribe(() => {
     const key = keyOf(ownerNow());
-    if (key === shownFor) return;
-    shownFor = key;
-    set(NOTHING);
+    if (key === state.person) return;
+    set({ ...NOTHING, person: key });
     void refresh();
   });
 
@@ -114,9 +120,17 @@ export function createReports({
           continue;
         // In the box a report can no longer be changed, so without signal it does not get there.
         await client.checkAccess();
-        const now = session.state();
-        if (!session.isLive(binding) || now.status !== 'signedIn' || now.check !== 'confirmed') break;
-        await store.attach(owner, report.reportId, createId());
+        const current = () => {
+          const now = session.state();
+          return (
+            session.isLive(binding) &&
+            now.status === 'signedIn' &&
+            now.check === 'confirmed' &&
+            session.visit() !== null
+          );
+        };
+        if (!current()) break;
+        await store.attach(owner, report.reportId, createId(), current);
       }
       await sendOperations();
     } finally {
@@ -125,20 +139,31 @@ export function createReports({
     }
   });
 
+  const isListed = (id: string): boolean => state.reports?.some(({ reportId }) => reportId === id) ?? false;
+
   /** The newest text of each report that is not stored yet. Letters come faster than the store takes them. */
   const unwritten = new Map<string, OpenReport>();
   let writing: Promise<boolean> | null = null;
+  /** What its person deleted. A page takes letters until it is gone, and none may bring the report back. */
+  const deleted = new Set<string>();
   async function drain(): Promise<boolean> {
     let stored = true;
+    let isNew = false;
     for (let [next] = unwritten.values(); next; [next] = unwritten.values()) {
       unwritten.delete(next.reportId);
-      await store.write(next.owner, next).catch(() => (stored = false));
+      await store.write(next.owner, next).then(
+        () => (isNew ||= !isListed(next.reportId)),
+        () => (stored = false),
+      );
     }
     writing = null;
+    // The Einsatz lists it from its first letter on. Its further text the lists get when the form is left.
+    if (isNew) await refresh();
     return stored;
   }
   /** Keeps what stands in the form now. Answers whether the phone's store took it. */
-  function write(report: OpenReport): Promise<boolean> {
+  function write(report: OpenReport, picking = false): Promise<boolean> {
+    if ((session.isOutdated() && !picking) || deleted.has(report.reportId)) return Promise.resolve(false);
     unwritten.set(report.reportId, report);
     return (writing ??= drain());
   }
@@ -147,6 +172,7 @@ export function createReports({
   async function change(work: (owner: Owner) => Promise<void>): Promise<boolean> {
     const owner = ownerNow();
     const done =
+      !session.isOutdated() &&
       owner !== null &&
       (await work(owner).then(
         () => true,
@@ -169,6 +195,14 @@ export function createReports({
     return { problem, left: [] };
   }
 
+  /** An empty report of the signed-in person. The phone stores it with its first change. */
+  function start({ jobId, jobLabel, startedAt }: ReportStart): OpenReport | null {
+    const owner = ownerNow();
+    if (session.isOutdated()) return null;
+    const form = newReportForm(createId(), jobLabel, new Date(), startedAt);
+    return owner && { owner, reportId: createId(), jobId, form };
+  }
+
   return {
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -177,22 +211,38 @@ export function createReports({
     state: (): ReportsState => state,
     refresh,
     send,
-    /** An empty report of the signed-in person. The phone stores it with its first change. */
-    start(jobId: string, startedAt: string | null): OpenReport | null {
+    start,
+    /**
+     * What a job's screen opens with: the report its person was writing, else an empty one. Null while the
+     * job's reports wait on the phone: then its person decides. Null too for a job nobody here can name.
+     */
+    opening({
+      jobId,
+      jobLabel,
+      startedAt,
+    }: Omit<ReportStart, 'jobLabel'> & { jobLabel: string | null }): OpenReport | null {
       const owner = ownerNow();
-      return (
-        owner && {
-          owner,
-          reportId: createId(),
-          jobId,
-          form: newReportForm(createId(), new Date(), startedAt),
-        }
-      );
+      const held = state.reports?.filter((report) => report.jobId === jobId) ?? [];
+      const draft = held.findLast((report) => report.state === 'draft' && report.form);
+      if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
+      return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
     },
     write,
+    /** The person left a form: the lists show what was written last. */
+    async left(): Promise<void> {
+      await writing;
+      await refresh();
+    },
     /** The person saved the report: from now on it goes by itself. */
     async finish(report: OpenReport): Promise<boolean> {
-      if (!(await write(report))) return false;
+      const binding = session.binding();
+      if (
+        !binding ||
+        keyOf(ownerOf(binding)) !== keyOf(report.owner) ||
+        !(await write(report)) ||
+        !session.isLive(binding)
+      )
+        return false;
       return change((owner) => store.release(owner, report.reportId));
     },
     /** Opens a report to change it. Answers it, or null when it lies in the box or the store did not answer. */
@@ -206,10 +256,13 @@ export function createReports({
     },
     resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
     async remove(reportId: string): Promise<boolean> {
-      // Text still on its way to the store would bring the report back.
+      const binding = session.binding();
+      if (!binding || session.isOutdated()) return false;
+      deleted.add(reportId);
       unwritten.delete(reportId);
       await writing;
-      const removed = await change((owner) => store.remove(owner, reportId));
+      const removed = session.isLive(binding) && (await change((owner) => store.remove(owner, reportId)));
+      if (!removed || isListed(reportId)) deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },
@@ -227,7 +280,7 @@ export function createReports({
         taken.push(photo);
       }
       const room = WORK_ARTIFACT_DRAFT_PHOTO_LIMIT - (stored?.photos.length ?? 0);
-      if (!(await write(report))) return { problem: 'not_saved', left: taken.slice(0, room) };
+      if (!(await write(report, picking))) return { problem: 'not_saved', left: taken.slice(0, room) };
       const { problem, left } = await savePhotos(taken.slice(0, room));
       return { problem: problem ?? (taken.length > room ? 'too_many' : null), left };
     },
@@ -238,11 +291,14 @@ export function createReports({
     /** What the server's answer to a report changes here (`rules` of operations/operations.ts). */
     answered: (async (database, owner, operation, answer) => {
       const wish = await reportAnswered(database, owner, operation, answer);
-      if (answer.means === 'done' && keyOf(owner) === shownFor)
-        set({ arrived: [...state.arrived, arrivedSchema.parse(operation.payload)] });
-      return wish;
+      if (answer.means !== 'done') return wish;
+      const report = arrivedSchema.parse(operation.payload);
+      const binding = session.binding();
+      return () => {
+        if (!binding || !session.isLive(binding) || keyOf(owner) !== state.person) return;
+        set({ arrived: [...state.arrived, report] });
+        onArrived(report.jobId);
+      };
     }) satisfies AnswerRule,
-    /** What a person who leaves would leave behind. */
-    count: store.count,
   };
 }

@@ -69,7 +69,6 @@ const photoRows = z.array(
       reason: row.reason,
     })),
 );
-const countsSchema = z.object({ here: z.number(), elsewhere: z.number(), photos: z.number() });
 const goneSchema = z.array(z.object({ report_id: z.string(), since: z.string() }));
 const draftIdSchema = z.object({ artifactId: z.string() });
 
@@ -93,7 +92,13 @@ async function readReports(database: Database, { userId, organizationId }: Owner
     ),
   );
   return rows.map((row) => {
-    const written: unknown = JSON.parse(row.form);
+    let written: unknown;
+    try {
+      written = JSON.parse(row.form);
+    } catch {
+      // Keep an unreadable draft for its author without hiding their other reports.
+      written = null;
+    }
     return {
       reportId: row.report_id,
       jobId: row.job_id,
@@ -204,7 +209,7 @@ export function createReportStore(device: DeviceStore) {
      * Puts a saved report into the box, once the server has each of its photos. The step reads the report
      * anew: its person may have opened it since. Answers whether it lies there.
      */
-    async attach(owner: Owner, id: string, operationId: string): Promise<boolean> {
+    async attach(owner: Owner, id: string, operationId: string, current: () => boolean): Promise<boolean> {
       let attached = false;
       await changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
@@ -217,6 +222,7 @@ export function createReportStore(device: DeviceStore) {
             report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
           );
         if (!draft) return move(database, owner, id, 'stopped', 'invalid');
+        if (!current()) return;
         await move(database, owner, id, 'sent');
         await addOperation(database, owner, {
           operationId,
@@ -228,18 +234,6 @@ export function createReportStore(device: DeviceStore) {
       });
       return attached;
     },
-    /** How many reports `owner` has here and in other organizations, and the photos in all of them. */
-    count: ({ userId, organizationId }: Owner) =>
-      device.use(async (database) =>
-        countsSchema.parse(
-          await database.first(
-            `SELECT (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id = ?2) AS here,
-               (SELECT count(*) FROM reports WHERE user_id = ?1 AND organization_id <> ?2) AS elsewhere,
-               (SELECT count(*) FROM photos WHERE user_id = ?1 AND state <> 'registered') AS photos`,
-            [userId, organizationId],
-          ),
-        ),
-      ),
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     forgetLost: (now: Date): Promise<void> =>
       changing(async (database) => {

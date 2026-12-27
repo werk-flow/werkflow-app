@@ -21,13 +21,14 @@ export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | '
 /**
  * What else changes with an answer, in the same transaction. `drop` takes a refused or waiting operation
  * off the phone, because whoever made it keeps the work and makes the operation anew.
+ * A returned notification runs only after the transaction commits.
  */
 export type AnswerRule = (
   database: Database,
   owner: Owner,
   operation: StoredOperation,
   answer: OperationAnswer,
-) => Promise<'keep' | 'drop'>;
+) => Promise<'keep' | 'drop' | (() => void)>;
 
 const rowsSchema = z.array(
   z
@@ -85,9 +86,11 @@ export function createOperationStore(device: DeviceStore) {
       answer: OperationAnswer,
       rule: AnswerRule | undefined,
     ): Promise<void> =>
-      device.use((database) =>
-        inTransaction(database, async () => {
+      device.use(async (database) => {
+        let notify: (() => void) | undefined;
+        await inTransaction(database, async () => {
           const wish = await rule?.(database, owner, operation, answer);
+          if (typeof wish === 'function') notify = wish;
           const key = [operation.operationId, owner.userId, owner.organizationId];
           const where = 'WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
           if (answer.means === 'done' || wish === 'drop')
@@ -98,8 +101,9 @@ export function createOperationStore(device: DeviceStore) {
               JSON.stringify({ outcome: answer.outcome, code: answer.code }),
               ...key,
             ]);
-        }),
-      ),
+        });
+        notify?.();
+      }),
   };
 }
 

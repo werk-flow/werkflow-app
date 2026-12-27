@@ -18,7 +18,7 @@ type PhotoState = 'saved' | 'uploading' | 'uploaded' | 'registered' | 'stopped';
 export type NewPhoto = {
   documentId: string;
   /** The report it belongs to (src/reports), and the id under which the report names it. */
-  reportId: string;
+  reportId: string | null;
   linkId: string;
   jobId: string;
   fileName: string;
@@ -108,15 +108,23 @@ export function createPhotoStore(device: DeviceStore) {
     add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<void> =>
       device.use((database) =>
         inTransaction(database, async () => {
+          if (
+            photo.reportId !== null &&
+            !(await database.first(
+              "SELECT 1 FROM reports WHERE report_id = ? AND user_id = ? AND organization_id = ? AND job_id = ? AND state = 'draft'",
+              [photo.reportId, userId, organizationId, photo.jobId],
+            ))
+          )
+            throw new Error('Photo no longer belongs to an open report');
           await schedule(database, source);
           await database.run(
             `INSERT INTO photos (document_id, user_id, organization_id, report_id, link_id, job_id, file_name, content_type, size_bytes, taken_at, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'saved')`,
+           VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, 'saved')`,
             [
               photo.documentId,
               userId,
               organizationId,
-              photo.reportId,
+              photo.reportId ?? '',
               photo.linkId,
               photo.jobId,
               photo.fileName,

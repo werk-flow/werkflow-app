@@ -31,16 +31,25 @@ const lineSchema = z.object({
 /** What the form holds and the phone stores: each text as it was typed, also one that is no date yet. */
 export const reportFormSchema = z.object({
   revisionId: z.string(),
+  /** The job's number and title (`jobLine`), also once it is none of today's. The server gets none of it. */
+  jobLabel: z.string(),
   kind: z.enum(WORK_ARTIFACT_KINDS),
   visibility: z.enum(['internal_only', 'customer_facing']),
   texts: z.record(z.string(), z.string()),
   lines: z.array(lineSchema),
+  /** The camera or the library is open for it. Android may end the app meanwhile and keeps the picture. */
+  picking: z.boolean().optional(),
 });
 export type ReportForm = z.infer<typeof reportFormSchema>;
 export type ReportLine = ReportForm['lines'][number];
 
 /** An empty report of `now`. `startedAt` is since when the person's clock runs on the job, if it does. */
-export function newReportForm(revisionId: string, now: Date, startedAt: string | null): ReportForm {
+export function newReportForm(
+  revisionId: string,
+  jobLabel: string,
+  now: Date,
+  startedAt: string | null,
+): ReportForm {
   const moment = (key: string, instant: Date | string) => {
     const { day, time } = shownMoment(instant);
     return { [key]: day, [`${key}.time`]: time };
@@ -48,6 +57,7 @@ export function newReportForm(revisionId: string, now: Date, startedAt: string |
   const today = shownMoment(now).day;
   return {
     revisionId,
+    jobLabel,
     kind: 'work_report',
     visibility: 'internal_only',
     texts: {

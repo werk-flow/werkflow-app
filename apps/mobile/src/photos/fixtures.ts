@@ -247,6 +247,8 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     createId: () => crypto.randomUUID(),
   });
   const reportStore = createReportStore(device);
+  /** The jobs whose reports the server took. */
+  const arrivals: string[] = [];
   const reports = createReports({
     session,
     client,
@@ -254,6 +256,7 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     photos,
     sendOperations: operations.send,
     createId: () => crypto.randomUUID(),
+    onArrived: (jobId) => void arrivals.push(jobId),
   });
   const signIn = async (name: 'anna' | 'ben'): Promise<void> => {
     await session.signIn(`${name}@example.test`, 'x');
@@ -270,7 +273,7 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
   const picture = (...picked: Parameters<typeof cached>) => {
     const taken = photos.take({ owner: anna, reportId: crypto.randomUUID(), jobId: JOB }, cached(...picked));
     if (!taken) throw new Error('Photo capture blocked');
-    return taken;
+    return { ...taken, reportId: null };
   };
   /** Leaves the app and comes back, which is a trigger. */
   const comeBack = async (): Promise<void> => {
@@ -288,6 +291,7 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
     operations,
     photos,
     reports,
+    arrivals,
     reportStore,
     signIn,
     cached,
