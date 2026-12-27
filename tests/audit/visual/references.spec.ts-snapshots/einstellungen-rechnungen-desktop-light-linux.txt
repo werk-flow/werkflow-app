@@ -61,10 +61,7 @@ Kunden
 Kundenverwaltung und Defaults
 Datenexport
 Alle Daten herunterladen
-Einstellungen
 Rechnungen
-Rechnungsnummern und die Zahlungsbedingungen, mit denen ein neuer Rechnungsentwurf beginnt.
-Gilt für Haustechnik Krämer GmbH
 Nummernkreise
 Jeder Nummernkreis vergibt seine Nummern lückenlos und nur einmal. Einen neuen Nummernkreis startest du mit der nächsten Nummer deiner bisherigen Software.
 Standard
@@ -92,4 +89,5 @@ Zahlungsziel in Tagen
 Pflichtfeld
 Skonto in %
 Skontofrist in Tagen
+Speichern
 Nicht eingestempelt

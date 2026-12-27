@@ -12,6 +12,7 @@ import {
 } from '@/lib/testing/time-correction-arbitraries';
 import { pendingTime, type Entered, type Waiting } from '@/lib/testing/fixtures/pending-time';
 import { summarizePendingTime } from './provisional-summary';
+import { splitCorrectionFactsAtMidnight } from './timeline-validation';
 import type { TimeCorrectionSnapshot } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
@@ -40,10 +41,17 @@ const snapshotOf = (side: Side, prefix: string): TimeCorrectionSnapshot => ({
 const requestArbitrary = fc.record({ before: sideArbitrary, proposed: sideArbitrary });
 type Drawn = { before: Side; proposed: Side };
 
-const pendingRequest = (drawn: Drawn, index: number): Waiting => ({
-  beforeSnapshot: snapshotOf(drawn.before, `request-${index}-before`),
-  proposedSnapshot: snapshotOf(drawn.proposed, `request-${index}-proposed`),
-});
+/** A request as it is filed: each side cut at midnight, or as older time holds it, uncut. */
+function pendingRequest(drawn: Drawn, index: number, cut: 'at midnight' | 'uncut' = 'at midnight'): Waiting {
+  const stored = (side: Side, prefix: string): TimeCorrectionSnapshot => {
+    const { schemaVersion, facts } = snapshotOf(side, prefix);
+    return { schemaVersion, facts: cut === 'uncut' ? facts : splitCorrectionFactsAtMidnight(facts) };
+  };
+  return {
+    beforeSnapshot: stored(drawn.before, `request-${index}-before`),
+    proposedSnapshot: stored(drawn.proposed, `request-${index}-proposed`),
+  };
+}
 
 /** The Berlin days open time touches, from its start's day to its last minute's. */
 function daysOf(time: Pick<OpenTime, 'start' | 'end'>): string[] {
@@ -108,7 +116,12 @@ describe('„Vorgemerkte Zeit“', () => {
   test('counts the pending corrections and names each day they change', () => {
     fc.assert(
       fc.property(fc.array(requestArbitrary, { maxLength: 4 }), (drawn) => {
-        const summary = summarizePendingTime(pendingTime('person', drawn.map(pendingRequest)));
+        const summary = summarizePendingTime(
+          pendingTime(
+            'person',
+            drawn.map((request, index) => pendingRequest(request, index)),
+          ),
+        );
         expect(summary.count).toBe(drawn.length);
         expect(summary.days).toEqual(
           sortedDays([...subjectTimes(drawn, 'before'), ...subjectTimes(drawn, 'proposed')]),
@@ -127,7 +140,7 @@ describe('„Vorgemerkte Zeit“', () => {
             before: { subject: legacy, other: null },
             proposed: { subject: proposed, other: null },
           };
-          const summary = summarizePendingTime(pendingTime('person', [pendingRequest(drawn, 0)]));
+          const summary = summarizePendingTime(pendingTime('person', [pendingRequest(drawn, 0, 'uncut')]));
           const legacyDays = daysOf(legacy);
           const proposedDays = proposed ? daysOf(proposed) : [];
           const first = legacyDays[0];
@@ -143,7 +156,7 @@ describe('„Vorgemerkte Zeit“', () => {
                     ),
                 );
           expect(summary.days).toEqual(expected);
-          expect(summary.beforeMinutes).toBe(legacy.workMinutes);
+          expect(summary.beforeMinutes).toBe(legacyDays.length === 1 ? legacy.workMinutes : 0);
         },
       ),
       {
@@ -187,8 +200,9 @@ describe('„Vorgemerkte Zeit“', () => {
           const summary = summarizePendingTime(
             pendingTime('person', [], { submissions: pending, accepted: accepted.flatMap(factsOf) }),
           );
-          const minutes = (list: readonly { minutes: number }[]) =>
-            list.reduce((sum, time) => sum + time.minutes, 0);
+          // An entry ends only time of its own Berlin day.
+          const minutes = (list: typeof times) =>
+            list.reduce((sum, time) => sum + (daysOf(time).length === 1 ? time.minutes : 0), 0);
           expect(summary.submissionCount).toBe(pending.length);
           expect(summary.beforeMinutes).toBe(minutes(accepted));
           expect(summary.proposedMinutes).toBe(minutes(accepted) + minutes(submitted));
