@@ -84,6 +84,37 @@ for (const [change, answer] of [
   });
 }
 
+test('a tap in the millisecond in which the watch for a refresh starts keeps the focus from jumping', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-01-05T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-05T10:00:10Z'));
+  // The clock stands still, so the tap gets exactly the time at which the watch started.
+  await page.evaluate(() => {
+    const observe = MutationObserver.prototype.observe;
+    MutationObserver.prototype.observe = function (target, options) {
+      observe.call(this, target, options);
+      const active = document.activeElement;
+      if (target !== document.body || !(active instanceof HTMLElement)) return;
+      if (document.querySelector('[role="dialog"]') || !active.closest('[data-focus-key]')) return;
+      MutationObserver.prototype.observe = observe;
+      document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      active.blur();
+      document.title = 'getippt';
+    };
+  });
+  await answerDialog(page, /08:00/, 'Löschen');
+  await page.clock.runFor(500);
+  await expect(page).toHaveTitle('getippt');
+  await refresh(page);
+  await expect(block(page, 'Dienstag', /08:00/)).toHaveCount(0);
+  await page.clock.runFor(3_000);
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+    'The tapped page keeps the focus.',
+  ).toBe(true);
+});
+
 test('a dialog opened after a tap ended the return to a deleted block does not take that return up', async ({
   page,
 }) => {
