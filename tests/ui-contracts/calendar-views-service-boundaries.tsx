@@ -1,7 +1,7 @@
 import type { updatePlanningCalendarEntry as ServerUpdatePlanning } from '@/lib/planning/actions';
 import type { updateJob as ServerUpdateJob } from '@/lib/jobs/actions';
 import type { PlanningConflict } from '@/lib/planning/types';
-import { unexpectedWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { reviewTimeCorrectionContract } from './time-approval-boundaries';
 
 /**
@@ -102,9 +102,15 @@ export async function submitTimeCorrection(input: unknown): Promise<unknown> {
 }
 // `@/lib/time-corrections/actions` for the correction approval card.
 export const reviewTimeCorrection = reviewTimeCorrectionContract;
-export const reviewTimeCorrectionsBatch = unexpectedWrite;
+export async function reviewTimeCorrectionsBatch(input: unknown) {
+  const refusal = await holdWrite('review-time-corrections-batch', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
 export const withdrawTimeCorrection = unexpectedWrite;
-export const resubmitTimeCorrection = unexpectedWrite;
+export async function resubmitTimeCorrection(input: unknown) {
+  const refusal = await holdWrite('resubmit-time-correction', input);
+  return refusal ? { success: false, error: refusal } : { success: true };
+}
 export function parkWorkTarget(input: unknown): Promise<Result> {
   return hold({ kind: 'park', id: 'park', input });
 }
