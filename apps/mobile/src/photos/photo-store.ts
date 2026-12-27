@@ -1,4 +1,4 @@
-import { NO_ACCESS } from '@/reports/report-access';
+import { NO_ACCESS, refusePhoto } from '@/reports/report-access';
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
@@ -76,16 +76,12 @@ const move = async (
   state: PhotoState,
   reason = '',
 ): Promise<void> => {
+  if (reason === NO_ACCESS)
+    return refusePhoto(database, userId, organizationId, documentId, new Date().toISOString());
   await database.run(
     "UPDATE photos SET state = ?, reason = NULLIF(?, '') WHERE document_id = ? AND user_id = ? AND organization_id = ?",
     [state, reason, documentId, userId, organizationId],
   );
-  if (reason === NO_ACCESS)
-    await database.run(
-      `UPDATE reports SET state='stopped',reason=?,since=? WHERE user_id=? AND organization_id=?
-     AND report_id=(SELECT report_id FROM photos WHERE document_id=?) AND reason IS NOT ?1`,
-      [NO_ACCESS, new Date().toISOString(), userId, organizationId, documentId],
-    );
 };
 const editable = `document_id = ? AND user_id = ? AND organization_id = ?
             AND (report_id IS NULL OR EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state <> 'sent' AND reason IS NOT ?))`;
@@ -175,7 +171,9 @@ export function createPhotoStore(device: DeviceStore) {
     uploading: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'uploading'),
     registered: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'registered'),
     stop: (owner: Owner, documentId: string, reason: string): Promise<void> =>
-      change(owner, documentId, 'stopped', reason),
+      reason === NO_ACCESS
+        ? device.revokeReports(owner, documentId)
+        : change(owner, documentId, 'stopped', reason),
     /**
      * Storage holds the bytes: the registration goes into the box in the same step. Its id is the photo's,
      * so a photo has one registration, and a later yes settles an earlier refusal on the server.

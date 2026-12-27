@@ -180,7 +180,7 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
-  const reports = createReportAccess(parts);
+  const reports = createReportAccess(parts, inTransaction);
   /** Everything runs one after the other: the connection is shared, so a transaction would take in others' writes. */
   const inTurn = createQueue();
 
@@ -245,10 +245,10 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
   }
 
   return {
-    revokeReports: (binding: Binding) =>
+    revokeReports: (binding: Pick<Binding, 'userId' | 'organizationId'>, documentId?: string) =>
       inTurn(async () => {
         // A locked secure store still leaves the in-memory refusal for this process.
-        await reports.revoke(binding).catch(() => undefined);
+        await reports.revoke(binding, documentId).catch(() => undefined);
         await run(reports.apply);
       }),
     useReports: <T>(work: (database: Database) => Promise<T>) =>

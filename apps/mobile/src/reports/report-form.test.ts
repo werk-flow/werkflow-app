@@ -118,6 +118,8 @@ test('the server takes every field of every kind, and never what belongs to anot
             {
               ...EVERYTHING,
               title: 'Alles',
+              nextVisitAt: '15.1.2027',
+              'nextVisitAt.time': '1000',
               visitStartedAt: '24.12.2026',
               'visitStartedAt.time': '0730',
               instructionItemId: id(5),
@@ -136,6 +138,7 @@ test('the server takes every field of every kind, and never what belongs to anot
       authorId: id(6),
       content: {
         instructionItemId: id(5),
+        nextVisitAt: '2027-01-15T09:00:00.000Z',
         requiresSignature: true,
         // Typed before the person changed the kind: nothing typed is lost.
         performedWork: 'Ausgeführte Arbeiten',

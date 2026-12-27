@@ -154,7 +154,7 @@ export function createReports({
   const unwritten = new Map<string, OpenReport>();
   let writing: Promise<boolean> | null = null;
   /** What its person deleted. A page takes letters until it is gone, and none may bring the report back. */
-  const deleted = new Set<string>();
+  const deleted = new Map<string, 'removing' | 'done'>();
   async function drain(): Promise<boolean> {
     let stored = true;
     let isNew = false;
@@ -196,7 +196,10 @@ export function createReports({
 
   // The editor can unmount while a photo is being converted. Keep its outstanding
   // files with the draft until they are stored or its owner deletes the draft.
-  const imports = new Map<string, { pending: number; left: readonly TakenPhoto[] }>();
+  const imports = new Map<
+    string,
+    { pending: number; left: readonly TakenPhoto[]; report: OpenReport | undefined }
+  >();
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
   function importOf({ owner, reportId }: OpenReport) {
     return imports.get(importKey(owner, reportId));
@@ -213,7 +216,7 @@ export function createReports({
       return { problem: ok ? null : 'not_saved', left: [] };
     }
     const key = importKey(first.owner, first.reportId);
-    const batch = imports.get(key) ?? { pending: 0, left: [] };
+    const batch = imports.get(key) ?? { pending: 0, left: [], report };
     batch.pending++;
     imports.set(key, batch);
     set({});
@@ -270,6 +273,10 @@ export function createReports({
       const held = state.reports?.filter((report) => report.jobId === jobId) ?? [];
       const draft = held.findLast((report) => report.state === 'draft' && report.form);
       if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
+      // A failed first write has no row yet. Its retry still belongs to this editor.
+      for (const { report } of imports.values())
+        if (report?.jobId === jobId && keyOf(report.owner) === keyOf(owner) && !isListed(report.reportId))
+          return report;
       return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
     },
     write,
@@ -325,7 +332,11 @@ export function createReports({
       const report = reports.find((candidate) => candidate.reportId === reportId);
       return report?.form ? { owner, reportId, jobId: report.jobId, form: report.form } : null;
     },
-    resend: (reportId: string): Promise<boolean> => change((owner) => store.release(owner, reportId)),
+    resend(reportId: string): Promise<boolean> {
+      const owner = ownerNow();
+      if (!owner || imports.has(importKey(owner, reportId))) return Promise.resolve(false);
+      return change((current) => store.release(current, reportId));
+    },
     async remove(reportId: string): Promise<boolean> {
       const binding = session.binding();
       if (!binding || session.isOutdated() || deleted.has(reportId)) return false;
@@ -334,7 +345,7 @@ export function createReports({
       const key = importKey(owner, reportId);
       const batch = imports.get(key);
       if (batch?.pending) return false;
-      deleted.add(reportId);
+      deleted.set(reportId, 'removing');
       unwritten.delete(reportId);
       await writing;
       const removed =
@@ -346,8 +357,10 @@ export function createReports({
             batch?.left.map((photo) => photo.source),
           ),
         ));
-      if (removed) imports.delete(key);
-      else deleted.delete(reportId);
+      if (removed) {
+        deleted.set(reportId, 'done');
+        imports.delete(key);
+      } else if (deleted.get(reportId) === 'removing') deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },
@@ -376,7 +389,7 @@ export function createReports({
       const report = arrivedSchema.parse(operation.payload);
       const binding = session.binding();
       return () => {
-        deleted.add(report.reportId);
+        deleted.set(report.reportId, 'done');
         unwritten.delete(report.reportId);
         if (!binding || !session.isLive(binding) || keyOf(owner) !== state.person) return;
         set({ arrived: [...state.arrived, report] });

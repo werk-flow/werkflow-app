@@ -470,6 +470,8 @@ test('a picture retried after a failed first write never leaves without a report
   };
   const { left } = await reports.addPhotos(report, [cached()]);
   expect(left).toHaveLength(1);
+  await reports.left();
+  expect(reports.opening(WORK)).toEqual(report);
   phone.database.phone.meddle = () => undefined;
   await reports.savePhotos(left);
   await photos.send();
@@ -751,4 +753,97 @@ test('only the author can give up a failed import and save the text on its own',
   expect(await reports.finish(report)).toBe(true);
   await quiet();
   await arrivedOnce(running, report.reportId, 0);
+});
+
+test('a failed removal cannot undo a concurrent acceptance', async () => {
+  const running = await queued();
+  const { reports, reportStore, report, id } = running;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const remove = reportStore.remove;
+  reportStore.remove = async (...args) => {
+    started.resolve();
+    await resume.promise;
+    await remove(...args);
+  };
+  const removed = reports.remove(id);
+  await started.promise;
+  await running.operations.send();
+  resume.resolve();
+  expect(await removed).toBe(false);
+  expect(running.arrivals).toEqual([JOB]);
+  expect(await reports.write(report)).toBe(false);
+  expect(await stands(running)).toEqual([]);
+});
+
+test('a locked refusal marker cannot prevent SQLite from keeping a new refusal', async () => {
+  const { phone } = await saved(1);
+  const read = phone.database.parts.readRefusals;
+  phone.database.parts.readRefusals = async () => {
+    throw new Error('locked');
+  };
+  phone.server.members.delete(anna.userId);
+  phone.server.away = false;
+  const next = app(phone);
+  await next.signIn('anna');
+  expect(next.session.state()).toMatchObject({ status: 'signedOut', reason: 'forbidden' });
+  phone.database.parts.readRefusals = read;
+  phone.server.members.add(anna.userId);
+  const back = app(phone);
+  await back.signIn('anna');
+  expect(await stands(back)).toEqual([['stopped', 'forbidden']]);
+  expect(phone.server.documents).toEqual([]);
+});
+
+test.each(['ticket', 'registration', 'registration with failed settlement'])(
+  'a forbidden %s holds sibling photos',
+  async (step) => {
+    const running = await saved(2);
+    const { phone, store } = running;
+    const [first] = await store.read(anna);
+    if (!first) throw new Error('No photo');
+    let refused = false;
+    phone.server.reply = (what) => {
+      if (refused || what !== (step === 'ticket' ? 'POST uploads' : 'operations')) return undefined;
+      refused = true;
+      return step === 'ticket'
+        ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+        : answer(first.documentId, { code: 'forbidden' });
+    };
+    let failed = false;
+    phone.database.phone.meddle = (sql) => {
+      if (step !== 'registration' && !failed && refused && sql.startsWith('UPDATE photos SET state')) {
+        failed = true;
+        throw new Error('busy');
+      }
+    };
+    await signalBack(running);
+    await running.comeBack();
+    expect(refused).toBe(true);
+    expect(failed).toBe(step !== 'registration');
+    expect(phone.server.asked.filter(({ what }) => what === 'PUT')).toHaveLength(step === 'ticket' ? 0 : 1);
+    expect(await stands(running)).toEqual([['stopped', 'forbidden']]);
+    expect(phone.server.documents).toEqual([]);
+  },
+);
+
+test('resend cannot release an edited draft, even with retryable imports', async () => {
+  const { phone, reports, report, id, cached } = await writing(0);
+  phone.disk.meddle = (step) => {
+    if (step === 'keep') throw new Error('full');
+  };
+  await reports.addPhotos(report, [cached()]);
+  expect(await reports.resend(id)).toBe(false);
+  await reports.discardPhotos(report);
+  expect(await reports.resend(id)).toBe(false);
+});
+
+test('a future field inside texts holds the whole draft', async () => {
+  const running = await saved(1);
+  await running.device.use((db) =>
+    db.exec("UPDATE reports SET form=json_set(form,'$.texts.extraWork','Neue Leistung')"),
+  );
+  await signalBack(running);
+  expect(running.phone.server.documents).toEqual([]);
+  expect((await running.reportStore.read(anna))[0]?.form).toBeNull();
 });
