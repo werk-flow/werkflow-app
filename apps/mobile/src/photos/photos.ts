@@ -211,13 +211,16 @@ export function createPhotos({
   const send = createPasses(session, async (binding, owner) => {
     await tidy();
     let breaks = 0;
-    for (const photo of (await store.read(owner)).sort((a, b) => turnOf(a) - turnOf(b))) {
+    const photos = await store.read(owner);
+    // A previous registration can stop the whole report, including its next picture.
+    if (photos.some((photo) => photo.state === 'uploaded' && !photo.held)) await sendOperations();
+    for (const photo of photos.sort((a, b) => turnOf(a) - turnOf(b))) {
       if (photo.held || (photo.state !== 'saved' && photo.state !== 'uploading')) continue;
       const step = await sendOne(binding, owner, photo);
       brokeOff.delete(photo.documentId);
       if (step === 'broke_off') brokeOff.add(photo.documentId);
       breaks = step === 'broke_off' ? breaks + 1 : 0;
-      void sendOperations();
+      await sendOperations();
       if (step === 'wait' || breaks === BREAKS_THAT_END_A_PASS || session.visit() === null) break;
     }
     await tidy();

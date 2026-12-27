@@ -215,7 +215,8 @@ export function createReportStore(device: DeviceStore) {
     release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find((row) => row.reportId === id);
-        if (!report?.form || report.reason === NO_ACCESS) throw new Error('Report unavailable');
+        if (!report?.form || report.reason === NO_ACCESS || (!snapshot && report.state === 'draft'))
+          throw new Error('Report unavailable');
         if (
           snapshot &&
           !(await database.first(`SELECT 1 FROM reports WHERE ${MINE} AND state = 'draft' AND form = ?`, [

@@ -41,7 +41,7 @@ test('every kind of work counts the same way, for its person and by organization
     { kind: 'photos', here: 0, elsewhere: 1, sendable: 0 },
   ]);
   // A draft goes once its person saved it, and its photo with it.
-  await reportStore.release(elsewhere, REPORT);
+  await reportStore.release(elsewhere, REPORT, form);
   expect(await work.count(elsewhere)).toEqual([
     { kind: 'time', here: 0, elsewhere: 1, sendable: 0 },
     { kind: 'reports', here: 1, elsewhere: 0, sendable: 1 },
@@ -79,7 +79,7 @@ test('a refused picture prevents the question from offering a send that cannot h
     },
     'file:///cache/source.jpg',
   );
-  await reportStore.release(anna, REPORT);
+  await reportStore.release(anna, REPORT, form);
   await photoStore.stop(anna, documentId, 'invalid');
   expect(await work.count(anna)).toEqual([
     { kind: 'reports', here: 1, elsewhere: 0, sendable: 0 },
@@ -93,7 +93,7 @@ test('before the organization is known only a released report can be sent', asyn
   const unknown = { ...anna, organizationId: '' };
   await reportStore.write(anna, { reportId: REPORT, jobId: JOB, form });
   expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 0 }]);
-  await reportStore.release(anna, REPORT);
+  await reportStore.release(anna, REPORT, form);
   expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 1 }]);
   await reportStore.stop(anna, REPORT, 'forbidden');
   expect(await work.count(unknown)).toMatchObject([{ kind: 'reports', sendable: 0 }]);
@@ -121,7 +121,7 @@ test('handover counts unreadable and expired envelopes without suggesting a send
   const { reportStore, work, device } = app();
   const form = newReportForm(REPORT, 'Auftrag 1', new Date(0), null);
   await reportStore.write(anna, { reportId: REPORT, jobId: JOB, form });
-  await reportStore.release(anna, REPORT);
+  await reportStore.release(anna, REPORT, form);
   const [released] = await reportStore.read(anna);
   if (!released) throw new Error('Report missing');
   await device.use((db) => db.exec("UPDATE reports SET state='sent', since='2000-01-01T00:00:00Z'"));

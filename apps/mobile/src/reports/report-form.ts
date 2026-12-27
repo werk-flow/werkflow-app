@@ -28,6 +28,12 @@ const lineSchema = z.strictObject({
   quantity: z.string(),
   unit: z.enum(WORK_ARTIFACT_MEASUREMENT_UNITS),
 });
+const textKeys = new Set([
+  'instructionItemId',
+  ...[...COMMON_FIELDS, ...CUSTOMER_FIELDS, ...Object.values(KIND_FIELDS).flat()].flatMap(({ key, type }) =>
+    type === 'moment' ? [key, `${key}.time`] : [key],
+  ),
+]);
 /** What the form holds and the phone stores: each text as it was typed, also one that is no date yet. */
 export const reportFormSchema = z.strictObject({
   version: z.literal(1).optional(),
@@ -36,7 +42,10 @@ export const reportFormSchema = z.strictObject({
   jobLabel: z.string(),
   kind: z.enum(WORK_ARTIFACT_KINDS),
   visibility: z.enum(['internal_only', 'customer_facing']),
-  texts: z.record(z.string(), z.string()),
+  texts: z.record(
+    z.string().refine((key) => textKeys.has(key)),
+    z.string(),
+  ),
   lines: z.array(lineSchema),
   /** The camera or the library is open for it. Android may end the app meanwhile and keeps the picture. */
   picking: z.boolean().optional(),
@@ -147,6 +156,11 @@ export function checkedForm(form: ReportForm, savedAt?: string): CheckedForm {
     const { value, problem } = valueOf(field, form.texts);
     if (problem) problems[field.key] = problem;
     else if (value !== undefined) values[field.key] = value;
+  }
+  // Like savedContent on the web, keep a complete next visit after a kind switch.
+  if (form.kind !== 'work_report') {
+    const next = typedInstant(form.texts.nextVisitAt ?? '', form.texts['nextVisitAt.time'] ?? '');
+    if (next) values.nextVisitAt = next;
   }
   const { title: titled = '', capturedAt: captured, ...contents } = values;
   // As on the web, an empty „Erfasst am“ is this moment.

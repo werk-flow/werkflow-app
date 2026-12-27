@@ -1528,7 +1528,7 @@ test('an Arbeitsnachweis is asked about without any time, and stays on the phone
   };
   const from = { ask, askUnsaved, leave: () => undefined };
   expect(await leaving({ scope: 'organization', to: OTHER_ORGANIZATION, ...from })).toBe(true);
-  await reportStore.release(anna, REPORT);
+  await reportStore.release(anna, REPORT, form);
   expect(await leaving({ scope: 'person', askRunning, ...from, leave: session.signOutHere })).toBe(true);
   expect(questions).toEqual([
     {

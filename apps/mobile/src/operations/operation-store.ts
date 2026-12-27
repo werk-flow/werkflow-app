@@ -1,3 +1,5 @@
+import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
+import { NO_ACCESS } from '@/reports/report-access';
 import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import { maySendOperation } from '@/reports/report-send';
@@ -88,24 +90,34 @@ export function createOperationStore(device: DeviceStore) {
       answer: OperationAnswer,
       rule: AnswerRule | undefined,
     ): Promise<void> =>
-      device.use(async (database) => {
-        let notify: (() => void) | undefined;
-        await inTransaction(database, async () => {
-          const wish = await rule?.(database, owner, operation, answer);
-          if (typeof wish === 'function') notify = wish;
-          const key = [operation.operationId, owner.userId, owner.organizationId];
-          const where = 'WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
-          if (answer.means === 'done' || wish === 'drop')
-            await database.run(`DELETE FROM operations ${where}`, key);
-          else
-            await database.run(`UPDATE operations SET state = ?, answer = ? ${where}`, [
-              answer.means,
-              JSON.stringify({ outcome: answer.outcome, code: answer.code }),
-              ...key,
-            ]);
-        });
-        notify?.();
-      }),
+      device
+        .use(async (database) => {
+          let notify: (() => void) | undefined;
+          await inTransaction(database, async () => {
+            const wish = await rule?.(database, owner, operation, answer);
+            if (typeof wish === 'function') notify = wish;
+            const key = [operation.operationId, owner.userId, owner.organizationId];
+            const where = 'WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
+            if (answer.means === 'done' || wish === 'drop')
+              await database.run(`DELETE FROM operations ${where}`, key);
+            else
+              await database.run(`UPDATE operations SET state = ?, answer = ? ${where}`, [
+                answer.means,
+                JSON.stringify({ outcome: answer.outcome, code: answer.code }),
+                ...key,
+              ]);
+          });
+          notify?.();
+        })
+        .catch(async (error: unknown) => {
+          if (
+            operation.kind === DOCUMENT_REGISTER_KIND &&
+            answer.means === 'refused' &&
+            answer.code === NO_ACCESS
+          )
+            await device.revokeReports(owner, operation.operationId);
+          else throw error;
+        }),
   };
 }
 
