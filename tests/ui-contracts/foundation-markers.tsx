@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CalendarCog,
   CheckCheck,
+  BookCheck,
   CircleDashed,
   ClipboardCheck,
   Clock,
@@ -109,6 +110,7 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
+  Buchhaltung: BookCheck,
   Großhändler: Truck,
   Zeiterfassung: Clock,
 };

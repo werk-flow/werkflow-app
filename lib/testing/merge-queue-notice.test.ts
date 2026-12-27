@@ -24,7 +24,7 @@ done
 answer() { if test -e "$STUB/$1"; then jq -r "$filter" "$STUB/$1"; else echo 'HTTP 502' >&2; exit 1; fi; }
 case "$*" in
   'api graphql '*) answer pr.json ;;
-  *'/actions/runs/9/jobs?'*) answer jobs.json ;;
+  *'/actions/runs/9/attempts/2/jobs?'*) answer jobs.json ;;
   *'--method POST repos/owner/repo/issues/'*'/comments'*) ;;
   *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
@@ -56,11 +56,11 @@ function pullRequest(state: string, queuedSha?: string, stateAhead = 'AWAITING_C
   );
 }
 
-function jobs(list: { name: string; conclusion: string }[]) {
+function jobs(list: { name: string; conclusion: string; steps?: { name: string; conclusion: string }[] }[]) {
   writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs: list }));
 }
 
-function comment(branch = `gh-readonly-queue/main/pr-442-${'b'.repeat(40)}`) {
+function comment(branch = `gh-readonly-queue/main/pr-442-${'b'.repeat(40)}`, conclusion = 'failure') {
   return notice.runStep('notice', 'Comment on the PR', {
     env: {
       PATH: `${stub}:${process.env.PATH}`,
@@ -70,19 +70,25 @@ function comment(branch = `gh-readonly-queue/main/pr-442-${'b'.repeat(40)}`) {
       QUEUE_BRANCH: branch,
       RUN_SHA,
       RUN_ID: '9',
+      RUN_ATTEMPT: '2',
+      CONCLUSION: conclusion,
       RUN_URL,
     },
   });
 }
 
-test('only a failed or timed out run of CI on a merge queue entry comments', () => {
+test('the notice inspects failed, timed out and cancelled queue runs', () => {
   // The branch filter keeps every other CI run from starting a run that only skips.
   expect(notice.at('on')).toEqual({
     workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['gh-readonly-queue/**'] },
   });
+  expect(notice.step('notice', 'Comment on the PR').env).toMatchObject({
+    CONCLUSION: '${{ github.event.workflow_run.conclusion }}',
+    RUN_ATTEMPT: '${{ github.event.workflow_run.run_attempt }}',
+  });
   const condition = notice.text('jobs', 'notice', 'if').replace(/\s+/g, ' ');
   expect(condition).toBe(
-    "github.event.workflow_run.event == 'merge_group' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out')",
+    "github.event.workflow_run.event == 'merge_group' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'timed_out' || github.event.workflow_run.conclusion == 'cancelled')",
   );
 });
 
@@ -117,6 +123,34 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
     'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone',
   );
   expect(body).toContain('`bun scripts/ci/queue-pr.ts 442`');
+});
+
+// Cleanup can cancel a run even after a component failed, and a stop job can be cancelled by its own request.
+test.each([
+  ['skipped', undefined],
+  ['failure', 'failure'],
+  ['success', 'success'],
+  ['cancelled', 'success'],
+])(
+  'a cancelled run comments only on a successful cancel step, got job %s and step %s',
+  (conclusion, step) => {
+    pullRequest('OPEN');
+    const steps = step === undefined ? [] : [{ name: 'Cancel failed queue run', conclusion: step }];
+    jobs([
+      { name: 'Component contracts 4', conclusion: 'failure' },
+      { name: 'stop-components', conclusion, steps },
+      { name: 'Browser 1', conclusion: 'cancelled' },
+      { name: 'Check', conclusion: 'failure' },
+    ]);
+    expect(comment(undefined, 'cancelled').passed).toBe(true);
+    if (step === 'success') expect(read('comment')).toContain('- `Component contracts 4`');
+    else expect(read('comment')).toBe('');
+  },
+);
+
+test('a cancelled run with unreadable jobs fails the notice without guessing who cancelled it', () => {
+  expect(comment(undefined, 'cancelled').passed).toBe(false);
+  expect(read('comment')).toBe('');
 });
 
 test('a PR still queued on the failed commit hears of it, since the queue is about to take it out', () => {

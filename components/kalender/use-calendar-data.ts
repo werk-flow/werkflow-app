@@ -84,7 +84,7 @@ export function useCalendarData({
   const { contextsFailed, parkingContexts, parkingContextsRef, fetchParkingContexts, readParkingContexts } =
     useParkingContexts({ ...parkingOptions, organizationId });
 
-  useRealtimeRouterRefresh({ tables: ['organization_members', 'profiles', 'organization_settings'] });
+  useRealtimeRouterRefresh({ tables: ['organization_members', 'profile_signals', 'organization_settings'] });
   useLiveView<null>({
     tables: ['work_blockers'],
     read: async ({ onlyEvents }) =>

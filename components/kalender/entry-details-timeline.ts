@@ -3,6 +3,7 @@
 // validation of an edited work block.
 
 import {
+  addLocalDays,
   formatBerlinLocalDate,
   formatBerlinLocalDateTime,
   isSameLocalDay,
@@ -12,7 +13,8 @@ import { entryBusinessDate } from '@werkflow/domain/time-entries';
 import { buildDateFromSegments } from '@/lib/ui/date-segments';
 import { toLocalDateString } from '@/lib/utils';
 import { sortTimeEntries } from '@/lib/time-tracking/effective-entries';
-import type { TimeEntry, WorkSessionBreak } from '@/lib/time-tracking/types';
+import { closesDayBefore } from '@/lib/time-tracking/work-sessions';
+import type { TimeEntry, TimeEntryType, WorkSessionBreak } from '@/lib/time-tracking/types';
 import { validateSingleEntryNoOverlap } from '@/lib/time-tracking/validation';
 import { describeTimeValidationFailure } from '@/lib/time-tracking/validation-messages';
 
@@ -105,14 +107,27 @@ export function pickedBlockDay(picked: Date, shown: Date | null): Date | undefin
  * The time on the picked day, with its Berlin wall time and its seconds. A
  * repeated autumn time takes the UTC offset of the recorded one, by default
  * the time itself. On its own day the time stays as it is, and back on the
- * recorded day and minute it is the recorded instant.
+ * recorded day and minute it is the recorded instant. Month drag already
+ * supplies a civil date, so only the dialog supplies an entry type.
  */
-export function applyDatePart(time: Date, picked: Date, recordedAt: Date | string = time): Date {
-  const day = toLocalDateString(picked);
+export function applyDatePart(
+  time: Date,
+  picked: Date,
+  recordedAt: Date | string = time,
+  entryType?: TimeEntryType,
+): Date {
+  const pickedDay = toLocalDateString(picked);
+  const closing = entryType && closesDayBefore({ entryType, timestamp: time.toISOString() });
+  const day = closing ? addLocalDays(pickedDay, 1) : pickedDay;
   const wallTime = formatBerlinLocalDateTime(time);
   if (wallTime.slice(0, 10) === day) return time;
   const movedWallTime = `${day}T${wallTime.slice(11)}`;
-  if (movedWallTime === formatBerlinLocalDateTime(recordedAt)) return new Date(recordedAt);
+  if (movedWallTime === formatBerlinLocalDateTime(recordedAt)) {
+    const recorded = new Date(recordedAt);
+    // 00:00 and 00:00:30 show the same minute but can close different days.
+    if (!entryType || entryBusinessDate({ entryType, timestamp: recorded.toISOString() }) === pickedDay)
+      return recorded;
+  }
   const moved = resolveWallTimeAtOffsetOf(movedWallTime, recordedAt);
   return moved ? new Date(moved.getTime() + (time.getTime() % 60_000)) : time;
 }
@@ -121,8 +136,8 @@ export function moveBreakToDay(workBreak: EditableBreak, picked: Date): Editable
   const { breakStart, breakEnd, breakStartEntry, breakEndEntry } = workBreak;
   return {
     ...workBreak,
-    breakStart: applyDatePart(breakStart, picked, breakStartEntry?.timestamp),
-    breakEnd: breakEnd && applyDatePart(breakEnd, picked, breakEndEntry?.timestamp),
+    breakStart: applyDatePart(breakStart, picked, breakStartEntry?.timestamp, 'break_start'),
+    breakEnd: breakEnd && applyDatePart(breakEnd, picked, breakEndEntry?.timestamp, 'break_end'),
   };
 }
 
@@ -198,6 +213,10 @@ type EntryTimelineDraft = {
   clockOutId?: string | undefined;
 };
 
+function endsOnDay(entryType: 'clock_out' | 'break_end', end: Date, day: string): boolean {
+  return entryBusinessDate({ entryType, timestamp: end.toISOString() }) === day;
+}
+
 /**
  * Returns the German message of the first violated rule, or null when valid. A break that the person
  * clocked out of ends with the work, at the clock-out as edited.
@@ -233,6 +252,8 @@ export function validateEntryDetailsTimeline({
     return null;
   }
 
+  const day = formatBerlinLocalDate(referenceDay);
+  const recorded = dayEntries.filter((entry) => !entry.isProvisionalCorrection);
   const sortedBreaks = [...displayedBreaks].sort((a, b) => a.breakStart.getTime() - b.breakStart.getTime());
 
   let previousBreakEnd: Date | null = null;
@@ -255,9 +276,7 @@ export function validateEntryDetailsTimeline({
       return 'Pausenende kann nicht in der Zukunft liegen.';
     }
 
-    // An end at midnight still closes the day before.
-    const endDay = entryBusinessDate({ entryType: 'break_end', timestamp: breakEnd.toISOString() });
-    if (endDay !== formatBerlinLocalDate(referenceDay)) {
+    if (!endsOnDay('break_end', breakEnd, day)) {
       return 'Pausenzeiten müssen innerhalb desselben Tages liegen.';
     }
 
@@ -279,14 +298,14 @@ export function validateEntryDetailsTimeline({
 
     const end = workBreak.breakEndEntry;
     if (end && workBreak.breakEnd && Date.parse(end.timestamp) !== breakEnd.getTime()) {
-      const clockOuts = dayEntries
+      const clockOuts = recorded
         .filter((entry) => entry.entryType === 'clock_out')
         .map((entry) =>
           entry.id === clockOutId && editedClockOut
             ? { ...entry, timestamp: editedClockOut.toISOString() }
             : entry,
         );
-      const overlap = validateSingleEntryNoOverlap(clockOuts, breakEnd, end, dayEntries);
+      const overlap = validateSingleEntryNoOverlap(clockOuts, breakEnd, end, recorded);
       if (!overlap.valid) return describeTimeValidationFailure(overlap.failure);
     }
 
@@ -296,6 +315,9 @@ export function validateEntryDetailsTimeline({
 
     previousBreakEnd = breakEnd;
   }
+
+  if (editedClockIn && editedClockOut && !endsOnDay('clock_out', editedClockOut, day))
+    return describeTimeValidationFailure({ error: 'manual_entries_span_days' });
 
   return null;
 }
