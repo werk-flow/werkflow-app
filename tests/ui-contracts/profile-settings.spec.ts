@@ -209,7 +209,7 @@ test('a refresh whose session was refused empties the profile', async ({ page })
   await expect(page.getByRole('button', RETRY)).toHaveCount(2);
 });
 
-test('both retries of a failed profile share one browser read', async ({ page }) => {
+async function holdPictureRetry(page: Page) {
   await page.addInitScript(() => {
     window.profileWithoutServerRead = true;
   });
@@ -223,11 +223,34 @@ test('both retries of a failed profile share one browser read', async ({ page })
   const picture = page.getByRole('alert').filter({ hasText: 'Dein Profilbild' }).getByRole('button', RETRY);
   const name = page.getByRole('alert').filter({ hasText: 'Dein Name' }).getByRole('button', RETRY);
   await picture.click();
+  await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
+  return { picture, name };
+}
+
+test('both retries of a failed profile share one browser read', async ({ page }) => {
+  const { picture, name } = await holdPictureRetry(page);
   await name.click();
   await expect(picture).toBeDisabled();
   await expect(name).toBeDisabled();
   expect(await page.evaluate(() => window.profileWorld.releaseReads.length)).toBe(1);
   await page.evaluate(() => window.profileWorld.releaseReads[0]?.());
+  await expect(firstName(page)).toHaveValue('Mara');
+});
+
+test('a new shell failure lets the other group retry before the obsolete read settles', async ({ page }) => {
+  const { picture, name } = await holdPictureRetry(page);
+  await page.getByRole('button', { name: 'Profil nicht verfügbar' }).click();
+  await expect(picture).toBeEnabled();
+  await page.evaluate(() => {
+    window.profileWorld.holdRead = false;
+  });
+  await name.click();
+  await expect(firstName(page)).toHaveValue('Mara');
+  await page.evaluate(() => {
+    window.profileWorld.row.first_name = 'Alt';
+    window.profileWorld.releaseReads[0]?.();
+  });
+  await firstName(page).focus();
   await expect(firstName(page)).toHaveValue('Mara');
 });
 
