@@ -2,11 +2,16 @@
 
 import { useRef, useState } from 'react';
 
-import { InvoiceReleaseFrame } from '@/components/settings/invoice-settings-parts';
+import {
+  InvoiceReleaseFrame,
+  RELEASE_GROUP,
+  RELEASE_NOTE_ID,
+  RELEASE_READ_GROUP,
+} from '@/components/settings/invoice-settings-parts';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
+import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { useServerAction } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { describeFailure } from '@werkflow/copy/action-messages';
@@ -30,20 +35,14 @@ function changedMessage(required: boolean, returned: number): string {
   return `Rechnungen brauchen keine Freigabe mehr. ${drafts}.`;
 }
 
+type ReleaseProps = { organizationId: string; required: boolean; canEdit: boolean };
+
 /**
  * „Rechnungen brauchen Freigabe“: the Admin turns it on or off, and the
  * change saves at once; Büro reads it. While it is on, it says that turning
  * it off returns the waiting invoices; the list counts them live.
  */
-export function InvoiceReleaseSetting({
-  organizationId,
-  required,
-  canEdit,
-}: {
-  organizationId: string;
-  required: boolean;
-  canEdit: boolean;
-}) {
+function InvoiceReleaseSetting({ organizationId, required, canEdit }: ReleaseProps) {
   const { showBanner } = useBanner();
   const [failure, setFailure] = useState<string | null>(null);
   const settle = useSettleOnChange(required);
@@ -65,18 +64,28 @@ export function InvoiceReleaseSetting({
   };
   return (
     <InvoiceReleaseFrame
-      canEdit={canEdit}
-      pending={<InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />}
       required={required}
+      pending={<InlinePending active={isPending || isSettling} label="Die Einstellung wird gespeichert" />}
+      failure={failure}
       checkbox={
-        <Checkbox
+        <ListCheckbox
           checked={required}
           disabled={!canEdit || isPending}
+          aria-describedby={RELEASE_NOTE_ID}
           onCheckedChange={(checked) => void change(checked === true)}
         />
       }
-    >
-      <ErrorText>{failure}</ErrorText>
-    </InvoiceReleaseFrame>
+    />
   );
+}
+
+export function releaseGroup({
+  organizationId,
+  required,
+  canEdit,
+}: ReleaseProps): FormGroupProps<typeof RELEASE_GROUP.id> {
+  const content = (
+    <InvoiceReleaseSetting organizationId={organizationId} required={required} canEdit={canEdit} />
+  );
+  return { ...(canEdit ? RELEASE_GROUP : RELEASE_READ_GROUP), state: { kind: 'read', content } };
 }

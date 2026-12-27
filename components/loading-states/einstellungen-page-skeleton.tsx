@@ -137,7 +137,7 @@ const SECTION_SKELETONS = {
       </SettingsCardSkeleton>
     </>
   ),
-  rechnungen: ({ canEdit }) => <InvoiceSettingsSkeleton canEdit={canEdit} />,
+  rechnungen: () => <InvoiceSettingsSkeleton />,
   grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
   mitarbeiter: () => (
     <>

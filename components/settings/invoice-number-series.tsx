@@ -2,9 +2,7 @@
 
 import { useState } from 'react';
 
-import { useKindSeriesGroup } from '@/components/settings/invoice-kind-series';
 import {
-  GroupCard,
   InvoiceCheckbox,
   NumberSeriesList,
   NumberSeriesRow,
@@ -13,7 +11,7 @@ import {
   SeriesActions,
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
-import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';
@@ -378,23 +376,11 @@ function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps)
   );
 }
 
-/** Another organization mounts new forms. */
-function numberSeriesGroup(props: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
-  const content = <NumberSeries key={props.organizationId} {...props} />;
-  return { ...(props.canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
-}
-
-/** Einstellungen → Rechnungen: the number series, and the series of each kind. Büro reads both. */
-export function InvoiceNumberSeriesSettings(props: NumberSeriesProps) {
-  const kinds = useKindSeriesGroup(props);
-  return (
-    <>
-      <GroupCard>
-        <FormGroupBody {...numberSeriesGroup(props)} primary={false} />
-      </GroupCard>
-      <GroupCard>
-        <FormGroupBody {...kinds} primary={false} />
-      </GroupCard>
-    </>
-  );
+export function numberSeriesGroup({
+  organizationId,
+  numbering,
+  canEdit,
+}: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
+  const content = <NumberSeries organizationId={organizationId} numbering={numbering} canEdit={canEdit} />;
+  return { ...(canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
 }
