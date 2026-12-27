@@ -70,7 +70,7 @@ const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_CO
   hideClientColumn: true,
 });
 
-const WORK = <WorkListSkeleton visibleColumns={WORK_COLUMNS} />;
+const WORK = <WorkListSkeleton rows={3} visibleColumns={WORK_COLUMNS} />;
 
 // Requests only appear when open, so leave their heading unnamed until the read settles.
 const REQUESTS = (

@@ -68,7 +68,7 @@ export default function MitarbeiterDetailLoading() {
             // One digit wide and unseen: the count decides whether the step wraps on a narrow phone.
             count={'\u2007'}
             action={{ label: 'Erstellen', icon: Plus, loading: true }}
-            state={{ kind: 'loading', skeleton: <WorkListSkeleton /> }}
+            state={{ kind: 'loading', skeleton: <WorkListSkeleton rows={5} /> }}
           />
         </DetailColumns>
       </PageBody>

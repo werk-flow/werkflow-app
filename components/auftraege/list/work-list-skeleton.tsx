@@ -10,7 +10,14 @@ import { AuftraegeTableSkeleton } from './unified-auftraege-table-skeleton';
 import { WorkStatusTabs } from './work-status-tabs';
 
 /** The work of a customer or a person while the page loads. It loads no row menu and no dialog. */
-export function WorkListSkeleton({ visibleColumns }: { visibleColumns?: AuftraegeColumnId[] }) {
+export function WorkListSkeleton({
+  rows,
+  visibleColumns,
+}: {
+  /** As many as the page usually lists, so the sections below it hold still. */
+  rows: number;
+  visibleColumns?: AuftraegeColumnId[];
+}) {
   return (
     <div className="min-w-0 space-y-4">
       <WorkStatusTabs loading />
@@ -24,7 +31,7 @@ export function WorkListSkeleton({ visibleColumns }: { visibleColumns?: Auftraeg
             </ButtonSkeleton>
           ),
         })}
-        <AuftraegeTableSkeleton count={5} showActions {...(visibleColumns && { visibleColumns })} />
+        <AuftraegeTableSkeleton count={rows} showActions {...(visibleColumns && { visibleColumns })} />
       </div>
     </div>
   );
