@@ -217,8 +217,8 @@ const GroupLink = memo(function GroupLink({
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) select?.(item.href);
       }}
       className={cn(
-        'group flex gap-2 rounded-md text-sm font-medium wrap-anywhere focus-control',
-        select ? 'min-h-11 items-start p-2' : 'min-h-9 items-center p-1',
+        'group flex rounded-md text-sm font-medium wrap-anywhere focus-control',
+        select ? 'min-h-11 items-start gap-2 p-2' : 'min-h-9 items-center gap-1 p-1',
         PRESS_FEEDBACK_CLASS,
         active
           ? 'bg-accent text-accent-foreground'

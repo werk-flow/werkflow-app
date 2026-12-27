@@ -256,20 +256,23 @@ for (const role of Constants.public.Enums.org_role) {
     await openSettings(page, role, 1280, ACCOUNT_PATH);
     const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
     await expect(column).toHaveCSS('width', '224px');
-    const wrapped = await column.getByRole('link').evaluateAll((links) =>
-      links
+    const links = column.getByRole('link');
+    await expect(links).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
+    if (role === 'admin')
+      await expect(column.getByRole('link', { name: 'Abonnement & Abrechnung', exact: true })).toBeVisible();
+    const wrapped = await links.evaluateAll((items) =>
+      items
         .filter((link) => {
+          // Measure the label itself, without the description positioned at the foot of the rail.
           const label = link.querySelector('span');
-          if (!label) throw new Error('Missing settings label');
-          return (
-            label.clientHeight > parseFloat(getComputedStyle(label).lineHeight) ||
-            label.scrollWidth > label.clientWidth
-          );
+          if (!label?.firstChild) throw new Error('Missing settings label');
+          const text = document.createRange();
+          text.selectNodeContents(label.firstChild);
+          return text.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth;
         })
         .map((link) => link.getAttribute('aria-label')),
     );
     expect(wrapped, 'Every settings label fits one line').toEqual([]);
-    await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
     await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
     await expect(people).toHaveCSS('min-height', '36px');
