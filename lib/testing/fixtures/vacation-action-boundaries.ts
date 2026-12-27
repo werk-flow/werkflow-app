@@ -178,6 +178,7 @@ for (const record of world.tables.employee_records ?? [])
   Object.assign(record, {
     entry_date: null,
     exit_date: null,
+    employee_earlier_employments: [],
     personnel_access_lifecycles: [],
     personnel_onboarding_requirements: [],
   });

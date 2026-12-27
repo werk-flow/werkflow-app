@@ -26,7 +26,7 @@ import { restoreOfflineShell } from '@/lib/offline/service-worker-caches';
 import { cn } from '@/lib/utils';
 import { useOrganization } from '@/components/organization/organization-context';
 import { SidebarProfileCard } from '@/components/sidebar/sidebar-profile-card';
-import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import { AttentionCountProvider, useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { ProblemReportButton } from '@/components/problem-reports/problem-report-button';
 import { ProblemReportLauncher } from '@/components/problem-reports/problem-report-launcher';
@@ -287,7 +287,7 @@ export function AppShell({
   const showIosInstallHint = useSyncExternalStore(subscribeNever, needsIosInstallHint, onServer);
   useOfflineShell();
   const mainRef = useRef<HTMLElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
 
   return (
     <SidebarContext.Provider value={useMemo(() => ({ isOpen, setIsOpen }), [isOpen])}>

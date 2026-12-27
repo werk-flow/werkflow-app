@@ -26,18 +26,22 @@ const scheduleRow = {
 };
 
 function periodTargets(exitDate: string | null) {
-  return resolveEmployeeDailyTargets({ id: 'record-1', entry_date: null, exit_date: exitDate }, new Map(), {
-    sources: {
-      schedules: [scheduleRow],
-      conditions: [],
-      vacations: new Map(),
-      sickness: new Map(),
-      school: new Map(),
-      calendar: EMPTY_HOLIDAY_CALENDAR,
+  return resolveEmployeeDailyTargets(
+    { id: 'record-1', entry_date: null, exit_date: exitDate, employee_earlier_employments: [] },
+    new Map(),
+    {
+      sources: {
+        schedules: [scheduleRow],
+        conditions: [],
+        vacations: new Map(),
+        sickness: new Map(),
+        school: new Map(),
+        calendar: EMPTY_HOLIDAY_CALENDAR,
+      },
+      // Thursday 29.10. and Friday 30.10.2026.
+      index: { dates: ['2026-10-29', '2026-10-30'] },
     },
-    // Thursday 29.10. and Friday 30.10.2026.
-    index: { dates: ['2026-10-29', '2026-10-30'] },
-  });
+  );
 }
 
 describe('the period daily targets', () => {

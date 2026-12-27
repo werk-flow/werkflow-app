@@ -501,7 +501,7 @@ export const TARGET_COPY = {
 } as const;
 
 /**
- * Today's target line on the time overview: „Tagesziel: 1 Min. Arbeitszeit“,
+ * Today's target line on the time overview: „Tagesziel: 1 Min.“,
  * or its half-day variants for a half vacation or a half sickness day. The
  * duration comes formatted (formatDuration).
  */
@@ -512,7 +512,7 @@ export function dailyTargetText(duration: string, halfDay?: 'vacation' | 'sickne
       : halfDay === 'sickness'
         ? 'Halber Tag Krankmeldung – '
         : '';
-  return `${prefix}${TARGET_COPY.dailyTargetPrefix} ${duration} Arbeitszeit`;
+  return `${prefix}${TARGET_COPY.dailyTargetPrefix} ${duration}`;
 }
 
 /** A holiday's own target line: „Feiertag: Neujahr“. */

@@ -65,7 +65,7 @@ import {
   lifecycleSteps,
   readAccessLifecycle,
   readEmploymentLifecycle,
-  readMembership,
+  readLoginState,
   refuseUnfitAccessStep,
   refuseUnfitEmploymentStep,
   type PersonnelLifecycleSteps,
@@ -204,11 +204,11 @@ export async function getPersonnelLifecycle(
   const authorizedDocumentsQuery = canAdminister(role)
     ? documentsQuery
     : documentsQuery.eq('access_class', 'personnel_standard');
-  const [access, employment, membership, plans, requirements, documents, templates, inventory] =
+  const [access, employment, loginState, plans, requirements, documents, templates, inventory] =
     await Promise.all([
       readAccessLifecycle(admin, organizationId, employeeRecordId),
       readEmploymentLifecycle(admin, organizationId, employeeRecordId),
-      readMembership(admin, organizationId, userId),
+      readLoginState(admin, organizationId, userId),
       admin
         .from('personnel_onboarding_plans')
         .select('*')
@@ -225,14 +225,14 @@ export async function getPersonnelLifecycle(
       readPublishedTemplates(admin, organizationId),
       loadTransitionInventory({ ...context, employeeRecordId }),
     ]);
-  const failed = [access, employment, membership, plans, requirements, documents, templates].find(
+  const failed = [access, employment, loginState, plans, requirements, documents, templates].find(
     (result) => result.error,
   );
   if (failed?.error) {
     logError('Failed to load personnel lifecycle', failed.error);
     return { success: false, error: 'load_failed' };
   }
-  if (!inventory) return { success: false, error: 'load_failed' };
+  if (!inventory || !loginState.data) return { success: false, error: 'load_failed' };
   const requirementViews = (requirements.data ?? []).map(toRequirement);
 
   return {
@@ -249,7 +249,7 @@ export async function getPersonnelLifecycle(
       steps: lifecycleSteps({
         access: access.data,
         employment: employment.data,
-        isMember: membership.data !== null,
+        login: loginState.data,
         hasAccessBlocker: hasOpenAccessBlocker(requirementViews),
         entryDate: context.entryDate,
         exitDate: context.exitDate,

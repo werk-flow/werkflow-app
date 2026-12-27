@@ -3,7 +3,8 @@
 -- new breaks and removed breaks of a recorded block apply together, and a
 -- refusal leaves every entry as it was. Every change is recorded with who made
 -- it and whose time it is. A new break keeps the job of the work it interrupts,
--- and starts or refuses no job. A suspended actor
+-- and starts or refuses no job. A deleted block leaves the entry that the next
+-- block starts with. A suspended actor
 -- saves nothing. A suspended person's time stays correctable by whoever their
 -- kept role allows. Two sessions at once: time_entry_block_saves_concurrency.sql.
 begin;
@@ -309,6 +310,48 @@ begin
     where entry.user_id = '11470000-0000-4000-8000-000000000002' and entry.job_id is null
       and entry.entry_type = 'break_end' and entry.timestamp = '2026-07-15 09:15+02') <> 1
   then raise exception 'a new break took the job of another day'; end if;
+end;
+$$;
+
+-- The calendar deletes the first of two blocks that share the break end at 12:30: that entry stays as
+-- the clock-in of the second block, with its job. The history holds one deletion for each removed
+-- entry, as a deletion always records it, and one edit for the entry that stays.
+do $$
+declare
+  v_admin constant uuid := '11470000-0000-4000-8000-000000000001';
+  v_org constant uuid := '11470000-0000-4000-8000-000000000010';
+  v_person constant uuid := '11470000-0000-4000-8000-000000000004';
+  v_before bigint;
+  v_block text;
+  v_events text;
+begin
+  select count(*) into v_before from public.time_entry_audit_events
+  where organization_id = v_org and user_id = v_person;
+  perform public.save_time_entry_block(v_admin, v_org, v_person, pg_temp.revision(),
+    (select jsonb_agg(jsonb_build_object('id', entry.id, 'updated_at', entry.updated_at))
+      from public.time_entries entry where entry.user_id = v_person and entry.status = 'approved'
+        and entry.timestamp <= '2026-07-15 12:30+02'),
+    '[{"id": "11470000-0000-4000-8000-000000000143", "entry_type": "clock_in"}]', '[]',
+    (select array_agg(entry.id) from public.time_entries entry
+      where entry.user_id = v_person and entry.status = 'approved' and entry.timestamp < '2026-07-15 12:30+02'));
+  select string_agg(entry.entry_type || to_char(entry.timestamp at time zone 'Europe/Berlin', ' HH24:MI')
+      || coalesce(' ' || job.job_number, ''), ', ' order by entry.timestamp)
+    into v_block
+  from public.time_entries entry left join public.jobs job on job.id = entry.job_id
+  where entry.organization_id = v_org and entry.user_id = v_person
+    and entry.status = 'approved' and entry.timestamp < '2026-07-16';
+  if v_block is distinct from 'clock_in 12:30 BLOCK-4, break_start 14:00, break_end 14:20 BLOCK-4, '
+    || 'break_start 15:00, break_end 15:10 BLOCK-4, clock_out 16:00'
+  then raise exception 'after the deletion of the first block the day reads %', v_block; end if;
+  select string_agg(event.action || ' ' || (event.before_entry ->> 'entry_type')
+      || to_char(event.entry_timestamp at time zone 'Europe/Berlin', ' HH24:MI')
+      || coalesce(' to ' || (event.after_entry ->> 'entry_type'), ''), ', ' order by event.entry_timestamp)
+    into v_events
+  from public.time_entry_audit_events event
+  where event.organization_id = v_org and event.user_id = v_person and event.actor_id = v_admin;
+  if v_before is distinct from 0 or v_events is distinct from 'delete clock_in 07:00, delete break_start 09:00, '
+    || 'delete break_end 09:15, delete break_start 12:00, edit break_end 12:30 to clock_in'
+  then raise exception 'the deletion was recorded as % after % earlier changes', v_events, v_before; end if;
 end;
 $$;
 reset role;

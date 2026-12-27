@@ -1,6 +1,8 @@
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
-import { getLocalDayStart } from '@werkflow/domain/berlin';
+import { isMomentary } from '@werkflow/domain/activity-intervals';
+import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
+import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
 import type { TimeCorrectionFact } from './types';
 
 // The shape of a shift, how long its time may stay open and where a deletion may end it: the server
@@ -20,6 +22,25 @@ export const isOpenTooLong = (open: Boundary, close: Boundary): boolean =>
   Date.parse(close.timestamp) - Date.parse(open.timestamp) > UNUSUALLY_LONG_SESSION_MS &&
   entryBusinessDate(open) !== entryBusinessDate(close);
 
+/**
+ * Whether time from `start` to `end` can be split at `at`: it lies between them, and the pieces beside
+ * it, cut at midnight as they are stored, are long enough for a job to count them (`isMomentary`).
+ */
+export function canSplitAt(start: Date, at: Date, end: Date): boolean {
+  const from = Math.max(start.getTime(), getLocalDayStart(new Date(at.getTime() - 1)).getTime());
+  const to = Math.min(end.getTime(), getLocalDayEnd(at).getTime() + 1);
+  const split = at.toISOString();
+  return !isMomentary(new Date(from).toISOString(), split) && !isMomentary(split, new Date(to).toISOString());
+}
+
+/**
+ * Whether the clock recorded the time that a stored boundary opens, also after corrections: a live one
+ * alone names its activity in full and was not entered by hand. Beside a break only such time splits:
+ * a direct change can still move an entered break, and no check of the split would see it.
+ */
+export const isFromClock = (activity: TimeActivitySelection | undefined, isManual: boolean): boolean =>
+  activity !== undefined && !isManual;
+
 /** A whole session: a clock-in, breaks that start and end inside it, and its clock-out. */
 export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolean {
   return (
@@ -29,6 +50,41 @@ export function isSession(facts: readonly Pick<Boundary, 'entryType'>[]): boolea
       .slice(1, -1)
       .every((fact, index) => fact.entryType === (index % 2 === 0 ? 'break_start' : 'break_end'))
   );
+}
+
+/**
+ * The break start that ends an activity whose source stores no end: work before a break ends where the
+ * break starts, and only the break holds that boundary. `entries` are one person's approved ones as
+ * their sources hold them, in time order, and `last` is the source's last one.
+ */
+export function breakThatEnds<Entry extends Boundary>(
+  entries: readonly Entry[],
+  last: Entry,
+): Entry | undefined {
+  const next = entries[entries.indexOf(last) + 1];
+  return next?.entryType === 'break_start' && entryBusinessDate(next) === entryBusinessDate(last)
+    ? next
+    : undefined;
+}
+
+/**
+ * Facts with the boundaries that a break beside them holds: work after a break starts where the break
+ * ends, and work before one ends at `end` (`breakThatEnds`). Facts that hold both stay as they are.
+ */
+export function withBreakBoundaries<Fact extends Boundary>(
+  facts: readonly Fact[],
+  end: string | null,
+): Fact[] {
+  const [first, ...rest] = facts;
+  const last = facts.at(-1);
+  if (!first || !last) return [];
+  return [
+    first.entryType === 'break_end' ? { ...first, entryType: 'clock_in' } : first,
+    ...rest,
+    ...(end !== null && last.entryType !== 'clock_out'
+      ? [{ ...last, entryType: 'clock_out' as const, timestamp: end }]
+      : []),
+  ];
 }
 
 /**

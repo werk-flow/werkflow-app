@@ -1,4 +1,4 @@
-import { Suspense, startTransition, use, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, startTransition, use, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
@@ -7,44 +7,21 @@ import { BannerProvider } from '@/components/ui/banner';
 import { useLiveAuftraegeData } from '@/hooks/use-live-auftraege-data';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { FeedbackContractFixture } from './feedback-boundaries';
-import type { Job, JobInstructionItemWithDetails, ProjectWithDetails } from '@/lib/jobs/types';
+import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
+import { instructionSteps } from './instruction-service-boundaries';
 
 export type HydrationFixtureName = 'instruction-hydration' | 'auftraege-hydration' | 'request-list-hydration';
 
 declare global {
   interface Window {
     /** Applies the page's one change after hydration: a server refresh or an own-action echo. */
-    hydrationContract: { change: () => void };
+    hydrationContract: { change: () => void; clickOnLayout?: HTMLElement };
     /** Root commits counted by the spec's DevTools hook. */
     hydrationCommits: { count: number };
+    /** The instruction page for the office, or with a second step. */
+    uiContractInstructionPage?: { office?: boolean; twoSteps?: boolean };
   }
 }
-
-const serverItem: JobInstructionItemWithDetails = {
-  id: 'item-1',
-  organizationId: 'org-1',
-  jobId: 'job-1',
-  projectId: null,
-  itemKind: 'checklist',
-  requirementState: 'required',
-  groupLabel: null,
-  notes: null,
-  templateApplicationId: null,
-  sourceTemplateItemId: null,
-  content: 'Absperrventil prüfen',
-  sortOrder: 0,
-  isCompleted: false,
-  completionVersion: 0,
-  createdBy: 'user-1',
-  createdAt: '2026-10-04T08:00:00.000Z',
-  updatedAt: '2026-10-04T08:00:00.000Z',
-  lastStatusChangedBy: null,
-  lastStatusChangedAt: null,
-  creator: null,
-  lastStatusChangedByProfile: null,
-  evidenceRequirements: [],
-  predecessors: [],
-};
 
 const pendingNavigation = new Promise<never>(() => undefined);
 
@@ -76,7 +53,8 @@ function HydratedPage({ children }: { children: ReactNode }): React.JSX.Element 
 }
 
 function InstructionPage(): React.JSX.Element {
-  const [items, setItems] = useState([serverItem]);
+  const { office = false, twoSteps = false } = window.uiContractInstructionPage ?? {};
+  const [items, setItems] = useState(() => instructionSteps.slice(0, twoSteps ? 2 : 1));
   useEffect(() => {
     // A route refresh delivers a new server list for the same rows.
     window.hydrationContract = {
@@ -91,7 +69,7 @@ function InstructionPage(): React.JSX.Element {
       <JobInstructionItemsCard
         jobId="job-1"
         initialItems={items}
-        isAdminOrManager={false}
+        isAdminOrManager={office}
         currentUserActor={null}
       />
     </HydratedPage>
@@ -140,6 +118,8 @@ function AuftraegePage(): React.JSX.Element {
 }
 
 function RequestListPage(): React.JSX.Element {
+  // React has attached the row handlers, but the media query has yet to subscribe.
+  useLayoutEffect(() => window.hydrationContract.clickOnLayout?.click(), []);
   useEffect(() => {
     document.title = 'Anfragen sind bedienbar';
   }, []);

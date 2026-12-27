@@ -325,11 +325,11 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
   ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
-  // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
+  // The no-signal visit end to end, the office's settlement of its conflict, and refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
     'security/offline-visit.spec.ts',
-    ['standalone', 'work', 'time', 'documents', 'planning'],
+    ['standalone', 'work', 'time', 'documents', 'planning', 'attention'],
   ],
   // Problem reports: the screenshot redraw (problem-report-scrubbing.md), a redacted report, support's queue.
   ['problem-reports:redraw', 'problem-reports/screenshot-redraw.spec.ts', ['customers', 'work']],
@@ -355,7 +355,7 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
 const sqlDefinitions: readonly (readonly [string, readonly string[], readonly string[]])[] = [
   ['p1-13', ['p1_13_work_templates.sql'], ['work', 'inventory', 'personnel']],
   ['work-execution', sql.WORK_EXECUTION_SQL_FILES, ['work', 'time', 'documents', 'inventory']],
-  ['p1-21', ['p1_21_time_segments.sql', 'clock_job_row_lock.sql'], ['time', 'personnel', 'work']],
+  ['p1-21', sql.TIME_SEGMENT_SQL_FILES, ['time', 'personnel', 'work']],
   ['p1-22', sql.TIME_CORRECTION_SQL_FILES, ['time', 'personnel', 'work']],
   ['time-correction-claim', ['time_correction_request_claim.sql'], ['time', 'personnel', 'work']],
   ['field-sync-refusals', ['field_sync_refusals.sql'], ['time', 'personnel', 'work', 'inventory']],
@@ -368,12 +368,13 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'time_account_opening_correction.sql',
       'time_account_bulk_opening.sql',
       'payroll_mapping_confirmation.sql',
+      'earlier_employments.sql',
     ],
     ['time', 'personnel', 'work'],
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
+  ['join-requests', sql.JOIN_REQUEST_SQL_FILES, ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
@@ -449,7 +450,7 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
   ['unpark-into-schedule', ['unpark_into_schedule.sql'], ['work', 'planning']],
   ['job-plan-bridge', ['job_plan_bridge.sql', 'job_plan_projection_concurrency.sql'], ['work', 'planning']],
   ['responsibility-delegation-end', ['responsibility_delegation_end.sql'], ['personnel']],
-  ['work-leads', ['work_leads.sql'], ['work', 'personnel']],
+  ['work-leads', ['work_leads.sql', 'work_artifact_approver_exit.sql'], ['work', 'personnel']],
   ['on-call-shifts', ['on_call_shifts.sql'], ['service', 'personnel']],
   ['user-preference-writes', ['user_preference_writes.sql'], ['work', 'planning']],
   ['rate-limits', sql.RATE_LIMIT_SQL_FILES, ['*']],

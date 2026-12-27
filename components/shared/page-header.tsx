@@ -170,7 +170,7 @@ export function PageHeader(props: PageHeaderProps) {
         'sticky top-0 z-10 shrink-0 border-b bg-background px-4 pt-1 sm:px-6',
         props.phoneAction && 'md:px-8 2xl:px-10',
         detail ? 'md:pt-4' : chat ? 'md:border-0 md:pt-0' : 'md:border-0 md:pt-7 2xl:pt-8',
-        (summary || nav) && !props.phoneAction && 'border-0',
+        (nav || (summary && !props.phoneAction)) && 'border-0',
         form && 'grid items-center pb-1 max-md:grid-cols-[auto_minmax(0,1fr)] md:block md:pb-0',
       )}
     >
