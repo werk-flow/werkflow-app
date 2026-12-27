@@ -21,7 +21,7 @@ export function createDocumentOpener({
 }: {
   session: AppSession;
   request: ReturnType<typeof createFieldSyncClient>['request'];
-  packs: Pick<ReturnType<typeof createPacks>, 'reload'>;
+  packs: Pick<ReturnType<typeof createPacks>, 'reload' | 'refuse'>;
   openAddress: (address: string) => Promise<unknown>;
 }) {
   return async (jobId: string, documentId: string): Promise<DocumentFailure | null> => {
@@ -31,10 +31,13 @@ export function createDocumentOpener({
     const answer = await request(binding, { path }, fieldJobDocumentsSchema);
     // Whoever left meanwhile gets no file of the former person.
     if (answer.kind === 'ended' || !session.isLive(binding)) return null;
-    if (answer.kind === 'offline' || answer.kind === 'failed') return answer.kind;
-    if (answer.kind === 'refused' && answer.verdict.code !== FORBIDDEN.code) return 'failed';
-    const document =
-      answer.kind === 'ok' ? answer.value.items.find(({ id }) => id === documentId) : undefined;
+    if (answer.kind === 'refused') {
+      if (answer.verdict.code !== FORBIDDEN.code) return 'failed';
+      await packs.refuse(jobId);
+      return 'gone';
+    }
+    if (answer.kind !== 'ok') return answer.kind;
+    const document = answer.value.items.find(({ id }) => id === documentId);
     if (!document) {
       // The shown list is older than the server's.
       await packs.reload(jobId);

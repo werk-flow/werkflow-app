@@ -14,11 +14,11 @@ import { CLOCK_STEPS, OWN_TIME } from '@/visit-messages';
 const SYMBOLS = { start: CLOCK_SYMBOLS.work, switch: CLOCK_SYMBOLS.job, end: CLOCK_SYMBOLS.end };
 
 /** The person's clock on an Einsatz: what runs, and the one step it has for this job. */
-export function VisitClock({ jobId }: { jobId: string }) {
+export function VisitClock({ jobId, assignedToday }: { jobId: string; assignedToday: boolean }) {
   const { ready, failed } = useClock();
   const { clock, act, settle } = useClockOutside();
   const now = useNow(60_000);
-  const step = clock && visitClockStep(jobId, clock);
+  const step = clock && visitClockStep(jobId, assignedToday, clock);
   // Time that runs elsewhere names its job: the step brings it over.
   const elsewhere = clock && step?.kind !== 'end' ? jobLine(clock) : null;
   return (

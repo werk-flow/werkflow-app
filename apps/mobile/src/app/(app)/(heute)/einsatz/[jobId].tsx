@@ -83,7 +83,9 @@ function Visit({ jobId }: { jobId: string }) {
         <HeadSkeleton />
       )}
       {goal ? <VisitGoal goal={goal} /> : null}
-      {pack && takesTime(pack.executionState) ? <VisitClock jobId={jobId} /> : null}
+      {pack && takesTime(pack.executionState) ? (
+        <VisitClock jobId={jobId} assignedToday={Boolean(assignment)} />
+      ) : null}
       {pack ? (
         <VisitDetails pack={pack} offline={offline} />
       ) : !noAnswer ? (

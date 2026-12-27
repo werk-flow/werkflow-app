@@ -10,7 +10,7 @@ import { ACCESS, executionWord, HIGH_PRIORITY, jobNumberLabel, NO_ADDRESS } from
 import { executionFamily } from '@/visit-states';
 
 /** What both the day and the work pack say about a job. */
-export type VisitJob = Pick<
+type VisitJob = Pick<
   FieldWorkPack['job'],
   | 'jobNumber'
   | 'title'

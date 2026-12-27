@@ -443,3 +443,88 @@ describe('a store that fails', () => {
     expect(running.server.asked).toEqual([]);
   });
 });
+
+describe('changes while an Einsatz is open', () => {
+  test('a removed assignment hides the open pack and checks access again', async () => {
+    const { signIn, packs, server, checked } = app();
+    await signIn();
+    packs.watch(ONE);
+    await rest();
+    server.day = () => dayWith([TWO], '2');
+    server.asked = [];
+    server.reply = () => 'offline';
+    await checked();
+    expect(packs.state(ONE).pack).toBeNull();
+    expect(server.asked).toContain(ONE);
+  });
+
+  test('a refusal hides the cached pack and assignment on reopen, even when deletion fails', async () => {
+    const { signIn, packs, phone, server, checked, kept } = app();
+    await signIn();
+    const close = packs.watch(ONE);
+    await rest();
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('DELETE FROM work_packs WHERE user_id')) throw new Error('disk I/O error');
+    };
+    server.reply = () => 'forbidden';
+    await packs.reload(ONE);
+    await rest();
+    close();
+    expect(packs.state(ONE).noAnswer).toBe('gone');
+    server.reply = () => 'offline';
+    packs.watch(ONE);
+    await rest();
+    expect(packs.state(ONE)).toMatchObject({ pack: null, noAnswer: 'gone' });
+    phone.database.phone.meddle = () => undefined;
+    await checked();
+    expect(kept()).toEqual([TWO]);
+    server.reply = () => packOf(ONE);
+    await packs.reload(ONE);
+    expect(packs.state(ONE).pack).toEqual(packOf(ONE));
+  });
+
+  test('a refusal invalidates a pack request already in flight', async () => {
+    const { signIn, packs, server, kept } = app();
+    await signIn();
+    const late = Promise.withResolvers<Reply>();
+    server.reply = () => late.promise;
+    packs.watch(ONE);
+    await rest();
+    await packs.refuse(ONE);
+    late.resolve(packOf(ONE));
+    await rest();
+    expect(packs.state(ONE)).toMatchObject({ pack: null, noAnswer: 'gone' });
+    expect(kept()).toEqual([TWO]);
+  });
+
+  test('a clock-out before midnight ends the overnight exception even without signal', async () => {
+    const { signIn, packs, clock, server, checked, kept } = app();
+    await signIn();
+    packs.watch(ONE);
+    await rest();
+    server.reply = () => ({ ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' });
+    await clock.runOn(ONE);
+    await clock.runOn(null);
+    expect(packs.state(ONE).pack).not.toBeNull();
+    server.reply = () => 'offline';
+    jest.setSystemTime(MIDNIGHT);
+    await checked('offline');
+    expect(kept()).toEqual([]);
+    expect(packs.state(ONE).pack).toBeNull();
+  });
+
+  test('a pack requested before clock-in cannot absorb the refresh after the recorded start', async () => {
+    const { signIn, packs, clock, server } = app();
+    await signIn();
+    const late = Promise.withResolvers<Reply>();
+    server.asked = [];
+    const longer = { ...packOf(ONE), validUntil: '2026-12-24T05:00:00.000Z' };
+    server.reply = () => (server.asked.length === 1 ? late.promise : longer);
+    packs.watch(ONE);
+    await clock.runOn(ONE);
+    late.resolve(packOf(ONE));
+    await rest();
+    expect(server.asked).toEqual([ONE, ONE]);
+    expect(packs.state(ONE).pack).toEqual(longer);
+  });
+});
