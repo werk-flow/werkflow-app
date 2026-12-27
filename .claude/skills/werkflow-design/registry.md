@@ -21,7 +21,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | An icon or a choice that can wrap | `Button`: `size="icon"` for a labelled icon, `size="choice"` for text, both at least 44 px high on phones, 36 px on desktop; `shape="round-on-phone"` for the action inside a round field |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
-| Link inside running text | `TextLink`; a standalone link is `Button variant="link"`; `flushStart` aligns it below text |
+| Link inside running text | `TextLink`; standalone: `Button variant="link"`, `flushStart` below text |
 | State | `StatusPill` (`domain`, `state`; the map picks the color) |
 | Exception on an item | `Marker` (`name`, or a free one its `family`); a job's priority `jobPriorityMark` |
 | What an item is | `KindIcon` (`kind`) |
