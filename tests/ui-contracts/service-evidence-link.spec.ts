@@ -613,6 +613,31 @@ test('a Bereitschaft names its missing people first, asks about an overlap once 
   await expect(people).toContainText('1 Person');
 });
 
+test('a phone number in the Bereitschaft week answers a press at once and shows the keyboard its focus', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-12T07:00:00Z') });
+  await openContractFixture(page, 'on-call-week', { stylesheet: true });
+  const phone = page.getByRole('link', { name: '0561 1234', exact: true });
+  await expect(phone).toHaveAttribute('href', 'tel:05611234');
+  const paint = () =>
+    phone.evaluate((link) => {
+      const { backgroundColor, outline } = getComputedStyle(link);
+      return { backgroundColor, outline };
+    });
+  await phone.hover();
+  const rest = await paint();
+  await page.mouse.down();
+  expect((await paint()).backgroundColor).not.toBe(rest.backgroundColor);
+  // The release beside the number calls nobody.
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+
+  await page.keyboard.press('Tab');
+  await phone.focus();
+  expect((await paint()).outline).toContain('solid 2px');
+});
+
 test('a running Bereitschaft keeps its start, and its handover starts from the chosen shift', async ({
   page,
 }) => {

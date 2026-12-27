@@ -1,4 +1,4 @@
-// Rule test: the agents' DEV Supabase MCP server starts only on DEV, read-only, on the machine's
+// Rule test: the agents' Supabase MCP server starts only on staging, read-only, on the machine's
 // agent token, which reaches the server only in its environment. Every value here is made up.
 import { expect, test } from 'bun:test';
 
@@ -9,7 +9,7 @@ const token = `sbp_${'0a'.repeat(20)}`;
 const launch = (args: readonly string[], given: Partial<Parameters<typeof devMcpLaunch>[0]> = {}) =>
   devMcpLaunch({ args, refs, token, serverEntry: '/pinned/cli.js', env: { PATH: '/bin' }, ...given });
 
-test('the server starts on DEV in read-only mode, with the token only in its environment', () => {
+test('the server starts on staging in read-only mode, with the token only in its environment', () => {
   const started = launch([`--project-ref=${refs.dev}`]);
   if ('refusal' in started) throw new Error(started.refusal);
   expect(started.args).toEqual([
@@ -45,7 +45,7 @@ test('the server inherits only what it needs to run: no other credential, no set
 
 test("PROD's ref, another ref, extra arguments or no ref refuse the start", () => {
   expect(launch([`--project-ref=${refs.production}`])).toEqual({
-    refusal: 'The ref names PROD. The agent MCP server reaches DEV only.',
+    refusal: 'Production ref refused. The agent MCP server only reaches staging.',
   });
   for (const args of [
     ['--project-ref=otherotherotherother'],
