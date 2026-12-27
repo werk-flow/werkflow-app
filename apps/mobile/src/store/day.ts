@@ -38,6 +38,8 @@ export function createDay({
   // A membership recheck can return the very same assignment that the job endpoint just refused.
   const refused = new Map<string, string>();
   let recheck: string[] = [];
+  const withRefusals = (kept: KeptDay): KeptDay =>
+    refused.size ? { ...kept, refusedJobs: [...refused.keys()] } : kept;
   function visible(day: FieldSyncToday): FieldSyncToday {
     const assignments = day.assignments.filter(({ jobId }) => !refused.has(jobId));
     return assignments.length === day.assignments.length ? day : { ...day, assignments };
@@ -58,7 +60,7 @@ export function createDay({
 
   /** Stores the shown day in place of every other one. Call it only while the session of `binding` lives. */
   async function keep(kept: KeptDay, binding: Binding): Promise<void> {
-    const storage = await store.save(kept).then(() => 'ok' as const, refusal);
+    const storage = await store.save(withRefusals(kept)).then(() => 'ok' as const, refusal);
     // Also when the next load has begun: it must know what is not on the phone.
     if (session.isLive(binding) && state.day === kept.day) set({ storage });
   }
@@ -129,7 +131,11 @@ export function createDay({
       try {
         const stored = await store.read(owner);
         if (!current()) return;
-        if (stored) show(stored);
+        if (stored) {
+          // A restart may recheck access once, but only a successful pack can restore the assignment.
+          for (const id of stored.refusedJobs ?? []) if (!refused.has(id)) refused.set(id, '');
+          show(stored);
+        }
         set({ storage: 'ok' });
       } catch (error) {
         if (!current()) return;
@@ -176,7 +182,11 @@ export function createDay({
       refused.set(jobId, state.day?.version ?? '');
       const day = state.day && visible(state.day);
       const owner = { userId: binding.userId, organizationId: binding.organizationId };
-      const writing = store.refuseJob(owner, jobId, day && { day, confirmedAt: state.confirmedAt });
+      const writing = store.refuseJob(
+        owner,
+        jobId,
+        day && withRefusals({ day, confirmedAt: state.confirmedAt }),
+      );
       if (day !== state.day) set({ day });
       await writing.catch((error: unknown) => {
         if (session.isLive(binding)) set({ storage: refusal(error) });
