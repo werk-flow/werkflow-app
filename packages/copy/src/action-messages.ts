@@ -25,16 +25,6 @@ export const SHARED_FAILURE_MESSAGES: Readonly<Record<SharedFailureCode, string>
  */
 export const ANSWER_LOST = 'Die Antwort ist ausgeblieben. Versuche es erneut.';
 
-/** A calendar block save would change time outside the edited block. */
-export const BLOCK_SAVE_FAILURE_MESSAGES = {
-  block_contains_missing_end:
-    'Nicht gespeichert: In dieser Zeit liegt ein Eintrag, der noch kein Ende hat. Trage zuerst sein Ende nach („Nur Ausstempeln“) oder lösche ihn, wenn er falsch ist. Speichere danach noch einmal.',
-  block_moves_shared_break_end:
-    'Nicht gespeichert: Zu dieser Uhrzeit endet eine Pause und beginnt zugleich der nächste Eintrag. Ändere die Uhrzeit im „Verlauf“ mit einer Zeitkorrektur, dann passen beide.',
-  block_changes_other_time:
-    'Nicht gespeichert: Damit würde sich auch die Zeit eines anderen Eintrags ändern. Prüfe die Einträge dieses Tages im „Verlauf“.',
-};
-
 function isSharedFailureCode(code: string): code is SharedFailureCode {
   return Object.hasOwn(SHARED_FAILURE_MESSAGES, code);
 }

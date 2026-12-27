@@ -251,7 +251,7 @@ const CASES: Record<string, () => Promise<void>> = {
         ...(remove ? { editedBreaks: [], removedBreaks: dialog.recordedBreaks } : {}),
       });
       assert.equal(dialog.calls(), 1);
-      assert.equal(result, formatActionError('block_contains_missing_end'));
+      assert.equal(result, formatActionError('block_changes_other_time'));
       assert.deepEqual(dialog.recorded(), rows);
     }
     const shifts = [
@@ -265,7 +265,7 @@ const CASES: Record<string, () => Promise<void>> = {
       await refused(shifts, () => ({ editedClockIn: new Date('2026-07-15T03:00:00.000Z') }), {
         blockIndex: 1,
       }),
-      formatActionError('block_contains_missing_end'),
+      formatActionError('block_changes_other_time'),
     );
   },
   'moving a shared break end cannot shorten the next block, even when removing another break': async () => {

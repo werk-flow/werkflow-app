@@ -52,7 +52,7 @@ for (const remove of [true, false]) {
   await refused(
     [start, ...pause, enter('clock_out', '16:00')],
     [[start, '07:00']],
-    'block_contains_missing_end',
+    'block_changes_other_time',
     {
       removedIds: remove ? pause : [],
     },
@@ -90,7 +90,7 @@ for (const trailing of [true, false]) {
     // No other minutes change when the last clock-out turns into an open break.
     await refused([start, end], [[end, { entryType: 'break_start' }]]);
   } else {
-    await refused([start, end], [[start, '05:00']], 'block_contains_missing_end');
+    await refused([start, end], [[start, '05:00']], 'block_changes_other_time');
     assert.equal(await save([start, end], { changes: [{ id: end, timestamp: at('12:15') }] }), 'saved');
     await correct(null, {
       kind: 'missed_clock',

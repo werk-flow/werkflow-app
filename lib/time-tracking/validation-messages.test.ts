@@ -17,10 +17,6 @@ const AFTER_SWITCH = '2026-03-29T01:15:00.000Z';
 
 const EXPECTED: ReadonlyArray<readonly [TimeValidationFailure, string]> = [
   [
-    { error: 'block_contains_missing_end' },
-    'Nicht gespeichert: In dieser Zeit liegt ein Eintrag, der noch kein Ende hat. Trage zuerst sein Ende nach („Nur Ausstempeln“) oder lösche ihn, wenn er falsch ist. Speichere danach noch einmal.',
-  ],
-  [
     { error: 'block_moves_shared_break_end' },
     'Nicht gespeichert: Zu dieser Uhrzeit endet eine Pause und beginnt zugleich der nächste Eintrag. Ändere die Uhrzeit im „Verlauf“ mit einer Zeitkorrektur, dann passen beide.',
   ],

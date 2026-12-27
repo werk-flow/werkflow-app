@@ -249,44 +249,19 @@ function ownStarts(edit: BlockEdit, shown: TimeEntry[][], blocks: CalendarWorkBl
 
 type Counted = { week: TimeEntry[][]; period: TimeEntry[][] };
 
-/** Explain a refusal only when a moved boundary proves which other entry it touches. */
-function otherTimeReason(
-  edit: BlockEdit,
-  blocks: CalendarWorkBlock[],
-  week: Stretch[],
-): TimeValidationFailure {
+function otherTimeReason(edit: BlockEdit, blocks: CalendarWorkBlock[]): TimeValidationFailure {
   const general: TimeValidationFailure = { error: 'block_changes_other_time' };
   const times = new Map(edit.changes.map(({ id, timestamp }) => [id, timestamp]));
-  const moved = blocks.flatMap((block) => {
-    const time = times.get(block.startEntry.id);
-    return time && Date.parse(time) !== Date.parse(block.startEntry.timestamp) ? [{ block, time }] : [];
+  const moved = blocks.filter(({ startEntry }) => {
+    const time = times.get(startEntry.id);
+    return time && Date.parse(time) !== Date.parse(startEntry.timestamp);
   });
-  const [move] = moved;
-  if (!move || moved.length !== 1) return general;
-  const { block, time } = move;
-  const start = block.startEntry;
+  const start = moved[0]?.startEntry;
+  if (moved.length !== 1 || start?.entryType !== 'break_end' || start.status !== 'approved') return general;
   const previous = blocks.find(({ endEntry }) => endEntry?.id === start.id);
-  if (!previous || start.status !== 'approved') return general;
-  if (start.entryType === 'break_end' && previous.sourceEntries.at(-2)?.status === 'approved')
-    return { error: 'block_moves_shared_break_end' };
-
-  // Two consecutive clock-ins: moving the second across the first gives the first its end.
-  const earlier = previous.startEntry;
-  if (
-    start.entryType === 'clock_in' &&
-    earlier.entryType === 'clock_in' &&
-    earlier.status === 'approved' &&
-    previous.sourceEntries.length === 2 &&
-    !earlier.canonicalSegmentId &&
-    !earlier.correctionApplicationId &&
-    formatBerlinLocalDate(time) === entryBusinessDate(earlier) &&
-    Date.parse(time) < Date.parse(earlier.timestamp) &&
-    week.some(
-      ([entry, end]) => entry.id === earlier.id && end && block.sourceEntries.some(({ id }) => id === end.id),
-    )
-  )
-    return { error: 'block_contains_missing_end' };
-  return general;
+  return previous?.sourceEntries.at(-2)?.status === 'approved'
+    ? { error: 'block_moves_shared_break_end' }
+    : general;
 }
 
 /** Why a save would change time counted from another start, or null when it preserves it. */
@@ -333,7 +308,7 @@ export function otherTimeRefusal(
     otherTime(before.week.flatMap(weekTime), own) === otherTime(throughBreaks(week), saved) &&
     otherTime(before.period.flatMap(approvedTime), own) ===
       otherTime(throughBreaks(after.period.flatMap(approvedTime)), saved);
-  return preserved ? null : otherTimeReason(edit, blocks, week);
+  return preserved ? null : otherTimeReason(edit, blocks);
 }
 
 /** The entry since which the person's clock runs: it reads today's entries as they are recorded, without corrections. */
