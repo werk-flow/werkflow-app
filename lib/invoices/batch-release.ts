@@ -27,6 +27,8 @@ export type ReleaseQueueEntry = {
   clientName: string;
   /** The Rechnungsempfänger when it is not the customer. */
   recipientName: string | null;
+  /** The work it bills, such as „Auftrag AUF-2026-0142 · Bad sanieren“; null for an invoice without one. */
+  workLabel: string | null;
   /** Gross after deductions, or null when there are more deductions than the reader returns. */
   grossCents: number | null;
   /** The Skonto shown for confirmation when a Schlussrechnung deducts one. */

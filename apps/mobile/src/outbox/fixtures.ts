@@ -66,6 +66,17 @@ export const clockOf = (userId: string, organization: string | null, sessionVers
     ...change,
   });
 
+/** The change of `clockOf` for a person who is not clocked in. */
+export const CLOCKED_OUT = {
+  status: 'clocked_out',
+  captureModel: 'none',
+  sessionId: null,
+  sessionVersion: null,
+  currentSegmentId: null,
+  currentActivity: null,
+  currentJob: null,
+};
+
 export const newPhone = () => ({ database: memoryDatabase(), vault: memoryVault().vault });
 
 /** The app on `phone`, with everything of its own but the server and Supabase Auth. Another one on the same phone is a restart. */

@@ -1,3 +1,5 @@
+import { FLOW_PARTS } from '../../../apps/mobile/e2e/flow-parts';
+
 // The CI pipeline as data: its jobs, what each needs, which events run it, the environment it takes
 // and how long it may run (docs/technical/testing.md, "CI"). scripts/ci/job.ts runs each job's body
 // and scripts/ci/prepare.ts its environment; .github/workflows/ci.yml schedules the jobs by this table,
@@ -26,6 +28,7 @@ export const CI_JOBS = [
 export type CiJob = (typeof CI_JOBS)[number];
 
 export const ANDROID_STEP = 'step:android-app';
+export const ANDROID_SHARDS = FLOW_PARTS.map((shard) => ({ shard, groups: ANDROID_STEP }));
 
 /**
  * The environment steps of scripts/ci/prepare.ts, which a job takes before its body: the
@@ -56,7 +59,7 @@ export type PrepareStep = (typeof PREPARE_STEPS)[number];
 export const CI_TOOLS = { bun: '1.4.4', nodeMajor: 22, supabaseCli: '2.122.1' } as const;
 
 type CiJobSpec = {
-  /** The job's name in ci.yml; a browser shard's name adds its number. */
+  /** The job's name in ci.yml; a shard's name adds its number. */
   name: string;
   needs: readonly CiJob[];
   events: readonly CiEvent[];

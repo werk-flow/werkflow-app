@@ -220,3 +220,16 @@ test('a new break after a start that a correction added is refused when the last
   });
   expect(rule?.error).toBe('break_in_corrected_time');
 });
+
+test('moving one block preserves every other start and its minutes in the week and Zeitkonto', async () => {
+  const child = Bun.spawn([process.execPath, 'lib/testing/fixtures/block-save-other-time.ts'], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect(code, stdout + stderr).toBe(0);
+});
