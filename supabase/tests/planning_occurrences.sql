@@ -67,6 +67,20 @@ grant execute on all functions in schema pg_temp to service_role, authenticated;
 
 set local role service_role;
 
+-- A single SQL session cannot interleave two saves. Check that their first
+-- lock covers the whole lineage in a common order before either holds a visit.
+do $$
+declare
+  body text;
+begin
+  select prosrc into strict body from pg_proc
+  where oid = 'public.reschedule_planning_series(uuid, uuid, uuid, integer, text, jsonb, jsonb, jsonb, jsonb, text, jsonb, text, text)'::regprocedure;
+  if split_part(body, 'for no key update', 1) !~ 'from public\.planning_series[^;]*lineage_id = v_lineage_id\s+order by id\s*$'
+     or split_part(split_part(body, 'for update', 1), 'for no key update', 2) !~ 'into v_selected\s+from public\.planning_occurrences[^;]*$'
+  then raise exception 'series saves must lock segments in order with NO KEY UPDATE before the selected visit'; end if;
+end;
+$$;
+
 do $$
 declare
   org constant uuid := '76000000-0000-4000-8000-000000000010';
@@ -244,7 +258,7 @@ begin
 
   perform public.reschedule_planning_series(
     org, admin_user, future_id, 1, 'series',
-    pg_temp.daily_series(null, yesterday, '10:00', 2, 3),
+    pg_temp.daily_series(null, yesterday + 2, '10:00', 2, 2),
     (select jsonb_agg(pg_temp.timed_item(null, yesterday + day, '10:00', 60)
        || jsonb_build_object('identityOriginalStartLocal', to_char(yesterday + day, 'YYYY-MM-DD') || 'T06:00')
        order by day) from unnest(array[0, 2, 4]) day),
@@ -416,6 +430,77 @@ begin
     values (org, 'internal', 'meeting', 'Ohne Ende', 'timed', '2037-10-20T06:00Z');
   exception when check_violation then refused := true; end;
   if not refused then raise exception 'a visit without an end was accepted'; end if;
+end;
+$$;
+
+-- Nineteen monthly visits fit in the initial 18 months. The first whole-series
+-- save already excludes the cancelled or started visit from its new count.
+do $$
+declare
+  org constant uuid := '76000000-0000-4000-8000-000000000010';
+  admin_user constant uuid := '76000000-0000-4000-8000-000000000001';
+  yesterday constant date := (now() at time zone 'Europe/Berlin')::date - 1;
+  -- The 28th or earlier exists in every month. One month later is always in the future.
+  past_day constant date := least(yesterday, date_trunc('month', yesterday)::date + 27);
+  first_day date;
+  total integer;
+  days date[];
+  rule jsonb;
+  ids uuid[];
+  segment public.planning_series%rowtype;
+  remaining integer;
+  added uuid[];
+begin
+  for first_day, total in values ((past_day + interval '1 month')::date, 20), (past_day, 22) loop
+    days := array(
+      select (first_day + make_interval(months => n))::date
+      from generate_series(0, total - 1) n order by n
+    );
+    rule := jsonb_build_object('frequency', 'monthly', 'monthDay', extract(day from days[1]),
+                               'generatedThroughLocal', days[19] + time '08:00');
+    ids := public.create_planning_entry_materialized(
+      org, admin_user, pg_temp.daily_series(null, days[1], '08:00', 1, total) || rule,
+      (select jsonb_agg(pg_temp.timed_item(null, days[n], '08:00', 60) order by n)
+       from generate_series(1, 19) n),
+      '[]', gen_random_uuid(), '{}', 'capacity', '{}', 'qualification'
+    );
+    if first_day > yesterday then
+      perform public.set_planning_occurrence_status(
+        org, admin_user, ids[1], 1, 'cancelled', 'Erster Termin entfällt.'
+      );
+    end if;
+    perform public.reschedule_planning_series(
+      org, admin_user, ids[2], 1, 'series', pg_temp.daily_series(null, days[2], '10:00', 1, total - 1) || rule,
+      (select jsonb_agg(pg_temp.timed_item(null, days[n], '10:00', 60)
+                || jsonb_build_object('identityOriginalStartLocal', days[n] + time '08:00') order by n)
+       from generate_series(2, 19) n),
+      '[]', '{}', 'capacity', '{}', 'qualification'
+    );
+
+    -- The extension action counts saved identities within these two bounds.
+    select s.* into strict segment from public.planning_series s
+    join public.planning_occurrences v on v.series_id = s.id where v.id = ids[2];
+    select segment.occurrence_count - count(*) into remaining from public.planning_occurrences
+    where organization_id = org and series_lineage_id = segment.lineage_id
+      and original_start_local between segment.segment_start_local and segment.generated_through_local;
+    if remaining is distinct from total - 19 then
+      raise exception 'first whole-series save deducted the % visit twice, % remaining of %',
+        case when first_day > yesterday then 'cancelled' else 'started' end, remaining, total;
+    end if;
+    added := public.extend_planning_series_materialization(
+      org, admin_user, segment.id, days[19] + time '08:00',
+      (select jsonb_agg(pg_temp.timed_item(null, days[n], '10:00', 60)
+                || jsonb_build_object('originalStartLocal', days[n] + time '08:00') order by n)
+       from generate_series(20, 19 + remaining) n),
+      '[]', '{}', 'capacity', '{}', 'qualification'
+    );
+    if cardinality(added) is distinct from total - 19
+       or (select count(*) from public.planning_occurrences where series_id = segment.id) is distinct from total
+       or not exists (select 1 from public.planning_occurrences where id = any(added)
+                      and original_start_local = days[total] + time '08:00'
+                      and start_at = (days[total] + time '10:00') at time zone 'Europe/Berlin')
+    then raise exception 'extension lost the last of % monthly visits after the time change', total; end if;
+  end loop;
 end;
 $$;
 

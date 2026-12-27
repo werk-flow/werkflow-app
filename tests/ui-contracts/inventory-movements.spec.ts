@@ -40,6 +40,23 @@ test('an organization without movements says so and offers no reset; a search wi
   expect(await page.evaluate(() => window.uiContractInventoryHistoryResets)).toBe(1);
 });
 
+test('both movement dates have a full row on a phone and show the whole date', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openMovementsFixture(page);
+  await page.addStyleTag({ content: appFonts() });
+  const filters = page.getByRole('region', { name: 'Bewegungen ohne Treffer' });
+  for (const name of ['Bewegungen ab', 'Bewegungen bis']) {
+    const field = filters.getByRole('group', { name });
+    await expect(field).toContainText('2026');
+    const size = await field.evaluate(async (element) => {
+      await document.fonts.ready;
+      return { width: element.clientWidth, content: element.scrollWidth };
+    });
+    expect(size.width).toBeGreaterThan(375 / 2);
+    expect(size.content).toBeLessThanOrEqual(size.width);
+  }
+});
+
 test('past the last page the movements and the orders show only their pager, never an empty list', async ({
   page,
 }) => {
@@ -105,6 +122,58 @@ test('only a place with several pages shows its pager, and „Zurück“ leaves 
   await expect(
     page.getByRole('region', { name: 'Anhänger', exact: true }).getByText('Keine Artikel in diesem Lager.'),
   ).toBeVisible();
+});
+
+test('a failed refresh keeps the open transfer with its entries and the last places', async ({ page }) => {
+  await openContractFixture(page, 'inventory-employee-stock', { stylesheet: true });
+  const answer = (read: Parameters<Window['uiContractAnswerStockRead']>[0]) =>
+    page.evaluate((next) => window.uiContractAnswerStockRead(next), read);
+  const bus = page.getByRole('region', { name: 'Bus 1', exact: true });
+  await bus
+    .locator('[data-slot=list-row]')
+    .filter({ hasText: 'Kupferrohr' })
+    .getByRole('button', { name: 'Umlagern', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Bestand umlagern' });
+  const note = dialog.getByRole('textbox', { name: /^Notiz/ });
+  const submit = dialog.getByRole('button', { name: 'Umlagern', exact: true });
+  const stale = dialog.getByRole('status').filter({ hasText: 'nicht aktualisiert' });
+  await dialog.getByText('Ziellager wählen').click();
+  await page.getByRole('option', { name: 'Lager Werkstraße' }).click();
+  await note.fill('Für den Notdienst');
+
+  await answer('failed');
+  await expect(
+    page.getByRole('main', { includeHidden: true }).locator('[data-slot=stale-content]'),
+  ).toHaveAttribute('inert', '');
+  // A submit through the form must also respect the stale read.
+  await dialog.locator('form').evaluate((form) => {
+    if (!(form instanceof HTMLFormElement)) throw new Error('Missing transfer form');
+    form.requestSubmit();
+  });
+  const writes = () => page.evaluate(() => window.uiContractWrites.calls);
+  expect(await writes()).toEqual([]);
+  await expect(submit).toHaveCount(0);
+  await expect(note).toHaveValue('Für den Notdienst');
+  await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+  await answer('loaded');
+  await expect(stale).toHaveCount(0);
+  await expect(note).toHaveValue('Für den Notdienst');
+  await submit.click();
+  await expect
+    .poll(writes)
+    .toMatchObject([{ kind: 'transfer', input: { note: 'Für den Notdienst', quantity: 1 } }]);
+  await page.evaluate(() => window.uiContractWrites.answer?.(null));
+  await expect(dialog).toHaveCount(0);
+
+  // Another page's failed read shows no stock of the page before.
+  await expect(bus).toBeVisible();
+  await answer('other-page-failed');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'Die Bestände konnten nicht geladen werden',
+  );
+  await expect(bus).toHaveCount(0);
 });
 
 for (const width of [375, 1280, 1920])

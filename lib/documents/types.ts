@@ -3,7 +3,7 @@ import type { ProfileReference } from '@/lib/profile-reference';
 import { Constants, type Database, type Json } from '@werkflow/database-types';
 
 export const DOCUMENT_STORAGE_BUCKET = 'organization-documents';
-export const DOCUMENT_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+export { DOCUMENT_MAX_FILE_SIZE_BYTES } from '@werkflow/contracts/document-limits';
 
 export const DOCUMENT_CATEGORIES = ['photo', 'contract', 'invoice', 'offer', 'report', 'other'] as const;
 

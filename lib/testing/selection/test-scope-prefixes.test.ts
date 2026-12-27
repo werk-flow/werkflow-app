@@ -3,7 +3,8 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { scopeEntryOwns, TEST_SCOPE_PREFIXES } from './test-groups';
+import { scopeEntryOwns } from './test-groups';
+import { TEST_SCOPE_PREFIXES } from './test-scope-prefixes';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
