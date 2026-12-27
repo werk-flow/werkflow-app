@@ -29,6 +29,7 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
   'shared/list-toolbar': 'the page shows it through SearchableListSkeleton',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
+  'shared/logo-image': 'it is the fixed logo picture of the shell and the standalone screens',
   'shared/metadata-discard-question':
     'it is a question of MetadataSection inside AlertDialog, which the page shows',
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,

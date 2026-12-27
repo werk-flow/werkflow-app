@@ -11,7 +11,6 @@ import { PROJECT_CREATION_REFUSALS, projectCreationColumns } from '@/lib/project
 import { jobPlanWriteFailure, workWriteFailure } from '@/lib/jobs/write-refusals';
 import { CACHE_TAGS } from '@/lib/data/cached';
 import { revalidatePath, updateTag } from 'next/cache';
-import type { ClientType } from '@/lib/jobs/types';
 import {
   type CallerMatchesResult,
   type ClientRequest,
@@ -23,6 +22,7 @@ import {
   type RequestCloseReason,
   type RequestSource,
   type RequestUrgency,
+  requestCallerKey,
   toCallerMatch,
   toClientRequest,
 } from '@/lib/requests/types';
@@ -137,6 +137,7 @@ const promoteCallerArgumentsSchema = z.object({
       name: z.string().max(300).optional(),
       clientType: z.enum(Constants.public.Enums.client_type).optional(),
       createDespiteMatches: z.boolean().optional(),
+      confirmedCaller: z.string().max(20_000).optional(),
     })
     .optional(),
 });
@@ -469,12 +470,12 @@ const PROMOTE_REFUSALS: ReadonlySet<string> = new Set([
 // Promote an unknown caller into a customer record without retyping: the new
 // customer, its first work site and its contact are created from the captured
 // caller fields and linked immediately. While the caller matches a customer,
-// only a promotion the user confirmed creates another one. A retry under
-// `attemptKey` answers with the request linked to the customer the first
-// promotion made.
+// only a promotion the user confirmed creates another one, and only for the
+// caller they confirmed; a page older than `confirmedCaller` names none. A retry
+// under `attemptKey` answers with the first promotion's customer.
 export async function promoteCallerToClient(
   rawRequestId: string,
-  rawInput?: { name?: string; clientType?: ClientType; createDespiteMatches?: boolean },
+  rawInput?: z.infer<typeof promoteCallerArgumentsSchema>['input'],
   rawAttemptKey?: string,
 ): Promise<ClientRequestResult> {
   const parsedArguments = promoteCallerArgumentsSchema.safeParse({
@@ -501,8 +502,12 @@ export async function promoteCallerToClient(
       return { success: false, error: 'already_matched' };
     }
 
+    const confirmed = input?.confirmedCaller;
+    if (!mayRetryPromotion && confirmed !== undefined && confirmed !== requestCallerKey(request))
+      return { success: false, error: 'request_changed' };
+
     const name = input?.name?.trim() || request.callerName?.trim() || '';
-    if (!name) {
+    if (!mayRetryPromotion && !name) {
       return { success: false, error: 'caller_name_required' };
     }
 

@@ -271,10 +271,28 @@
               },
               "runKeys": ["2026-12-26T062852499Z-e22bdc"],
               "reason": "Six office dialogs and the Skonto form download on intent instead of with the job page the list prefetches (#1486); same page, same component count, all field journeys pass"
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 36, "tolerance": 1 },
+                "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 33, "tolerance": 1 },
+                "encodedBytes": { "reference": 642268, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-27T022541133Z-44be45"],
+              "reason": "The logo no longer loads the next/image library, which only it used"
             }
           ],
-          "requests": { "reference": 36, "tolerance": 1 },
-          "encodedBytes": { "reference": 651738, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 33, "tolerance": 1 },
+          "encodedBytes": { "reference": 642268, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },
@@ -3442,10 +3460,28 @@
               },
               "runKeys": ["2026-12-25T073935429Z-06e79b"],
               "reason": "Script files left the exact requests count; this step's file count and bytes start from today's build, so the limit of three extra files is measured from what the page loads now (owner decision 2026-12-25, werk-flow/werkflow-planning#1274)."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "script",
+              "from": {
+                "requests": { "reference": 28, "tolerance": 1 },
+                "encodedBytes": { "reference": 515581, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 25, "tolerance": 1 },
+                "encodedBytes": { "reference": 506980, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": null,
+                "rows": null
+              },
+              "runKeys": ["2026-12-27T022541133Z-970ede"],
+              "reason": "The logo no longer loads the next/image library, which only it used"
             }
           ],
-          "requests": { "reference": 28, "tolerance": 1 },
-          "encodedBytes": { "reference": 515581, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "requests": { "reference": 25, "tolerance": 1 },
+          "encodedBytes": { "reference": 506980, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "decodedBytes": null,
           "rows": null
         },

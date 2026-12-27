@@ -154,7 +154,7 @@ test('a form refused because the visit changed keeps its input, and closing it b
   // No live event arrives here: closing the form closes the outdated card and reads the plan itself.
   const reads = (): Promise<number> => page.evaluate(() => window.calendarContract.reads.length);
   const before = await reads();
-  await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
   await expect.poll(reads).toBe(before + 1);
@@ -188,7 +188,7 @@ test('the form cancels the visit it showed, and a refusal closes with a fresh ca
   await expect(
     dialog.getByText('Der Termin wurde inzwischen geändert. Schließe den Dialog und prüfe ihn erneut.'),
   ).toBeVisible();
-  await dialog.locator('form').getByRole('button', { name: 'Schließen', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Schließen', exact: true }).click();
   await expect.poll(reads).toBe(before + 1);
   await expect(card(page, TITLE)).toContainText('11:00');
 });

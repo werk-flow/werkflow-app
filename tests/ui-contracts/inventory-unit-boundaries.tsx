@@ -5,11 +5,12 @@ import { ItemDialog } from '@/components/inventar/inventory-item-dialog';
 import type { ArticleTermWrites } from '@/components/inventar/use-article-terms';
 import { itemToForm } from '@/components/inventar/inventory-form-state';
 import { InventoryContent } from '@/components/inventar/inventory-content';
-import { InventoryItemCardBody, InventoryItemCells } from '@/components/inventar/inventory-item-row-parts';
+import { InventoryItemCells, InventoryItemPhoneRow } from '@/components/inventar/inventory-item-row-parts';
+import { LocationsView } from '@/components/inventar/inventory-locations-view';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
-import type { InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // An article saved before the unit list with a unit outside it, beside one
@@ -20,7 +21,7 @@ declare global {
   interface Window {
     uiContractInventorySaves: string[];
     uiContractAdjustment: StockDialogState;
-    uiContractAnswerInventoryRead: (answer: 'loaded' | 'failed' | 'other-query-failed') => void;
+    uiContractAnswerInventoryRead: (answer: 'loaded' | 'material' | 'failed' | 'other-query-failed') => void;
   }
 }
 
@@ -69,6 +70,16 @@ function overviewItem(id: string, name: string, unit: string): InventoryOverview
 const legacyItem = overviewItem('legacy', 'Bogen 90° 15 mm', 'Bogen');
 const listedItem = overviewItem('listed', 'Kupferrohr 15 mm', 'meter');
 const noop = () => undefined;
+const place = (id: string, name: string, isActive: boolean): InventoryLocation => ({
+  id,
+  parentLocationId: null,
+  locationType: 'room',
+  name,
+  description: null,
+  sortOrder: 0,
+  isActive,
+});
+const places = [place('lager', 'Hauptlager', true), place('altlager', 'Altlager', false)];
 
 export function initializeInventoryUnitBoundary(): void {
   window.uiContractInventorySaves = [];
@@ -92,7 +103,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       <section aria-label="Katalogkarten" className="space-y-2">
         {[legacyItem, listedItem].map((item) => (
           <article key={item.id} aria-label={`Karte ${item.name}`} className="rounded-md border p-3">
-            <InventoryItemCardBody locations={[]} item={item} busy={false} />
+            <InventoryItemPhoneRow locations={[]} item={item} busy={false} onEdit={noop} onAdjust={noop} />
           </article>
         ))}
       </section>
@@ -105,6 +116,14 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
           ))}
         </TableBody>
       </Table>
+      <LocationsView
+        locations={places}
+        transferLocations={places}
+        items={[listedItem]}
+        itemCounts={{ lager: 1 }}
+        pendingDraft={null}
+        onCreate={noop}
+      />
       <Button onClick={() => setOpen(true)}>Artikel bearbeiten</Button>
       <Button
         onClick={() =>
@@ -116,17 +135,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
       <StockAdjustmentDialog
         state={stock}
         setState={setStock}
-        locations={[
-          {
-            id: 'lager',
-            parentLocationId: null,
-            locationType: 'room',
-            name: 'Hauptlager',
-            description: null,
-            sortOrder: 0,
-            isActive: true,
-          },
-        ]}
+        locations={places.slice(0, 1)}
         isSaving={false}
         error={null}
         onSave={() => {
@@ -168,7 +177,8 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.uiContractAnswerInventoryRead = (answer) => {
       const next = {
         readKey: answer === 'other-query-failed' ? 'planned' : 'all',
-        overview: answer === 'loaded' ? officeOverview() : null,
+        overview:
+          answer === 'material' ? officeOverview('material') : answer === 'loaded' ? officeOverview() : null,
       };
       if (settle) settle(next);
       else setRead(next);
@@ -191,10 +201,10 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
   );
 }
 
-function officeOverview(): InventoryOverview {
+function officeOverview(type = 'all'): InventoryOverview {
   return {
     page: {
-      query: inventoryPageQuerySchema.parse({}),
+      query: inventoryPageQuerySchema.parse({ type }),
       ids: [listedItem.id],
       total: 1,
       locationIds: [],

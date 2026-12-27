@@ -8,11 +8,8 @@ import {
 import { isJsonRecord } from '../lib/supabase/json';
 
 /**
- * `bun run auth:check` compares DEV's Auth configuration with the reviewed
- * posture. `bun run advisors:check` runs DEV's security and performance
- * advisors against the reviewed exceptions. Both only read, both read DEV
- * only, and neither prints a configuration value outside the reviewed keys.
- * A request that fails leaves the check unverified, never passed.
+ * Compare staging's Auth settings or advisor findings with the reviewed state.
+ * Both checks only read. Print only reviewed fields and report failed reads as unverified.
  */
 async function problemsFor(mode: string): Promise<string[]> {
   if (mode === 'auth') {
@@ -40,7 +37,7 @@ async function main(): Promise<void> {
     loadEnvLocal();
     const problems = await problemsFor(mode);
     for (const problem of problems) console.error(`${label} ${problem}`);
-    console.log(`${label} DEV ${problems.length === 0 ? 'matches the reviewed state' : 'differs'}.`);
+    console.log(`${label} staging ${problems.length === 0 ? 'matches the reviewed state' : 'differs'}.`);
     process.exitCode = problems.length === 0 ? 0 : 1;
   } catch (error) {
     console.error(`${label} unverified: ${error instanceof Error ? error.message : 'request failed'}`);
