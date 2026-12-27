@@ -5,6 +5,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NEEDS_REVIEW, OPEN_ON_WEB, WEB_OPEN_FAILED, WITHOUT_JOB } from './clock-messages';
 import { settled } from './session/fixtures';
+import { APP_VARIANTS } from './variant';
 
 // Render the sheet's words without a native view hierarchy.
 const content = ({ children }: { children: React.ReactNode }) => children;
@@ -33,7 +34,7 @@ mock.module('react-native', () => ({
 }));
 mock.module('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
 mock.module('expo-router', () => ({ useNavigation: () => ({}) }));
-mock.module('./embedded-variant', () => ({ EMBEDDED_VARIANT: 'test' }));
+mock.module('./embedded-variant', () => ({ EMBEDDED_VARIANT: 'staging' }));
 mock.module('./role-color', () => ({ useRoleColor: () => 'black' }));
 let clock = WORKING;
 mock.module('./session/phone-session', () => ({
@@ -83,6 +84,8 @@ test('a rejected browser launch gives the clock an error that a successful retry
   );
   expect(await openTimeOnWeb()).toBeNull();
   expect(openURL).toHaveBeenCalledTimes(2);
+  // Staging's API address refuses every page, so the browser needs the web's own.
+  expect(openURL).toHaveBeenLastCalledWith(`${APP_VARIANTS.staging.webUrl}/zeiterfassung`);
 });
 
 test('the update notice and requests name the installed app', () => {
