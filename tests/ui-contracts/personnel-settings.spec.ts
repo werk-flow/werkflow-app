@@ -214,6 +214,27 @@ test('a substitution error follows the submitted person and the current pair', a
   await expect(substitute).not.toHaveAccessibleDescription(/müssen verschieden sein/);
 });
 
+test('a refreshed read invalidates a proposed holder’s delegation even when the saved holders look unchanged', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  // Only Berta holds the saved rule. Ada regaining access would now pass approval to Emil
+  // under the proposed rule. Neither Ada’s access nor this effect is part of the current rule.
+  await saveElsewhere(page, id('ea'), { delegations: [delegation({})] });
+  await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  const ada = dialog.getByRole('checkbox', { name: /Ada Admin/ });
+  await ada.check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
+  await expect(confirm).toBeVisible();
+  await show(page, { data: {} });
+  await expect(confirm).toHaveCount(0);
+  await expect(ada).toBeChecked();
+  await expect(visibleText(dialog, OUTDATED)).toBeVisible();
+});
+
 test('a suspended holder who can no longer delegate invalidates an unchanged rule preview', async ({
   page,
 }) => {
