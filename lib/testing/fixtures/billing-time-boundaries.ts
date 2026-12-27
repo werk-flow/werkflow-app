@@ -101,6 +101,7 @@ function approved(id: string, entryType: 'clock_in' | 'clock_out', timestamp: st
     updatedAt: timestamp,
   };
 }
+let projectJobs: { jobId: string; entries: TimeEntry[] }[] = [];
 mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntriesForJob: async (jobId: string) => {
     timeReads.push(jobId);
@@ -117,8 +118,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
       participants: [],
     };
   },
-  // A project read that misses its job: the job's time must never count as 0.
-  getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: [] }),
+  getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: projectJobs }),
 }));
 
 const { saveBillingStep } = await import('@/lib/orders/billing-actions');
@@ -184,7 +184,14 @@ world.rpc = ({ name, args }) => {
   if (name === 'get_billing_review') {
     if (args.p_organization_id === ORGANIZATION_A && args.p_work_id === project)
       return {
-        data: { ...review(), timeJobs: [{ id: projectJob, number: 'AUF-2', title: 'Rohbau' }], time: [] },
+        data: {
+          ...review(),
+          timeJobs: [
+            { id: projectJob, number: 'AUF-2', title: 'Rohbau' },
+            { id: otherJob, number: 'AUF-3', title: 'Bad' },
+          ],
+          time: [],
+        },
         error: null,
       };
     if (args.p_organization_id !== ORGANIZATION_A || args.p_work_id !== ownJob)
@@ -416,3 +423,51 @@ assert.deepEqual(
   ],
 );
 settledTravel = false;
+
+// Keep an approved hour beside each omission. Only the warning and its destination change.
+const hour = (['clock_in', 'clock_out'] as const).map((type, index) => ({
+  ...approved(type, type, `2026-11-29T0${7 + index}:00:00Z`),
+  jobId: projectJob,
+}));
+const start = { ...approved('start', 'clock_in', '2026-11-30T12:00:00Z'), jobId: projectJob };
+const end = { ...approved('end', 'clock_out', '2026-11-30T13:00:00Z'), jobId: projectJob };
+const pending = { ...start, status: 'pending' as const };
+const midnight = '2026-11-30T23:00:00Z';
+const night = [start, { ...end, timestamp: midnight }, { ...start, id: 'continued', timestamp: midnight }];
+const oneJob = { targetType: 'job', href: '/auftraege/projekt/PRJ-1/AUF-2', withoutEnd: 1, pending: 0 };
+const waiting = { ...oneJob, withoutEnd: 0, pending: 1 };
+const twoJobs = { targetType: 'project', href: '/auftraege/projekt/PRJ-1', withoutEnd: 1, pending: 1 };
+const overnight = night.map((entry) => ({ ...entry, canonicalSegmentId: runningSegment }));
+const nightEnd = { ...end, id: 'night-end', timestamp: '2026-12-01T01:00:00Z' };
+const pendingNight = [...night, nightEnd].map((entry) => ({
+  ...entry,
+  canonicalSegmentId: 'night',
+  status: 'pending' as const,
+}));
+const rejected = [start, end].map((entry) => ({ ...entry, status: 'rejected' as const }));
+const secondJob = [pending, end].map((entry) => ({ ...entry, jobId: otherJob }));
+const cases = [
+  ['without an end', [start], [], oneJob],
+  ['only the end awaits approval', [start, { ...end, status: 'pending' }], [], waiting],
+  ['without an end or approval', [pending], [], oneJob],
+  ['one night across midnight', overnight, [], oneJob],
+  ['one pending night', pendingNight, [], waiting],
+  ['rejected', rejected, [], null],
+  ['two jobs', [start], secondJob, twoJobs],
+  ['all approved', [], [], null],
+] as const;
+for (const [name, first, second, expected] of cases) {
+  projectJobs = [
+    { jobId: projectJob, entries: [...hour, ...first] },
+    { jobId: otherJob, entries: [...second] },
+  ];
+  const result = await readBillingReview({ targetType: 'project', targetId: project });
+  assert.ok(result.success, name);
+  assert.deepEqual(
+    result.review.time.map(({ available }) => available),
+    [1000],
+    name,
+  );
+  assert.deepEqual(result.review.omittedTime, expected, name);
+}
+assert.deepEqual(settled.review.omittedTime, { ...oneJob, href: '/auftraege/AUF-1' });

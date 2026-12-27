@@ -4,13 +4,8 @@
 
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
 import { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
-import {
-  isDateInClosedPeriod,
-  isEntryInClosedPeriod,
-  type ClosedTimePeriod,
-} from '@/lib/time-tracking/closed-period-dates';
+import { isEntryInClosedPeriod, type ClosedTimePeriod } from '@/lib/time-tracking/closed-period-dates';
 import { isUuid } from '@/lib/validation/uuid';
-import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { TimeEntry, WorkSession } from '@/lib/time-tracking/types';
 import type { EntryDetailsCommandContext } from './entry-details-commands';
 import { formatActionError } from './entry-details-labels';
@@ -38,7 +33,9 @@ function movedHiddenBreaks(startEntry: TimeEntry | null, draft: EntryDetailsDraf
   return draft
     .readOpenedEntries()
     .filter(({ id, entryType }) => id !== startEntry?.id && ['break_start', 'break_end'].includes(entryType))
-    .flatMap((entry) => movedEntry(entry, applyDatePart(new Date(entry.timestamp), day)));
+    .flatMap((entry) =>
+      movedEntry(entry, applyDatePart(new Date(entry.timestamp), day, entry.timestamp, entry.entryType)),
+    );
 }
 
 /** What the draft changes in the recorded block. */
@@ -66,7 +63,8 @@ function collectBlockChanges(
     // and goes with it to the chosen day.
     if (breakEndEntry && !actualClockOutEntry && breakEndEntry.id === session.clockOut?.id) {
       const recordedEnd = new Date(breakEndEntry.timestamp);
-      const end = draft.editedBlockDate && applyDatePart(recordedEnd, draft.editedBlockDate);
+      const end =
+        draft.editedBlockDate && applyDatePart(recordedEnd, draft.editedBlockDate, recordedEnd, 'clock_out');
       const [move] = movedEntry(breakEndEntry, end);
       changes.push({ ...move, id: breakEndEntry.id, entryType: 'clock_out', jobId: null });
     } else if (breakEndEntry) removedIds.push(breakEndEntry.id);
@@ -90,12 +88,22 @@ function touchesClosedPeriod(
   { changes, addedBreaks }: Pick<BlockEdit, 'changes' | 'addedBreaks'>,
   closedPeriods: readonly ClosedTimePeriod[],
 ): boolean {
-  return (
-    snapshot.sessionEntriesForReview.some((entry) => isEntryInClosedPeriod(entry, closedPeriods)) ||
-    [
-      ...changes.flatMap((change) => change.timestamp ?? []),
-      ...addedBreaks.flatMap(({ start, end }) => [start, end]),
-    ].some((instant) => isDateInClosedPeriod(formatBerlinLocalDate(instant), closedPeriods))
+  if (!closedPeriods.length) return false;
+  const closed = (entry: Pick<TimeEntry, 'entryType' | 'timestamp'>) =>
+    isEntryInClosedPeriod(entry, closedPeriods);
+  const changed = new Map(changes.map((change) => [change.id, change]));
+  for (const entry of snapshot.sessionEntriesForReview) {
+    if (closed(entry)) return true;
+    const change = changed.get(entry.id);
+    if (!change) continue;
+    const entryType = change.entryType ?? entry.entryType;
+    const timestamp = change.timestamp ?? entry.timestamp;
+    if (closed({ entryType, timestamp })) return true;
+  }
+  return addedBreaks.some(
+    ({ start, end }) =>
+      closed({ entryType: 'break_start', timestamp: start }) ||
+      closed({ entryType: 'break_end', timestamp: end }),
   );
 }
 

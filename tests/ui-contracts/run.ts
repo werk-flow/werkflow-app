@@ -799,7 +799,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
-              if (args.importer.endsWith('worker-start-sections.tsx'))
+              if (
+                args.importer.endsWith('worker-start-sections.tsx') ||
+                args.importer.endsWith('worker-start-current.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The pathname of the `(auth)` layout's landing wipe, moved by the spec.
@@ -848,6 +851,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/lib\/(?:time-tracking\/settings-actions|time-accounts\/standby-allowance-actions|org\/calendar-actions)$/,
               },
               () => ({ path: join(import.meta.dir, 'time-settings-service-boundaries.ts') }),
+            );
+            // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:lib\/responsibilities\/actions|lib\/personnel\/onboarding-actions|hooks\/use-realtime-router-refresh)$/,
+              },
+              (args) => {
+                if (
+                  /components\/settings\/(?:use-)?(?:responsibility|personnel)-[a-z-]+\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'personnel-settings-service-boundaries.ts') };
+              },
             );
             builder.onResolve(
               {
