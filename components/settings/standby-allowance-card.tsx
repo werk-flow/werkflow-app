@@ -21,7 +21,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useSuggestedDate } from '@/components/zeiterfassung/time-account-date-field';
+import { useStandbyDate } from '@/components/settings/standby-rule-card';
 import { useServerAction } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { formatEuroCents } from '@/lib/document-rendering/format';
@@ -184,15 +184,16 @@ function StandbyAllowanceForm({
   const { run, isPending } = useServerAction(saveStandbyAllowance);
   const [unit, setUnit] = useState<UnitChoice>(settings.today?.unit ?? 'week');
   const [amount, setAmount] = useState(centsToEuroInput(settings.today?.amountCents ?? null));
-  const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(settings.todayDate);
+  const { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate } = useStandbyDate(
+    settings.todayDate,
+    FIELD.date,
+  );
   const [errors, setErrors] = useState<FormErrors>({});
-  const [failure, setFailure] = useState<string | null>(null);
 
   const refuse = (error: string) => {
     const message = describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed);
     if (!DATE_REFUSALS.includes(error)) return setFailure(message);
-    setErrors({ [FIELD.date]: message });
-    focusFirstInvalidField({ [FIELD.date]: message });
+    refuseDate(message, (reason) => setErrors({ [FIELD.date]: reason }));
   };
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

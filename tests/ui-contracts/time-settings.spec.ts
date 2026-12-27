@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { datePickerDigits, typeIntoDatePicker, visibleText } from '../golden/support/steps/shared';
+import { datePickerDigits, textInDom, typeIntoDatePicker, visibleText } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
 // Einstellungen → Zeiterfassung ("Time settings"): what each form sends, and what stays after a refusal or a
@@ -159,6 +159,27 @@ test('the allowance sends cents, unit, date and the history it read, and keeps a
   await expect(form).toContainText('01.04.2037');
 });
 
+for (const [name, button, action] of [
+  ['Bereitschaftsregel ändern', 'Regel speichern', 'save-standby-rule'],
+  ['Bereitschaftspauschale ändern', 'Pauschale speichern', 'saveStandbyAllowance'],
+] as const)
+  test(`${name}: a late refusal names the submitted date and leaves the new date alone`, async ({ page }) => {
+    await openContractFixture(page, 'time-settings');
+    const form = page.getByRole('form', { name });
+    await typeIntoDatePicker(form, 'Gilt ab', datePickerDigits('2037-01-15'));
+    await form.getByRole('button', { name: button }).click();
+    await expectHeldWrite(page, action);
+    await typeIntoDatePicker(form, 'Gilt ab', datePickerDigits('2037-03-15'));
+    const region = page.getByRole('combobox', { name: 'Bundesland' });
+    await region.focus();
+    await answerHeldWrite(page, 'period_closed');
+    await expect(form.getByRole('alert')).toContainText('15.01.2037');
+    await expect(region).toBeFocused();
+    const date = form.getByRole('group', { name: 'Gilt ab' });
+    await expect(date).toContainText('15.03.2037');
+    await expect(date).not.toHaveAttribute('data-invalid', 'true');
+  });
+
 test('a switched-off allowance sends no amount, and a newer history starts a new draft', async ({ page }) => {
   await openContractFixture(page, 'time-settings');
   const form = page.getByRole('form', { name: 'Bereitschaftspauschale ändern' });
@@ -233,6 +254,12 @@ test('the holiday calendar sends the region or none, and a refusal keeps the cho
   await answerHeldWrite(page, 'update_failed');
   await expect(visibleText(page, 'Der Feiertagskalender konnte nicht gespeichert werden.')).toBeVisible();
   await expect(region).toContainText('Kein Feiertagskalender');
+  await region.click();
+  await page.getByPlaceholder('Bundesland suchen …').fill('Nordrhein');
+  await page.getByRole('option', { name: 'Nordrhein-Westfalen' }).click();
+  await save.click();
+  await expect(textInDom(page, 'Der Feiertagskalender konnte nicht gespeichert werden.')).toHaveCount(0);
+  expect(await inputs(page)).toEqual([{ region: null }]);
 });
 
 for (const role of ['admin', 'buero'] as const)
@@ -253,6 +280,7 @@ for (const role of ['admin', 'buero'] as const)
     expect(await inputs(page)).toEqual([{ closureDate: '2099-12-24', label: 'Inventur' }]);
     await answerHeldWrite(page, 'duplicate_date');
     await expect(visibleText(page, 'Für dieses Datum ist bereits Betriebsruhe eingetragen.')).toBeVisible();
+    await expect(main.getByRole('group', { name: 'Datum der Betriebsruhe' })).toBeFocused();
     await expect(label).toHaveValue('Inventur');
     await add.click();
     await expectHeldWrite(page, 'addClosureDay', 'addClosureDay');

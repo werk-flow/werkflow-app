@@ -73,11 +73,11 @@ export function useHolidayRegionGroup({
   const { run, isPending } = useServerAction(setHolidayRegion);
 
   const submit = async () => {
+    setFailure(null);
     if (selectedRegion === savedRegion) {
       showBanner(NOTHING_TO_SAVE);
       return;
     }
-    setFailure(null);
     try {
       const result = await run(selectedRegion === NO_REGION_VALUE ? null : selectedRegion);
       if (!result.success) {

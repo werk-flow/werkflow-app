@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 
 import { SettingsFormActions } from '@/components/settings/settings-form-actions';
 import {
@@ -109,6 +109,31 @@ function RuleChange({
   );
 }
 
+/** Both standby forms stay editable during a save. Only mark the day the server actually refused. */
+export function useStandbyDate(suggestion: string, fieldId: string) {
+  const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(suggestion);
+  const [failure, setFailure] = useState<string | null>(null);
+  const day = effectiveFrom && toLocalDateString(effectiveFrom);
+  const currentDay = useRef(day);
+  useLayoutEffect(() => {
+    currentDay.current = day;
+    return () => {
+      currentDay.current = undefined;
+    };
+  }, [day]);
+
+  const refuseDate = (message: string, mark: (message: string) => void) => {
+    if (!day) return;
+    if (day !== currentDay.current) {
+      setFailure(`${formatGermanDate(day)}: ${message}`);
+      return;
+    }
+    mark(message);
+    focusFirstInvalidField({ [fieldId]: message });
+  };
+  return { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate };
+}
+
 function StandbyRuleForm({
   settings,
   organizationId,
@@ -119,15 +144,16 @@ function StandbyRuleForm({
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveStandbyRule);
   const [countsAsWorkingTime, setCountsAsWorkingTime] = useState(!settings.countsToday);
-  const [effectiveFrom, setEffectiveFrom] = useSuggestedDate(settings.today);
+  const { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate } = useStandbyDate(
+    settings.today,
+    DATE_FIELD_ID,
+  );
   const [dateError, setDateError] = useState<string | undefined>();
-  const [failure, setFailure] = useState<string | null>(null);
 
   const refuse = (error: string) => {
     const message = describeFailure(error, ERROR_MESSAGES, ERROR_MESSAGES.update_failed);
     if (!DATE_REFUSALS.includes(error)) return setFailure(message);
-    setDateError(message);
-    focusFirstInvalidField({ [DATE_FIELD_ID]: message });
+    refuseDate(message, setDateError);
   };
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

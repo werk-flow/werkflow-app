@@ -140,8 +140,9 @@ function useNewClosureDay() {
 
   const refuse = (error: string) => {
     const reason = describeFailure(error, CLOSURE_ERROR_MESSAGES, CLOSURE_ERROR_MESSAGES.create_failed);
-    if (DATE_REFUSALS.includes(error)) setDateError(reason);
-    else setFailure(reason);
+    if (!DATE_REFUSALS.includes(error)) return setFailure(reason);
+    setDateError(reason);
+    focusFirstInvalidField({ [DATE_FIELD_ID]: reason });
   };
   const add = async () => {
     const missingDate = draft.closureDate ? undefined : CLOSURE_ERROR_MESSAGES.invalid_date;
