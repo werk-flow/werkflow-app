@@ -26,6 +26,7 @@ export async function checkApprovalRefresh(cards: TimeCorrectionRequest[]): Prom
     },
   }));
   mock.module('@/components/ui/banner', () => ({ useBanner: () => ({}), useOptionalBanner: () => null }));
+  mock.module('next/navigation', () => ({ useRouter: () => assert.fail('Unexpected navigation') }));
   const { TimeCorrectionRequests } = await import('@/components/zeiterfassung/time-correction-requests');
   renderToStaticMarkup(<TimeCorrectionRequests organizationId="org" mode="approvals" />);
   const [view] = views;

@@ -1,7 +1,4 @@
-// Isolated stand-in for `@/lib/company-profile/actions`, and for the router
-// of the Einstellungen skeletons: the save and the removal wait in the write
-// gate until the spec answers them, so the spec reads what the surface sent
-// and answers after a switch. Uploads are not part of the contracts.
+// The spec can inspect each company profile write and answer it after an organization switch.
 import type { ActionResult } from '@/lib/action-result';
 import type { SaveCompanyProfileResult } from '@/lib/company-profile/profile';
 import { holdWrite, unexpectedWrite } from './held-write-boundary';
@@ -18,7 +15,3 @@ export async function removeCompanyDocumentFile(input: unknown): Promise<ActionR
 
 export const createCompanyDocumentFileUploadTicket = unexpectedWrite;
 export const finalizeCompanyDocumentFileUpload = unexpectedWrite;
-
-export function usePathname(): string {
-  return '/einstellungen/dokumente';
-}

@@ -19,7 +19,7 @@ const VARIANTS = {
   },
   /** On a dark card in the bar's colours. */
   rail: {
-    box: 'bg-sidebar-accent active:opacity-80',
+    box: 'bg-sidebar-accent active:bg-sidebar',
     tone: 'barCurrent',
     symbolRole: 'sidebar-accent-foreground',
     role: 'button',

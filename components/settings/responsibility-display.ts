@@ -14,8 +14,10 @@ export const ERROR_MESSAGES = {
   responsibility_holder_not_active_member:
     'Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.',
   responsibility_delegation_invalid_dates: 'Bitte wähle einen gültigen Zeitraum ab heute.',
-  responsibility_delegator_not_current_holder: 'Die vertretene Person trägt diese Verantwortung nicht mehr.',
-  responsibility_substitute_not_active_member: 'Die Vertretung ist kein aktives Organisationsmitglied mehr.',
+  responsibility_delegator_not_current_holder:
+    'Die vertretene Person trägt diese Verantwortung zu Beginn des Zeitraums nicht mehr.',
+  responsibility_substitute_not_active_member:
+    'Die Vertretung gehört zu Beginn des Zeitraums nicht mehr zum Betrieb. Bitte wähle eine andere Person oder einen anderen Zeitraum.',
   responsibility_delegation_same_person: 'Verantwortliche Person und Vertretung müssen verschieden sein.',
   responsibility_delegation_overlap:
     'Für diese Vertretung besteht in diesem Zeitraum bereits eine Überschneidung.',

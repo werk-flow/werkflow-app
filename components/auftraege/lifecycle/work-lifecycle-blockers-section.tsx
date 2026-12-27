@@ -53,6 +53,7 @@ function BlockerRowActions({
             type="button"
             size="sm"
             variant="ghost"
+            flushStart
             disabled={rowBusy.isBusy(blocker.id)}
             {...openDialog({ type: 'blocker', blocker })}
           >
@@ -83,11 +84,11 @@ export function WorkLifecycleBlockersSection({
   openDialog,
 }: WorkLifecycleBlockersSectionProps) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
+    <section>
+      <div className="mb-1 flex min-h-9 flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-sm font-medium">Blocker & Parkplatz</h3>
         {!readOnly && (isManager || snapshot.targetType === 'job') && (
-          <Button type="button" size="sm" variant="ghost" {...openDialog({ type: 'blocker' })}>
+          <Button type="button" size="sm" variant="ghost" flushStart {...openDialog({ type: 'blocker' })}>
             <Plus className="size-4" />
             Blocker hinzufügen
           </Button>
@@ -102,8 +103,8 @@ export function WorkLifecycleBlockersSection({
         />
       ) : (
         snapshot.blockers.map((blocker) => (
-          <div key={blocker.id} className="rounded-md border p-3 text-sm">
-            <div className="flex items-start justify-between gap-2">
+          <div key={blocker.id} className="border-t py-3 text-sm">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <p className="font-medium">
                   {blocker.kind === 'parking'
@@ -146,11 +147,11 @@ type WorkLifecycleResolvedBlockersProps = {
 export function WorkLifecycleResolvedBlockers({ snapshot, openDialog }: WorkLifecycleResolvedBlockersProps) {
   return (
     <FormDisclosure label="Gelöste Blocker">
-      <div className="space-y-2 pt-3">
+      <div className="pt-3">
         {snapshot.resolvedBlockers.map((blocker) => (
           <div
             key={blocker.id}
-            className="flex items-start justify-between gap-3 rounded-md border px-3 py-2 text-sm"
+            className="flex flex-col items-start gap-2 border-t py-3 text-sm sm:flex-row sm:justify-between"
           >
             <div>
               <p className="font-medium">

@@ -9,7 +9,8 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
-import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
+import type { RecordTools } from '@/components/shared/record-actions';
+import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import type { RegionState } from '@/components/shared/section';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
@@ -20,7 +21,11 @@ import type { InventoryMovementPage, InventoryOverview, InventoryOverviewItem } 
 import { lastListPage } from '@/lib/ui/list-pagination';
 import { InventoryDialogs } from './inventory-dialogs';
 import { IdsShopAction } from './ids-shop-action';
-import { inventoryItemFilters } from './inventory-filter-bar';
+import {
+  inventoryItemFilters,
+  inventoryMovementFilters,
+  inventoryOrderFilters,
+} from './inventory-filter-bar';
 import { InventoryItemsTab } from './inventory-item-table';
 import { LocationsView } from './inventory-locations-view';
 import {
@@ -32,13 +37,12 @@ import {
 } from './inventory-parts';
 import { InventoryMovementsSkeleton } from './inventory-movement-columns';
 import { InventoryTabSkeleton } from './inventory-tab-skeleton';
-import { PurchaseOrderListSkeleton } from './order-list-skeleton';
+import { OrderTools, PurchaseOrderListSkeleton } from './order-list-skeleton';
 import { useInventoryEditing } from './use-inventory-editing';
 import { useInventoryFilters } from './use-inventory-filters';
 import { InventoryReadRegion, useLastRead } from './inventory-read';
 
-// The history's code (date range, people, links, retry) loads only when its tab
-// opens, so the office's other tabs and every other page carry none of it.
+// Only the office's open tab loads its rows.
 const PurchaseOrderListView = dynamic(
   () => import('./order-list-view').then((mod) => mod.PurchaseOrderListView),
   { loading: () => <PurchaseOrderListSkeleton /> },
@@ -165,10 +169,17 @@ function LoadedInventory(props: InventoryContentProps & { stale: boolean }) {
         ...inventoryPrimary(filters.tab),
         kind: 'action',
         onClick: filters.tab === 'orders' ? () => layers.setOrderOpen(true) : editing.item.openCreate,
-        pending: filters.tab === 'orders' && layers.orderPending,
+        pending: filters.tab === 'orders' ? layers.orderPending : !!editing.item.pendingDraft,
       }}
     >
-      <InventoryTabFrame overview={overview} stale={stale} navigation={navigation} filters={filters}>
+      <InventoryTabFrame
+        overview={overview}
+        history={props.history}
+        item={editing.item}
+        stale={stale}
+        navigation={navigation}
+        filters={filters}
+      >
         <InventoryTabResults
           {...props}
           navigation={navigation}
@@ -263,8 +274,7 @@ function InventoryTabResults({
         history && (
           <InventoryMovementsView
             history={history}
-            filters={filters}
-            locations={locations}
+            onReset={filters.resetHistoryFilters}
             page={query.page}
             busy={navigation.busy}
             onPageChange={(next) => navigation.navigate({ page: next })}
@@ -277,13 +287,12 @@ function InventoryTabResults({
           <PurchaseOrderListView
             orders={orders}
             waitingBaskets={waitingBaskets ?? { status: 'loaded', baskets: [] }}
-            filter={query}
-            suppliers={overview.suppliers}
+            filtered={query.orderState !== 'all' || query.supplier !== 'all'}
+            onReset={filters.resetOrderFilters}
             page={query.page}
             navigation={navigation}
             onCreate={() => layers.setOrderOpen(true)}
             createPending={layers.orderPending}
-            shopAction={<IdsShopAction locations={locations} />}
           />
         )
       );
@@ -354,15 +363,63 @@ function inventorySummary(
   };
 }
 
+function tabTools(
+  overview: InventoryOverview,
+  history: InventoryMovementPage | null,
+  filters: Filters,
+  busy: boolean,
+  item: Editing['item'],
+) {
+  const { tab } = filters;
+  const orders = tab === 'orders';
+  const tools = orders
+    ? inventoryOrderFilters(filters, overview.suppliers)
+    : tab === 'movements'
+      ? inventoryMovementFilters(filters, overview.locations, history)
+      : inventoryItemFilters(filters, overview.locations);
+  const reset = orders
+    ? filters.resetOrderFilters
+    : tab === 'movements'
+      ? filters.resetHistoryFilters
+      : filters.resetItemFilters;
+  const phone = <ListFilterSheet filters={tools} />;
+  const desktop = <ListFilters filters={tools} />;
+
+  if (orders)
+    return {
+      tools,
+      reset,
+      filters: (
+        <OrderTools phone={phone} desktop={desktop}>
+          <IdsShopAction locations={overview.locations} />
+          <Button variant="outline" onClick={item.openCreate} pending={!!item.pendingDraft}>
+            Artikel anlegen
+          </Button>
+        </OrderTools>
+      ),
+    };
+  return {
+    tools,
+    reset,
+    search: { value: filters.searchInput, onChange: filters.changeSearch, pending: busy },
+    phoneFilter: phone,
+    filters: desktop,
+  };
+}
+
 /** The figures, the five tabs and the open tab's results; the address holds the open tab. */
 function InventoryTabFrame({
   overview,
+  history,
+  item,
   stale,
   navigation,
   filters,
   children,
 }: {
   overview: InventoryOverview;
+  history: InventoryMovementPage | null;
+  item: Editing['item'];
   /** The last refresh failed, so the lists may be out of date. */
   stale: boolean;
   navigation: Navigation;
@@ -385,12 +442,7 @@ function InventoryTabFrame({
     tabs: { value: tab, onChange: filters.changeTab },
     resetKey: tab,
   };
-  if (hasOwnFilters(tab))
-    return (
-      <InventoryResults {...frame} results={results(<div className={TAB_CONTENT_CLASS}>{children}</div>)} />
-    );
-
-  const itemFilters = inventoryItemFilters(filters, overview.locations);
+  const { tools, reset, ...controls } = tabTools(overview, history, filters, navigation.busy, item);
   const pages =
     tab === 'locations'
       ? { label: 'Lagerseiten', total: overview.locations.length, pageSize: 12 }
@@ -398,28 +450,30 @@ function InventoryTabFrame({
   // One page keeps no empty slot below the list for a page turn.
   const lastPage = lastListPage(pages.total, pages.pageSize);
   const spacing = tab === 'locations' ? TAB_CONTENT_CLASS : undefined;
-  const paged = !waiting && (query.page > 1 || lastPage > 1);
+  const paged = !hasOwnFilters(tab) && !waiting && (query.page > 1 || lastPage > 1);
   return (
     <InventoryResults
       {...frame}
-      search={{ value: filters.search, onChange: filters.changeSearch, pending: navigation.busy }}
-      phoneFilter={<ListFilterSheet filters={itemFilters} />}
-      filters={<ListFilters filters={itemFilters} />}
+      {...controls}
       chips={
         <ListFilterChips
-          filters={itemFilters}
+          filters={tools}
           reset={
-            <Button variant="link" onClick={filters.resetItemFilters}>
+            <Button variant="link" onClick={reset}>
               Alle zurücksetzen
             </Button>
           }
         />
       }
       results={results(
-        <div aria-busy={navigation.busy} inert={navigation.busy} className={spacing}>
-          {/* Past the last page only the pager speaks: the list is not empty. */}
-          {query.page <= lastPage && children}
-        </div>,
+        hasOwnFilters(tab) ? (
+          <>{children}</>
+        ) : (
+          <div aria-busy={navigation.busy} inert={navigation.busy} className={spacing}>
+            {/* Past the last page only the pager speaks: the list is not empty. */}
+            {query.page <= lastPage && children}
+          </div>
+        ),
       )}
       pagination={
         paged && (
