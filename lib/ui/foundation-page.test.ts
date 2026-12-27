@@ -1,7 +1,12 @@
-// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css
+// check:changed scans {components/{ui,shared},tests/ui-contracts}/** app/globals.css lib/settings/sections.ts
 // Rule test: the living Grundlagen page (tests/ui-contracts/foundation-page.tsx) shows every registry component.
 import { describe, expect, test } from 'bun:test';
-import { registryProbeMarkup, grundlagenGlyphs } from '../../tests/audit/support/drift/registry-render';
+import {
+  glyphOf,
+  grundlagenGlyphs,
+  registryProbeMarkup,
+} from '../../tests/audit/support/drift/registry-render';
+import { getSettingsNavigation } from '@/lib/settings/sections';
 import { Glob } from 'bun';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -30,7 +35,9 @@ const NOT_ON_THE_PAGE: Readonly<Record<string, string>> = {
   'shared/list-subpage': 'it is SubpageHeader with one button, which the page shows',
   'shared/list-toolbar': 'the page shows it through SearchableListSkeleton',
   'shared/live-route-refresh': `${DRAWS_NOTHING} it reads a route again`,
-  'shared/metadata-field-editor': 'it is the edit mode of MetadataSection and needs a click',
+  'shared/logo-image': 'it is the fixed logo picture of the shell and the standalone screens',
+  'shared/metadata-discard-question':
+    'it is a question of MetadataSection inside AlertDialog, which the page shows',
   'shared/page-action': `${DRAWS_NOTHING} it connects a header button to its dialog`,
   'shared/page-body-keyboard-scroll': `${DRAWS_NOTHING} it makes a page body reachable by keyboard`,
   'shared/pdf-frame': 'it shows a PDF file that the browser draws',
@@ -84,6 +91,13 @@ describe('the living Grundlagen page', () => {
       expect(markup).toContain(`lucide-${name}`);
       expect(glyphs).toContain(`lucide-${name}`);
     }
+  });
+
+  test('shows the icon of every settings area', () => {
+    const glyphs = grundlagenGlyphs();
+    const areas = getSettingsNavigation('admin').groups.flatMap(({ items }) => items);
+    // Missing: add the area to SETTINGS_AREAS in tests/ui-contracts/foundation-markers.tsx.
+    expect(areas.filter(({ icon }) => !glyphs.includes(glyphOf(icon))).map(({ label }) => label)).toEqual([]);
   });
 
   test('a new component, and an exception that no longer holds, fail', () => {

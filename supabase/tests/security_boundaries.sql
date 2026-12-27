@@ -358,6 +358,7 @@ language sql as $$
     ('get_user_visible_responsibility_configuration_ids(uuid)', 'RLS helper: the caller''s own responsibilities across their organizations; the policy also checks the row''s organization'),
     ('get_invite_by_code(text)', 'An invite code names its own organization; the caller has none yet'),
     ('redeem_organization_invite_for_user(text,uuid)', 'An invite code names its own organization; the caller has none yet'),
+    ('lock_photo_case_by_link(text)', 'The hash of a photo link names its own organization; the caller has no account'),
     ('prune_realtime_deletions()', 'Maintenance across every organization by age, from no request'),
     ('delete_expired_ai_thread_items()', 'Maintenance across every organization by age, from the daily cron, from no request'),
     ('delete_expired_ai_memory_versions()', 'Maintenance across every organization by age, from the daily cron, from no request'),

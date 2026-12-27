@@ -135,5 +135,5 @@ export async function seedChecklistPoints(input: {
 
 /** A control once it accepts input again: a row action is usable only after its save was confirmed. */
 export function enabledControl(control: Locator): Locator {
-  return control.and(control.page().locator(':enabled'));
+  return control.and(control.page().locator(':enabled:not([aria-disabled="true"])'));
 }

@@ -453,6 +453,184 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
   }
 });
 
+/** Holds the download of the field controls, so a test sees the row before they arrive. */
+const holdFieldEditor = (page: Page) =>
+  page.evaluate(() => {
+    window.uiContractFieldEditor = { loads: 0, answer: null };
+  });
+const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
+const answerFieldEditor = (page: Page, loaded: boolean) =>
+  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);
+
+test('a field control downloads on intent, and the press opens its row before it arrives', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const facts = page.getByRole('region', { name: 'Kunde', exact: true }).locator('dl');
+  const pencil = (field: string) => facts.getByRole('button', { name: `${field} bearbeiten` });
+  const row = facts.getByRole('group', { name: 'Art', exact: true });
+
+  await pencil('Name').click();
+  await expect(facts.getByRole('textbox')).toBeFocused();
+  expect(await fieldEditorLoads(page)).toBe(0);
+  await pencil('Art').hover();
+  expect(await fieldEditorLoads(page)).toBe(1);
+
+  const firstFrame = await pencil('Art').evaluate(async (button: HTMLElement) => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    const opened = document.querySelector('[role="group"][aria-label="Art"]');
+    return {
+      busy: opened?.querySelector('[aria-busy="true"]') !== null,
+      buttons: [...(opened?.querySelectorAll('button') ?? [])].map((entry) => entry.textContent),
+    };
+  });
+  expect(firstFrame).toEqual({ busy: true, buttons: ['Speichern', 'Abbrechen'] });
+  const heldHeight = (await row.boundingBox())?.height;
+
+  await answerFieldEditor(page, false);
+  await expect(row.getByRole('alert')).toHaveText(/konnte nicht geladen werden/);
+  const retry = row.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeFocused();
+  await retry.press('Enter');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  expect(await fieldEditorLoads(page)).toBe(2);
+
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('combobox')).toBeFocused();
+  expect((await row.boundingBox())?.height).toBe(heldHeight);
+});
+
+test('a field control that arrives late leaves the focus where the user went', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Uhrzeit', exact: true });
+  await page.getByRole('button', { name: 'Uhrzeit bearbeiten' }).press('Enter');
+  const cancel = row.getByRole('button', { name: 'Abbrechen' });
+  await cancel.focus();
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('group')).toBeVisible();
+  await expect(cancel).toBeFocused();
+});
+
+test('a field control that arrives after a double-click still takes the focus', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'field-types' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Art', exact: true });
+  await page.getByRole('button', { name: 'Art bearbeiten' }).dblclick();
+  // The second press lands on the opened row, so the section around it holds the focus.
+  const around = await row.evaluate(
+    (opened) => document.activeElement !== document.body && document.activeElement?.contains(opened),
+  );
+  expect(around).toBe(true);
+  await answerFieldEditor(page, true);
+  await expect(row.getByRole('combobox')).toBeFocused();
+});
+
+for (const width of [375, 1280] as const)
+  test(`every field control arrives at the height its place held at ${width} px`, async ({ page }) => {
+    for (const field of ['Datum', 'Uhrzeit', 'Art']) {
+      await show(page, width, { page: 'record', example: 'field-types' });
+      await holdFieldEditor(page);
+      await page.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      const place = page.getByRole('region', { name: 'Kunde', exact: true }).locator('[data-field-editor]');
+      await expect(place).toHaveAttribute('aria-busy', 'true');
+      const held = (await place.boundingBox())?.height;
+      await answerFieldEditor(page, true);
+      await expect(place).not.toHaveAttribute('aria-busy');
+      expect((await place.boundingBox())?.height, field).toBe(held);
+    }
+  });
+
+for (const width of [375, 1280] as const)
+  test(`in a card, a late duration and a late searchable select fill the place held for them at ${width} px`, async ({
+    page,
+  }) => {
+    for (const [field, role] of [
+      ['Dauer', 'textbox'],
+      ['Kolonne', 'combobox'],
+    ] as const) {
+      await show(page, width, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      await expect(row.getByRole('button', { name: 'Speichern' })).toBeVisible();
+      await expect(row.getByRole(role), field).toHaveCount(0);
+      const held = (await row.boundingBox())?.height;
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role), field).toBeVisible();
+      expect((await row.boundingBox())?.height, field).toBe(held);
+    }
+  });
+
+for (const [field, role] of [
+  ['Eintritt', 'group'],
+  ['Dauer', 'textbox'],
+  ['Kolonne', 'combobox'],
+] as const) {
+  test(`in a card, a late „${field}“ takes the focus only while the user has not moved it`, async ({
+    page,
+  }) => {
+    for (const moved of [false, true]) {
+      await show(page, 1280, { page: 'record', example: 'card-fields' });
+      await holdFieldEditor(page);
+      const row = page.getByRole('group', { name: field, exact: true });
+      await row.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+      const cancel = row.getByRole('button', { name: 'Abbrechen' });
+      if (moved) await cancel.focus();
+      await answerFieldEditor(page, true);
+      await expect(row.getByRole(role)).toBeVisible();
+      await expect(moved ? cancel : row.getByRole(role)).toBeFocused();
+    }
+  });
+}
+
+for (const [first, last] of [
+  ['Kolonne', 'Art'],
+  ['Art', 'Kolonne'],
+] as const)
+  test(`of two sections that wait, „${last}“ takes the focus when it opened after „${first}“`, async ({
+    page,
+  }) => {
+    await show(page, 1280, { page: 'record', example: 'card-fields' });
+    await holdFieldEditor(page);
+    for (const field of [first, last])
+      await page.getByRole('button', { name: `${field} bearbeiten` }).press('Enter');
+    await answerFieldEditor(page, true);
+    const row = page.getByRole('group', { name: last, exact: true });
+    await expect(row.getByRole('combobox')).toBeFocused();
+  });
+
+test('in a card, a failed download focuses its retry', async ({ page }) => {
+  await show(page, 1280, { page: 'record', example: 'card-fields' });
+  await holdFieldEditor(page);
+  const row = page.getByRole('group', { name: 'Eintritt', exact: true });
+  await row.getByRole('button', { name: 'Eintritt bearbeiten' }).press('Enter');
+  await answerFieldEditor(page, false);
+  await expect(row.getByRole('button', { name: 'Erneut versuchen' })).toBeFocused();
+});
+
+test('a page that brings the field editor shows its controls at once and downloads nothing', async ({
+  page,
+}) => {
+  await show(page, 1280, { page: 'record', example: 'card-own-editor' });
+  await holdFieldEditor(page);
+  for (const [field, role] of [
+    ['Dauer', 'textbox'],
+    ['Kolonne', 'combobox'],
+  ] as const) {
+    const row = page.getByRole('group', { name: field, exact: true });
+    await row.getByRole('button', { name: `${field} bearbeiten` }).click();
+    await expect(row.getByRole(role), field).toBeFocused();
+  }
+  expect(await fieldEditorLoads(page)).toBe(0);
+  // The open list has room beside the row's buttons.
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Kolonne 1', exact: true }).click();
+  await expect(page.getByRole('combobox')).toContainText('Kolonne 1');
+});
+
 test('a long supplier wraps beside its quantity on a phone', async ({ page }) => {
   await show(page, 375, { page: 'record', example: 'no-step' });
   const material = page.getByRole('region', { name: 'Material' });

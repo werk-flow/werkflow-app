@@ -366,6 +366,25 @@ test.describe("support's queue", () => {
     await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(0);
   });
 
+  test('a page past the end says so without a failure, and its button leads to the first page of the same filters', async ({
+    page,
+  }) => {
+    await openContractFixture(page, 'support-queue', { stylesheet: true, heading: 'Meldungen' });
+    await page.evaluate(() => {
+      window.uiContractSupportQueue.entries = [];
+      window.uiContractSupportQueue.total = 63;
+      window.listNavigationContract.commit('/ui-contracts?status=in_bearbeitung&einordnung=fehler&seite=9');
+    });
+    const main = page.getByRole('main');
+    await expect(main.getByText('Seite nicht mehr vorhanden')).toHaveCount(1);
+    await expect(main.getByText('Die Liste hat inzwischen weniger Seiten.')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(0);
+    await expect(main.getByText('Keine Meldungen gefunden')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Zur ersten Seite', exact: true }).click();
+    expect(await queueRequest(page)).toBe('/ui-contracts?status=in_bearbeitung&einordnung=fehler');
+  });
+
   // At 430 px the summary fits one line until its range arrives.
   for (const width of [375, 430, 1280]) {
     test(`at ${width} px the refresh ends the row of its tools, and the loading page holds every place`, async ({

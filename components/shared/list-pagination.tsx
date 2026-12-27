@@ -3,9 +3,11 @@
 import { Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { InlinePending } from '@/components/ui/inline-pending';
+import type { RegionState } from '@/components/shared/section';
 import { skeletonProps } from '@/components/ui/skeleton';
 import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 
+const PAGE_GONE = 'Seite nicht mehr vorhanden';
 const ROW_CLASS = 'mt-3 flex flex-wrap items-center justify-between gap-2 text-sm';
 
 /** The count below a list that still loads; one page needs no page buttons. */
@@ -54,6 +56,22 @@ function listRange(total: number, page: number, pageSize: number) {
   );
 }
 
+/**
+ * The results of a page past the end, as after rows left the list elsewhere: the list still has rows, so
+ * neither its empty state nor a failure is true. Give the pager no page beside it; the button leads out.
+ */
+export function pagePastTheEnd(onFirstPage: () => void): RegionState {
+  return {
+    kind: 'empty',
+    empty: {
+      title: PAGE_GONE,
+      reason: 'Die Liste hat inzwischen weniger Seiten.',
+      onReset: onFirstPage,
+      resetLabel: 'Zur ersten Seite',
+    },
+  };
+}
+
 export function ListPagination({
   page,
   total,
@@ -90,7 +108,7 @@ export function ListPagination({
             Zurück
           </Button>
           <span className="tabular-nums">
-            {page > lastPage ? 'Seite nicht mehr vorhanden' : `Seite ${page} von ${lastPage}`}
+            {page > lastPage ? PAGE_GONE : `Seite ${page} von ${lastPage}`}
           </span>
           <Button
             variant="outline"

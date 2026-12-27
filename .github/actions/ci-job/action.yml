@@ -1,7 +1,7 @@
 name: CI job
 description: >-
   Runs one job body of scripts/ci/job.ts with this run's plan, and keeps its result for Check and
-  a failed job's evidence (lib/testing/ci/dag.ts). The other runners call the same script.
+  a failed job's evidence (lib/testing/ci/dag.ts).
 inputs:
   job:
     description: The job of lib/testing/ci/dag.ts

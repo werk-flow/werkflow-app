@@ -49,6 +49,7 @@ const record = (id: string, userId: string, exitDate: string | null) => ({
   last_name: null,
   entry_date: '2020-01-01',
   exit_date: exitDate,
+  employee_earlier_employments: [],
   personnel_access_lifecycles: [],
 });
 

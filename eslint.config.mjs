@@ -1551,7 +1551,6 @@ const eslintConfig = defineConfig([
     files: [
       'scripts/**/*.{ts,tsx,js,mjs,cjs}',
       'lib/testing/**/*.{ts,tsx,js,mjs,cjs}',
-      'ci/**/*.{ts,tsx,js,mjs,cjs}',
       '.claude/hooks/**/*.{ts,tsx,js,mjs,cjs}',
     ],
     plugins: { tooling: toolingCatchRules },

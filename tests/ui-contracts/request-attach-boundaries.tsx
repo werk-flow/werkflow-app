@@ -45,13 +45,14 @@ export function readRequestWorkTargetsContract(
   };
 }
 
-/** The attach waits at the write gate with the work it names. */
+/** The attach waits at the write gate with the work it names; the answer `lost` never arrives. */
 export async function attachRequestToWork(
   requestId: string,
   work: { kind: WorkTargetKind; id: string },
   attemptKey: string,
 ): Promise<AttachRequestResult> {
   const refusal = await holdWrite('attachRequestToWork', { requestId, work, attemptKey });
+  if (refusal === 'lost') throw new Error('The response was lost.');
   if (refusal !== null) return { success: false, error: refusal };
   return { success: true, entryId: 'contract-entry' };
 }

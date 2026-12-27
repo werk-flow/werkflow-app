@@ -169,6 +169,9 @@ export async function readAllRows<Row, ReadError extends { message: string }>(
   }
 }
 
+/** PostgREST's answer to a range that starts past the last row. */
+export const RANGE_NOT_SATISFIABLE = 'PGRST103';
+
 /**
  * Declared bound for whole-organization list pages. Above it a page reports
  * the overflow instead of rendering a partial list; such a list needs a

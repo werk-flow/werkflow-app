@@ -4,9 +4,10 @@ import {
   getEffectiveTimeEntries,
   resumesAtBreakEnd,
 } from '@werkflow/domain/time-entries';
-import type { BreakSession, TimeEntry, ManualEntryInput, ValidationResult, WorkSession } from './types';
+import type { BreakSession, TimeEntry, ValidationResult, WorkSession } from './types';
 import { formatBerlinLocalDate, getLocalDayEnd, isSameLocalDay } from '@werkflow/domain/berlin';
 import { calculateBreakSessions, calculateWorkSessions, isToday } from './work-sessions';
+import { splitIntoBlocks } from './calendar-blocks';
 
 // A refusal answers a code and the instants it names, never a sentence:
 // lib/time-tracking/validation-messages.ts owns the German wording.
@@ -20,16 +21,40 @@ function checkMinuteOverlap(existingTs: Date, newTs: Date): boolean {
   return Math.floor(existingTs.getTime() / 60_000) === Math.floor(newTs.getTime() / 60_000);
 }
 
+/** A break end that also starts the next job belongs to the break of the block before it. */
+function breakEndsAtOwnClockOut(
+  recorded: readonly TimeEntry[],
+  breakEndId: string,
+  clockOutId: string,
+): boolean {
+  return splitIntoBlocks(countingInOrder(recorded)).some(
+    (block) =>
+      block.endEntry?.id === clockOutId &&
+      block.startEntry.id !== breakEndId &&
+      block.sourceEntries.some(({ id }) => id === breakEndId),
+  );
+}
+
+function endsBreakAtClockEntry(left: TimeEntry, right: TimeEntry, recorded: readonly TimeEntry[]): boolean {
+  const [end, other] = left.entryType === 'break_end' ? [left, right] : [right, left];
+  if (end.entryType !== 'break_end') return false;
+  if (other.entryType === 'clock_in') return true;
+  if (other.entryType !== 'clock_out') return false;
+  // A new break has no recorded end yet. validateManualBreakPair checks the work it interrupts.
+  return !recorded.some(({ id }) => id === end.id) || breakEndsAtOwnClockOut(recorded, end.id, other.id);
+}
+
 /**
  * Check if a single new entry overlaps (same minute) with any existing entry
  *
  * IMPORTANT: This includes PENDING entries because they take immediate effect
  * and should be treated as "real" for validation purposes.
  */
-function validateSingleEntryNoOverlap(
+export function validateSingleEntryNoOverlap(
   existingEntries: TimeEntry[],
   newTimestamp: Date,
   entryBeingUpdated?: TimeEntry,
+  recorded: readonly TimeEntry[] = existingEntries,
 ): ValidationResult {
   // Filter to only active entries (approved or pending, not rejected or pending_delete)
   const activeEntries = existingEntries.filter(
@@ -44,14 +69,7 @@ function validateSingleEntryNoOverlap(
     if (entryBeingUpdated && entry.correctionApplicationId) continue;
     const existingTs = new Date(entry.timestamp);
     if (checkMinuteOverlap(existingTs, newTimestamp)) {
-      const isBreakResumeBoundaryPair =
-        !!entryBeingUpdated &&
-        ((entry.entryType === 'break_end' && entryBeingUpdated.entryType === 'clock_in') ||
-          (entry.entryType === 'clock_in' && entryBeingUpdated.entryType === 'break_end'));
-
-      if (isBreakResumeBoundaryPair) {
-        continue;
-      }
+      if (entryBeingUpdated && endsBreakAtClockEntry(entry, entryBeingUpdated, recorded)) continue;
 
       return { valid: false, failure: { error: 'entry_minute_taken', at: entry.timestamp } };
     }
@@ -266,7 +284,10 @@ export function validateDayEntrySequence(
   return { valid: true };
 }
 
-function buildSimulatedManualEntry(entry: ManualEntryInput, index: number): TimeEntry {
+/** A new entry as the day rules read it: one entered by hand, or of a break that the calendar adds. */
+type EntryDraft = Pick<TimeEntry, 'entryType' | 'timestamp'>;
+
+function buildSimulatedManualEntry(entry: EntryDraft, index: number): TimeEntry {
   return {
     id: `manual-simulated-${index}`,
     userId: 'manual-simulated-user',
@@ -283,10 +304,7 @@ function buildSimulatedManualEntry(entry: ManualEntryInput, index: number): Time
   };
 }
 
-function validateSingleManualEntry(
-  existingEntries: TimeEntry[],
-  newEntry: ManualEntryInput,
-): ValidationResult {
+function validateSingleManualEntry(existingEntries: TimeEntry[], newEntry: EntryDraft): ValidationResult {
   const timestamp = new Date(newEntry.timestamp);
   const dayEntries = getActiveDayEntries(existingEntries, formatBerlinLocalDate(timestamp));
   const sortedDayEntries = getEffectiveTimeEntries(dayEntries).filter(
@@ -463,7 +481,17 @@ function validateManualBreakPair(
     return breakStartOverlap;
   }
 
-  const breakEndOverlap = validateSingleEntryNoOverlap(existingEntries, breakEndTimestamp);
+  // A new break may end at the clock-out of the block it interrupts.
+  const block = splitIntoBlocks(countingInOrder(existingEntries)).find(
+    ({ start, end }) =>
+      end &&
+      Date.parse(start) < breakStartTimestamp.getTime() &&
+      breakStartTimestamp.getTime() < Date.parse(end),
+  );
+  const breakEndOverlap = validateSingleEntryNoOverlap(
+    existingEntries.filter((entry) => entry.entryType !== 'clock_out' || entry !== block?.endEntry),
+    breakEndTimestamp,
+  );
   if (!breakEndOverlap.valid) {
     return breakEndOverlap;
   }
@@ -493,7 +521,7 @@ function validateManualBreakPair(
  */
 export function validateManualEntries(
   existingEntries: TimeEntry[],
-  newEntries: ManualEntryInput[],
+  newEntries: EntryDraft[],
   options?: { allowFutureTimestamps?: boolean },
 ): ValidationResult {
   const [firstEntry] = newEntries;
@@ -569,7 +597,7 @@ export function validateManualEntries(
  * Standalone clock_out entries never own a job.
  */
 export function validateManualEntryJobOwnership(
-  newEntries: Array<ManualEntryInput & { jobId?: string | null }>,
+  newEntries: Array<EntryDraft & { jobId?: string | null }>,
 ): ValidationResult {
   const invalidClockOut = newEntries.find((entry) => entry.entryType === 'clock_out' && !!entry.jobId);
 
@@ -587,6 +615,7 @@ export function validateTimestampUpdate(
   existingEntries: TimeEntry[],
   entryId: string,
   newTimestamp: Date,
+  recorded: readonly TimeEntry[] = existingEntries,
 ): ValidationResult {
   // Find the entry being updated
   const entryBeingUpdated = existingEntries.find((e) => e.id === entryId);
@@ -599,7 +628,12 @@ export function validateTimestampUpdate(
   );
 
   // Check minute-level overlap with other entries (excluding the current session)
-  const overlapResult = validateSingleEntryNoOverlap(relevantEntries, newTimestamp, entryBeingUpdated);
+  const overlapResult = validateSingleEntryNoOverlap(
+    relevantEntries,
+    newTimestamp,
+    entryBeingUpdated,
+    recorded,
+  );
   if (!overlapResult.valid) {
     return overlapResult;
   }

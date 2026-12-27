@@ -1,6 +1,10 @@
 -- „Fotos vor der Fahrt“: Admin and Büro of a released organization create a customer's case, issue further
 -- links and delete a case without an Anfrage. Links and codes are stored as hashes only, and no client role
--- reads them (migration 20271222120040_collect_photos_of_a_customer_before_the_visit.sql).
+-- reads them (migration 20271222120040_collect_photos_of_a_customer_before_the_visit.sql). The customer opens the
+-- case with the link or a code and sends it once, which makes one Anfrage; every link that opens nothing is
+-- refused alike (migration 20271222120041_let_a_customer_send_a_case_through_the_link.sql). Photos belong to the case
+-- of the link, and sending makes them documents of the Anfrage
+-- (migration 20271222120045_let_a_customer_add_photos_to_a_case.sql).
 begin;
 
 insert into auth.users (
@@ -55,19 +59,32 @@ declare
   v_function text;
 begin
   foreach v_role in array array['anon', 'authenticated'] loop
-    foreach v_table in array array['public.automation_releases', 'public.photo_cases', 'public.photo_case_tokens'] loop
+    foreach v_table in array array['public.automation_releases', 'public.photo_cases', 'public.photo_case_tokens',
+      'public.photo_case_files', 'app_private.photo_case_removals'] loop
       if has_table_privilege(v_role, v_table, 'SELECT,INSERT,UPDATE,DELETE') then
         raise exception '% holds a privilege on the whole of %', v_role, v_table;
       end if;
     end loop;
     if has_any_column_privilege(v_role, 'public.automation_releases', 'SELECT')
-      or has_any_column_privilege(v_role, 'public.photo_case_tokens', 'SELECT') then
-      raise exception '% reads a release or a token', v_role;
+      or has_any_column_privilege(v_role, 'public.photo_case_tokens', 'SELECT')
+      or has_any_column_privilege(v_role, 'public.photo_case_files', 'SELECT')
+      or has_any_column_privilege(v_role, 'app_private.photo_case_removals', 'SELECT') then
+      raise exception '% reads a release, a token or a photo', v_role;
     end if;
     foreach v_function in array array[
       'public.create_photo_case(uuid,uuid,uuid,text,text,text,text)',
       'public.issue_photo_case_link(uuid,uuid,uuid,text,text)',
-      'public.delete_photo_case(uuid,uuid,uuid)'
+      'public.delete_photo_case(uuid,uuid,uuid)',
+      'public.open_photo_case(text)',
+      'public.redeem_photo_case_code(text,text)',
+      'public.send_photo_case(text,text,jsonb,text,text,text,text)',
+      'public.reserve_photo_case_file(uuid,text,uuid,text[])',
+      'public.store_photo_case_file(uuid,text,uuid,text,text,text,text,integer)',
+      'public.remove_photo_case_file(uuid,text,uuid)',
+      'app_private.lock_photo_case_by_link(text)',
+      'app_private.lock_unsent_photo_case(uuid,text)',
+      'app_private.note_photo_case_files(uuid,uuid)',
+      'app_private.file_photo_case_photos(public.photo_cases,text,uuid,text)'
     ] loop
       if has_function_privilege(v_role, v_function, 'EXECUTE') then
         raise exception '% can execute %', v_role, v_function;
@@ -84,7 +101,8 @@ begin
     raise exception 'a signed-in session reads more of a photo case than its change notice';
   end if;
   if exists (select 1 from pg_class where oid in ('public.automation_releases'::regclass, 'public.photo_cases'::regclass,
-      'public.photo_case_tokens'::regclass) and not relrowsecurity) then
+      'public.photo_case_tokens'::regclass, 'public.photo_case_files'::regclass,
+      'app_private.photo_case_removals'::regclass) and not relrowsecurity) then
     raise exception 'a photo case table runs without RLS';
   end if;
 end;
@@ -199,8 +217,358 @@ begin
 end;
 $$;
 
--- A sent case gets no further link, and one that became an Anfrage is not deleted.
+-- The customer's side. Its functions get a hash and nothing else that names a case.
+create function pg_temp.send_case(p_link text, p_phone text default null, p_topic text default 'heizung')
+returns boolean language sql as $$
+  select public.send_photo_case(pg_temp.hash(p_link), p_topic, '{"seit": "heute"}', 'Heizung: Es bleibt kalt.',
+    'Es bleibt kalt.', p_phone, 'Musterweg 5, 12345 Musterstadt');
+$$;
+create function pg_temp.expect_dead_link(p_label text, p_link text) returns void language plpgsql as $$
+begin
+  perform pg_temp.expect_refusal(p_label || ' opened', format(
+    'select public.open_photo_case(pg_temp.hash(%L))', p_link), 'photo_link_invalid');
+  perform pg_temp.expect_refusal(p_label || ' sent', format(
+    'select pg_temp.send_case(%L)', p_link), 'photo_link_invalid');
+end;
+$$;
+select public.create_photo_case('12760000-0000-4000-8000-000000000002', '12760000-0000-4000-8000-000000000010',
+  '12760000-0000-4000-8000-000000000102', 'Max Kunde', '0170 5550101', pg_temp.hash('kunde'), pg_temp.hash('kunde-code'));
+create function pg_temp.customer_case() returns public.photo_cases language sql as $$
+  select photo_case.* from public.photo_cases photo_case
+  where photo_case.organization_id = '12760000-0000-4000-8000-000000000010'
+    and photo_case.attempt_key = '12760000-0000-4000-8000-000000000102';
+$$;
+
+-- An unknown link, a code used as a link and an expired link open nothing and change nothing.
+select pg_temp.expect_dead_link('an unknown link', 'nobody');
+select pg_temp.expect_dead_link('a code instead of a link', 'kunde-code');
 reset role;
+update public.photo_case_tokens set expires_at = now()
+where organization_id = '12760000-0000-4000-8000-000000000010' and token_hash = pg_temp.hash('kunde');
+set local role service_role;
+select pg_temp.expect_dead_link('an expired link', 'kunde');
+
+-- An ended release closes the links and codes that are out, until WerkFlow gives it again.
+reset role;
+update public.photo_case_tokens set expires_at = now() + interval '1 day'
+where organization_id = '12760000-0000-4000-8000-000000000010' and token_hash = pg_temp.hash('kunde');
+delete from public.automation_releases where organization_id = '12760000-0000-4000-8000-000000000010';
+set local role service_role;
+select pg_temp.expect_dead_link('a link of an ended release', 'kunde');
+select pg_temp.expect_refusal('a code of an ended release',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'))$sql$, 'photo_link_invalid');
+insert into public.automation_releases (organization_id) values ('12760000-0000-4000-8000-000000000010');
+do $$
+begin
+  if (pg_temp.customer_case()).link_opened_at is not null then
+    raise exception 'a refused link opened the case';
+  end if;
+end;
+$$;
+
+-- The first opening is noted, a later one leaves it.
+do $$
+declare
+  v_sent boolean := public.open_photo_case(pg_temp.hash('kunde'));
+begin
+  if v_sent or (pg_temp.customer_case()).link_opened_at is distinct from now() then
+    raise exception 'the first opening is not noted, or an unsent case counts as sent';
+  end if;
+  update public.photo_cases photo_case set link_opened_at = now() - interval '1 hour'
+  where photo_case.organization_id = '12760000-0000-4000-8000-000000000010' and photo_case.id = (pg_temp.customer_case()).id;
+  perform public.open_photo_case(pg_temp.hash('kunde'));
+  if (pg_temp.customer_case()).link_opened_at is distinct from now() - interval '1 hour' then
+    raise exception 'a second opening moved the first one';
+  end if;
+end;
+$$;
+
+-- The refusals above left the code usable. It yields one link: a repeat of that attempt finds it, another does not.
+select pg_temp.expect_refusal('a link used as a code',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde'), pg_temp.hash('from-code'))$sql$, 'photo_link_invalid');
+do $$
+begin
+  perform public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'));
+  perform public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('from-code'));
+  if (select jsonb_object_agg(token.kind || token.token_hash, extract(epoch from token.expires_at - now()) / 3600)
+      from public.photo_case_tokens token where token.organization_id = '12760000-0000-4000-8000-000000000010'
+        and token.case_id = (pg_temp.customer_case()).id)
+      is distinct from jsonb_build_object('link' || pg_temp.hash('kunde'), 24, 'link' || pg_temp.hash('from-code'), 336) then
+    raise exception 'the redeemed code still stands, or did not yield one link for 14 days';
+  end if;
+end;
+$$;
+select pg_temp.expect_refusal('a used code',
+  $sql$select public.redeem_photo_case_code(pg_temp.hash('kunde-code'), pg_temp.hash('second-attempt'))$sql$, 'photo_link_invalid');
+
+-- Photos. The path names organization, case and photo; the page makes the photo's id up.
+create function pg_temp.photo_path(p_photo text) returns text language sql as $$
+  select '12760000-0000-4000-8000-000000000010/fotos/' || (pg_temp.customer_case()).id || '/' || p_photo || '.jpg';
+$$;
+create function pg_temp.store_photo(
+  p_photo text, p_slot text, p_topic text default 'heizung', p_link text default 'kunde',
+  p_organization uuid default '12760000-0000-4000-8000-000000000010', p_path text default null
+) returns void language sql as $$
+  select public.store_photo_case_file(p_organization, pg_temp.hash(p_link), p_photo::uuid, p_topic, p_slot, 'Typenschild',
+    coalesce(p_path, pg_temp.photo_path(p_photo)), 1000);
+$$;
+create function pg_temp.reserve_photo(p_photo text, p_link text default 'kunde') returns boolean language sql as $$
+  select public.reserve_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash(p_link), p_photo::uuid,
+    array[pg_temp.photo_path(p_photo), '12760000-0000-4000-8000-000000000010/staging/' || p_photo]);
+$$;
+-- What the case holds now, as slot and photo, and whether a path waits for the purge.
+create function pg_temp.photos() returns jsonb language sql as $$
+  select coalesce(jsonb_object_agg(file.topic || ' ' || file.slot, right(file.id::text, 1)), '{}')
+  from public.photo_case_files file where file.organization_id = '12760000-0000-4000-8000-000000000010'
+    and file.case_id = (pg_temp.customer_case()).id;
+$$;
+create function pg_temp.is_queued(p_path text) returns boolean language sql as $$
+  select exists (select 1 from public.storage_purge_queue queued
+    where queued.organization_id = '12760000-0000-4000-8000-000000000010' and queued.storage_path = p_path);
+$$;
+
+-- Both keys of an upload wait for the purge before anything is written, and a stored photo needs no second upload.
+do $$
+begin
+  if pg_temp.reserve_photo('12770000-0000-4000-8000-000000000001')
+    or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000001'))
+    or not pg_temp.is_queued('12760000-0000-4000-8000-000000000010/staging/12770000-0000-4000-8000-000000000001') then
+    raise exception 'a new upload counts as stored, or its keys do not wait for the purge';
+  end if;
+  if (pg_temp.customer_case()).photos_at is not null then raise exception 'a reserved upload counts as a photo'; end if;
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'typenschild');
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'typenschild');
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "1"}'::jsonb
+    or not pg_temp.reserve_photo('12770000-0000-4000-8000-000000000001')
+    or (pg_temp.customer_case()).photos_at is distinct from now() then
+    raise exception 'a photo is not stored once, or the case does not say when photos came: %', pg_temp.photos();
+  end if;
+end;
+$$;
+
+-- When the purge is due it spares the photo the case holds and takes what is left of the upload.
+do $$
+declare
+  v_claimed text[];
+begin
+  update public.storage_purge_queue set purge_after = now() where organization_id = '12760000-0000-4000-8000-000000000010';
+  select array_agg(claimed.storage_path) into v_claimed from public.claim_storage_purge(100000) claimed
+  where claimed.organization_id = '12760000-0000-4000-8000-000000000010';
+  if v_claimed is distinct from array['12760000-0000-4000-8000-000000000010/staging/12770000-0000-4000-8000-000000000001'] then
+    raise exception 'the purge takes a stored photo or leaves its upload: %', v_claimed;
+  end if;
+end;
+$$;
+
+-- A photo is refused through a dead link, another organization's id, another path and an unknown topic; none of it
+-- changes the case. The link of another case reaches no photo of this one.
+select pg_temp.expect_refusal('a photo through an unknown link',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000002', 'geraet', 'heizung', 'nobody')$sql$, 'photo_link_invalid');
+select pg_temp.expect_refusal('an upload through an unknown link',
+  $sql$select pg_temp.reserve_photo('12770000-0000-4000-8000-000000000002', 'nobody')$sql$, 'photo_link_invalid');
+select pg_temp.expect_refusal('a photo for another organization', $sql$select pg_temp.store_photo(
+  '12770000-0000-4000-8000-000000000002', 'geraet', 'heizung', 'kunde', '12760000-0000-4000-8000-000000000011')$sql$, 'photo_link_invalid');
+select pg_temp.expect_refusal('a photo stored through the link of another case',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'geraet', 'heizung', 'first')$sql$, '23514');
+select pg_temp.expect_refusal('a path outside the case', $sql$select pg_temp.store_photo(
+  '12770000-0000-4000-8000-000000000002', 'geraet', p_path => pg_temp.photo_path('12770000-0000-4000-8000-000000000001'))$sql$, '23514');
+select pg_temp.expect_refusal('a photo of an unknown topic',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000002', 'geraet', 'gas')$sql$, '23514');
+select pg_temp.expect_refusal('a removal through an unknown link', $sql$select public.remove_photo_case_file(
+  '12760000-0000-4000-8000-000000000010', pg_temp.hash('nobody'), '12770000-0000-4000-8000-000000000001')$sql$, 'photo_link_invalid');
+select public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('first'),
+  '12770000-0000-4000-8000-000000000001');
+do $$
+begin
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "1"}'::jsonb then
+    raise exception 'a refused call or the link of another case changed the photos: %', pg_temp.photos();
+  end if;
+end;
+$$;
+
+-- Even a valid document id must belong to this case's organization.
+insert into public.documents (id, organization_id, storage_path, original_file_name, display_name, size_bytes, uploaded_by)
+values ('12770000-0000-4000-8000-000000000090', '12760000-0000-4000-8000-000000000011',
+  '12760000-0000-4000-8000-000000000011/fremd.jpg', 'Fremd.jpg', 'Fremd.jpg', 1000, '12760000-0000-4000-8000-000000000004');
+select pg_temp.expect_refusal('a photo linked to another organization''s document', $sql$
+  update public.photo_case_files set storage_path = null, document_id = '12770000-0000-4000-8000-000000000090'
+  where organization_id = '12760000-0000-4000-8000-000000000010' and case_id = (pg_temp.customer_case()).id
+    and id = '12770000-0000-4000-8000-000000000001'$sql$, '23503');
+
+-- A new photo takes the place of the earlier one, and a removed one goes; both files wait for the purge. The last
+-- removal also takes back that photos came.
+delete from public.storage_purge_queue where organization_id = '12760000-0000-4000-8000-000000000010';
+do $$
+begin
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000003', 'typenschild');
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "3"}'::jsonb
+    or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000001')) then
+    raise exception 'a new photo did not take the place of the earlier one: %', pg_temp.photos();
+  end if;
+  perform pg_temp.expect_refusal('a late repeat of a replaced photo',
+    $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000001', 'typenschild')$sql$, 'photo_missing');
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "3"}'::jsonb then
+    raise exception 'a late repeat brought back the replaced photo: %', pg_temp.photos();
+  end if;
+  for v_press in 1..2 loop
+    perform public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'),
+      '12770000-0000-4000-8000-000000000003');
+  end loop;
+  if pg_temp.photos() is distinct from '{}'::jsonb or (pg_temp.customer_case()).photos_at is not null
+    or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000003')) then
+    raise exception 'the removed photo stands, or its file does not wait for the purge';
+  end if;
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000004', 'geraet');
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000005', 'typenschild');
+  perform pg_temp.store_photo('12770000-0000-4000-8000-000000000006', 'raum', 'bad');
+end;
+$$;
+
+-- Removal wins even before registration, also when the finish uses another link of the same case.
+select pg_temp.reserve_photo('12770000-0000-4000-8000-000000000009');
+select public.remove_photo_case_file('12760000-0000-4000-8000-000000000010', pg_temp.hash('from-code'),
+  '12770000-0000-4000-8000-000000000009');
+select pg_temp.expect_refusal('a late registration after removal',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000009', 'geraet')$sql$, 'photo_missing');
+do $$
+begin
+  if not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000009'))
+    or pg_temp.photos() ->> 'heizung geraet' is distinct from '4' then
+    raise exception 'a late registration displaced the current photo or lost the purge of the removed copy';
+  end if;
+end;
+$$;
+
+-- A sending that fails leaves no Anfrage, an open case and its photos.
+select pg_temp.expect_refusal('an unknown topic', $sql$select pg_temp.send_case('kunde', null, 'gas')$sql$, '23514');
+do $$
+begin
+  if (pg_temp.customer_case()).received_at is not null
+    or pg_temp.photos() is distinct from '{"heizung geraet": "4", "heizung typenschild": "5", "bad raum": "6"}'::jsonb
+    or exists (select 1 from public.client_requests request
+      where request.organization_id = '12760000-0000-4000-8000-000000000010') then
+    raise exception 'a failed sending changed something';
+  end if;
+end;
+$$;
+
+-- Sending through the code's link makes one open Anfrage with its number and history, also when it comes twice and
+-- through the other link. Without an own number the Anfrage takes the one the office entered.
+do $$
+begin
+  if pg_temp.send_case('from-code') or not pg_temp.send_case('from-code', '0151 5550199')
+    or not pg_temp.send_case('kunde', '0151 5550199') then
+    raise exception 'the first sending counts as a repeat, or a repeat does not say that nothing was changed';
+  end if;
+end;
+$$;
+do $$
+declare
+  v_case public.photo_cases := pg_temp.customer_case();
+  v_request public.client_requests;
+begin
+  select request.* into strict v_request from public.client_requests request
+  where request.organization_id = '12760000-0000-4000-8000-000000000010';
+  if v_case.received_at is distinct from now() or v_case.request_id is distinct from v_request.id
+    or v_case.topic is distinct from 'heizung' or v_case.answers is distinct from '{"seit": "heute"}'::jsonb then
+    raise exception 'the sent case does not hold its Anfrage and answers: %', to_jsonb(v_case);
+  end if;
+  if v_request.status::text is distinct from 'offen' or v_request.request_number is null or v_request.created_by is not null
+    or v_request.caller_name is distinct from 'Max Kunde' or v_request.caller_phone is distinct from '0170 5550101'
+    or v_request.caller_address is distinct from 'Musterweg 5, 12345 Musterstadt'
+    or v_request.summary is distinct from 'Heizung: Es bleibt kalt.' then
+    raise exception 'the Anfrage does not hold what the customer sent: %', to_jsonb(v_request);
+  end if;
+  if (select jsonb_agg(jsonb_build_array(event.event_type, event.event_payload)) from public.client_request_events event
+      where event.organization_id = '12760000-0000-4000-8000-000000000010' and event.request_id = v_request.id)
+      is distinct from jsonb_build_array(jsonb_build_array('sent_by_customer', jsonb_build_object('photoCaseId', v_case.id))) then
+    raise exception 'the Anfrage does not say once that its customer sent it';
+  end if;
+  if not public.open_photo_case(pg_temp.hash('kunde')) then
+    raise exception 'the link of a sent case does not say so';
+  end if;
+end;
+$$;
+
+-- The photos of the sent topic are documents of the Anfrage, once: the row names the member who gave the link, the
+-- mark and the history say that the customer sent them. The photo of the topic the customer left waits for the purge.
+do $$
+declare
+  v_case public.photo_cases := pg_temp.customer_case();
+  v_name text;
+begin
+  if (select jsonb_agg(jsonb_build_array(document.storage_path, document.uploaded_by, document.metadata = jsonb_build_object('photoCaseId', v_case.id, 'documentId', document.id), document.category,
+        link.request_id, event.actor_id, event.event_payload ->> 'source') order by document.storage_path)
+      from public.documents document
+      join public.document_links link on link.document_id = document.id and link.organization_id = document.organization_id
+      join public.document_audit_events event on event.document_id = document.id and event.organization_id = document.organization_id
+      where document.organization_id = '12760000-0000-4000-8000-000000000010')
+      is distinct from (select jsonb_agg(jsonb_build_array(pg_temp.photo_path('12770000-0000-4000-8000-00000000000' || photo),
+        v_case.created_by, true, 'photo', v_case.request_id, null, 'photo_case')
+        order by photo) from unnest(array['4', '5']) as photo) then
+    raise exception 'the sent photos are not documents of the Anfrage';
+  end if;
+  -- Both photos ask for the same name. The first already holds it in the library when the second arrives.
+  select 'Typenschild zu ' || request.request_number into strict v_name from public.client_requests request
+  where request.organization_id = v_case.organization_id and request.id = v_case.request_id;
+  if (select array_agg(document.display_name order by document.storage_path) from public.documents document
+      where document.organization_id = v_case.organization_id)
+      is distinct from array[v_name || '.jpg', v_name || ' (1).jpg']
+    or exists (select 1 from public.documents document
+      join public.document_audit_events event on event.document_id = document.id and event.organization_id = document.organization_id
+      where document.organization_id = v_case.organization_id and (
+        document.display_name not like 'Typenschild zu ANF-%.jpg'
+        or document.original_file_name is distinct from document.display_name
+        or event.event_payload ->> 'displayName' is distinct from document.display_name
+      )) then
+    raise exception 'a taken photo name is not numbered consistently in the library, download and history';
+  end if;
+  if exists (select 1 from public.photo_case_files file where file.organization_id = v_case.organization_id
+      and file.case_id = v_case.id and (file.storage_path is not null or file.document_id is null)) then
+    raise exception 'the case still owns a sent photo';
+  end if;
+  if pg_temp.photos() is distinct from '{"heizung geraet": "4", "heizung typenschild": "5"}'::jsonb
+    or v_case.photos_at is distinct from now()
+    or not pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000006'))
+    or pg_temp.is_queued(pg_temp.photo_path('12770000-0000-4000-8000-000000000004')) then
+    raise exception 'the photo of the other topic stands, or a sent one waits for the purge';
+  end if;
+end;
+$$;
+
+-- A sent case takes no photo and gives none back.
+select pg_temp.expect_refusal('an upload after the sending',
+  $sql$select pg_temp.reserve_photo('12770000-0000-4000-8000-000000000007')$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('a photo after the sending',
+  $sql$select pg_temp.store_photo('12770000-0000-4000-8000-000000000007', 'anzeige')$sql$, 'photo_case_received');
+select pg_temp.expect_refusal('a removal after the sending', $sql$select public.remove_photo_case_file(
+  '12760000-0000-4000-8000-000000000010', pg_temp.hash('kunde'), '12770000-0000-4000-8000-000000000004')$sql$, 'photo_case_received');
+
+-- A photo the office deleted for good leaves the case too; the case's deletion leaves the others in the library.
+reset role;
+delete from public.documents where organization_id = '12760000-0000-4000-8000-000000000010'
+  and storage_path = pg_temp.photo_path('12770000-0000-4000-8000-000000000004');
+do $$
+begin
+  if pg_temp.photos() is distinct from '{"heizung typenschild": "5"}'::jsonb then
+    raise exception 'a deleted document still stands on the case: %', pg_temp.photos();
+  end if;
+end;
+$$;
+set local role service_role;
+delete from public.photo_cases where organization_id = '12760000-0000-4000-8000-000000000010'
+  and id = (pg_temp.customer_case()).id;
+reset role;
+do $$
+begin
+  if (select count(*) from public.documents where organization_id = '12760000-0000-4000-8000-000000000010') <> 1 then
+    raise exception 'the deleted case took a sent photo out of the library';
+  end if;
+end;
+$$;
+delete from public.client_requests where organization_id = '12760000-0000-4000-8000-000000000010';
+
+-- A sent case gets no further link, and one that became an Anfrage is not deleted.
 insert into public.client_requests (id, organization_id, summary) values
 ('12760000-0000-4000-8000-000000000201', '12760000-0000-4000-8000-000000000010', 'Heizung ausgefallen');
 set local role service_role;
@@ -246,7 +614,10 @@ begin
 end;
 $$;
 
--- Without its Anfrage the case can go, and its links and codes go with it.
+-- Without its Anfrage the case can go, and its links, codes and photos go with it; the files wait for the purge.
+insert into public.photo_case_files (id, organization_id, case_id, topic, slot, title, storage_path, size_bytes)
+select '12770000-0000-4000-8000-000000000008', '12760000-0000-4000-8000-000000000010', ids.id, 'bad', 'raum', 'Ganzes Bad',
+  '12760000-0000-4000-8000-000000000010/fotos/' || ids.id || '/12770000-0000-4000-8000-000000000008.jpg', 1000 from ids;
 delete from public.client_requests where id = '12760000-0000-4000-8000-000000000201'
   and organization_id = '12760000-0000-4000-8000-000000000010';
 set local role service_role;
@@ -257,6 +628,10 @@ begin
   if exists (select 1 from public.photo_cases where organization_id = '12760000-0000-4000-8000-000000000010')
     or exists (select 1 from public.photo_case_tokens where organization_id = '12760000-0000-4000-8000-000000000010') then
     raise exception 'the deleted case left itself or a link';
+  end if;
+  if not pg_temp.is_queued('12760000-0000-4000-8000-000000000010/fotos/' || (select id from ids)
+      || '/12770000-0000-4000-8000-000000000008.jpg') then
+    raise exception 'the photo of the deleted case does not wait for the purge';
   end if;
 end;
 $$;
