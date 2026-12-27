@@ -4,14 +4,23 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
+import {
+  CLOSURE_FIELDS,
+  CLOSURE_GROUP,
+  CLOSURE_SUBMIT_LABEL,
+  ClosureDayRow,
+  ClosureDayRows,
+  ClosureDaysFrame,
+} from '@/components/settings/time-settings-parts';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { DatePicker } from '@/components/ui/date-picker';
+import { useFormDraft } from '@/hooks/use-form-draft';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useServerAction } from '@/hooks/use-server-action';
 import { addClosureDay, removeClosureDay } from '@/lib/org/calendar-actions';
@@ -31,97 +40,61 @@ const CLOSURE_ERROR_MESSAGES = {
   delete_failed: 'Der Betriebsruhe-Tag konnte nicht entfernt werden.',
 } satisfies Record<string, string>;
 
+const DATE_FIELD_ID = 'closure-date';
+
 function formatClosureDay(value: string): string {
   return formatBerlin(value, 'weekdayDate');
 }
 
+/** The refusals another date answers. */
+const DATE_REFUSALS: readonly string[] = ['invalid_date', 'date_in_past', 'duplicate_date'];
+
 function ClosureDayList({
   closureDays,
-  canEditClosureDays,
-  todayIso,
+  canEdit,
   isRemoving,
   onRemove,
 }: {
   closureDays: ClosureDay[];
-  canEditClosureDays: boolean;
-  todayIso: string;
+  canEdit: boolean;
   isRemoving: (closureDayId: string) => boolean;
-  onRemove: (closureDayId: string) => Promise<void>;
+  onRemove: (closureDayId: string) => void;
 }) {
+  const todayIso = getBusinessTodayIso();
   return (
-    <ul className="grid gap-2">
-      {closureDays.map((day) => {
-        const isPast = day.closureDate < todayIso;
-        const dayId = day.id;
+    <ClosureDayRows>
+      {closureDays.map(({ id, closureDate, label }) => {
+        const isPast = closureDate < todayIso;
+        const date = formatClosureDay(closureDate);
         return (
-          <li
-            key={day.id ?? day.closureDate}
-            className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{formatClosureDay(day.closureDate)}</p>
-              <p className="text-xs text-muted-foreground">
-                {day.label ?? 'Betriebsruhe'}
-                {isPast ? ' · vergangen' : ''}
-              </p>
-            </div>
-            {canEditClosureDays && !isPast && dayId && (
-              <div className="flex items-center gap-2">
-                <InlinePending active={isRemoving(dayId)} label="Betriebsruhe-Tag wird entfernt" />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  label={`Betriebsruhe am ${formatClosureDay(day.closureDate)} entfernen`}
-                  className="shrink-0 text-destructive hover:text-destructive"
-                  pending={isRemoving(dayId)}
-                  onClick={() => onRemove(dayId)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            )}
-          </li>
+          <ClosureDayRow
+            key={id ?? closureDate}
+            date={date}
+            label={`${label ?? 'Betriebsruhe'}${isPast ? ' · vergangen' : ''}`}
+            action={
+              canEdit &&
+              !isPast &&
+              id && (
+                <>
+                  <InlinePending active={isRemoving(id)} label="Betriebsruhe-Tag wird entfernt" />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    label={`Betriebsruhe am ${date} entfernen`}
+                    pending={isRemoving(id)}
+                    onClick={() => onRemove(id)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </>
+              )
+            }
+          />
         );
       })}
-    </ul>
+    </ClosureDayRows>
   );
-}
-
-async function submitClosureDay({
-  runAddClosure,
-  closureDate,
-  closureLabel,
-  showBanner,
-  onAdded,
-}: {
-  runAddClosure: typeof addClosureDay;
-  closureDate: string;
-  closureLabel: string;
-  showBanner: ReturnType<typeof useBanner>['showBanner'];
-  onAdded: () => void;
-}): Promise<void> {
-  try {
-    const result = await runAddClosure({
-      closureDate,
-      label: closureLabel,
-    });
-    if (!result.success) {
-      showBanner({
-        message: describeFailure(result.error, CLOSURE_ERROR_MESSAGES, CLOSURE_ERROR_MESSAGES.create_failed),
-        variant: 'error',
-      });
-      return;
-    }
-    onAdded();
-    // The action's response renders the route with the new day.
-    showBanner({
-      message: 'Der Betriebsruhe-Tag wurde eingetragen.',
-      variant: 'success',
-    });
-  } catch {
-    showBanner({ message: CLOSURE_ERROR_MESSAGES.create_failed, variant: 'error' });
-  }
 }
 
 async function removeClosureDayWithFeedback(
@@ -142,67 +115,6 @@ async function removeClosureDayWithFeedback(
   });
 }
 
-function ClosureDaysHeader() {
-  return (
-    <CardHeader>
-      <CardTitle>Betriebsruhe</CardTitle>
-      <CardDescription>
-        Trage betriebsfreie Tage ein (z. B. Betriebsferien oder Brückentage). An diesen Tagen ist die
-        Sollarbeitszeit 0. Vergangene Tage können nicht geändert werden.
-      </CardDescription>
-    </CardHeader>
-  );
-}
-
-function ClosureDayForm({
-  closureDate,
-  closureLabel,
-  closureDateError,
-  isAddingClosure,
-  onSubmit,
-  onDateChange,
-  onLabelChange,
-}: {
-  closureDate: string;
-  closureLabel: string;
-  closureDateError: string | null;
-  isAddingClosure: boolean;
-  onSubmit: (event: React.FormEvent) => Promise<void>;
-  onDateChange: (date: Date | undefined) => void;
-  onLabelChange: (label: string) => void;
-}) {
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-      <Field label="Datum" htmlFor="closure-date" required error={closureDateError}>
-        <DatePicker
-          ariaLabel="Datum der Betriebsruhe"
-          value={closureDate ? new Date(`${closureDate}T00:00:00`) : undefined}
-          onChange={onDateChange}
-          disabled={isAddingClosure}
-        />
-      </Field>
-      <Field label="Bezeichnung (optional)" htmlFor="closure-label" className="flex-1">
-        <Input
-          placeholder="z. B. Betriebsferien"
-          value={closureLabel}
-          onChange={(e) => onLabelChange(e.target.value)}
-          disabled={isAddingClosure}
-        />
-      </Field>
-      <Button
-        pending={isAddingClosure}
-        type="submit"
-        variant="outline"
-        className="gap-1.5"
-        disabled={isAddingClosure}
-      >
-        <Plus className="size-4" />
-        Eintragen
-      </Button>
-    </form>
-  );
-}
-
 function NoClosureDays({ canEdit }: { canEdit: boolean }): React.JSX.Element {
   return (
     <EmptyState
@@ -216,81 +128,104 @@ function NoClosureDays({ canEdit }: { canEdit: boolean }): React.JSX.Element {
   );
 }
 
-export function ClosureDaysCard({
-  closureDays,
-  canEditClosureDays,
-}: {
-  closureDays: ClosureDay[];
-  canEditClosureDays: boolean;
-}) {
+const emptyClosureDay = () => ({ closureDate: '', label: '' });
+
+/** The new day the office enters: its fields and the save that adds it. */
+function useNewClosureDay() {
   const { showBanner } = useBanner();
+  const { draft, edit, saved } = useFormDraft(emptyClosureDay);
+  const [dateError, setDateError] = useState<string>();
+  const [failure, setFailure] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(addClosureDay);
 
-  const [closureDate, setClosureDate] = useState<string>('');
-  const [closureLabel, setClosureLabel] = useState<string>('');
-  const { run: runAddClosure, isPending: isAddingClosure } = useServerAction(addClosureDay);
-  const [closureDateError, setClosureDateError] = useState<string | null>(null);
-  const removingClosure = useBusyIds();
-
-  const todayIso = getBusinessTodayIso();
-
-  const handleAddClosureDay = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!canEditClosureDays || isAddingClosure) return;
-    const nextClosureDateError = closureDate ? undefined : CLOSURE_ERROR_MESSAGES.invalid_date;
-    setClosureDateError(nextClosureDateError ?? null);
-    if (focusFirstInvalidField({ 'closure-date': nextClosureDateError })) return;
-    await submitClosureDay({
-      runAddClosure,
-      closureDate,
-      closureLabel,
-      showBanner,
-      onAdded: () => {
-        setClosureDate('');
-        setClosureLabel('');
-      },
-    });
+  const refuse = (error: string) => {
+    const reason = describeFailure(error, CLOSURE_ERROR_MESSAGES, CLOSURE_ERROR_MESSAGES.create_failed);
+    if (DATE_REFUSALS.includes(error)) setDateError(reason);
+    else setFailure(reason);
+  };
+  const add = async () => {
+    const missingDate = draft.closureDate ? undefined : CLOSURE_ERROR_MESSAGES.invalid_date;
+    setDateError(missingDate);
+    if (focusFirstInvalidField({ [DATE_FIELD_ID]: missingDate })) return;
+    setFailure(null);
+    try {
+      const result = await run(draft);
+      if (!result.success) return refuse(result.error);
+      saved(draft, emptyClosureDay());
+      // The action's response renders the route with the new day.
+      showBanner({ message: 'Der Betriebsruhe-Tag wurde eingetragen.', variant: 'success' });
+    } catch {
+      setFailure(CLOSURE_ERROR_MESSAGES.create_failed);
+    }
   };
 
-  const handleRemoveClosureDay = async (closureDayId: string) => {
-    if (!canEditClosureDays || removingClosure.isBusy(closureDayId)) return;
-    await removingClosure
+  const date = (
+    <Field density="form" {...CLOSURE_FIELDS.date} htmlFor={DATE_FIELD_ID} error={dateError}>
+      <DatePicker
+        ariaLabel="Datum der Betriebsruhe"
+        value={draft.closureDate ? new Date(`${draft.closureDate}T00:00:00`) : undefined}
+        onChange={(day) => {
+          setDateError(undefined);
+          edit({ closureDate: day ? toLocalDateString(day) : '' });
+        }}
+        disabled={isPending}
+      />
+    </Field>
+  );
+  const label = (
+    <Field density="form" {...CLOSURE_FIELDS.label} htmlFor="closure-label">
+      <Input
+        placeholder="z. B. Betriebsferien"
+        value={draft.label}
+        onChange={(event) => edit({ label: event.target.value })}
+        disabled={isPending}
+      />
+    </Field>
+  );
+  return { date, label, add, failure, isPending };
+}
+
+/** The company's days off, which the office adds and removes until they are past. */
+export function useClosureDaysGroup({
+  closureDays,
+  canEdit,
+}: {
+  closureDays: ClosureDay[];
+  canEdit: boolean;
+}): FormGroupProps<typeof CLOSURE_GROUP.id> {
+  const { showBanner } = useBanner();
+  const entry = useNewClosureDay();
+  const removing = useBusyIds();
+
+  const remove = async (closureDayId: string) => {
+    if (removing.isBusy(closureDayId)) return;
+    await removing
       .run(closureDayId, () => removeClosureDayWithFeedback(closureDayId, showBanner))
       .catch(() => {
         showBanner({ message: CLOSURE_ERROR_MESSAGES.delete_failed, variant: 'error' });
       });
   };
 
-  return (
-    <Card>
-      <ClosureDaysHeader />
-      <CardContent className="space-y-4 pb-6">
-        {closureDays.length === 0 ? (
-          <NoClosureDays canEdit={canEditClosureDays} />
-        ) : (
-          <ClosureDayList
-            closureDays={closureDays}
-            canEditClosureDays={canEditClosureDays}
-            todayIso={todayIso}
-            isRemoving={removingClosure.isBusy}
-            onRemove={handleRemoveClosureDay}
-          />
-        )}
-
-        {canEditClosureDays && (
-          <ClosureDayForm
-            closureDate={closureDate}
-            closureLabel={closureLabel}
-            closureDateError={closureDateError}
-            isAddingClosure={isAddingClosure}
-            onSubmit={handleAddClosureDay}
-            onDateChange={(date) => {
-              setClosureDateError(null);
-              setClosureDate(date ? toLocalDateString(date) : '');
-            }}
-            onLabelChange={setClosureLabel}
-          />
-        )}
-      </CardContent>
-    </Card>
-  );
+  const days =
+    closureDays.length === 0 ? (
+      <NoClosureDays canEdit={canEdit} />
+    ) : (
+      <ClosureDayList
+        closureDays={closureDays}
+        canEdit={canEdit}
+        isRemoving={removing.isBusy}
+        onRemove={(closureDayId) => void remove(closureDayId)}
+      />
+    );
+  if (!canEdit) return { ...CLOSURE_GROUP, state: { kind: 'read', content: days } };
+  return {
+    ...CLOSURE_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields: <ClosureDaysFrame days={days} date={entry.date} label={entry.label} /> }],
+      submit: { label: CLOSURE_SUBMIT_LABEL, icon: Plus, pending: entry.isPending },
+      error: entry.failure,
+      onSubmit: () => void entry.add(),
+    },
+  };
 }

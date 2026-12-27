@@ -3,12 +3,17 @@
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useState } from 'react';
 
+import {
+  HOLIDAY_FIELD,
+  HOLIDAY_GROUP,
+  HOLIDAY_READ_GROUP,
+  HOLIDAY_SUBMIT,
+  HolidayRegionFrame,
+} from '@/components/settings/time-settings-parts';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useServerAction } from '@/hooks/use-server-action';
 import { setHolidayRegion } from '@/lib/org/calendar-actions';
@@ -33,12 +38,7 @@ function HolidayRegionField({
   onChange: (region: string) => void;
 }) {
   return (
-    <Field
-      label="Bundesland"
-      htmlFor="holiday-region"
-      className="sm:max-w-sm"
-      description="Die Auswahl gilt ab jetzt; frühere Zeiträume werden nicht rückwirkend geändert. WerkFlow zeigt die Wirkung des gewählten Kalenders, ersetzt aber keine rechtliche Prüfung."
-    >
+    <Field density="form" {...HOLIDAY_FIELD} htmlFor="holiday-region">
       <SearchableSelect
         disabled={disabled}
         options={[
@@ -58,73 +58,60 @@ function HolidayRegionField({
   );
 }
 
-export function HolidayRegionCard({
+/** The federal state whose holidays lower the target hours: the Admin's form, Büro's value to read. */
+export function useHolidayRegionGroup({
   holidayRegion,
-  canEditRegion,
+  canEdit,
 }: {
   holidayRegion: string | null;
-  canEditRegion: boolean;
-}) {
+  canEdit: boolean;
+}): FormGroupProps<typeof HOLIDAY_GROUP.id> {
   const { showBanner } = useBanner();
-
   const savedRegion = holidayRegion && isHolidayRegion(holidayRegion) ? holidayRegion : NO_REGION_VALUE;
   const [selectedRegion, setSelectedRegion] = useState<string>(savedRegion);
-  const { run: runSaveRegion, isPending: isSavingRegion } = useServerAction(setHolidayRegion);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { run, isPending } = useServerAction(setHolidayRegion);
 
-  const handleSaveRegion = async () => {
-    if (!canEditRegion || isSavingRegion) return;
+  const submit = async () => {
     if (selectedRegion === savedRegion) {
       showBanner(NOTHING_TO_SAVE);
       return;
     }
+    setFailure(null);
     try {
-      const result = await runSaveRegion(selectedRegion === NO_REGION_VALUE ? null : selectedRegion);
+      const result = await run(selectedRegion === NO_REGION_VALUE ? null : selectedRegion);
       if (!result.success) {
-        showBanner({
-          message: describeFailure(result.error, REGION_ERROR_MESSAGES, REGION_ERROR_MESSAGES.update_failed),
-          variant: 'error',
-        });
+        setFailure(describeFailure(result.error, REGION_ERROR_MESSAGES, REGION_ERROR_MESSAGES.update_failed));
         return;
       }
       // The action's response renders the route with the saved region.
-      showBanner({
-        message: 'Der Feiertagskalender wurde gespeichert.',
-        variant: 'success',
-      });
+      showBanner({ message: 'Der Feiertagskalender wurde gespeichert.', variant: 'success' });
     } catch {
-      showBanner({ message: REGION_ERROR_MESSAGES.update_failed, variant: 'error' });
+      setFailure(REGION_ERROR_MESSAGES.update_failed);
     }
   };
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Feiertagskalender
-          <InlinePending active={isSavingRegion} label="Feiertagskalender wird gespeichert" />
-        </CardTitle>
-        <CardDescription>
-          Wähle das Bundesland, dessen gesetzliche Feiertage für die Sollarbeitszeit gelten. An Feiertagen ist
-          die Sollzeit 0.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 pb-6">
+  const fields = (
+    <HolidayRegionFrame
+      canEdit={canEdit}
+      field={
         <HolidayRegionField
-          disabled={!canEditRegion || isSavingRegion}
+          disabled={!canEdit || isPending}
           selectedRegion={selectedRegion}
           onChange={setSelectedRegion}
         />
-      </CardContent>
-      <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {canEditRegion
-            ? 'Änderungen gelten ab dem Zeitpunkt der Speicherung.'
-            : 'Du kannst den Feiertagskalender einsehen, aber nur der Admin kann ihn ändern.'}
-        </p>
-        <Button type="button" onClick={handleSaveRegion} disabled={!canEditRegion || isSavingRegion}>
-          {isSavingRegion ? 'Speichert…' : 'Feiertagskalender speichern'}
-        </Button>
-      </CardFooter>
-    </Card>
+      }
+    />
   );
+  if (!canEdit) return { ...HOLIDAY_READ_GROUP, state: { kind: 'read', content: fields } };
+  return {
+    ...HOLIDAY_GROUP,
+    state: {
+      kind: 'ready',
+      sections: [{ fields }],
+      submit: { ...HOLIDAY_SUBMIT, pending: isPending, pendingLabel: 'Speichert…' },
+      error: failure,
+      onSubmit: () => void submit(),
+    },
+  };
 }

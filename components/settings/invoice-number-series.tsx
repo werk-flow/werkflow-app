@@ -8,9 +8,9 @@ import {
   NumberSeriesRow,
   SERIES_GROUP,
   SERIES_READ_GROUP,
-  SeriesActions,
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
+import { SettingsFormActions } from '@/components/settings/settings-form-actions';
 import { useSavedValues } from '@/components/settings/use-saved-values';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
@@ -284,7 +284,7 @@ function SeriesEditor(props: SeriesEditorProps) {
         saving={isPending}
         fixed={series?.numbersFixed ?? false}
       />
-      <SeriesActions
+      <SettingsFormActions
         label={series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
         pending={isPending}
         failure={failure}
