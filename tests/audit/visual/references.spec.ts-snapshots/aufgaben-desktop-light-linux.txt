@@ -30,31 +30,51 @@ MK
 Martin Krämer
 Admin
 Aufgaben
-Offene Aufgaben
-Offene Anfragen
-ANF-2026-0301 ·
-Heizung im Dachgeschoss bleibt kalt
-Offen
-· Hoch
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0302 ·
-Angebot für ein barrierefreies Bad
-Offen
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0303 ·
-Wasserfleck an der Decke im Flur
-In Klärung
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
+3
+offen ·
+0
+neue
 Benachrichtigungen
+Zu erledigen
+3
+Benachrichtigungen
+0
+Meine Anträge
+0
+Alle
+Team
+Ausführung
+Verkauf
+Betrieb
+Anfrage
+heute eingegangen
+Heizung im Dachgeschoss bleibt kalt
+ANF-2026-0301 · Offen · Hoch · Nicht zugewiesen
+Anfrage
+heute eingegangen
+Angebot für ein barrierefreies Bad
+ANF-2026-0302 · Offen · Normal · Nicht zugewiesen
+Anfrage
+heute eingegangen
+Wasserfleck an der Decke im Flur
+ANF-2026-0303 · In Klärung · Normal · Nicht zugewiesen
+Zur Zeiterfassung
+Anfrage
+·
+Verkauf
+Heizung im Dachgeschoss bleibt kalt
+heute eingegangen
+Anfrage
+ANF-2026-0301
+Status
+Offen
+Dringlichkeit
+Hoch
+Zuständig
+Nicht zugewiesen
+Öffnen
+Benachrichtigungen
+0
 Keine Benachrichtigungen.
 Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
-Meine Anträge
-Zur Zeiterfassung
-Keine eigenen Urlaubsanträge.
-Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Nicht eingestempelt

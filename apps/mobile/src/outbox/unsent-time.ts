@@ -20,6 +20,8 @@ export type UnsentTimeState = {
   readonly change: 'pending' | 'failed' | null;
   /** When the store last answered for this person (`performance.now()`); null before its first answer. */
   readonly answeredAt: number | null;
+  /** Whether time of this person also waits for another of their organizations. */
+  readonly elsewhere: boolean;
   /** The clock this phone kept: as the server last confirmed it, with every event recorded since. */
   readonly kept: LiveClockState | null;
   /** When the server last recorded an event into `kept`; null when none was since it was read. */
@@ -47,6 +49,7 @@ const NOTHING: UnsentTimeState = {
   failed: false,
   change: null,
   answeredAt: null,
+  elsewhere: false,
   kept: null,
   recordedAt: null,
 };
@@ -99,7 +102,10 @@ export function createUnsentTime({
     // The store answers its reads in their order. Each one counts: the clock must see that time was unsent.
     const current = (): boolean => session.isLive(held.binding);
     const show = async (): Promise<void> => {
-      const { outbox, unreadable, readable } = await store.read(held.owner);
+      const [{ outbox, unreadable, readable }, elsewhere] = await Promise.all([
+        store.read(held.owner),
+        store.waitsElsewhere(held.owner),
+      ]);
       const { base: kept = null, afterAt } = outbox.clock ?? {};
       const stops = unreadable.map(({ operationId: key, capturedAt }) => ({
         key,
@@ -113,6 +119,7 @@ export function createUnsentTime({
           failed: false,
           change: view ? state.change : null,
           answeredAt: performance.now(),
+          elsewhere,
           kept,
           recordedAt: afterAt ? new Date(afterAt) : null,
         });

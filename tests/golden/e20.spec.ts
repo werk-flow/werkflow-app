@@ -18,6 +18,7 @@ import {
   customerWords,
   expectPhotoFromCustomer,
   fillCustomerContact,
+  keptPhoto,
   onCustomerPhone,
   openCustomerContact,
   openCustomerPhotos,
@@ -64,8 +65,8 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
       await takeCustomerPhoto(phone);
       await expect(arrivedPhoto(phone)).toBeVisible();
       await phone.reload();
-      await expect(arrivedPhoto(phone)).toBeVisible();
-      await photoCaseStage(bueroPage, 'Fotos da', 1).click();
+      await expect(keptPhoto(phone)).toBeVisible();
+      await photoCaseStage(bueroPage, 'KI hat geprüft', 1).click();
       await expect(onePhotoArrived(bueroPage)).toBeVisible();
       await passCustomerPhotos(phone, 'Heizung', 3);
     });

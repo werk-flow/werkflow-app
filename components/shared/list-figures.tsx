@@ -40,7 +40,7 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
     <>
       <span className="flex flex-wrap items-center gap-2">
         {family && <FigureMarker family={family} />}
-        <span className={figureClass('key', 'font-bold')}>{value}</span>
+        <span className={figureClass('key')}>{value}</span>
         {detail}
       </span>
       <span className="mt-0.5 text-muted-foreground">{label}</span>

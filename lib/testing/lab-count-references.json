@@ -6447,11 +6447,29 @@
               },
               "runKeys": ["2026-12-26T002634664Z-ab1600"],
               "reason": "werk-flow/werkflow-planning#1339: the 970 bytes that name script files no longer count as this answer's size. Its full size in this run is 3746 bytes, inside the bounds of the old reference 3963."
+            },
+            {
+              "kind": "floor-accept",
+              "target": "route:/aufgaben",
+              "from": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2943, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 2776, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "to": {
+                "requests": { "reference": 1, "tolerance": 0 },
+                "encodedBytes": { "reference": 2591, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "decodedBytes": { "reference": 1857, "tolerance": { "relative": 0.01, "absolute": 512 } },
+                "rows": null
+              },
+              "runKeys": ["2026-12-27T083723979Z-9f2b08"],
+              "reason": "The page's frame and header are drawn by the client component AufgabenContent through ListPage, so the server response no longer carries PageShell, PageHeader and PageBody; page.tsx renders one element. Nothing the page shows is missing."
             }
           ],
           "requests": { "reference": 1, "tolerance": 0 },
-          "encodedBytes": { "reference": 2943, "tolerance": { "relative": 0.01, "absolute": 512 } },
-          "decodedBytes": { "reference": 2776, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "encodedBytes": { "reference": 2591, "tolerance": { "relative": 0.01, "absolute": 512 } },
+          "decodedBytes": { "reference": 1857, "tolerance": { "relative": 0.01, "absolute": 512 } },
           "rows": null
         },
         "script": {

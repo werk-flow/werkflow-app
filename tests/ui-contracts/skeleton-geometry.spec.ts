@@ -323,7 +323,7 @@ test('separate theme recordings do not compare one theme skeleton with the other
 });
 
 test('a default-tab recording starts from another settled tab', async ({ page }) => {
-  const { leaveSelectedGeometryTab } = await import('../audit/support/geometry-tab');
+  const { prepareGeometryTab } = await import('../audit/support/geometry-tab');
   await page.setContent(`<main data-transitions="0"><div role="tablist">
     <button role="tab" data-slot="tabs-trigger" data-value="all" data-state="active">Alle</button>
     <button role="tab" data-slot="tabs-trigger" data-value="orders" data-state="inactive">Bestellungen</button>
@@ -333,12 +333,12 @@ test('a default-tab recording starts from another settled tab', async ({ page })
       const main = document.querySelector('main'); main.dataset.transitions = String(Number(main.dataset.transitions) + 1);
     });</script>`);
   const main = page.getByRole('main');
-  await leaveSelectedGeometryTab(page, 'all', 375);
+  await prepareGeometryTab(page, '/inventar', 'all', 375);
   await expect(main).toHaveAttribute('data-transitions', '1');
-  await leaveSelectedGeometryTab(page, 'all', 375);
+  const target = await prepareGeometryTab(page, '/inventar', 'all', 375);
   await expect(main).toHaveAttribute('data-transitions', '1');
   await startSkeletonGeometry(page);
-  await main.getByRole('tab', { name: 'Alle', exact: true }).click();
+  await target.click();
   await nextFrames(page);
   await expect(main).toHaveAttribute('data-transitions', '2');
   expect((await readSkeletonGeometry(page)).headerRetained).toBe(true);

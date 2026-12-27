@@ -318,10 +318,12 @@ export async function updatePlanningCalendarEntry(
     )
     .eq('id', occurrenceId)
     .eq('organization_id', auth.context.orgId)
-    .single();
-  if (error || !occurrence) {
-    return { success: false as const, error: 'not_found' };
+    .maybeSingle();
+  if (error) {
+    logError('Failed to load planning occurrence for editing', error);
+    return { success: false, error: 'load_failed' };
   }
+  if (!occurrence) return { success: false, error: 'not_found' };
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
     admin
@@ -525,8 +527,12 @@ export async function setPlanningOccurrenceStatus(
     .select('version')
     .eq('organization_id', auth.context.orgId)
     .eq('id', occurrenceId)
-    .single();
-  if (error || !occurrence) return { success: false as const, error: 'not_found' };
+    .maybeSingle();
+  if (error) {
+    logError('Failed to load planning occurrence version', error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!occurrence) return { success: false as const, error: 'not_found' };
   // Only the version: a change of the people alone does not stop a cancellation.
   if (parsed.data.shownVersion !== undefined && parsed.data.shownVersion !== occurrence.version) return STALE;
   const { data: version, error: updateError } = await admin.rpc('set_planning_occurrence_status', {

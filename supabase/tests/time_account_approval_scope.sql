@@ -13,6 +13,7 @@ select person.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'auth
   now(), now()
 from (values
   ('4e000000-0000-4000-8000-000000000001'::uuid, 'four-eyes-admin@example.test', 'Admin'),
+  ('4e000000-0000-4000-8000-000000000002'::uuid, 'four-eyes-foreign-admin@example.test', 'Fremd'),
   ('4e000000-0000-4000-8000-000000000003'::uuid, 'four-eyes-buero@example.test', 'Buero'),
   ('4e000000-0000-4000-8000-000000000004'::uuid, 'four-eyes-buero-two@example.test', 'Zweitbuero'),
   ('4e000000-0000-4000-8000-000000000005'::uuid, 'four-eyes-employee@example.test', 'Mitarbeiter'),
@@ -21,7 +22,9 @@ from (values
 
 insert into public.organizations (id, name, admin_id, unique_code)
 values ('4e000000-0000-4000-8000-000000000010', 'Vier Augen',
-  '4e000000-0000-4000-8000-000000000001', 'VIERAUG');
+  '4e000000-0000-4000-8000-000000000001', 'VIERAUG'),
+  ('4e000000-0000-4000-8000-000000000011', 'Vier Augen Fremd',
+   '4e000000-0000-4000-8000-000000000002', 'VIERFREM');
 insert into public.organization_members (organization_id, user_id, role) values
   ('4e000000-0000-4000-8000-000000000010', '4e000000-0000-4000-8000-000000000003', 'buero'),
   ('4e000000-0000-4000-8000-000000000010', '4e000000-0000-4000-8000-000000000004', 'buero'),
@@ -80,6 +83,12 @@ $$;
 
 grant execute on all functions in schema pg_temp to service_role;
 
+-- Keep the membership snapshots out of both the fallback and the two selections below.
+update public.organization_responsibility_configurations
+set effective_from = clock_timestamp() + interval '1 day'
+where organization_id = '4e000000-0000-4000-8000-000000000010'
+  and responsibility = 'time_approval';
+
 -- Without a configuration, Admin decides for everyone but themselves and Büro
 -- decides for employees only. A person without a login counts as an employee;
 -- a login without a current membership has no known role.
@@ -91,6 +100,7 @@ declare
   employee uuid := '4e000000-0000-4000-8000-000000000005';
   no_login_record uuid := '4e000000-0000-4000-8000-000000000020';
   former_record uuid := '4e000000-0000-4000-8000-000000000021';
+  foreign_record uuid;
 begin
   perform pg_temp.expect_approval('admin decides büro', admin, pg_temp.record_of(buero_one), true);
   perform pg_temp.expect_approval('admin decides a former member', admin, former_record, true);
@@ -104,9 +114,10 @@ begin
   perform pg_temp.expect_approval('an employee decides', employee, no_login_record, false);
   perform pg_temp.expect_approval('a former member decides', '4e000000-0000-4000-8000-000000000006',
     no_login_record, false);
-  perform pg_temp.expect_approval('a record of another organization', admin,
-    (select id from public.employee_records where organization_id <> '4e000000-0000-4000-8000-000000000010'
-     limit 1), false);
+  select id into strict foreign_record from public.employee_records
+  where organization_id = '4e000000-0000-4000-8000-000000000011'
+    and user_id = '4e000000-0000-4000-8000-000000000002';
+  perform pg_temp.expect_approval('a record of another organization', admin, foreign_record, false);
 end;
 $$;
 

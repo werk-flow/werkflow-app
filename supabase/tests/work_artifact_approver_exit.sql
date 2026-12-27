@@ -1,7 +1,5 @@
 -- Who may approve an Arbeitsnachweis and time around an exit date
--- (werk-flow/werkflow-planning#1115). The rule is in
--- 20271222120064_keep_an_approver_until_the_exit_date.sql. One rolled-back
--- transaction.
+-- (werk-flow/werkflow-planning#1115, werk-flow/werkflow-planning#1406).
 begin;
 
 insert into auth.users (
@@ -74,7 +72,7 @@ begin
 end;
 $$;
 
--- The same for the time of the field worker 7, by both functions that decide on time.
+-- Time corrections for field worker 7, periods and the Zeitkonto.
 create function pg_temp.expect_time_approval(p_label text, p_actor uuid, p_expected boolean) returns void
 language plpgsql as $$
 begin
@@ -88,6 +86,11 @@ begin
   then
     raise exception '%: the approval of a Periode is not %', p_label, p_expected;
   end if;
+  if (app_private.p1_23_time_approval_source('11150000-0000-4000-8000-0000000000a0', p_actor) is not null)
+    is distinct from p_expected
+  then
+    raise exception '%: Zeitkonto approval authority is not %', p_label, p_expected;
+  end if;
 end;
 $$;
 
@@ -99,8 +102,7 @@ begin
 end;
 $$;
 
--- Moves the stored configurations in time and keeps their order. A new one starts
--- at clock_timestamp(), after this transaction's now(), so not every function sees it yet.
+-- Move the stored configurations together to preserve their order.
 create function pg_temp.move_configurations(p_by interval) returns void language sql as $$
   update public.organization_responsibility_configurations set effective_from = effective_from + p_by
   where organization_id = '11150000-0000-4000-8000-0000000000a0';
@@ -134,8 +136,11 @@ declare
   v_foreign_admin constant uuid := '11150000-0000-4000-8000-000000000006';
   v_admin constant uuid := '11150000-0000-4000-8000-000000000001';
   v_successor constant uuid := '11150000-0000-4000-8000-000000000008';
+  v_worker constant uuid := '11150000-0000-4000-8000-000000000007';
+  v_today constant date := (clock_timestamp() at time zone 'Europe/Berlin')::date;
   v_responsibility public.organization_responsibility;
   v_configuration uuid;
+  v_delegation uuid;
 begin
   -- No configuration applies yet: Admin and Büro hold the approvals.
   perform pg_temp.move_configurations(interval '1 day');
@@ -160,17 +165,62 @@ begin
   perform pg_temp.set_exit(v_foreign_admin, 30);
   perform pg_temp.expect_approvals('Admin of another organization with a planned exit', v_foreign_admin, false);
 
-  -- One field worker is named.
+  -- The default is already effective. Only the first day of a new window
+  -- must precede both exit dates.
+  perform pg_temp.set_exit(v_office, 7);
+  begin
+    perform public.create_responsibility_delegation(v_org, 'time_approval',
+      pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today + 7, v_today + 10, null, v_admin);
+    raise exception 'a delegation started on the holder''s exit date';
+  exception when others then
+    if sqlerrm is distinct from 'responsibility_delegator_not_current_holder' then raise; end if;
+  end;
+  perform pg_temp.set_exit(v_office, null);
+  perform pg_temp.set_exit(v_worker, 7);
+  begin
+    perform public.create_responsibility_delegation(v_org, 'time_approval',
+      pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today + 7, v_today + 10, null, v_admin);
+    raise exception 'a delegation started on the substitute''s exit date';
+  exception when others then
+    if sqlerrm is distinct from 'responsibility_substitute_not_active_member' then raise; end if;
+  end;
+  -- The holder leaves during next week's cover. The substitute leaves later.
+  perform pg_temp.set_exit(v_office, 9);
+  perform pg_temp.set_exit(v_worker, 30);
+  perform public.create_responsibility_delegation(v_org, 'time_approval',
+    pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today + 7, v_today + 10, null, v_admin);
+  perform pg_temp.set_exit(v_office, null);
+
+  perform pg_temp.set_exit(v_worker, 1);
+  v_delegation := public.create_responsibility_delegation(v_org, 'work_artifact_approval',
+    pg_temp.record_of(v_office), pg_temp.record_of(v_worker), v_today, v_today + 2, null, v_admin);
+  if not exists (
+    select 1 from public.organization_responsibility_delegations
+    where organization_id = v_org and id = v_delegation and valid_from = v_today and valid_until = v_today + 2
+  ) then raise exception 'a planned exit changed the saved substitution window'; end if;
+  perform pg_temp.expect_approval('a window crossing tomorrow''s exit date', v_worker, true);
+  perform pg_temp.set_exit(v_worker, 0);
+  perform pg_temp.expect_approval('the same window on the substitute''s exit date', v_worker, false);
+  perform pg_temp.expect_approval('the holder on the substitute''s exit date', v_office, true);
+  perform pg_temp.set_exit(v_worker, null);
+
+  -- The previous default predates the transaction. The new selection takes effect now.
+  perform pg_temp.set_exit(v_named, null);
   foreach v_responsibility in array
     array['work_artifact_approval', 'time_approval']::public.organization_responsibility[]
   loop
-    insert into public.organization_responsibility_configurations (organization_id, responsibility, mode)
-    values (v_org, v_responsibility, 'selected') returning id into v_configuration;
-    insert into public.organization_responsibility_assignments (
-      organization_id, configuration_id, employee_record_id, source
-    ) values (v_org, v_configuration, pg_temp.record_of(v_named), 'direct');
+    select id into v_configuration from public.organization_responsibility_configurations
+    where organization_id = v_org and responsibility = v_responsibility
+    order by effective_from desc, created_at desc, id desc limit 1;
+    v_configuration := public.apply_responsibility_configuration(
+      v_org, v_responsibility, 'selected', array[pg_temp.record_of(v_named)], v_admin, v_configuration
+    );
   end loop;
-  perform pg_temp.set_exit(v_named, null);
+  perform pg_temp.expect_approvals('Büro after the selection took effect', v_office, false);
+  perform pg_temp.expect_approvals('new holder as soon as the selection took effect', v_named, true);
+
+  -- Isolate access timing from configuration timing for the remaining checks.
+  perform pg_temp.move_configurations(interval '-1 day');
   perform pg_temp.expect_until_exit('named holder', v_named, v_named);
   perform pg_temp.expect_until_exit('substitute of a named holder', v_named_substitute, v_named);
   perform pg_temp.set_exit(v_office, 30);
@@ -190,8 +240,8 @@ begin
   ) then
     raise exception 'the fixture''s scheduled suspension is not due between the transaction start and now';
   end if;
-  perform pg_temp.expect_approval('named holder whose suspension fell due', v_named, false);
-  perform pg_temp.expect_approval('substitute of a named holder whose suspension fell due', v_named_substitute, false);
+  perform pg_temp.expect_approvals('named holder whose suspension fell due', v_named, false);
+  perform pg_temp.expect_approvals('substitute of a named holder whose suspension fell due', v_named_substitute, false);
 
   -- The same two, suspended before.
   update public.personnel_access_lifecycles
@@ -205,7 +255,6 @@ begin
   perform public.apply_responsibility_configuration(
     v_org, 'time_approval', 'role_default', null, v_admin, v_configuration
   );
-  perform pg_temp.move_configurations(interval '-1 day');
   perform pg_temp.expect_time_approval('Büro after the return to the default', v_office, true);
   perform pg_temp.expect_time_approval('substitute after the return to the default', v_office_substitute, true);
 
@@ -221,7 +270,7 @@ begin
     );
     raise exception 'the default was stored although everybody has an exit date';
   exception when others then
-    if sqlerrm <> 'responsibility_requires_active_holder' then raise; end if;
+    if sqlerrm is distinct from 'responsibility_requires_active_holder' then raise; end if;
   end;
   -- The field worker, whose exit is planned too, becomes Büro.
   begin
@@ -229,7 +278,7 @@ begin
     where organization_id = v_org and user_id = v_named;
     raise exception 'a membership change stored the default although everybody has an exit date';
   exception when others then
-    if sqlerrm <> 'responsibility_requires_active_holder' then raise; end if;
+    if sqlerrm is distinct from 'responsibility_requires_active_holder' then raise; end if;
   end;
 end;
 $$;

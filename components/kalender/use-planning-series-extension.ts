@@ -64,13 +64,15 @@ export function usePlanningSeriesExtension({
           : undefined;
       const result = await runExtend(seriesId, override);
       if (result.success) {
-        if (result.occurrenceIds.length === 0) {
+        const addedCount = result.occurrenceIds.length;
+        if (addedCount === 0) {
           showBanner({ variant: 'info', message: SERIES_ALREADY_PLANNED_MESSAGE });
           return;
         }
+        const visits = addedCount === 1 ? 'neuer Termin' : 'neue Termine';
         showBanner({
           variant: 'success',
-          message: `Serie wurde um sechs Monate verlängert (${result.occurrenceIds.length} neue Termine).`,
+          message: `Serie wurde verlängert: ${addedCount} ${visits}.`,
         });
         setExtendConflicts([]);
         setExtendFingerprint(null);
