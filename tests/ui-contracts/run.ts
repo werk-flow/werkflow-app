@@ -474,6 +474,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
+            // Only the panel's batch: its row dialogs hold their writes in calendar-dialog-service-boundaries.
+            builder.onResolve({ filter: /^@\/lib\/dispatch\/actions$/ }, (args) => {
+              if (args.importer.endsWith('use-dispatch-panel-batch.ts'))
+                return { path: join(import.meta.dir, 'calendar-views-service-boundaries.tsx') };
+            });
             // The calendar views' one optimistic owner writes through these actions; the contract holds each write.
             builder.onResolve(
               { filter: /^@\/lib\/(jobs|parking|planning|work-lifecycle)\/actions$/ },
@@ -635,11 +640,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions|cancel-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )
