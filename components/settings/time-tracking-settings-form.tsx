@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { ListCheckbox } from '@/components/ui/list-checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useServerAction } from '@/hooks/use-server-action';
-import { NOTHING_TO_SAVE } from '@/lib/settings/save-answers';
+import { NOTHING_TO_SAVE, saveFailureBanner } from '@/lib/settings/save-answers';
 import { updateTimeTrackingSettings } from '@/lib/time-tracking/settings-actions';
 import {
   BREAK_MODE_OPTIONS,
@@ -25,7 +25,6 @@ import {
   type TimeTrackingSettingsValues,
 } from '@/lib/time-tracking/break-rule-form';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { describeFailure } from '@werkflow/copy/action-messages';
 
 const ERROR_MESSAGES = {
   org_not_found: 'Die aktive Organisation konnte nicht gefunden werden.',
@@ -193,15 +192,13 @@ export function useBreakRuleGroup({
       showBanner({ message: 'Die Regeln für die Zeiterfassung wurden gespeichert.', variant: 'success' });
       return;
     }
-    if (result?.error === 'no_changes') showBanner(NOTHING_TO_SAVE);
-    else
-      change({
-        failure: describeFailure(
-          result?.error ?? 'update_failed',
-          ERROR_MESSAGES,
-          ERROR_MESSAGES.update_failed,
-        ),
-      });
+    const answer = saveFailureBanner(
+      result?.error ?? 'update_failed',
+      ERROR_MESSAGES,
+      ERROR_MESSAGES.update_failed,
+    );
+    if (answer.variant === 'info') showBanner(answer);
+    else change({ failure: answer.message });
   };
 
   const fields = (
