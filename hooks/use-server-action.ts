@@ -5,8 +5,6 @@ import { useOptionalBanner } from '@/components/ui/banner';
 import { ownWrites } from '@/lib/realtime/own-writes';
 import { DEFAULT_WAIT_LINE, startWaitLine } from '@/lib/ui/wait-ladder';
 
-type TaskWithWaitLine = (endWaitLine: () => void) => Promise<void>;
-
 /**
  * Shared pending gate for a surface with several server-action flows: `run`
  * executes any async task and `isPending` is true while at least one runs.
@@ -17,16 +15,10 @@ type TaskWithWaitLine = (endWaitLine: () => void) => Promise<void>;
  */
 export function usePendingTask(options: { waitLine?: string } = {}): {
   run: (task: () => Promise<void>) => Promise<void>;
-  /** End just this task's wait line before showing its result while navigation is pending. */
-  runWithWaitLine: (task: TaskWithWaitLine) => Promise<void>;
   isPending: boolean;
 } {
-  const { run: runWithWaitLine, isPending } = useActionRunner(
-    async (endWaitLine, task: TaskWithWaitLine) => task(endWaitLine),
-    options,
-  );
-  const run = useCallback((task: () => Promise<void>) => runWithWaitLine(() => task()), [runWithWaitLine]);
-  return { run, runWithWaitLine, isPending };
+  const { run, isPending } = useServerAction(async (task: () => Promise<void>) => task(), options);
+  return { run, isPending };
 }
 
 /** What a leave answers its run with, so the run can tell it from an action's answer. */
@@ -76,12 +68,6 @@ function pageShownAgain(): void {
  */
 export type ServerActionPhase = 'idle' | 'pending' | 'settling';
 
-type ActionOptions<Result> = {
-  settle?: (result: Result) => Promise<unknown>;
-  /** What is happening, in German, for a run past five seconds. */
-  waitLine?: string;
-};
-
 /**
  * `settle` (optional) names the read that makes the surface authoritative
  * again after the action resolves: a `useLiveView` refresh, or a promise that
@@ -97,14 +83,11 @@ type ActionOptions<Result> = {
  */
 export function useServerAction<Args extends readonly unknown[], Result>(
   action: (...args: Args) => Promise<Result>,
-  options: ActionOptions<Result> = {},
-) {
-  return useActionRunner<Args, Result>((_, ...args) => action(...args), options);
-}
-
-function useActionRunner<Args extends readonly unknown[], Result>(
-  action: (endWaitLine: () => void, ...args: Args) => Promise<Result>,
-  options: ActionOptions<Result>,
+  options: {
+    settle?: (result: Result) => Promise<unknown>;
+    /** What is happening, in German, for a run past five seconds. */
+    waitLine?: string;
+  } = {},
 ): {
   run: (...args: Args) => Promise<Result>;
   isPending: boolean;
@@ -155,7 +138,7 @@ function useActionRunner<Args extends readonly unknown[], Result>(
     waitLinesRef.current.add(endWaitLine);
     let result: Result;
     try {
-      result = await ownWrites.track(actionRef.current(endWaitLine, ...args));
+      result = await ownWrites.track(actionRef.current(...args));
     } finally {
       waitLinesRef.current.delete(endWaitLine);
       endWaitLine();

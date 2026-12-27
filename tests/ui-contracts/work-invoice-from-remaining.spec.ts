@@ -27,18 +27,17 @@ const openDraft = (page: Page) => page.getByRole('button', { name: 'Seite verlas
 const backToJob = (page: Page) => page.getByRole('button', { name: 'Zurück zur Seite' }).click();
 const missingTime = '3 Zeitbuchungen sind in dieser Rechnung nicht dabei: 1 ohne Ende, 2 noch ohne Freigabe.';
 
-async function saveDraft(page: Page, number: number, draftDelayMs = 0) {
+async function saveDraft(page: Page, number: number) {
   await button(page).click();
   await expectOpenWrite(page, number * 2 - 1, 'saveRemainingBillingStep');
   await answerHeldWrite(page, null);
   await expectOpenWrite(page, number * 2, 'createInvoiceDraftFromStep');
   await expect.soft(page.getByRole('alert')).toHaveCount(0);
-  if (draftDelayMs) await page.clock.fastForward(draftDelayMs);
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(number);
 }
 
-async function startWithOmissions(page: Page, draftDelayMs = 0) {
+async function startWithOmissions(page: Page) {
   await openContractFixture(page, 'work-invoice-from-remaining');
   await page.evaluate(() => {
     window.uiContractOmittedTime = {
@@ -48,18 +47,8 @@ async function startWithOmissions(page: Page, draftDelayMs = 0) {
       href: '/auftraege/projekt/PRJ-1',
     };
   });
-  await saveDraft(page, 1, draftDelayMs);
+  await saveDraft(page, 1);
 }
-
-test('the omission notice survives navigation across five seconds after the press', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-03-01T10:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-03-01T10:01:00Z'));
-  await startWithOmissions(page, 4_800);
-  await page.clock.fastForward(500);
-  await expect(button(page)).toBeDisabled();
-  await openDraft(page);
-  await expect(page.getByRole('alert')).toContainText(missingTime);
-});
 
 test('the omission notice on draft A leaves no text or action on draft B without omissions', async ({
   page,
