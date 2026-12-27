@@ -170,6 +170,7 @@ import { UnsentWorkHost } from '@/components/shared/unsent-work-host';
 import { SectionError } from '@/components/ui/section-error';
 
 import { BannerProvider } from '@/components/ui/banner';
+import { OrganizationClientScope } from '@/components/organization/organization-client-scope';
 import { LocationSelectWithCreate } from '@/components/inventar/location-select-with-create';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -884,7 +885,11 @@ createRoot(root).render(
       <BillingReviewContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'work-invoice-from-remaining' ? (
-    <WorkInvoiceFromRemainingContractFixture />
+    <BannerProvider>
+      <OrganizationClientScope organizationId="00000000-0000-4000-8000-000000000001">
+        <WorkInvoiceFromRemainingContractFixture />
+      </OrganizationClientScope>
+    </BannerProvider>
   ) : window.uiContractFixture === 'charging-basis' ? (
     <BannerProvider>
       <ChargingBasisContractFixture />

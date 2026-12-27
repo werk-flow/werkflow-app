@@ -361,7 +361,7 @@ async function stepOfAttempt(
  */
 export async function saveRemainingBillingStep(
   rawInput: z.input<typeof remainingStepSchema>,
-): Promise<ActionResult<SavedStep>> {
+): Promise<ActionResult<SavedStep & Pick<BillingReview, 'omittedTime'>>> {
   const parsed = remainingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { work, attemptKey } = parsed.data;
@@ -370,13 +370,14 @@ export async function saveRemainingBillingStep(
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
     const earlier = await stepOfAttempt(caller.context, work, attemptKey);
-    if (earlier) return earlier;
+    if (earlier) return earlier.success ? { ...earlier, omittedTime: null } : earlier;
     const read = await readBillingReview(work);
     if (!read.success) return read;
     const { chargingBasis, festpreis, steps } = read.review;
     const remaining = remainingStepPositions(reviewSources(read.review), festpreis);
-    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
-      return await freezeStep(
+    let step: ActionResult<SavedStep>;
+    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable')) {
+      step = await freezeStep(
         caller.context,
         {
           work,
@@ -388,13 +389,14 @@ export async function saveRemainingBillingStep(
         },
         read.review,
       );
-    // A first press of this key may have committed after the lookup above and used up what remained.
-    return (
-      (await stepOfAttempt(caller.context, work, attemptKey)) ?? {
+    } else {
+      // A first press may have committed after the lookup and used up what remained.
+      step = (await stepOfAttempt(caller.context, work, attemptKey)) ?? {
         success: false,
         error: remaining.ok ? 'nothing_to_bill' : remaining.reason,
-      }
-    );
+      };
+    }
+    return step.success ? { ...step, omittedTime: read.review.omittedTime } : step;
   } catch (error) {
     logError('saveRemainingBillingStep: unexpected error', error);
     return { success: false, error: 'unexpected_error' };

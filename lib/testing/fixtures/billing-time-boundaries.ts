@@ -121,7 +121,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntriesForProjectJobs: async () => ({ success: true, jobs: projectJobs }),
 }));
 
-const { saveBillingStep } = await import('@/lib/orders/billing-actions');
+const { saveBillingStep, saveRemainingBillingStep } = await import('@/lib/orders/billing-actions');
 const { readBillingReview, readReviewedPositions } = await import('@/lib/orders/billing-reads');
 
 /** The customer's condition: an own hourly rate of 60 € for the Monteurstunde, or none. */
@@ -456,12 +456,13 @@ const cases = [
   ['two jobs', [start], secondJob, twoJobs],
   ['all approved', [], [], null],
 ] as const;
+const work = { targetType: 'project', targetId: project } as const;
 for (const [name, first, second, expected] of cases) {
   projectJobs = [
     { jobId: projectJob, entries: [...hour, ...first] },
     { jobId: otherJob, entries: [...second] },
   ];
-  const result = await readBillingReview({ targetType: 'project', targetId: project });
+  const result = await readBillingReview(work);
   assert.ok(result.success, name);
   assert.deepEqual(
     result.review.time.map(({ available }) => available),
@@ -469,5 +470,33 @@ for (const [name, first, second, expected] of cases) {
     name,
   );
   assert.deepEqual(result.review.omittedTime, expected, name);
+
+  // The shortcut reports the same omissions and always saves just the approved hour.
+  world.rpcCalls.length = 0;
+  const step = await saveRemainingBillingStep({ work, attemptKey: crypto.randomUUID() });
+  assert.deepEqual(step, { success: true, stepId, number: 1, omittedTime: expected }, name);
+  assert.equal(world.rpcCalls.filter((call) => call.name === 'get_billing_review').length, 1, name);
+  const positions = world.rpcCalls.find((call) => call.name === 'save_billing_step')?.args.p_positions;
+  assert.deepEqual(
+    positions,
+    [
+      {
+        sourceKind: 'time',
+        sourceId: `${projectJob}:${lena}`,
+        name: 'Arbeitszeit – Rohbau',
+        available: '1',
+        quantity: '1',
+        decision: 'billable',
+        reason: null,
+        unitPriceCents: 6800,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 6800,
+        unitLabel: 'Std',
+        rateLeistungId: monteurstunde,
+      },
+    ],
+    name,
+  );
 }
 assert.deepEqual(settled.review.omittedTime, { ...oneJob, href: '/auftraege/AUF-1' });

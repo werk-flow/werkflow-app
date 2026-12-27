@@ -23,10 +23,45 @@ async function expectOpenWrite(page: Page, count: number, kind: string) {
     .toEqual([kind, String(count)]);
 }
 
+test('the opened draft names omitted bookings and links back to the affected project', async ({ page }) => {
+  await page.clock.install();
+  await openContractFixture(page, 'work-invoice-from-remaining');
+  await page.evaluate(() => {
+    window.uiContractOmittedTime = {
+      withoutEnd: 1,
+      pending: 2,
+      targetType: 'project',
+      href: '/auftraege/projekt/PRJ-1',
+    };
+  });
+  await button(page).click();
+  await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
+  await answerHeldWrite(page, null);
+  await expectOpenWrite(page, 2, 'createInvoiceDraftFromStep');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await answerHeldWrite(page, null);
+  await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  // An ordinary action banner would have disappeared by now.
+  await page.clock.fastForward(60_000);
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText(
+    '3 Zeitbuchungen sind in dieser Rechnung nicht dabei: 1 ohne Ende, 2 noch ohne Freigabe.',
+  );
+  await banner.getByRole('button', { name: 'Projekt ansehen' }).click();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([
+    '/rechnungen/95600000-0000-4000-8000-000000000501',
+    '/auftraege/projekt/PRJ-1',
+  ]);
+});
+
 test('a failed draft keeps the step, and the next press retries the draft under the same keys', async ({
   page,
 }) => {
   await openContractFixture(page, 'work-invoice-from-remaining');
+  await page.evaluate(() => {
+    window.uiContractOmittedTime = { withoutEnd: 1, pending: 0, targetType: 'job', href: '/auftraege/AUF-1' };
+  });
   await button(page).click();
   await expectOpenWrite(page, 1, 'saveRemainingBillingStep');
   await expect(button(page)).toBeDisabled();
@@ -41,6 +76,7 @@ test('a failed draft keeps the step, and the next press retries the draft under 
     ),
   ).toBeVisible();
   await expect(button(page)).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Hinweis schließen' })).toHaveCount(0);
 
   await button(page).click();
   await expectOpenWrite(page, 3, 'saveRemainingBillingStep');
@@ -60,6 +96,13 @@ test('a failed draft keeps the step, and the next press retries the draft under 
   expect(secondDraft?.input).toEqual(firstDraft?.input);
   // Leaving for the draft, the button stays pending.
   await expect(button(page)).toBeDisabled();
+  await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  const banner = page.getByRole('alert');
+  await expect(banner).toContainText(
+    'Eine Zeitbuchung ist in dieser Rechnung nicht dabei: Sie hat noch kein Ende.',
+  );
+  await banner.getByRole('button', { name: 'Zeiten im Auftrag ansehen' }).press('Enter');
+  expect(await page.evaluate(() => window.uiContractServices.navigation.at(-1))).toBe('/auftraege/AUF-1');
 });
 
 test('a refused step names its reason and asks for no draft', async ({ page }) => {
@@ -111,6 +154,7 @@ test('after its draft opened, a press after Back is a new press with new keys', 
   await answerHeldWrite(page, null);
   await expect.poll(() => page.evaluate(() => window.uiContractServices.navigation)).toHaveLength(1);
   await page.getByRole('button', { name: 'Seite verlassen' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Zurück zur Seite' }).click();
 
   await button(page).click();
