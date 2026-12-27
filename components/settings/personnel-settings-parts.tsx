@@ -128,17 +128,18 @@ export function PersonnelRow({
     <li className="flex flex-col md:flex-row gap-x-4">
       <ListRow variant="result" className="min-w-0 flex-1" skeleton={loading}>
         <div className="flex items-start gap-3">
-          <span className="min-w-0 flex-1 text-sm font-semibold">
+          <div className="min-w-0 flex-1 text-sm font-semibold">
             {loading && !title ? <Skeleton className="h-5 w-2/3" /> : title}
-          </span>
+          </div>
           {status && loading ? <Unseen>{status}</Unseen> : status}
         </div>
         {lines.length > 0 && (
           <div className="mt-0.5 grid min-w-0 gap-0.5 text-xs text-muted-foreground">
             {lines.map((line) => (
-              <p key={typeof line === 'string' ? line : line.id} className={loading ? 'flex' : undefined}>
+              // A placeholder is a block, which a paragraph cannot hold.
+              <div key={typeof line === 'string' ? line : line.id} className={loading ? 'flex' : undefined}>
                 <Words loading={loading}>{typeof line === 'string' ? line : line.text}</Words>
-              </p>
+              </div>
             ))}
           </div>
         )}

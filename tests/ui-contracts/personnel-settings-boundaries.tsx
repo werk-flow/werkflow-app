@@ -102,26 +102,30 @@ export function PersonnelSettingsContractFixture(): React.JSX.Element {
         visit: current.visit + (change.anew ? 1 : 0),
         role: change.data?.currentUserRole ?? current.role,
         templates: change.templates === undefined ? current.templates : change.templates,
+        // A change that names no responsibilities keeps their last read, also a failed one.
         data:
-          change.data === null ? null : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
+          change.data === null || (current.data === null && !change.data && !change.rule)
+            ? null
+            : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
       }));
   }, []);
   return (
     <BannerProvider>
       <OrganizationProvider
+        key={role}
         initialMemberships={[
           {
             orgId: ORGANIZATION_ID,
             name: 'Musterbetrieb Haustechnik GmbH',
             uniqueCode: ORGANIZATION_ID,
-            role: 'admin',
+            role,
             joinedAt: '2026-09-01T00:00:00Z',
           },
         ]}
         initialActiveOrgId={ORGANIZATION_ID}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <main style={{ height: '100vh' }}>
+        <main style={{ height: '100dvh' }}>
           <PersonnelSettings
             key={visit}
             organizationId={ORGANIZATION_ID}

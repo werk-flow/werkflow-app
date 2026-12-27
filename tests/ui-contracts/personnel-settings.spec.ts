@@ -801,12 +801,22 @@ test('an employee sees only what concerns them', async ({ page }) => {
   await expect(main).not.toContainText('Ada Admin');
   await expect(main).not.toContainText('Onboardingvorlagen');
   await expect(rule(page)).toHaveCount(0);
+  const areas = page.getByRole('navigation', { name: 'Einstellungsbereiche' });
+  await expect(areas.getByRole('link', { name: 'Mitarbeiter' })).toBeVisible();
+  await expect(areas.getByRole('link', { name: 'Rechnungen' })).toHaveCount(0);
 
   await show(page, { data: { ...own, delegations: [delegation({})] } });
   await expect(main).toContainText('Vertretung für Ada Admin');
   await expect(main).toContainText('01.03.2037');
   await expect(main).not.toContainText('Berta Büro');
+  await expect(main).not.toContainText('Beendet');
   await expect(main.getByRole('button', { name: /Vertretung|Verantwortung/ })).toHaveCount(0);
+
+  // The dates stay the agreed ones, so an early end has to be said.
+  await show(page, {
+    data: { ...own, delegations: [delegation({ revokedFrom: '2037-03-01', revokedOn: '2037-03-01' })] },
+  });
+  await expect(main.getByText(/^Vertretung für Ada Admin vom .* · Beendet$/)).toBeVisible();
 });
 
 test('failed templates leave the responsibilities usable, and every table of the page refreshes it', async ({
@@ -815,7 +825,7 @@ test('failed templates leave the responsibilities usable, and every table of the
   await openPage(page);
   const create = page.getByRole('button', { name: 'Vorlage', exact: true });
   await expect(create).toHaveCount(1);
-  await show(page, { templates: null });
+  await show(page, { templates: null, anew: true });
   await expect(visibleText(page, 'Die Onboardingvorlagen konnten nicht geladen werden')).toBeVisible();
   await expect(create).toHaveCount(0);
   await expect(rule(page).getByRole('button', { name: 'Verantwortung ändern' })).toBeEnabled();
@@ -827,6 +837,32 @@ test('failed templates leave the responsibilities usable, and every table of the
     'organization_responsibility_delegations',
     'personnel_onboarding_templates',
   ]);
+});
+
+test('a failed refresh keeps the templates that were read, marked as old, until the next read', async ({
+  page,
+}) => {
+  await openPage(page);
+  const template = (name: string) => ({
+    id: id('f1'),
+    currentVersionId: id('f2'),
+    name,
+    description: null,
+    state: 'published' as const,
+    currentVersionNumber: 2,
+    version: 2,
+  });
+  await show(page, { templates: [template('Monteur')] });
+  const main = page.getByRole('main');
+  const row = main.getByRole('listitem').filter({ hasText: 'Version 2' });
+  await expect(row).toContainText('Monteur');
+  await show(page, { templates: null });
+  await expect(visibleText(page, STALE)).toBeVisible();
+  await expect(row).toContainText('Monteur');
+  await expect(rule(page).getByRole('button', { name: 'Verantwortung ändern' })).toBeEnabled();
+  await show(page, { templates: [template('Monteurin')] });
+  await expect(row).toContainText('Monteurin');
+  await expect(main.locator('[data-stale]')).toHaveCount(0);
 });
 
 async function submitDialog(dialog: Locator) {

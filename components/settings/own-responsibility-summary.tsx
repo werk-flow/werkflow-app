@@ -5,9 +5,14 @@ import {
   PersonnelRow,
   PersonnelRows,
 } from '@/components/settings/personnel-settings-parts';
-import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
+import {
+  DELEGATION_LABELS,
+  holderSourceLabel,
+  personName,
+} from '@/components/settings/responsibility-display';
 import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
+import { delegationWindowState } from '@/lib/responsibilities/delegation-window';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import {
   ORGANIZATION_RESPONSIBILITIES,
@@ -55,9 +60,12 @@ function OwnResponsibility({
         delegation.substituteEmployeeRecordId === ownRecordId
           ? `Vertretung für ${personName(data.people, delegation.delegatorEmployeeRecordId)}`
           : `Vertreten durch ${personName(data.people, delegation.substituteEmployeeRecordId)}`;
+      const state = delegationWindowState(delegation, data.businessDate);
+      // The dates are the agreed window, so one that ended or was removed early says so.
+      const over = state === 'ended' || state === 'removed' ? ` · ${DELEGATION_LABELS[state]}` : '';
       return {
         id: delegation.id,
-        text: `${other} vom ${formatGermanDate(delegation.validFrom)} bis ${formatGermanDate(delegation.validUntil)}`,
+        text: `${other} vom ${formatGermanDate(delegation.validFrom)} bis ${formatGermanDate(delegation.validUntil)}${over}`,
       };
     });
   return (

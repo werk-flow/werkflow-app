@@ -2,6 +2,7 @@
 
 import { PersonnelRow, PersonnelRows } from '@/components/settings/personnel-settings-parts';
 import {
+  DELEGATION_LABELS,
   ERROR_MESSAGES,
   responsibilityErrorMessage,
   personName,
@@ -15,13 +16,6 @@ import { delegationWindowState, type DelegationWindowState } from '@/lib/respons
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
 import type { ResponsibilitySettingsData } from '@/lib/responsibilities/server';
 import { formatGermanDate } from '@/lib/utils';
-
-const DELEGATION_LABELS = {
-  planned: 'Geplant',
-  active: 'Zeitlich begrenzt',
-  ended: 'Beendet',
-  removed: 'Entfernt',
-} as const satisfies Record<DelegationWindowState, string>;
 
 /** A window that has not started is removed, so it never takes effect; a running one ends today. */
 const PLANNED_ACTION = { label: 'Entfernen', pending: 'Wird entfernt…' };
