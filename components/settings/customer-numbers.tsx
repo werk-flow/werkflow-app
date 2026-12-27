@@ -25,6 +25,7 @@ import {
   accountHolderLabel,
   type NumberDraft,
 } from '@/lib/settings/customer-number';
+import { DescriptionSkeleton } from './accounting-fields';
 import { CustomerNumberDialog } from './customer-number-dialog';
 
 const group = { id: 'debitorennummern', title: 'Debitorennummern' };
@@ -39,10 +40,11 @@ export const customerNumberSkeleton: FormGroupProps = {
     sections: [
       {
         fields: (
-          <>
-            <Skeleton className="h-4 w-2/3" />
+          // The gap between title and description: here no part of the description stands above the placeholder.
+          <div className="pt-1">
+            <DescriptionSkeleton />
             <Skeleton className="h-9" />
-          </>
+          </div>
         ),
       },
     ],

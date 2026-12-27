@@ -205,6 +205,18 @@ for (const width of [375, 1280])
     expect((await field.boundingBox())?.y).toBe(before?.y);
   });
 
+for (const width of [375, 1280])
+  test(`the customer numbers keep their height after loading at ${width} px`, async ({ page }) => {
+    await open(page, 'loading', width);
+    const main = page.getByRole('main');
+    const group = main.getByRole('heading', { name: 'Debitorennummern' }).locator('xpath=../..');
+    const before = await group.boundingBox();
+    expect(before).not.toBeNull();
+    await refresh(page);
+    await expect(main.getByText(/eine Nummer\. Fehlt eine/)).toBeVisible();
+    expect((await group.boundingBox())?.height).toBe(before?.height);
+  });
+
 for (const role of ['admin', 'buero'] as const)
   for (const width of [375, 1280]) {
     test(`@ACCEPT Buchhaltung ${role} ${width}`, async ({ page }, info) => {
