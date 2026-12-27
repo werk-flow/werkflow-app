@@ -490,6 +490,19 @@ export async function getResponsibilitySettingsData(): Promise<
   };
 }
 
+/** Who holds the responsibility now, from a state that was read. */
+export function effectiveResponsibilityIn(
+  state: ResponsibilityRuntimeState,
+  responsibility: OrganizationResponsibility,
+): EffectiveResponsibility {
+  return resolveEffectiveResponsibility({
+    responsibility,
+    actionTime: getSkewGuardedActionTime(state.configurations),
+    businessDate: getBusinessTodayIso(),
+    ...state,
+  });
+}
+
 export async function authorizeResponsibilityForTarget(input: {
   organizationId: string;
   responsibility: OrganizationResponsibility;
@@ -534,12 +547,7 @@ export function authorizeResponsibilityForTargets(
       effective: EffectiveResponsibility;
     }
   | ActionFailure {
-  const effective = resolveEffectiveResponsibility({
-    responsibility: input.responsibility,
-    actionTime: getSkewGuardedActionTime(state.configurations),
-    businessDate: getBusinessTodayIso(),
-    ...state,
-  });
+  const effective = effectiveResponsibilityIn(state, input.responsibility);
   const holder = effective.holders.find((candidate) => candidate.userId === input.actorUserId);
   const refused = input.targets.find(
     (target) => !holder || !canHolderApproveTarget(holder, target.userId, target.role),
@@ -570,13 +578,8 @@ export function findEffectiveResponsibilityHolder(
   state: ResponsibilityRuntimeState,
   input: { responsibility: OrganizationResponsibility; actorUserId: string },
 ): EffectiveResponsibilityHolder | null {
-  const effective = resolveEffectiveResponsibility({
-    responsibility: input.responsibility,
-    actionTime: getSkewGuardedActionTime(state.configurations),
-    businessDate: getBusinessTodayIso(),
-    ...state,
-  });
-  return effective.holders.find((holder) => holder.userId === input.actorUserId) ?? null;
+  const { holders } = effectiveResponsibilityIn(state, input.responsibility);
+  return holders.find((holder) => holder.userId === input.actorUserId) ?? null;
 }
 
 /** Null when the responsibility state cannot be read: a failed read must block the removal, never pass it. */
