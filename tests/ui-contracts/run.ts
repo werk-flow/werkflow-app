@@ -439,6 +439,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
+                args.importer.endsWith('vacation-approvals-list.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('account-deletion-task-row.tsx') ||
                 args.importer.endsWith('refused-phone-task-dialog.tsx') ||
@@ -837,6 +838,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
               path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(lib\/(?:dispatch\/actions|commitments\/actions|data\/background-read-client)|components\/organization\/organization-context)$/,
+              },
+              (args) => {
+                if (
+                  /\/(calendar-entry-dialog|dispatch-panel-(row-dialogs|commitment-dialog))\.tsx$/.test(
+                    args.importer,
+                  ) ||
+                  (args.importer.endsWith('dispatch-issue-dialog.tsx') && args.path.endsWith('/actions'))
+                )
+                  return { path: join(import.meta.dir, 'calendar-dialog-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/calendar\/client$/ }, () => ({
               path: join(import.meta.dir, 'calendar-service-boundaries.tsx'),
             }));

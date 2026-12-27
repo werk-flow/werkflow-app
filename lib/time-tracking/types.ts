@@ -164,6 +164,7 @@ export type WorkSessionBreak = {
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
   sourceEntries?: TimeEntry[];
+  dayEntries?: readonly TimeEntry[];
   breaks?: WorkSessionBreak[];
   /** The break rule that applied to the block's day. */
   breakPolicy?: BreakPolicyValues | undefined;

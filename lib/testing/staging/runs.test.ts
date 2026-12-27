@@ -76,7 +76,7 @@ describe('actor addresses', () => {
       expect(actorRunId(email), email).toBeNull();
   });
 
-  test("the cleanup's DEV read returns a user only when its address is a run address of its own marker", () => {
+  test('staging cleanup reads only users whose run address matches their own marker', () => {
     const { query, parameters } = runActorsQuery();
     // Each parameter is one run address with `{run}`, which the query fills with the user's own marker.
     expect(parameters.map((address) => address.replace('{run}', RUN))).toEqual([
@@ -96,7 +96,7 @@ describe('cleanup selection', () => {
   const actors = [
     actor('actor-old', RUN, OLD),
     actor('actor-fresh', OTHER_RUN, FRESH),
-    // A real person on DEV, whatever their address looks like.
+    // A real person on staging, whatever their address looks like.
     {
       id: 'person',
       email: 'agent@werkflow-agents.test',
@@ -291,10 +291,10 @@ describe('printing', () => {
     );
     expect(failureText('a string', [])).toBe('unknown failure');
     expect(
-      failureText(new StagingFailure('The DEV read answered 500 for MadeUpPassword-Aa1.'), [
+      failureText(new StagingFailure('The staging query answered 500 for MadeUpPassword-Aa1.'), [
         'MadeUpPassword-Aa1',
       ]),
-    ).toBe('The DEV read answered 500 for [redacted].');
+    ).toBe('The staging query answered 500 for [redacted].');
   });
 
   test('a named step fails with its name and the browser action, never the error text', async () => {

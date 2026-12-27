@@ -15,7 +15,7 @@ import { z } from '../zod';
 const ENVIRONMENTS_DOC = 'docs/technical/environments.md';
 
 /**
- * The production and DEV Supabase project refs, read from the one place the
+ * The production and staging Supabase project refs, read from the one place the
  * repository records them: the first row of the cloud-backend table in
  * docs/technical/environments.md. The production ref stays out of app code
  * (the prodRefSelectors lint rule), so code reads it from there.
@@ -130,8 +130,8 @@ export function mcpConfigPaths(projectDir: string): Parameters<typeof configured
 
 const INSTEAD = [
   'Agents never read production data: every tool result goes to the model provider.',
-  'For PROD structure (migration ledger, schema drift against DEV, advisor findings) read the log of the PROD inspection job (`gh workflow run prod-inspect.yml`).',
-  'For data and schema work use the DEV server `supabase` or the local stack',
+  'For PROD structure (migration ledger, schema drift against staging, advisor findings) read the log of the PROD inspection job (`gh workflow run prod-inspect.yml`).',
+  'For data and schema work use the staging server `supabase` or the local stack',
   '(docs/technical/environments.md, "Which tool reaches what").',
 ].join(' ');
 
@@ -211,7 +211,7 @@ const LOGS_INSTEAD = [
  * Vercel MCP tools whose result is text the app or its build wrote: runtime
  * log lines, error clusters with sample messages, build events, request traces
  * with exception messages. No input narrows them to metadata. Runtime logs
- * filtered to preview deployments pass, since they serve DEV data, and so does a
+ * filtered to preview deployments pass, since they serve staging data, and so does a
  * staging build's output (`BUILD_LOG_TOOLS`).
  */
 const VERCEL_LOG_TOOLS = new Set([
@@ -225,7 +225,7 @@ const VERCEL_LOG_TOOLS = new Set([
 /**
  * On a Vercel server, any tool named for logs, traces or events, so a tool Vercel
  * adds later (CI logs, agent run traces) is refused too. Only Vercel servers:
- * Supabase's `get_logs` on DEV stays allowed.
+ * Supabase's `get_logs` on staging stays allowed.
  */
 const VERCEL_LOG_TOOL_NAME = /(?:^|_)(?:logs?|traces?|events)(?:_|$)/;
 
@@ -304,7 +304,7 @@ const DEPLOYMENT_ID = /^dpl_[A-Za-z0-9]+$/;
 
 const STAGING_PAGE_SIZE = 20;
 
-/** Filter before taking the first page. Pushes update DEV but never build staging. */
+/** Filter before taking the first page. Pushes update staging's backend without building the app. */
 export const STAGING_DISPATCHES = `repos/werk-flow/werkflow-app/actions/workflows/staging.yml/runs?event=workflow_dispatch&branch=main&per_page=${STAGING_PAGE_SIZE}`;
 
 const stagingDispatchesSchema = z.object({
