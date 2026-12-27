@@ -16,7 +16,7 @@ export const prompt = 'Frag sie nach diesen Angaben.';
 export const submit = { label: 'Speichern' };
 
 /** The part of a group's description that only the read knows, at the description's place: two lines on the phone. */
-export function DescriptionSkeleton() {
+function DescriptionSkeleton() {
   return (
     <div className="-mt-2.5 space-y-1 pb-3.5">
       <Skeleton className="h-4 w-full md:hidden" />
