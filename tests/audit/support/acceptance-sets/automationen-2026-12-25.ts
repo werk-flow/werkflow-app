@@ -131,6 +131,11 @@ const customerSteps: readonly StandaloneCaptureSpec[] = [
       await takeCustomerPhoto(page);
       await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
     },
+    running: (page) =>
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Dieses Foto ist da und wird noch geprüft.' })
+        .locator('[data-slot="spinner"]'),
   },
   {
     id: 'kunde-foto-unscharf',

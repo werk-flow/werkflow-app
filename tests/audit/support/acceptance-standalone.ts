@@ -4,7 +4,7 @@ import { standaloneScreen } from '../../../lib/testing/selection/standalone-rout
 import { settled } from '../../golden/support/steps/interaction';
 import type { TestWorld } from '../../golden/support/world';
 import { showAppFonts } from './app-fonts';
-import { writeCapture } from './acceptance-captures';
+import { settledBut, writeCapture } from './acceptance-captures';
 import type { StandaloneCaptureSpec } from './acceptance-rounds';
 import { FAILED_REGION_SELECTOR, SKELETON_SELECTOR, standaloneTarget } from './acceptance-state-plan';
 import { withStandaloneLoading } from './acceptance-states';
@@ -66,7 +66,9 @@ export async function captureStandalone(
       }
       if (address !== path) await page.goto(address);
       await capture.visit?.(page, input.world);
-      if (capture.state === undefined) await captureSchemes(width, () => settled(page));
+      const running = capture.running?.(page);
+      if (capture.state === undefined)
+        await captureSchemes(width, () => (running ? settledBut(page, running) : settled(page)));
       else
         await captureSchemes(
           width,

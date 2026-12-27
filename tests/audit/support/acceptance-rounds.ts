@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../lib/testing/selection/dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from '../../../lib/testing/selection/mobile-route-inventory';
 import {
@@ -66,6 +66,8 @@ export type StandaloneCaptureSpec = {
   visit?: (page: Page, world: TestWorld) => Promise<void>;
   /** What `visit` leaves on screen when it is not the settled screen; the id ends in it. */
   state?: CaptureState;
+  /** The one busy element `visit` leaves running on purpose: it stays busy, and nothing else may. */
+  running?: (page: Page) => Locator;
 };
 
 export type AcceptanceSet<Capture extends CaptureSpec = CaptureSpec> = {
