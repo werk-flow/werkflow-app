@@ -59,13 +59,13 @@ A PR is ready when all of these hold on its latest commit:
 Once the gate holds, queue the PR and keep watching.
 
 1. Run `git fetch` and take a last look at the PR.
-2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts text-only PRs first, unless the PR is part of a stack: GitHub cannot jump those, so queue a stack from its lowest PR up. Never jump the queue another way or use `--admin` or another bypass.
+2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts text-only PRs first, unless the PR is part of a stack: GitHub cannot jump those, so queue a stack from its lowest PR up. A jump restarts the running builds, so it can wait up to 20 minutes for a cheap moment: keep the command running. Never jump the queue another way or use `--admin` or another bypass.
 3. Watch for a comment from `merge-queue-notice.yml`. A failed run reports checks on the queue commit, so the comment on your PR wakes your watch.
 4. On a comment, [classify the failure](testing.md#failures). If your PR is still queued and a PR ahead fails on its own for the same reason, leave yours alone. A push or removal costs its place. Otherwise push a fix and repeat these steps once the gate holds.
 
 A jump restarts every running entry. For a PR that changes more than text, ask for a jump only when [the benefit outweighs the restart](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-26-the-order-of-the-queue-follows-the-benefit). Waiting must cost money, the PR must repair a broken `main` or queue, or it must unblock a release or many finished PRs. Wanting it sooner never qualifies.
 
-Once the gate holds, give the PR number and a one-line reason to the CI lead or the lead of werk-flow/werkflow-planning#1274. Only those leads may add `--reason "<why>"`, preferably just after a batch lands. The command posts the reason on the PR.
+Once the gate holds, give the PR number and a one-line reason to the CI lead or the lead of werk-flow/werkflow-planning#1274. Only those leads may add `--reason "<why>"`. The command posts the reason on the PR.
 
 [The queue](../decisions/0012-pull-requests-ci-and-releases.md#merging-and-the-merge-queue) runs `ci.yml` on your PR over `main` and the PRs ahead. It merges yours when that run's `Check` passes. The run adds component contracts and browser groups. A runner without a queue runs them on the PR's up-to-date head. If a PR ahead fails before yours does, yours keeps its place and gets no comment. The queue tests it again without that PR.
 

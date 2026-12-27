@@ -64,6 +64,8 @@ type ExcludedTable =
   | 'inventory_page_signals'
   // Billing review invalidation: organization id and timestamp, no business record.
   | 'billing_review_signals'
+  // Open items invalidation: organization id and timestamp, no business record.
+  | 'open_item_signals'
   // Leistung invalidation: the Leistung's id and a timestamp, no business record.
   | 'leistung_signals'
   // Profile invalidation contains only ids and a timestamp.

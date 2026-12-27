@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { textInDom } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
 
-// Archiving a contact or a work site moves the row in the first frame and
-// marks only that row. A refusal restores it with the reason; an acceptance
+// Archiving a contact or a work site from its dialog moves the row in the
+// first frame and marks only that row. A refusal restores it with the reason; an acceptance
 // keeps it archived once the refreshed route props arrive.
 test.beforeEach(async ({ page }) => {
   // Runs in real time; the refresh-timeout contract moves it forward.
@@ -16,40 +16,169 @@ async function openRoles(page: Page): Promise<Locator> {
   return page.getByRole('dialog', { name: 'Rollen am Einsatzort' });
 }
 
+/** Archives the one active row from its edit dialog. The row leaves and only its own controls wait. */
+async function archive(page: Page, entity: 'Ansprechpartner' | 'Einsatzort'): Promise<void> {
+  const edit = page.getByRole('main').getByRole('button', { name: `${entity} bearbeiten`, exact: true });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+  await dialog.getByRole('button', { name: 'Archivieren', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toHaveCount(0);
+}
+
 test('a refused contact archive returns the contact with the reason', async ({ page }) => {
   const main = page.getByRole('main');
-  const archive = main.getByRole('button', { name: 'Ansprechpartner archivieren', exact: true });
-  const restore = main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true });
-  await archive.click();
-  await expect(archive).toHaveCount(0);
-  await expect(restore).toBeDisabled();
+  const archived = main.getByRole('button', { name: 'Archiviert (1)', exact: true });
+  await archive(page, 'Ansprechpartner');
+  // The closed line says that the archive is still being saved.
+  await expect(main.getByRole('status', { name: 'Wird gespeichert' })).toHaveCount(1);
+  await archived.click();
+  await expect(
+    main.getByRole('button', { name: 'Ansprechpartner wiederherstellen', exact: true }),
+  ).toBeDisabled();
   await expectHeldWrite(page, 'update-client-contact');
   await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toBeEnabled();
   await expect(main.getByRole('alert')).toHaveCount(0);
 
   await answerHeldWrite(page, 'not_authorized');
-  await expect(archive).toBeEnabled();
-  await expect(restore).toHaveCount(0);
-  await expect(main.getByRole('alert')).toHaveText('Du hast keine Berechtigung für diese Aktion.');
+  await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
+  await expect(archived).toHaveCount(0);
+  // The reason stands with the contacts, not with the sites.
+  await expect(main.getByRole('region', { name: 'Ansprechpartner' }).getByRole('alert')).toHaveText(
+    'Du hast keine Berechtigung für diese Aktion.',
+  );
+  await expect(main.getByRole('alert')).toHaveCount(1);
   expect(await page.evaluate(() => window.uiContractClientRelations.contacts[0]?.isActive)).toBe(true);
 });
 
 test('an accepted site archive stays archived after the route refresh', async ({ page }) => {
   const main = page.getByRole('main');
-  const archive = main.getByRole('button', { name: 'Einsatzort archivieren', exact: true });
   const restore = main.getByRole('button', { name: 'Einsatzort wiederherstellen', exact: true });
-  await archive.click();
-  await expect(archive).toHaveCount(0);
+  await archive(page, 'Einsatzort');
+  await main.getByRole('button', { name: 'Archiviert (1)', exact: true }).click();
   await expect(restore).toBeDisabled();
   await expectHeldWrite(page, 'update-client-site');
   await expect(main.getByRole('button', { name: 'Ansprechpartner bearbeiten', exact: true })).toBeEnabled();
 
   await answerHeldWrite(page, null);
   await expect(restore).toBeEnabled();
-  await expect(archive).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Einsatzort bearbeiten', exact: true })).toHaveCount(0);
   await expect(main.getByRole('alert')).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual(['refresh']);
 });
+
+for (const [entity, write] of [
+  ['Ansprechpartner', 'update-client-contact'],
+  ['Einsatzort', 'update-client-site'],
+] as const) {
+  test(`an open ${entity} that leaves the list saves itself and never a second one`, async ({ page }) => {
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: `${entity} bearbeiten`, exact: true })
+      .click();
+    const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+    if (entity === 'Ansprechpartner') await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    await page.evaluate(() => {
+      window.uiContractClientRelations = { contacts: [], sites: [] };
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    });
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, write);
+    // The server no longer knows it: the entered values return with the reason.
+    await answerHeldWrite(page, entity === 'Ansprechpartner' ? 'contact_not_found' : 'site_not_found');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+  });
+}
+
+/** The next route read of the contacts and sites fails, or succeeds again. */
+async function refreshRelations(page: Page, fails: boolean): Promise<void> {
+  await page.evaluate((readFails) => {
+    window.uiContractClientRelationsReadFails = readFails;
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  }, fails);
+}
+
+const STALE_RELATIONS =
+  'Ansprechpartner und Einsatzorte konnten nicht aktualisiert werden und sind eventuell nicht mehr aktuell.';
+
+for (const [entity, title, write, code, reason] of [
+  [
+    'Ansprechpartner',
+    'Ansprechpartner',
+    'update-client-contact',
+    'contact_not_found',
+    'Der Ansprechpartner wurde nicht gefunden.',
+  ],
+  [
+    'Einsatzort',
+    'Einsatzorte',
+    'update-client-site',
+    'site_not_found',
+    'Der Einsatzort wurde nicht gefunden.',
+  ],
+] as const) {
+  for (const failsFirst of [true, false]) {
+    const order = failsFirst ? 'pressed after' : 'pressed before';
+    test(`a refused ${entity} archive ${order} a failed refresh shows its reason`, async ({ page }) => {
+      const main = page.getByRole('main');
+      const section = main.getByRole('region', { name: title, exact: true });
+      const notice = main.getByText(STALE_RELATIONS, { exact: true });
+      const edit = section.locator(`button[aria-label="${entity} bearbeiten"]`);
+      await edit.click();
+      const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+      if (failsFirst) await refreshRelations(page, true);
+      await dialog.getByRole('button', { name: 'Archivieren', exact: true }).click();
+      await expectHeldWrite(page, write);
+      if (!failsFirst) await refreshRelations(page, true);
+      // One read, one notice for both groups, and the archived row is still on its way.
+      await expect(notice).toHaveCount(1);
+      await expect(edit).toHaveCount(0);
+
+      await answerHeldWrite(page, code);
+      // The row is back in place, and the reason stands beside the inert rows, where it is announced.
+      await expect(edit).toBeVisible();
+      const refusal = section.getByRole('alert');
+      await expect(refusal).toHaveText(reason);
+      expect(await refusal.evaluate((element) => element.closest('[inert]'))).toBeNull();
+
+      await page.evaluate(() => {
+        window.uiContractClientRelationsReadFails = false;
+      });
+      await main.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+      await expect(notice).toHaveCount(0);
+      await expect(edit).toBeEnabled();
+      await expect(refusal).toHaveText(reason);
+    });
+  }
+
+  test(`an open ${entity} editor keeps the typed text through a failed refresh and the next read`, async ({
+    page,
+  }) => {
+    // An open dialog hides the page from a role query.
+    const main = page.getByRole('main', { includeHidden: true });
+    await main.getByRole('button', { name: `${entity} bearbeiten`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: `${entity} bearbeiten` });
+    const notes = dialog.getByLabel('Notizen', { exact: true });
+    if (entity === 'Ansprechpartner') await dialog.getByLabel('E-Mail', { exact: true }).fill('');
+    await notes.fill('Klingel defekt, bitte anrufen');
+    await refreshRelations(page, true);
+    await expect(main.getByText(STALE_RELATIONS, { exact: true })).toHaveCount(1);
+    await expect(notes).toHaveValue('Klingel defekt, bitte anrufen');
+    await expect(
+      main.getByRole('button', { name: `${entity} hinzufügen`, exact: true, includeHidden: true }),
+    ).toBeDisabled();
+
+    // The open dialog covers the retry, so the next read arrives as a colleague's change does.
+    await refreshRelations(page, false);
+    await expect(main.getByText(STALE_RELATIONS, { exact: true })).toHaveCount(0);
+    await expect(notes).toHaveValue('Klingel defekt, bitte anrufen');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expectHeldWrite(page, write);
+    expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+      input: { notes: 'Klingel defekt, bitte anrufen' },
+    });
+  });
+}
 
 test('a contact email that is not one address marks the field, focuses it and sends nothing', async ({
   page,
