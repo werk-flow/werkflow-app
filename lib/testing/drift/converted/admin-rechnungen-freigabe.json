@@ -1,0 +1,28 @@
+{
+  "screens": ["admin-rechnungen-freigabe"],
+  "files": [
+    "app/(app)/rechnungen/freigabe/page.tsx",
+    "app/(app)/rechnungen/freigabe/loading.tsx",
+    "components/rechnungen/release-queue.tsx",
+    "components/rechnungen/release-queue-skeleton.tsx"
+  ],
+  "note": "Both groups of waiting invoices stand in the results, without tabs, tools or filters.",
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results", "primary"],
+      "docked": ["primary"],
+      "components": { "results": ["list-row", "marker"], "primary": ["button"] }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "inside": { "header": ["primary"] },
+      "components": { "results": ["marker"], "primary": ["button"] }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "inside": { "header": ["primary"] },
+      "components": { "results": ["marker"], "primary": ["button"] }
+    }
+  }
+}

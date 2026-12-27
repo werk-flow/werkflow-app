@@ -5,7 +5,7 @@ import {
   DELETE_FOR_GOOD,
   LEAVE_ANYWAY,
   leavingWords,
-  NEW_STORE_QUESTION,
+  runningWords,
   unsavedWords,
   type LeavingWay,
   type LeavingWords,
@@ -30,17 +30,18 @@ export function questionsBefore(way: LeavingWay): LeavingQuestions {
       );
     });
   return {
+    askRunning: (question) => choose(runningWords(question), 'end'),
     askUnsaved: (question) => choose(unsavedWords(way, question), 'save'),
     ask: (question) => choose(leavingWords(way, question), 'send'),
   };
 }
 
-/** Whether the person really wants to lose what the phone holds and cannot read. */
-export const confirmNewStore = (): Promise<boolean> =>
+/** Whether the person really wants to delete for good what `question` names. */
+export const confirmDeletion = ({ title, message }: { title: string; message: string }): Promise<boolean> =>
   new Promise((resolve) => {
     Alert.alert(
-      NEW_STORE_QUESTION.title,
-      NEW_STORE_QUESTION.message,
+      title,
+      message,
       [
         { text: CANCEL, style: 'cancel', onPress: () => resolve(false) },
         { text: DELETE_FOR_GOOD, style: 'destructive', onPress: () => resolve(true) },

@@ -1,5 +1,9 @@
 import { StatusPill } from '@/components/ui/badge';
-import { PURCHASE_ORDER_STATE_LABELS, type PurchaseOrderState } from '@/lib/inventory/order-schemas';
+import {
+  PURCHASE_ORDER_STATE_LABELS,
+  type PurchaseOrderTargetLabel,
+  type PurchaseOrderState,
+} from '@/lib/inventory/order-schemas';
 
 export function PurchaseOrderStateBadge({ state }: { state: PurchaseOrderState }) {
   return (
@@ -15,3 +19,16 @@ export function orderTitle(order: { supplierName: string; supplierOrderNumber: s
     ? `${order.supplierName} · ${order.supplierOrderNumber}`
     : order.supplierName;
 }
+
+const TARGET_PREFIX = { job: 'Auftrag', project: 'Projekt', location: 'Lager' } as const;
+
+export function OrderTarget({ target }: { target: PurchaseOrderTargetLabel }) {
+  if (target.kind === 'location' && /^Lager\b/i.test(target.label)) return <>{target.label}</>;
+  return (
+    <>
+      <span className="text-muted-foreground">{TARGET_PREFIX[target.kind]}</span> {target.label}
+    </>
+  );
+}
+
+export const positionCount = (count: number) => (count === 1 ? '1 Position' : `${count} Positionen`);

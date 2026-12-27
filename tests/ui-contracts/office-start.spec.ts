@@ -278,6 +278,20 @@ async function expectDayInCalendar(day: Locator) {
     .toBe(true);
 }
 
+test('on a Sunday the focus on Monday lands beside the names, not behind them', async ({ page }) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  const names = await page.getByRole('columnheader', { name: 'Mitarbeiter' }).boundingBox();
+  if (!names) throw new Error('Missing name column');
+  const add = page.getByRole('button', { name: 'Eintrag am Mo 7.9. anlegen', exact: true });
+  // The week opened on its last day, so Monday starts behind the names.
+  expect((await add.boundingBox())?.x).toBeLessThan(names.x + names.width);
+  await add.focus();
+  expect((await add.boundingBox())?.x).toBeGreaterThanOrEqual(names.x + names.width);
+});
+
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z');
   await resolveCalendarRead(page, 0, 'Rohrprüfung');

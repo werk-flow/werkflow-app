@@ -125,10 +125,10 @@ describe('destructive migration statements', () => {
 });
 
 // Tier 2: a CHECK added to an existing table is added NOT VALID. A validated
-// ADD CONSTRAINT scans every row under an ACCESS EXCLUSIVE lock, and a row that
-// DEV or PROD holds but the local stack does not fails the push after the
-// merge. NOT VALID checks every new write as before; a later VALIDATE
-// CONSTRAINT checks the old rows without blocking writes. The rule applies to
+// ADD CONSTRAINT scans every row under an ACCESS EXCLUSIVE lock. A row found only
+// on staging or production can fail the push after merge. NOT VALID checks
+// every new write. A later VALIDATE CONSTRAINT checks old rows without
+// blocking writes. The rule applies to
 // every migration after NOT_VALID_REQUIRED_AFTER, the newest on main when it
 // landed. Never raise it.
 const NOT_VALID_REQUIRED_AFTER = '20261201180000';
@@ -136,7 +136,7 @@ const NOT_VALID_REQUIRED_AFTER = '20261201180000';
 /**
  * Statements that were in review when the rule landed and merged after it.
  * Applied migrations are immutable, so each is named by file and line with its
- * reason. Never exempt a statement that DEV has not applied yet: fix it instead.
+ * reason. Fix statements still pending on staging. Never exempt them.
  */
 const NOT_VALID_EXEMPTIONS: ReadonlyMap<string, string> = new Map([
   [
