@@ -452,6 +452,7 @@ type MarkStates = {
   clock: 'clocked_in' | 'clocked_out';
   /** The day's sentence above the Arbeitszeit. */
   clockActivitySentence: ClockActivityTone;
+  readiness: ReadinessDimension['state'];
   upload: 'queued' | 'uploading' | 'done' | 'error';
 };
 
@@ -476,6 +477,7 @@ const STATUS_MARKS: { readonly [D in keyof MarkStates]: Readonly<Record<MarkStat
     break: 'text-warning-text',
     idle: 'text-muted-foreground',
   },
+  readiness: { ok: 'text-success-text', warning: 'text-warning-text', unknown: 'text-muted-foreground' },
   upload: { queued: '', uploading: '', done: '', error: 'text-destructive' },
 };
 

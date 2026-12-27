@@ -1,12 +1,9 @@
 import { AlertTriangle, CircleCheck, CircleHelp } from 'lucide-react';
+import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ReadinessDimension } from '@/lib/dispatch/types';
 
-const states = {
-  ok: [CircleCheck, 'text-success-text'],
-  warning: [AlertTriangle, 'text-warning-text'],
-  unknown: [CircleHelp, 'text-muted-foreground'],
-} as const;
+const icons = { ok: CircleCheck, warning: AlertTriangle, unknown: CircleHelp };
 
 /** The six checks share their icon, label and detail slots with the pending rows. */
 export function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimension[] | undefined }) {
@@ -19,7 +16,7 @@ export function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimen
       )}
       <ul className="divide-y text-sm">
         {(dimensions ?? Array<undefined>(6).fill(undefined)).map((dimension, index) => {
-          const [Icon, color] = states[dimension?.state ?? 'unknown'];
+          const Icon = icons[dimension?.state ?? 'unknown'];
           return (
             <li
               key={dimension?.key ?? index}
@@ -30,7 +27,7 @@ export function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimen
               {dimension ? (
                 <Icon
                   aria-hidden
-                  className={`mt-0.5 size-4 shrink-0 ${color}`}
+                  className={`mt-0.5 size-4 shrink-0 ${statusMarkColor('readiness', dimension.state)}`}
                   data-readiness-icon={dimension.state}
                 />
               ) : (
