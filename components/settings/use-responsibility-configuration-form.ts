@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useScopeActive } from '@/components/kalender/use-scope-active';
 import { ERROR_MESSAGES, responsibilityErrorMessage } from '@/components/settings/responsibility-display';
 import { useBanner } from '@/components/ui/banner';
+import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { useServerAction } from '@/hooks/use-server-action';
 import {
   applyResponsibilityConfiguration,
@@ -16,6 +17,7 @@ import {
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
   type ResponsibilityConfigurationMode,
+  type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
@@ -35,48 +37,89 @@ type ResponsibilityConfigurationForm = {
   handleSave: () => Promise<void>;
 };
 
-/** The chosen mode and holders and the preview of their effect; any change drops the preview. */
+const withPerson = (ids: string[], employeeRecordId: string, checked: boolean | 'indeterminate') =>
+  checked ? [...ids, employeeRecordId] : ids.filter((id) => id !== employeeRecordId);
+
+type Selection = { mode: ResponsibilityConfigurationMode; selectedIds: string[] };
+
+type PreviewRequest = {
+  configurationId: string | null;
+  selection: Selection;
+  effect: ResponsibilityPreview;
+};
+
+function usePreviewResult(configurationId: string | null, chosen: Selection | null, isSaving: boolean) {
+  const [result, setResult] = useState<PreviewRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const outdated = () => {
+    setResult(null);
+    setError(ERROR_MESSAGES.responsibility_configuration_changed);
+  };
+  // The preview may already know a newer version than the page. Once the page changes, only
+  // a matching answer still applies, even if it arrived after the refresh.
+  if (
+    result &&
+    !isSaving &&
+    (result.selection !== chosen ||
+      (configurationId !== result.configurationId &&
+        configurationId !== result.effect.expectedConfigurationId))
+  ) {
+    outdated();
+  }
+  return { preview: result?.effect ?? null, setResult, error, setError, outdated };
+}
+
+function useChosenHolders(people: ResponsibilityPerson[]) {
+  const [chosen, setChosen] = useState<Selection | null>(null);
+  // A former member no longer has a checkbox to remove them from the next preview.
+  const activeIds = useMemo(() => new Set(people.map((person) => person.employeeRecordId)), [people]);
+  if (chosen && chosen.selectedIds.some((id) => !activeIds.has(id))) {
+    setChosen({ ...chosen, selectedIds: chosen.selectedIds.filter((id) => activeIds.has(id)) });
+  }
+  return { chosen, setChosen };
+}
+
+/**
+ * The chosen mode and holders and the preview of their effect; any change drops the preview. The saved rule
+ * shows until the person chooses, and what they chose stays when somebody else saves another rule.
+ */
 function useHolderSelection({
-  initialMode,
-  baseHolderIds,
+  configurationId,
+  saved,
+  people,
   responsibility,
+  isSaving,
 }: {
-  initialMode: ResponsibilityConfigurationMode;
-  baseHolderIds: string[];
+  configurationId: string | null;
+  saved: Selection;
+  people: ResponsibilityPerson[];
+  /** The answer of an own save brings its rule along; that one outdates nothing. */
+  isSaving: boolean;
   responsibility: OrganizationResponsibility;
 }) {
-  const [mode, setMode] = useState<ResponsibilityConfigurationMode>(initialMode);
-  const [selectedIds, setSelectedIds] = useState<string[]>(baseHolderIds);
-  const [preview, setPreview] = useState<ResponsibilityPreview | null>(null);
+  const { chosen, setChosen } = useChosenHolders(people);
+  const { mode, selectedIds } = chosen ?? saved;
+  const result = usePreviewResult(configurationId, chosen, isSaving);
+  const { setError, setResult } = result;
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [holderError, setHolderError] = useState<string | null>(null);
   const revision = useRef(0);
 
-  const changed = () => {
+  const choose = (next: Selection | null) => {
+    setChosen(next);
     // The fields stay editable while the previous choice's preview is in flight.
     revision.current += 1;
-    setPreview(null);
+    setResult(null);
     setHolderError(null);
     setError(null);
   };
 
-  const reset = () => {
-    setMode(initialMode);
-    setSelectedIds(baseHolderIds);
-    changed();
-  };
-
   const changeMode = (nextMode: ResponsibilityConfigurationMode) => {
-    setMode(nextMode);
-    changed();
+    choose({ mode: nextMode, selectedIds });
   };
 
   const togglePerson = (employeeRecordId: string, nextChecked: boolean | 'indeterminate') => {
-    setSelectedIds((currentIds) =>
-      nextChecked ? [...currentIds, employeeRecordId] : currentIds.filter((id) => id !== employeeRecordId),
-    );
-    changed();
+    choose({ mode, selectedIds: withPerson(selectedIds, employeeRecordId, nextChecked) });
   };
 
   const handlePreview = async () => {
@@ -87,6 +130,9 @@ function useHolderSelection({
       return;
     }
     const requestedRevision = revision.current;
+    // Looking at an effect is a choice too, even of the rule as it is.
+    const selection = { mode, selectedIds };
+    setChosen(selection);
     setIsLoadingPreview(true);
     setError(null);
     try {
@@ -100,7 +146,7 @@ function useHolderSelection({
         setError(responsibilityErrorMessage(result.error));
         return;
       }
-      setPreview(result.preview);
+      setResult({ configurationId, selection, effect: result.preview });
     } catch {
       if (requestedRevision === revision.current) setError(ERROR_MESSAGES.save_failed);
     } finally {
@@ -111,12 +157,10 @@ function useHolderSelection({
   return {
     mode,
     selectedIds,
-    preview,
+    ...result,
     isLoadingPreview,
     holderError,
-    error,
-    setError,
-    reset,
+    reset: () => choose(null),
     changeMode,
     togglePerson,
     handlePreview,
@@ -143,9 +187,16 @@ export function useResponsibilityConfigurationForm({
         .map((holder) => holder.employeeRecordId),
     [current.holders],
   );
-  const selection = useHolderSelection({ initialMode: current.mode, baseHolderIds, responsibility });
-  const { mode, selectedIds, preview, setError, reset } = selection;
   const { run: runSave, isPending: isSaving } = useServerAction(applyResponsibilityConfiguration);
+  const selection = useHolderSelection({
+    configurationId: current.configurationId,
+    saved: { mode: current.mode, selectedIds: baseHolderIds },
+    people: data.people,
+    responsibility,
+    isSaving,
+  });
+  const { mode, selectedIds, preview, setError, outdated, reset } = selection;
+  const { refresh } = useRouterRefresh();
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) reset();
@@ -163,8 +214,11 @@ export function useResponsibilityConfigurationForm({
     }).catch(() => null);
     if (!result?.success) {
       const message = result ? responsibilityErrorMessage(result.error) : ERROR_MESSAGES.save_failed;
-      if (isScopeActive()) setError(message);
-      else showBanner({ variant: 'error', message });
+      if (!isScopeActive()) showBanner({ variant: 'error', message });
+      else if (result?.error === 'responsibility_configuration_changed') {
+        outdated();
+        refresh();
+      } else setError(message);
       return;
     }
     // The action's response renders the route with the saved holders.

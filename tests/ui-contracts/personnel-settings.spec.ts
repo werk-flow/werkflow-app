@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
+import type { OrgRole } from '@/lib/roles';
 import {
   datePickerDigits,
   selectFromSearchable,
@@ -34,6 +35,41 @@ const delegation = (change: Partial<ResponsibilityDelegation>): ResponsibilityDe
   revokedOn: null,
   ...change,
 });
+
+const person = (employeeRecordId: string, firstName: string, lastName: string, role: OrgRole) => ({
+  employeeRecordId,
+  userId: employeeRecordId,
+  firstName,
+  lastName,
+  email: null,
+  role,
+});
+const WITHOUT_EMIL = [person(ADA, 'Ada', 'Admin', 'admin'), person(BERTA, 'Berta', 'Büro', 'buero')];
+
+const OUTDATED =
+  'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.';
+/** Another admin names Berta alone: the next preview reads that version, and the page shows it. */
+async function saveElsewhere(page: Page, configurationId: string, data: NonNullable<Change['data']> = {}) {
+  await page.evaluate((next) => {
+    window.uiContractConfigurationId = next;
+  }, configurationId);
+  await show(page, {
+    data,
+    rule: {
+      responsibility: 'time_approval',
+      configurationId,
+      mode: 'selected',
+      holders: [
+        {
+          employeeRecordId: BERTA,
+          userId: BERTA,
+          isLastingHolder: true,
+          source: { kind: 'direct_assignment', assignmentId: id('ec'), configurationId },
+        },
+      ],
+    },
+  });
+}
 
 // WebKit reports each tap as a touch pointer followed by a single mouse click.
 // Replay the event times so the test does not depend on how quickly the fixture answers.
@@ -99,10 +135,136 @@ test('a changed responsibility is previewed first, and only the confirmation sav
   const saved = { ...chosen, expectedConfigurationId: id('e9') };
   expect(await inputs(page)).toEqual([chosen, chosen, chosen, saved]);
   await answerHeldWrite(page, 'responsibility_configuration_changed');
-  const refusal =
-    'Die Verantwortlichkeit wurde zwischenzeitlich geändert. Bitte prüfe die aktuelle Wirkung erneut.';
-  await expect(visibleText(dialog, refusal)).toBeVisible();
-  await expect(textInDom(page, refusal)).toHaveCount(1);
+  await expect(visibleText(dialog, OUTDATED)).toBeVisible();
+  await expect(textInDom(page, OUTDATED)).toHaveCount(1);
+  await expect(effect).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  await saveElsewhere(page, id('ea'));
+  await expect(dialog.getByRole('checkbox', { name: /Emil Einsatz/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Berta Büro/ })).not.toBeChecked();
+  await preview.click();
+  expect((await inputs(page)).at(-1)).toEqual(chosen);
+  await answerHeldWrite(page, null);
+  await expect(effect).toBeVisible();
+  await expect(textInDom(page, OUTDATED)).toHaveCount(0);
+  await confirm.click();
+  expect((await inputs(page)).at(-1)).toEqual({ ...chosen, expectedConfigurationId: id('ea') });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(visibleText(page, 'Zeitfreigaben wurden gespeichert.')).toBeVisible();
+});
+
+test('a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  const open = rule(page).getByRole('button', { name: 'Verantwortung ändern' });
+  const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
+  const berta = dialog.getByRole('checkbox', { name: /Berta Büro/ });
+  const ada = dialog.getByRole('checkbox', { name: /Ada Admin/ });
+  await open.click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+
+  // Untouched, the dialog follows the saved rule.
+  await saveElsewhere(page, id('ea'));
+  await expect(berta).toBeChecked();
+  await expect(ada).not.toBeChecked();
+
+  // With a choice and its effect on screen, the choice stays and the effect has to be seen again.
+  await ada.check();
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  await answerHeldWrite(page, null);
+  await expect(dialog.getByTestId('effective-access-preview')).toBeVisible();
+  await saveElsewhere(page, id('eb'));
+  await expect(visibleText(page, OUTDATED)).toBeVisible();
+  await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toHaveCount(0);
+  await expect(ada).toBeChecked();
+  await expect(berta).toBeChecked();
+
+  // Somebody chosen who left meanwhile is no hidden part of the next preview.
+  await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
+  await saveElsewhere(page, id('ed'), { people: WITHOUT_EMIL });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
+  expect((await inputs(page)).at(-1)).toEqual({
+    responsibility: 'time_approval',
+    mode: 'selected',
+    employeeRecordIds: [BERTA, ADA],
+  });
+  await answerHeldWrite(page, null);
+
+  // Left without a save, it starts from the rule as it is now.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(ada).not.toBeChecked();
+  await expect(textInDom(page, OUTDATED)).toHaveCount(0);
+});
+
+test('a rule saved elsewhere leaves the entered substitution, and the person it no longer allows is marked', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
+  const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });
+  const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
+  const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
+  const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
+  const noHolder = /Die vertretene Person trägt diese Verantwortung nicht mehr\./;
+  const noMember = /Die Vertretung ist kein aktives Organisationsmitglied mehr\./;
+  await expect(delegator).toContainText('Ada Admin');
+  await selectFromSearchable(page, substitute, 'Emil Einsatz');
+  await typeIntoDatePicker(dialog, 'Gültig bis', datePickerDigits('2037-03-09'));
+  await typeIntoDatePicker(dialog, 'Gültig ab', datePickerDigits('2037-03-05'));
+  await note.fill('Urlaub');
+  const entered = {
+    responsibility: 'time_approval',
+    delegatorEmployeeRecordId: ADA,
+    substituteEmployeeRecordId: EMIL,
+    validFrom: '2037-03-05',
+    validUntil: '2037-03-09',
+    note: 'Urlaub',
+    acceptAbsentSubstitute: false,
+  };
+
+  // The server knows the newer rule first: its refusal stands at the person it is about.
+  await save.click();
+  expect(await inputs(page)).toEqual([entered]);
+  await answerHeldWrite(page, 'responsibility_delegator_not_current_holder');
+  await expect(delegator).toBeFocused();
+  await expect(delegator).toHaveAccessibleDescription(noHolder);
+
+  // The fresh rule empties nothing, and what it no longer allows is not sent again.
+  await saveElsewhere(page, id('ea'));
+  await expect(delegator).toContainText('Ada Admin');
+  await expect(substitute).toContainText('Emil Einsatz');
+  await expect(note).toHaveValue('Urlaub');
+  await save.click();
+  await expect(delegator).toBeFocused();
+  await expect(delegator).toHaveAccessibleDescription(noHolder);
+  expect(await inputs(page)).toHaveLength(1);
+  await selectFromSearchable(page, delegator, 'Berta Büro');
+  await expect(delegator).not.toHaveAccessibleDescription(noHolder);
+
+  // A substitute who left meanwhile keeps the name in the field, with the reason below it.
+  await show(page, { data: { people: WITHOUT_EMIL } });
+  await expect(substitute).toContainText('Emil Einsatz');
+  await expect(substitute).toHaveAccessibleDescription(noMember);
+  await selectFromSearchable(page, substitute, 'Ada Admin');
+  await expect(substitute).not.toHaveAccessibleDescription(noMember);
+  await save.click();
+  expect((await inputs(page)).at(-1)).toEqual({
+    ...entered,
+    delegatorEmployeeRecordId: BERTA,
+    substituteEmployeeRecordId: ADA,
+  });
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
+  await expect(delegator).toContainText('Berta Büro');
+  await expect(note).toHaveValue('');
 });
 
 test('a refused save after the responsibility dialog unmounts still reaches the owner once', async ({
@@ -119,6 +281,22 @@ test('a refused save after the responsibility dialog unmounts still reaches the 
   await expect(rule(page)).toHaveCount(0);
   await answerHeldWrite(page, 'save_failed');
   await expect(page.getByRole('alert')).toHaveText('Die Änderung konnte nicht gespeichert werden.');
+});
+
+test('a rule changed while the preview was loading cannot be confirmed from its late answer', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'personnel-settings');
+  const dialog = await openHolderChecklist(page);
+  const preview = dialog.getByRole('button', { name: 'Wirkung prüfen' });
+  await preview.click();
+  await expectHeldWrite(page, 'previewResponsibilityConfiguration');
+  await saveElsewhere(page, id('ea'));
+  await answerHeldWrite(page, null);
+  await expect(visibleText(dialog, OUTDATED)).toBeVisible();
+  await expect(preview).toBeEnabled();
+  await expect(dialog.getByTestId('effective-access-preview')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Änderung bestätigen' })).toHaveCount(0);
 });
 
 test('a change during preview discards both the old effect and a late refusal', async ({ page }) => {
