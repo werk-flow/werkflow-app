@@ -37,6 +37,8 @@ export const ownClockSchema = z.strictObject({
   sessionId: uuidSchema.nullable(),
   sessionVersion: z.number().int().nullable(),
   currentSegmentId: uuidSchema.nullable(),
+  /** The open session's recorded start for recovery. If absent, use clockInTime. */
+  recoveryMeasuredFrom: instantSchema.exactOptional(),
   /** Why the open session ends only through recovery; any value but null means it does. */
   recoveryReason: z.string().nullable(),
   /**

@@ -218,7 +218,8 @@ export function planSeriesReschedule(input: {
       ? new Date(visit.start_at).getTime() <= input.now
       : !visit.start_date || visit.start_date <= input.today;
   if (started(selected)) return { success: false, error: 'started_occurrence' };
-  const mutable = (visit: LineageOccurrence) => !visit.is_exception && !started(visit);
+  const mutable = (visit: LineageOccurrence) =>
+    visit.status === 'scheduled' && !visit.is_exception && !started(visit);
   // A future segment starts at the selected identity even when that visit is an exception.
   const first = lineageOccurrences.findIndex(
     (visit) =>

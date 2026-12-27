@@ -404,21 +404,20 @@ describe('without signal', () => {
 
 describe('a kept clock that has aged', () => {
   const EVENING = new Date('2026-12-23T19:00:00.000Z');
-  /** Anna's app without signal, two days after the server's last clock. */
-  async function twoDaysLater(change: object): Promise<Phone> {
+  async function offlineAt(change: object, at = '2026-12-25T06:00:00.000Z'): Promise<Phone> {
     setSystemTime(EVENING);
     const before = app();
     before.server.clock = (...asked) =>
       clockOf(...asked, 3, { confirmedAt: EVENING.toISOString(), ...change });
     await before.signIn('anna');
     await quiet();
-    setSystemTime(new Date('2026-12-25T06:00:00.000Z'));
+    setSystemTime(new Date(at));
     return restarted(before, false);
   }
 
   test('lets a person clock in without signal, and shows none of the old day’s minutes', async () => {
     const nothing = { status: 'clocked_out', captureModel: 'none', sessionId: null, sessionVersion: null };
-    const phone = await twoDaysLater({ ...nothing, clockInTime: null, currentActivity: null });
+    const phone = await offlineAt({ ...nothing, clockInTime: null, currentActivity: null });
     expect(phone.clock.state()).toMatchObject({
       ready: true,
       shown: { state: { todayMinutes: 0, workMinutes: 0 } },
@@ -426,8 +425,17 @@ describe('a kept clock that has aged', () => {
     expect(await phone.clock.act({ kind: 'work', allocationKind: 'unallocated', jobId: null })).toBe(true);
   });
 
-  test('takes no tap for a session that runs longer than the server lets one run', async () => {
-    const phone = await twoDaysLater({});
+  test('after a restart without signal a later displayed start cannot delay recovery', async () => {
+    const clockInTime = '2026-12-23T07:00:00.000Z';
+    const corrected = { clockInTime, recoveryMeasuredFrom: ownClockAnswer.clockInTime };
+    const phone = await offlineAt(corrected, '2026-12-24T06:00:01.000Z');
+    expect(phone.clock.state().shown.state).toMatchObject({ clockInTime, recoveryReason: 'unusually_long' });
+    expect(await phone.clock.act(BREAK)).toBe(false);
+  });
+
+  test('a stored clock without a separate recorded start measures recovery from its displayed start', async () => {
+    const phone = await offlineAt({});
+    expect(phone.clock.state().shown.state).not.toHaveProperty('recoveryMeasuredFrom');
     expect(phone.clock.state().shown.state?.recoveryReason).toBe('unusually_long');
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
@@ -732,6 +740,7 @@ describe('whose clock it is', () => {
     const [row] =
       phone.phone.database.phone.file?.sqlite.query('SELECT record FROM time_clocks').values() ?? [];
     const record = String(row?.[0]);
+    expect(record).not.toContain('recoveryMeasuredFrom');
     expect(record).toContain(ownClockAnswer.resumeJob.id);
     expect(record).not.toContain(ownClockAnswer.resumeJob.title);
   });

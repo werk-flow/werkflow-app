@@ -35,3 +35,7 @@ export function isCommunicationPurpose(value: string): value is CommunicationPur
 export function isCommunicationPreferenceState(value: string): value is CommunicationPreferenceState {
   return Object.hasOwn(STATE_LABELS, value);
 }
+
+/** What the Kontaktvorgaben are not; both of their dialogs say it. */
+export const COMMUNICATION_LIMITS =
+  'Es werden keine Nachrichten versendet. Diese Angaben sind betriebliche Kontaktvorgaben und keine Aussage zur rechtlichen Zulässigkeit.';

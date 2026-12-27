@@ -343,9 +343,16 @@ test.describe('the dialog of one account', () => {
   });
 });
 
+async function openEmployeeRule(page: Page) {
+  await page.getByRole('button', { name: 'Regel ändern für Kevin Kontrakt' }).click();
+  const person = page.getByRole('dialog', { name: 'Regel ändern', exact: true });
+  await expect(person).toHaveAccessibleDescription('Kevin Kontrakt · Ein Klick auf eine Regel weist sie zu.');
+  return person;
+}
+
 test('Enter in the date assigns no individual rule, even when only one is offered', async ({ page }) => {
   await openContractFixture(page, 'time-account-individual-rule');
-  const person = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
+  const person = await openEmployeeRule(page);
   await person.getByRole('group', { name: 'Regel gültig ab für Kevin Kontrakt' }).focus();
   await page.keyboard.type('01122026');
   await page.keyboard.press('Enter');
@@ -356,24 +363,40 @@ test('Enter in the date assigns no individual rule, even when only one is offere
   await rule.click();
   await expectHeldWrite(page, 'assign-policy');
   expect(await page.evaluate(() => window.uiContractWrites.calls)).toMatchObject([
-    { input: { policyId: 'contract-exception', validFrom: '2026-12-01' } },
+    {
+      input: {
+        employeeRecordId: 'contract-worker-record',
+        policyId: 'contract-exception',
+        validFrom: '2026-12-01',
+      },
+    },
   ]);
 });
 
-test('a refused rule answers in the row of its person, above the line', async ({ page }) => {
+test('a refused rule keeps the reason and allows a retry in the same dialog', async ({ page }) => {
   await openContractFixture(page, 'time-account-individual-rule', { stylesheet: true });
-  const person = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
-  await person.getByRole('button', { name: 'Teilzeit · V1', exact: true }).click();
+  const person = await openEmployeeRule(page);
+  const reason = person.getByRole('textbox', { name: 'Grund der Regel für Kevin Kontrakt' });
+  const assign = person.getByRole('button', { name: 'Teilzeit · V1' });
+  await reason.fill('');
+  await assign.click();
+  await expect(reason).toBeFocused();
+  await reason.fill('Teilzeit ab November');
+  await assign.dblclick();
   await expectHeldWrite(page, 'assign-policy');
   await answerHeldWrite(page, 'refused');
-  const answer = person.locator('+ tr').getByRole('alert');
+  const answer = person.getByRole('alert');
   await expect(answer).toHaveText('Die Regel konnte nicht zugewiesen werden. Versuche es erneut.');
-  await expect(person).toHaveCSS('border-bottom-width', '0px');
+  await expect(reason).toHaveValue('Teilzeit ab November');
+  await assign.click();
+  await expectHeldWrite(page, 'assign-policy', 'assign-policy');
+  await answerHeldWrite(page, null);
+  await expect(person).toHaveCount(0);
 });
 
 test('an individual rule does not start before 1900', async ({ page }) => {
   await openContractFixture(page, 'time-account-individual-rule');
-  const person = page.getByRole('row').filter({ hasText: 'Kevin Kontrakt' });
+  const person = await openEmployeeRule(page);
   const date = person.getByRole('group', { name: 'Regel gültig ab für Kevin Kontrakt' });
   await date.focus();
   await page.keyboard.type('0112202');

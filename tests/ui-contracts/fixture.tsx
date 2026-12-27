@@ -28,6 +28,8 @@ import {
   CustomerContractFixture,
   CustomerCommunicationContractFixture,
   CustomerMenuEditContractFixture,
+  CustomerWorkContractFixture,
+  EmployeeWorkContractFixture,
 } from './customer-boundaries';
 import { RequestCaptureContractFixture } from './request-capture-boundaries';
 import { RequestAttachContractFixture } from './request-attach-boundaries';
@@ -107,6 +109,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { OpenItemsContractFixture } from './open-items-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
 import {
   initializeInventoryImportBoundary,
@@ -157,12 +160,16 @@ import {
   InvoiceListContractFixture,
   InvoiceSettingsContractFixture,
   mountInvoiceDeliveriesHydration,
+  mountInvoiceEditorHydration,
 } from './invoice-editor-boundaries';
+import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
+import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
+import { ProfileSettingsContractFixture } from './profile-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -782,6 +789,8 @@ if (!root) throw new Error('UI contract fixture root is missing.');
 const hydrationRoot = document.getElementById('hydration-root');
 if (hydrationRoot?.dataset.fixture === 'invoice-deliveries-hydration')
   mountInvoiceDeliveriesHydration(hydrationRoot);
+else if (hydrationRoot?.dataset.fixture === 'invoice-editor-hydration')
+  mountInvoiceEditorHydration(hydrationRoot);
 else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
@@ -810,6 +819,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'open-items' ? (
+    <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
@@ -938,6 +949,10 @@ createRoot(root).render(
     <CustomerContractFixture />
   ) : window.uiContractFixture === 'customer-create' ? (
     <CreateClientContractFixture />
+  ) : window.uiContractFixture === 'customer-work' ? (
+    <CustomerWorkContractFixture />
+  ) : window.uiContractFixture === 'employee-work' ? (
+    <EmployeeWorkContractFixture />
   ) : window.uiContractFixture === 'customer-menu-edit' ? (
     <CustomerMenuEditContractFixture />
   ) : window.uiContractFixture === 'customer-communication' ? (
@@ -960,6 +975,10 @@ createRoot(root).render(
     <InvoiceEditorContractFixture />
   ) : window.uiContractFixture === 'invoice-list' ? (
     <InvoiceListContractFixture />
+  ) : window.uiContractFixture === 'invoice-release' ? (
+    <InvoiceReleaseContractFixture />
+  ) : recordExampleOf(window.uiContractFixture) ? (
+    <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
   ) : window.uiContractFixture === 'personnel-settings' ? (
@@ -983,6 +1002,8 @@ createRoot(root).render(
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
+  ) : window.uiContractFixture === 'profile-settings' ? (
+    <ProfileSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (
