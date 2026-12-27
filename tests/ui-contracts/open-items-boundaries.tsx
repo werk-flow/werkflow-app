@@ -1,12 +1,9 @@
 import { useEffect, useState, type ReactElement } from 'react';
 
-import { OPEN_ITEMS_HEAD } from '@/components/rechnungen/invoice-area';
 import { OpenItemsContent } from '@/components/rechnungen/open-items-content';
 import { OpenItemsPageSkeleton } from '@/components/rechnungen/open-items-page-skeleton';
-import { ListPage } from '@/components/shared/list-page';
 import { BannerProvider } from '@/components/ui/banner';
 import {
-  openItemSummary,
   parseOpenItemListQuery,
   type CustomerOpenItem,
   type OpenItemFigures,
@@ -24,6 +21,7 @@ import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 // number and amount is made up.
 
 type World = {
+  organization: string;
   loading: boolean;
   failed: ReadonlyArray<'list' | 'figures'>;
   customers: CustomerOpenItem[];
@@ -109,6 +107,7 @@ function supplier(
 const credit = { deadline: null, openCents: 0 } as const;
 
 window.uiContractOpenItems = {
+  organization: 'first',
   loading: false,
   failed: [],
   hasAny: true,
@@ -195,19 +194,13 @@ function OpenItemsRoute(): ReactElement {
   const { loading, failed, figures } = window.uiContractOpenItems;
   if (loading) return <OpenItemsPageSkeleton />;
   const query = parseOpenItemListQuery(Object.fromEntries(searchParams));
-  const shownFigures = failed.includes('figures') ? null : figures;
   return (
-    <ListPage
-      {...OPEN_ITEMS_HEAD}
-      // Without figures the route's summary resolves to nothing, while null would say that it still loads.
-      summary={shownFigures ? openItemSummary(query.side, shownFigures[query.side]) : ''}
-    >
-      <OpenItemsContent
-        page={failed.includes('list') ? null : pageOfWorld(query)}
-        figures={shownFigures}
-        query={query}
-      />
-    </ListPage>
+    <OpenItemsContent
+      key={window.uiContractOpenItems.organization}
+      page={failed.includes('list') ? null : pageOfWorld(query)}
+      figures={failed.includes('figures') ? null : figures}
+      query={query}
+    />
   );
 }
 
