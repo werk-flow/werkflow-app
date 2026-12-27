@@ -184,6 +184,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
   },
   {
+    path: 'scripts/phone-artwork.ts',
+    tests: ['lib/mobile/phone-artwork.test.ts'],
+  },
+  {
     path: 'scripts/mobile-run.ts',
     coveredBy: [
       { module: 'lib/mobile/native-project.ts', test: 'lib/mobile/native-project.test.ts' },
@@ -436,7 +440,6 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
       { module: 'lib/testing/runner/device-room.ts', test: 'lib/testing/runner/device-room.test.ts' },
     ],
   },
-  { path: '.github/scripts/check-app.sh', tests: ['lib/testing/ci/check-app-gates.test.ts'] },
   { path: 'lib/testing/fixtures/fixed-clock.ts', tests: ['lib/testing/ci/job.test.ts'] },
   {
     path: 'scripts/ci/full-run.ts',

@@ -49,7 +49,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     jobs: ['cleanup'],
   },
   'merge-queue-notice.yml': { on: completed('CI', 'gh-readonly-queue/**'), jobs: ['notice'] },
-  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios'] },
+  'mobile.yml': { on: { workflow_call: ANY }, jobs: ['android', 'ios', 'ios-device'] },
   'mustang-cache.yml': { on: { push: { branches: ['main'] }, workflow_dispatch: ANY }, jobs: ['seed'] },
   'native-change-label.yml': { on: completed('Native fingerprint'), jobs: ['label'] },
   'native-fingerprint.yml': {
@@ -134,6 +134,7 @@ const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> =
   'vercel-token': { job: 'repository', keyed: true },
   'vercel-build-step': { job: 'repository', keyed: true },
   'pr-asset-branches': { job: 'repository', keyed: false },
+  'staging-door': { job: 'repository', keyed: false },
   'sibling-repositories-token': { job: 'repository', keyed: true },
   'app-staging': { job: 'repository', keyed: true },
   'app-production': { job: 'repository', keyed: true },

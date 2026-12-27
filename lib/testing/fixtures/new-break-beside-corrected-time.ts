@@ -5,23 +5,16 @@
 // one changes nothing. Prints for every day what each hour's break answered as JSON, and what the
 // Zeitkorrekturen answered that record the break where the block save refuses it.
 import assert from 'node:assert/strict';
-import { ORGANIZATION_A } from './action-boundary-world';
-import { correct, enter, move, save, storeForBlock, work } from './entered-day-world';
+import { correct, countedNow, enter, move, save, storeForBlock, work } from './entered-day-world';
 import {
   at,
   boundary,
   correctListed,
   goTo,
   jobId as jobA,
-  minutes,
-  now,
   otherJobId as jobB,
   startCase,
 } from './running-time-correction-world';
-
-const { approvedTimeOfJob } = await import('@/lib/orders/billing-time');
-const { createSupabaseAdminClient } = await import('@/lib/supabase/admin');
-const { readCorrectedJobTime } = await import('@/lib/time-tracking/job-entry-read');
 
 type Kind = 'work' | 'break' | 'travel';
 /** Counted time of the day in hours. */
@@ -148,26 +141,10 @@ function expectedOf(spans: readonly Span[]) {
   return {
     week: total,
     zeitkonto: total,
-    ...Object.fromEntries(
+    billed: Object.fromEntries(
       [jobA, jobB].map((job) => [job, { work: billed(job, 'work'), travel: billed(job, 'travel') }]),
     ),
   };
-}
-async function countedNow() {
-  goTo('42:00');
-  const { week, zeitkonto } = await minutes();
-  const read = await readCorrectedJobTime(createSupabaseAdminClient(), {
-    organizationId: ORGANIZATION_A,
-    jobIds: [jobA, jobB],
-    onlyUserId: null,
-  });
-  assert.ok(read);
-  const billed = read.map(({ jobId, entries }) => {
-    const sources = approvedTimeOfJob(jobId, entries, new Date(now()));
-    const of = (kind: string) => sources.find((source) => source.kind === kind)?.thousandths ?? 0;
-    return [jobId, { work: of('time'), travel: of('travel') }] as const;
-  });
-  return { week, zeitkonto, ...Object.fromEntries(billed) };
 }
 
 const wallTime = (hour: number) => {

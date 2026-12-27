@@ -14,7 +14,7 @@ import {
   getDefaultTimeTrackingSettings,
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
-import type { saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
+import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
 
@@ -63,6 +63,7 @@ const pendingSession: PendingSession = {
   lastName: 'Sommer',
   clockIn: sessionClockIn,
   clockOut: sessionClockOut,
+  breaks: [],
   entryIds: [sessionClockIn.id, sessionClockOut.id],
   date: '2026-10-01',
   createdAt,
@@ -267,20 +268,10 @@ export async function saveEntryBlockContract(
   return { success: true };
 }
 
-/** A deletion the server turns into a change request for the office to approve. */
-export async function deleteEntryContract(
-  entryId: string,
-): Promise<{ success: true; request: ChangeRequest } | { success: false; error: string }> {
-  const refusal = await holdWrite('delete-entry', { entryId });
-  if (refusal) return { success: false, error: refusal };
-  return {
-    success: true,
-    request: {
-      ...changeRequest,
-      id: 'contract-delete-request',
-      entryId,
-      changeType: 'delete',
-      proposedTimestamp: null,
-    },
-  };
+/** The dialog's deletion of the block. */
+export async function deleteEntryBlockContract(
+  block: Parameters<typeof deleteEntry>[0],
+): ReturnType<typeof deleteEntry> {
+  const refusal = await holdWrite('delete-entry-block', block);
+  return refusal ? { success: false, error: refusal } : { success: true };
 }

@@ -54,14 +54,24 @@ export function ChoiceRow({
 export function DangerRow({
   label,
   symbol,
+  busy,
   onPress,
 }: {
   label: string;
   symbol: SymbolName;
+  /** What it ends still takes a moment: dimmed, and no second tap counts. */
+  busy: boolean;
   onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} className="active:bg-muted">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled: busy }}
+      disabled={busy}
+      onPress={onPress}
+      className={`active:bg-muted ${busy ? 'opacity-50' : ''}`}
+    >
       <View className="border-b border-border" style={styles.row}>
         <Icon symbol={symbol} size={20} role="destructive" />
         <View style={styles.label}>
