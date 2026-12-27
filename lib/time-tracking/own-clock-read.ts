@@ -34,6 +34,7 @@ export async function readOwnClock(
     sessionId: state.sessionId,
     sessionVersion: state.sessionVersion,
     currentSegmentId: state.currentSegmentId,
+    ...('recoveryMeasuredFrom' in state ? { recoveryMeasuredFrom: state.recoveryMeasuredFrom } : {}),
     recoveryReason: state.recoveryReason,
     clockInTime: state.clockInTime,
     statusStartedAt: state.statusStartedAt,

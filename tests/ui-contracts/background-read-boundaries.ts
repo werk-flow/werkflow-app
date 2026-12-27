@@ -5,7 +5,7 @@ import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
 import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
-import { readTimeApprovalContract } from './time-approval-boundaries';
+import { pendingDetailsContract, readTimeApprovalContract } from './time-approval-boundaries';
 import { readMaterialLinesContract, readMaterialPickerContract } from './material-boundaries';
 import { readSupplierCatalogContract } from './supplier-catalog-boundaries';
 import { getOwnPersonnelActions, getPersonnelLifecycle } from './personnel-boundaries';
@@ -71,6 +71,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
       window.uiContractReleaseInstructionRead = () => resolve({ success: true, items: instructionSteps });
     });
   if (kind === 'closed-time-periods') return { success: true, periods: [] };
+  if (kind === 'pending-session-details') return pendingDetailsContract(input);
   if (kind === 'time-approval-holder') return { success: true, holder: null };
   if (kind === 'parked-jobs') return readParkedJobsContract();
   if (kind === 'job-parking-contexts') return readParkingContextsContract();

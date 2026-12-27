@@ -84,7 +84,7 @@ jobs:
       - name: Check the staging schema against the security rules
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
-        run: bun --no-install scripts/check-dev-security.ts
+        run: bun --no-install scripts/check-staging-security.ts
 
   # A green merge can close a staging backend alert. Only a deploy can close a deploy alert.
   # Neither alert assigns the owner (docs/technical/recovery-and-incidents.md).
