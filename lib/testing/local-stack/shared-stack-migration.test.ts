@@ -9,7 +9,7 @@ import { sharedStackMigrationRefusal } from './shared-stack-migration';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 const LOCAL_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
-const DEV_URL = 'postgresql://postgres:secret@db.abcdefghijklmnopqrst.supabase.co:5432/postgres';
+const STAGING_URL = 'postgresql://postgres:secret@db.abcdefghijklmnopqrst.supabase.co:5432/postgres';
 
 test('the Supabase CLI never applies a tree migration to the local stack', () => {
   for (const command of [
@@ -84,9 +84,9 @@ test('reads, mentions, other targets and the sanctioned commands pass', () => {
     'supabase status',
     'supabase start',
     'supabase db push --local --dry-run',
-    // DEV and PROD have their own rule and their own workflows.
+    // Separate workflows guard staging and production.
     'supabase db push',
-    `supabase db push --db-url ${DEV_URL}`,
+    `supabase db push --db-url ${STAGING_URL}`,
     'supabase migration up --linked',
     'supabase migration repair --status applied 20261130090003',
     'git grep -n "supabase migration up" docs',
@@ -101,7 +101,7 @@ test('reads, mentions, other targets and the sanctioned commands pass', () => {
     `docker exec supabase_db_werkflow-app sh -c 'psql -U postgres -c "select count(*) from public.jobs"'`,
     `docker exec -i supabase_db_werkflow-app sh -c 'psql -U postgres' < supabase/tests/problem_reports.sql`,
     'docker exec supabase_db_werkflow-app sh -c "ls /docker-entrypoint-initdb.d" < supabase/migrations/20261130090003_add_a_table.sql',
-    `psql ${DEV_URL} -f supabase/migrations/20261130090003_add_a_table.sql`,
+    `psql ${STAGING_URL} -f supabase/migrations/20261130090003_add_a_table.sql`,
     'docker exec -i supabase_db_werkflow-app psql -U postgres < supabase/tests/problem_reports.sql',
   ])
     expect(sharedStackMigrationRefusal(command), command).toBeUndefined();

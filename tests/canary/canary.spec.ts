@@ -34,7 +34,7 @@ import { LEAKED_PASSWORD_MESSAGE } from './support/signup';
 // through cloud infrastructure, real Resend mail, the HaveIBeenPwned
 // leaked-password rejection, and migration-history parity. Keep it short —
 // the growth rule lives in docs/technical/testing.md. It only runs with
-// target cloud (enforced by run-policy) against DEV Supabase and real R2.
+// target cloud (enforced by run-policy) against staging's Supabase and R2.
 
 test.describe('Cloud-Canary @CANARY', () => {
   test('C1: Login und Session-Refresh über geschützte Navigationen', async ({ browser, world }) => {
@@ -202,7 +202,7 @@ test.describe('Cloud-Canary @CANARY', () => {
     }
   });
 
-  test('C9: DEV-Migrationshistorie entspricht den committeten Dateien', async () => {
+  test('C9: Die Migrationsversionen auf Staging stimmen mit dem Repository überein', async () => {
     expect(await getDevMigrationHistoryProblems()).toEqual([]);
   });
 });
