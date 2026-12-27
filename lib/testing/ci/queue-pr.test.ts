@@ -27,7 +27,7 @@ test.each([
   ['Markdown that Tailwind scans', pull([{ filename: 'components/README.md' }]), 'ordinary'],
   ['no files', pull([]), 'ordinary'],
 ])('%s takes the expected queue position', (_name, candidate, kind) => {
-  expect(queueDecision(candidate, scans).kind).toBe(kind);
+  expect(queueDecision(candidate, scans)).toMatchObject({ kind });
 });
 
 test('an unknown Tailwind scan gives text the ordinary place', () => {

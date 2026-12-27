@@ -47,6 +47,7 @@ esac
     {
       encoding: 'utf8',
       env: {
+        NODE_ENV: 'test',
         PATH: stub,
         FILES: JSON.stringify([[{ filename }]]),
         WRITES: writes,
@@ -78,7 +79,7 @@ test('ordinary entry pins the head read from GitHub', () => {
 test('text waiting behind another PR moves to the front without a comment', () => {
   const result = runQueue({ position: 2, filename: 'docs/README.md' });
   expect(result.status).toBe(0);
-  expect(result.writes).toMatch(/dequeuePullRequest.*enqueuePullRequest.*jump: true/s);
+  expect(result.writes).toMatch(/dequeuePullRequest[^]*enqueuePullRequest[^]*jump: true/);
   expect(result.writes).not.toContain('pr comment');
   expect(result.stdout.trim()).toBe('#442 text only, front.');
 });
@@ -94,7 +95,7 @@ test('a jump posts its reason, then leaves the queue and enters it with the read
   const result = runQueue({ position: 3, reason: 'Repairs main' });
   expect(result.status).toBe(0);
   expect(result.writes).toMatch(
-    /pr comment 442.*Repairs main.*dequeuePullRequest.*enqueuePullRequest.*expectedHeadOid: \$head, jump: true.*head=read-head/s,
+    /pr comment 442[^]*Repairs main[^]*dequeuePullRequest[^]*enqueuePullRequest[^]*expectedHeadOid: \$head, jump: true[^]*head=read-head/,
   );
   expect(result.stdout.trim().split('\n')).toHaveLength(1);
 });
