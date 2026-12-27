@@ -303,7 +303,7 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
   draftRefusal = 'client_archived';
   world.rpcCalls.length = 0;
   assert.deepEqual(await press(ownJob, stepKey, draftKey), {
-    step: { success: true, stepId: newStep, number: 2 },
+    step: { success: true, stepId: newStep, number: 2, omittedTime: null },
     draft: { success: false, error: 'client_archived' },
   });
   const [save] = calls('save_billing_step');
@@ -357,7 +357,7 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
   draftRefusal = null;
   world.rpcCalls.length = 0;
   assert.deepEqual(await press(ownJob, stepKey, draftKey), {
-    step: { success: true, stepId: newStep, number: 2 },
+    step: { success: true, stepId: newStep, number: 2, omittedTime: null },
     draft: { success: true, invoiceId: draftId },
   });
   assert.equal(calls('save_billing_step').length, 0);
@@ -399,7 +399,7 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
   orderedPipe = 15;
   world.rpcCalls.length = 0;
   assert.deepEqual(await press(ownJob, backStepKey, '96400000-0000-4000-8000-000000000142'), {
-    step: { success: true, stepId: laterStep, number: 3 },
+    step: { success: true, stepId: laterStep, number: 3, omittedTime: null },
     draft: { success: true, invoiceId: draftId },
   });
   assert.deepEqual(
@@ -429,7 +429,12 @@ for (const [index, role] of (['admin', 'buero'] as const).entries()) {
   const raceKey = `96400000-0000-4000-8000-00000000016${index}`;
   committingFirstPress = raceKey;
   world.rpcCalls.length = 0;
-  assert.deepEqual(await saveStep(ownJob, raceKey), { success: true, stepId: newStep, number: 2 });
+  assert.deepEqual(await saveStep(ownJob, raceKey), {
+    success: true,
+    stepId: newStep,
+    number: 2,
+    omittedTime: null,
+  });
   assert.equal(calls('save_billing_step').length, 0);
   forgetNewSteps();
 }

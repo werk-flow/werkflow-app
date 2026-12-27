@@ -95,7 +95,12 @@ import {
   getTimeEntriesForProjectJobs,
   getTimeEntryAuditEvents,
 } from '@/lib/time-tracking/entry-read-actions';
-import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
+import { saveEntryBlockInputSchema } from '@/lib/time-tracking/action-schemas';
+import {
+  getPendingChangeRequests,
+  getPendingSessionDetails,
+  getPendingSessions,
+} from '@/lib/time-tracking/review-actions';
 import { getBreakPolicy } from '@/lib/time-tracking/break-policy-read';
 import { getClosedTimePeriods } from '@/lib/time-tracking/closed-period-reads';
 import { getTimeApprovalHolder } from '@/lib/time-tracking/approval-holder-reads';
@@ -207,6 +212,7 @@ export const BACKGROUND_READS = {
   'profiles-by-ids': defineRead(z.object({ userIds: z.array(uuidSchema).max(1_000) }), (input) =>
     getProfilesByIds(input.userIds),
   ),
+  'pending-session-details': defineRead(saveEntryBlockInputSchema.shape.entries, getPendingSessionDetails),
   'pending-sessions': defineRead(organizationInput, (input) => getPendingSessions(input.organizationId)),
   'pending-change-requests': defineRead(organizationInput, (input) =>
     getPendingChangeRequests(input.organizationId),
