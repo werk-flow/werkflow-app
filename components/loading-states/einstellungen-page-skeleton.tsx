@@ -9,8 +9,8 @@ import { SettingsShell } from '@/components/settings/settings-shell';
 import { getSettingsHref, getSettingsRoute, type SettingsSectionSlug } from '@/lib/settings/sections';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
+import { AccountSecuritySkeleton } from './account-security-skeleton';
 import { DocumentSettingsSkeleton } from './document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
@@ -19,7 +19,6 @@ import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-set
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
-  AccountSecuritySkeleton,
   EmptyRegionSkeleton,
   OrganizationExportSkeleton,
   WholesalerSettingsSkeleton,
@@ -97,13 +96,12 @@ const BILLING_SECTION = (
 /** What the app shell already knows while a section loads. */
 type KnownBeforeLoad = {
   canEdit: boolean;
-  email: string | undefined;
 };
 
 /** One entry per settings route; `lib/conventions/route-loading.test.ts` requires a loading file per page. */
 const SECTION_SKELETONS = {
   profil: () => <ProfileSettingsSkeleton />,
-  'konto-sicherheit': ({ email, canEdit }) => <AccountSecuritySkeleton email={email} canEdit={canEdit} />,
+  'konto-sicherheit': () => <AccountSecuritySkeleton />,
   'abonnement-abrechnung': () => BILLING_SECTION,
   organisation: () => <OrganizationSettingsSkeleton />,
   dokumente: () => <DocumentSettingsSkeleton />,
@@ -167,10 +165,8 @@ const SECTION_SKELETONS = {
 /** Content skeleton of one settings subpage; rendered inside the settings shell. */
 export function SettingsSectionSkeleton({ slug }: { slug: SettingsSectionSlug }): ReactElement {
   const { activeOrg } = useOrganization();
-  const { profile } = useUserProfile();
   const content = SECTION_SKELETONS[slug]({
     canEdit: activeOrg !== null && canAdminister(activeOrg.role),
-    email: profile?.email,
   });
   // A section with its own frame brings its own distances.
   if (getSettingsRoute(getSettingsHref(slug)).ownsFrame) return content;

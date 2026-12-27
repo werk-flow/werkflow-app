@@ -1,26 +1,15 @@
 import type { ReactNode } from 'react';
 
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
 import { SETTINGS_CARDS } from '@/components/settings/settings-card-texts';
-import { Card, CardContent } from '@/components/ui/card';
 
-// The layout and fixed words of „Konto löschen“, shared by the card and its skeleton.
-
-/** The card; the phone app opens the page at its id. */
-export function AccountDeletionFrame({ children }: { children: ReactNode }) {
-  return (
-    <Card id="konto-loeschen">
-      <SettingsCardHeading {...SETTINGS_CARDS.accountDeletion} />
-      <CardContent className="space-y-4 break-words">{children}</CardContent>
-    </Card>
-  );
-}
+// The phone app links directly to this group.
+export const DELETION_GROUP = { id: 'konto-loeschen', ...SETTINGS_CARDS.accountDeletion } as const;
 
 function DeletionFact({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="space-y-1">
+    <div>
       <dt className="text-sm font-medium text-foreground">{term}</dt>
-      <dd className="text-sm text-muted-foreground">{children}</dd>
+      <dd className="text-sm wrap-anywhere text-muted-foreground">{children}</dd>
     </div>
   );
 }
@@ -28,7 +17,7 @@ function DeletionFact({ term, children }: { term: string; children: ReactNode })
 /** Who decides about a member's account, what ends and what stays. */
 export function AccountDeletionFacts({ organizationName }: { organizationName: string }) {
   return (
-    <dl className="space-y-4">
+    <dl className="wrap-anywhere">
       <DeletionFact term="Wer entscheidet">
         Der Admin von {organizationName}, denn dein Arbeitgeber ist für die Daten seiner Mitarbeiter
         verantwortlich.
@@ -48,7 +37,7 @@ export function AccountDeletionFacts({ organizationName }: { organizationName: s
 /** What an Admin reads before the way that fits their organization. */
 export function AdminAccountDeletionNote({ organizationName }: { organizationName: string }) {
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="text-sm wrap-anywhere text-muted-foreground">
       Du bist Admin von {organizationName}. Dein Konto lässt sich erst löschen, wenn es die Organisation nicht
       mehr gibt.
     </p>
