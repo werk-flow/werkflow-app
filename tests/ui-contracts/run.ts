@@ -499,6 +499,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
+            builder.onResolve(
+              { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
+              (args) => {
+                if (!/\/open-items-[^/]+\.tsx$/.test(args.importer)) return;
+                if (args.path === 'next/navigation')
+                  return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+                return {
+                  path: join(
+                    import.meta.dir,
+                    args.path === 'next/link' ? 'day-view-link-boundary.tsx' : 'open-items-boundaries.tsx',
+                  ),
+                };
+              },
+            );
             // The service-case evidence link and its dialog module write through these actions.
             builder.onResolve(
               { filter: /^@\/lib\/(service-cases|customer-relationships)\/actions$/ },
@@ -620,11 +635,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -803,7 +818,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
-              if (args.importer.endsWith('worker-start-sections.tsx'))
+              if (
+                args.importer.endsWith('worker-start-sections.tsx') ||
+                args.importer.endsWith('worker-start-current.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The pathname of the `(auth)` layout's landing wipe, moved by the spec.
@@ -845,6 +863,21 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
               path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
+            // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:lib\/responsibilities\/actions|lib\/personnel\/onboarding-actions|hooks\/use-realtime-router-refresh)$/,
+              },
+              (args) => {
+                if (
+                  /components\/settings\/(?:use-)?(?:responsibility|personnel)-[a-z-]+\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'personnel-settings-service-boundaries.ts') };
+              },
+            );
             builder.onResolve(
               {
                 filter:

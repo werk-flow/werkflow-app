@@ -9,13 +9,14 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TextLink } from '@/components/ui/text-link';
 import type { CustomerBusiness } from '@/lib/photo-cases/customer-client';
+import { phoneHref } from '@/lib/ui/contact-links';
 import { cn } from '@/lib/utils';
 
 /** Opens the phone with the number, under words that name who answers. */
 function CallButton({ phone, children }: { phone: string; children: ReactNode }) {
   return (
     <Button variant="outline" asChild>
-      <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+      <a href={phoneHref(phone)}>
         <Phone aria-hidden="true" />
         {children}
       </a>
