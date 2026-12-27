@@ -2,13 +2,12 @@
 
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { ErrorText } from '@/components/ui/error-text';
-import { InlinePending } from '@/components/ui/inline-pending';
 import type { VacationRequestListItem } from '@/lib/vacation/actions';
 import { formatVacationDays } from '@/lib/vacation/balance';
 import { VACATION_PORTION_LABELS, VACATION_STATUS_LABELS } from '@/lib/vacation/types';
 import { formatGermanDateRange } from '@/lib/utils';
+import { OwnAbsenceList, OwnAbsenceRow } from './own-absence-list';
 
 type OwnVacationRequestListProps = {
   requests: VacationRequestListItem[];
@@ -17,6 +16,14 @@ type OwnVacationRequestListProps = {
   listError: string | null;
 };
 
+/** The reason a request was refused or cancelled with. */
+function decisionNotes(request: VacationRequestListItem): string[] {
+  if (request.status === 'rejected' && request.decisionComment) return [`Grund: ${request.decisionComment}`];
+  if (request.status === 'cancelled' && request.cancellationReason)
+    return [`Storniert: ${request.cancellationReason}`];
+  return [];
+}
+
 export function OwnVacationRequestList({
   requests,
   busy,
@@ -24,54 +31,43 @@ export function OwnVacationRequestList({
   listError,
 }: OwnVacationRequestListProps) {
   return (
-    <Card>
-      <CardContent className="p-4">
-        <h4 className="mb-2 text-sm font-medium">Meine Urlaubsanträge</h4>
-        <ul className="grid gap-2">
-          {requests.map((request) => (
-            <li key={request.id} className="rounded-md border px-3 py-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium tabular-nums">
-                      {formatGermanDateRange(request.startDate, request.endDate)}
-                    </span>
-                    <StatusPill domain="vacation" state={request.status} size="sm">
-                      {VACATION_STATUS_LABELS[request.status]}
-                    </StatusPill>
-                    <InlinePending active={busy.isBusy(request.id)} />
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {VACATION_PORTION_LABELS[request.dayPortion]}
-                    {` · ${formatVacationDays(request.totalDays)}`}
-                    {request.status === 'pending' && ' (vorläufig)'}
-                  </p>
-                  {request.status === 'rejected' && request.decisionComment && (
-                    <p className="mt-1 text-xs text-muted-foreground">Grund: {request.decisionComment}</p>
-                  )}
-                  {request.status === 'cancelled' && request.cancellationReason && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Storniert: {request.cancellationReason}
-                    </p>
-                  )}
-                </div>
-                {request.status === 'pending' && (
+    <>
+      <OwnAbsenceList title="Meine Urlaubsanträge">
+        {requests.map((request) => {
+          const range = formatGermanDateRange(request.startDate, request.endDate);
+          return (
+            <OwnAbsenceRow
+              key={request.id}
+              range={range}
+              status={
+                <StatusPill domain="vacation" state={request.status} size="sm">
+                  {VACATION_STATUS_LABELS[request.status]}
+                </StatusPill>
+              }
+              pending={busy.isBusy(request.id)}
+              notes={decisionNotes(request)}
+              actions={
+                request.status === 'pending' && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => void handleWithdraw(request)}
                     disabled={busy.isBusy(request.id)}
-                    aria-label={`Urlaubsantrag vom ${formatGermanDateRange(request.startDate, request.endDate)} zurückziehen`}
+                    aria-label={`Urlaubsantrag vom ${range} zurückziehen`}
                   >
                     Zurückziehen
                   </Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-        <ErrorText className="mt-2">{listError}</ErrorText>
-      </CardContent>
-    </Card>
+                )
+              }
+            >
+              {VACATION_PORTION_LABELS[request.dayPortion]}
+              {` · ${formatVacationDays(request.totalDays)}`}
+              {request.status === 'pending' && ' (vorläufig)'}
+            </OwnAbsenceRow>
+          );
+        })}
+      </OwnAbsenceList>
+      <ErrorText className="mt-2">{listError}</ErrorText>
+    </>
   );
 }

@@ -6,10 +6,11 @@ import {
   mcpConfigPaths,
   productionMcpRefusal,
   STAGING_DEPLOYMENTS_QUERY,
+  STAGING_DISPATCHES,
   STAGING_SCRIPT_MARKS,
-  STAGING_WORKFLOW,
   stagingDeploymentJobs,
   stagingDeploymentLogged,
+  stagingDispatchIds,
   stagingJobLogPath,
   stagingJobsPath,
   stagingScriptPath,
@@ -61,9 +62,13 @@ function isStagingBuild(id: string): boolean | undefined {
     return answer.exitCode === 0 ? answer.stdout.toString().trim() : undefined;
   };
   return attempt(() => {
-    const workflow = gh('api', STAGING_WORKFLOW, '--jq', '.node_id');
-    const answer = workflow && gh('api', 'graphql', '-f', `query=${STAGING_DEPLOYMENTS_QUERY}`, '-f', `id=${workflow}`);
-    const found = answer ? stagingDeploymentJobs(JSON.parse(answer)) : undefined;
+    const runs = gh('api', STAGING_DISPATCHES);
+    const ids = runs ? stagingDispatchIds(JSON.parse(runs)) : undefined;
+    if (!ids) return undefined;
+    if (!ids.length) return false;
+    const variables = ids.flatMap((nodeId) => ['-f', `ids[]=${nodeId}`]);
+    const answer = gh('api', 'graphql', '-f', `query=${STAGING_DEPLOYMENTS_QUERY}`, ...variables);
+    const found = answer ? stagingDeploymentJobs(JSON.parse(answer), ids) : undefined;
     if (!found) return undefined;
     for (const job of found.get(id) ?? []) {
       const jobs = gh('api', stagingJobsPath(job.run));

@@ -2,30 +2,21 @@
 
 import { ArrowRightLeft } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Field } from '@/components/ui/field';
-import { Textarea } from '@/components/ui/textarea';
-import { ErrorText } from '@/components/ui/error-text';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { ClientRequest } from '@/lib/requests/types';
-import type { ClientSelectItem } from '@/components/auftraege/shared/client-select-with-create';
 import { WorkTemplatePicker } from '@/components/arbeitsvorlagen/work-template-picker';
+import type { ClientSelectItem } from '@/components/auftraege/shared/client-select-with-create';
 import { QualificationWarningDialog } from '@/components/auftraege/shared/qualification-warning-dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-layout';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { PageTabs } from '@/components/ui/page-tabs';
+import { Textarea } from '@/components/ui/textarea';
+import type { ClientRequest } from '@/lib/requests/types';
 import { ConvertRequestCustomerFields } from './convert-request-customer-fields';
 import { ConvertRequestJobFields } from './convert-request-job-fields';
 import {
-  CONVERSION_TARGETS,
   useConvertRequestForm,
+  type ConversionTarget,
   type ConvertRequestForm,
 } from './use-convert-request-form';
 
@@ -38,81 +29,72 @@ interface ConvertRequestDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Fires after the server confirmed; the page marks itself until refreshed props land. */
-  onSaved?: () => void;
+  onSaved: () => void;
 }
 
-const SUBMIT_LABELS = {
-  job: 'In Auftrag umwandeln',
-  project: 'In Projekt umwandeln',
-  offer: 'In Angebot umwandeln',
+const TARGETS = {
+  job: { title: 'Auftrag', submit: 'In Auftrag umwandeln' },
+  project: { title: 'Projekt', submit: 'In Projekt umwandeln' },
+  offer: { title: 'Angebot', submit: 'In Angebot umwandeln' },
 } as const;
+const TARGET_TABS: { value: ConversionTarget; label: string }[] = [
+  { value: 'job', label: TARGETS.job.title },
+  { value: 'project', label: TARGETS.project.title },
+  { value: 'offer', label: TARGETS.offer.title },
+];
 
-/** The target kind, its template, and the title and number fields that change label with it. */
+/** What the new work is: its number, title, description and template. An offer takes only the title. */
 function ConvertRequestTargetFields({ form }: { form: ConvertRequestForm }) {
-  const {
-    target,
-    setTarget,
-    title,
-    setTitle,
-    number,
-    setNumber,
-    templateVersionId,
-    setTemplateVersionId,
-    isLoading,
-    titleError,
-    numberError,
-  } = form;
-
+  const { target, isLoading: disabled } = form;
+  const title = (
+    <Field
+      density="form"
+      label={target === 'project' ? 'Projektname' : 'Titel'}
+      htmlFor="convert-title"
+      required
+      error={form.titleError}
+      description={
+        target === 'offer'
+          ? 'Die Angebotsnummer wird automatisch vergeben, Gültigkeit und Texte kommen aus den Firmendaten.'
+          : undefined
+      }
+    >
+      <Input value={form.title} onChange={(event) => form.setTitle(event.target.value)} disabled={disabled} />
+    </Field>
+  );
+  if (target === 'offer') return title;
   return (
     <>
-      <Tabs
-        panels={false}
-        value={target}
-        onValueChange={(value) => {
-          const nextTarget = CONVERSION_TARGETS.find((candidate) => candidate === value);
-          if (nextTarget) setTarget(nextTarget);
-        }}
-      >
-        <TabsList>
-          <TabsTrigger value="job">Auftrag</TabsTrigger>
-          <TabsTrigger value="project">Projekt</TabsTrigger>
-          <TabsTrigger value="offer">Angebot</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {target !== 'offer' && (
-        <WorkTemplatePicker
-          targetType={target}
-          value={templateVersionId}
-          onChange={setTemplateVersionId}
-          disabled={isLoading}
-        />
-      )}
-
-      <Field
-        label={target === 'project' ? 'Projektname' : 'Titel'}
-        htmlFor="convert-title"
-        required
-        error={titleError}
-        description={
-          target === 'offer'
-            ? 'Die Angebotsnummer wird automatisch vergeben, Gültigkeit und Texte kommen aus den Firmendaten.'
-            : undefined
-        }
-      >
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={isLoading} />
-      </Field>
-
-      {target !== 'offer' && (
+      <FormPair>
         <Field
+          density="form"
           label={target === 'job' ? 'Auftragsnummer' : 'Projektnummer'}
           htmlFor="convert-number"
           required={target === 'job'}
-          error={numberError}
+          error={form.numberError}
         >
-          <Input value={number} onChange={(e) => setNumber(e.target.value)} disabled={isLoading} />
+          <Input
+            value={form.number}
+            onChange={(event) => form.setNumber(event.target.value)}
+            disabled={disabled}
+          />
         </Field>
-      )}
+        {title}
+      </FormPair>
+      <Field density="form" label="Beschreibung" htmlFor="convert-description">
+        <Textarea
+          value={form.description}
+          onChange={(event) => form.setDescription(event.target.value)}
+          disabled={disabled}
+        />
+      </Field>
+      <WorkTemplatePicker
+        density="form"
+        targetType={target}
+        value={form.templateVersionId}
+        onChange={form.setTemplateVersionId}
+        disabled={disabled}
+      />
     </>
   );
 }
@@ -128,71 +110,48 @@ export function ConvertRequestDialog({
   onSaved,
 }: ConvertRequestDialogProps) {
   const form = useConvertRequestForm({ request, requestSiteAddress, open, onOpenChange, onSaved });
-  const {
-    target,
-    description,
-    setDescription,
-    qualificationWarning,
-    setQualificationWarning,
-    isLoading,
-    formError,
-    submitConversion,
-    handleSubmit,
-  } = form;
+  const { target, isLoading } = form;
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange} pending={isLoading}>
-        <DialogContent workspace>
-          <DialogHeader>
-            <DialogTitle>Anfrage umwandeln</DialogTitle>
-            <DialogDescription>
-              Die Angaben aus der Anfrage sind übernommen und bleiben mit der Anfrage verknüpft. Eine Anfrage
-              kann nur einmal umgewandelt werden.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-            <DialogBody className="grid gap-4 py-2">
-              <ConvertRequestTargetFields form={form} />
-
-              <ConvertRequestCustomerFields request={request} requestClient={requestClient} form={form} />
-
-              {target === 'job' && <ConvertRequestJobFields form={form} />}
-
-              {target !== 'offer' && (
-                <Field label="Beschreibung" htmlFor="convert-description">
-                  <Textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    disabled={isLoading}
-                  />
-                </Field>
-              )}
-
-              <ErrorText>{formError}</ErrorText>
-            </DialogBody>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={isLoading}
-              >
-                Abbrechen
-              </Button>
-              <Button type="submit" pending={isLoading}>
-                <ArrowRightLeft className="size-4" />
-                {SUBMIT_LABELS[target]}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DialogLayout
+        open={open}
+        onOpenChange={onOpenChange}
+        size="form"
+        workspace
+        title="Anfrage umwandeln"
+        description="Die Angaben aus der Anfrage sind übernommen und bleiben mit der Anfrage verknüpft. Eine Anfrage kann nur einmal umgewandelt werden."
+        showDescriptionOnPhone
+        state={{
+          kind: 'form',
+          tabs: (
+            <PageTabs label="Umwandeln in" items={TARGET_TABS} value={target} onChange={form.setTarget} />
+          ),
+          form: {
+            kind: 'ready',
+            onSubmit: (event) => void form.handleSubmit(event),
+            submit: { label: TARGETS[target].submit, icon: ArrowRightLeft, pending: isLoading },
+            error: form.formError,
+            sections: [
+              {
+                title: 'Kunde und Ort',
+                fields: (
+                  <ConvertRequestCustomerFields request={request} requestClient={requestClient} form={form} />
+                ),
+              },
+              { title: TARGETS[target].title, fields: <ConvertRequestTargetFields form={form} /> },
+              ...(target === 'job'
+                ? [{ title: 'Planung', fields: <ConvertRequestJobFields form={form} /> }]
+                : []),
+            ],
+          },
+        }}
+      />
       <QualificationWarningDialog
-        evaluation={qualificationWarning}
+        evaluation={form.qualificationWarning}
         isSubmitting={isLoading}
-        onCancel={() => setQualificationWarning(null)}
-        onConfirm={(approval) => submitConversion(approval)}
+        onCancel={() => form.setQualificationWarning(null)}
+        onConfirm={(approval) => form.submitConversion(approval)}
       />
     </>
   );

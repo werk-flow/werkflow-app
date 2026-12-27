@@ -51,10 +51,10 @@ function Chain({ view }: { view: ClockDeviceView }) {
   const steps = chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
-  const run = async (action: Action, task: () => Promise<boolean>) => {
+  const run = async (action: Action, task: () => Promise<boolean | 'pending'>) => {
     setRunning(action);
     setFailed(false);
-    setFailed(!(await task()));
+    setFailed((await task()) === false);
     setRunning(null);
   };
   const send = () => run('send', () => sendUnsentTime().then(() => true));

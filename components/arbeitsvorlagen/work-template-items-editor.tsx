@@ -62,10 +62,12 @@ function NoItems({ editable }: { editable: boolean }) {
   return (
     <EmptyState
       size="compact"
-      title="Noch keine Aufgaben oder Checklistenpunkte."
-      reason="Diese Version enthält keine Einträge."
+      title="Noch keine Arbeitsschritte."
+      reason="Diese Version enthält keine Arbeitsschritte."
       nextStep={
-        editable ? 'Füge den ersten über „Eintrag“ hinzu.' : 'Für Einträge legst du eine neue Version an.'
+        editable
+          ? 'Füge den ersten über „Arbeitsschritt“ hinzu.'
+          : 'Für Arbeitsschritte legst du eine neue Version an.'
       }
     />
   );
@@ -114,15 +116,15 @@ export function ItemsEditor({
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="font-semibold">Aufgaben und Checkliste</h3>
+          <h3 className="font-semibold">Arbeitsschritte</h3>
           <p className="text-sm text-muted-foreground">
-            Dieselben Einträge erscheinen später in der bestehenden Checkliste.
+            Sie stehen später am Auftrag oder Projekt unter „Arbeitsschritte“.
           </p>
         </div>
         {editable && (
           <Button type="button" variant="outline" size="sm" onClick={addItem}>
             <Plus className="size-4" />
-            Eintrag
+            Arbeitsschritt
           </Button>
         )}
       </div>
@@ -234,15 +236,15 @@ function WorkTemplateItemPredecessorsField({
   return (
     <Field label="Voraussetzungen">
       <SearchableMultiSelect
-        ariaLabel={`Voraussetzungen für ${item.content || 'Eintrag'}`}
+        ariaLabel={`Voraussetzungen für ${item.content || 'Arbeitsschritt'}`}
         options={draft.items
           .filter((other) => other.id !== item.id)
-          .map((other) => ({ value: other.id, label: other.content || 'Unbenannter Eintrag' }))}
+          .map((other) => ({ value: other.id, label: other.content || 'Unbenannter Arbeitsschritt' }))}
         selectedIds={predecessorIds}
         onSelectionChange={(ids) => replacePredecessors(item.id, ids)}
         placeholder="Keine Voraussetzungen"
-        searchPlaceholder="Eintrag suchen…"
-        emptyMessage="Kein anderer Eintrag"
+        searchPlaceholder="Arbeitsschritt suchen…"
+        emptyMessage="Kein anderer Arbeitsschritt"
         disabled={!editable}
       />
     </Field>
@@ -269,7 +271,7 @@ function WorkTemplateItemClassification({
             if (itemKind) onPatch({ itemKind });
           }}
         >
-          <SelectTrigger id={`kind-${item.id}`} aria-label={`Art für ${item.content || 'Eintrag'}`}>
+          <SelectTrigger id={`kind-${item.id}`} aria-label={`Art für ${item.content || 'Arbeitsschritt'}`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -291,7 +293,7 @@ function WorkTemplateItemClassification({
         >
           <SelectTrigger
             id={`requirement-${item.id}`}
-            aria-label={`Verbindlichkeit für ${item.content || 'Eintrag'}`}
+            aria-label={`Verbindlichkeit für ${item.content || 'Arbeitsschritt'}`}
           >
             <SelectValue />
           </SelectTrigger>
@@ -321,7 +323,7 @@ function WorkTemplateItemOrderButtons({
       <Button
         type="button"
         size="icon"
-        label="Eintrag nach oben"
+        label="Arbeitsschritt nach oben"
         variant="ghost"
         disabled={isFirst}
         onClick={() => onMove(-1)}
@@ -331,14 +333,14 @@ function WorkTemplateItemOrderButtons({
       <Button
         type="button"
         size="icon"
-        label="Eintrag nach unten"
+        label="Arbeitsschritt nach unten"
         variant="ghost"
         disabled={isLast}
         onClick={() => onMove(1)}
       >
         <ArrowDown className="size-4" />
       </Button>
-      <Button type="button" size="icon" label="Eintrag löschen" variant="ghost" onClick={onRemove}>
+      <Button type="button" size="icon" label="Arbeitsschritt löschen" variant="ghost" onClick={onRemove}>
         <Trash2 className="size-4" />
       </Button>
     </div>

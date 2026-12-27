@@ -87,7 +87,7 @@ export function createFieldSyncClient({
         redirect: 'manual',
         signal: stopped.signal,
       });
-      onAnswer?.(response.headers.get('date'), askedAt, Date.now());
+      if (session.isLive(binding)) onAnswer?.(response.headers.get('date'), askedAt, Date.now());
       const json = parsed(await response.text());
       const verdict = response.ok ? undefined : verdictSchema.safeParse(json).data;
       return { status: response.status, ok: response.ok, json, verdict };
@@ -104,7 +104,7 @@ export function createFieldSyncClient({
   /** The token for a request, a new one where the server refused `refused`. None without signal is no signal too. */
   async function tokenOf(binding: Binding, refused?: string) {
     const access = await session.accessToken(binding, refused);
-    if (access.kind === 'offline') onOffline?.();
+    if (access.kind === 'offline' && session.isLive(binding)) onOffline?.();
     return access;
   }
 
