@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +29,7 @@ import {
 } from '@/lib/inventory/types';
 import { parseBoundedDecimalInput } from '@/lib/ui/decimal';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { StaleStockContext } from './inventory-read';
 
 const MESSAGES = {
   item_not_found: 'Der Artikel ist nicht mehr für Bestandsbuchungen verfügbar.',
@@ -54,16 +56,27 @@ export function InventoryTransferDialog({
   locations: Array<Pick<InventoryLocation, 'id' | 'name' | 'isActive'>>;
   fromLocationId: string;
 }) {
+  const stale = useContext(StaleStockContext);
   const form = useTransferForm({ onOpenChange, item, locations, fromLocationId });
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!stale) form.submit();
+  };
   return (
     <Dialog open={open} onOpenChange={onOpenChange} pending={form.isPending}>
       <DialogContent size="sm">
-        <form onSubmit={form.submit} noValidate className="contents">
+        <form onSubmit={submit} noValidate className="contents">
           <DialogHeader>
             <DialogTitle>Bestand umlagern</DialogTitle>
             <DialogDescription>{item.name}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
+            {stale && (
+              <StaleRegion stale {...stale}>
+                {null}
+              </StaleRegion>
+            )}
             <TransferFields form={form} item={item} />
           </DialogBody>
           <DialogFooter>
@@ -75,9 +88,11 @@ export function InventoryTransferDialog({
             >
               Abbrechen
             </Button>
-            <Button type="submit" pending={form.isPending}>
-              Umlagern
-            </Button>
+            {!stale && (
+              <Button type="submit" pending={form.isPending}>
+                Umlagern
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -121,9 +136,7 @@ function useTransferForm({
         ? 'Gib eine Menge größer als 0 mit höchstens drei Nachkommastellen ein.'
         : undefined,
   };
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const submit = () => {
     setAttempted(true);
     if (focusFirstInvalidField(errors) || !amount) return;
     setError(null);
