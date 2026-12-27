@@ -26,8 +26,9 @@ type SlotMap = {
   rows: BoardRowModel[];
   columnStarts: number[];
   columns: BoardColumn[];
-  verticalScroller: HTMLElement | null;
-  horizontalScroller: HTMLElement | null;
+  scroller: HTMLElement;
+  corner: DOMRect;
+  viewport: DOMRect;
   scrollTop: number;
   scrollLeft: number;
   /** Content-space origin of the board root, for the highlight. */
@@ -57,7 +58,10 @@ export type BoardSurfaceInput = {
 function measureBoardSlotMap(
   root: HTMLElement,
   { verticalScroller, columns, rowModels }: BoardSurfaceInput,
-): SlotMap {
+): SlotMap | null {
+  const scroller = verticalScroller();
+  const corner = root.querySelector('[data-board-corner]');
+  if (!scroller || !corner) return null;
   const rowElements = [...root.querySelectorAll<HTMLElement>('[data-board-row]')];
   const rowRects = rowElements.map((element) => element.getBoundingClientRect());
   const rowStarts = rowRects.map((rect) => rect.top);
@@ -69,18 +73,16 @@ function measureBoardSlotMap(
   const lastColumn = columnRects.at(-1);
   if (lastColumn) columnStarts.push(lastColumn.right);
   const rootRect = root.getBoundingClientRect();
-  // One scroller owns both axes (the page's calendar region), so sticky
-  // headers and rows work against it and one delta covers each axis.
-  const vertical = verticalScroller();
   return {
     rowStarts,
     rows: rowModels,
     columnStarts,
     columns,
-    verticalScroller: vertical,
-    horizontalScroller: vertical,
-    scrollTop: vertical?.scrollTop ?? 0,
-    scrollLeft: vertical?.scrollLeft ?? 0,
+    scroller,
+    corner: corner.getBoundingClientRect(),
+    viewport: scroller.getBoundingClientRect(),
+    scrollTop: scroller.scrollTop,
+    scrollLeft: scroller.scrollLeft,
     contentTop: rootRect.top,
     contentLeft: rootRect.left,
   };
@@ -88,9 +90,17 @@ function measureBoardSlotMap(
 
 /** The cell under the pointer: the map's edges moved by what the scroller travelled since the drag began. */
 function boardTargetAt(map: SlotMap, point: { x: number; y: number }): CalendarDragTarget | null {
-  const dy = (map.verticalScroller?.scrollTop ?? 0) - map.scrollTop;
-  const dx = (map.horizontalScroller?.scrollLeft ?? 0) - map.scrollLeft;
-  const { rowStarts, columnStarts } = map;
+  const { rowStarts, columnStarts, corner, viewport, scroller } = map;
+  // A day under the sticky names or dates, or outside the pane, cannot receive a drop.
+  if (
+    point.x < corner.right ||
+    point.y < corner.bottom ||
+    point.x >= viewport.right ||
+    point.y >= viewport.bottom
+  )
+    return null;
+  const dy = scroller.scrollTop - map.scrollTop;
+  const dx = scroller.scrollLeft - map.scrollLeft;
   const slot = boardSlotAtPoint({ rowStarts, columnStarts, point, scrollDelta: { x: dx, y: dy } });
   if (!slot) return null;
   const row = map.rows[slot.rowIndex];

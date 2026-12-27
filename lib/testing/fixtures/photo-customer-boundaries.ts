@@ -36,12 +36,12 @@ const ENTRY = {
 
 const CASE = '12771000-0000-4000-8000-0000000000c1';
 const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
+const STORED_PHOTO = { ...PHOTO, id: '12771000-0000-4000-8000-000000000012' };
 /** What the office asked for after the first sending, in a case of its own. */
 const FURTHER_CASE = '12771000-0000-4000-8000-0000000000c2';
 const ROUND = '12771000-0000-4000-8000-0000000000d1';
-const FURTHER_PHOTO = { id: '12771000-0000-4000-8000-000000000012', topic: 'nachgereicht', slot: 'eins' };
+const FURTHER_PHOTO = { id: '12771000-0000-4000-8000-000000000013', topic: 'nachgereicht', slot: 'eins' };
 const FURTHER_STATES = ['asked', 'answered', 'withdrawn'];
-const NEW_PHOTO_ID = '12771000-0000-4000-8000-000000000013';
 
 installInMemoryBucket();
 const world = installActionWorld({
@@ -53,6 +53,15 @@ const world = installActionWorld({
   ],
   // Organization B has no release: it never had one, or it ended.
   automation_releases: [{ organization_id: ORGANIZATION_A }],
+  photo_case_files: [
+    { ...STORED_PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
+    // The first round of the case that was sent, and a photo that waits for the further sending.
+    { ...PHOTO, id: ROUND, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE, document_id: ROUND },
+    { ...FURTHER_PHOTO, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
+    // Another case of the same organization, and the same case id under another organization.
+    { ...PHOTO, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
+    { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
+  ].map((photo) => ({ document_id: null, ...photo })),
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
     organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
@@ -60,15 +69,6 @@ const world = installActionWorld({
     round_id: FURTHER_STATES.includes(state) ? ROUND : null,
     expires_at: state === 'expired' ? '2020-01-01T00:00:00.000Z' : '2999-01-01T00:00:00.000Z',
   })),
-  photo_case_files: [
-    { ...PHOTO, organization_id: ORGANIZATION_A, case_id: CASE, title: 'Typenschild' },
-    // The first round of the case that was sent, and a photo that waits for the further sending.
-    { ...PHOTO, id: ROUND, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE, document_id: ROUND },
-    { ...FURTHER_PHOTO, organization_id: ORGANIZATION_A, case_id: FURTHER_CASE },
-    // Another case of the same organization, and the same case id under another organization.
-    { ...PHOTO, id: NEW_PHOTO_ID, organization_id: ORGANIZATION_A, case_id: ATTEMPT, title: 'Typenschild' },
-    { ...PHOTO, id: CASE, organization_id: ORGANIZATION_B, case_id: CASE, title: 'Typenschild' },
-  ].map((photo) => ({ document_id: null, ...photo })),
 });
 signInAs(world, null);
 
@@ -95,7 +95,7 @@ world.rpc = ({ name, args }) => {
       error: null,
     };
   if (name === 'reserve_photo_case_file' && state === 'ready')
-    return { data: args.p_file_id === PHOTO.id, error: null };
+    return { data: args.p_file_id === STORED_PHOTO.id, error: null };
   return state === 'withdrawn'
     ? { data: null, error: { code: 'P0001', message: 'photo_case_withdrawn' } }
     : { data: state === 'received', error: null };
@@ -144,10 +144,10 @@ const BODIES = {
   oeffnen: { token: TOKENS.valid },
   code: { code: 'ACDE-FGHJ', attemptKey: ATTEMPT },
   senden: { token: TOKENS.valid, ...ENTRY },
-  'foto-ticket': { token: TOKENS.valid, id: NEW_PHOTO_ID, sizeBytes: 1000 },
+  'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
   'foto-fertig': { token: TOKENS.valid, ...PHOTO },
   'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
-  'foto-pruefen': { token: TOKENS.valid, id: PHOTO.id },
+  'foto-pruefen': { token: TOKENS.valid, id: STORED_PHOTO.id },
 } as const;
 const LINK_STEPS = [
   'oeffnen',
@@ -227,7 +227,7 @@ for (const [step, action, error] of [
   assert.deepEqual(storeCalls(), []);
 }
 // The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
-const recovery = { ...BODIES['foto-ticket'], id: PHOTO.id };
+const recovery = { ...BODIES['foto-ticket'], id: STORED_PHOTO.id };
 limits.refused = 'photo_upload_per_link';
 assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
 assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
@@ -261,7 +261,7 @@ const business = {
 assert.deepEqual(await withToken('oeffnen', TOKENS.valid), {
   status: 200,
   // Of its photos, the page gets what it asked for, never a picture or a path, and none of another case.
-  body: { state: 'ready', business, photos: [PHOTO] },
+  body: { state: 'ready', business, photos: [STORED_PHOTO] },
 });
 assert.deepEqual(storeCalls(), [{ name: 'open_photo_case', args: { p_link_hash: hash(TOKENS.valid) } }]);
 assert.deepEqual(await withToken('oeffnen', TOKENS.sent), {

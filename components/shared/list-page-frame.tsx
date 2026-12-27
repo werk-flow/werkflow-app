@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { ListWithPhoneAction } from '@/components/shared/list-selection';
@@ -110,7 +111,8 @@ export function ListPageFrame({
   title: string;
   /** The area above the title, for a list outside the app shell. */
   eyebrow?: string;
-  nav?: ReactNode;
+  /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
+  nav?: ReactElement<ComponentProps<typeof AreaNav>>;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
   /** A different count or emphasis on a phone. */

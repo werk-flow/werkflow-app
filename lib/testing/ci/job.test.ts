@@ -319,7 +319,6 @@ test("a rerun of the failed jobs keeps its Plan, so Check passes on the first at
         sql: 'None.',
         invoices: 'None.',
         android: 'None.',
-        ios: 'None.',
         browser: 'None.',
       },
       shards: [],
