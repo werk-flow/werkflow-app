@@ -4,7 +4,7 @@ import type {
   ProtectedPersonnelDocument,
 } from '@/lib/personnel/lifecycle-rows';
 import { appFonts } from './app-fonts';
-import { settleTransitions } from '../../lib/testing/scheme';
+import { settleTransitions, switchScheme } from '../../lib/testing/scheme';
 import { openContractFixture, expectHeldWrite, answerHeldWrite } from './open-fixture';
 
 /** One open acknowledgement of the person, as their own read answers it. */
@@ -145,6 +145,21 @@ async function openInbox(page: Page, width: number, query = '') {
   await openContractFixture(page, 'aufgaben', { stylesheet: true, extraCss: appFonts() });
   await expect(page.getByTestId('aufgaben-content')).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`Aufgaben at 375 in ${scheme} keeps the office header height with no approvals`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await switchScheme(page, scheme);
+    await openContractFixture(page, 'aufgaben', { stylesheet: true });
+    await expect.poll(() => page.evaluate(() => !!window.uiContractAufgaben.releaseOverview)).toBe(true);
+    const header = page.getByRole('main').locator('[data-page-header]');
+    const loading = await header.boundingBox();
+    await page.evaluate(() => window.uiContractAufgaben.releaseOverview?.());
+    await expect(page.getByTestId('aufgaben-content')).toBeVisible();
+    await expect(header).toHaveText('Aufgaben');
+    expect(await header.boundingBox()).toEqual(loading);
+  });
 }
 
 test('a known employee has no phone approval figure while loading or at zero', async ({ page }) => {

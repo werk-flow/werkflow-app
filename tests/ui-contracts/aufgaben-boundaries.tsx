@@ -48,7 +48,11 @@ export async function readAttentionOverviewContract(): Promise<
   return { success: true, overview: EMPTY_OVERVIEW };
 }
 
-/** Stand-in for the badge provider; Aufgaben hands it its counts, which this contract does not judge. */
+export function useAttentionCounts() {
+  return { approvalsCount: 0 };
+}
+
+/** The badge provider takes the counts once the overview arrives. */
 export function useAttentionCountsFromOverview(): void {}
 
 /** Stand-ins for marking notifications read; the overview holds the bulk write. */

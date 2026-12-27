@@ -765,12 +765,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('offline-today.tsx'))
                 return { path: join(import.meta.dir, 'offline-today-service-boundaries.ts') };
             });
-            // Aufgaben hands its counts to the badge provider and marks notifications read; this contract
-            // judges neither.
+            // Aufgaben uses the shell's badge while loading, then hands it the overview counts.
             builder.onResolve(
               { filter: /^@\/(components\/realtime\/attention-count-provider|lib\/attention\/actions)$/ },
               (args) => {
-                if (args.importer.endsWith('use-aufgaben-overview.ts'))
+                if (
+                  args.importer.endsWith('use-aufgaben-overview.ts') ||
+                  args.importer.endsWith('aufgaben-page-skeleton.tsx')
+                )
                   return { path: join(import.meta.dir, 'aufgaben-boundaries.tsx') };
               },
             );

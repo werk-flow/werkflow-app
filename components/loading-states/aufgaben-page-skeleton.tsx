@@ -7,6 +7,7 @@ import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-table';
 import { TaskTabs, AreaTabs } from '@/components/aufgaben/aufgaben-tabs';
 import { useOrganization } from '@/components/organization/organization-context';
+import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 export function AufgabenListSkeleton() {
@@ -27,24 +28,29 @@ export function AufgabenListSkeleton() {
         ),
       }}
       detail={
-        <ListPreview
-          loading
-          heading={null}
-          title=""
-          meta={<ButtonSkeleton size="sm">Zur Prüfung</ButtonSkeleton>}
-          facts={<SkeletonList count={1} variant="record" />}
-        >
-          <ButtonSkeleton>Zur Zeiterfassung</ButtonSkeleton>
-        </ListPreview>
+        desktop && (
+          <ListPreview
+            loading
+            heading={null}
+            title=""
+            meta={<ButtonSkeleton size="sm">Zur Prüfung</ButtonSkeleton>}
+            facts={<SkeletonList count={1} variant="record" />}
+          >
+            <ButtonSkeleton>Zur Zeiterfassung</ButtonSkeleton>
+          </ListPreview>
+        )
       }
-      notes={<Section title="Benachrichtigungen" count={null} state={{ kind: 'loading' }} />}
+      notes={desktop && <Section title="Benachrichtigungen" count={null} state={{ kind: 'loading' }} />}
     />
   );
 }
 export function useHideTaskSummary(count?: number) {
-  const { activeOrg, switchTarget } = useOrganization();
+  const { switchTarget } = useOrganization();
+  const { approvalsCount } = useAttentionCounts();
   const wide = useMediaQuery('(min-width: 48rem)');
-  return !wide && (count === 0 || (count === undefined && (switchTarget ?? activeOrg)?.role === 'employee'));
+  // During a switch the badge still belongs to the organization being left.
+  const pendingCount = switchTarget ? 0 : approvalsCount;
+  return !wide && (count ?? pendingCount) === 0;
 }
 
 export function PhoneSummarySkeleton() {
