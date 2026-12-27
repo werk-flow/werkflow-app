@@ -744,3 +744,46 @@ test('a queued stop and restart on the same job refresh once the new start settl
   expect(server.asked).toEqual([ONE]);
   expect(await store.read(anna, ONE)).toEqual(extended);
 });
+
+for (const mode of ['missing day', 'locked snapshot', 'locked store']) {
+  test(`a clock refusal survives restart with a ${mode} until pack access returns`, async () => {
+    const first = app();
+    if (mode === 'missing day') first.server.day = () => 'offline';
+    await first.signIn();
+    first.server.reply = () => 'forbidden';
+    await first.clock.runOn(ONE);
+    expect(first.packs.state(ONE).noAnswer).toBe('gone');
+    const again = app(first.phone);
+    again.server.reply = () => 'offline';
+    first.phone.database.phone.meddle = (sql) => {
+      if (
+        (mode === 'locked snapshot' && sql.startsWith('SELECT snapshot')) ||
+        (mode === 'locked store' && sql.includes('day_snapshots'))
+      )
+        throw new Error('database is locked');
+    };
+    const shown: string[] = [];
+    again.day.subscribe(() => {
+      for (const { jobId } of again.day.state().day?.assignments ?? []) shown.push(jobId);
+    });
+    await again.session.restore();
+    await again.checked();
+    expect(shown).not.toContain(ONE);
+    first.phone.database.phone.meddle = () => undefined;
+    const binding = again.session.binding();
+    if (!binding) throw new Error('The session did not survive the restart.');
+    again.session.checked(binding, { ...meOf(ANNA), name: 'Anna' });
+    await rest();
+    expect(again.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([TWO]);
+    expect(shown).not.toContain(ONE);
+    const last = app(first.phone);
+    last.server.reply = () => 'offline';
+    await last.session.restore();
+    await last.checked();
+    expect(last.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([TWO]);
+    last.server.reply = (id) => packOf(id);
+    await last.packs.reload(ONE);
+    await rest();
+    expect(last.day.state().day?.assignments.map(({ jobId }) => jobId)).toEqual([ONE, TWO]);
+  });
+}

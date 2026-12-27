@@ -24,6 +24,5 @@ export const daySchema = z.object({
 
 /** The day as the phone keeps it. A day kept by an app from before `confirmedAt` has none. */
 export const storedDaySchema = daySchema.extend({
-  refusedJobs: z.array(z.string()).optional(),
   confirmedAt: z.iso.datetime().nullable().default(null),
 });
