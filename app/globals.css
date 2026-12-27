@@ -1117,9 +1117,6 @@ body.is-dragging * {
   }
   .record-check {
     --file: auto;
-  }
-  .record-check,
-  .record-pin {
     scroll-padding: --spacing(16) 0 --spacing(24);
   }
   .record-pin [data-pattern-region='actions'] {
@@ -1138,7 +1135,6 @@ body.is-dragging * {
     }
     .record-pin {
       position: sticky;
-      top: 0;
       overflow-y: auto;
     }
     .record-standard {

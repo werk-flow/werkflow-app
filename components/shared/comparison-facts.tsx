@@ -45,7 +45,7 @@ export function ComparisonFacts({ children }: { children: ReactNode }) {
           role="region"
           aria-label="Angaben"
           data-pattern-region="facts"
-          className="record-pin record-stack gap-6 focus-surface"
+          className="record-check record-pin record-stack top-0 gap-6 focus-surface"
         >
           {children}
         </div>
