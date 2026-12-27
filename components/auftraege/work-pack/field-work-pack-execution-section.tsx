@@ -8,7 +8,7 @@ import {
   JobDispatchSection,
 } from '@/components/auftraege/job-detail/job-dispatch-section';
 import { WorkLifecycleCard } from '@/components/auftraege/lifecycle/work-lifecycle-card';
-import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
+import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 
 export function FieldWorkPackExecutionSection({
@@ -21,7 +21,7 @@ export function FieldWorkPackExecutionSection({
 }: {
   jobId: string;
   jobTitle: string;
-  initialDispatchCards?: EmployeeDispatchCard[] | undefined;
+  initialDispatchCards?: JobDispatchDetails[] | undefined;
   initialDispatchError: string | null;
   lifecycleSnapshot: WorkLifecycleSnapshot | null;
   readOnly: boolean;

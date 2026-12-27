@@ -13,6 +13,7 @@ import { FieldRecordPage } from '@/components/shared/field-record-page';
 import { FieldWorkPackOverview, fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 import { readJobScope } from '@/lib/orders/reads';
+import { jobDispatchDetails } from '../job-detail/job-dispatch-details';
 import { dispatchErrorMessage } from '@/lib/dispatch/types';
 import { getJobByNumber } from '@/lib/jobs/actions';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
@@ -109,6 +110,15 @@ export async function FieldWorkPackPage({
   );
 }
 
+/** Dispatch planning alone needs the fingerprint input behind the readiness checks. */
+function fieldLifecycleSnapshot(result: FieldWorkPackData['lifecycleResult']) {
+  if (!result.success) return null;
+  const { snapshot } = result;
+  if (!snapshot.readiness) return snapshot;
+  const { dimensions, unplannedReason } = snapshot.readiness;
+  return { ...snapshot, readiness: { dimensions, unplannedReason, snapshot: null } };
+}
+
 function jobSections(
   job: JobWithDetails,
   data: FieldWorkPackData,
@@ -134,9 +144,9 @@ function jobSections(
       key={job.id}
       jobId={job.id}
       jobTitle={job.title}
-      initialDispatchCards={dispatchCards}
+      initialDispatchCards={dispatchCards?.map(jobDispatchDetails)}
       initialDispatchError={dispatchResult.success ? null : dispatchErrorMessage(dispatchResult.error)}
-      lifecycleSnapshot={lifecycleResult.success ? lifecycleResult.snapshot : null}
+      lifecycleSnapshot={fieldLifecycleSnapshot(lifecycleResult)}
       readOnly={readOnly}
     />
   );

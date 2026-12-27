@@ -16,23 +16,24 @@ import { useServerAction } from '@/hooks/use-server-action';
 import { SectionError } from '@/components/ui/section-error';
 import { acknowledgeDispatch, challengeDispatch } from '@/lib/dispatch/actions';
 import { readInBackground } from '@/lib/data/background-read-client';
-import { dispatchErrorMessage, type EmployeeDispatchCard } from '@/lib/dispatch/types';
+import { dispatchErrorMessage } from '@/lib/dispatch/types';
 import { blocksFieldLifecycleActions, type FieldDispatchState } from '@/lib/dispatch/field-state';
 import { JobDispatchCard, JOB_DISPATCH_CARD_SKELETON } from './job-dispatch-card';
+import type { JobDispatchDetails } from './job-dispatch-details';
 import { useJobDispatchChallenge } from './use-job-dispatch-challenge';
 import { JobDispatchChallengeDialog } from './job-dispatch-challenge-dialog';
 import { jobSectionHeading } from '../shared/job-section-heading';
 
 type JobDispatchSectionProps = {
   jobId: string;
-  initialCards?: EmployeeDispatchCard[] | undefined;
+  initialCards?: JobDispatchDetails[] | undefined;
   initialError?: string | null;
   readOnly?: boolean;
   onBlockedChange?: (blocked: boolean) => void;
 };
 
 export function dispatchBlocksLifecycle(
-  cards: EmployeeDispatchCard[] | undefined,
+  cards: JobDispatchDetails[] | undefined,
   missing: Exclude<FieldDispatchState['status'], 'ready'>,
 ): boolean {
   return blocksFieldLifecycleActions({
@@ -54,9 +55,9 @@ function useJobDispatchCards({
   initialError: string | null;
   onBlockedChange: JobDispatchSectionProps['onBlockedChange'];
 }) {
-  const view = useLiveView<EmployeeDispatchCard[]>({
+  const view = useLiveView<JobDispatchDetails[]>({
     tables: ['planning_dispatches', 'planning_dispatch_recipients', 'planning_dispatch_acknowledgements'],
-    read: async ({ signal }): Promise<LiveViewResult<EmployeeDispatchCard[]>> => {
+    read: async ({ signal }): Promise<LiveViewResult<JobDispatchDetails[]>> => {
       const result = await readInBackground('job-dispatch-cards', { jobId }, signal);
       return result.success
         ? { ok: true, data: result.cards }
@@ -100,7 +101,7 @@ async function acknowledgeDispatchCard({
   setActionError,
   refresh,
 }: {
-  card: EmployeeDispatchCard;
+  card: JobDispatchDetails;
   runOnCard: ReturnType<typeof useBusyIds>['run'];
   setActionError: (error: DispatchActionError | null) => void;
   refresh: () => Promise<void>;
@@ -168,7 +169,7 @@ export function JobDispatchSection({
   });
 
   const handleAcknowledge = useCallback(
-    (card: EmployeeDispatchCard) => acknowledgeDispatchCard({ card, runOnCard, setActionError, refresh }),
+    (card: JobDispatchDetails) => acknowledgeDispatchCard({ card, runOnCard, setActionError, refresh }),
     [refresh, runOnCard],
   );
 

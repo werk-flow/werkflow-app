@@ -5,7 +5,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { PlainButton } from '@/components/ui/plain-button';
-import { useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+import { memo, useCallback, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronRight, FileText, Plus } from 'lucide-react';
 
@@ -177,7 +177,7 @@ function useOpenArtifact(initialArtifacts: WorkArtifactSummary[]) {
     draftDevice,
     setDraftDevice,
     select: setSelectedId,
-    create: () => setCreating(true),
+    create: useCallback(() => setCreating(true), []),
     restore: (draft: RestoredDraft) => {
       setRestoredDraft(draft);
       setCreating(true);
@@ -230,8 +230,8 @@ function useWorkArtifactsLiveView(
   });
 }
 
-/** The saved proofs under their heading; a stale list keeps „Neu“ usable. */
-function WorkArtifactList({
+/** Loading the draft and dialog code in the background does not change the saved proofs. */
+const WorkArtifactList = memo(function WorkArtifactList({
   artifacts,
   readOnly,
   isStale,
@@ -302,4 +302,4 @@ function WorkArtifactList({
       </StaleRegion>
     </section>
   );
-}
+});

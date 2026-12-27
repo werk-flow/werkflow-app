@@ -8,14 +8,15 @@ import { Button, BUTTON_TEXT_CLASS, BUTTON_VARIANTS } from '@/components/ui/butt
 import { ErrorText } from '@/components/ui/error-text';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { skeletonProps } from '@/components/ui/skeleton';
-import { DISPATCH_RECIPIENT_STATE_LABELS, type EmployeeDispatchCard } from '@/lib/dispatch/types';
+import { DISPATCH_RECIPIENT_STATE_LABELS } from '@/lib/dispatch/types';
 import { cn, formatBerlin, formatBerlinTime } from '@/lib/utils';
+import type { JobDispatchDetails } from './job-dispatch-details';
 
 const UNSCHEDULED_LABEL = 'Ohne festen Termin – bitte Rücksprache mit dem Büro.';
 const ACKNOWLEDGE_LABEL = 'Einsatz bestätigen';
 const CHALLENGE_LABEL = 'Rückfrage stellen';
 
-function formatCardSchedule(card: EmployeeDispatchCard): string {
+function formatCardSchedule(card: JobDispatchDetails): string {
   if (card.startAt) {
     const dateText = formatBerlin(card.startAt, 'weekdayDate');
     const timeText = formatBerlinTime(card.startAt);
@@ -30,17 +31,17 @@ function formatCardSchedule(card: EmployeeDispatchCard): string {
 }
 
 type JobDispatchCardProps = {
-  card: EmployeeDispatchCard;
+  card: JobDispatchDetails;
   primaryPendingDispatchId: string | undefined;
   readOnly: boolean;
   isCardBusy: (dispatchId: string) => boolean;
   actionError: { dispatchId: string; message: string } | null;
-  handleAcknowledge: (card: EmployeeDispatchCard) => Promise<void>;
+  handleAcknowledge: (card: JobDispatchDetails) => Promise<void>;
   onChallenge: () => void;
 };
 
 /** One visit of the list, set apart by a rule. */
-function dispatchCardFrame(children: ReactNode, card?: EmployeeDispatchCard) {
+function dispatchCardFrame(children: ReactNode, card?: JobDispatchDetails) {
   return (
     <div
       className="border-b py-3 last:border-b-0"
