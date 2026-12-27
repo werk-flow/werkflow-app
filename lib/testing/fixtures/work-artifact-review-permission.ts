@@ -61,7 +61,7 @@ type ReviewCase = {
   /** The default is a stored list, written after the exit was planned, with the leaver in it. */
   storedDefault?: boolean;
   /** A third person who holds the approval: as another Admin, or as the named holder in one of these states. */
-  colleague?: 'admin' | 'named' | 'named, left' | 'named, suspended';
+  colleague?: 'admin' | 'named' | 'named, left' | 'named, suspended' | 'named field' | 'named field on job';
   /** Null when the caller may review it. */
   refusal: Refusal | null;
   /** `Aufgaben` lists it although the caller may not review it: no holder may. */
@@ -151,6 +151,21 @@ const cases: ReviewCase[] = [
     author: 'employee',
     colleague: 'named',
     refusal: 'not_responsible',
+  },
+  {
+    name: 'Admin, named field holder assigned to the job',
+    caller: 'admin',
+    author: 'buero',
+    colleague: 'named field on job',
+    refusal: 'not_responsible',
+  },
+  {
+    name: 'Admin, named field holder cannot open the job',
+    caller: 'admin',
+    author: 'buero',
+    colleague: 'named field',
+    refusal: 'not_responsible',
+    listedForAdmin: true,
   },
   {
     name: 'Admin, named holder who left',
@@ -273,7 +288,7 @@ const cases: ReviewCase[] = [
 ];
 
 const world = installActionWorld({
-  projects: [{ id: projectId, organization_id: ORGANIZATION_A }],
+  projects: [{ id: projectId, organization_id: ORGANIZATION_A, name: 'Neubau' }],
   jobs: [
     {
       id: jobId,
@@ -419,7 +434,7 @@ function colleagueRows({ leaving, exitDate = plannedExit, colleague }: ReviewCas
         ...inA,
         id: 'member-colleague',
         user_id: colleagueId,
-        role: colleague === 'admin' ? 'admin' : 'buero',
+        role: colleague?.startsWith('named field') ? 'employee' : colleague === 'admin' ? 'admin' : 'buero',
       },
     ],
     records: [
@@ -458,9 +473,18 @@ function seed(reviewCase: ReviewCase): void {
   const access = { personnel_access_lifecycles: [], personnel_onboarding_requirements: [] };
   const colleague = colleagueRows(reviewCase);
   Object.assign(world.tables, {
-    job_assignments: reviewCase.assigned
-      ? [{ ...inA, id: 'assignment', job_id: jobId, user_id: CALLER_ID }]
-      : [],
+    job_assignments:
+      reviewCase.assigned || reviewCase.colleague === 'named field on job'
+        ? [
+            {
+              ...inA,
+              id: 'assignment',
+              job_id: jobId,
+              user_id: reviewCase.assigned ? CALLER_ID : colleagueId,
+              jobs: { ...inA, id: jobId, project_id: projectId },
+            },
+          ]
+        : [],
     work_artifacts: artifacts.map((rows) => rows.artifact),
     work_artifact_revisions: artifacts.map((rows) => rows.revision),
     organization_members: [
@@ -494,7 +518,10 @@ const { getWorkArtifactDetail, recordWorkArtifactAction } = await import('@/lib/
 const { deriveWorkArtifactTasks } = await import('@/lib/attention/work-tasks');
 
 /** Whether the caller's `Aufgaben` list the review of the case's Arbeitsnachweis. */
-async function listsReviewTask({ caller, author, namedHolder, leaving, ...reviewCase }: ReviewCase) {
+async function listsReviewTask(
+  { caller, author, namedHolder, leaving, ...reviewCase }: ReviewCase,
+  onProject = false,
+) {
   const { artifact } = ownRows(
     author === 'self' ? CALLER_ID : authorId,
     reviewCase.kind ?? 'work_report',
@@ -507,7 +534,7 @@ async function listsReviewTask({ caller, author, namedHolder, leaving, ...review
     {
       own_record_id: callerRecordId,
       due_defects: [],
-      artifacts: [artifact],
+      artifacts: [onProject ? { ...artifact, job_id: null, project_id: projectId } : artifact],
       approvals: mayHold
         ? {
             time_entries_wait: false,
@@ -546,11 +573,21 @@ for (const reviewCase of cases) {
   const read = await getWorkArtifactDetail(artifactId);
   assert.ok(read.success, `${name}: ${JSON.stringify(read)}`);
   assert.equal(read.artifact.canReview, refusal === null, `${name}: what the detail offers`);
+  const fieldHolder = reviewCase.colleague?.startsWith('named field');
+  if (reviewCase.caller !== 'employee' && !fieldHolder) world.failingTables.add('job_assignments');
   assert.equal(
     await listsReviewTask(reviewCase),
     refusal === null || reviewCase.listedForAdmin === true,
     `${name}: what Aufgaben lists`,
   );
+  world.failingTables.delete('job_assignments');
+  if (fieldHolder) {
+    assert.equal(
+      await listsReviewTask(reviewCase, true),
+      reviewCase.listedForAdmin === true,
+      `${name}: project review`,
+    );
+  }
   for (const step of REVIEW_STEPS) {
     const result = await review({ artifactId, revisionId }, step);
     assert.equal(result.success, refusal === null, `${name}: ${step}`);

@@ -11,6 +11,7 @@ import {
   findEffectiveResponsibilityHolder,
   loadResponsibilityRuntimeState,
 } from '@/lib/responsibilities/server';
+import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
 import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import type { Tables } from '@werkflow/database-types';
@@ -153,33 +154,13 @@ function reviewTarget(
     : { leads: false, targetHref };
 }
 
-/**
- * Whether `Aufgaben` lists the review of this author's submitted revision for
- * the viewer: to who may do it, and to every Admin while no holder of the
- * approval may, so that it never waits unseen. That fallback only lists the
- * task; `authorizeReviewer` decides who approves. Without `holdersFor` the
- * viewer holds no approval.
- */
-function listsReview(
-  context: ActionContext,
-  authorId: string,
-  holdersFor: ReturnType<typeof reviewHolders> | null,
-  viewer: { leads: boolean; canAccessTarget: boolean },
-): boolean {
-  const holders = holdersFor ? holdersFor(authorId) : [];
-  if (canAdminister(context.role) && !holders?.length) return true;
-  if (!holders || authorId === context.userId) return false;
-  return (
-    viewer.leads || (viewer.canAccessTarget && holders.some((holder) => holder.userId === context.userId))
-  );
-}
-
+type ReviewHolders = EffectiveResponsibilityHolder[] | null;
 type AttentionTargets = NonNullable<Awaited<ReturnType<typeof readWorkArtifactAttentionTargets>>>;
 
 function toWorkArtifactTasks(
   context: ActionContext,
   isManager: boolean,
-  holdersFor: ReturnType<typeof reviewHolders> | null,
+  holdersByRevision: ReadonlyMap<string, ReviewHolders>,
   artifacts: WorkArtifactAttentionRow[],
   revisionRows: WorkArtifactRevisionAttentionRow[],
   defectRows: WorkDefectAttentionRow[],
@@ -206,11 +187,15 @@ function toWorkArtifactTasks(
         ? assignedJobIds.has(artifact.job_id)
         : artifact.project_id !== null && assignedProjectIds.has(artifact.project_id));
 
+    const holders = holdersByRevision.get(revision.id) ?? null;
     const { leads, targetHref } = reviewTarget(artifact, job, project, leadScope, canAccessTarget);
-    if (
-      artifact.status === 'submitted' &&
-      listsReview(context, revision.created_by, holdersFor, { leads, canAccessTarget })
-    ) {
+    // Every Admin sees a review no holder can reach. Only `authorizeReviewer` decides who approves.
+    const fallback = canAdminister(context.role) && !holders?.length;
+    const mayReview =
+      holders &&
+      revision.created_by !== context.userId &&
+      (leads || (canAccessTarget && holders.some((holder) => holder.userId === context.userId)));
+    if (artifact.status === 'submitted' && (fallback || mayReview)) {
       tasks.push({
         sourceType: 'work_artifact_review',
         sourceId: artifact.id,
@@ -284,6 +269,36 @@ async function visibleWaitingArtifacts(
   return artifacts.filter((artifact) => visibleIds.has(artifact.id));
 }
 
+async function readHolderAssignments(admin: AdminClient, orgId: string, filters: string[]) {
+  const { data, error } = await readInBatches(
+    filters,
+    (batch) =>
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('job_assignments')
+            .select('user_id, job_id, jobs!inner(project_id)')
+            .eq('organization_id', orgId)
+            .eq('jobs.organization_id', orgId)
+            .or(batch.join(','), { referencedTable: 'jobs' })
+            .order('id')
+            .range(from, to),
+        LIST_ROW_CAP,
+      ),
+    'text',
+  );
+  if (error) {
+    logError('Failed to load review holder assignments', error);
+    return null;
+  }
+  return new Set(
+    data.flatMap(({ user_id, job_id, jobs }) => [
+      `id.eq.${job_id}:${user_id}`,
+      `project_id.eq.${jobs.project_id}:${user_id}`,
+    ]),
+  );
+}
+
 export async function deriveWorkArtifactTasks(
   context: ActionContext,
   first: Pick<AttentionFirstSets, 'artifacts' | 'due_defects' | 'approvals' | 'own_record_id'>,
@@ -322,10 +337,31 @@ export async function deriveWorkArtifactTasks(
     readWorkArtifactTaskFacts(admin, context, isManager, artifacts),
   ]);
   if (!responsibilities || !facts) return { tasks: [], failed: true };
+  const holdersFor = responsibilities === 'none' ? null : reviewHolders(responsibilities);
+  const holdersByRevision = new Map<string, ReviewHolders>(
+    facts.revisions.map(({ id, created_by }) => [id, holdersFor ? holdersFor(created_by) : []]),
+  );
+  if (canAdminister(context.role) && responsibilities !== 'none') {
+    // Office holders can open every job. Only field holders need an assignment to this work.
+    const isFieldHolder = ({ userId }: EffectiveResponsibilityHolder) =>
+      responsibilities.roleByUser.get(userId) === 'employee';
+    const fieldOnly = artifacts.flatMap(({ status, current_revision_id: id, job_id, project_id }) => {
+      if (status !== 'submitted' || !id) return [];
+      const holders = holdersByRevision.get(id);
+      if (!holders?.length || !holders.every(isFieldHolder)) return [];
+      return [{ id, holders, target: job_id ? `id.eq.${job_id}` : `project_id.eq.${project_id}` }];
+    });
+    const filters = fieldOnly.map((row) => row.target);
+    const assigned = await readHolderAssignments(admin, context.orgId, filters);
+    if (!assigned) return { tasks: [], failed: true };
+    for (const { id, holders, target } of fieldOnly) {
+      if (!holders.some(({ userId }) => assigned.has(`${target}:${userId}`))) holdersByRevision.set(id, []);
+    }
+  }
   const tasks = toWorkArtifactTasks(
     context,
     isManager,
-    responsibilities === 'none' ? null : reviewHolders(responsibilities),
+    holdersByRevision,
     artifacts,
     facts.revisions,
     first.due_defects,
