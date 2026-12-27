@@ -13,7 +13,13 @@ export function WorkerStartCurrent({ assignment }: { assignment: FieldSyncTodayA
   const { href, place } = workerStartRow(assignment);
   const { window: scheduled, route, call } = currentVisitDetails(assignment);
   return (
-    <section className="rounded-lg bg-panel p-4 text-action wrap-anywhere md:px-5 md:py-4.5">
+    <section
+      className="rounded-lg bg-panel text-action wrap-anywhere"
+      style={{
+        paddingInline: 'clamp(calc(var(--spacing) * 4), 2.25cqw, calc(var(--spacing) * 5))',
+        paddingBlock: 'clamp(calc(var(--spacing) * 4), 2cqw, calc(var(--spacing) * 4.5))',
+      }}
+    >
       <div
         className={cn(
           'mb-2 flex flex-wrap items-center gap-2 font-semibold',

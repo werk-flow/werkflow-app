@@ -44,7 +44,7 @@ function einsatzRow(assignment: FieldSyncTodayAssignment, current: boolean, now:
   );
   return (
     <li key={assignment.jobId} className={cn(!current && 'border-b last:border-b-0')}>
-      <div className="-mx-3">
+      <div style={{ marginInline: 'calc(var(--spacing) * -3)' }}>
         <Button asChild size="choice" variant="ghost" className={dayRowClass(current)}>
           <Link href={href} prefetch={false} data-row-id={assignment.jobId}>
             <span className="shrink-0 text-action tabular-nums" style={DAY_TIME_TRACK}>

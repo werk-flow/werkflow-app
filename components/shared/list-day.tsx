@@ -4,14 +4,19 @@ import { statusMarkColor } from '@/components/auftraege/status-classes';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
+const sectionGap = 'clamp(calc(var(--spacing) * 6), 4cqw, calc(var(--spacing) * 7.5))';
+
 /** The on-call read starts independently, even while the other three parts load. */
 export function ListDay({ children, onCall }: { children: ReactNode; onCall: ReactNode }) {
   return (
     <div className="@container mx-auto" style={{ maxWidth: 'calc(var(--spacing) * 410)' }}>
       <div
-        className="grid grid-cols-1 items-start @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @7xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.85fr)]"
+        className="grid grid-cols-1 items-start"
         style={{
-          gridTemplateRows: 'auto auto 1fr',
+          // Fill four rows downwards. Each full-height part starts a new column after it.
+          gridAutoFlow: 'column',
+          gridTemplateRows: 'auto auto auto 1fr',
+          gridAutoColumns: 'minmax(0, 1fr) minmax(0, 0.85fr)',
           columnGap: 'clamp(calc(var(--spacing) * 9), 3cqw, calc(var(--spacing) * 10))',
         }}
       >
@@ -34,8 +39,15 @@ export function ListDayParts({
 }) {
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-6 pb-6 md:gap-7.5 @4xl:row-span-3">{now}</div>
-      <div className="min-w-0 pb-6 md:pb-7.5 @7xl:row-span-3">{schedule}</div>
+      <div
+        className="flex min-w-0 flex-col @4xl:row-span-4"
+        style={{ gap: sectionGap, paddingBottom: sectionGap }}
+      >
+        {now}
+      </div>
+      <div className="min-w-0 @7xl:row-span-4" style={{ paddingBottom: sectionGap }}>
+        {schedule}
+      </div>
       <div className="min-w-0">{personal}</div>
     </>
   );
