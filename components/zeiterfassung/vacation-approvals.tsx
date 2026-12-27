@@ -134,7 +134,8 @@ export function VacationApprovals({
           }}
         />
       )}
-      {approvedSlot ? createPortal(approvedSection, approvedSlot) : approvedSection}
+      {approvedSlot !== null &&
+        (approvedSlot ? createPortal(approvedSection, approvedSlot) : approvedSection)}
       {reasonDialog.mode !== 'closed' && (
         <VacationDecisionReasonDialog
           {...reasonDialogCopy(reasonDialog)}

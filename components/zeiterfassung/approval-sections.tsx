@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import type { OrgRole } from '@/lib/roles';
+import { ApprovalListSkeleton } from './vacation-approvals-layout';
 import { TimeCorrectionRequests } from './time-correction-requests';
 import { PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
 
@@ -45,7 +46,11 @@ export function ApprovalSections({
           />
         </>
       )}
-      {canApproveTime && canApproveLeave && <div className="contents" ref={setApprovedSlot} />}
+      {canApproveTime && canApproveLeave && (
+        <div className="contents" ref={setApprovedSlot}>
+          {!approvedSlot && <ApprovalListSkeleton pending={false} />}
+        </div>
+      )}
     </div>
   );
 }

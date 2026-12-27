@@ -68,17 +68,14 @@ export function vacationApprovedBanner(personName: string): string {
   return `Der Urlaubsantrag von ${personName} wurde genehmigt.`;
 }
 
-/** The approval card's approve action for one person's request. */
+/** The approval row's approve action for one person's request. */
 export function approveVacationButton(page: Page, personName: string): Locator {
   return page.getByRole('button', { name: `Urlaubsantrag von ${personName} genehmigen` });
 }
 
-/** The approval card's reject action for one person's request; it opens the reason dialog. */
+/** The approval row's reject action for one person's request; it opens the reason dialog. */
 export function rejectVacationButton(page: Page, personName: string): Locator {
-  // The approvals render a card list and a table; only the layout of the current width is visible.
-  return page
-    .getByRole('button', { name: `Urlaubsantrag von ${personName} ablehnen` })
-    .filter({ visible: true });
+  return page.getByRole('button', { name: `Urlaubsantrag von ${personName} ablehnen` });
 }
 
 /** The reason dialog of a rejection. */
@@ -189,7 +186,7 @@ export async function openVacationApprovals(page: Page): Promise<void> {
 export async function approveVacationRequestFor(page: Page, personName: string): Promise<void> {
   await openVacationApprovals(page);
   const approve = approveVacationButton(page, personName);
-  // The card leaves with the click, before the server answers. The banner is
+  // The row leaves with the click, before the server answers. The banner is
   // the confirmation; callers read the persisted request where they need it.
   await expectBannerAfter(page, vacationApprovedBanner(personName), () => approve.click());
   await expect(approve).toHaveCount(0);
@@ -223,13 +220,7 @@ export async function cancelApprovedVacationFor(
       name: `Genehmigten Urlaub von ${personName} stornieren`,
     })
     .click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: 'Genehmigten Urlaub stornieren' })).toBeVisible();
-  await dialog.locator('#vacation-decision-reason').fill(reason);
-  await expectBannerAfter(page, `Der Urlaub von ${personName} wurde storniert.`, () =>
-    dialog.getByRole('button', { name: SHARED_COPY.action.cancelRecord, exact: true }).click(),
-  );
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await confirmVacationCancellation(page, personName, reason);
 }
 
 // Cancels one specific approved vacation when a person has several approved
@@ -243,12 +234,17 @@ export async function cancelApprovedVacationForRangeText(
 ): Promise<void> {
   await openVacationApprovals(page);
   await page
-    .locator('[data-slot="card"]')
+    .getByRole('region', { name: 'Genehmigter Urlaub', exact: true })
+    .getByRole('listitem')
     .filter({ hasText: rangeText })
     .getByRole('button', {
       name: `Genehmigten Urlaub von ${personName} stornieren`,
     })
     .click();
+  await confirmVacationCancellation(page, personName, reason);
+}
+
+async function confirmVacationCancellation(page: Page, personName: string, reason: string): Promise<void> {
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Genehmigten Urlaub stornieren' })).toBeVisible();
   await dialog.locator('#vacation-decision-reason').fill(reason);
