@@ -19,7 +19,7 @@ Browserbase is the default tool for deep WerkFlow research: a run of many search
 
 Every query, URL and page goes to a third party and into model context.
 
-- Open public pages only. Never open staging, PROD, a preview deployment, a WerkFlow app URL, a page behind our credentials, or a page with customer or personal data. WerkFlow's public website is fine.
+- Open public pages only. Never open staging, production, any prerelease deployment, WerkFlow app URLs, authenticated pages or pages with customer or personal data. WerkFlow's public website is fine.
 - Write queries from public facts only. A query never holds a customer, a person, an address, a phone number, a price we quoted, a beta partner detail, or an unpublished plan or number. Ask "Heizlastberechnung Software Vergleich", never a question that names the beta partner or a customer.
 - The wrapper refuses some of this: WerkFlow, Supabase, R2, local and IP hosts, and e-mail addresses, phone numbers and IBANs in a query or a domain filter. It checks only the address you name: a redirect or a link you click is yours to judge. Its check is a backstop. The rule above is wider, and it is yours to keep.
 
