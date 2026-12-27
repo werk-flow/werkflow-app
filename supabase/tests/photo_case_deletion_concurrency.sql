@@ -1,5 +1,6 @@
--- One person makes an Auftrag of a sent case while another one deletes it (werk-flow/werkflow-planning#1279). Both
--- lock the case's Anfrage, so the first one wins whole and the other one is refused with the reason.
+-- One person makes an Auftrag of a sent case, or notes a follow-up to its Anfrage, while another one deletes the case
+-- (werk-flow/werkflow-planning#1279). Each locks the Anfrage, so the first one wins whole and the other one is refused
+-- with the reason.
 --
 -- The sessions need committed rows, so this file writes one synthetic organization through dblink connections and
 -- deletes it at the start (a run that broke off) and at the end. The main session only orchestrates and rolls back.
@@ -40,17 +41,25 @@ begin
   insert into public.automation_releases (organization_id) values ('12790000-0000-4000-8000-000000000010');
   insert into public.clients (id, organization_id, name) values
   ('12790000-0000-4000-8000-000000000020', '12790000-0000-4000-8000-000000000010', 'Rita Sommer');
-  -- 40: the Auftrag comes first; 41: the deletion comes first.
+  -- 40: the Auftrag comes first; 42: the follow-up comes first; 41 and 43: the deletion comes first.
   insert into public.client_requests (id, organization_id, summary, client_id) values
   ('12790000-0000-4000-8000-000000000040', '12790000-0000-4000-8000-000000000010', 'Heizung bleibt kalt',
    '12790000-0000-4000-8000-000000000020'),
   ('12790000-0000-4000-8000-000000000041', '12790000-0000-4000-8000-000000000010', 'Hahn tropft',
+   '12790000-0000-4000-8000-000000000020'),
+  ('12790000-0000-4000-8000-000000000042', '12790000-0000-4000-8000-000000000010', 'Bad wird nicht warm',
+   '12790000-0000-4000-8000-000000000020'),
+  ('12790000-0000-4000-8000-000000000043', '12790000-0000-4000-8000-000000000010', 'Heizkörper gluckert',
    '12790000-0000-4000-8000-000000000020');
   insert into public.photo_cases (id, organization_id, customer_name, attempt_key, received_at, request_id) values
   ('12790000-0000-4000-8000-000000000050', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
    gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000040'),
   ('12790000-0000-4000-8000-000000000051', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
-   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000041');
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000041'),
+  ('12790000-0000-4000-8000-000000000052', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000042'),
+  ('12790000-0000-4000-8000-000000000053', '12790000-0000-4000-8000-000000000010', 'Rita Sommer',
+   gen_random_uuid(), now(), '12790000-0000-4000-8000-000000000043');
 end $$
 $setup$);
 select dblink_exec(session, 'set role service_role') from unnest(array['case_race_first', 'case_race_second']) session;
@@ -64,6 +73,11 @@ create function pg_temp.conversion(p_request text) returns text language sql as 
     '{"title": "Heizung", "job_number": "RENNEN-%2$s", "client_id": "12790000-0000-4000-8000-000000000020"}',
     '{}', current_date, '{}', '[]', '{}', 'fingerprint', null, null, false, null, false)).id::text$call$,
     p_request, right(p_request, 2));
+$$;
+create function pg_temp.follow_up(p_request text) returns text language sql as $$
+  select format($call$select (public.create_client_follow_up('12790000-0000-4000-8000-000000000010',
+    '12790000-0000-4000-8000-000000000020', 'Zurückrufen', null, '12790000-0000-4000-8000-000000000001',
+    now(), 'request', %L, '12790000-0000-4000-8000-000000000001')).id::text$call$, p_request);
 $$;
 create function pg_temp.deletion(p_case text) returns text language sql as $$
   select format($call$select public.delete_photo_case('12790000-0000-4000-8000-000000000002',
@@ -97,6 +111,10 @@ select pg_temp.expect_first_wins('the Auftrag first', pg_temp.conversion('127900
   pg_temp.deletion('12790000-0000-4000-8000-000000000050'), 'photo_case_has_work');
 select pg_temp.expect_first_wins('the deletion first', pg_temp.deletion('12790000-0000-4000-8000-000000000051'),
   pg_temp.conversion('12790000-0000-4000-8000-000000000041'), 'request_not_found');
+select pg_temp.expect_first_wins('the follow-up first', pg_temp.follow_up('12790000-0000-4000-8000-000000000042'),
+  pg_temp.deletion('12790000-0000-4000-8000-000000000052'), 'photo_case_in_use');
+select pg_temp.expect_first_wins('the deletion before a follow-up', pg_temp.deletion('12790000-0000-4000-8000-000000000053'),
+  pg_temp.follow_up('12790000-0000-4000-8000-000000000043'), 'follow-up request source mismatch');
 
 do $$
 declare
@@ -104,14 +122,16 @@ declare
 begin
   select value into v_left from dblink('case_race_setup', $read$
     select concat_ws(' | ',
-      (select string_agg(right(photo_case.id::text, 2), ',') from public.photo_cases photo_case
+      (select string_agg(right(photo_case.id::text, 2), ',' order by photo_case.id) from public.photo_cases photo_case
         where photo_case.organization_id = '12790000-0000-4000-8000-000000000010'),
-      (select string_agg(right(request.id::text, 2) || ' ' || request.status, ',') from public.client_requests request
-        where request.organization_id = '12790000-0000-4000-8000-000000000010'),
+      (select string_agg(right(request.id::text, 2) || ' ' || request.status, ',' order by request.id)
+        from public.client_requests request where request.organization_id = '12790000-0000-4000-8000-000000000010'),
       (select string_agg(job.job_number, ',') from public.jobs job
-        where job.organization_id = '12790000-0000-4000-8000-000000000010'))
+        where job.organization_id = '12790000-0000-4000-8000-000000000010'),
+      (select string_agg(right(follow_up.source_id::text, 2), ',') from public.client_follow_ups follow_up
+        where follow_up.organization_id = '12790000-0000-4000-8000-000000000010'))
   $read$) as answer(value text);
-  if v_left is distinct from '50 | 40 umgewandelt | RENNEN-40' then
+  if v_left is distinct from '50,52 | 40 umgewandelt,42 offen | RENNEN-40 | 42' then
     raise exception 'both people had their way, or neither: %', v_left;
   end if;
 end $$;
