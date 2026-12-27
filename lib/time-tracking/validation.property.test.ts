@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { ALL_TIME } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { legacyBookingGaps } from '@/lib/time-accounts/legacy-projection';
 import { compareTimeEntries } from './entry-order';
 import type { TimeEntry, TimeEntryType } from './types';
 import type { TimeValidationCode } from './validation-messages';
@@ -182,7 +182,7 @@ describe('A manual pair of clock-in and clock-out', () => {
           if (!validateManualEntries(recorded, pair).valid) return;
           const added = pair.map(({ entryType, timestamp }) => extra(base, entryType, Date.parse(timestamp)));
           const taken = [...recorded, ...added].sort(compareTimeEntries);
-          if (hasUnclosedLegacySequence(taken, ALL_TIME)) return;
+          if (legacyBookingGaps(taken, ALL_TIME).missingEnd) return;
           const { week, zeitkonto } = minutesOf(taken);
           expect(week).toEqual(zeitkonto);
         },

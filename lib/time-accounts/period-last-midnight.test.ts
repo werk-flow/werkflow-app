@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  corrected,
+  correctOlder,
   LIVE_RECORD,
   LIVE_USER,
   liveSession,
@@ -52,7 +54,7 @@ if (ownProcess)
         [],
       ],
       [
-        'a break after which work goes on',
+        'a break followed by an unmatched clock-out the next day',
         older(
           ['clock_in', at('20:00')],
           ['break_start', at('23:00')],
@@ -90,6 +92,18 @@ if (ownProcess)
         expect([next.work / 60, next.rest, next.blocked]).toEqual([workAfter, 0, blockedAfter]);
       },
     );
+
+    test('deleting the morning end leaves no open start from the preceding period’s midnight break end', async () => {
+      const night = older(
+        ['clock_in', at('20:00')],
+        ['break_start', at('23:00')],
+        ['break_end', MIDNIGHT],
+        ['clock_out', at('02:00', 1)],
+      );
+      const repaired = corrected(night, (time) => correctOlder(time, 'older-3', null));
+      const next = await prepareLiveTime(repaired, NEXT_DAYS);
+      expect([next.work, next.rest, next.blocked]).toEqual([0, 0, []]);
+    });
 
     test('work whose end is missing before a break until the last midnight blocks the period', async () => {
       const time = older(

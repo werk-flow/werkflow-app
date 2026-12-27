@@ -58,8 +58,8 @@ export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): TimeE
  * clock-in, and an added break names no segment.
  *
  * `entries` holds these sessions, the older entries and the correction facts in one time order. An
- * end at the window's first midnight is among them, since a break end there starts work; other times
- * at the window's end are not. `uncorrected` holds the segments of all other sessions, unchanged.
+ * end at the window's first midnight is among them and belongs to the preceding day. A start at
+ * the window's last midnight lies outside it. `uncorrected` holds the segments of all other sessions, unchanged.
  * `segments` must reach over whole days of the window: a part left out leaves its session open.
  */
 export function readCorrectedSessions<Segment extends CanonicalSegment>(

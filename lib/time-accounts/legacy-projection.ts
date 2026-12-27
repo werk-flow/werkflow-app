@@ -1,39 +1,32 @@
+import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { approvedInOrder, timeStartedAt } from './legacy-intervals';
 
-type Period = { startInstant: string; endInstant: string };
-
-/**
- * Whether time that starts in the period lacks its end: a missing clock-out, or a start that a
- * missing or removed entry left behind (`timeStartedAt`). An evening before the period counts there.
- */
-export function hasUnclosedLegacySequence(
-  entries: readonly TimeEntry[],
-  { startInstant, endInstant }: Period,
-): boolean {
-  return approvedInOrder(entries).some((entry, index, approved) => {
-    const at = Date.parse(entry.timestamp);
-    if (at < Date.parse(startInstant) || at >= Date.parse(endInstant)) return false;
-    return timeStartedAt(approved, index) === 'open';
-  });
-}
-
-/** Whether a clock-out ends nothing: no time of its Berlin day runs into it. A second one at the same instant is no gap. */
+/** A second clock-out at the same instant is no gap. */
 function lacksItsStart(end: TimeEntry, previous: TimeEntry | undefined): boolean {
-  if (end.entryType !== 'clock_out') return false;
   if (!previous || entryBusinessDate(previous) !== entryBusinessDate(end)) return true;
   return previous.entryType === 'clock_out' && Date.parse(previous.timestamp) !== Date.parse(end.timestamp);
 }
 
-/** Whether a clock-out on a day of the period has no start on that day; one at the last midnight closes the last day. */
-export function hasClockOutWithoutStart(
+/** A midnight end belongs to the day it closes. It never opens time in the next period. */
+export function legacyBookingGaps(
   entries: readonly TimeEntry[],
-  { startInstant, endInstant }: Period,
-): boolean {
-  return approvedInOrder(entries).some((entry, index, approved) => {
+  { startInstant, endInstant }: { startInstant: string; endInstant: string },
+): { missingStart: boolean; missingEnd: boolean } {
+  const approved = approvedInOrder(entries);
+  const start = Date.parse(startInstant);
+  const end = Date.parse(endInstant);
+  const missingEnd = approved.some((entry, index) => {
     const at = Date.parse(entry.timestamp);
-    if (at <= Date.parse(startInstant) || at > Date.parse(endInstant)) return false;
-    return lacksItsStart(entry, approved[index - 1]);
+    if (at < start || at >= end) return false;
+    if (at === start && entryBusinessDate(entry) < formatBerlinLocalDate(startInstant)) return false;
+    return timeStartedAt(approved, index) === 'open';
   });
+  const missingStart = approved.some((entry, index) => {
+    if (entry.entryType !== 'clock_out') return false;
+    const at = Date.parse(entry.timestamp);
+    return at > start && at <= end && lacksItsStart(entry, approved[index - 1]);
+  });
+  return { missingStart, missingEnd };
 }

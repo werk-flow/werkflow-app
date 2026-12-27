@@ -75,7 +75,7 @@ export function getBerlinInstant(localDateTime: string): string {
   return resolved.instant.toISOString();
 }
 
-/** Where recorded time is read from: one day before the period, so time over its first midnight pairs. */
+/** The first day's rest check needs the preceding day's last end. */
 function dayBeforePeriod(bounds: PeriodBounds): string {
   return getBerlinInstant(`${addLocalDays(bounds.start, -1)}T00:00`);
 }

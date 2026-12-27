@@ -20,7 +20,7 @@ import {
 } from '@/lib/testing/fixtures/recorded-days';
 import { ALL_TIME, MINUTE_MS, oracleBerlinDate } from '@/lib/testing/time-correction-arbitraries';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
-import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { legacyBookingGaps } from '@/lib/time-accounts/legacy-projection';
 import { openFactOf, runningActivity } from '@/lib/time-corrections/projection';
 import type { TimeSegmentFact } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
@@ -290,7 +290,7 @@ describe('Accepted corrections of days that miss an end', () => {
         fc.boolean(),
         (time, draws, batch) => {
           for (const day of daysOf(correct(time, draws, batch)))
-            if (!hasUnclosedLegacySequence(day, ALL_TIME))
+            if (!legacyBookingGaps(day, ALL_TIME).missingEnd)
               expect(weekMinutes(day)).toEqual(accountMinutes(day));
         },
       ),

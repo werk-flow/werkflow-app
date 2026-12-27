@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  addTime,
   corrected,
+  correctOlder,
   LIVE_RECORD,
   LIVE_USER,
   liveSession,
@@ -98,8 +100,13 @@ if (ownProcess)
       },
     );
 
-    test('deleting both entries and adding the night in one correction counts it whole', async () => {
-      const repaired = addedNight({ segments: [], applications: [] });
+    test('after deleting both entries, adding the night in one correction counts both days', async () => {
+      const repaired = corrected(
+        night,
+        (time) => correctOlder(time, 'older-0', null),
+        (time) => correctOlder(time, 'older-1', null),
+        (time) => addTime(time, at('20:00'), [{ activity: WORK, until: at('04:00', 1) }]),
+      );
       expect(weekSeconds(repaired, DAYS)).toEqual({ work: 480 * 60, rest: 0 });
       const { work, blocked } = await prepareLiveTime(repaired);
       expect([work / 60, blocked]).toEqual([480, []]);

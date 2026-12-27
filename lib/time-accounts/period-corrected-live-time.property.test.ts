@@ -503,7 +503,7 @@ if (ownProcess)
       ['its end on the next day does not count', [['clock_out', at('01:00', 1)]]],
       ['its work has no end', []],
     ] satisfies Array<[string, Array<[TimeEntryType, number]>]>)(
-      'an older break end at the midnight before the period starts work of the day before: %s',
+      'an older break end at the first midnight belongs to the preceding day: %s',
       async (_name, end) => {
         const older = olderTime([
           ['clock_in', at('21:00', -1)],

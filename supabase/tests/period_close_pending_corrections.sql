@@ -290,18 +290,29 @@ exception when others then
 end;
 $$;
 
--- July's fingerprint as 20270111100007 built it, for a month without school days and standby rules.
-create function pg_temp.july_fingerprint_before() returns text language sql as $$
-  select encode(extensions.digest(jsonb_build_object(
+-- This fixture has no school days, standby rules, earlier employments or closures.
+create function pg_temp.month_fingerprint_before(p_start date, p_end date, p_extra jsonb default '{}')
+returns text language sql as $$
+  select encode(extensions.digest((jsonb_build_object(
     'period_sources', app_private.compute_p1_23_source_fingerprint_base(
-      '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31'),
+      '11730000-0000-4000-8000-000000000010', p_start, p_end),
     'holiday_settings', coalesce((
       select jsonb_build_object('holiday_region', holiday_region, 'holiday_region_history', holiday_region_history)
       from public.organization_settings where organization_id = '11730000-0000-4000-8000-000000000010'
     ), '{}'::jsonb),
     'closure_days', '[]'::jsonb
-  )::text, 'sha256'), 'hex');
+  ) || p_extra)::text, 'sha256'), 'hex');
 $$;
+
+-- Omit only older_break_ends so the July cases still test that part in isolation.
+create function pg_temp.july_fingerprint_before() returns text language sql as $$
+  select pg_temp.month_fingerprint_before('2026-07-01', '2026-07-31',
+    jsonb_build_object('older_day_ends', jsonb_agg(id order by id)))
+  from public.time_entries
+  where organization_id = '11730000-0000-4000-8000-000000000010'
+    and status = 'approved' and timestamp >= '2026-06-30 00:00+02' and timestamp < '2026-08-02 00:00+02';
+$$;
+
 grant execute on all functions in schema pg_temp to service_role;
 
 set local role service_role;
@@ -406,6 +417,48 @@ begin
 end;
 $$;
 
+savepoint older_night;
+
+-- The same rows gave an older night eight hours before the one-day rule.
+-- Only the fingerprint on the prepared calculation comes from the old rule.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
+  v_period uuid;
+  v_before text;
+  v_answer text;
+begin
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31')
+    is distinct from pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31') then
+    raise exception 'August without older entries changed its fingerprint';
+  end if;
+
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_in', '2026-08-20 20:00+02', true, 'approved'),
+    (v_employee, v_org, 'clock_out', '2026-08-21 04:00+02', true, 'approved');
+  v_before := pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31');
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31')
+    is not distinct from v_before then
+    raise exception 'August with an older night kept its old fingerprint';
+  end if;
+
+  v_period := pg_temp.prepare_month('2026-08-01');
+  set local role postgres;
+  set local session_replication_role = replica;
+  update public.time_period_calculations set source_fingerprint = v_before
+  where id = (select current_calculation_id from public.time_periods where id = v_period);
+  set local session_replication_role = origin;
+  set local role service_role;
+  v_answer := pg_temp.close_month(v_period);
+  if v_answer is distinct from 'stale_calculation' then
+    raise exception 'August prepared with an older night answered %', v_answer;
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
+
 -- An older approved break end in the month or on the day before it changes the
 -- month's fingerprint. A month without one keeps the fingerprint it had.
 do $$
@@ -433,7 +486,7 @@ begin
         '11730000-0000-4000-8000-000000000010', '2026-07-01', '2026-07-31') = pg_temp.july_fingerprint_before();
       raise exception 'rolled back';
     exception when others then
-      if sqlerrm <> 'rolled back' then raise; end if;
+      if sqlerrm is distinct from 'rolled back' then raise; end if;
     end;
     if v_is_same is distinct from v_case.expected_same then
       v_wrong := v_wrong || format('%s: the fingerprint is the one from before: %s', v_case.label, v_is_same);

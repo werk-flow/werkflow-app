@@ -4,7 +4,7 @@ import type { TimeCorrectionApplicationProjection } from '@/lib/time-corrections
 import { correctedEntriesInWindow } from '@/lib/time-corrections/projection';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 
-import { hasUnclosedLegacySequence } from './legacy-projection';
+import { legacyBookingGaps } from './legacy-projection';
 
 const organizationId = '10000000-0000-0000-0000-000000000001';
 const userId = '10000000-0000-0000-0000-000000000002';
@@ -76,10 +76,10 @@ describe('legacy time-account period projection', () => {
 
     expect(projected.map((entry) => entry.id)).toEqual([augustClockIn.id]);
     expect(
-      hasUnclosedLegacySequence(projected, {
+      legacyBookingGaps(projected, {
         startInstant: new Date(AUGUST.fromMs).toISOString(),
         endInstant: new Date(AUGUST.toMs + 1).toISOString(),
-      }),
+      }).missingEnd,
     ).toBe(true);
   });
 

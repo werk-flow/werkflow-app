@@ -3,7 +3,6 @@
 // than a minute never shows as a „08:15–08:15“ row.
 import { expect, test } from 'bun:test';
 import { resolveBerlinWallTime } from '@werkflow/domain/berlin';
-import { isMomentaryInterval } from '@werkflow/domain/activity-intervals';
 import { isMomentary, jobActivityIntervals, jobIntervalEntries } from './activity-intervals';
 import { activityDays } from './activity-days';
 import { intervalDurationLabel } from './activity-interval-labels';
@@ -143,30 +142,34 @@ test.each([
       entry('back', 'clock_in', '2026-09-17T10:00', jobX),
       entry('out', 'clock_out', '2026-09-17T12:00', null),
     ],
+    [],
+    120,
   ],
   [
     'a break end',
     [
       entry('in', 'clock_in', '2026-09-17T07:00', jobX),
-      entry('pause', 'break_start', '2026-09-17T08:00', null),
+      entry('pause', 'break_start', '2026-09-17T07:30', null),
       entry('on', 'break_end', '2026-09-17T08:00', jobX, { activityKind: 'break' }),
       entry('back', 'break_end', '2026-09-17T10:00', jobX),
       entry('out', 'clock_out', '2026-09-17T12:00', null),
     ],
+    [
+      ['work', 'closed', '30 Min.'],
+      ['break', 'closed', '30 Min.'],
+    ],
+    150,
   ],
 ])(
   'time that goes on as a break at %s ends at the next start of its day, as the week counts it',
-  (_name, day) => {
-    const shown = activities(day).filter((interval) => !isMomentaryInterval(interval));
-    expect(
-      shown.map((interval) => [interval.kind, interval.state, intervalDurationLabel(interval)]).slice(-2),
-    ).toEqual([
-      ['break', 'closed', '2 Std.'],
-      ['work', 'closed', '2 Std.'],
-    ]);
+  (_name, day, earlier, breakMinutes) => {
+    const shown = activities(day);
+    expect(shown.map((interval) => [interval.kind, interval.state, intervalDurationLabel(interval)])).toEqual(
+      [...earlier, ['break', 'closed', '2 Std.'], ['work', 'closed', '2 Std.']],
+    );
     expect(
       calculateBreakSessions(day).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
-    ).toBe(120);
+    ).toBe(breakMinutes);
   },
 );
 

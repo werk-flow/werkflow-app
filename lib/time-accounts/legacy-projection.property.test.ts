@@ -9,7 +9,7 @@ import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { calculateBreakSessions, calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 import { buildLegacyIntervals } from './legacy-intervals';
-import { hasUnclosedLegacySequence } from './legacy-projection';
+import { legacyBookingGaps } from './legacy-projection';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Period close": a period is one Berlin calendar month, so every recorded entry, a corrected one
@@ -150,8 +150,8 @@ describe('A sequence without its clock-out', () => {
             return next.entryType === 'clock_in' || (next.entryType === 'break_end') !== isBreak;
           });
           const open = (last !== undefined && last.entryType !== 'clock_out') || lacksItsEnd;
-          expect(hasUnclosedLegacySequence(entries, ALL_TIME)).toBe(open);
-          expect(hasUnclosedLegacySequence(shuffled, ALL_TIME)).toBe(open);
+          expect(legacyBookingGaps(entries, ALL_TIME).missingEnd).toBe(open);
+          expect(legacyBookingGaps(shuffled, ALL_TIME).missingEnd).toBe(open);
         },
       ),
     );
@@ -186,7 +186,7 @@ describe('Corrected entries of one day', () => {
             recordedEntry(`correction:${index}`, entryType, (now += minutes * 60_000), { activityKind }),
           )
           .sort(compareTimeEntries);
-        if (hasUnclosedLegacySequence(entries, ALL_TIME)) return;
+        if (legacyBookingGaps(entries, ALL_TIME).missingEnd) return;
         const intervals = buildLegacyIntervals(entries, 'record-1');
         const counted = (isBreak: boolean) =>
           intervals
