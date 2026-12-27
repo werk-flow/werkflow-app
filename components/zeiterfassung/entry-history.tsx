@@ -25,7 +25,7 @@ import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
 import { EntryHistoryHeaderRow, EntryHistorySkeleton } from './entry-history-skeleton';
-import { OwnEntryChanges } from './own-entry-changes';
+import { DirectEntryChanges } from './direct-entry-changes';
 import { getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
 import {
@@ -60,12 +60,20 @@ type EntryHistoryData = HistoryRows & {
 interface EntryHistoryProps {
   organizationId: string;
   members?: MemberListEntry[];
-  /** Admin and Büro also see the Admins' own direct changes in the window. */
-  showOwnEntryChanges?: boolean;
+  /** Admin and Büro also see direct changes in the window. */
+  showDirectEntryChanges?: boolean;
 }
 
 async function readEntryHistory(
-  { layout, organizationId, dateFrom, dateTo, statusFilter, memberFilter, withOwnChanges }: EntryHistoryQuery,
+  {
+    layout,
+    organizationId,
+    dateFrom,
+    dateTo,
+    statusFilter,
+    memberFilter,
+    withDirectChanges,
+  }: EntryHistoryQuery,
   knownNames: ProfileNames,
   signal: AbortSignal,
 ): Promise<LiveViewResult<EntryHistoryData>> {
@@ -77,21 +85,17 @@ async function readEntryHistory(
     const status =
       statusFilter === 'all'
         ? undefined
-        : constrainedValue(
-            Constants.public.Enums.time_entry_status,
-            statusFilter,
-            'time entry status filter',
-          );
+        : constrainedValue(Constants.public.Enums.time_entry_status, statusFilter, 'time entry status');
     // A status on the read drops pending correction markers, even on approved time.
     const filter = status && status !== 'approved' && layout === 'entries' ? { status } : {};
-    const [result, ownChanges] = await Promise.all([
+    const [result, directChanges] = await Promise.all([
       readInBackground('time-entries', { organizationId, ...range, ...filter, ...member }, signal),
-      withOwnChanges
+      withDirectChanges
         ? readInBackground('time-entry-audit-events', { organizationId, ...range, ...member }, signal)
         : { success: true as const, events: [] },
     ]);
 
-    if (!result.success || !ownChanges.success) return { ok: false };
+    if (!result.success || !directChanges.success) return { ok: false };
 
     const intervals = entrySplitIntervals(result.entries, range);
     if (layout === 'activities') {
@@ -101,7 +105,14 @@ async function readEntryHistory(
       if (!jobLabels) return { ok: false };
       return {
         ok: true,
-        data: { range, intervals, entries: result.entries, ownChanges: ownChanges.events, days, jobLabels },
+        data: {
+          range,
+          intervals,
+          entries: result.entries,
+          directChanges: directChanges.events,
+          days,
+          jobLabels,
+        },
       };
     }
 
@@ -124,7 +135,7 @@ async function readEntryHistory(
           const dateB = b.reviewedAt ? new Date(b.reviewedAt).getTime() : new Date(b.createdAt).getTime();
           return dateB - dateA;
         }),
-        ownChanges: ownChanges.events,
+        directChanges: directChanges.events,
         days: [],
         jobLabels: {},
       },
@@ -272,7 +283,6 @@ type EntryHistoryRegionProps = Omit<EntryHistoryRowsProps, 'entries'> & {
   view: LiveViewState<EntryHistoryData>;
   /** The last read failed: the rows stay, marked stale and inert below its retry. */
   isStale: boolean;
-  members: MemberListEntry[];
   onResetFilters: () => void;
 };
 
@@ -282,7 +292,6 @@ function EntryHistoryRegion({
   hasRange,
   view,
   isStale,
-  members,
   onResetFilters,
   ...actionProps
 }: EntryHistoryRegionProps) {
@@ -302,7 +311,7 @@ function EntryHistoryRegion({
   ) : (
     <StaleRegion stale={isStale} onRetry={view.replace} className="space-y-4">
       <EntryHistoryFound layout={layout} data={view.data} onResetFilters={onResetFilters} {...actionProps} />
-      <OwnEntryChanges events={view.data.ownChanges} members={members} />
+      <DirectEntryChanges events={view.data.directChanges} />
     </StaleRegion>
   );
 }
@@ -354,7 +363,7 @@ function useEntryHistoryView(query: EntryHistoryQuery, hasRange: boolean): LiveV
 export function EntryHistory({
   organizationId,
   members = [],
-  showOwnEntryChanges = false,
+  showDirectEntryChanges = false,
 }: EntryHistoryProps) {
   const hydrated = useHydrated();
   const filters = useHistoryFilters();
@@ -375,7 +384,7 @@ export function EntryHistory({
       dateTo,
       statusFilter,
       memberFilter,
-      withOwnChanges: showOwnEntryChanges,
+      withDirectChanges: showDirectEntryChanges,
     },
     hasRange,
   );
@@ -404,7 +413,6 @@ export function EntryHistory({
         hasRange={hasRange}
         view={view}
         isStale={view.isStale}
-        members={members}
         onResetFilters={filters.resetFilters}
         settling={settling}
         hydrated={hydrated}

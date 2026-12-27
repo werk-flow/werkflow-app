@@ -1,7 +1,7 @@
 import { isRunId } from '../../lib/testing/staging/runs';
 import { cleanUp, loadKit } from './kit';
 
-// `bun run staging:cleanup` removes every staging journey run older than a day from DEV;
+// `bun run staging:cleanup` removes staging runs older than a day.
 // `-- --run <run id>` removes that run now (.claude/skills/staging-journey/SKILL.md). Each run's
 // organizations and account go through the app's own deletion paths.
 

@@ -1,4 +1,4 @@
-import { calculateWorkSessions } from './work-sessions';
+import { calculateWorkSessions, runsWithoutGapSince } from './work-sessions';
 import { liveMinutes } from '@werkflow/domain/live-minutes';
 import {
   calculateBreakMinutes,
@@ -54,12 +54,14 @@ const NO_TIME: TimeBreakdown = { workMinutes: 0, breakMinutes: 0, overtimeMinute
 
 /**
  * One member's status on a Berlin day (`localDate`), from that member's
- * entries of the day; the day's standby counts by that day's rule.
+ * entries of the day. Only the shift start can reach into the evening before.
+ * The list passes null to skip that calculation.
  */
 export function memberStatusOf(
   memberEntries: TimeEntry[],
   settings: BreakPolicy,
   localDate: string,
+  shiftEntries: TimeEntry[] | null = memberEntries,
 ): MemberStatus {
   const currentState = deriveCurrentClockState(memberEntries);
   const breakPolicy = dayBreakPolicy(settings, memberEntries, currentState.isClockedIn);
@@ -75,22 +77,15 @@ export function memberStatusOf(
   const runningActivity = currentState.status === 'working' ? runningSession : undefined;
   const ruleCountsStandby = standbyCountsOn(settings.standbyRules, localDate);
 
-  // If clocked in, find the last clock_in timestamp and check if it's pending
-  let clockInTime: string | null = null;
-  let isPending = false;
-
-  if (currentState.isClockedIn) {
-    const clockInEntry = latestClockInEntry(memberEntries);
-    clockInTime = clockInEntry?.timestamp || null;
-    isPending = clockInEntry?.status === 'pending';
-  }
-
   return {
     status: currentState.status,
     isClockedIn: currentState.isClockedIn,
     isOnBreak: currentState.isOnBreak,
-    isPending,
-    clockInTime,
+    isPending: currentState.isClockedIn && latestClockInEntry(memberEntries)?.status === 'pending',
+    clockInTime:
+      shiftEntries && currentState.isClockedIn && currentState.statusStartedAt
+        ? runsWithoutGapSince(shiftEntries, currentState.statusStartedAt)
+        : null,
     statusStartedAt: currentState.statusStartedAt,
     todayMinutes,
     standbyMinutes,

@@ -124,14 +124,18 @@ type StepsProps = Pick<
 /** The steps and the office's draft row. That row always stands there, so only a field worker's list can be empty. */
 function Steps({ items, draftState, ...row }: StepsProps) {
   const { draft } = draftState;
-  if (items.length === 0 && !draft)
-    return (
+  if (items.length === 0 && !draft) {
+    const reason = 'Das Büro hat für diesen Auftrag keine Schritte angelegt.';
+    return row.readOnly ? (
+      <EmptyState title="Keine Arbeitsschritte vorhanden." reason={reason} done />
+    ) : (
       <EmptyState
         title="Noch keine Arbeitsschritte vorhanden."
-        reason="Das Büro hat für diesen Auftrag keine Schritte angelegt."
-        {...(row.readOnly ? { done: true as const } : { nextStep: 'Neue Schritte erscheinen hier sofort.' })}
+        reason={reason}
+        nextStep="Neue Schritte erscheinen hier sofort."
       />
     );
+  }
   return (
     <ul>
       {items.map((item) => (

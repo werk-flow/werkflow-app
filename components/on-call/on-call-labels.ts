@@ -38,7 +38,11 @@ export const HISTORY_KIND_LABELS: Readonly<Record<OnCallHistoryKind, string>> = 
 
 /** „Fr., 20.11.2026, 16:00 – Mo., 23.11.2026, 07:00“. */
 export function shiftSpanLabel(shift: { startsAt: string; endsAt: string }): string {
-  return `${formatBerlin(shift.startsAt, 'weekdayDateTime')} – ${formatBerlin(shift.endsAt, 'weekdayDateTime')}`;
+  return shiftSpanParts(shift).join(' – ');
+}
+
+export function shiftSpanParts(shift: { startsAt: string; endsAt: string }): [string, string] {
+  return [formatBerlin(shift.startsAt, 'weekdayDateTime'), formatBerlin(shift.endsAt, 'weekdayDateTime')];
 }
 
 export function memberNames(members: readonly OnCallMember[]): string {

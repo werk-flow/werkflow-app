@@ -1,74 +1,45 @@
 'use client';
 
+import { JOB_PRIORITY_OPTIONS } from '@/components/auftraege/forms/job-form-options';
+import { FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { TimeInput } from '@/components/ui/time-input';
 import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
-import { JOB_PRIORITY_OPTIONS } from '@/components/auftraege/forms/job-form-options';
 import type { ConvertRequestForm } from './use-convert-request-form';
 
-/** Fields only a job has: location, priority and the optional planned date and time. */
+/** What only a job has: its priority and the optional planned date and time. */
 export function ConvertRequestJobFields({ form }: { form: ConvertRequestForm }) {
-  const {
-    location,
-    setLocation,
-    priority,
-    setPriority,
-    plannedDate,
-    setPlannedDate,
-    plannedTime,
-    setPlannedTime,
-    isLoading,
-  } = form;
-
+  const { plannedDate, isLoading: disabled } = form;
   return (
     <>
-      <Field label="Ort" htmlFor="convert-location">
-        <Input
-          placeholder="Straße, PLZ Ort"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          disabled={isLoading}
+      <Field density="form" label="Priorität" htmlFor="convert-priority">
+        <RadioGroup
+          options={JOB_PRIORITY_OPTIONS}
+          value={form.priority}
+          onChange={form.setPriority}
+          disabled={disabled}
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Priorität" htmlFor="convert-priority">
-          <Select
-            value={priority}
-            onValueChange={(value) => {
-              const option = JOB_PRIORITY_OPTIONS.find((candidate) => candidate.value === value);
-              if (option) setPriority(option.value);
-            }}
-            disabled={isLoading}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {JOB_PRIORITY_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field label="Geplantes Datum" htmlFor="convert-date">
+      <FormPair>
+        <Field density="form" label="Geplantes Datum" htmlFor="convert-date">
           <DatePicker
             ariaLabel="Geplantes Datum"
             value={parseIsoLocalDate(plannedDate)}
-            onChange={(date) => setPlannedDate(date ? toLocalDateString(date) : '')}
-            disabled={isLoading}
+            onChange={(date) => form.setPlannedDate(date ? toLocalDateString(date) : '')}
+            disabled={disabled}
           />
         </Field>
-      </div>
-      {plannedDate && (
-        <Field label="Geplante Uhrzeit" htmlFor="convert-time">
-          <TimeInput value={plannedTime} onChange={setPlannedTime} disabled={isLoading} />
+        {/* A time belongs to a date; an undated job carries none. */}
+        <Field density="form" label="Geplante Uhrzeit" htmlFor="convert-time">
+          <TimeInput
+            value={plannedDate ? form.plannedTime : ''}
+            onChange={form.setPlannedTime}
+            disabled={disabled || !plannedDate}
+          />
         </Field>
-      )}
+      </FormPair>
       {!plannedDate && (
         <p className="text-xs text-muted-foreground">
           Ohne Datum bleibt der Auftrag ungeplant und steht unter „Aufträge“ bei den aktuellen Aufträgen. Dort
