@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { EntryHistory, PendingApprovals, VacationApprovals } from './zeiterfassung-lazy-sections';
+import { ApprovalSections, type ApprovalSectionsProps } from './approval-sections';
+import { EntryHistory } from './zeiterfassung-lazy-sections';
 import { ZeiterfassungDashboard } from './zeiterfassung-dashboard';
 import { TimeCorrectionRequests } from './time-correction-requests';
 import { TimeViewTabs } from './time-view-tabs';
@@ -9,17 +10,10 @@ import { TimeViews } from './zeiterfassung-dashboard-layout';
 
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import { type OrgRole } from '@/lib/roles';
 import { timeViewOf, type TimeView } from '@/components/zeiterfassung/time-view';
 import type { ZeiterfassungOverview } from '@/lib/time-tracking/types';
 
-interface ZeiterfassungContentProps {
-  organizationId: string;
-  userId: string;
-  canApproveTime: boolean;
-  canApproveLeave: boolean;
-  isAdmin: boolean;
-  currentUserRole: OrgRole;
+interface ZeiterfassungContentProps extends ApprovalSectionsProps {
   initialView: TimeView;
   /** Members for the history filter (admin/manager only) */
   members?: MemberListEntry[];
@@ -51,20 +45,14 @@ export function ZeiterfassungContent({
       />
     ),
     approvals: (
-      <div className="space-y-6">
-        {canApproveLeave ? <VacationApprovals plansWork={canDoOfficeWork(currentUserRole)} /> : null}
-        {canApproveTime ? (
-          <>
-            <TimeCorrectionRequests organizationId={organizationId} mode="approvals" />
-            <PendingApprovals
-              organizationId={organizationId}
-              isAdmin={isAdmin}
-              currentUserRole={currentUserRole}
-              currentUserId={userId}
-            />
-          </>
-        ) : null}
-      </div>
+      <ApprovalSections
+        organizationId={organizationId}
+        userId={userId}
+        canApproveTime={canApproveTime}
+        canApproveLeave={canApproveLeave}
+        isAdmin={isAdmin}
+        currentUserRole={currentUserRole}
+      />
     ),
     history: (
       <div className="space-y-8">
