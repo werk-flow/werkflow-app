@@ -18,6 +18,8 @@ const groupDurationsSchema = z.object({
   /** The seconds of a group the file does not hold yet: the upper quartile of the recorded ones. */
   defaultSeconds: z.number().positive(),
   groups: z.record(z.string(), z.number().nonnegative()),
+  /** The tests each component area declared when its seconds were recorded (`withTestGrowth`). */
+  componentTests: z.record(z.string(), z.number().int().positive()),
 });
 export type GroupDurations = z.infer<typeof groupDurationsSchema>;
 
@@ -32,6 +34,37 @@ export function readGroupDurations(repositoryRoot: string): GroupDurations {
   return groupDurationsSchema.parse(
     JSON.parse(readFileSync(resolve(repositoryRoot, GROUP_DURATIONS_FILE), 'utf8')),
   );
+}
+
+/** The tests each component area's specs declare in this checkout. */
+export function declaredComponentTests(
+  repositoryRoot: string,
+  groups: readonly { id: string; kind: string; files: readonly string[] }[],
+): Record<string, number> {
+  const declared = (file: string): number =>
+    readFileSync(resolve(repositoryRoot, file), 'utf8').match(/^\s*test\(/gm)?.length ?? 0;
+  return Object.fromEntries(
+    groups
+      .filter((group) => group.kind === 'ui')
+      .map((group) => [group.id, group.files.reduce((sum, file) => sum + declared(file), 0)]),
+  );
+}
+
+/**
+ * The recorded durations with each component area's seconds raised by the tests it gained since. The
+ * areas grew by 43 % in two days once, and shards packed on the old seconds ran into their job's
+ * timeout (werk-flow/werkflow-app#1701). An area that lost tests keeps its recorded seconds.
+ */
+export function withTestGrowth(
+  durations: GroupDurations,
+  declared: Readonly<Record<string, number>>,
+): GroupDurations {
+  const grown = Object.entries(durations.componentTests).flatMap(([id, recorded]) => {
+    const seconds = durations.groups[id];
+    const growth = (declared[id] ?? 0) / recorded;
+    return seconds !== undefined && growth > 1 ? [[id, Math.round(seconds * growth)] as const] : [];
+  });
+  return { ...durations, groups: { ...durations.groups, ...Object.fromEntries(grown) } };
 }
 
 const median = (values: readonly number[]): number => {
@@ -89,21 +122,26 @@ export function fullRunGroupResults(
 /**
  * The durations after `results`: each registered group takes the median of its passed results, or
  * keeps its recorded seconds; a group no longer registered drops out. A failed or blocked result
- * can stop early, so it never counts.
+ * can stop early, so it never counts. A component area with a new median also takes its `declared`
+ * tests.
  */
 export function refreshGroupDurations(input: {
   current: GroupDurations;
   results: readonly { groupId: string; status: string; durationMs: number }[];
   registered: readonly string[];
+  declared: Readonly<Record<string, number>>;
   source: string;
 }): GroupDurations {
   const groups: Record<string, number> = {};
+  const componentTests: Record<string, number> = {};
   for (const id of [...input.registered].sort()) {
     const passed = input.results
       .filter((result) => result.groupId === id && result.status === 'passed')
       .map((result) => result.durationMs / 1000);
     const seconds = passed.length ? Math.round(median(passed)) : input.current.groups[id];
     if (seconds !== undefined) groups[id] = seconds;
+    const tests = (passed.length ? input.declared[id] : undefined) ?? input.current.componentTests[id];
+    if (tests) componentTests[id] = tests;
   }
   const recorded = Object.values(groups).sort((left, right) => left - right);
   const upperQuartile = recorded[Math.floor((recorded.length - 1) * 0.75)];
@@ -111,5 +149,6 @@ export function refreshGroupDurations(input: {
     source: input.source,
     defaultSeconds: upperQuartile && upperQuartile > 0 ? upperQuartile : input.current.defaultSeconds,
     groups,
+    componentTests,
   };
 }

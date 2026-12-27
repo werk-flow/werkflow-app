@@ -20,6 +20,9 @@ const WEB = [
 
 /** The phone's own sentences: the start of each, up to where it is unmistakable. */
 const PHONES_OWN = [
+  'Wähle nach der nächsten Anmeldung wieder diese Organisation aus',
+  'wenn du dich hier wieder anmeldest und diese Organisation auswählst',
+  'Für eine Organisation, auf die du keinen Zugriff mehr hast',
   'Wird bearbeitet',
   'Deine Zeit ist noch nicht gespeichert.',
   'Diese Erfassung kannst du nur im Browser prüfen',
@@ -33,6 +36,11 @@ const PHONES_OWN = [
   'Eine Zeit auf diesem Gerät stammt aus einer anderen App-Version. Alle',
   'Die gespeicherte Uhr auf diesem Gerät stammt aus einer anderen App-Version.',
   'Die Uhr deines Geräts ging beim Senden falsch',
+  'Wartet auf Update',
+  'Deine Zeiten sind auf diesem Gerät gespeichert und werden nach dem Update gesendet.',
+  'Nach dem Update kannst du die Zeiten erneut senden.',
+  'Diese Zeiten warten seit mehr als 7 Tagen. Erst nach dem Update',
+  'Diese Zeiten gehören zu einer anderen Organisation. Aktualisiere zuerst die App.',
 ];
 
 /** A sentence the web writes around a value, and the web's parts of it. */

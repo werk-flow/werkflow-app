@@ -45,12 +45,12 @@ export function useListPreview<T>(rows: readonly T[], keyOf: (row: T) => string,
         cancelHover();
         if (desktop) choose(keyOf(row));
       },
-      onHover: (link: HTMLAnchorElement) => {
+      onHover: (element: HTMLElement) => {
         cancelHover();
         if (!desktop) return;
         timer.current = window.setTimeout(() => {
-          // Filtering can remove a link without firing mouseleave.
-          if (link.isConnected && link.matches(':hover')) choose(keyOf(row));
+          // Filtering can remove a row without firing mouseleave.
+          if (element.isConnected && element.matches(':hover')) choose(keyOf(row));
         }, 100);
       },
       onLeave: cancelHover,

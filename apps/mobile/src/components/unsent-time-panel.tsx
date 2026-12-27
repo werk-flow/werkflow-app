@@ -44,7 +44,15 @@ const PILLS = {
 type Action = 'send' | 'resend' | 'delete';
 
 /** Every unsent time with its state, what happens to it, and what its person can do about a stop. */
-function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeState['change'] }) {
+function Chain({
+  view,
+  change,
+  outdated,
+}: {
+  view: ClockDeviceView;
+  change: UnsentTimeState['change'];
+  outdated: boolean;
+}) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
@@ -53,7 +61,7 @@ function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeStat
   const status = chainStatus(view);
   const canCorrect = status !== 'pending' && status !== 'unreadable';
   const { confirmed, shown } = useClock();
-  const pill = chainPill(view, shown);
+  const pill = chainPill(view, shown, outdated);
   const steps = pending ? null : chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
@@ -81,7 +89,7 @@ function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeStat
           label={pending ? CHANGE_PENDING : pill.label}
         />
       </View>
-      {!pending && <Text tone="quiet">{chainReason(view)}</Text>}
+      {!pending && <Text tone="quiet">{chainReason(view, outdated)}</Text>}
       {steps && <Text tone="quiet">{steps.intro}</Text>}
       {steps?.steps.map((step, index) => (
         <View key={step} style={styles.step}>
@@ -106,33 +114,35 @@ function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeStat
       </View>
       {(failed || change === 'failed') && <Banner tone="error" message={STORAGE_FAILED} />}
       {canCorrect && webError && <Banner tone="error" message={webError} />}
-      <View style={styles.actions}>
-        {status === 'pending' && (
-          <Button variant="outline" label={SEND_NOW} busy={busy} onPress={() => void send()} />
-        )}
-        {status === 'failed' && (
-          <Button variant="outline" label={SEND_AGAIN} busy={busy} onPress={() => void resend()} />
-        )}
-        {canCorrect && (
-          <Button
-            variant="link"
-            label={CORRECT_ON_WEB}
-            busy={busy}
-            onPress={() => void openTimeOnWeb().then(setWebError)}
-          />
-        )}
-        {status !== 'pending' && (
-          <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />
-        )}
-      </View>
+      {(status !== 'pending' || !outdated) && (
+        <View style={styles.actions}>
+          {status === 'pending' && (
+            <Button variant="outline" label={SEND_NOW} busy={busy} onPress={() => void send()} />
+          )}
+          {status === 'failed' && !outdated && (
+            <Button variant="outline" label={SEND_AGAIN} busy={busy} onPress={() => void resend()} />
+          )}
+          {canCorrect && (
+            <Button
+              variant="link"
+              label={CORRECT_ON_WEB}
+              busy={busy}
+              onPress={() => void openTimeOnWeb().then(setWebError)}
+            />
+          )}
+          {status !== 'pending' && (
+            <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />
+          )}
+        </View>
+      )}
     </View>
   );
 }
 
 /** The clock's section for what the phone holds unsent. Nothing while it holds none for the signed-in person. */
-export function UnsentTimePanel() {
+export function UnsentTimePanel({ outdated = false }: { outdated?: boolean }) {
   const { view, change } = useUnsentTime();
-  return view && <Chain view={view} change={change} />;
+  return view && <Chain view={view} change={change} outdated={outdated} />;
 }
 
 const styles = StyleSheet.create({

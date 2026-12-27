@@ -30,15 +30,17 @@ function writeFixture() {
   mkdirSync(join(folder, 'docs/technical'), { recursive: true });
   writeFileSync(
     join(folder, dates),
-    `Credential\tEnvironment\tExpires\tRenew
-DEV_TOKEN\tdev\t2027-01-30\tCreate it in DEV.
-PROD_TOKEN\tprod\t2027-02-01\tCreate it in PROD.
+    `Credential\tEnvironment\tExpires\tName\tAccess\tRenew
+DEV_TOKEN\tdev\t2027-01-30\tledger\tDatabase read-only\tUse staging.
+PROD_TOKEN\tprod\t2027-02-01\tnot recorded\tExample team\tUse production.
+Owner token review\tprod\t2027-02-01\t-\t-\tList the keys.
 `,
   );
   writeFileSync(
     join(folder, 'docs/technical/environments.md'),
     `| \`DEV_TOKEN\` | [Tracked date](../../${dates}) | \`Renew\` there. |
 | \`PROD_TOKEN\` | [Tracked date](../../${dates}) | \`Renew\` there. |
+| Owner token review | [Tracked date](../../${dates}) | \`Renew\` there. |
 `,
   );
   writeFileSync(join(folder, 'docs/technical/machine-setup.md'), '');
@@ -56,7 +58,9 @@ test('expiry warnings start at 30 days, with the first date in the title and the
   expect(dev.status, dev.log).toBe(0);
   expect(dev.outputs).toContain('expiry_environment=dev\n');
   expect(dev.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
-  expect(dev.outputs).toContain('- `DEV_TOKEN` (dev). Expires on 2027-01-30. Renew: Create it in DEV.\n');
+  expect(dev.outputs).toContain(
+    '- `DEV_TOKEN` (dev). Expires on 2027-01-30. Name: ledger. Access: Database read-only. Renew: Use staging.\n',
+  );
   expect(dev.outputs).toContain(`record the new expiry date in \`${dates}\``);
   expect(dev.outputs).not.toContain('PROD_TOKEN');
 
@@ -64,7 +68,26 @@ test('expiry warnings start at 30 days, with the first date in the title and the
   expect(both.status, both.log).toBe(0);
   expect(both.outputs).toContain('expiry_environment=prod\n');
   expect(both.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
-  expect(both.outputs).toContain('- `PROD_TOKEN` (prod). Expires on 2027-02-01. Renew: Create it in PROD.\n');
+  expect(both.outputs).toContain(
+    '- `PROD_TOKEN` (prod). Expires on 2027-02-01. Name: not recorded. Access: Example team. Copy the missing details from the old key at the vendor before creating the new one. Renew: Use production.\n',
+  );
+  expect(both.outputs).toContain(
+    '- `Owner token review` (prod). Expires on 2027-02-01. Renew: List the keys.\n',
+  );
+});
+
+test('missing access sends the owner to the old key even when the name is known', () => {
+  const folder = writeFixture();
+  const file = join(folder, dates);
+  writeFileSync(
+    file,
+    readFileSync(file, 'utf8').replace('Database read-only', 'Example team, projects not recorded'),
+  );
+  const dev = runExpiry(folder, '2026-12-31');
+  expect(dev.status, dev.log).toBe(0);
+  expect(dev.outputs).toContain(
+    'Name: ledger. Access: Example team, projects not recorded. Copy the missing details from the old key at the vendor before creating the new one.',
+  );
 });
 
 test('the expiry date still warns and the day after fails with the steps', () => {
@@ -74,13 +97,15 @@ test('the expiry date still warns and the day after fails with the steps', () =>
   const expired = runExpiry(folder, '2027-01-31');
   expect(expired.status, expired.log).toBe(1);
   expect(expired.outputs).toContain('expiry_title=Owner action: keys expire on 2027-01-30\n');
-  expect(expired.outputs).toContain('- `DEV_TOKEN` (dev). Expired on 2027-01-30. Renew: Create it in DEV.\n');
+  expect(expired.outputs).toContain(
+    '- `DEV_TOKEN` (dev). Expired on 2027-01-30. Name: ledger. Access: Database read-only. Renew: Use staging.\n',
+  );
 });
 
 test('every tracked expiry has its steps and matches exactly one row of the credential tables', () => {
   // The script reads these columns by name, and health-check.sh the first and third by place.
   const header = readFileSync(join(root, dates), 'utf8').split('\n')[0];
-  expect(header).toBe('Credential\tEnvironment\tExpires\tRenew');
+  expect(header).toBe('Credential\tEnvironment\tExpires\tName\tAccess\tRenew');
   const catalog = runExpiry(root, '1970-01-01');
   expect(catalog.status, catalog.log).toBe(0);
 
@@ -95,11 +120,17 @@ test('every tracked expiry has its steps and matches exactly one row of the cred
   }
 });
 
-test('a tracked expiry without renewal steps fails', () => {
-  const folder = writeFixture();
-  const file = join(folder, dates);
-  writeFileSync(file, readFileSync(file, 'utf8').replace('Create it in DEV.', ''));
-  const silent = runExpiry(folder, '1970-01-01');
-  expect(silent.status).toBe(1);
-  expect(silent.log).toContain('DEV_TOKEN needs its renewal steps.');
-});
+for (const [field, value] of Object.entries({
+  Name: 'ledger',
+  Access: 'Database read-only',
+  Renew: 'Use staging.',
+})) {
+  test(`a tracked expiry without ${field} fails even before the warning window`, () => {
+    const folder = writeFixture();
+    const file = join(folder, dates);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(value, ''));
+    const silent = runExpiry(folder, '1970-01-01');
+    expect(silent.status).toBe(1);
+    expect(silent.log).toContain(`DEV_TOKEN needs ${field}.`);
+  });
+}

@@ -1,7 +1,16 @@
+declare global {
+  interface Window {
+    sidebarWithoutName?: boolean;
+  }
+}
+
 // The real profile card renders against a fixed account, without network or sign-in.
 export function useUserProfile() {
+  const name = window.sidebarWithoutName
+    ? { firstName: null, lastName: null }
+    : { firstName: 'Mara', lastName: 'Muster' };
   return {
-    profile: { firstName: 'Mara', lastName: 'Muster', email: 'mara@example.invalid', avatarUrl: null },
+    profile: { ...name, email: 'mara@example.invalid', avatarUrl: null },
     isLoading: false,
   };
 }

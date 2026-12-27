@@ -10,7 +10,6 @@ import type { InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/
 import { ShortcutsHelp } from './board/shortcuts-help';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
 import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
-import { DispatchPanel } from './dispatch-panel';
 import { JobEventPopover } from './job-event-popover';
 import type { CalendarMember } from './members';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
@@ -136,20 +135,19 @@ type CalendarDialogsProps = {
   isAdminOrManager: boolean;
   currentUserId: string;
   currentUserRole: OrgRole;
-  calendarHeaderHeight: number;
   showBanner: ShowBanner;
   announce: (message: string) => void;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
 };
 
 /**
- * The calendar's panels, dialogs and popover. Each one opens from the
+ * The calendar's dialogs and popover. Each one opens from the
  * overlay state; the Parkplatz context dialog settles the park flow that a
  * drag or a card command started.
  */
 export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element {
   const { overlays, parkFlow, data, viewScope, mutations, members, boardRows, isAdminOrManager } = props;
-  const { currentUserId, currentUserRole, calendarHeaderHeight, showBanner, onManualEntrySuccess } = props;
+  const { currentUserId, currentUserRole, showBanner, onManualEntrySuccess } = props;
   const { announce } = props;
   const { addEntry, setAddEntry, parkedDispatchJob, setParkedDispatchJob } = overlays;
   const { parkingContextJob, scheduleParkedJob, setScheduleParkedJob } = parkFlow;
@@ -158,14 +156,6 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
   const boardRowsForForms = isAdminOrManager ? boardRows : [];
   return (
     <>
-      {isAdminOrManager && overlays.dispatchPanelOpen && (
-        <DispatchPanel
-          onClose={() => overlays.setDispatchPanelOpen(false)}
-          onChanged={handleSilentRefresh}
-          primaryHeaderHeight={calendarHeaderHeight}
-        />
-      )}
-
       {isAdminOrManager && parkingContextJob && (
         <ParkingContextOverlay
           job={parkingContextJob}
