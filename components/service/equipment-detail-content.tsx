@@ -189,13 +189,9 @@ type EquipmentDetailRegionProps = {
 };
 
 /** The documents linked to the Anlage, or the failure of their read. */
-function equipmentDocuments({
-  actions,
-  documents,
-  documentsLoadFailed,
-}: EquipmentDetailRegionProps): ReactElement {
-  const { item, live } = actions;
-  if (documentsLoadFailed) {
+function equipmentDocuments(props: EquipmentDetailRegionProps): ReactElement {
+  const { item, live } = props.actions;
+  if (props.documentsLoadFailed) {
     return <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />;
   }
   return (
@@ -206,7 +202,7 @@ function equipmentDocuments({
           showCount
           emphasizeUpload={false}
           description={caseDocumentNote}
-          documents={documents}
+          documents={props.documents}
           documentTarget={{ kind: 'equipment', equipmentId: item.id }}
           contextLabel={item.name}
           canUpload
@@ -312,8 +308,13 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
   const { actions, dialogs } = props;
   const { item, live, busy } = actions;
   const stale = live.isStale;
-  const relations = item.parent || item.components.length || item.predecessor || item.successor;
-  const files = equipmentDocuments(props);
+  const customer = ready(<EquipmentCustomer item={item} stale={stale} />);
+  const hasRelations = item.parent || item.components.length || item.predecessor || item.successor;
+  const relations = {
+    id: 'beziehungen',
+    title: 'Anlagenbeziehungen',
+    state: ready(<EquipmentRelations item={item} />),
+  };
   const history = (
     <EquipmentHistorySection
       events={item.events}
@@ -334,29 +335,18 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
         key={item.id}
         equipmentId={item.id}
         initial={item.predecessorHistory}
+        stale={stale}
       />,
     ),
   };
   return {
     facts: [
-      {
-        id: 'kunde',
-        title: 'Kunde & Einsatzort',
-        state: ready(<EquipmentCustomer item={item} stale={stale} />),
-      },
+      { id: 'kunde', title: 'Kunde & Einsatzort', state: customer },
       { id: 'kennungen', title: 'Kennungen', state: ready(<EquipmentIdentifiersSection item={item} />) },
     ],
     side: {
-      afterMain: relations
-        ? [
-            {
-              id: 'beziehungen',
-              title: 'Anlagenbeziehungen',
-              state: ready(<EquipmentRelations item={item} />),
-            },
-          ]
-        : [],
-      afterFacts: [{ id: 'dokumente', state: ready(files) }],
+      afterMain: hasRelations ? [relations] : [],
+      afterFacts: [{ id: 'dokumente', state: ready(equipmentDocuments(props)) }],
     },
     history: [
       { id: 'historie', state: ready(history) },

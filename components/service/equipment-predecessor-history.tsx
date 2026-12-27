@@ -18,9 +18,11 @@ const LOAD_FAILED = 'Ältere Einträge konnten nicht geladen werden. Versuche es
 export function EquipmentPredecessorHistorySection({
   equipmentId,
   initial,
+  stale,
 }: {
   equipmentId: string;
   initial: EquipmentPredecessorHistory;
+  stale: boolean;
 }): ReactElement {
   const [loaded, setLoaded] = useState<{
     firstPage: string;
@@ -68,6 +70,7 @@ export function EquipmentPredecessorHistorySection({
           size="sm"
           className="mt-4"
           pending={isPending}
+          disabled={stale}
           onClick={() => void loadOlder(nextOffset)}
         >
           Ältere Einträge laden
