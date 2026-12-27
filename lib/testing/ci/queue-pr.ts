@@ -49,3 +49,26 @@ export function queueDecision(
     return { kind: 'unchanged', message: `already queued at position ${pull.queuePosition}` };
   return { kind: 'ordinary' };
 }
+
+/**
+ * A jump restarts the running queue builds, so it waits until the first one is young. Measured on
+ * 27 December 2026: a jump at a random minute costs the next PR 16 minutes of tests at the median. Below
+ * this age it costs about one, for a typical wait of 7 minutes.
+ */
+const YOUNG_BUILD_MINUTES = 10;
+const LONGEST_WAIT_MINUTES = 20;
+
+/** Reads again after each minute, so the caller acts on the PR as it is when the wait ends. */
+export async function waitForCheapJump<
+  Reading extends { decision: QueueDecision; frontBuildStartedAt: string | undefined },
+>(read: () => Promise<Reading>, waitOneMinute: (waited: number) => Promise<void>): Promise<Reading> {
+  let reading = await read();
+  for (let waited = 0; waited < LONGEST_WAIT_MINUTES; waited++) {
+    const { decision, frontBuildStartedAt } = reading;
+    if (decision.kind !== 'front' || frontBuildStartedAt === undefined) break;
+    if (Date.now() - Date.parse(frontBuildStartedAt) < YOUNG_BUILD_MINUTES * 60_000) break;
+    await waitOneMinute(waited);
+    reading = await read();
+  }
+  return reading;
+}
