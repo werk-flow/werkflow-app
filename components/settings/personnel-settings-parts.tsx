@@ -35,7 +35,7 @@ export const noTemplates = (isAdmin: boolean): Empty => ({
     ? `Richte über „${TEMPLATE_CREATE}“ die erste für neue Mitarbeiter ein.`
     : 'Ein Admin richtet die erste für neue Mitarbeiter ein.',
 });
-export const noDelegations = (canEdit: boolean): Empty => ({
+const noDelegations = (canEdit: boolean): Empty => ({
   title: 'Keine Vertretung eingetragen.',
   reason: 'Fällt jemand aus, bleibt die Verantwortung bei den Zuständigen oben.',
   nextStep: canEdit
@@ -48,8 +48,13 @@ export const NO_OWN: Empty = {
   nextStep: 'Beides trägt der Admin ein; dann siehst du es hier.',
 };
 
-export function NoDelegations({ canEdit }: { canEdit: boolean }) {
-  return <EmptyState {...noDelegations(canEdit)} size="compact" />;
+export function NoDelegations({ canEdit, loading = false }: { canEdit: boolean; loading?: boolean }) {
+  const empty = noDelegations(canEdit);
+  return (
+    <div className="pt-3.5">
+      {loading ? <EmptyPlaceholder empty={empty} /> : <EmptyState {...empty} size="compact" />}
+    </div>
+  );
 }
 
 /** The place of an empty state while nobody knows yet whether it is one. */
@@ -120,9 +125,9 @@ export function PersonnelRow({
       <ListRow variant="result" className="min-w-0 flex-1" skeleton={loading}>
         <div className="flex items-start gap-3">
           <span className="min-w-0 flex-1 text-sm font-semibold">
-            {loading ? <Skeleton className="h-5 w-2/3" /> : title}
+            {loading && !title ? <Skeleton className="h-5 w-2/3" /> : title}
           </span>
-          {status}
+          {status && loading ? <Unseen>{status}</Unseen> : status}
         </div>
         {lines.length > 0 && (
           <div className="mt-0.5 grid min-w-0 gap-0.5 text-xs text-muted-foreground">

@@ -161,7 +161,7 @@ test('a changed responsibility is previewed first, and only the confirmation sav
 test('a change in office membership invalidates the role preview even with the same rule', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await saveElsewhere(page, id('ea'));
   await rule(page).getByRole('button', { name: 'Verantwortung ändern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Zeitfreigaben ändern' });
@@ -179,7 +179,7 @@ test('a change in office membership invalidates the role preview even with the s
 });
 
 test('a refused holder cannot be confirmed again and the remaining choices survive', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const dialog = await openHolderChecklist(page);
   await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
@@ -195,7 +195,7 @@ test('a refused holder cannot be confirmed again and the remaining choices survi
 });
 
 test('a substitution error follows the submitted person and the current pair', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
   const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });

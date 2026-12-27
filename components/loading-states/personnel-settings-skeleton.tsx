@@ -6,7 +6,7 @@ import { useOrganization } from '@/components/organization/organization-context'
 import {
   EmptyPlaceholder,
   NO_OWN,
-  noDelegations,
+  NoDelegations,
   noTemplates,
   OWN_GROUP,
   PersonnelGroups,
@@ -18,6 +18,7 @@ import {
   RulesLead,
   TEMPLATES_GROUP,
 } from '@/components/settings/personnel-settings-parts';
+import { OwnResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { Section } from '@/components/shared/section';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -57,7 +58,7 @@ function RulePlaceholder({
       canEdit={canEdit}
       actions={canEdit && <RuleActionsPlaceholder />}
       holders={HOLDERS}
-      delegations={<EmptyPlaceholder empty={noDelegations(canEdit)} />}
+      delegations={<NoDelegations canEdit={canEdit} loading />}
     />
   );
 }
@@ -68,6 +69,7 @@ function ResponsibilitiesPlaceholder({ canEdit }: { canEdit: boolean }) {
     <div>
       <PersonnelGroups
         groups={[
+          { id: 'own', content: <OwnResponsibilitySummary /> },
           { id: 'lead', content: <RulesLead /> },
           ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
             id: responsibility,

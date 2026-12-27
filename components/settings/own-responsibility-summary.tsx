@@ -16,14 +16,29 @@ import {
 } from '@/lib/responsibilities/types';
 import { formatGermanDate } from '@/lib/utils';
 
+const HELD = (
+  <StatusPill domain="responsibility" state="held">
+    Aktuell verantwortlich
+  </StatusPill>
+);
+
 /** What one responsibility means for the signed-in person: their part in it and their substitutions. */
 function OwnResponsibility({
   data,
   responsibility,
 }: {
-  data: ResponsibilitySettingsData;
+  data: ResponsibilitySettingsData | undefined;
   responsibility: OrganizationResponsibility;
 }) {
+  if (!data)
+    return (
+      <PersonnelRow
+        loading
+        title={RESPONSIBILITY_LABELS[responsibility]}
+        status={HELD}
+        lines={['Standard: Admin']}
+      />
+    );
   const ownRecordId = data.currentEmployeeRecordId;
   const holder = data.effective[responsibility].holders.find(
     (candidate) => candidate.employeeRecordId === ownRecordId,
@@ -46,16 +61,20 @@ function OwnResponsibility({
     <PersonnelRow
       title={RESPONSIBILITY_LABELS[responsibility]}
       status={
-        <StatusPill domain="responsibility" state={holder ? 'held' : 'not_held'}>
-          {holder ? 'Aktuell verantwortlich' : 'Nicht verantwortlich'}
-        </StatusPill>
+        holder ? (
+          HELD
+        ) : (
+          <StatusPill domain="responsibility" state="not_held">
+            Nicht verantwortlich
+          </StatusPill>
+        )
       }
       lines={[...(holder ? [holderSourceLabel(holder)] : []), ...substitutions]}
     />
   );
 }
 
-export function OwnResponsibilitySummary({ data }: { data: ResponsibilitySettingsData }) {
+export function OwnResponsibilitySummary({ data }: { data?: ResponsibilitySettingsData }) {
   return (
     <Section
       title={OWN_GROUP.title}
