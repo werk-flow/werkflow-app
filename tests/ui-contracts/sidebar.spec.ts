@@ -398,6 +398,7 @@ for (const [name, loadedControl] of [
   [JOBS, 'Ansicht speichern'],
   ['Organisation', 'Organisation speichern'],
   ['Profil', 'Profil speichern'],
+  ['Rechnungen', 'Nummernkreis hinzufügen'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -916,7 +917,7 @@ test('the organization stays current on its knowledge page and Büro can edit no
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
-  await column.getByRole('link', { name: 'Rechnungen' }).click();
+  await column.getByRole('link', { name: 'Großhändler' }).click();
   await expect(notice).toBeVisible();
   await column.getByRole('link', { name: 'Zeiterfassung' }).click();
   await expect(notice).toHaveCount(0);
