@@ -115,10 +115,5 @@ export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
 }
 
 // These contracts exercise the reads and dialogs without persisting dispatch changes.
-export const issueDispatch = unexpectedWrite;
-export const cancelDispatch = unexpectedWrite;
-export const resolveDispatchChallenge = unexpectedWrite;
-export const recordCustomerCommitment = unexpectedWrite;
-export const withdrawCustomerCommitment = unexpectedWrite;
 export const previewBatchReschedule = unexpectedWrite;
 export const batchReschedule = unexpectedWrite;
