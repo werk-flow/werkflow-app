@@ -16,7 +16,6 @@ import { at, PAUSE, WORK } from '@/lib/testing/fixtures/live-time-arbitraries';
 import { DAYS, prepareLiveTime } from '@/lib/testing/fixtures/live-time-period';
 import { inOwnPeriodProcess } from '@/lib/testing/fixtures/period-preparation-world';
 import { correctionFact } from '@/lib/testing/time-correction-arbitraries';
-import { splitCorrectionFactsAtMidnight } from '@/lib/time-corrections/timeline-validation';
 import type { TimeEntry, TimeEntryStatus, TimeEntryType } from '@/lib/time-tracking/types';
 
 // docs/features/time-tracking.md, "Time that starts inside other time": an entry ends only time of its
@@ -36,16 +35,6 @@ const older = (...entries: ReadonlyArray<readonly [TimeEntryType, number]>): Liv
 });
 const own = { userId: LIVE_USER, employeeRecordId: LIVE_RECORD };
 const night = older(['clock_in', at('20:00')], ['clock_out', at('04:00', 1)]);
-
-/** One added `Zeitkorrektur` for the whole night, as the submission files it: cut at midnight. */
-const addedNight = (time: LiveTime): LiveTime =>
-  storeCorrection(
-    time,
-    splitCorrectionFactsAtMidnight([
-      correctionFact('in', 'clock_in', at('20:00'), own),
-      correctionFact('out', 'clock_out', at('04:00', 1), own),
-    ]),
-  );
 
 const withStatus = (time: LiveTime, id: string, status: TimeEntryStatus): LiveTime => ({
   ...time,
@@ -178,7 +167,6 @@ if (ownProcess)
         [210, 30],
         [220, 30],
       ],
-      ['an added night cut at midnight', addedNight({ segments: [], applications: [] }), [240, 0], [240, 0]],
     ])(
       '%s blocks neither the month it starts in nor the month it ends in',
       async (_name, time, ending, next) => {

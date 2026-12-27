@@ -310,7 +310,7 @@ create function pg_temp.july_fingerprint_before() returns text language sql as $
     jsonb_build_object('older_day_ends', jsonb_agg(id order by id)))
   from public.time_entries
   where organization_id = '11730000-0000-4000-8000-000000000010'
-    and status = 'approved' and timestamp >= '2026-06-30 00:00+02' and timestamp < '2026-08-02 00:00+02';
+    and status = 'approved' and timestamp >= '2026-06-30 00:00+02' and timestamp < '2026-08-01 00:00+02';
 $$;
 
 grant execute on all functions in schema pg_temp to service_role;
@@ -418,6 +418,32 @@ end;
 $$;
 
 savepoint older_night;
+
+-- The evening identifies a night across the month boundary. September's own
+-- entries must not invalidate an August preparation.
+do $$
+declare
+  v_org constant uuid := '11730000-0000-4000-8000-000000000010';
+  v_employee constant uuid := '11730000-0000-4000-8000-000000000002';
+  v_august text;
+begin
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status) values
+    (v_employee, v_org, 'clock_in', '2026-08-31 20:00+02', true, 'approved'),
+    (v_employee, v_org, 'clock_out', '2026-09-01 04:00+02', true, 'approved');
+  v_august := app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31');
+  if v_august is not distinct from pg_temp.month_fingerprint_before('2026-08-01', '2026-08-31') then
+    raise exception 'August with an older night into September kept its old fingerprint';
+  end if;
+
+  insert into public.time_entries (user_id, organization_id, entry_type, timestamp, is_manual, status)
+  values (v_employee, v_org, 'clock_in', '2026-09-01 09:00+02', true, 'approved');
+  if app_private.compute_p1_23_source_fingerprint(v_org, '2026-08-01', '2026-08-31') is distinct from v_august then
+    raise exception 'An approved start on 1 September changed the August fingerprint';
+  end if;
+end;
+$$;
+
+rollback to savepoint older_night;
 
 -- The same rows gave an older night eight hours before the one-day rule.
 -- Only the fingerprint on the prepared calculation comes from the old rule.
