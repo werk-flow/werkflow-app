@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarClock, UsersRound } from 'lucide-react';
+import { CalendarDays, Users } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
@@ -27,13 +27,13 @@ export function openItemFilterButtons({ side, overdueOnly }: OpenItemListQuery) 
   return {
     side: {
       label: 'Offen bei',
-      icon: UsersRound,
+      icon: Users,
       value: side === 'supplier' ? 'Lieferanten' : 'Kunden',
       active: side === 'supplier',
     },
     deadline: {
       label: 'Frist',
-      icon: CalendarClock,
+      icon: CalendarDays,
       value: overdueOnly ? 'Überfällig' : 'Alle',
       active: overdueOnly,
     },

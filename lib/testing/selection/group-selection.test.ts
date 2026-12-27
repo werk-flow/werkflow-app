@@ -226,6 +226,8 @@ test('a shared fixture runs the integration pilots and the critical journeys', (
 test('a runner change runs both integration pilots', () => {
   for (const file of [
     'lib/testing/selection/group-selection.ts',
+    'lib/testing/selection/test-groups.ts',
+    'lib/testing/selection/test-scope-prefixes.ts',
     'lib/testing/runner/playwright-discovery.ts',
     'scripts/realtime-probe.ts',
     'scripts/verify.ts',

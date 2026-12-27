@@ -116,7 +116,7 @@ test("a failed run comments on the PR named by the queue's branch, with the run 
   expect(body).toContain(
     'If this PR is still in the queue and a PR ahead of it fails by itself for the same reason, leave this PR alone',
   );
-  expect(body).toContain('`gh pr merge 442 --squash --auto`');
+  expect(body).toContain('`bun scripts/ci/queue-pr.ts 442`');
 });
 
 test('a PR still queued on the failed commit hears of it, since the queue is about to take it out', () => {

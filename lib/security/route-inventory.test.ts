@@ -252,6 +252,21 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
       "no session: handleLinkRequest as for app/api/fotos/oeffnen, with the customer's fields parsed and bounded; one database call makes the Anfrage in the organization of the token's row, and a repeat makes none; reads and sets no cookie, returns nothing stored, private no-store",
     mustCall: ['handleLinkRequest', 'customerRequest', 'refuseCall'],
   },
+  'app/api/fotos/foto-ticket/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen, then one upload counted against the link, its case and its organization, each failing closed; signs a PUT for one staging key built from the token's row, with type and length pinned, after the database checked the link under the case's lock and queued the key for the purge; a sent case gets none; private no-store",
+    mustCall: ['handleLinkRequest', 'overPhotoLimit', 'photoKeys', 'refuseCall', 'signPhotoUpload'],
+  },
+  'app/api/fotos/foto-fertig/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; reads only the staging key built from the token's row, so a photo id of another case finds nothing; stores what cleanJpeg leaves, without metadata, under a key only the server writes, and registers it in one database call under the case's lock; a file that is no whole JPEG is removed; returns nothing stored, private no-store",
+    mustCall: ['handleLinkRequest', 'keepCleanPhoto', 'refuseCall'],
+  },
+  'app/api/fotos/foto-entfernen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; one database call removes the photo only from the case of the token's row and only before it was sent, and queues its file for the purge; private no-store",
+    mustCall: ['handleLinkRequest', 'refuseCall'],
+  },
   'app/api/ids/warenkorb/[token]/route.ts': {
     authorization:
       "no session: the wholesaler shop's cross-site basket post is authorized only by the one-time token in its path, checked for shape, then claimed by its SHA-256 in one database call that takes organization, user, wholesaler, supplier and target from the token's row and rechecks the opening user's role and access; a per-address limit before any read, a 2 MiB counted body, a parser that refuses any DTD; reads and sets no cookie (proxy.ts skips the path); unknown, used and expired tokens get one fixed page; logs carry fixed labels only",
