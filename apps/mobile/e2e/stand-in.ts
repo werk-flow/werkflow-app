@@ -185,6 +185,7 @@ const bodyOf = async (request: IncomingMessage): Promise<unknown> =>
 /** Starts both origins. `close` ends them. */
 export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHERE_PORT) {
   const sessions = new Map<string, SignedIn>();
+  const claims = new Map<string, string>();
   const evidence = new Map<string, ReturnType<typeof createStandInReports>>();
   function reportsFor({ userId, organizationId }: ReturnType<typeof meOf>, name: string) {
     const key = `${userId}-${organizationId}`;
@@ -194,6 +195,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         `http://localhost:${port}/stand-in/storage/${key}`,
         { userId, organizationId },
         (jobId) => !revoked && JOBS_OF[name] === organizationId && JOBS.some((job) => job.jobId === jobId),
+        claims,
       );
     evidence.set(key, reports);
     return reports;
@@ -355,6 +357,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       }
       if (pathname === '/stand-in/reset-reports') {
         evidence.clear();
+        claims.clear();
         return json(response, 200, {});
       }
       if (pathname === '/stand-in/reports')

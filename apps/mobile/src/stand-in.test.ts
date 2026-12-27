@@ -487,18 +487,21 @@ test('the stand-in rejects a foreign author, another organization and a revoked 
   await save({ operationId: crypto.randomUUID() }, 'rejected', 'forbidden');
 });
 
-test('a ticket renewal preserves uploaded bytes and cannot replace a registered photo', () => {
+function photoRegistration() {
   const userId = crypto.randomUUID(),
     organizationId = crypto.randomUUID(),
     jobId = crypto.randomUUID(),
     documentId = crypto.randomUUID();
   let assigned = true;
-  const reports = createStandInReports('https://example.test', { userId, organizationId }, () => assigned);
+  const reports = createStandInReports(
+    'https://example.test',
+    { userId, organizationId },
+    () => assigned,
+    new Map(),
+  );
   const ticket = () => reports.ticket({ jobId, documentId, contentType: 'image/jpeg', sizeBytes: 3 });
-  ticket();
-  reports.store(documentId, new Uint8Array([0xff, 0xd8, 0xff]));
-  ticket();
-  expect(reports.stateOf(documentId)?.state).toBe('uploaded');
+  const upload = () => reports.store(documentId, new Uint8Array([0xff, 0xd8, 0xff]));
+  const state = () => reports.stateOf(documentId)?.state;
   const capturedAt = '2026-12-24T11:00:00Z';
   const register = (uploaderId: string, changes: { fileName?: string; jobId?: string } = {}) =>
     reports.take({
@@ -513,13 +516,79 @@ test('a ticket renewal preserves uploaded bytes and cannot replace a registered 
         },
       ],
     }).results[0];
+  ticket();
+  return {
+    ticket,
+    state,
+    upload,
+    register,
+    userId,
+    assign: (value: boolean) => {
+      assigned = value;
+    },
+  };
+}
+
+test('a ticket renewal preserves uploaded bytes and cannot replace a registered photo', () => {
+  const { ticket, state, upload, register, userId, assign } = photoRegistration();
+  upload();
+  ticket();
+  expect(state()).toBe('uploaded');
   expect(register(crypto.randomUUID())).toMatchObject({ outcome: 'retry', code: 'unauthenticated' });
   expect(register(userId)?.code).toBe('accepted');
-  for (assigned of [true, false]) {
+  for (const assigned of [true, false]) {
+    assign(assigned);
     expect(register(userId, { fileName: ' Foto.jpg ' })?.code).toBe('replayed');
     expect(register(userId, { fileName: 'Neu.jpg' })?.code).toBe('idempotency_conflict');
     expect(register(userId, { jobId: crypto.randomUUID() })?.code).toBe('idempotency_conflict');
     expect(ticket()).toMatchObject({ outcome: 'rejected', code: 'idempotency_conflict' });
-    expect(reports.stateOf(documentId).state).toBe('registered');
+    expect(state()).toBe('registered');
   }
+});
+
+test('a refused registration discards staged bytes even if the assignment returns', () => {
+  const { state, upload, register, userId, assign } = photoRegistration();
+  upload();
+  assign(false);
+  expect(register(userId)?.code).toBe('forbidden');
+  assign(true);
+  expect([state(), register(userId)?.code]).toEqual(['reserved', 'upload_missing']);
+  upload();
+  expect(register(userId)?.code).toBe('accepted');
+});
+
+test('the first registration fixes the name and job even if bytes are still missing', () => {
+  const { upload, register, userId } = photoRegistration();
+  expect(register(userId)?.code).toBe('upload_missing');
+  upload();
+  expect(register(userId, { fileName: 'Neu.jpg' })?.code).toBe('idempotency_conflict');
+  expect(register(userId, { jobId: crypto.randomUUID() })?.code).toBe('idempotency_conflict');
+  expect(register(userId)?.code).toBe('accepted');
+});
+
+test('a coworker cannot read or renew the first employee’s photo ticket', async () => {
+  await network(true);
+  const documentId = crypto.randomUUID();
+  const ticket = {
+    path: '/api/field-sync/v1/uploads',
+    method: 'POST',
+    body: JSON.stringify({
+      jobId: 'c0000000-0000-4000-8000-000000000001',
+      documentId,
+      contentType: 'image/jpeg',
+      sizeBytes: 3,
+    }),
+  } as const;
+  const first = await phoneOf('funkloch');
+  const second = await phoneOf('zweibetriebe');
+  const owner = first.session.binding();
+  const coworker = second.session.binding();
+  if (!owner || !coworker) throw new Error('No session');
+  expect(owner.organizationId).toBe(coworker.organizationId);
+  expect(await first.client.request(owner, ticket, z.unknown())).toMatchObject({ kind: 'ok' });
+  const denied = { kind: 'refused', status: 403, verdict: FORBIDDEN };
+  expect(
+    await second.client.request(coworker, { path: `${ticket.path}/${documentId}` }, z.unknown()),
+  ).toMatchObject(denied);
+  expect(await second.client.request(coworker, ticket, z.unknown())).toMatchObject(denied);
 });

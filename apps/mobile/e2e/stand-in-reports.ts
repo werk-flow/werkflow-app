@@ -19,7 +19,13 @@ import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
 // The photos and Arbeitsnachweise of one person in one organization. The rules are the server's in
 // short: a photo has a ticket, its bytes and one registration, and a report names only registered photos.
 
-type Upload = { jobId: string; contentType: string; start: string | null; registeredName: string | null };
+type Upload = {
+  jobId: string;
+  contentType: string;
+  start: string | null;
+  request?: { jobId: string; fileName: string };
+  registered: boolean;
+};
 const CONFLICT: FieldSyncVerdict = { outcome: 'rejected', code: 'idempotency_conflict' };
 const UNAUTHENTICATED: FieldSyncVerdict = { outcome: 'retry', code: 'unauthenticated' };
 const ACCEPTED: FieldSyncVerdict = { outcome: 'accepted', code: 'accepted' };
@@ -31,7 +37,13 @@ export function createStandInReports(
   storage: string,
   owner: { userId: string; organizationId: string },
   allowed: (jobId: string) => boolean,
+  claims: Map<string, string>,
 ) {
+  const key = (id: string) => `${owner.organizationId}/${id}`;
+  function claimedByAnother(id: string) {
+    const claimant = claims.get(key(id));
+    return claimant !== undefined && claimant !== owner.userId;
+  }
   const uploads = new Map<string, Upload>();
   const reports = new Map<string, { capturedAt: string; draft: WorkArtifactDraftInput }>();
 
@@ -47,14 +59,20 @@ export function createStandInReports(
       const { documentId, jobId, uploaderId, fileName } = documentRegisterPayloadSchema.parse(payload);
       const upload = uploads.get(documentId);
       if (uploaderId !== owner.userId) return wrongPerson;
-      if (upload?.registeredName)
-        return {
-          operationId,
-          ...(upload.jobId === jobId && upload.registeredName === fileName ? REPLAYED : CONFLICT),
-        };
-      if (!allowed(jobId) || (upload && upload.jobId !== jobId)) return denied;
-      if (!upload?.start) return { operationId, outcome: 'retry', code: 'upload_missing' };
-      upload.registeredName = fileName;
+      if (claimedByAnother(documentId)) return denied;
+      const missing = { operationId, outcome: 'retry', code: 'upload_missing' } as const;
+      if (!upload) return missing;
+      // The first registration claims its inputs even before the bytes arrive.
+      upload.request ??= { jobId, fileName };
+      if (upload.request.jobId !== jobId || upload.request.fileName !== fileName)
+        return { operationId, ...CONFLICT };
+      if (upload.registered) return { operationId, ...REPLAYED };
+      if (!allowed(jobId)) {
+        upload.start = null;
+        return denied;
+      }
+      if (!upload.start) return missing;
+      upload.registered = true;
       return { operationId, ...ACCEPTED };
     }
     if (kind !== WORK_ARTIFACT_DRAFT_KIND) throw new Error(`The stand-in writes no ${kind}.`);
@@ -68,7 +86,7 @@ export function createStandInReports(
     if (
       !photos.every(
         ({ documentId }) =>
-          uploads.get(documentId)?.registeredName && uploads.get(documentId)?.jobId === jobId,
+          uploads.get(documentId)?.registered && uploads.get(documentId)?.request?.jobId === jobId,
       )
     )
       return { operationId, ...INVALID };
@@ -79,10 +97,14 @@ export function createStandInReports(
   return {
     ticket(body: unknown) {
       const { documentId, contentType, jobId } = jobPhotoUploadTicketRequestSchema.parse(body);
+      if (claimedByAnother(documentId)) return null;
       const existing = uploads.get(documentId);
-      if (existing?.registeredName) return CONFLICT;
+      if (existing?.registered) return CONFLICT;
       if (!allowed(jobId)) return null;
-      if (!existing) uploads.set(documentId, { jobId, contentType, start: null, registeredName: null });
+      if (!existing) {
+        claims.set(key(documentId), owner.userId);
+        uploads.set(documentId, { jobId, contentType, start: null, registered: false });
+      }
       return {
         documentId,
         contentType,
@@ -94,15 +116,17 @@ export function createStandInReports(
     store(documentId: string, bytes: Uint8Array): boolean {
       const upload = uploads.get(documentId);
       if (upload && !allowed(upload.jobId)) return false;
-      if (upload?.registeredName) return false;
+      if (upload?.registered) return false;
       if (upload) upload.start = Buffer.from(bytes.subarray(0, 3)).toString('hex');
       return upload !== undefined;
     },
-    stateOf(documentId: string) {
+    stateOf(id: string) {
+      const documentId = id.toLowerCase();
+      if (claimedByAnother(documentId)) return null;
       const upload = uploads.get(documentId);
       const state = !upload
         ? 'none'
-        : upload.registeredName
+        : upload.registered
           ? 'registered'
           : upload.start
             ? 'uploaded'
@@ -132,7 +156,7 @@ export function createStandInReports(
         title,
         photos: photos.length,
       })),
-      photos: [...uploads.values()].filter(({ registeredName }) => registeredName).length,
+      photos: [...uploads.values()].filter(({ registered }) => registered).length,
       jpeg: [...uploads.values()].every(
         ({ contentType, start }) => contentType === 'image/jpeg' && start === 'ffd8ff',
       ),
