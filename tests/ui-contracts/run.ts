@@ -698,6 +698,15 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('auftraege-column-settings-form.tsx'))
                 return { path: join(import.meta.dir, 'maintenance-settings-boundaries.tsx') };
             });
+            // Einstellungen → Profil reads and saves through stand-ins; its picture's styles stay out.
+            builder.onResolve({ filter: /^@\/lib\/(settings\/actions|supabase\/client)$/ }, (args) => {
+              if (
+                /components\/settings\/(profile-settings-form|use-profile-avatar-upload)\.tsx?$/.test(
+                  args.importer,
+                )
+              )
+                return { path: join(import.meta.dir, 'profile-settings-boundaries.tsx') };
+            });
             // Einstellungen → Organisation saves through a held stand-in; no contract deletes.
             builder.onResolve({ filter: /^@\/lib\/org\/(settings|delete)-actions?$/ }, (args) => {
               if (
@@ -764,19 +773,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/org-export\/actions$/ }, () => ({
               path: join(import.meta.dir, 'organization-export-service-boundaries.ts'),
             }));
-            builder.onResolve(
-              { filter: /^(?:@\/lib\/company-profile\/actions|\.\/actions|next\/navigation)$/ },
-              (args) => {
-                if (
-                  args.path === '@/lib/company-profile/actions' ||
-                  (args.path === './actions' &&
-                    args.importer.endsWith('lib/company-profile/upload-client.ts')) ||
-                  (args.path === 'next/navigation' &&
-                    args.importer.endsWith('einstellungen-page-skeleton.tsx'))
-                )
-                  return { path: join(import.meta.dir, 'company-profile-service-boundaries.ts') };
-              },
-            );
+            builder.onResolve({ filter: /^(?:@\/lib\/company-profile\/actions|\.\/actions)$/ }, (args) => {
+              if (
+                args.path === '@/lib/company-profile/actions' ||
+                (args.path === './actions' && args.importer.endsWith('lib/company-profile/upload-client.ts'))
+              )
+                return { path: join(import.meta.dir, 'company-profile-service-boundaries.ts') };
+            });
             builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
               if (args.importer.endsWith('use-export-builder.ts'))
                 return { path: join(import.meta.dir, 'organization-export-service-boundaries.ts') };
