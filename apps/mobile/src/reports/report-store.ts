@@ -1,3 +1,4 @@
+import { schedulePhotoCleanup } from '@/photos/photo-store';
 import { NO_ACCESS } from '@/reports/report-access';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
@@ -200,8 +201,16 @@ export function createReportStore(device: DeviceStore) {
           throw new Error('Report is no longer editable');
       }),
     /** Its person wants to change it: it and its photos stay until it is saved again. */
-    open: (owner: Owner, id: string): Promise<void> =>
-      device.useReports((database) => move(database, owner, id, 'draft')),
+    async open(owner: Owner, id: string): Promise<StoredReport[]> {
+      let reports: StoredReport[] = [];
+      await changing(async (database) => {
+        await move(database, owner, id, 'draft');
+        reports = await readReports(database, owner);
+        const opened = reports.find((report) => report.reportId === id);
+        if (!opened?.form || opened.state !== 'draft') throw new Error('Report unavailable');
+      });
+      return reports;
+    },
     /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
     release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
       changing(async (database) => {
@@ -225,11 +234,16 @@ export function createReportStore(device: DeviceStore) {
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
       device.useReports((database) => move(database, owner, id, 'stopped', reason)),
+    discardSources: (sources: readonly string[]) =>
+      changing(async (database) => {
+        for (const source of sources) await schedulePhotoCleanup(database, source);
+      }),
     /** Deletes a report its person gives up. One that lies in the box stays: the server may hold it. */
-    remove: (owner: Owner, id: string): Promise<void> =>
+    remove: (owner: Owner, id: string, sources: readonly string[] = []): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
         if (!report || (report.state === 'sent' && report.form)) throw new Error('Report cannot be deleted');
+        for (const source of sources) await schedulePhotoCleanup(database, source);
         await forget(database, id);
       }),
     /**

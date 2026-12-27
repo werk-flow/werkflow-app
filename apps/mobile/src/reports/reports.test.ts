@@ -677,3 +677,78 @@ test('empty capture time means the explicit save even if the draft goes later', 
   await signalBack(running);
   expect([...running.phone.server.drafts.values()][0]?.capturedAt).toBe(NOW.toISOString());
 });
+
+test('a failed read while opening preserves a stopped draft and its refusal', async () => {
+  const running = await saved(0);
+  await running.reportStore.stop(anna, running.id, 'invalid');
+  running.phone.database.phone.meddle = (sql) => {
+    if (sql.startsWith('SELECT report_id')) throw new Error('busy');
+  };
+  expect(await running.reports.open(running.id)).toBeNull();
+  running.phone.database.phone.meddle = () => undefined;
+  expect(await stands(running)).toEqual([['stopped', 'invalid']]);
+});
+
+test('reopening during conversion cannot release a report without the picked photo', async () => {
+  const running = await writing(0);
+  const { phone, report, reports, cached, id } = running;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const keep = phone.files.keep;
+  phone.files.keep = async (...args) => {
+    started.resolve();
+    await resume.promise;
+    return keep(...args);
+  };
+  const adding = reports.addPhotos(report, [cached()], true);
+  await started.promise;
+  await reports.left();
+  const reopened = reports.opening(WORK);
+  if (!reopened) throw new Error('Missing open report');
+  const released = await reports.finish(reopened);
+  resume.resolve();
+  expect(released).toBe(false);
+  expect(await adding).toEqual({ problem: null, left: [] });
+  expect(await reports.finish(reopened)).toBe(true);
+  await signalBack(running);
+  await arrivedOnce(running, id, 1);
+});
+
+test('retryable picker files stay with their draft through reopening and leave with deletion', async () => {
+  const { phone, reports, report, id, cached } = await writing(0);
+  phone.disk.meddle = (step) => {
+    if (step === 'keep') throw new Error('full');
+  };
+  const failed = await reports.addPhotos(report, [cached()], true);
+  await reports.left();
+  expect(await reports.finish(report)).toBe(false);
+  expect(reports.importOf(report)?.left).toEqual(failed.left);
+  expect(await reports.remove(id)).toBe(true);
+  expect(phone.disk.cache.size).toBe(0);
+  expect(reports.importOf(report)).toBeUndefined();
+});
+
+test('a stopped photo cannot retry separately while its report is being edited', async () => {
+  const { reports, reportStore, store } = await writing();
+  const [photo] = await store.read(anna);
+  if (!photo) throw new Error('Missing photo');
+  await store.stop(anna, photo.documentId, 'invalid');
+  expect(await reports.retryPhoto(photo.documentId)).toBe(false);
+  expect(await reportStore.read(anna)).toMatchObject([{ photos: [{ state: 'stopped' }] }]);
+});
+
+test('only the author can give up a failed import and save the text on its own', async () => {
+  const running = await writing(0);
+  const { phone, reports, report, cached, signIn } = running;
+  const picture = cached();
+  phone.disk.cache.delete(picture.uri);
+  expect((await reports.addPhotos(report, [picture])).problem).toBe('not_saved');
+  phone.server.away = false;
+  await signIn('ben');
+  expect(await reports.discardPhotos(report)).toBe(false);
+  await signIn('anna');
+  expect(await reports.discardPhotos(report)).toBe(true);
+  expect(await reports.finish(report)).toBe(true);
+  await quiet();
+  await arrivedOnce(running, report.reportId, 0);
+});
