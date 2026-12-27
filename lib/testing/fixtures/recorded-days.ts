@@ -3,6 +3,7 @@ import {
   endShiftBeforeLastPart,
   mergeApplicationCorrection,
   mergeCorrectionProposal,
+  mergeLiveEdit,
   splitSource,
 } from '@/lib/time-corrections/merge-proposal';
 import {
@@ -104,6 +105,8 @@ type Correction = {
   /** A live activity's id, an older entry's id, an applied fact by its place (`appliedFact`), or none. */
   source: string | null;
   proposed?: TimeCorrectionFact[];
+  /** The recorded time of the opened live entry, as the dialog names it. */
+  originalTimestamp?: string;
 };
 
 export type Candidate = { before: TimeCorrectionFact[]; application: TimeCorrectionApplicationProjection };
@@ -178,17 +181,20 @@ function liveParts(time: RecordedTime, id: string | null) {
 
 /** The facts a correction leaves, merged as the submission does; null when it refuses the shape. */
 function mergedSnapshot(
-  kind: TimeCorrectionKind,
+  { kind, originalTimestamp }: Pick<Correction, 'kind' | 'originalTimestamp'>,
   before: TimeCorrectionSnapshot,
   proposed: TimeCorrectionSnapshot,
   factId: string | undefined,
   newFactIdPrefix: string,
   end: string | null,
 ): TimeCorrectionSnapshot | null {
-  if (factId === undefined && kind !== 'split') return mergeCorrectionProposal(kind, before, proposed);
+  if (factId === undefined && kind !== 'split' && kind !== 'edit')
+    return mergeCorrectionProposal(kind, before, proposed);
   const change =
     factId === undefined
-      ? splitSource(before, proposed, end, newFactIdPrefix)
+      ? kind === 'edit'
+        ? mergeLiveEdit(before, proposed, originalTimestamp)
+        : splitSource(before, proposed, end, newFactIdPrefix)
       : mergeApplicationCorrection({ kind, before, proposed, factId, newFactIdPrefix, end });
   return change.success ? change.snapshot : null;
 }
@@ -244,7 +250,7 @@ export function candidateFor(time: RecordedTime, correction: Correction): Candid
     }
   }
   const merged = mergedSnapshot(
-    correction.kind,
+    correction,
     snapshot(source.facts),
     snapshot(correction.proposed ?? []),
     source.factId,

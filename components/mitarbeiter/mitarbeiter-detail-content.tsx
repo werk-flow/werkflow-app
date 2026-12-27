@@ -39,7 +39,7 @@ const DETAIL_REFRESH_TABLES: readonly RealtimeTable[] = [
   'organization_settings',
   'employee_records',
   // The person's name and address.
-  'profiles',
+  'profile_signals',
   'employment_conditions',
   'work_schedules',
   'teams',

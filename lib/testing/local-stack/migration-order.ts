@@ -6,11 +6,10 @@ import { newMigrationCompatibilityProblems } from './migration-compatibility';
 import { migrationVersionFromFileName } from './migration-history';
 import { type MigrationChanges, migrationChanges, sharedChanges } from './migration-targets';
 
-// DEV and PROD apply a merged migration with `supabase db push --include-all`, after main's
-// migrations that carry a higher version; a fresh database applies them in version order. Both
-// orders end in the same schema unless the two migrations change one object
-// (docs/technical/environments.md, "The migration rule"). This gate refuses that case and a
-// duplicate version, so a branch renames its migration only then.
+// Staging and production use `supabase db push --include-all`. A lower version can land
+// after a higher one, reversing the order on a fresh database. Refuse shared targets
+// in that case, and always refuse duplicate versions (docs/technical/environments.md,
+// "The migration rule").
 
 const MIGRATIONS = 'supabase/migrations';
 
@@ -138,7 +137,7 @@ export function migrationOrderProblems(input: {
     if (!conflicts.length) return [];
     const named = conflicts.map((other) => `${other.name} (${other.shared.join(', ')})`).join('; ');
     return [
-      `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. DEV and PROD applied that one first and a fresh database applies it after, so their schemas could differ. ${rename}`,
+      `${MIGRATIONS}/${name} changes what a migration with a higher version on ${input.mainRef} also changes: ${named}. Staging and production can apply these in the opposite order from a fresh database, producing different schemas. ${rename}`,
     ];
   });
   return [...order, ...compatibility];

@@ -18,6 +18,7 @@ import {
   paymentTermsDialog,
   contactWarningDialog,
   createFollowUpButton,
+  customerActionsButton,
   customerContactDialog,
   customerArchiveConfirmation,
   customerArchiveMenuItem,
@@ -28,6 +29,7 @@ import {
   customerDetailFieldLabel,
   customerDetailsRegion,
   customerEditDialog,
+  customerFactEditButton,
   customerRowActionsButton,
   customerRowArchiveItem,
   customerRowDeleteItem,
@@ -39,9 +41,7 @@ import {
   siteRolesDialog,
 } from '../../../golden/support/steps/customers';
 import {
-  detailActionsButton,
   metadataDiscardConfirmation,
-  metadataEditButton,
   metadataField,
   openMenuItem,
 } from '../../../golden/support/steps/shared';
@@ -98,27 +98,34 @@ export const CUSTOMERS_OPENERS = {
     layer: customerArchiveConfirmation,
     returnFocus: ({ page, world }) => customerRowActionsButton(page, layoutNames(world).client),
   },
-  // The edit dialog lives in the list's row menu only; the detail page has no edit action.
   'customers.edit': {
     trigger: (context) => customerListMenuItem(context, customerRowEditItem(context.page)),
     layer: customerEditDialog,
     returnFocus: ({ page, world }) => customerRowActionsButton(page, layoutNames(world).client),
   },
+  'customers.detail-edit': {
+    trigger: async ({ page }) => {
+      await customerActionsButton(page).click();
+      return customerRowEditItem(page);
+    },
+    layer: customerEditDialog,
+    returnFocus: ({ page }) => customerActionsButton(page),
+  },
   'customers.delete': {
     trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
+      await customerActionsButton(page).click();
       return customerDeleteMenuItem(page);
     },
     layer: customerDeleteConfirmation,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => customerActionsButton(page),
   },
   'customers.archive': {
     trigger: async ({ page }) => {
-      await detailActionsButton(page).click();
+      await customerActionsButton(page).click();
       return customerArchiveMenuItem(page);
     },
     layer: customerArchiveConfirmation,
-    returnFocus: ({ page }) => detailActionsButton(page),
+    returnFocus: ({ page }) => customerActionsButton(page),
   },
   'customers.contact': {
     trigger: async ({ page }) => addContactButton(page),
@@ -178,11 +185,11 @@ export const CUSTOMERS_OPENERS = {
     trigger: async ({ page, world }) => {
       const details = customerDetailsRegion(page);
       const name = customerDetailFieldLabel('name');
-      await metadataEditButton(details, name).click();
+      await customerFactEditButton(details, name).click();
       await metadataField(details, name)
         .getByRole('textbox')
         .fill(`${layoutNames(world).client} geändert`);
-      return metadataEditButton(details, customerDetailFieldLabel('phone'));
+      return customerFactEditButton(details, customerDetailFieldLabel('phone'));
     },
     layer: metadataDiscardConfirmation,
   },

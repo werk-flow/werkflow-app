@@ -41,6 +41,7 @@ function EntryDetailsBreakEditFields({
   return (
     <div className="space-y-3">
       <EntryDetailsTimeField
+        entryType="break_start"
         value={workBreak.breakStart}
         recordedAt={breakStartEntry.timestamp}
         onChange={(value) => onBreakChange(workBreak.key, 'breakStart', value)}
@@ -50,6 +51,7 @@ function EntryDetailsBreakEditFields({
 
       {workBreak.breakEnd ? (
         <EntryDetailsTimeField
+          entryType="break_end"
           value={workBreak.breakEnd}
           recordedAt={breakEndEntry?.timestamp ?? workBreak.breakEnd.toISOString()}
           onChange={(value) => onBreakChange(workBreak.key, 'breakEnd', value)}
@@ -134,7 +136,7 @@ type EntryDetailsBreakCardProps = {
   index: number;
   isClockedOut: boolean;
   isEditing: boolean;
-  canEdit: boolean;
+  canRemove: boolean;
   isAutomaticBreakMode: boolean;
   entryUserId: string | undefined;
   entryOrganizationId: string | null;
@@ -148,7 +150,7 @@ export function EntryDetailsBreakCard({
   index,
   isClockedOut,
   isEditing,
-  canEdit,
+  canRemove,
   isAutomaticBreakMode,
   entryUserId,
   entryOrganizationId,
@@ -189,7 +191,7 @@ export function EntryDetailsBreakCard({
         <span className="rounded-full bg-background px-2 py-0.5 text-xs font-medium text-foreground">
           {formatDuration(minutes)}
         </span>
-        {isEditing && canEdit && !isAutomaticBreakMode && (
+        {isEditing && canRemove && !isAutomaticBreakMode && (
           <Button
             type="button"
             variant="ghost"

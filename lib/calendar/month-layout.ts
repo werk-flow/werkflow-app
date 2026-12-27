@@ -7,19 +7,6 @@ import { mondayOf } from './board-layout';
  */
 export const MONTH_MAX_VISIBLE_ITEMS = 3;
 
-/**
- * The grid rows of one week: the date header, one lane per bar, the items
- * row. Built without `repeat()` because `repeat(0, …)` is invalid CSS and
- * makes the browser drop the whole template, which misplaces every cell.
- */
-export function monthRowTemplate(laneCount: number): string {
-  return [
-    'auto',
-    ...Array.from({ length: Math.max(0, laneCount) }, () => 'minmax(22px, auto)'),
-    'minmax(64px, 1fr)',
-  ].join(' ');
-}
-
 export type MonthCell = {
   date: string;
   weekday: number;

@@ -55,7 +55,7 @@ const MITARBEITER_TABS_REFRESH_TABLES = [
   'organization_settings',
   'employee_records',
   // Names and addresses, and who deleted their login.
-  'profiles',
+  'profile_signals',
   'employment_conditions',
   'work_schedules',
   'organization_closure_days',

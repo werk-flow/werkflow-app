@@ -91,6 +91,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/rechnungen': 'commercial',
   '/rechnungen/[invoiceId]': 'commercial',
   '/rechnungen/freigabe': 'commercial',
+  '/rechnungen/offene-posten': 'commercial',
   '/service/faelle': 'service',
   '/service/anlagen': 'service',
   '/service/wartung': 'service',
@@ -113,6 +114,7 @@ const MANAGER_GROUPS: Readonly<Record<InventoriedRoute, Exclude<SurfaceGroup, Fi
   '/einstellungen/abonnement-abrechnung': 'settings',
   '/einstellungen/mitarbeiter': 'settings',
   '/einstellungen/auftraege-projekte': 'settings',
+  '/einstellungen/buchhaltung': 'settings',
 };
 
 /**

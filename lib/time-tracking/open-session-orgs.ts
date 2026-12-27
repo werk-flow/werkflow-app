@@ -4,6 +4,9 @@ import { logError } from '@/lib/logging';
 import type { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { getLocalDayEnd, getLocalDayStart } from '@werkflow/domain/berlin';
+import { TIME_ENTRY_TYPES } from '@werkflow/domain/time-entries';
+import { constrainedValue } from '@/lib/validation/constrained-value';
+import { closesDayBefore } from './work-sessions';
 
 type OpenSessionOrg = { organizationId: string; organizationName: string };
 
@@ -44,9 +47,11 @@ export async function getOpenSessionOrgsForUserOnDay(
   for (const row of rows || []) {
     const orgId = row.organization_id;
     if (!orgId || seenOrgs.has(orgId)) continue;
+    const entryType = constrainedValue(TIME_ENTRY_TYPES, row.entry_type, 'time_entries.entry_type');
+    if (closesDayBefore({ entryType, timestamp: row.timestamp })) continue;
     seenOrgs.add(orgId);
 
-    if (row.entry_type !== 'clock_out') {
+    if (entryType !== 'clock_out') {
       openOrgIds.push(orgId);
     }
   }

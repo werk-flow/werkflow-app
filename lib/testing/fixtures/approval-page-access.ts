@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -49,6 +49,7 @@ const submission = (userId: string, index: number) =>
     entry_type: entryType,
     status: 'pending',
     timestamp: `2026-10-13T0${6 + offset}:00:00.000Z`,
+    updated_at: '2026-10-13T09:00:00.000Z',
     created_at: `2026-10-13T09:00:00.00${index}Z`,
     job_id: null,
     notes: null,
@@ -142,7 +143,9 @@ world.rpc = ({ name, args }) => ({
       : null,
   error: null,
 });
-const { getPendingSessions, reviewEntries } = await import('@/lib/time-tracking/review-actions');
+const { getPendingSessions, getPendingSessionDetails, reviewEntries } = await import(
+  '@/lib/time-tracking/review-actions'
+);
 const { decideVacationRequest, getPendingVacationRequestsForApprover } = await import(
   '@/lib/vacation/actions'
 );
@@ -303,12 +306,104 @@ assert.deepEqual(await approvalSurfaces(), { time: true, leave: false });
 assert.equal(delegationReads, 1);
 world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
+// A substitute may open the submitted block, never the unrelated work on that day.
+const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
+// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
+const originalEntries = world.tables.time_entries;
+assert.ok(originalEntries);
+const job = (id: string, title: string) => ({ id, title, organization_id: ORGANIZATION_A });
+const before = job('6d000000-0000-4000-8000-000000000141', 'Bad');
+const middle = job('6d000000-0000-4000-8000-000000000142', 'Heizung');
+const after = job('6d000000-0000-4000-8000-000000000143', 'Küche');
+world.tables.jobs = [before, middle, after];
+const earlier = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000130',
+  status: 'approved',
+  reviewed_by: adminId,
+  job_id: before.id,
+  timestamp: '2026-10-13T05:00:00.000Z',
+};
+const later = { ...earlier, id: bueroOut.id, job_id: after.id, timestamp: '2026-10-13T06:45:00.000Z' };
+world.tables.time_entries = [earlier, { ...bueroIn, job_id: middle.id, is_manual: true }, later];
+const submittedStart = selection.slice(0, 1);
+const details = await getPendingSessionDetails(submittedStart);
+const start = {
+  id: bueroIn.id,
+  userId: bueroId,
+  organizationId: ORGANIZATION_A,
+  entryType: 'clock_in',
+  timestamp: bueroIn.timestamp,
+  isManual: true,
+  jobId: middle.id,
+  status: 'pending',
+  reviewedBy: null,
+  reviewedAt: null,
+  createdAt: bueroIn.created_at,
+  updatedAt: bueroIn.updated_at,
+};
+assert.deepEqual(
+  details,
+  {
+    success: true,
+    blocks: [
+      {
+        clockIn: start,
+        clockOut: null,
+        boundaryAt: later.timestamp,
+        sourceEntries: [start],
+        jobId: middle.id,
+        jobTitle: middle.title,
+        calendarBlockId: `${start.id}-${middle.id}`,
+        durationMinutes: 45,
+        isOrphan: false,
+        breaks: [],
+        breakPolicy: currentBreakPolicy(getDefaultTimeTrackingSettings(ORGANIZATION_A)),
+      },
+    ],
+  },
+  'a delegate receives only the submitted block and the time it ended',
+);
+actAs(adminId, 'admin');
+const full = await getPendingSessionDetails(submittedStart);
+assert.ok(full.success);
+assert.equal(full.blocks[0]?.clockOut?.id, later.id);
+assert.equal(full.blocks[0]?.dayEntries?.length, 3);
+actAs(employeeId, 'employee');
+// A submitted break end at a job switch really belongs to both blocks.
+const shared = {
+  ...bueroIn,
+  id: '6d000000-0000-4000-8000-000000000131',
+  entry_type: 'break_end',
+  timestamp: '2026-10-13T06:30:00.000Z',
+  job_id: '6d000000-0000-4000-8000-000000000132',
+};
+world.tables.time_entries = [
+  { ...bueroIn, status: 'approved' },
+  { ...earlier, entry_type: 'break_start', timestamp: '2026-10-13T06:20:00.000Z' },
+  shared,
+  { ...bueroOut, status: 'approved' },
+];
+const switched = await getPendingSessionDetails([{ id: shared.id, version: shared.updated_at }]);
+assert.ok(switched.success);
+assert.deepEqual(
+  switched.blocks.map((block) => block.clockIn?.id),
+  [bueroIn.id, shared.id],
+);
+const [first, second] = switched.blocks;
+assert.equal(first?.sharedBreakEndId, shared.id);
+assert.equal(first?.clockOut?.jobId, null);
+assert.equal(first?.breaks?.[0]?.breakEnd?.id, shared.id);
+assert.equal(first?.breaks?.[0]?.breakEnd?.jobId, null);
+assert.equal(second?.clockIn?.jobId, shared.job_id);
+world.tables.time_entries = originalEntries;
 await review(bueroEntries, 'decided');
 world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];
 assert.deepEqual(await approvalSurfaces(), { time: false, leave: true });
 world.tables.organization_responsibility_delegations = [{ ...delegation, revoked_from: today }];
 assert.deepEqual(await approvalSurfaces(), { time: false, leave: false });
 await review(bueroEntries, 'not_responsible');
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 assert.deepEqual(await queuedTimeUsers(), []);
 world.tables.organization_responsibility_delegations = [
   { ...delegation, valid_from: '2026-10-01', valid_until: '2026-10-13' },
@@ -362,5 +457,6 @@ await decideVacation(employeeRequestId, 'decided');
 
 // An admin of another organization decides nothing of this one.
 actAs(adminId, 'admin', ORGANIZATION_B);
+assert.equal((await getPendingSessionDetails(selection)).success, false);
 await review(employeeEntries, 'entry_not_found');
 await decideVacation(employeeRequestId, 'request_not_found');

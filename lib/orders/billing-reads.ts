@@ -498,6 +498,24 @@ async function readTimeSources(
   return names && { workTime, names, includedIn: includedInOf(baseline) };
 }
 
+function omittedTimeLink(
+  omitted: WorkTime['omitted'] | undefined,
+  work: BillingReview['work'],
+  jobs: ReviewRow['timeJobs'],
+): BillingReview['omittedTime'] {
+  if (!omitted) return null;
+  const { withoutEnd, pending, jobId } = omitted;
+  const job = jobs.find(({ id }) => id === jobId);
+  if (work.targetType === 'project' && job) {
+    const href = jobDetailHref(
+      { id: job.id, jobNumber: job.number },
+      { id: work.targetId, projectNumber: work.number || null },
+    );
+    return { withoutEnd, pending, targetType: 'job', href };
+  }
+  return { withoutEnd, pending, targetType: work.targetType, href: work.href };
+}
+
 /** The person of a time source's `jobId:userId`. */
 function personOf(sourceId: string): string {
   return sourceId.split(':')[1] ?? '';
@@ -612,11 +630,12 @@ export async function readBillingReview(
     })),
   }));
   const costs = positionCostsCents(steps);
+  const reviewedWork = { ...work.data, ...header };
   return {
     success: true,
     review: {
       projectOrdered: row.projectOrdered,
-      work: { ...work.data, ...header },
+      work: reviewedWork,
       orders: row.orders.map(({ id, offerNumber, lines }) => ({
         id,
         offerNumber,
@@ -633,6 +652,7 @@ export async function readBillingReview(
       material,
       time: time ? timeSources(work.data, row, time) : [],
       timeRevision: time?.workTime.revision ?? null,
+      omittedTime: omittedTimeLink(time?.workTime.omitted, reviewedWork, row.timeJobs),
       steps: steps.map(({ createdBy, positions, ...step }) => ({
         ...step,
         positions: positions.map((position) => ({

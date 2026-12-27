@@ -20,7 +20,7 @@ import {
 import { visibleText } from '../../../golden/support/steps/shared';
 import type { TestWorld } from '../../../golden/support/world';
 import { stateCaptureId } from '../acceptance-state-plan';
-import type { StandaloneCaptureSpec } from '../acceptance-rounds';
+import type { StandaloneCapture } from '../acceptance-standalone';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import { ensureArrivedPhotos, ensureCustomerPhoto } from '../customer-photo-fixtures';
 import { CASE_PAGE_CAPTURES } from '../photo-case-page-captures';
@@ -59,7 +59,7 @@ const customerPage = {
   screen: '/fotos',
   widths: [375, 1280],
   schemes: ['light', 'dark'],
-} as const satisfies Partial<StandaloneCaptureSpec>;
+} as const satisfies Partial<StandaloneCapture>;
 
 const openLink = async (page: Page, world: TestWorld): Promise<void> => {
   await page.goto(await seedPhotoLink(world));
@@ -108,7 +108,7 @@ const openFurther = async (page: Page, world: TestWorld, withdrawn = false): Pro
 };
 
 // The page behind the link, step by step (werk-flow/werkflow-planning#1277). Every visit opens a link of its own.
-const customerSteps: readonly StandaloneCaptureSpec[] = [
+const customerSteps: readonly StandaloneCapture[] = [
   { id: 'kunde-start', ...customerPage, visit: openLink },
   {
     id: 'kunde-thema',
@@ -147,6 +147,11 @@ const customerSteps: readonly StandaloneCaptureSpec[] = [
       await takeCustomerPhoto(page);
       await expect(visibleText(page, 'Dieses Foto ist da und wird noch geprüft.')).toBeVisible();
     },
+    running: (page) =>
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Dieses Foto ist da und wird noch geprüft.' })
+        .locator('[data-slot="spinner"]'),
   },
   {
     id: 'kunde-foto-unscharf',

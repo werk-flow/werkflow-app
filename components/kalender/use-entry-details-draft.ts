@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
+import { entryBusinessDate } from '@werkflow/domain/time-entries';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { parseIsoLocalDate } from '@/lib/utils';
 
@@ -60,15 +61,23 @@ function timesOnBlockDay(
 ): DraftTimes {
   const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate: chosenDay } = times;
   if (!chosenDay) {
-    const start = editedClockIn ?? editedClockOut ?? editedBreaks[0]?.breakStart ?? blockReferenceDate;
-    const ownDay = start && parseIsoLocalDate(formatBerlinLocalDate(start));
-    return { ...times, editedBlockDate: ownDay ?? null };
+    const draftTime = editedClockIn ?? editedClockOut ?? editedBreaks[0]?.breakStart;
+    const reference = draftTime ?? blockReferenceDate;
+    if (!reference) return times;
+    const start = draftTime ? editedClockIn : clockInTimestamp;
+    const end = draftTime ? editedClockOut : clockOutTimestamp;
+    const day =
+      !start && end
+        ? entryBusinessDate({ entryType: 'clock_out', timestamp: reference.toISOString() })
+        : formatBerlinLocalDate(reference);
+    return { ...times, editedBlockDate: parseIsoLocalDate(day) ?? null };
   }
   return {
     editedClockIn:
-      editedClockIn && applyDatePart(editedClockIn, chosenDay, clockInTimestamp ?? editedClockIn),
+      editedClockIn && applyDatePart(editedClockIn, chosenDay, clockInTimestamp ?? editedClockIn, 'clock_in'),
     editedClockOut:
-      editedClockOut && applyDatePart(editedClockOut, chosenDay, clockOutTimestamp ?? editedClockOut),
+      editedClockOut &&
+      applyDatePart(editedClockOut, chosenDay, clockOutTimestamp ?? editedClockOut, 'clock_out'),
     editedBreaks: editedBreaks.map((workBreak) => moveBreakToDay(workBreak, chosenDay)),
     editedBlockDate: chosenDay,
   };
