@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { calendarActionLabel, formatDateDisplay, calendarStepLabel } from '@/lib/calendar/header-labels';
@@ -17,7 +17,6 @@ export function CalendarHeader({
   isAdminOrManager,
   onManualEntrySuccess,
   onSilentRefresh,
-  calendarHeaderRef,
   queue,
   tabs,
   tools,
@@ -26,7 +25,6 @@ export function CalendarHeader({
   isAdminOrManager: boolean;
   onManualEntrySuccess: (entries: TimeEntry[]) => void;
   onSilentRefresh: () => void;
-  calendarHeaderRef: RefObject<HTMLDivElement | null>;
   queue: ReactNode;
   tabs: ReactNode;
   tools: ReactNode;
@@ -43,7 +41,6 @@ export function CalendarHeader({
   return (
     <>
       <CalendarPageHeader
-        headerRef={calendarHeaderRef}
         summary={
           <>
             {formatDateDisplay(currentDate, view, horizonWeeks)}
