@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import type { PhotoCaseListQuery, PhotoCasePage } from './list-page';
 import { isReminderDue, PHOTO_CASE_STAGES, stageColumns, stageDate, type PhotoCaseStage } from './stages';
@@ -37,6 +38,21 @@ async function readStage(admin: AdminClient, organizationId: string, { stage, pa
   return data;
 }
 
+/** How many photos each unsent case of the page holds: at most one per motif, so no batch reaches the row cap. */
+async function countUnsentPhotos(admin: AdminClient, organizationId: string, caseIds: readonly string[]) {
+  const counts = new Map<string, number>();
+  const { data, error } = await readInBatches(caseIds, (batch) =>
+    admin
+      .from('photo_case_files')
+      .select('case_id')
+      .eq('organization_id', organizationId)
+      .in('case_id', batch),
+  );
+  if (error) throw new Error('photo_case_file_count_failed');
+  for (const { case_id } of data) counts.set(case_id, (counts.get(case_id) ?? 0) + 1);
+  return counts;
+}
+
 /**
  * The number of customers in every stage, and one page of the asked one. Internal reader: the page
  * established Admin or Büro of the released organization. A failed read throws; it never becomes an
@@ -51,6 +67,11 @@ export async function readPhotoCasePage(
     Promise.all(PHOTO_CASE_STAGES.map((stage) => countStage(admin, organizationId, stage))),
     readStage(admin, organizationId, query),
   ]);
+  const unsentPhotos = await countUnsentPhotos(
+    admin,
+    organizationId,
+    listed.filter((row) => row.photos_at !== null && row.received_at === null).map((row) => row.id),
+  );
   const readAt = new Date();
   const counts = {
     gesendet: 0,
@@ -69,6 +90,7 @@ export async function readPhotoCasePage(
       stageDate: stageDate(query.stage, row),
       awaitsCustomer: row.received_at === null,
       reminderDue: isReminderDue(row, readAt),
+      unsentPhotos: unsentPhotos.get(row.id) ?? 0,
       deletable: row.request_id === null,
     })),
   };

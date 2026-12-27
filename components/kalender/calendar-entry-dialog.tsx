@@ -36,7 +36,7 @@ function useEntryDialogMembers(
   activeOrgRole: string | undefined,
 ) {
   return useLiveView<CalendarEntryDialogMember[]>({
-    tables: ['organization_members', 'profiles'],
+    tables: ['organization_members', 'profile_signals'],
     enabled,
     resetKey: `${activeOrgId}:${activeOrgRole}`,
     read: async () => {

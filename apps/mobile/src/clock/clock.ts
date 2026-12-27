@@ -10,12 +10,14 @@ import { NO_WIPE_SIGNAL, type ClockTap, type createOutbox, type SeenClock } from
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { createUnsentTime } from '@/outbox/unsent-time';
 import type { createPhoneClock } from '@/session/phone-clock';
-import type { AppSession } from '@/session/session';
+import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 
-type ClockState = {
+export type ClockState = {
   /** What the clock shows, by the rule both apps share. */
   readonly shown: ShownClock;
+  /** The clock as the server last confirmed it, by a read or by recording this phone's time, whatever `shown` waits for. */
+  readonly confirmed: LiveClockState | null;
   /** An action may start: the shown clock is one the phone can go on from. */
   readonly ready: boolean;
   /** Nobody could say what the clock is and nothing the phone holds stands in for it, or the phone's store did not answer. */
@@ -31,10 +33,14 @@ type ClockState = {
 };
 
 /**
- * How long a start with bad signal holds the clock's buttons back. Then a tap goes on from the clock the
- * phone kept, as without signal: a server that knows better stops it, and the person hears why.
+ * How long a person waits for the server's clock (decision 0013). After a start with bad signal a tap then
+ * goes on from the clock the phone kept, as without signal: a server that knows better stops it, and the
+ * person hears why.
  */
-const PATIENCE_MS = 3000;
+export const PATIENCE_MS = 3000;
+
+/** How often an open sheet looks at the time: a new day and a session that ran too long change what it offers. */
+const TICK_MS = 60_000;
 
 /** The clock the server answered, and when its read started: by the phone's clock and by `performance.now()`. */
 type Confirmed = { state: LiveClockState; readAt: Date; from: number };
@@ -52,7 +58,7 @@ type Facts = {
 const START: Facts = { server: null, answer: null, failedFrom: -1, patient: true };
 
 /** A session the phone's outbox can neither go on with nor end: it is unusually long, or from before the activities. */
-const needsReview = ({ recoveryReason, legacyOpen }: LiveClockState): boolean =>
+export const needsReview = ({ recoveryReason, legacyOpen }: LiveClockState): boolean =>
   recoveryReason !== null || legacyOpen;
 
 const keyOf = ({ userId, organizationId }: Owner): string => `${userId}:${organizationId}`;
@@ -81,6 +87,7 @@ export function createClock({
 }) {
   let state: ClockState = {
     shown: NOTHING_SHOWN.shown,
+    confirmed: null,
     ready: false,
     failed: false,
     unsaved: null,
@@ -104,6 +111,7 @@ export function createClock({
   let latest = 0;
   let lastStart = -1;
   let reading: Promise<void> = Promise.resolve();
+  let replaceReading = (): void => undefined;
   let patience: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
@@ -151,7 +159,7 @@ export function createClock({
   /** Shows what the phone knows now, and asks the server once more where the shown clock waits for it. */
   function update(): void {
     adopt();
-    const { view, answeredAt, failed: storeFailed } = unsent.state();
+    const { view, answeredAt, failed: storeFailed, kept, recordedAt } = unsent.state();
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
     const tap = (holder && unsaved.get(holder.owner)) ?? null;
@@ -169,13 +177,17 @@ export function createClock({
     // A saved tap may be missing from the last view. Keep the memory for recovery, but hide its clock.
     const shown = storeFailed ? { ...memory.shown, state: null } : asOfNow(memory.shown);
     const onDevice = view?.status === 'pending';
-    const failed =
-      holder !== null &&
-      (storeFailed ||
+    const now = session.state();
+    // Until a check has named the organization there is no clock to read, so the check's failure is the clock's.
+    const failed = holder
+      ? storeFailed ||
         shown.readFailed ||
-        (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known))));
+        (!onDevice && !shown.settling && (answer === 'failed' || (answer !== null && !known)))
+      : now.status === 'signedIn' && (now.check === 'failed' || now.check === 'offline');
     const next: ClockState = {
       shown,
+      // While events wait, the kept clock takes in what the server records and no read. The newer one counts.
+      confirmed: kept && server && recordedAt && recordedAt > server.readAt ? kept : known,
       ready:
         shown.state !== null &&
         answeredAt !== null &&
@@ -191,6 +203,7 @@ export function createClock({
     };
     if (
       next.shown !== state.shown ||
+      next.confirmed !== state.confirmed ||
       next.ready !== state.ready ||
       next.failed !== state.failed ||
       next.unsaved !== state.unsaved ||
@@ -202,14 +215,21 @@ export function createClock({
     if (memory.settledAt !== null && online && lastStart < memory.settledAt) void read();
   }
 
+  /** Ends with its answer, or once a newer read starts: its answer counts no more then, however late it comes. */
   function read(): Promise<void> {
-    reading = ask();
+    const binding = session.binding();
+    if (!binding || binding.organizationId === null || session.visit() === null) return reading;
+    replaceReading();
+    const replaced = new Promise<void>((resolve) => (replaceReading = resolve));
+    reading = Promise.race([ask(binding, binding.organizationId), replaced]);
     return reading;
   }
-  async function ask(): Promise<void> {
-    const binding = session.binding();
-    if (!binding || binding.organizationId === null || session.visit() === null) return;
-    const owner = { userId: binding.userId, organizationId: binding.organizationId };
+  /** Ends with the newest read. */
+  async function settled(): Promise<void> {
+    for (let last; last !== reading; ) await (last = reading);
+  }
+  async function ask(binding: Binding, organizationId: string): Promise<void> {
+    const owner = { userId: binding.userId, organizationId };
     const from = performance.now();
     const readAt = new Date();
     const turn = (latest += 1);
@@ -270,6 +290,11 @@ export function createClock({
     },
     state: (): ClockState => state,
     confirmed,
+    /** Keeps the shown clock at the present time while a screen shows it. Answers the call that ends it. */
+    watch(): () => void {
+      const timer = setInterval(update, TICK_MS);
+      return () => clearInterval(timer);
+    },
     /** Hears of each request whether it reached the server. */
     reached(server: boolean): void {
       if (server === online) return;
@@ -281,10 +306,11 @@ export function createClock({
       const now = session.state();
       return now.status === 'signedIn' && now.check === 'confirmed' ? read() : Promise.resolve();
     },
+    settled,
     /** „Erneut versuchen“: asks the phone's store and the server again. */
     async retry(): Promise<void> {
       await Promise.all([unsent.refresh(), checkAccess()]);
-      await reading;
+      await settled();
     },
     /** One tap: an activity, or null for the end. Answers whether the phone holds it. */
     async act(selection: TimeActivitySelection | null): Promise<boolean> {
@@ -305,13 +331,18 @@ export function createClock({
      */
     giveUp: (tap: ClockTap | null, to: string | null): void => void (givenUp = { tap, to }),
     /**
-     * Whether the clock runs while its person is about to leave, and whether the phone can end it. Time
-     * that stopped is asked about anyway, and an end would only wait behind it.
+     * Whether the clock runs while its person is about to leave, and whether the phone can end it. Behind
+     * time that stopped an end would only wait. There, and until the server has answered what the phone sent,
+     * the clock the server confirmed counts: the shown one may stand on a tap it refused.
      */
     running(): 'can_end' | 'cannot_end' | null {
-      const { state: clock, device } = state.shown;
-      if (!clock?.isClockedIn || device?.status === 'stopped') return null;
-      return needsReview(clock) || wrongClock() === 'refused' ? 'cannot_end' : 'can_end';
+      const { shown, confirmed: known } = state;
+      const stopped = unsent.state().view?.status === 'stopped';
+      const clock = stopped || shown.settling ? known : shown.state;
+      if (!clock?.isClockedIn) return null;
+      return stopped || needsReview(keptClockAt(clock, new Date())) || wrongClock() === 'refused'
+        ? 'cannot_end'
+        : 'can_end';
     },
   };
 }

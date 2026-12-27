@@ -1,5 +1,6 @@
 import 'server-only';
-import { applyCorrectionFacts } from '@/lib/time-corrections/projection';
+import { keepEffectiveFacts } from '@/lib/time-corrections/person-corrections';
+import { applyCorrectionFacts, correctionsReadFrom } from '@/lib/time-corrections/projection';
 import { readRecordedTimeWindow } from '@/lib/time-corrections/recorded-time';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import { mapInWindows } from '@/lib/supabase/query-batches';
@@ -23,17 +24,27 @@ type DayWindow = {
   toMs: number;
 };
 
-async function readWindow(admin: AdminClient, window: DayWindow): Promise<TimeEntry[] | null> {
+async function readWindow(
+  admin: AdminClient,
+  window: DayWindow,
+  recordByUser?: ReadonlyMap<string, string>,
+): Promise<TimeEntry[] | null> {
   const { organizationId, userIds, fromMs, toMs } = window;
+  const from = new Date(fromMs).toISOString();
   const recorded = await readRecordedTimeWindow(admin, {
     organizationId,
     userIds,
-    from: new Date(fromMs).toISOString(),
+    from,
+    // The approval card follows a start corrected before midnight into the requested day.
+    applicationsFrom: recordByUser ? correctionsReadFrom(from) : from,
     to: new Date(windowReadEnd(toMs)).toISOString(),
   });
   if (!recorded) return null;
   // A correction that gave their time to somebody else brings that person's entries along.
-  return applyCorrectionFacts(recorded.entries, recorded.applications, organizationId).filter(
+  const applications = recordByUser
+    ? keepEffectiveFacts(recorded.applications, recordByUser)
+    : recorded.applications;
+  return applyCorrectionFacts(recorded.entries, applications, organizationId).filter(
     (entry) => isInEntryWindow(entry, { fromMs, toMs }) && userIds.includes(entry.userId),
   );
 }
@@ -61,6 +72,8 @@ export async function readDaysOfEntries(
   admin: AdminClient,
   organizationId: string,
   entries: readonly Pick<TimeEntry, 'userId' | 'entryType' | 'timestamp'>[],
+  /** A personal view may use only the correction facts of the records those people hold. */
+  recordByUser?: ReadonlyMap<string, string>,
 ): Promise<TimeEntry[] | null> {
   const windows = [...Map.groupBy(entries, entryBusinessDate).values()].flatMap((ofDay): DayWindow[] =>
     ofDay.slice(0, 1).map((entry) => ({
@@ -72,7 +85,7 @@ export async function readDaysOfEntries(
   );
   const days = await mapInWindows(
     windows,
-    (window) => readWindow(admin, window),
+    (window) => readWindow(admin, window, recordByUser),
     (day) => day === null,
   );
   return days.includes(null) ? null : days.flatMap((day) => day ?? []);

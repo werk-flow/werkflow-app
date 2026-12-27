@@ -5,12 +5,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElem
 import { useLiveView } from '@/hooks/use-live-view';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
-import { Card } from '@/components/ui/card';
+import { cardProps } from '@/components/ui/card';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { SectionError } from '@/components/ui/section-error';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
 import { isFieldWorkPackReadOnly } from '@/lib/jobs/field-work-pack';
 import { loadDocument } from '@/lib/navigation/document-load';
+import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
@@ -332,11 +333,12 @@ export function WorkLifecycleCard({
   const { openDialog, dialogOpen } = useCardDialogsDownload(dialog, setDialog);
 
   return (
-    <Card
+    <section
+      // The field worker's page is one flat list of sections; the office's overview keeps its card.
+      {...(fieldMode ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
       id="arbeitsstand"
-      className="gap-4 p-4"
       data-testid="work-lifecycle-card"
-      unconfirmed={pendingState !== null}
+      {...unconfirmedMarker(pendingState !== null)}
       {...CARD_DIALOG_INTENT}
     >
       <WorkLifecycleStatusHeader
@@ -388,6 +390,6 @@ export function WorkLifecycleCard({
         setSnapshot={state.setSnapshot}
         transition={state.transition}
       />
-    </Card>
+    </section>
   );
 }
