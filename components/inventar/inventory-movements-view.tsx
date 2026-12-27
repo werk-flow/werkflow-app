@@ -12,6 +12,7 @@ import { TextLink } from '@/components/ui/text-link';
 import type { InventoryMovementHistoryEntry, InventoryMovementPage } from '@/lib/inventory/types';
 import { INVENTORY_HISTORY_KIND_LABELS, formatInventoryQuantity } from '@/lib/inventory/types';
 import { formatBerlinDateTime, parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
+import { LinkNumber } from './link-number';
 import { INVENTORY_MOVEMENT_COLUMNS } from './inventory-movement-columns';
 import { ListPagination } from '@/components/shared/list-pagination';
 import { RegionLoadError } from '@/components/shared/region-load-error';
@@ -115,19 +116,12 @@ function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: ()
 }
 
 function MovementEndLabel({ end }: { end: MovementEnd }) {
-  // Keep a work number together when the link wraps after „Auftrag“ or „Projekt“.
   if (end.href)
     return (
       <TextLink href={end.href}>
-        {end.label.split(/(\s+)/).map((part, index) =>
-          part.includes('-') ? (
-            <span key={index} className="inline-block max-w-full underline">
-              {part}
-            </span>
-          ) : (
-            part
-          ),
-        )}
+        {end.label
+          .split(/(\s+)/)
+          .map((part, index) => (part.includes('-') ? <LinkNumber key={index}>{part}</LinkNumber> : part))}
       </TextLink>
     );
   const slash = end.label.indexOf('/');

@@ -236,25 +236,31 @@ function FilteredOrders() {
     inventoryPageQuerySchema.parse({ tab: 'orders', orderState: 'storniert' }),
     navigation,
   );
+  const filtered = filters.orderStateFilter !== 'all';
+  const basket = {
+    id: 'basket',
+    supplierName: 'Großhandel Nordrohr',
+    target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
+    returnKind: 'bestellt',
+    lineCount: 3,
+    receivedAt: '2026-12-01T08:00:00Z',
+  } as const;
+  const order = {
+    ...basket,
+    id: 'order',
+    state: 'warenkorb',
+    supplierOrderNumber: 'GM-20413',
+    kommission: null,
+    createdAt: basket.receivedAt,
+  } as const;
+  const rows = filtered ? [] : [order];
   return (
-    <section aria-label="Bestellungen ohne Treffer">
+    <section aria-label="Bestellungen" className="px-4">
       <ListFilterSheet filters={inventoryOrderFilters(filters, [])} />
       <PurchaseOrderListView
-        orders={{ status: 'loaded', rows: [], total: 0 }}
-        waitingBaskets={{
-          status: 'loaded',
-          baskets: [
-            {
-              id: 'basket',
-              supplierName: 'Nordrohr',
-              target: { kind: 'location', id: location.id, href: '/inventar', label: 'Lager Nord' },
-              returnKind: 'bestellt',
-              lineCount: 1,
-              receivedAt: '2026-12-01T08:00:00Z',
-            },
-          ],
-        }}
-        filtered
+        orders={{ status: 'loaded', rows, total: rows.length }}
+        waitingBaskets={{ status: 'loaded', baskets: [basket] }}
+        filtered={filtered}
         onReset={filters.resetOrderFilters}
         page={1}
         navigation={navigation}
