@@ -18,7 +18,7 @@ import {
   CalendarRow,
   CalendarTeamRow,
 } from '@/components/shared/calendar-grid';
-import { CalendarMonth, LoadingMonthWeek } from '@/components/shared/calendar-month';
+import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
@@ -146,6 +146,7 @@ function RowTable() {
 }
 
 export function ListBlock() {
+  const desktop = useDesktopMonth();
   return (
     <Block
       title="Listen und Zeilen"
@@ -159,7 +160,9 @@ export function ListBlock() {
       </Group>
       <Group title="Monatskalender" note="Die Wochentage bleiben beim Scrollen sichtbar.">
         <div role="grid" aria-label="Monatskalender">
-          <CalendarMonth>{(desktop) => <LoadingMonthWeek desktop={desktop} />}</CalendarMonth>
+          <CalendarMonth desktop={desktop}>
+            <LoadingMonthWeek desktop={desktop} />
+          </CalendarMonth>
         </div>
       </Group>
       <Group title="Tabelle" note="Zahlen stehen rechts, ein Strich heißt: keine Angabe.">

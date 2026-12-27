@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { recordRenders } from './render-recorder';
 import {
   card,
+  dragGhost,
   dragPointer,
   expectBanner,
   isDragging,
@@ -167,8 +168,31 @@ test('at 768 the locked visit leaves room for its title and overflow still shows
   expect(await title.evaluate((element) => element.clientWidth)).toBeGreaterThan(30);
   await expect(visit).toHaveAccessibleName(/Solarthermie.*A-126/);
   await expect(visit.getByText('A-126')).toBeHidden();
+  await page.getByRole('button', { name: 'Parkplatz öffnen' }).click();
+  await expect(page.getByRole('complementary', { name: 'Parkplatz' })).toBeVisible();
+  expect(await title.evaluate((element) => element.clientWidth)).toBeGreaterThan(30);
+  const rows = await weekBoxes(page.getByRole('grid', { name: 'Monatskalender' }));
+  expect(new Set(rows.map((row) => row.width)).size).toBe(1);
   await monthDay(page, '2026-06-17').getByRole('button', { name: '+1 mehr' }).click();
   await expect(monthDayPopover(page, '2026-06-17').getByText('A-125')).toBeVisible();
+});
+
+test('a started span takes the first free lane after a crowded day and stays locked in both places', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Überschneidung' }).click();
+  await expect(monthDay(page, '2026-06-10').getByRole('button', { name: /mehr/ })).toHaveCount(0);
+  const span = card(page, 'Badsanierung');
+  await expect(page.getByRole('gridcell').filter({ hasText: 'Badsanierung' })).toHaveAttribute(
+    'aria-colspan',
+    '3',
+  );
+  await expect(span).toHaveAttribute('data-locked', '');
+  await expect(span).toHaveAccessibleName(/begonnen oder vergangen/);
+  await monthDay(page, '2026-06-09').getByRole('button', { name: '+1 mehr' }).click();
+  const copy = monthDayPopover(page, '2026-06-09').getByRole('button', { name: /Badsanierung/ });
+  await expect(copy).toHaveAttribute('data-locked', '');
+  await expect(copy).toHaveAccessibleName(/begonnen oder vergangen/);
 });
 
 test('the time range fits at 1280 and gives way to the name at 768', async ({ page }) => {
@@ -196,6 +220,31 @@ test('the planning shortcut appears on hover and on keyboard focus', async ({ pa
 
 test.describe('month on touch screens', () => {
   test.use({ hasTouch: true });
+
+  for (const width of [375, 768]) {
+    test(`at ${width} releasing a long press inside the parking panel cannot schedule a job underneath`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.getByRole('button', { name: 'Parkplatz öffnen' }).tap();
+      const source = page.getByRole('complementary', { name: 'Parkplatz' }).getByText('Geparkter Auftrag');
+      await source.tap({ trial: true });
+      const box = await source.boundingBox();
+      if (!box) throw new Error('Missing parked job');
+      const point = {
+        pointerId: 7,
+        pointerType: 'touch',
+        button: 0,
+        clientX: box.x + 10,
+        clientY: box.y + 8,
+      };
+      await source.dispatchEvent('pointerdown', { ...point, buttons: 1 });
+      await expect(dragGhost(page)).toBeVisible();
+      await source.dispatchEvent('pointerup', point);
+      await expect(dragGhost(page)).toBeHidden();
+      expect(await writeCount(page)).toBe(0);
+    });
+  }
 
   for (const width of [375, 390]) {
     test(`at ${width} the month fits seven day targets with marks and no hidden cards`, async ({ page }) => {
