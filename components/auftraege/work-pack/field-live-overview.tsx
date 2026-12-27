@@ -16,6 +16,8 @@ export function FieldLiveOverview({ children }: { children: ReactNode }) {
       'job_equipment_signals',
       'projects',
       'job_assignments',
+      'planning_dispatches',
+      'planning_dispatch_recipients',
       // An office decision on the job's access proposal shows on the Einsatzort.
       'site_access_proposals',
       'job_instruction_items',

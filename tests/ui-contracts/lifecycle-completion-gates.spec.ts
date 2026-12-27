@@ -8,6 +8,7 @@ import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
+    uiContractFieldTabs?: boolean;
     markClockTransitioned: () => Promise<void>;
   }
 }
@@ -295,4 +296,26 @@ test('a refused completion after the clock ended shows inline', async ({ page })
     window.clockContract.resolveTransition?.();
   });
   await expectInlineRefusal(page, workLifecycleErrorMessage('work_transition_not_authorized'));
+});
+
+test('the dock reports a refused clock end on Details and Auftrag, then clears it on retry', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = true;
+  });
+  await mountFieldCard(page, { ...OPEN_GATES, activeJobClocks: 1 }, { initial: OWN_CLOCK_ON_JOB });
+  await page.evaluate(() => {
+    window.clockContract.refuse = true;
+  });
+  await page.getByRole('tab', { name: 'Details' }).click();
+  const action = page.getByTestId('field-primary-next-action');
+  await action.click();
+  await page.evaluate(() => window.clockContract.resolveTransition?.());
+  const refusal = page.getByRole('alert').filter({ hasText: 'Deine Zeit konnte nicht beendet werden.' });
+  await expect(refusal).toBeVisible();
+  await page.getByRole('tab', { name: 'Auftrag', exact: true }).click();
+  await expect(refusal).toBeVisible();
+  await action.click();
+  await expect(refusal).toHaveCount(0);
 });

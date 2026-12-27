@@ -37,7 +37,7 @@ export function InheritedJobMaterialGroups({
                 line,
                 isAdminOrManager: false,
                 showBillableData: isAdminOrManager,
-                isBusy: false,
+                pending: null,
                 locations,
                 readOnly: true,
                 onTake: () => undefined,

@@ -1,8 +1,9 @@
 'use client';
 
-import { FieldNext, useFieldTab } from '@/components/shared/field-record-slots';
+import { FieldNext, FieldNoticeSlot, useFieldTab } from '@/components/shared/field-record-slots';
 import { Check, ParkingCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useClockState } from '@/components/clock-state-context';
 import { Button } from '@/components/ui/button';
@@ -195,7 +196,9 @@ export function FieldTransitionActions({
   completeExecution,
   refresh,
 }: FieldTransitionActionsProps) {
-  const visit = useFieldTab() !== null;
+  const tab = useFieldTab();
+  const notice = useContext(FieldNoticeSlot);
+  const visit = tab !== null;
   const { state: clock, isReady: clockKnown } = useClockState();
   // Lives here, not in the gate row: once the time ended, the row may leave
   // with the next snapshot while a completion refusal still needs showing.
@@ -250,7 +253,9 @@ export function FieldTransitionActions({
     />
   );
 
-  const refusal = clockStepRefusal && <ErrorText key="refusal">{clockStepRefusal}</ErrorText>;
+  const message = clockStepRefusal && <ErrorText key="refusal">{clockStepRefusal}</ErrorText>;
+  // The dock can end the clock even while the gate list is on a hidden tab.
+  const refusal = message && notice && tab !== 'work' ? createPortal(message, notice, 'refusal') : message;
   return (
     <>
       {/* The keys keep the running clock step while the actions change places. */}

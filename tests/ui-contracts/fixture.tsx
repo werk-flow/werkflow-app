@@ -1,3 +1,4 @@
+import { FieldRecordFixture } from './foundation-field-record';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -1153,7 +1154,11 @@ createRoot(root).render(
       <ClockStateProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <LifecycleRouteFixture fieldMode />
+          {window.uiContractFieldTabs ? (
+            <FieldRecordFixture execution={<LifecycleRouteFixture fieldMode />} />
+          ) : (
+            <LifecycleRouteFixture fieldMode />
+          )}
         </main>
       </ClockStateProvider>
     </BannerProvider>

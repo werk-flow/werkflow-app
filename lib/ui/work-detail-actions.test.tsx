@@ -5,6 +5,8 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
+import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { projectFieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { JobDetailContent } from '@/components/auftraege/job-detail/job-detail-content';
 import { ProjectDetailContent } from '@/components/auftraege/project-detail/project-detail-content';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -189,4 +191,34 @@ describe('project evidence time sources', () => {
       { id: canonicalSegmentId, sourceType: 'time_segment', label: 'Heizung · 02.11.2026, 10:30' },
     ]);
   });
+});
+
+test('a date-only dispatch shows this worker’s day without another visit’s start time', () => {
+  const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+  const { schedule, planning } = fieldVisit(
+    fieldJob,
+    [
+      {
+        dispatchId: 'visit',
+        revisionNumber: 1,
+        targetKind: 'occurrence',
+        startAt: null,
+        endAt: null,
+        startDate: '2001-01-05',
+        endDateExclusive: '2001-01-06',
+        locationText: null,
+        note: null,
+        committedToCustomer: false,
+        committedWindowText: null,
+        myState: 'ausstehend',
+        myOpenChallengeReason: null,
+      },
+    ],
+    undefined,
+  );
+  for (const section of [schedule, planning]) {
+    const html = renderToStaticMarkup(section);
+    expect(html).toContain('05.01.2001');
+    expect(html).not.toContain('08:00');
+  }
 });

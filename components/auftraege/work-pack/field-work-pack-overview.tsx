@@ -221,7 +221,7 @@ export function fieldVisit(
     ),
     planning: (
       <div className="space-y-2 text-sm">
-        <p>Termin: {formatSchedule(job)}</p>
+        <p className="flex flex-wrap gap-2">Termin: {cards?.length === 1 ? schedule : formatSchedule(job)}</p>
         {job.plannedWorkingMinutes ? <p>Geplant: {formatDuration(job.plannedWorkingMinutes)}</p> : null}
         {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
       </div>
@@ -262,14 +262,16 @@ function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | un
 }
 
 function fieldSchedule(job: FieldWorkPackJob, cards: EmployeeDispatchCard[] | undefined) {
-  const visit = cards?.length === 1 ? cards[0] : null;
-  const date = visit?.startAt ?? job.plannedDate;
-  if (!date) return formatSchedule(job);
+  if (cards && cards.length > 1) return 'Mehrere Einsätze';
+  const visit = cards?.[0];
+  const date = visit ? (visit.startAt ?? visit.startDate) : job.plannedDate;
+  if (!date) return 'Noch kein Termin geplant';
   const today = formatBerlin(date, 'date') === formatBerlin(new Date(), 'date');
-  const start = visit?.startAt ? formatBerlinTime(visit.startAt) : job.plannedTime?.slice(0, 5);
+  const start = visit ? visit.startAt && formatBerlinTime(visit.startAt) : job.plannedTime?.slice(0, 5);
   return (
     <>
       {today ? 'Heute' : formatBerlin(date, 'weekdayDate')}
+      {visit?.startDate && !visit.startAt && ' (ganztägig)'}
       {start && (
         <span className={figureClass('entry')}>
           {start}

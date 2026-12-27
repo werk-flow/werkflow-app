@@ -3,7 +3,7 @@ import { FieldRecordPage } from '@/components/shared/field-record-page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export function FieldRecordFixture() {
+export function FieldRecordFixture({ execution }: { execution?: React.ReactNode }) {
   return (
     <FieldRecordPage
       title="Wärmepumpe prüfen"
@@ -17,9 +17,11 @@ export function FieldRecordFixture() {
       material={<p>Material</p>}
       proofs={<Input aria-label="Notiz" />}
       execution={
-        <FieldNext>
-          <Button size="form-submit">Einsatz abschließen</Button>
-        </FieldNext>
+        execution ?? (
+          <FieldNext>
+            <Button size="form-submit">Einsatz abschließen</Button>
+          </FieldNext>
+        )
       }
       time={<Button variant="outline">Arbeitszeit beenden</Button>}
       details={<p id="anlage-1">Wärmepumpe</p>}

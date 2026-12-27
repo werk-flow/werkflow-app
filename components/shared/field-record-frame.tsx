@@ -58,8 +58,8 @@ function fieldTargets() {
 
 function useFieldAnchor(setTab: (tab: FieldTab) => void) {
   useLayoutEffect(() => {
-    function reveal() {
-      const target = document.getElementById(location.hash.slice(1));
+    function reveal(hash: string) {
+      const target = document.getElementById(hash.slice(1));
       if (!target) return;
       const panel = target.closest('[data-field-tab]')?.getAttribute('data-field-tab');
       if (panel === 'details' || panel === 'order' || panel === 'work') setTab(panel);
@@ -70,16 +70,26 @@ function useFieldAnchor(setTab: (tab: FieldTab) => void) {
         target.scrollIntoView({ block: 'start' });
       });
     }
-    function repeat(event: MouseEvent) {
-      const link = event.target instanceof Element && event.target.closest('a');
-      if (link && link.hash && link.href === location.href) reveal();
+    function follow(event: MouseEvent) {
+      // Next Link can close the search dialog and use pushState without a hashchange.
+      if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const link = event.composedPath().find((node) => node instanceof HTMLAnchorElement);
+      if (
+        link?.hash &&
+        link.origin === location.origin &&
+        link.pathname === location.pathname &&
+        (!link.target || link.target === '_self') &&
+        !link.hasAttribute('download')
+      )
+        reveal(link.hash);
     }
-    reveal();
-    document.addEventListener('click', repeat);
-    window.addEventListener('hashchange', reveal);
+    const fromLocation = () => reveal(location.hash);
+    fromLocation();
+    document.addEventListener('click', follow);
+    window.addEventListener('hashchange', fromLocation);
     return () => {
-      document.removeEventListener('click', repeat);
-      window.removeEventListener('hashchange', reveal);
+      document.removeEventListener('click', follow);
+      window.removeEventListener('hashchange', fromLocation);
     };
   }, [setTab]);
 }

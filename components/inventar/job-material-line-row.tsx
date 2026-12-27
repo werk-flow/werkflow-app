@@ -5,7 +5,7 @@ import { CheckCircle2, Hammer, PackageCheck, Pencil, RotateCcw, Trash2 } from 'l
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { StatusPill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { InlinePending } from '@/components/ui/inline-pending';
+import type { ReactElement } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import { PURCHASE_ORDER_STATE_LABELS } from '@/lib/inventory/order-schemas';
 import type { InventoryLocation, JobMaterialLine } from '@/lib/inventory/types';
@@ -27,7 +27,7 @@ export function materialLineRow({
   line,
   isAdminOrManager,
   showBillableData = isAdminOrManager,
-  isBusy,
+  pending,
   locations,
   readOnly = false,
   onTake,
@@ -41,7 +41,7 @@ export function materialLineRow({
   isAdminOrManager: boolean;
   showBillableData?: boolean;
   /** This line's own action is in flight or settling; other lines stay usable. */
-  isBusy: boolean;
+  pending: ReactElement | null;
   locations: InventoryLocation[];
   readOnly?: boolean;
   onTake: () => void;
@@ -58,12 +58,12 @@ export function materialLineRow({
     <div key={line.id} className="border-b py-3 last:border-b-0" data-testid="job-material-line">
       {/* The line sits in a half-width column on detail pages, so its actions always stand below the text. */}
       <div className="flex flex-col gap-3">
-        {materialLineSummary({ line, isBusy, showBillableData, locations })}
+        {materialLineSummary({ line, pending, showBillableData, locations })}
 
         {!readOnly &&
           jobMaterialLineActions({
             isAdminOrManager,
-            isBusy,
+            isBusy: pending !== null,
             locations,
             stillOpen,
             onTake,
@@ -81,12 +81,12 @@ export function materialLineRow({
 /** The line's item, status, booked quantities and Lager. */
 function materialLineSummary({
   line,
-  isBusy,
+  pending,
   showBillableData,
   locations,
 }: {
   line: JobMaterialLine;
-  isBusy: boolean;
+  pending: ReactElement | null;
   showBillableData: boolean;
   locations: InventoryLocation[];
 }) {
@@ -94,7 +94,7 @@ function materialLineSummary({
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium wrap-anywhere">{line.itemName}</p>
-        {isBusy && <InlinePending active />}
+        {pending}
         <StatusPill domain="jobMaterial" state={line.status}>
           {JOB_MATERIAL_STATUS_LABELS[line.status]}
         </StatusPill>

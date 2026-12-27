@@ -2,6 +2,7 @@
 
 import { useState, type ComponentProps, type ReactElement } from 'react';
 
+import { InlinePending } from '@/components/ui/inline-pending';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -255,7 +256,7 @@ function JobMaterialLineList({
         materialLineRow({
           line,
           isAdminOrManager,
-          isBusy: isOptimistic || busyLines.isBusy(line.id),
+          pending: isOptimistic || busyLines.isBusy(line.id) ? <InlinePending active /> : null,
           locations,
           readOnly,
           onTake: () => void busyLines.run(line.id, () => openDialog('take', line)),

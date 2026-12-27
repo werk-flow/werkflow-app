@@ -31,6 +31,7 @@ import {
   takeExtraStep,
 } from './support/steps/order-extras';
 import { confirmed, expectGone, textInDom } from './support/steps/shared';
+import { fieldPackTab } from './support/steps/work';
 
 // E2a — Nachträge (@E2A-K15, werk-flow/werkflow-planning#755): on a job with an
 // order, the employee records a Regie- oder Änderungsnachweis with the
@@ -161,6 +162,7 @@ test.describe('E2a Nachträge @E2A-K15', () => {
       ] as const) {
         await test.step(`${who} sieht beide freigegebenen Nachträge als Text, keinen Preis und keinen Betrag`, async () => {
           await page.goto(jobRoute);
+          await fieldPackTab(page.getByRole('main'), 'order').click();
           const scope = confirmed(workScope(page));
           await expect(scope).toContainText(FIELD_TIME_AND_MATERIAL_CHANGE);
           await expect(scope).toContainText(DONE);

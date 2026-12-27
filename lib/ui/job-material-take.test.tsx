@@ -86,7 +86,7 @@ function renderLine(line: JobMaterialLine): string {
       materialLineRow({
         line,
         isAdminOrManager: false,
-        isBusy: false,
+        pending: null,
         locations: [],
         onTake: () => {},
         onUse: () => {},

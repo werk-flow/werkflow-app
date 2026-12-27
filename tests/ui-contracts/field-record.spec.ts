@@ -50,3 +50,26 @@ for (const width of [375, 768, 1280, 1920] as const) {
     await expect(draft).toHaveValue('Druck geprüft');
   });
 }
+
+test('a same-job search link reveals equipment when Next changes the fragment without hashchange', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
+  });
+  await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
+  await page.evaluate(() => {
+    const hit = document.createElement('a');
+    hit.href = '#anlage-1';
+    hit.textContent = 'Zur Anlage';
+    hit.onclick = (event) => {
+      event.preventDefault();
+      requestAnimationFrame(() => history.pushState(null, '', hit.href));
+      hit.remove();
+    };
+    document.body.prepend(hit);
+  });
+  await page.getByRole('link', { name: 'Zur Anlage' }).click();
+  await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
+});
