@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { SHARED_COPY, expectBannerAfter, typeIntoDatePicker, visibleText } from './shared';
+import { SHARED_COPY, confirmed, expectBannerAfter, typeIntoDatePicker, visibleText } from './shared';
 import {
   clockInConfirmationButton,
   clockInLauncher,
@@ -19,6 +19,7 @@ export const VACATION_COPY = {
   rangeEnd: SHARED_COPY.field.rangeEnd,
   submitRequest: 'Antrag einreichen',
   noEntitlement: 'Kein Urlaubsanspruch hinterlegt',
+  missingRequestEntitlement: 'Der Urlaubsanspruch ist nicht hinterlegt.',
   rejectTitle: 'Urlaubsantrag ablehnen',
   approverNoLongerResponsible:
     'Du bist für diese Urlaubsfreigabe nicht mehr verantwortlich. Die Ansicht wurde aktualisiert.',
@@ -233,9 +234,10 @@ export async function cancelApprovedVacationForRangeText(
   reason: string,
 ): Promise<void> {
   await openVacationApprovals(page);
-  await page
-    .getByRole('region', { name: 'Genehmigter Urlaub', exact: true })
-    .getByRole('listitem')
+  const rows = confirmed(
+    page.getByRole('region', { name: 'Genehmigter Urlaub', exact: true }).getByRole('listitem'),
+  );
+  await rows
     .filter({ hasText: rangeText })
     .getByRole('button', {
       name: `Genehmigten Urlaub von ${personName} stornieren`,

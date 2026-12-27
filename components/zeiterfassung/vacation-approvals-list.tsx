@@ -26,7 +26,8 @@ function RequestFacts({ item, pending }: { item: ApproverVacationRequest; pendin
         (balance.entitlementDays === null ? (
           <p>
             <Marker name="review" wrap>
-              Kein Urlaubsanspruch hinterlegt – Anspruch in der Personalakte unter Beschäftigung pflegen.
+              Der Urlaubsanspruch ist nicht hinterlegt. Das Büro kann ihn in der Personalakte unter
+              „Beschäftigung“ eintragen.
             </Marker>
           </p>
         ) : (
