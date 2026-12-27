@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Settings2, Trash2 } from 'lucide-react';
 
+import { useFieldTab } from '@/components/shared/field-record-slots';
 import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -45,7 +46,7 @@ export function JobInstructionItemRow({
   setDetailsItem,
 }: JobInstructionItemRowProps) {
   const isRowBusy = isBusy(item.id);
-  const history = (
+  const history = !useFieldTab() && (
     <span className="flex min-w-0 flex-1 basis-48 flex-wrap gap-x-3">
       <span>{`Erstellt von ${getActorName(item.creator)} · ${formatBerlinDateTime(item.createdAt)}`}</span>
       {item.lastStatusChangedAt && (

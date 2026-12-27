@@ -9,7 +9,8 @@ import { StatusPill } from '@/components/ui/badge';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { FieldWorkPackExecutionSection } from '@/components/auftraege/work-pack/field-work-pack-execution-section';
-import { FieldWorkPackOverview } from '@/components/auftraege/work-pack/field-work-pack-overview';
+import { FieldRecordPage } from '@/components/shared/field-record-page';
+import { FieldWorkPackOverview, fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
 import { FieldScopeSection } from '@/components/auftraege/work-pack/field-scope-section';
 import { readJobScope } from '@/lib/orders/reads';
 import { dispatchErrorMessage } from '@/lib/dispatch/types';
@@ -17,12 +18,13 @@ import { getJobByNumber } from '@/lib/jobs/actions';
 import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
 import { FieldWorkPackContextSources, FieldWorkPackEquipmentSource } from './field-work-pack-context-sources';
 import { loadFieldWorkPackData, type FieldWorkPackData } from './field-work-pack-data';
+import type { JobWithDetails } from '@/lib/jobs/types';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { jobDetailHref } from '@/lib/jobs/routes';
 import { isWorkAbsent } from '@/lib/jobs/work-absence';
 import { fieldSiteAccess } from '@/lib/site-access-proposals/types';
 import { fieldSiteAccessSlots } from './field-site-access';
-import { FieldWorkPackRecordSources, FieldWorkPackTimeAndMaterials } from './field-work-pack-record-sources';
+import { fieldRecordSources } from './field-work-pack-record-sources';
 
 export async function FieldWorkPackPage({
   jobNumber,
@@ -56,52 +58,122 @@ export async function FieldWorkPackPage({
     loadFieldWorkPackData(job, currentUserId, currentUserAssignment),
     readJobScope(job.id, jobResult.orders),
   ]);
-  const { fieldJob, lifecycleResult, dispatchResult, dispatchCards, readOnly } = data;
+  const { fieldJob, lifecycleResult, dispatchCards } = data;
+  const sections = jobSections(job, data, currentUserId, scopeResult);
+  if (expectedProjectNumber) return projectJob(data, sections);
+  const { parts, execution, flash, scope, context, equipment, kiPanel, access } = sections;
+  const { handover, ...work } = parts;
+
+  const { schedule, place, quick, contact, planning } = fieldVisit(fieldJob, dispatchCards, access);
+  const state = lifecycleResult.success ? lifecycleResult.snapshot.executionState : null;
+  return (
+    <div data-testid="field-work-pack" className="h-full min-w-0">
+      {flash}
+      <FieldRecordPage
+        key={job.id}
+        title={fieldJob.title}
+        status={
+          <>
+            <StatusPill domain="work" state={state ?? 'unknown'}>
+              {state ? WORK_EXECUTION_LABELS[state] : 'Arbeitsstand unbekannt'}
+            </StatusPill>
+            {schedule}
+          </>
+        }
+        goal={fieldJob.requestedOutcome}
+        tools={kiPanel.kiPanel}
+        place={place}
+        quick={quick}
+        contact={contact}
+        {...work}
+        execution={execution}
+        details={
+          <>
+            {planning}
+            {context}
+            {equipment}
+          </>
+        }
+        order={
+          <>
+            <div id="auftrag" className="scroll-mt-28 space-y-2 text-sm">
+              <p>Auftrag {fieldJob.jobNumber ?? 'Ohne Nummer'}</p>
+              {jobReference(fieldJob)}
+            </div>
+            {scope}
+            {handover}
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+function jobSections(
+  job: JobWithDetails,
+  data: FieldWorkPackData,
+  currentUserId: string,
+  scopeResult: Awaited<ReturnType<typeof readJobScope>>,
+) {
+  const { lifecycleResult, dispatchResult, dispatchCards, readOnly } = data;
   const kiPanel = kiPanelProps(job.organizationId, currentUserId, 'employee', {
     kind: 'auftrag',
     id: job.id,
   });
 
+  const access = job.siteId
+    ? fieldSiteAccessSlots(job.id, fieldSiteAccess(job.siteId, data.siteAccessProposalRead))
+    : undefined;
+  const parts = fieldRecordSources({
+    job,
+    currentUserId,
+    data,
+  });
+  const execution = (
+    <FieldWorkPackExecutionSection
+      key={job.id}
+      jobId={job.id}
+      jobTitle={job.title}
+      initialDispatchCards={dispatchCards}
+      initialDispatchError={dispatchResult.success ? null : dispatchErrorMessage(dispatchResult.error)}
+      lifecycleSnapshot={lifecycleResult.success ? lifecycleResult.snapshot : null}
+      readOnly={readOnly}
+    />
+  );
+  const flash = (
+    <UrlFlashBanner paramKey="field_transition" messageTemplate="Arbeitsstand wurde aktualisiert." />
+  );
+  const scope = <FieldScopeSection scope={scopeResult.success ? scopeResult.scope : 'failed'} />;
+  const context = <FieldWorkPackContextSources job={job} data={data} />;
+  const equipment = <FieldWorkPackEquipmentSource job={job} data={data} />;
+
+  return { parts, execution, flash, scope, context, equipment, kiPanel, access };
+}
+
+function projectJob(
+  { fieldJob, lifecycleResult }: FieldWorkPackData,
+  { parts, execution, flash, scope, context, equipment, kiPanel, access }: ReturnType<typeof jobSections>,
+) {
+  const { handover, steps, proofs, photos, material, time } = parts;
   return (
     <PageShell>
-      <UrlFlashBanner paramKey="field_transition" messageTemplate="Arbeitsstand wurde aktualisiert." />
+      {flash}
       <FieldWorkPackPageHeader fieldJob={fieldJob} lifecycleResult={lifecycleResult} {...kiPanel} />
-
       <PageBody maxWidth="wide">
-        {/* The test id scopes the pack's body content; the specs never reach the header through it. */}
         <div data-testid="field-work-pack" className="space-y-4 sm:space-y-6">
-          {/* A job without an Einsatzort passes no access prop at all: the job page's payload is measured. */}
-          <FieldWorkPackOverview
-            job={fieldJob}
-            {...(job.siteId
-              ? {
-                  siteAccess: fieldSiteAccessSlots(
-                    job.id,
-                    fieldSiteAccess(job.siteId, data.siteAccessProposalRead),
-                  ),
-                }
-              : {})}
-          />
-          <FieldWorkPackContextSources job={job} data={data} />
-          <FieldWorkPackExecutionSection
-            key={job.id}
-            jobId={job.id}
-            jobTitle={job.title}
-            initialDispatchCards={dispatchCards}
-            initialDispatchError={dispatchResult.success ? null : dispatchErrorMessage(dispatchResult.error)}
-            lifecycleSnapshot={lifecycleResult.success ? lifecycleResult.snapshot : null}
-            readOnly={readOnly}
-          />
-
-          {/* What the customer ordered, without a price; a job without an order renders nothing. Below the next action. */}
-          <FieldScopeSection scope={scopeResult.success ? scopeResult.scope : 'failed'} />
-
-          <FieldWorkPackRecordSources job={job} currentUserId={currentUserId} data={data} />
-
-          <FieldWorkPackEquipmentSource job={job} data={data} />
-
-          <FieldWorkPackTimeAndMaterials job={job} currentUserId={currentUserId} data={data} />
-
+          <FieldWorkPackOverview job={fieldJob} {...(access ? { siteAccess: access } : {})} />
+          {context}
+          {execution}
+          {scope}
+          {handover}
+          {steps}
+          {proofs}
+          {photos}
+          {equipment}
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+            {time}
+            {material}
+          </div>
           <FieldWorkPackReferenceSection fieldJob={fieldJob} />
         </div>
       </PageBody>
@@ -148,24 +220,32 @@ function FieldWorkPackReferenceSection({ fieldJob }: { fieldJob: FieldWorkPackJo
           <h2 id="field-reference-heading" className="sr-only">
             Weitere Auftragsangaben
           </h2>
-          {fieldJob.sourceNumber && (
-            <p>
-              <span className="text-muted-foreground">Nummer im Altsystem:</span> {fieldJob.sourceNumber}
-            </p>
-          )}
-          {fieldJob.project ? (
-            <p>
-              <span className="text-muted-foreground">Projekt:</span> {fieldJob.project.name} ·{' '}
-              {fieldJob.project.projectNumber}
-            </p>
-          ) : (
-            <p className="text-muted-foreground">Dieser Auftrag gehört zu keinem Projekt.</p>
-          )}
-          <p className="text-muted-foreground">
-            Planung, Zeiterfassung, Material, Dokumente und Nachweise bleiben getrennte verbindliche Bereiche.
-          </p>
+          {jobReference(fieldJob)}
         </div>
       </FormDisclosure>
     </section>
+  );
+}
+
+function jobReference(fieldJob: FieldWorkPackJob) {
+  return (
+    <>
+      {fieldJob.sourceNumber && (
+        <p>
+          <span className="text-muted-foreground">Nummer im Altsystem:</span> {fieldJob.sourceNumber}
+        </p>
+      )}
+      {fieldJob.project ? (
+        <p>
+          <span className="text-muted-foreground">Projekt:</span> {fieldJob.project.name} ·{' '}
+          {fieldJob.project.projectNumber}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">Dieser Auftrag gehört zu keinem Projekt.</p>
+      )}
+      <p className="text-muted-foreground">
+        Planung, Zeiterfassung, Material, Dokumente und Nachweise bleiben getrennte verbindliche Bereiche.
+      </p>
+    </>
   );
 }

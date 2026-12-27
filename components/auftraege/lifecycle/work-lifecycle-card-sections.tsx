@@ -1,7 +1,8 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import type { ReactElement } from 'react';
+import { FieldActionSlot, useFieldTab } from '@/components/shared/field-record-slots';
+import { useContext, type ReactElement } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
 import type { LiveViewState } from '@/hooks/use-live-view';
@@ -60,52 +61,83 @@ type WorkLifecycleCardSectionsProps = {
 };
 
 /** The card's actions, readiness, open items and history, marked stale while the snapshot is behind. */
-export function WorkLifecycleCardSections({
+function transitionActions({
   snapshot,
   transitions,
-  view,
-  refresh,
-  isManager,
-  fieldMode,
-  hasPendingDispatch,
-  readOnly,
-  canStart,
-  parking,
-  unmetDependencies,
   pendingState,
-  ownerNames,
-  ownOwnerId,
-  rowBusy,
+  fieldMode,
+  isManager,
   openDialog,
+  parking,
   completeExecution,
-}: WorkLifecycleCardSectionsProps): ReactElement {
+  readOnly,
+  refresh,
+  hasPendingDispatch,
+  canStart,
+}: WorkLifecycleCardSectionsProps) {
+  return readOnly ? null : fieldMode ? (
+    <FieldTransitionActions
+      snapshot={snapshot}
+      transitions={transitions}
+      isManager={isManager}
+      hasPendingDispatch={hasPendingDispatch}
+      canStart={canStart}
+      parking={parking}
+      pendingState={pendingState}
+      openDialog={openDialog}
+      completeExecution={completeExecution}
+      refresh={refresh}
+    />
+  ) : (
+    <WorkLifecycleTransitionActions
+      snapshot={snapshot}
+      transitions={transitions}
+      isManager={isManager}
+      parking={parking}
+      pendingState={pendingState}
+      openDialog={openDialog}
+    />
+  );
+}
+
+/** The live regions stay mounted as the field worker changes tabs. */
+export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps): ReactElement {
+  const {
+    snapshot,
+    view,
+    isManager,
+    readOnly,
+    unmetDependencies,
+    ownerNames,
+    ownOwnerId,
+    rowBusy,
+    openDialog,
+  } = props;
+  const tab = useFieldTab();
+  const slot = useContext(FieldActionSlot);
+  const actions = transitionActions(props);
+  const history = <WorkLifecycleGatesAndHistory snapshot={snapshot} />;
+  const readiness = <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />;
   return (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
-      {readOnly ? null : fieldMode ? (
-        <FieldTransitionActions
-          snapshot={snapshot}
-          transitions={transitions}
-          isManager={isManager}
-          hasPendingDispatch={hasPendingDispatch}
-          canStart={canStart}
-          parking={parking}
-          pendingState={pendingState}
-          openDialog={openDialog}
-          completeExecution={completeExecution}
-          refresh={refresh}
-        />
+      {tab ? (
+        <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
+          <FieldActionSlot.Provider value={view.isStale ? null : slot}>{actions}</FieldActionSlot.Provider>
+        </div>
       ) : (
-        <WorkLifecycleTransitionActions
-          snapshot={snapshot}
-          transitions={transitions}
-          isManager={isManager}
-          parking={parking}
-          pendingState={pendingState}
-          openDialog={openDialog}
-        />
+        actions
       )}
-      <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />
-      <div id="offene-punkte" className="grid scroll-mt-28 gap-6 lg:grid-cols-2">
+      {tab ? (
+        <div hidden={tab !== 'details' && !(tab === 'work' && snapshot.readinessLoadFailed)}>{readiness}</div>
+      ) : (
+        readiness
+      )}
+      <div
+        data-field-tab="work"
+        hidden={Boolean(tab && tab !== 'work')}
+        id="offene-punkte"
+        className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
+      >
         <WorkLifecycleBlockersSection
           snapshot={snapshot}
           isManager={isManager}
@@ -125,7 +157,7 @@ export function WorkLifecycleCardSections({
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />
       )}
-      <WorkLifecycleGatesAndHistory snapshot={snapshot} />
+      {tab ? <div hidden={tab !== 'order'}>{history}</div> : history}
       {unmetDependencies > 0 && (
         <p className="flex items-center gap-2 text-sm text-warning-text">
           <LockKeyhole className="size-4 shrink-0" />

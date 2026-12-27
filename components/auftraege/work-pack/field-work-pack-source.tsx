@@ -1,5 +1,6 @@
 'use client';
 
+import { FieldActionSlot } from '@/components/shared/field-record-slots';
 import { Component, useEffect, useRef, type ReactNode } from 'react';
 
 import { FieldWorkPackLoadError } from '@/components/auftraege/work-pack/field-work-pack-load-error';
@@ -84,7 +85,9 @@ export class FieldWorkPackSource extends Component<FieldWorkPackSourceProps, Fie
           title={title}
           description={`${description} Der letzte geladene Stand bleibt sichtbar und kann veraltet sein.`}
         />
-        <ReadOnlyStaleContent>{lastKnown}</ReadOnlyStaleContent>
+        <ReadOnlyStaleContent>
+          <FieldActionSlot.Provider value={null}>{lastKnown}</FieldActionSlot.Provider>
+        </ReadOnlyStaleContent>
       </div>
     );
   }

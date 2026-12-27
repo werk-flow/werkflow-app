@@ -1,4 +1,5 @@
 import { PageTabs } from '@/components/ui/page-tabs';
+import { FieldRecordFixture } from './field-record-fixture';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type RecordExample, StandardRecord } from './foundation-record';
@@ -381,6 +382,7 @@ export function DriftLayoutFixture(): ReactNode {
     example = 'ready',
   } = window.uiContractDriftLayout ?? { page: 'list' };
   const fault = isFault(name) ? name : undefined;
+  if (page === 'field' && name === 'live-field') return <FieldRecordFixture />;
   if (page === 'field') return <FieldRecord example={example} />;
   if (page === 'record')
     return (

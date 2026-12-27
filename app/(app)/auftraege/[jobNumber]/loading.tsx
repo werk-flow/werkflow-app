@@ -1,88 +1,62 @@
-import { DetailColumns } from '@/components/shared/detail-columns';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+'use client';
+
+import JobDetailLoading from '@/components/auftraege/work-pack/job-detail-loading';
+import { useOrganization } from '@/components/organization/organization-context';
+import { FIELD_TABS, FieldRecordFrame } from '@/components/shared/field-record-frame';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 
-// Mirrors the manager job detail. Employees get the field work pack at the
-// same route (one wider column instead of two), so for them this loading
-// state is a deliberate approximation: the role is only known once the data
-// boundary resolves.
-export default function JobDetailLoading() {
+const row = <Skeleton className="h-11 w-full" />;
+const line = <Skeleton className="h-4 w-48 max-w-full" />;
+const block = (
+  <div className="space-y-3">
+    {line}
+    {row}
+    {row}
+    {row}
+  </div>
+);
+
+export default function Loading() {
+  const { activeOrg } = useOrganization();
+  if (activeOrg?.role !== 'employee') return <JobDetailLoading />;
   return (
-    <PageShell>
-      <PageHeader
-        breadcrumbs={[{ label: 'Aufträge', href: '/auftraege' }]}
-        title={<Skeleton className="h-7 w-48 sm:h-8" />}
-        badges={
+    <FieldRecordFrame
+      tab="work"
+      strip={<TabStripSkeleton items={FIELD_TABS} />}
+      placeholder={<Skeleton className="h-13 w-full md:h-9 md:w-40" />}
+      parts={{
+        title: null,
+        status: <Skeleton className="h-5 w-32" />,
+        goal: line,
+        place: (
+          <div className="space-y-2">
+            {line}
+            {line}
+          </div>
+        ),
+        quick: (
           <>
-            <Skeleton className="h-5 w-24 rounded-full" />
-            <Skeleton className="h-5 w-14 rounded-full" />
+            {row}
+            {row}
           </>
-        }
-        actions={<Skeleton className="size-8" />}
-      />
-
-      {/* The page's own columns, so the skeleton switches where the page switches */}
-      <PageBody>
-        <DetailColumns layout="halves">
-          {/* Left column */}
-          <div className="space-y-6">
-            {/* Metadata card */}
-            <div className="rounded-lg border bg-card p-4 sm:p-5">
-              <Skeleton className="mb-3 h-4 w-20" />
-              <div className="grid gap-3">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={i} className="grid gap-0.5">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-5 w-full max-w-[200px]" />
-                  </div>
-                ))}
-              </div>
-            </div>
-            {/* Steps: one block, because every answer to a tick carries this markup */}
-            <Skeleton className="h-48 w-full rounded-lg" />
-            {/* Client card */}
-            <div className="rounded-lg border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <Skeleton className="size-5" />
-                <div className="space-y-1">
-                  <Skeleton className="h-5 w-32" />
-                  <Skeleton className="h-3 w-48" />
-                </div>
-              </div>
-            </div>
-            {/* Employees section */}
-            <div className="rounded-lg border bg-card p-4">
-              <Skeleton className="mb-3 h-5 w-40" />
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 py-2">
-                  <Skeleton className="size-8 rounded-full" />
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-4 w-16 rounded-full" />
-                </div>
+        ),
+        contact: line,
+        steps: block,
+        photos: (
+          <div className="space-y-3">
+            {line}
+            <div className="grid grid-cols-4 gap-2">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="aspect-square w-full" />
               ))}
             </div>
           </div>
-
-          {/* Right column */}
-          <div className="space-y-6">
-            {/* Project link */}
-            <div className="rounded-lg border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <Skeleton className="size-5" />
-                <div className="space-y-1">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
-              </div>
-            </div>
-            {/* Placeholders */}
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
-          </div>
-        </DetailColumns>
-      </PageBody>
-    </PageShell>
+        ),
+        material: block,
+        proofs: block,
+        time: block,
+      }}
+    />
   );
 }

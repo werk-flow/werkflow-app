@@ -1,5 +1,6 @@
 'use client';
 
+import { FieldNext, useFieldTab } from '@/components/shared/field-record-slots';
 import { ParkingCircle } from 'lucide-react';
 import { useState } from 'react';
 
@@ -80,7 +81,9 @@ function transitionButtons({
   primaryTransition,
   size,
   blockedReasonId,
+  visit,
 }: Pick<WorkLifecycleTransitionActionsProps, 'snapshot' | 'transitions' | 'pendingState' | 'openDialog'> & {
+  visit?: boolean;
   primaryTransition: WorkExecutionState | null;
   size: 'default' | 'sm';
   /** The id of the text that says why a step waits, or undefined when it may proceed. */
@@ -93,7 +96,7 @@ function transitionButtons({
   return ordered.map((state) => {
     const reasonId = blockedReasonId(state);
     const isPrimary = state === primaryTransition;
-    return (
+    const action = (
       <Button
         key={state}
         data-testid={isPrimary ? 'field-primary-next-action' : undefined}
@@ -104,9 +107,12 @@ function transitionButtons({
         aria-describedby={reasonId}
         {...openDialog({ type: 'transition', state })}
       >
-        {workTransitionActionLabel(snapshot.executionState, state)}
+        {visit && state === 'execution_complete'
+          ? 'Einsatz abschließen'
+          : workTransitionActionLabel(snapshot.executionState, state)}
       </Button>
     );
+    return isPrimary ? <FieldNext key={state}>{action}</FieldNext> : action;
   });
 }
 
@@ -184,20 +190,12 @@ export function FieldTransitionActions({
   completeExecution,
   refresh,
 }: FieldTransitionActionsProps) {
+  const visit = useFieldTab() !== null;
   const { state: clock, isReady: clockKnown } = useClockState();
   // Lives here, not in the gate row: once the time ended, the row may leave
   // with the next snapshot while a completion refusal still needs showing.
   const [clockStepRefusal, setClockStepRefusal] = useState<string | null>(null);
-  const {
-    failingGates,
-    clockOwner,
-    startBlocked,
-    completionBlocked,
-    blockedReasonId,
-    primaryTransition,
-    clockEndCompletes,
-    showOpenPointsLink,
-  } = fieldTransitionRules({
+  const rules = fieldTransitionRules({
     snapshot,
     transitions,
     hasPendingDispatch,
@@ -205,38 +203,41 @@ export function FieldTransitionActions({
     clock: clockKnown ? clock : null,
   });
 
-  const clockEndIsPrimary = clockEndCompletes && !hasPendingDispatch;
+  const clockEndIsPrimary = rules.clockEndCompletes && !hasPendingDispatch;
 
   const steps = (
     <div key="steps" className="flex flex-wrap gap-2">
-      {showOpenPointsLink && (
-        <Button asChild size="form-submit" data-testid="field-primary-next-action">
-          <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
-            Offene Punkte prüfen
-          </a>
-        </Button>
+      {rules.showOpenPointsLink && (
+        <FieldNext>
+          <Button asChild size="form-submit" data-testid="field-primary-next-action">
+            <a href={rules.completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
+              Offene Punkte prüfen
+            </a>
+          </Button>
+        </FieldNext>
       )}
       {transitionButtons({
+        visit,
         snapshot,
         transitions,
         pendingState,
         openDialog,
-        primaryTransition,
+        primaryTransition: rules.primaryTransition,
         size: 'default',
-        blockedReasonId,
+        blockedReasonId: rules.blockedReasonId,
       })}
       {isManager && (
         <ManagerTransitionActions snapshot={snapshot} parking={parking} openDialog={openDialog} />
       )}
     </div>
   );
-  const openGates = completionBlocked && (
+  const openGates = rules.completionBlocked && (
     <WorkLifecycleCompletionGateList
       key="open-gates"
       id={COMPLETION_BLOCKED_REASON_ID}
-      gates={failingGates}
-      clockOwner={clockOwner}
-      clockEndCompletes={clockEndCompletes}
+      gates={rules.failingGates}
+      clockOwner={rules.clockOwner}
+      clockEndCompletes={rules.clockEndCompletes}
       clockEndIsPrimary={clockEndIsPrimary}
       completeExecution={completeExecution}
       refreshGates={refresh}
@@ -248,7 +249,7 @@ export function FieldTransitionActions({
     <>
       {/* The next action stands first. The keys keep the running clock step while the two change places. */}
       {clockEndIsPrimary ? [openGates, steps] : [steps, openGates]}
-      {startBlocked && (
+      {rules.startBlocked && (
         <p id={START_BLOCKED_REASON_ID} className="text-sm text-muted-foreground">
           Kläre zuerst die angezeigten offenen Punkte.
         </p>

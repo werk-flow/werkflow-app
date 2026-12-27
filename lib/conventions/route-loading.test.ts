@@ -92,9 +92,7 @@ test('a loading file renders a skeleton instead of re-exporting another route', 
   const reExports = routeFiles('loading.tsx').filter((name) =>
     /from ['"]@\/app\//.test(readFileSync(resolve(appRoot, name), 'utf8')),
   );
-  // The project-scoped job detail is the same page component as the
-  // standalone job detail, so it shares that route's loading file.
-  expect(reExports).toEqual(['(app)/auftraege/projekt/[projectNumber]/[jobNumber]/loading.tsx']);
+  expect(reExports).toEqual([]);
 });
 
 // Busy signals (werkflow-design skill, "Loading states"): a placeholder is

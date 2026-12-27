@@ -5,8 +5,18 @@
 // that this person saw this exact work instruction revision — never
 // attendance, time, or a customer promise.
 
+import { createPortal } from 'react-dom';
+import { FieldNoticeSlot, FieldActionSlot } from '@/components/shared/field-record-slots';
 import { StaleRegion } from '@/components/shared/stale-region';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import {
+  useContext,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useLiveView, type LiveViewResult } from '@/hooks/use-live-view';
@@ -126,7 +136,7 @@ async function acknowledgeDispatchCard({
 const DISPATCH_TITLE = 'Mein Einsatz';
 
 /** The same region frame for its ready, failed and loading states. */
-function jobDispatchFrame(children: ReactNode, loading = false) {
+function jobDispatchFrame(children: ReactNode, count = 0, loading = false) {
   return (
     <section
       className="min-w-0"
@@ -134,7 +144,7 @@ function jobDispatchFrame(children: ReactNode, loading = false) {
       aria-busy={loading || undefined}
       data-testid="job-dispatch-section"
     >
-      <JobSectionHeading title={DISPATCH_TITLE} count={0} />
+      <JobSectionHeading title={DISPATCH_TITLE} count={count} />
       {children}
     </section>
   );
@@ -147,6 +157,8 @@ export function JobDispatchSection({
   readOnly = false,
   onStateChange,
 }: JobDispatchSectionProps): ReactElement | null {
+  const notice = useContext(FieldNoticeSlot);
+  const slot = useContext(FieldActionSlot);
   // The acknowledge failure belongs to the card it was clicked on.
   const [actionError, setActionError] = useState<{
     dispatchId: string;
@@ -180,21 +192,23 @@ export function JobDispatchSection({
   if (cards.length === 0) return null;
   const primaryPendingDispatchId = cards.find((card) => card.myState === 'ausstehend')?.dispatchId;
 
-  return jobDispatchFrame(
+  const frame = jobDispatchFrame(
     <>
       <StaleRegion stale={isStale} onRetry={retry}>
-        {cards.map((card) => (
-          <JobDispatchCard
-            key={card.dispatchId}
-            card={card}
-            primaryPendingDispatchId={primaryPendingDispatchId}
-            readOnly={readOnly}
-            isCardBusy={isCardBusy}
-            actionError={actionError}
-            handleAcknowledge={handleAcknowledge}
-            onChallenge={() => challenge.startChallenge(card)}
-          />
-        ))}
+        <FieldActionSlot.Provider value={isStale ? null : slot}>
+          {cards.map((card) => (
+            <JobDispatchCard
+              key={card.dispatchId}
+              card={card}
+              primaryPendingDispatchId={primaryPendingDispatchId}
+              readOnly={readOnly}
+              isCardBusy={isCardBusy}
+              actionError={actionError}
+              handleAcknowledge={handleAcknowledge}
+              onChallenge={() => challenge.startChallenge(card)}
+            />
+          ))}
+        </FieldActionSlot.Provider>
       </StaleRegion>
 
       <JobDispatchChallengeDialog
@@ -207,8 +221,10 @@ export function JobDispatchSection({
         cancelChallenge={challenge.cancelChallenge}
       />
     </>,
+    cards.length,
   );
+  return primaryPendingDispatchId && notice ? createPortal(frame, notice) : frame;
 }
 
 /** Build the static region once; parent updates reuse its host nodes and registry recipes. */
-const JOB_DISPATCH_LOADING = jobDispatchFrame(JOB_DISPATCH_CARD_SKELETON, true);
+const JOB_DISPATCH_LOADING = jobDispatchFrame(JOB_DISPATCH_CARD_SKELETON, 0, true);

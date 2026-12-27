@@ -1,0 +1,42 @@
+import { inScope } from '../../lib/testing/drift/patterns';
+import { expect, test } from '@playwright/test';
+import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
+import { layoutFindings } from '../../lib/testing/drift/layout-measure';
+import { openContractFixture } from './open-fixture';
+
+for (const width of [375, 768, 1280, 1920] as const) {
+  test(`the field work at ${width} px keeps one action and preserves a draft across tabs and a direct link`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(() => {
+      window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
+    });
+    await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
+    const next = page.getByRole('button', { name: 'Einsatz abschließen' });
+    await expect(next).toBeVisible();
+    const layout = fieldRecordLayout('ready');
+    expect(
+      await inScope(page, 'main', () =>
+        layoutFindings(page, {
+          pattern: layout.pattern,
+          arrangement: layout[width === 768 ? 375 : width],
+          selected: false,
+        }),
+      ),
+    ).toEqual([]);
+    const draft = page.getByRole('textbox', { name: 'Notiz' });
+    await draft.fill('Druck geprüft');
+    await page.getByRole('tab', { name: 'Auftrag', exact: true }).click();
+    await expect(draft).toBeHidden();
+    await expect(next).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Arbeitszeit beenden' })).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = 'anlage-1';
+    });
+    await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
+    await page.getByRole('tab', { name: 'Arbeitsnachweis' }).click();
+    await expect(draft).toHaveValue('Druck geprüft');
+  });
+}

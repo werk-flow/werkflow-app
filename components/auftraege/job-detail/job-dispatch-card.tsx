@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { FieldNext } from '@/components/shared/field-record-slots';
 import { CalendarCheck, MessageSquare } from 'lucide-react';
 
 import { Button, BUTTON_TEXT_CLASS, BUTTON_VARIANTS } from '@/components/ui/button';
@@ -105,17 +106,19 @@ export function JobDispatchCard({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {card.myState === 'ausstehend' && !readOnly ? (
           <>
-            <Button
-              data-testid={
-                card.dispatchId === primaryPendingDispatchId ? 'field-primary-next-action' : undefined
-              }
-              variant={card.dispatchId === primaryPendingDispatchId ? 'default' : 'outline'}
-              size={card.dispatchId === primaryPendingDispatchId ? 'form-submit' : 'default'}
-              disabled={isCardBusy(card.dispatchId)}
-              onClick={() => void handleAcknowledge(card)}
-            >
-              {ACKNOWLEDGE_LABEL}
-            </Button>
+            <FieldNext active={card.dispatchId === primaryPendingDispatchId}>
+              <Button
+                data-testid={
+                  card.dispatchId === primaryPendingDispatchId ? 'field-primary-next-action' : undefined
+                }
+                variant={card.dispatchId === primaryPendingDispatchId ? 'default' : 'outline'}
+                size={card.dispatchId === primaryPendingDispatchId ? 'form-submit' : 'default'}
+                disabled={isCardBusy(card.dispatchId)}
+                onClick={() => void handleAcknowledge(card)}
+              >
+                {ACKNOWLEDGE_LABEL}
+              </Button>
+            </FieldNext>
             <Button variant="outline" disabled={isCardBusy(card.dispatchId)} onClick={() => onChallenge()}>
               <MessageSquare />
               {CHALLENGE_LABEL}

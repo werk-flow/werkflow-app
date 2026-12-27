@@ -26,7 +26,7 @@ export function InheritedJobMaterialGroups({
         </p>
       </div>
       {groups.map((group) => (
-        <div key={group.jobId} className="rounded-md border bg-background p-3">
+        <div key={group.jobId} className="border-b py-3 last:border-b-0">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Badge variant="outline">{group.jobNumber ? `Auftrag ${group.jobNumber}` : 'Auftrag'}</Badge>
             <span className="text-sm font-medium">{group.jobTitle}</span>
@@ -69,14 +69,14 @@ export function ProjectMaterialTotals({
       <h4 id={titleId} className="mb-3 text-sm font-semibold">
         Projekt gesamt
       </h4>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="divide-y">
         {totals.map((total) => (
           <div
             key={`${total.itemId}-${total.unit}`}
             data-row-id={total.itemId}
-            className="rounded-md border bg-background px-3 py-2"
+            className="py-2 wrap-anywhere"
           >
-            <p className="truncate text-sm font-medium">{total.itemName}</p>
+            <p className="text-sm font-medium">{total.itemName}</p>
             <MaterialQuantityPills
               unit={total.unit}
               plannedQuantity={total.plannedQuantity}

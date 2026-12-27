@@ -1,9 +1,5 @@
 {
   "boxes": [
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:07fff82136845d20:1",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:1",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:2",
-    "app/(app)/auftraege/[jobNumber]/loading.tsx:6c733d370e0bdfb0:3",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:1",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:2",
     "app/(app)/kunden/[clientId]/loading.tsx:07fff82136845d20:3",
@@ -91,8 +87,6 @@
     "components/inventar/job-material-dialog-row.tsx:82c99dea36bb124c:1",
     "components/inventar/job-material-selection-dialog.tsx:53f6c750e8f4e75a:1",
     "components/inventar/job-material-selection-dialog.tsx:7961fd1e233bf903:1",
-    "components/inventar/project-material-sections.tsx:82c99dea36bb124c:1",
-    "components/inventar/project-material-sections.tsx:8909ca3809c2f855:1",
     "components/kalender/day-view/day-timeline-row.tsx:85692f53b27d0ffd:1",
     "components/kalender/dispatch-issue-dialog.tsx:8909ca3809c2f855:1",
     "components/kalender/dispatch-issue-dialog.tsx:8909ca3809c2f855:2",

@@ -1,11 +1,11 @@
-'use client';
+import { FieldLiveOverview, CopyFieldAddress } from './field-live-overview';
+import { formatBerlin, formatBerlinTime } from '@/lib/utils';
+import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 
 import { formatDuration } from '@/lib/time-tracking/helpers';
-import { CalendarClock, ClipboardCopy, MapPin, Navigation, Phone, UserRound } from 'lucide-react';
-import { useEffect, useRef, type ReactElement } from 'react';
+import { CalendarClock, KeyRound, MapPin, Navigation, Phone, UserRound } from 'lucide-react';
+import { type ReactElement } from 'react';
 
-import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
-import { useBanner } from '@/components/ui/banner';
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
 import { Button } from '@/components/ui/button';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
@@ -32,72 +32,36 @@ export function FieldWorkPackOverview({
   /** The access proposal on the Einsatzort, rendered on the server; absent without an Einsatzort. */
   siteAccess?: FieldSiteAccessSlots;
 }): ReactElement {
-  const { showBanner } = useBanner();
-  const overviewRef = useRef<HTMLElement>(null);
-
-  useRealtimeRouterRefresh({
-    tables: [
-      'work_artifacts',
-      'jobs',
-      // An Anlage, or the job's customer, site or contact: an employee may not select those rows.
-      'job_equipment_signals',
-      'projects',
-      'job_assignments',
-      // An office decision on the job's access proposal shows on the Einsatzort.
-      'site_access_proposals',
-      'job_instruction_items',
-      'job_material_lines',
-      'inventory_stock_levels',
-      'inventory_movements',
-      'documents',
-      'document_links',
-    ],
-  });
-
-  useEffect(() => {
-    overviewRef.current?.setAttribute('data-realtime-ready', 'true');
-  }, []);
-
-  async function copyAddress(): Promise<void> {
-    if (!job.siteAddress) return;
-    try {
-      await navigator.clipboard.writeText(job.siteAddress);
-      showBanner({ variant: 'success', message: 'Die Adresse wurde kopiert.' });
-    } catch {
-      showBanner({ variant: 'error', message: 'Die Adresse konnte nicht kopiert werden.' });
-    }
-  }
-
   return (
-    <section
-      ref={overviewRef}
-      className="rounded-lg border bg-card p-4 wrap-anywhere sm:p-5"
-      aria-labelledby="field-overview-heading"
-      data-testid="field-work-pack-overview"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="field-overview-heading" className="text-base font-semibold">
-            Vor dem Einsatz
-          </h2>
-          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
-            Kunde, Einsatzort und Arbeitsziel auf einen Blick.
-          </p>
+    <FieldLiveOverview>
+      <section
+        className="rounded-lg border bg-card p-4 wrap-anywhere sm:p-5"
+        aria-labelledby="field-overview-heading"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="field-overview-heading" className="text-base font-semibold">
+              Vor dem Einsatz
+            </h2>
+            <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
+              Kunde, Einsatzort und Arbeitsziel auf einen Blick.
+            </p>
+          </div>
+          {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
         </div>
-        {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
-      </div>
 
-      <FieldWorkPackOverviewFacts job={job} siteAccess={siteAccess} />
+        <FieldWorkPackOverviewFacts job={job} siteAccess={siteAccess} />
 
-      {job.requestedOutcome && (
-        <div className="mt-3 border-t pt-3 sm:mt-4 sm:pt-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Arbeitsziel</p>
-          <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{job.requestedOutcome}</p>
-        </div>
-      )}
+        {job.requestedOutcome && (
+          <div className="mt-3 border-t pt-3 sm:mt-4 sm:pt-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Arbeitsziel</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-6">{job.requestedOutcome}</p>
+          </div>
+        )}
 
-      <FieldWorkPackOverviewActions job={job} onCopyAddress={() => void copyAddress()} />
-    </section>
+        <FieldWorkPackOverviewActions job={job} />
+      </section>
+    </FieldLiveOverview>
   );
 }
 
@@ -160,17 +124,8 @@ function FieldWorkPackOverviewFacts({
 }
 
 /** Call, route and copy-address actions for the job's contact and site. */
-function FieldWorkPackOverviewActions({
-  job,
-  onCopyAddress,
-}: {
-  job: FieldWorkPackJob;
-  onCopyAddress: () => void;
-}): ReactElement {
-  const phone = job.contactPhone ?? job.customerPhone;
-  const telephoneHref = phone
-    ? `${phone.trimStart().startsWith('+') ? '+' : ''}${phone.replace(/\D/g, '')}`
-    : null;
+function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): ReactElement {
+  const { phone, telephoneHref } = calling(job);
   return (
     <div className="mt-3 flex gap-2 border-t pt-3 sm:mt-4 sm:pt-4">
       {phone && (
@@ -199,18 +154,140 @@ function FieldWorkPackOverviewActions({
               Route
             </a>
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
-            aria-label="Adresse kopieren"
-            onClick={onCopyAddress}
-          >
-            <ClipboardCopy className="size-4" />
-            Adresse
-          </Button>
+          <CopyFieldAddress address={job.siteAddress} />
         </>
       )}
     </div>
   );
+}
+
+function calling(job: FieldWorkPackJob) {
+  const phone = job.contactPhone ?? job.customerPhone;
+  const telephoneHref = phone
+    ? `${phone.trimStart().startsWith('+') ? '+' : ''}${phone.replace(/\D/g, '')}`
+    : null;
+  return { phone, telephoneHref };
+}
+
+export function fieldVisit(
+  job: FieldWorkPackJob,
+  cards: EmployeeDispatchCard[] | undefined,
+  siteAccess: FieldSiteAccessSlots | undefined,
+) {
+  const { phone, telephoneHref } = calling(job);
+  const schedule = fieldSchedule(job, cards);
+  const name = job.contactName ?? job.customerName ?? 'Nicht hinterlegt';
+  const customer = contactCustomerLine(job.contactName, job.customerName);
+  return {
+    schedule,
+    place: fieldPlace(job, siteAccess),
+    quick: (
+      <>
+        {job.siteAddress && (
+          <Button asChild variant="outline" className="min-w-0 flex-1">
+            <a
+              href={`geo:0,0?q=${encodeURIComponent(job.siteAddress)}`}
+              aria-label={`Navigation zu ${job.siteAddress} öffnen`}
+            >
+              <Navigation />
+              Route
+            </a>
+          </Button>
+        )}
+        {phone && (
+          <Button asChild variant="outline" className="min-w-0 flex-1">
+            <a
+              href={`tel:${telephoneHref}`}
+              aria-label={`${job.contactName ?? job.customerName ?? 'Kontakt'} anrufen`}
+            >
+              <Phone />
+              Anrufen
+            </a>
+          </Button>
+        )}
+      </>
+    ),
+    contact: (
+      <div
+        data-testid="field-work-pack-contact"
+        className="flex flex-wrap items-center gap-x-3 md:block md:border-t md:pt-4"
+      >
+        <p className="text-xs font-medium text-muted-foreground max-md:sr-only">
+          {job.contactName ? 'Kontakt' : 'Kunde'}
+        </p>
+        <p className="text-action font-medium md:mt-1 md:text-base md:font-semibold">{name}</p>
+        {job.contactRole && <p>{job.contactRole}</p>}
+        {customer && <p>{customer}</p>}
+        {phone && (
+          <Button variant="link" flushStart asChild>
+            <a href={`tel:${telephoneHref}`}>
+              <Phone />
+              {phone}
+            </a>
+          </Button>
+        )}
+        {job.jobNumber && (
+          <div className="mt-4 hidden border-t pt-4 md:block">
+            <p className="text-xs font-medium text-muted-foreground">Auftrag</p>
+            <Button variant="link" flushStart asChild>
+              <a href="#auftrag">{job.jobNumber}</a>
+            </Button>
+          </div>
+        )}
+      </div>
+    ),
+    planning: (
+      <div className="space-y-2 text-sm">
+        <p>Termin: {formatSchedule(job)}</p>
+        {job.plannedWorkingMinutes ? <p>Geplant: {formatDuration(job.plannedWorkingMinutes)}</p> : null}
+        {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
+      </div>
+    ),
+  };
+}
+
+function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | undefined) {
+  return (
+    <FieldLiveOverview>
+      <div className="flex items-start gap-2">
+        <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          {job.siteAddress ?? 'Keine Adresse hinterlegt'}
+          {job.siteName && <p className="text-muted-foreground">{job.siteName}</p>}
+        </div>
+        {job.siteAddress && <CopyFieldAddress address={job.siteAddress} compact />}
+      </div>
+      {(job.accessNotes || siteAccess) && (
+        <div className="flex items-start gap-2">
+          <KeyRound aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1 whitespace-pre-wrap">
+            {job.accessNotes ? (
+              <>
+                <span className="sr-only">Zugang: </span>
+                {job.accessNotes}
+              </>
+            ) : (
+              'Zugang'
+            )}
+          </div>
+          {siteAccess?.action}
+        </div>
+      )}
+      {siteAccess?.readError}
+    </FieldLiveOverview>
+  );
+}
+
+function fieldSchedule(job: FieldWorkPackJob, cards: EmployeeDispatchCard[] | undefined) {
+  const visit = cards?.length === 1 ? cards[0] : null;
+  return visit?.startAt
+    ? [
+        formatBerlin(visit.startAt, 'weekdayDate'),
+        formatBerlinTime(visit.startAt),
+        visit.endAt && '–',
+        visit.endAt && formatBerlinTime(visit.endAt),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : formatSchedule(job);
 }
