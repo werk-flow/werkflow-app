@@ -63,7 +63,6 @@ test('the cloud-backend table of the environments doc yields both Supabase refs'
 test('Staging, local and unrelated MCP tools pass', () => {
   expect(refusal('mcp__supabase__execute_sql', { query: 'select 1' })).toBeUndefined();
   expect(refusal('mcp__supabase__list_migrations')).toBeUndefined();
-  // The Vercel log-name rule leaves staging Supabase logs alone.
   expect(refusal('mcp__supabase__get_logs', { service: 'api' })).toBeUndefined();
   expect(refusal('mcp__t3-code__task_status', { taskId: 'a' })).toBeUndefined();
   // "prod" in the tool part names no server.
@@ -736,7 +735,6 @@ test("the hook lets the staging wrapper's Claude Code and Codex configurations t
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
   const script = resolve(repositoryRoot, '.claude/hooks/refuse-production-mcp.ts');
   const wrapper = join(repositoryRoot, 'scripts/mcp/supabase-dev.ts');
-  // The forms of docs/technical/machine-setup.md, step 4: one Claude Code server, one Codex server.
   const verdict = (ref: string, tool: 'claude' | 'codex') => {
     const home = temporaryDirectory('mcp-wrapper-');
     mkdirSync(join(home, 'project'));
@@ -777,8 +775,7 @@ test("the hook lets the staging wrapper's Claude Code and Codex configurations t
 test('the checked-in Claude Code and Codex configurations start only the staging wrapper, and the hook lets them through', () => {
   const refs = supabaseProjectRefs(repositoryRoot);
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
-  // docs/technical/machine-setup.md, step 4: each checkout starts its own wrapper on staging's ref, so a
-  // project outside this repository gets no server and a stale root checkout stalls no worktree.
+  // Each checkout starts its own wrapper so a stale root checkout cannot stall other worktrees.
   const expected = { command: 'bun', args: ['scripts/mcp/supabase-dev.ts', `--project-ref=${refs.dev}`] };
   const claude: unknown = JSON.parse(readFileSync(join(repositoryRoot, '.mcp.json'), 'utf8'));
   const codex: unknown = Bun.TOML.parse(readFileSync(join(repositoryRoot, '.codex/config.toml'), 'utf8'));
