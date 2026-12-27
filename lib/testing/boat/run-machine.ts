@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 
 import type { BoatClient } from './boat-api';
+import { BOAT_MACHINE_JOBS } from './boat-arguments';
 import { type Machine, createMachine, deleteMachine, machineUsage } from './boat-machine';
 import { boatRunStart, recordBoatRun } from './boat-runs';
 import type { BoatUnavailable } from './boat-unavailable';
@@ -10,11 +11,14 @@ import type { StartQueue } from './start-queue';
 /** A machine's whole life: Boat stops it, and without snapshots erases it, this long after its creation. */
 const MACHINE_TTL_SECONDS = 3 * 3_600;
 /**
- * How much longer a group runs on a Boat machine, one group after another, than its recorded time on
- * a CI runner (group-durations.json). A 55-group run on 2026-12-18 took at least 1.62 times as long
- * and was cut off by the machine's end. The lead's own estimate from that run, not an owner's value.
+ * A plan's time on a Boat machine after the overhead below, as a multiple of its groups' recorded
+ * times on a CI runner together (group-durations.json). Both are a lead's estimates, not an owner's
+ * values. With `BOAT_MACHINE_JOBS` groups at once, 214 runs from 2026-12-24 to 27 needed 0.24 in the
+ * median, and every plan of more than an hour's recorded time at most 1.1. With fewer at once, a
+ * 55-group run on 2026-12-18 needed at least 1.62 and was cut off by the machine's end.
  */
-const BOAT_PACE = 1.7;
+const BOAT_PACE = 1.2;
+const BOAT_PACE_WITH_FEWER_JOBS = 1.7;
 /**
  * What each SQL group counts, since group-durations.json records none and its default is a browser
  * group's. In a CI run of 2026-12-22 the 80 groups took 90 s together, 1.1 s each on average.
@@ -25,15 +29,17 @@ const RUN_OVERHEAD_SECONDS = 20 * 60;
 
 /**
  * The life the `RUN` groups of a `test:plan` output need from one machine, with `seconds` each group's
- * recorded time, or why even a new machine cannot hold them.
+ * recorded time and `jobs` the groups it runs at once, or why even a new machine cannot hold them.
  */
 export function runLife(
   plan: string,
   seconds: (id: string) => number,
+  jobs = BOAT_MACHINE_JOBS,
 ): { life: number } | { refused: string } {
   const groups = [...plan.matchAll(/^RUN +(\S+) \|/gm)].map(([, id]) => id ?? '');
   const counted = groups.map((id) => (id.startsWith('sql:') ? SQL_GROUP_SECONDS : seconds(id)));
-  const life = Math.ceil(RUN_OVERHEAD_SECONDS + BOAT_PACE * counted.reduce((sum, each) => sum + each, 0));
+  const pace = jobs < BOAT_MACHINE_JOBS ? BOAT_PACE_WITH_FEWER_JOBS : BOAT_PACE;
+  const life = Math.ceil(RUN_OVERHEAD_SECONDS + pace * counted.reduce((sum, each) => sum + each, 0));
   if (life <= MACHINE_TTL_SECONDS) return { life };
   const hours = (life / 3_600).toFixed(1);
   return {

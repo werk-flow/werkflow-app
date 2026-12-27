@@ -135,8 +135,6 @@ const historyCache = resolve(repository, '.agent-logs/verification-history.json'
 const BROWSER_KINDS: ReadonlySet<TestGroup['kind']> = new Set(['golden', 'audit', 'canary']);
 /** Browser workers share one application server and one local stack; beyond eight the server, not the groups, is the bottleneck. */
 const MAX_JOBS = 8;
-/** A Boat machine's 8 cores and 16 GB ran four groups at once as reliably as one, in under half the time. */
-const BOAT_MACHINE_JOBS = '4';
 /** A warm local Realtime tenant confirms a database subscription well under this; a slower answer gets one restart. */
 const REALTIME_HEALTHY_MS = 5_000;
 const reportSchema = z.object({
@@ -219,7 +217,7 @@ function parseArguments(): {
       .parse(
         values['--jobs'] ??
           process.env.WERKFLOW_VERIFY_JOBS ??
-          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : '1'),
+          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : 1),
       ),
     mode: z.enum(['change', 'release']).parse(values['--mode'] ?? 'change'),
     target: z.enum(['local', 'cloud']).parse(values['--target'] ?? 'local'),
