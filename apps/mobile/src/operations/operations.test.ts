@@ -35,6 +35,7 @@ test('a refused operation stays for its person and holds no other one back', asy
     ['rejected', 'invalid'],
     ['conflict', 'version_conflict'],
     ['something', 'new'],
+    ['retry', 'new_code'],
   ] as const) {
     const { phone, operations, waiting } = await twoWaiting();
     let first = true;

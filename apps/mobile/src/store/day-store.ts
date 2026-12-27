@@ -2,13 +2,28 @@ import type { FieldSyncToday } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import type { SessionStore } from '@/session/session-store';
 import { storedDaySchema } from '@/store/day-schema';
-import { inTransaction, type DeviceStore } from '@/store/device-store';
+import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
 /** Whose rows a reader gets. There is no way to ask for anybody's. */
 export type Owner = { readonly userId: string; readonly organizationId: string };
 
 /** A day, and when the server last confirmed it by the phone's clock; null while nobody knows. */
-export type KeptDay = { readonly day: FieldSyncToday; readonly confirmedAt: string | null };
+export type KeptDay = {
+  readonly day: FieldSyncToday;
+  readonly confirmedAt: string | null;
+  readonly refusedJobs?: readonly string[];
+};
+
+const writeDay = (database: Database, { day, confirmedAt, refusedJobs }: KeptDay) =>
+  database.run(
+    'INSERT OR REPLACE INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
+    [
+      day.userId,
+      day.organizationId,
+      Date.parse(day.validUntil),
+      JSON.stringify({ ...day, confirmedAt, refusedJobs }),
+    ],
+  );
 
 const rowSchema = z.object({ snapshot: z.string() });
 
@@ -18,19 +33,11 @@ export function createDayStore(device: DeviceStore) {
    * Keeps `day` in place of every other one: a phone holds the day of one person. Call it only while that
    * person's session lives. The wipe at its end then waits behind this write and takes the day along.
    */
-  const save = ({ day, confirmedAt }: KeptDay): Promise<void> =>
+  const save = (kept: KeptDay): Promise<void> =>
     device.use((database) =>
       inTransaction(database, async () => {
         await database.exec('DELETE FROM day_snapshots');
-        await database.run(
-          'INSERT INTO day_snapshots (user_id, organization_id, valid_until, snapshot) VALUES (?, ?, ?, ?)',
-          [
-            day.userId,
-            day.organizationId,
-            Date.parse(day.validUntil),
-            JSON.stringify({ ...day, confirmedAt }),
-          ],
-        );
+        await writeDay(database, kept);
       }),
     );
 
@@ -51,8 +58,8 @@ export function createDayStore(device: DeviceStore) {
       // A day in the shape of another app version is none. The server's next answer replaces it.
       const stored = storedDaySchema.safeParse(JSON.parse(rowSchema.parse(row).snapshot)).data;
       if (!stored) return null;
-      const { confirmedAt, ...day } = stored;
-      return { day, confirmedAt };
+      const { confirmedAt, refusedJobs, ...day } = stored;
+      return { day, confirmedAt, ...(refusedJobs && { refusedJobs }) };
     });
 
   /** Deletes what the phone keeps only to show it: every stored day and work pack, and each clock no unsent time stands on. */
@@ -75,15 +82,12 @@ export function createDayStore(device: DeviceStore) {
           "UPDATE work_packs SET valid_until = 0, pack = 'null' WHERE user_id = ? AND organization_id = ? AND job_id = ?",
           [userId, organizationId, jobId],
         );
-        await database.run(
-          'UPDATE day_snapshots SET snapshot = ?, valid_until = ? WHERE user_id = ? AND organization_id = ?',
-          [
-            kept ? JSON.stringify({ ...kept.day, confirmedAt: kept.confirmedAt }) : 'null',
-            kept ? Date.parse(kept.day.validUntil) : 0,
-            userId,
-            organizationId,
-          ],
-        );
+        if (kept) await writeDay(database, kept);
+        else
+          await database.run(
+            "UPDATE day_snapshots SET snapshot = 'null', valid_until = 0 WHERE user_id = ? AND organization_id = ?",
+            [userId, organizationId],
+          );
       }),
     );
 
