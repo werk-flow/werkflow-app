@@ -11,7 +11,11 @@
     "pattern": "list-page",
     "375": {
       "rows": ["header", "tabs", "filters", "results"],
-      "components": { "tabs": ["tabs-list", "tabs-trigger"], "filters": ["button"], "results": ["list-row"] }
+      "components": {
+        "tabs": ["tabs-list", "tabs-trigger"],
+        "filters": ["popover-trigger"],
+        "results": ["list-row"]
+      }
     },
     "1280": {
       "rows": ["header", "tabs", ["results", "detail"]],
