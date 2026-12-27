@@ -11,6 +11,7 @@ export default function FieldJobLoading({ office }: { office: ReactNode }) {
 // The response to every checklist tick includes the loading boundary. Reserve
 // the first screen only, using the same column tracks and dock as the visit.
 function FieldPlaceholder() {
+  const quickAction = <Skeleton className="h-11 flex-1 md:h-9" />;
   return (
     <PageShell pattern="record-page">
       <PageBody className="p-0 sm:p-0">
@@ -30,8 +31,8 @@ function FieldPlaceholder() {
                 <div data-pattern-region="facts" className="contents space-y-3 xl:block">
                   <Skeleton className="h-11 w-full" />
                   <div data-pattern-region="quick" className="flex gap-2">
-                    <Skeleton className="h-11 flex-1 md:h-9" />
-                    <Skeleton className="h-11 flex-1 md:h-9" />
+                    {quickAction}
+                    {quickAction}
                   </div>
                 </div>
               </div>
