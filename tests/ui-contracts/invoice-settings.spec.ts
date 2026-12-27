@@ -90,7 +90,7 @@ test('a series that issued an invoice locks its format and is never removed; its
   await expect(row.getByRole('checkbox', { name: 'Aktiv' })).toBeEnabled();
 });
 
-test('only an unused series without an invoice can be removed, from its editor, and a refusal answers there', async ({
+test('only an unused series without an invoice can be removed, from its editor, and a refusal stays visible after collapse', async ({
   page,
 }) => {
   await openContractFixture(page, 'invoice-settings');
@@ -106,8 +106,10 @@ test('only an unused series without an invoice can be removed, from its editor, 
   expect(await inputs(page)).toEqual([
     { organizationId: ORGANIZATION_ID, seriesId: OTHER_ID, expectedVersion: 4 },
   ]);
+  await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(remove).toHaveCount(0);
   await answerHeldWrite(page, 'invoice_series_in_use');
-  await expect(row).toContainText('Eine Rechnungsart nutzt diesen Nummernkreis.');
+  await expect(row.getByRole('alert')).toContainText('Eine Rechnungsart nutzt diesen Nummernkreis.');
 });
 
 test('a new series starts with the year and the number 1, and invalid input is marked and sends nothing', async ({
@@ -173,6 +175,30 @@ test('a kind chooses among the active series, and a refused save keeps the choic
   await answerHeldWrite(page, 'invoice_series_inactive');
   await expect(form).toContainText('Ein gewählter Nummernkreis ist nicht mehr aktiv. Lade die Seite neu.');
   await expect(progress).toHaveText(LONG_NAME);
+  await page.evaluate(() => window.uiContractInvoiceSettingsAsOffice?.());
+  await expect(page.getByRole('combobox', { name: 'Abschlagsrechnung' })).toHaveText('Standard');
+});
+
+test('a removed series drops out of the draft and the save while other choices stay', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  const extra = series({ id: '00000000-0000-4000-8000-0000000000c1', name: 'Montage' });
+  await showSeries(page, STANDARD, series({}), extra);
+  const form = page.getByRole('form', { name: 'Nummernkreis je Rechnungsart' });
+  const invoice = form.getByRole('combobox', { name: 'Rechnung', exact: true });
+  await invoice.click();
+  await page.getByRole('option', { name: LONG_NAME }).click();
+  const progress = form.getByRole('combobox', { name: 'Abschlagsrechnung' });
+  await progress.click();
+  await page.getByRole('option', { name: 'Montage' }).click();
+  await showSeries(page, STANDARD, extra);
+  await expect(invoice).toHaveText('Standard');
+  await expect(progress).toHaveText('Montage');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expectHeldWrite(page, 'setInvoiceKindSeries');
+  expect(await inputs(page)).toMatchObject([
+    { kinds: { rechnung: STANDARD_ID, abschlagsrechnung: extra.id } },
+  ]);
+  await answerHeldWrite(page, null);
 });
 
 test('Büro reads the series and the kinds without a control that changes them', async ({ page }) => {
