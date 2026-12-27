@@ -626,7 +626,7 @@ export function componentShards(groupIds: readonly string[], durations: GroupDur
     shards.every(
       (ids) => ids.length === 1 || ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS,
     );
-  let count = shardCount(groupIds, seconds, COMPONENT_SHARD_SECONDS);
+  let count = 1;
   while (count < groupIds.length && !fits(pack(groupIds, count, seconds))) count += 1;
   return numbered(pack(groupIds, Math.min(count, groupIds.length), seconds));
 }

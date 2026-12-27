@@ -80,7 +80,7 @@ test('component areas take the fewest jobs whose longest holds a job, at most on
   // 1,200 s would fill two jobs, but no two of three 400 s areas share one.
   expect(componentShards(['a', 'b', 'c'], recorded({ a: 400, b: 400, c: 400 }))).toHaveLength(3);
   // An area above a job's seconds has one of its own, and the others still share.
-  expect(componentShards(areas, recorded({ a: 700, b: 150, c: 150, d: 150 }))).toEqual([
+  expect(componentShards(areas, recorded({ a: 700, b: 200, c: 200, d: 200 }))).toEqual([
     { shard: 1, groups: 'a' },
     { shard: 2, groups: 'b,c,d' },
   ]);

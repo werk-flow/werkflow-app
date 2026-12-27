@@ -15,7 +15,8 @@ import { getTestGroups } from '../lib/testing/selection/test-groups';
 
 // Rewrites lib/testing/selection/group-durations.json from CI runs: each browser group and component
 // area takes the median of its passed results in them, and each area the tests this checkout declares.
-// Commit the file through a pull request.
+// Run it on the commit of the newest of those runs, so the counts belong to the seconds, and commit the
+// file through a pull request.
 // Usage: bun scripts/refresh-group-durations.ts --results <folder> [--last <n>] [--source "<which runs>"]
 //        bun scripts/refresh-group-durations.ts --source "<which runs>" <report.json>...
 //   --results  A folder with the `ci-result-*` artifacts of full runs, one folder per run: `gh run
