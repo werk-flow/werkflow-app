@@ -7,17 +7,17 @@ export const DELETION_GROUP = { id: 'konto-loeschen', ...SETTINGS_CARDS.accountD
 
 function DeletionFact({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div>
+    <dl className="wrap-anywhere">
       <dt className="text-sm font-medium text-foreground">{term}</dt>
-      <dd className="text-sm wrap-anywhere text-muted-foreground">{children}</dd>
-    </div>
+      <dd className="text-sm text-muted-foreground">{children}</dd>
+    </dl>
   );
 }
 
 /** Who decides about a member's account, what ends and what stays. */
 export function AccountDeletionFacts({ organizationName }: { organizationName: string }) {
   return (
-    <dl className="wrap-anywhere">
+    <>
       <DeletionFact term="Wer entscheidet">
         Der Admin von {organizationName}, denn dein Arbeitgeber ist für die Daten seiner Mitarbeiter
         verantwortlich.
@@ -30,7 +30,7 @@ export function AccountDeletionFacts({ organizationName }: { organizationName: s
         Arbeitszeiten, Arbeitsnachweise und Rechnungen mit deinem Namen und ihrem Änderungsverlauf. Dein
         Arbeitgeber muss sie gesetzlich aufbewahren.
       </DeletionFact>
-    </dl>
+    </>
   );
 }
 
