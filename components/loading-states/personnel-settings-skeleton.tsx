@@ -19,7 +19,6 @@ import {
   TEMPLATES_GROUP,
 } from '@/components/settings/personnel-settings-parts';
 import { OwnResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
-import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { Section } from '@/components/shared/section';
 import { canAdminister } from '@/lib/org/can-administer';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -84,13 +83,10 @@ function ResponsibilitiesPlaceholder({ canEdit }: { canEdit: boolean }) {
 /** Einstellungen → Mitarbeiter while it loads. */
 export function PersonnelSettingsSkeleton(): ReactElement {
   const { activeOrg } = useOrganization();
-  const { title, nav } = useSettingsHeader('mitarbeiter');
   const canEdit = activeOrg !== null && canAdminister(activeOrg.role);
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   return (
     <PersonnelPage
-      title={title}
-      nav={nav}
       primary={canEdit ? { kind: 'loading' } : null}
       groups={
         office

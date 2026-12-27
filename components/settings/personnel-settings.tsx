@@ -7,7 +7,6 @@ import {
 import { PersonnelPage } from '@/components/settings/personnel-settings-parts';
 import { ResponsibilitySettings } from '@/components/settings/responsibility-settings';
 import { useGroupRead } from '@/components/settings/use-group-read';
-import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import { RegionContent } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { canAdminister } from '@/lib/org/can-administer';
@@ -50,7 +49,6 @@ function OrganizationPersonnelSettings({
   templates,
   responsibilities,
 }: Omit<PersonnelSettingsProps, 'organizationId'>) {
-  const { title, nav } = useSettingsHeader('mitarbeiter');
   const isAdmin = canAdminister(role);
   // The last read stays mounted through a failed refresh, and an open dialog keeps its draft.
   const { shown, stale } = useGroupRead(responsibilities);
@@ -65,8 +63,6 @@ function OrganizationPersonnelSettings({
   );
   return (
     <PersonnelPage
-      title={title}
-      nav={nav}
       primary={
         isAdmin
           ? { kind: 'create', dialog: <OnboardingTemplateAction available={templates !== null} /> }

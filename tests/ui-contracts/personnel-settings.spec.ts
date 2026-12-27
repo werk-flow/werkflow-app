@@ -221,7 +221,7 @@ test('a substitution error follows the submitted person and the current pair', a
 test('a refreshed read invalidates a proposed holder’s delegation even when the saved holders look unchanged', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   // Only Berta holds the saved rule. Ada regaining access would now pass approval to Emil
   // under the proposed rule. Neither Ada’s access nor this effect is part of the current rule.
   await saveElsewhere(page, id('ea'), { delegations: [delegation({})] });
@@ -242,7 +242,7 @@ test('a refreshed read invalidates a proposed holder’s delegation even when th
 test('a suspended holder who can no longer delegate invalidates an unchanged rule preview', async ({
   page,
 }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   const configurationId = id('ea');
   const source = { kind: 'direct_assignment', assignmentId: id('ec'), configurationId } as const;
   const holder = { employeeRecordId: BERTA, userId: BERTA, isLastingHolder: true, source };
@@ -278,7 +278,7 @@ test('a suspended holder who can no longer delegate invalidates an unchanged rul
 });
 
 test('a server refusal expires once the page confirms then restores eligibility', async ({ page }) => {
-  await openContractFixture(page, 'personnel-settings');
+  await openPage(page);
   await rule(page).getByRole('button', { name: 'Vertretung eintragen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Vertretung für Zeitfreigaben' });
   const delegator = dialog.getByRole('combobox', { name: 'Verantwortliche Person' });

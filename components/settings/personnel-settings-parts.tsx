@@ -1,6 +1,9 @@
 import { ShieldCheck } from 'lucide-react';
 import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
+import { SettingsNav } from '@/components/settings/settings-nav';
+import { useSettingsNavigation } from '@/components/settings/use-settings-header';
+import { getSettingsHref, getSettingsRoute } from '@/lib/settings/sections';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { SectionTitle } from '@/components/shared/section-title';
@@ -62,22 +65,21 @@ export function EmptyPlaceholder({ empty }: { empty: Empty }) {
   return <SettingsNote loading text={`${empty.title} ${empty.reason} ${empty.nextStep}`} />;
 }
 
-type ListPageProps = ComponentProps<typeof ListPage>;
+const personnel = getSettingsRoute(getSettingsHref('mitarbeiter')).section;
 
 /** The page's frame. `primary` is Admin's „Vorlage“; nobody else publishes a template. */
 export function PersonnelPage({
-  title,
-  nav,
   primary,
   groups,
-}: Pick<ListPageProps, 'title' | 'nav'> & {
+}: {
   primary: { kind: 'create'; dialog: ReactElement } | { kind: 'loading' } | null;
   groups: ComponentProps<typeof PersonnelGroups>['groups'];
 }) {
+  const nav = useSettingsNavigation();
   return (
     <ListPage
-      title={title}
-      nav={nav}
+      title={personnel.label}
+      nav={<SettingsNav {...nav} />}
       {...(primary && { primary: { ...primary, label: TEMPLATE_CREATE, docked: true } })}
     >
       <ListPageContent results={{ kind: 'ready', content: <PersonnelGroups groups={groups} /> }} />
