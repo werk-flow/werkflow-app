@@ -6,7 +6,7 @@ import { toJson } from '../../../../lib/supabase/json';
 import { berlinDateAtOffset } from '../../../golden/support/date-ownership';
 import { seedFestpreisStep } from '../../../golden/support/db/billing-steps';
 import { createAdminClient } from '../../../golden/support/db/shared';
-import { seedJob } from '../../../golden/support/db/work';
+import { seedJob, seedJobAssignment } from '../../../golden/support/db/work';
 import type { TestWorld } from '../../../golden/support/world';
 import { acceptanceSet, type SetCapture } from '../acceptance-sets';
 import type { SurfaceDestination } from '../surface-routes';
@@ -184,6 +184,12 @@ function timeReview(id: 'open' | 'pending' | 'both', offset: number): SetCapture
         actorId: world.users.buero.id,
         jobNumber: `BIR-${id}-${world.runId}`,
         title,
+      });
+      await seedJobAssignment({
+        orgId: world.orgId,
+        actorId: world.users.buero.id,
+        jobId,
+        userId: world.users.employee.id,
       });
       await seedFestpreisStep(world, jobId);
       const day = berlinDateAtOffset(offset);
