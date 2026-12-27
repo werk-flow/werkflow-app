@@ -134,6 +134,7 @@ const HEALTH_CHECKS: Readonly<Record<string, { job: string; keyed: boolean }>> =
   'vercel-token': { job: 'repository', keyed: true },
   'vercel-build-step': { job: 'repository', keyed: true },
   'pr-asset-branches': { job: 'repository', keyed: false },
+  'staging-door': { job: 'repository', keyed: false },
   'sibling-repositories-token': { job: 'repository', keyed: true },
   'app-staging': { job: 'repository', keyed: true },
   'app-production': { job: 'repository', keyed: true },

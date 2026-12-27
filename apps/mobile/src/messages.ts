@@ -1,4 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
+import type { LeavingQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
@@ -55,6 +56,79 @@ export function dayCount(visits: number): string {
   return visits === 1 ? '1 Einsatz' : `${visits} Einsätze`;
 }
 /** New words (werk-flow/werkflow-planning#700): the web has no store that a person starts anew. */
-export const STORE_UNREADABLE =
-  'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden. Mit „Löschen und neu anfangen“ löschst du es endgültig.';
+const NOT_READABLE = 'Was auf diesem Gerät gespeichert ist, kann nicht mehr gelesen werden.';
+/** New words, for the notice and for the question before a sign-out (werk-flow/werkflow-planning#700). */
+const TIME_MAY_BE_LOST = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
+export const STORE_UNREADABLE = `${NOT_READABLE} ${TIME_MAY_BE_LOST}`;
 export const START_NEW_STORE = 'Löschen und neu anfangen';
+
+// Unsent time. „Noch nicht übertragen“, „Abbrechen“, „Jetzt senden“, the advice after a send that left something and
+// the sentence before the next sign-in are the web's (components/shared/unsent-work-prompt.tsx,
+// components/auth/unsent-work-landing-notice.tsx), „Endgültig löschen“ is from components/clock-unsent-events.tsx and
+// „Erneut versuchen“ from app/offline/retry-button.tsx. The rest is new (werk-flow/werkflow-planning#700), also the
+// „Trotzdem …“ buttons: on the phone, unsent time stays with its person instead of being discarded.
+export const CANCEL = 'Abbrechen';
+export const DELETE_FOR_GOOD = 'Endgültig löschen';
+export const UNSENT_TIME_WAITS =
+  'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.';
+
+export type LeavingWay = 'signOut' | 'handOver' | 'changeOrganization';
+export const LEAVE_ANYWAY: Record<LeavingWay, string> = {
+  signOut: 'Trotzdem abmelden',
+  handOver: 'Trotzdem übergeben',
+  changeOrganization: 'Trotzdem wechseln',
+};
+const SENT_LATER: Record<LeavingWay, string> = {
+  signOut: 'wenn du dich hier wieder anmeldest',
+  handOver: 'wenn du dich hier wieder anmeldest',
+  changeOrganization: 'wenn du wieder in dieser Organisation arbeitest',
+};
+
+/** The question before somebody leaves unsent time behind. `send` is null when a send cannot help. */
+export function leavingWords(
+  way: LeavingWay,
+  { counts, stopped, tried }: LeavingQuestion,
+): { title: string; message: string; send: string | null } {
+  const unknown = 'Vielleicht nicht alles übertragen';
+  if (counts === 'unreadable')
+    return { title: unknown, message: `${NOT_READABLE} ${TIME_MAY_BE_LOST}`, send: null };
+  if (!counts)
+    return {
+      title: unknown,
+      message: 'Wir konnten nicht prüfen, ob auf diesem Gerät noch etwas nicht übertragen ist.',
+      send: 'Erneut versuchen',
+    };
+  const title = 'Noch nicht übertragen';
+  if (counts.here === 0)
+    return {
+      title,
+      message:
+        'Auf diesem Gerät warten noch Zeiten für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
+      send: null,
+    };
+  // Those stay behind also when everything of this organization goes out.
+  const elsewhere =
+    counts.elsewhere > 0
+      ? ' Auch für eine andere Organisation warten noch Zeiten. Wechsle dorthin, um sie zu senden.'
+      : '';
+  if (stopped)
+    return {
+      title,
+      message: `Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden. Öffne die Uhr, um sie zu klären.${elsewhere}`,
+      send: null,
+    };
+  return {
+    title,
+    message: tried
+      ? `Einige Zeiten haben das Büro noch nicht erreicht. Prüfe dein Netz und versuche es erneut. Sonst werden sie erst gesendet, ${SENT_LATER[way]}.${elsewhere}`
+      : `Auf diesem Gerät warten noch Zeiten, die das Büro nicht erreicht haben. Sie werden erst gesendet, ${SENT_LATER[way]}.${elsewhere}`,
+    send: 'Jetzt senden',
+  };
+}
+
+/** New words: what „Löschen und neu anfangen“ also costs. */
+export const NEW_STORE_QUESTION = {
+  title: 'Gespeichertes löschen?',
+  message:
+    'Noch nicht übertragene Zeiten gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.',
+};

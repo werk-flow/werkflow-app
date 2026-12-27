@@ -13,3 +13,4 @@ function heldSave(kind: string) {
 export const planOnCallShift = heldSave('plan-on-call-shift');
 export const changeOnCallShift = heldSave('change-on-call-shift');
 export const handOverOnCallShift = heldSave('hand-over-on-call-shift');
+export const endOnCallShift = heldSave('end-on-call-shift');
