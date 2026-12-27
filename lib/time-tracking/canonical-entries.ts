@@ -9,6 +9,7 @@ import {
   projectTimeSegmentsToLegacyTransitions,
   readOnceStarted,
   splitSegmentAtLocalDayBoundaries,
+  toTimeActivitySelection,
   toTimeSegmentFact,
   type RunningActivity,
   type TimeSegmentFact,
@@ -132,11 +133,14 @@ export async function getCanonicalEntriesOfUsers(
     }),
   );
   return {
-    entries: projectedTransitionEntries(canonicalRows, userByEmployee, {
-      from: new Date(window.from),
-      to: new Date(window.to),
-      now: new Date(),
-    }),
+    entries: withSegmentActivity(
+      projectedTransitionEntries(canonicalRows, userByEmployee, {
+        from: new Date(window.from),
+        to: new Date(window.to),
+        now: new Date(),
+      }),
+      canonicalRows,
+    ),
     runningSegments: new Map(
       rows.flatMap((row) => {
         const userId = row.ended_at === null ? row.person.user_id : null;
@@ -245,6 +249,20 @@ export function projectedTransitionEntries(
     });
   }
   return entries;
+}
+
+/** The segments' entries with each segment's activity and its details, such as the travel route. */
+export function withSegmentActivity(
+  entries: readonly TimeEntry[],
+  segments: readonly CanonicalSegment[],
+): TimeEntry[] {
+  const activityBySegment = new Map(
+    segments.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
+  );
+  return entries.map((entry) => ({
+    ...entry,
+    activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
+  }));
 }
 
 /** One start and end pair per day slice of each segment, for a window filtered to one job. */

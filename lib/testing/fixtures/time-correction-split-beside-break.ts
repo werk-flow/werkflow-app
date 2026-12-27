@@ -11,9 +11,8 @@ import {
   entrySplitIntervals,
   recordedTypeOf,
 } from '@/lib/time-corrections/entry-source';
-import { summarizePendingCorrections } from '@/lib/time-corrections/provisional-summary';
-import type { TimeCorrectionSnapshot } from '@/lib/time-corrections/types';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { ORGANIZATION_A } from './action-boundary-world';
 import {
   adminRecordId,
   approveLatest,
@@ -30,7 +29,6 @@ import {
   jobId,
   jobMinutes,
   minutes,
-  now,
   onThePhone,
   onTheWeb,
   otherJobId,
@@ -44,6 +42,8 @@ import {
   world,
   type Submission,
 } from './running-time-correction-world';
+
+const { getProvisionalTimeSummary } = await import('@/lib/time-corrections/read-actions');
 
 const wallTime = (value: string) => {
   const wall = formatBerlinLocalDateTime(value);
@@ -169,31 +169,12 @@ async function otherJobFrom(from: string): Promise<Submission> {
   };
 }
 
-const isSnapshot = (value: unknown): value is TimeCorrectionSnapshot => factsOf(value).length > 0;
-
-/** „Vorgemerkte Zeit“ of the newest request while it waits. */
-function pendingMinutes() {
-  const revision = rowsOf('time_correction_request_revisions').at(-1);
-  const [beforeSnapshot, proposedSnapshot] = [revision?.before_snapshot, revision?.proposed_snapshot];
-  assert.ok(isSnapshot(beforeSnapshot) && isSnapshot(proposedSnapshot));
-  const createdAt = now();
-  const { beforeMinutes, proposedMinutes } = summarizePendingCorrections(
-    [
-      {
-        kind: 'split',
-        revision: {
-          revision: 1,
-          reason: '',
-          beforeSnapshot,
-          proposedSnapshot,
-          createdBy: workerId,
-          createdAt,
-        },
-      },
-    ],
-    workerId,
-  );
-  return proposedMinutes - beforeMinutes;
+/** „Vorgemerkte Zeit“ while the newest request waits. */
+async function pendingMinutes() {
+  as('employee');
+  const summary = await getProvisionalTimeSummary({ organizationId: ORGANIZATION_A, userId: workerId });
+  assert.ok(summary.success);
+  return summary.proposedMinutes - summary.beforeMinutes;
 }
 
 const storedTimes = () =>
@@ -267,7 +248,7 @@ async function played([play, split]: (typeof cases)[string]) {
     as('employee');
     const answer = await onTheWeb(await splitOf(split));
     assert.equal(answer, 'accepted');
-    const filed = { stored: storedTimes(), pendingDifference: pendingMinutes() };
+    const filed = { stored: storedTimes(), pendingDifference: await pendingMinutes() };
     assert.equal(await approveLatest(), 'approved');
     return { before, blocksBefore, offered, filed };
   };

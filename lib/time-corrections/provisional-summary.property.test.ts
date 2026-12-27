@@ -10,15 +10,14 @@ import {
   oracleBerlinDate,
   type OpenTime,
 } from '@/lib/testing/time-correction-arbitraries';
-import { summarizePendingCorrections, type PendingSubmissionFact } from './provisional-summary';
-import type { TimeCorrectionRequest, TimeCorrectionSnapshot } from './types';
+import { pendingTime, type Entered, type Waiting } from '@/lib/testing/fixtures/pending-time';
+import { summarizePendingTime } from './provisional-summary';
+import type { TimeCorrectionSnapshot } from './types';
 
 // Property tests (docs/technical/testing.md, "Property tests") of docs/features/time-tracking.md,
 // "Correction lifecycle": the overview's „Vorgemerkte Zeit“ sums the pending corrections and manual
 // submissions and names the days they change, and a legacy time longer than a week by its first and
 // last day.
-
-type Revision = TimeCorrectionRequest['revision'];
 
 /** One side of a correction: the subject's open time or none (a deletion), and maybe another person's. */
 const sideArbitrary = fc.record({
@@ -41,17 +40,10 @@ const snapshotOf = (side: Side, prefix: string): TimeCorrectionSnapshot => ({
 const requestArbitrary = fc.record({ before: sideArbitrary, proposed: sideArbitrary });
 type Drawn = { before: Side; proposed: Side };
 
-function pendingRequest(drawn: Drawn, index: number): Pick<TimeCorrectionRequest, 'kind' | 'revision'> {
-  const revision: Revision = {
-    revision: 1,
-    reason: 'Vergessen',
-    beforeSnapshot: snapshotOf(drawn.before, `request-${index}-before`),
-    proposedSnapshot: snapshotOf(drawn.proposed, `request-${index}-proposed`),
-    createdBy: 'person',
-    createdAt: '2026-11-22T10:00:00Z',
-  };
-  return { kind: 'edit', revision };
-}
+const pendingRequest = (drawn: Drawn, index: number): Waiting => ({
+  beforeSnapshot: snapshotOf(drawn.before, `request-${index}-before`),
+  proposedSnapshot: snapshotOf(drawn.proposed, `request-${index}-proposed`),
+});
 
 /** The Berlin days open time touches, from its start's day to its last minute's. */
 function daysOf(time: Pick<OpenTime, 'start' | 'end'>): string[] {
@@ -99,18 +91,25 @@ const legacyTimeArbitrary = fc
 
 const subjectTimes = (drawn: readonly Drawn[], side: 'before' | 'proposed'): OpenTime[] =>
   drawn.flatMap((request) => (request[side].subject ? [request[side].subject] : []));
-const sumOf = (times: readonly OpenTime[]): number => times.reduce((sum, time) => sum + time.workMinutes, 0);
 const sortedDays = (times: readonly Pick<OpenTime, 'start' | 'end'>[]): string[] =>
   [...new Set(times.flatMap(daysOf))].sort();
 
 describe('„Vorgemerkte Zeit“', () => {
-  test('sums the subject’s time before and after each pending correction and names its days', () => {
+  test('counts the subject’s time before and after a pending correction', () => {
+    fc.assert(
+      fc.property(requestArbitrary, (drawn) => {
+        const summary = summarizePendingTime(pendingTime('person', [pendingRequest(drawn, 0)]));
+        expect(summary.beforeMinutes).toBe(drawn.before.subject?.workMinutes ?? 0);
+        expect(summary.proposedMinutes).toBe(drawn.proposed.subject?.workMinutes ?? 0);
+      }),
+    );
+  });
+
+  test('counts the pending corrections and names each day they change', () => {
     fc.assert(
       fc.property(fc.array(requestArbitrary, { maxLength: 4 }), (drawn) => {
-        const summary = summarizePendingCorrections(drawn.map(pendingRequest), 'person');
+        const summary = summarizePendingTime(pendingTime('person', drawn.map(pendingRequest)));
         expect(summary.count).toBe(drawn.length);
-        expect(summary.beforeMinutes).toBe(sumOf(subjectTimes(drawn, 'before')));
-        expect(summary.proposedMinutes).toBe(sumOf(subjectTimes(drawn, 'proposed')));
         expect(summary.days).toEqual(
           sortedDays([...subjectTimes(drawn, 'before'), ...subjectTimes(drawn, 'proposed')]),
         );
@@ -128,7 +127,7 @@ describe('„Vorgemerkte Zeit“', () => {
             before: { subject: legacy, other: null },
             proposed: { subject: proposed, other: null },
           };
-          const summary = summarizePendingCorrections([pendingRequest(drawn, 0)], 'person');
+          const summary = summarizePendingTime(pendingTime('person', [pendingRequest(drawn, 0)]));
           const legacyDays = daysOf(legacy);
           const proposedDays = proposed ? daysOf(proposed) : [];
           const first = legacyDays[0];
@@ -176,19 +175,18 @@ describe('„Vorgemerkte Zeit“', () => {
             cursor = start + draw.minutes * MINUTE_MS;
             return { start, end: cursor, minutes: draw.minutes, submission: draw.submission };
           });
-          const factsOf = (time: { start: number; end: number }): PendingSubmissionFact[] => [
-            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString(), activityKind: null },
-            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString(), activityKind: null },
+          const factsOf = (time: { start: number; end: number }): Entered[] => [
+            { entryType: 'clock_in', timestamp: new Date(time.start).toISOString() },
+            { entryType: 'clock_out', timestamp: new Date(time.end).toISOString() },
           ];
           const accepted = times.filter((time) => time.submission < 0);
           const submitted = times.filter((time) => time.submission >= 0);
           const pending = [0, 1, 2]
             .map((index) => submitted.filter((time) => time.submission === index).flatMap(factsOf))
             .filter((facts) => facts.length > 0);
-          const summary = summarizePendingCorrections([], 'person', {
-            pending,
-            acceptedOnTheirDays: accepted.flatMap(factsOf),
-          });
+          const summary = summarizePendingTime(
+            pendingTime('person', [], { submissions: pending, accepted: accepted.flatMap(factsOf) }),
+          );
           const minutes = (list: readonly { minutes: number }[]) =>
             list.reduce((sum, time) => sum + time.minutes, 0);
           expect(summary.submissionCount).toBe(pending.length);

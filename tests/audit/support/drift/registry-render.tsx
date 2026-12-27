@@ -138,7 +138,17 @@ function isIcon(value: unknown): value is ComponentType {
   return typeof value === 'object' && value !== null && '$$typeof' in value;
 }
 
-/** The Lucide icons that Grundlagen shows, each by its `lucide-…` classes as the library renders them. */
+/** An icon by its `lucide-…` classes, as the library renders them. */
+export function glyphOf(icon: ComponentType): string {
+  const classes = /class="([^"]*)"/.exec(renderToStaticMarkup(createElement(icon)))?.[1] ?? '';
+  return classes
+    .split(/\s+/)
+    .filter((entry) => entry.startsWith('lucide-'))
+    .toSorted()
+    .join(' ');
+}
+
+/** The Lucide icons that Grundlagen shows. */
 export function grundlagenGlyphs(): string[] {
   const names = new Set<string>();
   for (const file of grundlagenSources())
@@ -153,15 +163,7 @@ export function grundlagenGlyphs(): string[] {
   const library: Readonly<Record<string, unknown>> = lucide;
   return [...names].flatMap((name) => {
     const icon = library[name];
-    if (!isIcon(icon)) return [];
-    const classes = /class="([^"]*)"/.exec(renderToStaticMarkup(createElement(icon)))?.[1] ?? '';
-    return [
-      classes
-        .split(/\s+/)
-        .filter((entry) => entry.startsWith('lucide-'))
-        .toSorted()
-        .join(' '),
-    ];
+    return isIcon(icon) ? [glyphOf(icon)] : [];
   });
 }
 

@@ -33,6 +33,14 @@ const config = {
   // Expo's default reads a native module by its version, and a patch does not change the version.
   nativeModuleSourceType: 'files',
   configPluginSourceType: 'files',
+  // Gradle builds these plugins in node_modules before Expo fingerprints the app. A clean
+  // update export has their sources but none of the compiler output or session files.
+  ignorePaths: [
+    '**/node_modules/@react-native/gradle-plugin/{build,*/build,.gradle,.kotlin}/**/*',
+    '**/node_modules/expo-modules-autolinking/android/expo-gradle-plugin/{build,*/build,.gradle,.kotlin}/**/*',
+    // Expo already ignores build and .gradle under *-gradle-plugin, but not Kotlin sessions.
+    '**/node_modules/expo-*/*-gradle-plugin/.kotlin/**/*',
+  ],
   extraSources: builders.map((file) => ({
     type: 'dir',
     filePath: relative(__dirname, dirname(file)).split(sep).join('/'),

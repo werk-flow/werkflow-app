@@ -66,6 +66,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
     'organization',
     [
       'account-deletion',
+      'accounting-settings',
       'ai-settings',
       'automation-case',
       'automations',
@@ -84,6 +85,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'personnel-lifecycle',
       'organization',
       'organization-',
+      'personnel-settings',
     ],
     ['personnel', 'standalone'],
   ],
