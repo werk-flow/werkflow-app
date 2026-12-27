@@ -1,19 +1,9 @@
 'use client';
 
-import {
-  Pencil,
-  Phone,
-  Plus,
-  Navigation,
-  ReceiptText,
-  SlidersHorizontal,
-  UsersRound,
-  type LucideIcon,
-} from 'lucide-react';
+import { Pencil, Phone, Plus, Navigation, ReceiptText, UsersRound, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { ACTIVE_FILTER_OPTIONS, filterBarRow } from '@/components/auftraege/list/active-section-frame';
-import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
 import { MetadataSection } from '@/components/shared/metadata-section';
@@ -80,36 +70,7 @@ const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_CO
   hideClientColumn: true,
 });
 
-const WORK = (
-  <div className="grid grid-cols-1 gap-2">
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {ACTIVE_FILTER_OPTIONS.map(({ value, label }) => (
-          <Skeleton key={value} className="border border-transparent px-2.5 py-0.5 text-xs font-medium">
-            <span className="invisible inline-flex gap-1.5">
-              {label}
-              <span className="tabular-nums">0</span>
-            </span>
-          </Skeleton>
-        ))}
-      </div>
-      <ButtonSkeleton size="sm" variant="outline">
-        <Plus className="size-3.5" />
-        <span className="sr-only sm:not-sr-only">Erstellen</span>
-      </ButtonSkeleton>
-    </div>
-    {filterBarRow({
-      search: <Skeleton className="h-11 w-full md:h-9" />,
-      toggle: (
-        <ButtonSkeleton variant="outline" buttonClassName="gap-1.5">
-          <SlidersHorizontal className="size-4" />
-          <span className="sr-only sm:not-sr-only">Filter</span>
-        </ButtonSkeleton>
-      ),
-    })}
-    <AuftraegeTableSkeleton count={3} showActions visibleColumns={WORK_COLUMNS} />
-  </div>
-);
+const WORK = <WorkListSkeleton rows={3} visibleColumns={WORK_COLUMNS} />;
 
 // Requests only appear when open, so leave their heading unnamed until the read settles.
 const REQUESTS = (
@@ -219,7 +180,10 @@ export function KundenDetailPageSkeleton() {
           ),
         ],
         main: [
-          loadingGroup('arbeit', 'Zugeordnete Aufträge & Projekte', WORK, { count: null }),
+          loadingGroup('arbeit', 'Aufträge & Projekte', WORK, {
+            count: null,
+            action: { ...ADD, label: 'Erstellen' },
+          }),
           { id: 'anfragen', state: { kind: 'loading', skeleton: REQUESTS } },
           loadingGroup('nachfassaktionen', 'Nachfassaktionen', DESCRIPTION, {
             action: { ...ADD, label: 'Anlegen' },

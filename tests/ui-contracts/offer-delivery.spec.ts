@@ -67,6 +67,21 @@ test('„Erneut senden“ retries the failed email of the newest revision, pendi
   await expect(visibleText(page, 'E-Mail an verwaltung@lindenhof.example versendet.')).toBeVisible();
 });
 
+// The dialog is narrower than a page: beside the state and „Erneut senden“ the address had no width left.
+test('a failed send in the dialog keeps its text readable beside its state and retry', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openContractFixture(page, 'offer-delivery', { stylesheet: true });
+  await page
+    .getByRole('region', { name: 'Aktuelle Seite' })
+    .getByRole('button', { name: 'Versenden' })
+    .click();
+  const address = page
+    .getByRole('dialog', { name: 'Angebot versenden' })
+    .getByText('E-Mail an verwaltung@lindenhof.example');
+  await expect(address).toBeVisible();
+  expect((await address.boundingBox())?.width).toBeGreaterThanOrEqual(160);
+});
+
 test('a stale page’s newest revision turns read-only when its read names a later revision', async ({
   page,
 }) => {

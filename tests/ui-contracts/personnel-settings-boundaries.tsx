@@ -20,6 +20,7 @@ declare global {
       | ((change: {
           templates?: PersonnelSettingsRead['templates'];
           data?: Partial<ResponsibilitySettingsData>;
+          rule?: EffectiveResponsibility;
         }) => void)
       | null;
   }
@@ -77,13 +78,19 @@ const DATA: ResponsibilitySettingsData = {
   substituteAbsences: null,
 };
 
+const withRule = (
+  data: ResponsibilitySettingsData,
+  rule: EffectiveResponsibility | undefined,
+): ResponsibilitySettingsData =>
+  rule ? { ...data, effective: { ...data.effective, [rule.responsibility]: rule } } : data;
+
 export function PersonnelSettingsContractFixture(): React.JSX.Element {
   const [{ data, templates }, setRead] = useState<PersonnelSettingsRead>({ data: DATA, templates: [] });
   useEffect(() => {
     window.uiContractPersonnelSettings = (change) =>
       setRead((current) => ({
         templates: change.templates === undefined ? current.templates : change.templates,
-        data: { ...current.data, ...change.data },
+        data: withRule({ ...current.data, ...change.data }, change.rule),
       }));
   }, []);
   return (

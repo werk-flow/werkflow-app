@@ -24,7 +24,8 @@ import {
   type ActionWorld,
 } from './action-boundary-world';
 
-setSystemTime(new Date('2026-11-06T16:00:00.000Z'));
+const today = new Date('2026-11-06T16:00:00.000Z');
+setSystemTime(today);
 
 const id = (suffix: number) => `11700000-0000-4000-8000-${String(suffix).padStart(12, '0')}`;
 const workerId = id(1);
@@ -360,6 +361,26 @@ for (const role of ['employee', 'admin'] as const) {
 }
 signInAs(world, 'employee');
 world.callerId = workerId;
+
+// Only the lower limit exempts a deletion that turns a recorded break start into a clock-out.
+const removeLast = deletionOf('canonical_segment', lastWork);
+setSystemTime(new Date('2026-11-02T10:00:00.000Z'));
+assert.deepEqual(await outcomeOf(() => submit(removeLast)), {
+  result: { success: false, error: 'future_timestamp' },
+  writes: [],
+});
+setSystemTime(new Date('2037-11-06T16:00:00.000Z'));
+const oldDeletion = await submit(removeLast);
+assert.equal(
+  oldDeletion.success,
+  true,
+  `deleting the last live activity over ten years later: ${JSON.stringify(oldDeletion)}`,
+);
+assert.deepEqual(boundariesOf(filedFacts('p_proposed_snapshot')), [
+  'clock_in 2026-11-02T07:00:00.000Z',
+  'clock_out 2026-11-02T11:00:00.000Z',
+]);
+setSystemTime(today);
 for (const [what, submission] of takesAwayTheEnd)
   assert.deepEqual(
     await outcomeOf(() => sendFromPhone(submission)),

@@ -105,6 +105,8 @@ type CreationRanks = ReadonlyMap<string, number>;
 /** A placement that lets the list insert. */
 export type InsertPlacement<Item> = Exclude<ListPlacement<Item>, { strategy: 'no-inserts' }>;
 
+const NO_INSERTS = { strategy: 'no-inserts' } satisfies ListPlacement<never>;
+
 /** The server list with the overlay applied, inserts placed as the list's placement declares. */
 function mergeOverlayItems<Item>(
   serverItems: readonly Item[],
@@ -261,8 +263,11 @@ export function useOptimisticList<Item>(
 export function useOptimisticList<Item>({
   items: serverItems,
   getId,
-  placement,
+  placement: declaredPlacement,
 }: OptimisticListOptions<Item, ListPlacement<Item>>): OptimisticList<Item> {
+  // A caller writes this literal in its render. One shared object keeps `items` the same between renders, so
+  // an effect that follows the list does not run after every one.
+  const placement = declaredPlacement.strategy === 'no-inserts' ? NO_INSERTS : declaredPlacement;
   const [overlay, setOverlay] = useState<ReadonlyMap<string, OptimisticOverlayEntry<Item>>>(() => new Map());
   const [createdHere, setCreatedHere] = useState<CreationRanks>(() => new Map());
   const getIdRef = useRef(getId);

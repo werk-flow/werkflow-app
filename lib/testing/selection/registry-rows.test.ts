@@ -126,7 +126,7 @@ test('for a row-only change a checkout plans the same browser groups as CI', () 
         runnerModules: [SQL_LISTS, TEST_GROUPS],
         actionJobs: {},
         dependencies: {},
-        durations: { source: 'test', defaultSeconds: 60, groups: {} },
+        durations: { source: 'test', defaultSeconds: 60, groups: {}, componentTests: {} },
       }).browser.map((entry) => entry.id),
     };
   };
