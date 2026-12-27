@@ -66,6 +66,21 @@ export function monthDayPopover(page: Page, dateIso: string): Locator {
   return page.locator(`[data-month-day-popover="${dateIso}"]`);
 }
 
+/** A day's cell in the week grid's head. */
+export function boardHead(page: Page, dateIso: string): Locator {
+  return view(page).locator(`[data-board-column="${dateIso}"]`);
+}
+
+/** The region that scrolls the week grid both ways. */
+export function boardScroller(page: Page): Locator {
+  return page.locator('[data-calendar-scroll-container]');
+}
+
+/** A person's row of the loading week; hidden from assistive technology, so found by its attributes. */
+export function loadingRow(loading: Locator, index: number): Locator {
+  return loading.locator('[role="rowgroup"] > [role="row"]').nth(index);
+}
+
 /** The engine's ghost lives in the provider's portal, outside the region. */
 export function dragGhost(page: Page): Locator {
   return page.locator('[data-calendar-drag-ghost]');

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import type { Database } from '@werkflow/database-types';
 import { createInMemoryAdmin, type InMemoryTables } from '@/lib/testing/fixtures/in-memory-admin';
-import { formatProfileName, getInitials, getManagerAssigneeOptions } from './profile-name';
+import { formatProfileName, getInitials, getNameInitials, getManagerAssigneeOptions } from './profile-name';
 
 type AssigneeAdminClient = Parameters<typeof getManagerAssigneeOptions>[0];
 
@@ -78,6 +78,11 @@ describe('getInitials', () => {
     expect(getInitials('Özlem', null)).toBe('Ö');
     expect(getInitials(null, 'Muster')).toBe('M');
     expect(getInitials(null, null)).toBe('');
+  });
+
+  test('takes the first and the last word of a whole name', () => {
+    expect(getNameInitials('Anna Maria von Berg')).toBe('AB');
+    expect(getNameInitials('Özlem')).toBe('Ö');
   });
 });
 
