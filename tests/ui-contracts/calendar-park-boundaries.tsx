@@ -23,6 +23,7 @@ declare global {
   interface Window {
     /** Parks begun, and how often one gave its hold on the calendar back. */
     uiContractParking: { begun: number; settled: number };
+    uiContractRefuseParkRetry?: boolean;
     /** Answers the context read after a save, which waits for the spec. */
     uiContractAnswerContexts?: () => void;
   }
@@ -139,7 +140,10 @@ function ParkingCalendar(): React.JSX.Element {
       {parkingContextJob && (
         <ParkingContextOverlay
           job={parkingContextJob}
-          parkFlow={parkFlow}
+          parkFlow={{
+            ...parkFlow,
+            handlePark: (job) => handlePark(window.uiContractRefuseParkRetry ? { ...job, jobId: null } : job),
+          }}
           data={{
             parkingContexts: NO_CONTEXTS,
             handleOperationStart: beginMutation,

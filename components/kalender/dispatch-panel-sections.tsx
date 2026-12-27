@@ -31,8 +31,8 @@ export function DispatchPanelHeader({
 }: DispatchPanelHeaderProps) {
   const count = overview?.openChallengeCount ?? 0;
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-4 py-1.5">
-      <div className="flex items-baseline gap-2.5">
+    <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-1 border-b px-3 py-2 sm:px-4">
+      <div className="flex items-baseline gap-1.5">
         <SectionTitle as="h2" className="text-foreground">
           Einsätze
         </SectionTitle>

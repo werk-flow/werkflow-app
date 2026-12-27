@@ -38,7 +38,8 @@ type ParkingContextDialogProps = {
   isAlreadyParked: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaveStart?: () => (() => void) | undefined;
+  /** A refused optimistic move has already explained why the write must stop. */
+  onSaveStart?: () => (() => void) | false | undefined;
   onSaveFailed?: () => void;
   /** Runs inside the pending save, so the dialog cannot be closed before it ends. */
   onSaved: () => Promise<void>;
@@ -147,6 +148,7 @@ function useParkingContextForm(props: ParkingContextDialogProps) {
     if (focusFirstInvalidField(nextFieldErrors)) return;
     await runSave(async () => {
       const releaseOperation = onSaveStart?.();
+      if (releaseOperation === false) return;
       try {
         const result = await writeParkingContext({
           jobId,

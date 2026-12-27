@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { selectFromSearchable, typeIntoDatePickerById } from '../golden/support/steps/shared';
+import { selectFromSearchable, typeIntoDatePickerById, visibleText } from '../golden/support/steps/shared';
 import { dragPointer } from './calendar-views-support';
 import { openContractFixture } from './open-fixture';
 
@@ -143,6 +143,18 @@ test('a refused drag restores the visit and retries the same draft once with und
   expect(await parks(page)).toEqual({ begun: 1, settled: 1 });
   await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Notiz (optional)')).toHaveValue('Ventil fehlt');
+  await page.evaluate(() => {
+    window.uiContractRefuseParkRetry = true;
+  });
+  await save.click();
+  await expect(
+    visibleText(page, 'Interne Termine werden abgesagt oder verschoben, nicht geparkt.'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.calendarWriteContract.calls.length)).toBe(1);
+  expect(await parks(page)).toEqual({ begun: 1, settled: 1 });
+  await page.evaluate(() => {
+    window.uiContractRefuseParkRetry = false;
+  });
   await submitWhileHeld();
   const calls = await page.evaluate(() => window.calendarWriteContract.calls);
   expect(calls).toHaveLength(2);

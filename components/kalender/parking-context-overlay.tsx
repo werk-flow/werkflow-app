@@ -39,6 +39,7 @@ export function ParkingContextOverlay({
       onSaveStart={() => {
         if (!isNewPark) return data.handleOperationStart();
         if (!parkFlowRef.current) parkFlow.handlePark(job);
+        if (!parkFlowRef.current) return false;
       }}
       onSaveFailed={() => {
         parkFlowRef.current?.failed();

@@ -385,6 +385,53 @@ test('the placeholder the office sees first fits its column at 768 px, the calen
   await expectNoSidewaysOverflow(page, 'the office start placeholder at 768 px');
 });
 
+async function answerVisit(page: Page) {
+  await expect.poll(() => page.evaluate(() => Boolean(window.answerDispatchRead))).toBe(true);
+  await page.evaluate(() =>
+    window.answerDispatchRead?.({
+      success: true,
+      overview: {
+        occurrences: [
+          {
+            occurrenceId: 'visit',
+            title: 'Wärmepumpe im Verwaltungsgebäude am Gewerbepark West einbauen',
+            startDate: '2026-09-10',
+            assignedEmployeeRecordIds: ['worker'],
+          },
+        ],
+        openChallengeCount: 0,
+        unscheduledJobs: [],
+        travelNotes: [],
+      },
+    }),
+  );
+}
+
+test('dispatch hides visits on first failure and keeps the last visits inert on a failed refresh', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 1280);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  await page.getByTestId('dispatch-panel-toggle').click();
+  const panel = page.getByRole('complementary', { name: 'Einsätze' });
+  const visit = panel.locator('[data-dispatch-occurrence]');
+  const failRead = async () => {
+    await expect.poll(() => page.evaluate(() => Boolean(window.answerDispatchRead))).toBe(true);
+    await page.evaluate(() => window.answerDispatchRead?.({ success: false, error: 'load_failed' }));
+  };
+  await failRead();
+  await expect(panel.getByRole('alert')).toContainText('Die Einsatzdaten konnten nicht geladen werden');
+  await expect(panel.getByText(/^Geplante Besuche/)).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await answerVisit(page);
+  await expect(visit).toBeVisible();
+  await page.evaluate(() => window.calendarContract.emit('planning_dispatches'));
+  await failRead();
+  await expect(panel.locator('[data-stale] [inert]')).toContainText('Wärmepumpe');
+  await expect(visit).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+});
+
 async function rowGeometry(row: Locator, text: Locator) {
   const box = await row.boundingBox();
   const label = await text.boundingBox();
@@ -414,24 +461,7 @@ for (const width of [375, 1280]) {
       if (!calendar || !bounds) throw new Error('Missing calendar or panel');
       expect(calendar.x + calendar.width).toBeLessThanOrEqual(bounds.x);
     }
-    await page.evaluate(() =>
-      window.answerDispatchRead?.({
-        success: true,
-        overview: {
-          occurrences: [
-            {
-              occurrenceId: 'visit',
-              title: 'Wärmepumpe im Verwaltungsgebäude am Gewerbepark West einbauen',
-              startDate: '2026-09-10',
-              assignedEmployeeRecordIds: ['worker'],
-            },
-          ],
-          openChallengeCount: 0,
-          unscheduledJobs: [],
-          travelNotes: [],
-        },
-      }),
-    );
+    await answerVisit(page);
     const visit = panel.locator('[data-dispatch-occurrence]');
     await expect(visit).toBeVisible();
     expect(await rowGeometry(visit, visit.getByText(/^Wärmepumpe/))).toEqual(pending);
