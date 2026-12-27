@@ -20,3 +20,6 @@ test('photo links answer only Admin and Büro of a released organization, for it
 
 test("the customer's page gives one answer to every link that opens nothing, and takes the organization from the link alone", () =>
   expectFixturePasses('../testing/fixtures/photo-customer-boundaries.ts'));
+
+test("only a clean photo is stored, under a key of the link's own case, and a broken upload registers nothing", () =>
+  expectFixturePasses('../testing/fixtures/photo-upload-boundaries.ts'));
