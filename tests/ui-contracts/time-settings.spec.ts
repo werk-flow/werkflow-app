@@ -180,6 +180,32 @@ for (const [name, button, action] of [
     await expect(date).not.toHaveAttribute('data-invalid', 'true');
   });
 
+const refreshAllowance = (page: Page) =>
+  show(page, {
+    standbyAllowance: {
+      lines: [],
+      ruleCount: 2,
+      today: { amountCents: 9000, unit: 'shift' },
+      todayDate: '2037-03-03',
+    },
+  });
+
+test('a newer allowance history keeps a pending save and its refusal visible', async ({ page }) => {
+  await openContractFixture(page, 'time-settings');
+  const form = page.getByRole('form', { name: 'Bereitschaftspauschale ändern' });
+  const amount = form.getByRole('textbox', { name: 'Betrag in Euro' });
+  await amount.fill('80,50');
+  await form.getByRole('button', { name: 'Pauschale speichern' }).click();
+  await expectHeldWrite(page, 'saveStandbyAllowance');
+  await refreshAllowance(page);
+  await expect(amount).toHaveValue('90,00');
+  await expect(form.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+  await answerHeldWrite(page, 'settings_changed');
+  await expect(form.getByRole('alert')).toContainText('Die Pauschale wurde gerade woanders geändert.');
+  await expect(amount).toHaveValue('90,00');
+  await expect(form.getByRole('button', { name: 'Pauschale speichern' })).toBeEnabled();
+});
+
 test('a switched-off allowance sends no amount, and a newer history starts a new draft', async ({ page }) => {
   await openContractFixture(page, 'time-settings');
   const form = page.getByRole('form', { name: 'Bereitschaftspauschale ändern' });
@@ -199,14 +225,7 @@ test('a switched-off allowance sends no amount, and a newer history starts a new
   await answerHeldWrite(page, null);
   await expect(visibleText(page, 'Ab 02.03.2037: Bereitschaftspauschale aus.')).toBeVisible();
 
-  await show(page, {
-    standbyAllowance: {
-      lines: [],
-      ruleCount: 2,
-      today: { amountCents: 9000, unit: 'shift' },
-      todayDate: '2037-03-03',
-    },
-  });
+  await refreshAllowance(page);
   await expect(form.getByRole('textbox', { name: 'Betrag in Euro' })).toHaveValue('90,00');
   await expect(form).toContainText('03.03.2037');
 });

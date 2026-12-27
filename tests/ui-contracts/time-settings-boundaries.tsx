@@ -4,6 +4,7 @@ import { HolidayCalendarSettings } from '@/components/settings/holiday-calendar-
 import { StandbyAllowanceCard } from '@/components/settings/standby-allowance-card';
 import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
 import { TimeTrackingSettingsForm } from '@/components/settings/time-tracking-settings-form';
+import { PageHeader } from '@/components/shared/page-header';
 import { BannerProvider } from '@/components/ui/banner';
 import type { OrgRole } from '@/lib/roles';
 import type { ClosureDay } from '@/lib/personnel/targets';
@@ -75,7 +76,7 @@ export function TimeSettingsContractFixture(): React.JSX.Element {
   return (
     <BannerProvider>
       <main>
-        <h1>Komponentenverträge</h1>
+        <PageHeader title="Komponentenverträge" />
         <TimeTrackingSettingsForm initialSettings={read.breakRule} role={read.role} />
         <StandbyRuleCard settings={read.standbyRule} organizationId={ORGANIZATION_ID} canEdit={canEdit} />
         <StandbyAllowanceCard

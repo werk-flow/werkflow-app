@@ -173,20 +173,44 @@ function AllowanceChange({
   );
 }
 
-function StandbyAllowanceForm({
+type AllowanceFormProps = Pick<StandbyAllowanceProps, 'settings' | 'organizationId'>;
+
+/** A new history replaces the draft. The pending save and its answer belong to the organization. */
+function StandbyAllowanceForm(props: AllowanceFormProps) {
+  const { run, isPending } = useServerAction(saveStandbyAllowance);
+  const [failure, setFailure] = useState<string | null>(null);
+  return (
+    <AllowanceDraft
+      key={props.settings.ruleCount}
+      {...props}
+      run={run}
+      isPending={isPending}
+      failure={failure}
+      setFailure={setFailure}
+    />
+  );
+}
+
+function AllowanceDraft({
   settings,
   organizationId,
-}: {
-  settings: StandbyAllowanceSettings;
-  organizationId: string;
+  run,
+  isPending,
+  failure,
+  setFailure,
+}: AllowanceFormProps & {
+  run: typeof saveStandbyAllowance;
+  isPending: boolean;
+  failure: string | null;
+  setFailure: (message: string | null) => void;
 }) {
   const { showBanner } = useBanner();
-  const { run, isPending } = useServerAction(saveStandbyAllowance);
   const [unit, setUnit] = useState<UnitChoice>(settings.today?.unit ?? 'week');
   const [amount, setAmount] = useState(centsToEuroInput(settings.today?.amountCents ?? null));
-  const { effectiveFrom, setEffectiveFrom, failure, setFailure, refuseDate } = useStandbyDate(
+  const { effectiveFrom, setEffectiveFrom, refuseDate } = useStandbyDate(
     settings.todayDate,
     FIELD.date,
+    setFailure,
   );
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -261,7 +285,7 @@ type StandbyAllowanceProps = {
  * change. Büro reads it.
  */
 function standbyAllowanceGroup({ settings, organizationId, canEdit }: StandbyAllowanceProps): FormGroupProps {
-  const { lines, ruleCount } = settings;
+  const { lines } = settings;
   const content = (
     <>
       <DatedHistory
@@ -271,9 +295,8 @@ function standbyAllowanceGroup({ settings, organizationId, canEdit }: StandbyAll
       >
         {lines.length > 0 && lines.map((line) => <AllowanceHistoryEntry key={line.id} line={line} />)}
       </DatedHistory>
-      {/* A new history from another session starts a new draft, so its save compares the history it shows. */}
       {canEdit && (
-        <StandbyAllowanceForm key={ruleCount} settings={settings} organizationId={organizationId} />
+        <StandbyAllowanceForm key={organizationId} settings={settings} organizationId={organizationId} />
       )}
     </>
   );

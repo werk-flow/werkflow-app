@@ -16,27 +16,29 @@ export function SettingsFormActions({
   pending: boolean;
   pendingLabel?: string;
   failure: string | null;
-  remove?: { pending: boolean; onClick: () => void } | undefined;
+  remove?: { pending: boolean; onClick: (() => void) | null } | undefined;
 }) {
+  const removalPending = remove?.pending ?? false;
   const width = BUTTON_WIDTH['form-submit'];
   return (
     <div className="mt-4 grid grid-cols-1 gap-4">
       <ErrorText>{failure}</ErrorText>
       <div className="flex flex-col-reverse justify-end gap-2 md:flex-row">
-        {remove && (
+        {remove?.onClick && (
           <div className="flex md:flex-1">
             <Button
               type="button"
               variant="outline"
               className={width}
-              pending={remove.pending}
+              pending={removalPending}
+              disabled={pending}
               onClick={remove.onClick}
             >
               Entfernen
             </Button>
           </div>
         )}
-        <Button type="submit" variant="outline" className={width} pending={pending}>
+        <Button type="submit" variant="outline" className={width} pending={pending} disabled={removalPending}>
           {pending ? pendingLabel : label}
         </Button>
       </div>
