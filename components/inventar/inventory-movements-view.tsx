@@ -116,7 +116,31 @@ function MovementsEmptyState({ hasAny, onReset }: { hasAny: boolean; onReset: ()
 }
 
 function MovementEndLabel({ end }: { end: MovementEnd }) {
-  return end.href ? <TextLink href={end.href}>{end.label}</TextLink> : <>{end.label}</>;
+  // Keep a work number together when the link wraps after „Auftrag“ or „Projekt“.
+  if (end.href)
+    return (
+      <TextLink href={end.href}>
+        {end.label.split(/(\s+)/).map((part, index) =>
+          part.includes('-') ? (
+            <span key={index} className="inline-block max-w-full underline">
+              {part}
+            </span>
+          ) : (
+            part
+          ),
+        )}
+      </TextLink>
+    );
+  const slash = end.label.indexOf('/');
+  return slash < 0 ? (
+    <>{end.label}</>
+  ) : (
+    <>
+      {end.label.slice(0, slash + 1)}
+      <wbr />
+      {end.label.slice(slash + 1)}
+    </>
+  );
 }
 
 /** A stock movement's signed change, or a use's quantity, which moves no stock and has no plus. */
@@ -168,21 +192,21 @@ function MovementCells({ entry }: { entry: InventoryMovementHistoryEntry }) {
   return (
     <>
       <TableCell className="text-muted-foreground">{formatBerlinDateTime(entry.createdAt)}</TableCell>
-      <TableCell identity className="sticky left-0 max-w-56 bg-background font-semibold wrap-anywhere">
+      <TableCell identity className="sticky left-0 max-w-56 bg-background font-semibold break-words">
         {entry.itemName}
       </TableCell>
-      <TableCell className="max-w-40 text-muted-foreground wrap-anywhere">
+      <TableCell className="max-w-40 text-muted-foreground break-words">
         <MovementEndLabel end={from} />
       </TableCell>
-      <TableCell className="max-w-40 text-muted-foreground wrap-anywhere">
+      <TableCell className="max-w-40 text-muted-foreground break-words">
         <MovementEndLabel end={to} />
       </TableCell>
       <TableCell>{INVENTORY_HISTORY_KIND_LABELS[entry.kind]}</TableCell>
       <TableCell numeric>{formatStockQuantity(entry.quantityBefore)}</TableCell>
       <TableCell numeric>{movementQuantity(entry)}</TableCell>
       <TableCell numeric>{formatStockQuantity(entry.quantityAfter)}</TableCell>
-      <TableCell className="max-w-40 wrap-anywhere">{entry.actorName ?? '—'}</TableCell>
-      <TableCell className="max-w-56 wrap-anywhere">{entry.reason ?? '—'}</TableCell>
+      <TableCell className="max-w-40 break-words">{entry.actorName ?? '—'}</TableCell>
+      <TableCell className="max-w-56 break-words">{entry.reason ?? '—'}</TableCell>
     </>
   );
 }

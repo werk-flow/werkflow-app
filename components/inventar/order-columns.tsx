@@ -8,7 +8,7 @@ export const PURCHASE_ORDER_COLUMNS: readonly SkeletonColumn[] = [
   {
     id: 'order',
     header: 'Bestellung',
-    className: 'sticky left-0 min-w-40 bg-background',
+    className: 'sticky left-0 min-w-56 bg-background',
     skeleton: <Skeleton className="h-4 w-40 max-w-full" />,
   },
   { id: 'target', header: 'Für', className: 'min-w-32', skeleton: <Skeleton className="h-4 w-36" /> },

@@ -28,14 +28,14 @@ export const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
     className: 'sticky left-0 min-w-32 bg-background',
     skeleton: <Skeleton className="h-4 w-16" />,
   },
-  { id: 'from', header: 'Von', className: 'min-w-24.5', skeleton: <Skeleton className="h-4 w-16" /> },
-  { id: 'to', header: 'Nach', className: 'min-w-24.5', skeleton: <Skeleton className="h-4 w-16" /> },
+  { id: 'from', header: 'Von', skeleton: <Skeleton className="h-4 w-16" /> },
+  { id: 'to', header: 'Nach', skeleton: <Skeleton className="h-4 w-16" /> },
   { id: 'movementType', header: 'Bewegung', skeleton: <Skeleton className="h-4 w-16" /> },
   { id: 'before', header: 'Vorher', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
   { id: 'delta', header: 'Menge', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
   { id: 'after', header: 'Danach', numeric: true, skeleton: MOVEMENT_QUANTITY_CELL },
-  { id: 'person', header: 'Person', className: 'min-w-24.5', skeleton: <Skeleton className="h-4 w-16" /> },
-  { id: 'reason', header: 'Grund', className: 'min-w-24.5', skeleton: <Skeleton className="h-4 w-16" /> },
+  { id: 'person', header: 'Person', skeleton: <Skeleton className="h-4 w-16" /> },
+  { id: 'reason', header: 'Grund', skeleton: <Skeleton className="h-4 w-16" /> },
 ];
 
 /** The movements while they load: rows on a phone, the table from the tablet on. */

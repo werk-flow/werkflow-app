@@ -1,6 +1,6 @@
 'use client';
 
-import { WAITING_BASKETS } from './order-list-skeleton';
+import { ShoppingBasket } from 'lucide-react';
 
 import { ListResultRow } from '@/components/shared/list-rows';
 import { OrderTarget, positionCount } from './order-state-badge';
@@ -22,7 +22,9 @@ export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }
   if (baskets.status === 'loaded' && !baskets.baskets.length) return null;
   return (
     <Section
-      {...WAITING_BASKETS}
+      title="Empfangene Warenkörbe"
+      icon={ShoppingBasket}
+      note="Die Filter gelten nur für Bestellungen."
       state={
         baskets.status === 'failed'
           ? { kind: 'failed', message: 'Die empfangenen Warenkörbe konnten nicht geladen werden' }
