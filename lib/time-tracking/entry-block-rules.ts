@@ -270,15 +270,19 @@ export function preservesOtherTime(
   // moved that work there. Compare through the break to the original end. In the
   // Zeitkonto the break must interrupt the same start as in the week.
   const resumes = new Map(newBreaks.map(([pause, resume]) => [pause?.id, resume?.id]));
+  const startId = ([start]: Stretch) => start.id;
+  const weekByStart = resumes.size ? Map.groupBy(week, startId) : null;
   const throughBreaks = (time: Stretch[]) => {
-    if (!resumes.size) return time;
+    if (!weekByStart) return time;
+    const byStart = time === week ? weekByStart : Map.groupBy(time, startId);
     return time.map<Stretch>(([start, end, kind]) => {
       if (kind !== 'work' || saved.has(start.id)) return [start, end, kind];
       let current = start;
-      while (end && resumes.has(end.id)) {
+      while (end) {
         const pause = end.id;
-        const next = time.find(([entry]) => entry.id === resumes.get(pause));
-        if (!next || !week.some(([entry, stop]) => entry.id === current.id && stop?.id === pause)) break;
+        const resume = resumes.get(pause);
+        const next = resume && byStart.get(resume)?.[0];
+        if (!next || !weekByStart.get(current.id)?.some(([, stop]) => stop?.id === pause)) break;
         [current, end] = next;
       }
       return [start, end, kind];

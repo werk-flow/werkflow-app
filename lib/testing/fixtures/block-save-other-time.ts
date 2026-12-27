@@ -1,4 +1,4 @@
-// Real block saves over the in-memory database, with independent week and period reads.
+// Real block saves over the in-memory database, with independent billing, week and period reads.
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import { correct, enter, save, work } from './entered-day-world';
@@ -7,24 +7,20 @@ import {
   boundary,
   goTo,
   jobId,
+  jobMinutes,
   minutes,
   otherJobId,
   rowsOf,
   startCase,
-  weekEntries,
   world,
 } from './running-time-correction-world';
-import { calculateWorkSessions } from '@/lib/time-tracking/work-sessions';
 
 function begin() {
   startCase();
   goTo('42:00');
 }
 async function counted() {
-  const sessions = calculateWorkSessions(await weekEntries());
-  const jobs = [jobId, otherJobId].map((job) =>
-    sessions.reduce((sum, s) => sum + (s.jobId === job ? (s.durationMinutes ?? 0) : 0), 0),
-  );
+  const jobs = [(await jobMinutes(jobId)).billing, (await jobMinutes(otherJobId)).billing];
   const { week, zeitkonto } = await minutes();
   return { jobs, week, zeitkonto };
 }
