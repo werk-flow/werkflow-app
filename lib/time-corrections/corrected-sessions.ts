@@ -1,12 +1,12 @@
 import 'server-only';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { type CanonicalSegment, projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
-import { personDayKey } from '@/lib/time-tracking/closed-period-dates';
 import {
-  readOnceStarted,
-  splitSegmentAtLocalDayBoundaries,
-  toTimeActivitySelection,
-} from '@/lib/time-tracking/segments';
+  type CanonicalSegment,
+  projectedTransitionEntries,
+  withSegmentActivity,
+} from '@/lib/time-tracking/canonical-entries';
+import { personDayKey } from '@/lib/time-tracking/closed-period-dates';
+import { readOnceStarted, splitSegmentAtLocalDayBoundaries } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctedEntriesInWindow } from './projection';
 import { correctionDayOwner } from './timeline-validation';
@@ -44,13 +44,10 @@ type SessionsInput<Segment extends CanonicalSegment> = {
  */
 export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): RecordedEntry[] {
   const { segments, applications, window } = input;
-  const activityBySegment = new Map(
-    segments.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
+  const live = withSegmentActivity(
+    projectedTransitionEntries(segments, input.userByEmployee, window),
+    segments,
   );
-  const live = projectedTransitionEntries(segments, input.userByEmployee, window).map((entry) => ({
-    ...entry,
-    activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
-  }));
   const liveDays = new Set(live.map(personDayKey));
   const handOvers = input.handOvers.flatMap((entry) =>
     liveDays.has(personDayKey(entry)) ? [{ ...entry, isHandOver: true }] : [],
