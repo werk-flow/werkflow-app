@@ -1,7 +1,10 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
 import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
@@ -172,10 +175,12 @@ function AccountingFixture() {
     invoice_cases: empty ? [] : [invoiceCases[4]],
   });
   return (
-    <AccountingSettings
-      organizationId={ORGANIZATION}
-      mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
-    />
+    <RealtimeProvider>
+      <AccountingSettings
+        organizationId={ORGANIZATION}
+        mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
+      />
+    </RealtimeProvider>
   );
 }
 
@@ -218,6 +223,25 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+const INVOICES = (
+  <InvoiceSettingsPage
+    organizationId={ORGANIZATION}
+    canEdit
+    read={{
+      version: 0,
+      paymentDueDays: 14,
+      discountDays: null,
+      discountBasisPoints: null,
+      releaseRequired: false,
+      numbering: {
+        numberYear: 2037,
+        series: [],
+        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
+      },
+    }}
+  />
+);
+
 const DOCUMENTS = (
   <DocumentSettings
     organizationId={ORGANIZATION}
@@ -240,6 +264,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
+  if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
   if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')

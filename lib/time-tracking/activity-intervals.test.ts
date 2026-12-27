@@ -7,7 +7,7 @@ import { isMomentary, jobActivityIntervals, jobIntervalEntries } from './activit
 import { activityDays } from './activity-days';
 import { intervalDurationLabel } from './activity-interval-labels';
 import { projectTimeSegmentsToLegacyTransitions, type TimeSegmentFact } from './segments';
-import { calculateWorkSessions } from './work-sessions';
+import { calculateBreakSessions, calculateWorkSessions } from './work-sessions';
 import type { TimeEntry, TimeEntryStatus, TimeEntryType, TimeSegmentKind } from './types';
 
 const organizationId = '10000000-0000-4000-8000-000000000001';
@@ -133,6 +133,45 @@ test('a clock-out without a job id at midnight closes the job time of the day be
     'Beginn fehlt',
   ]);
 });
+
+test.each([
+  [
+    'a clock-in',
+    [
+      entry('in', 'clock_in', '2026-09-17T08:00', jobX, { activityKind: 'break' }),
+      entry('back', 'clock_in', '2026-09-17T10:00', jobX),
+      entry('out', 'clock_out', '2026-09-17T12:00', null),
+    ],
+    [],
+    120,
+  ],
+  [
+    'a break end',
+    [
+      entry('in', 'clock_in', '2026-09-17T07:00', jobX),
+      entry('pause', 'break_start', '2026-09-17T07:30', null),
+      entry('on', 'break_end', '2026-09-17T08:00', jobX, { activityKind: 'break' }),
+      entry('back', 'break_end', '2026-09-17T10:00', jobX),
+      entry('out', 'clock_out', '2026-09-17T12:00', null),
+    ],
+    [
+      ['work', 'closed', '30 Min.'],
+      ['break', 'closed', '30 Min.'],
+    ],
+    150,
+  ],
+])(
+  'time that goes on as a break at %s ends at the next start of its day, as the week counts it',
+  (_name, day, earlier, breakMinutes) => {
+    const shown = activities(day);
+    expect(shown.map((interval) => [interval.kind, interval.state, intervalDurationLabel(interval)])).toEqual(
+      [...earlier, ['break', 'closed', '2 Std.'], ['work', 'closed', '2 Std.']],
+    );
+    expect(
+      calculateBreakSessions(day).reduce((sum, { durationMinutes }) => sum + (durationMinutes ?? 0), 0),
+    ).toBe(breakMinutes);
+  },
+);
 
 test('only an open start of today runs; an open start of an earlier day lacks its end', () => {
   const intervals = activities([

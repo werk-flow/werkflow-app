@@ -2,14 +2,17 @@
 
 import { Badge } from '@/components/ui/badge';
 import { useState } from 'react';
+import { SectionError } from '@/components/ui/section-error';
+import { useClientRead } from '@/hooks/use-client-read';
+import { readInBackground } from '@/lib/data/background-read-client';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Check, X, Clock, Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import type {
-  ChangeRequestWithDetails,
-  InteractiveCalendarSession,
-  PendingSession,
+import {
+  submittedEntries,
+  type ChangeRequestWithDetails,
+  type PendingSession,
 } from '@/lib/time-tracking/types';
 import type { OrgRole } from '@/lib/roles';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -54,27 +57,6 @@ function RequestTypeIcon() {
   return <Clock className="h-4 w-4 text-muted-foreground shrink-0" />;
 }
 
-/** The session as the dialog reads a block: with its breaks, so the form shows them and moves them too. */
-function pendingSessionToWorkSession(session: PendingSession): InteractiveCalendarSession {
-  let durationMinutes: number | null = null;
-  if (session.clockIn && session.clockOut) {
-    const start = new Date(session.clockIn.timestamp);
-    const end = new Date(session.clockOut.timestamp);
-    durationMinutes = Math.round((end.getTime() - start.getTime()) / 60000);
-  }
-
-  return {
-    clockIn: session.clockIn,
-    clockOut: session.clockOut,
-    sourceEntries: [session.clockIn, ...session.breaks, session.clockOut].filter((entry) => entry !== null),
-    durationMinutes,
-    jobId: session.clockIn?.jobId ?? session.clockOut?.jobId ?? null,
-    isOrphan: !session.clockIn || !session.clockOut,
-    pendingState:
-      session.clockIn?.status === 'pending' || session.clockOut?.status === 'pending' ? 'full' : 'none',
-  };
-}
-
 /** The requester, the day, the clocked span and the job of a session request. */
 function SessionRequestSummary({ session, displayName }: { session: PendingSession; displayName: string }) {
   return (
@@ -113,10 +95,12 @@ function SessionRequestSummary({ session, displayName }: { session: PendingSessi
 
 /** Edit, approve and reject a session request. */
 function SessionRequestActions({
+  loading,
   onEdit,
   onApprove,
   onReject,
 }: {
+  loading: boolean;
   onEdit: () => void;
   onApprove: () => void;
   onReject: () => void;
@@ -127,6 +111,7 @@ function SessionRequestActions({
         variant="outline"
         size="icon"
         label="Bearbeiten"
+        pending={loading}
         onClick={onEdit}
         className="text-muted-foreground hover:text-foreground"
       >
@@ -156,6 +141,38 @@ function SessionRequestActions({
   );
 }
 
+function useSessionDetails(session: PendingSession) {
+  const [opened, setOpened] = useState<PendingSession>();
+  const [selected, setSelected] = useState<string>();
+  const details = useClientRead({
+    enabled: Boolean(opened),
+    deps: [session.id],
+    read: (signal) =>
+      readInBackground(
+        'pending-session-details',
+        submittedEntries(session).map(({ id, updatedAt }) => ({ id, version: updatedAt })),
+        signal,
+      ),
+    failureMessage: 'Die Einträge konnten nicht geladen werden',
+  });
+  // A fresh queue may reflect changes outside the submitted entries, including approved breaks.
+  // Reload in place so the form keeps its draft and the versions it opened with.
+  if (opened && opened !== session) {
+    setOpened(session);
+    details.reload();
+  }
+  const blocks = details.data?.blocks ?? [];
+  const workSession =
+    blocks.length === 1 ? blocks[0] : blocks.find((block) => block.calendarBlockId === selected);
+  const close = () => {
+    setOpened(undefined);
+    setSelected(undefined);
+  };
+
+  const toggle = () => (opened ? close() : setOpened(session));
+  return { details, blocks, workSession, close, select: setSelected, toggle };
+}
+
 // Card for session requests (new entry)
 export function SessionRequestCard({
   session,
@@ -172,20 +189,11 @@ export function SessionRequestCard({
   currentUserRole: OrgRole;
   currentUserId: string;
 }) {
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-
+  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session);
   const displayName =
     session.firstName || session.lastName
       ? `${session.firstName || ''} ${session.lastName || ''}`.trim()
       : 'Unbekannt';
-
-  // Convert to WorkSession for the dialog
-  const workSession = pendingSessionToWorkSession(session);
-
-  const handleDialogRefresh = () => {
-    setIsEditDialogOpen(false);
-    onRefresh();
-  };
 
   return (
     <>
@@ -194,22 +202,44 @@ export function SessionRequestCard({
           <SessionRequestSummary session={session} displayName={displayName} />
 
           <SessionRequestActions
-            onEdit={() => setIsEditDialogOpen(true)}
+            loading={details.loading}
+            onEdit={toggle}
             onApprove={onApprove}
             onReject={onReject}
           />
         </CardContent>
+        {details.failure && <SectionError failure={details.failure} />}
+        {blocks.length > 1 && (
+          <CardContent className="grid gap-2 pb-4">
+            {blocks.map((block) => {
+              const end = block.clockOut?.timestamp ?? block.boundaryAt;
+              return (
+                <Button
+                  variant="outline"
+                  key={block.calendarBlockId}
+                  onClick={() => select(block.calendarBlockId)}
+                >
+                  {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
+                  {end ? formatBerlinTime(end) : 'jetzt'}
+                  <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
+                </Button>
+              );
+            })}
+          </CardContent>
+        )}
       </Card>
 
-      {isEditDialogOpen && (
+      {workSession && (
         <EntryDetailsDialog
-          open={isEditDialogOpen}
-          onOpenChange={setIsEditDialogOpen}
+          open
+          reviewOnCard
+          jobName={workSession.jobTitle}
+          onOpenChange={close}
           session={workSession}
           currentUserRole={currentUserRole}
           currentUserId={currentUserId}
-          onRefresh={handleDialogRefresh}
-          startInEditMode={true}
+          onRefresh={onRefresh}
+          startInEditMode
         />
       )}
     </>

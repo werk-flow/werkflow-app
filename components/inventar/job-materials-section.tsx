@@ -146,13 +146,13 @@ export function JobMaterialsSection({
   const hasInheritedLines = inheritedJobGroups.length > 0;
 
   return (
-    <div className="rounded-lg border bg-card p-4 sm:p-5">
+    <section aria-label="Material" className="min-w-0">
       <JobMaterialsHeader
         shopTarget={workCancelled ? null : shopTargetOf(jobId, projectId)}
         waitingIdsBaskets={waitingIdsBaskets}
         isUpdating={isSettling && !busyLines.anyBusy}
-        isProjectContext={isProjectContext}
-        totalCount={totals.length}
+        lineCount={isProjectContext ? 0 : lines.items.length}
+        totalCount={isProjectContext ? totals.length : 0}
         isAdminOrManager={isAdminOrManager}
         readOnly={readOnly}
         isPickerLoading={materialDialog.isPickerLoading}
@@ -206,7 +206,7 @@ export function JobMaterialsSection({
         supplierCatalog={materialDialog.supplierCatalog}
         onSave={handleDialogSave}
       />
-    </div>
+    </section>
   );
 }
 
@@ -250,7 +250,7 @@ function JobMaterialLineList({
     );
   }
   return (
-    <div className="space-y-3">
+    <div>
       {lines.items.map(({ item: line, isOptimistic }) => (
         <MaterialLineRow
           key={line.id}

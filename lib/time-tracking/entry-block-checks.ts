@@ -18,6 +18,7 @@ import {
   keepsOtherWork,
   keptEntries,
   newBreakEntries,
+  otherTimeRefusal,
   removesOnlyWholeBreaks,
   type BlockEdit,
 } from './entry-block-rules';
@@ -71,6 +72,7 @@ type EditedBlock = { success: true; newBreaks: TimeEntry[][]; written: WrittenEn
 export async function readEditedBlock(
   admin: AdminClient,
   edit: BlockEdit,
+  tooOld: (timestamp: string) => boolean,
 ): Promise<EditedBlock | ActionFailure> {
   const block = await readNamedEntries(admin, edit);
   if (!block.success) return block;
@@ -78,9 +80,17 @@ export async function readEditedBlock(
   const [blockEntry] = blockEntries;
   if (!blockEntry) return blockRefusal('entry_not_found');
 
-  const blockIds = new Set(blockEntries.map(({ id }) => id));
+  const recorded = new Map(blockEntries.map(({ id, timestamp }) => [id, Date.parse(timestamp)]));
   const writtenIds = [...edit.changes.map((change) => change.id), ...edit.removedIds];
-  if (writtenIds.some((id) => !blockIds.has(id))) return blockRefusal('invalid_input');
+  if (writtenIds.some((id) => !recorded.has(id))) return blockRefusal('invalid_input');
+  if (
+    edit.changes.some(
+      ({ id, timestamp }) =>
+        timestamp !== undefined && Date.parse(timestamp) !== recorded.get(id) && tooOld(timestamp),
+    ) ||
+    edit.addedBreaks.some(({ start, end }) => tooOld(start) || tooOld(end))
+  )
+    return blockRefusal('recorded_time_too_old');
   const newBreaks = newBreakEntries(edit, blockEntry);
   const writtenEntries = blockEntries.filter(({ id }) => writtenIds.includes(id));
   return {
@@ -125,7 +135,7 @@ export async function refuseBlockEdit(
   { callerRole, breakPolicy }: { callerRole: OrgRole; breakPolicy: BreakPolicy },
 ): Promise<BlockRefusal | null> {
   const { organizationId, userId } = edit;
-  const days = await readTouchedDays(admin, { organizationId, userId }, written);
+  const days = await readTouchedDays(admin, { organizationId, userId }, written, true);
   if (!days) return blockRefusal('fetch_failed');
   const { dates, recorded, stampedDays, entered } = days;
   if (edit.entries.some(({ id }) => entered.isReplaced(id))) return blockRefusal('stale_version');
@@ -151,9 +161,9 @@ export async function refuseBlockEdit(
   if (rule) return { success: false, ...rule };
   // A removed break can stop the work that starts at its end. The sentences of a refused clock are
   // about a deletion, so a save says only that it cannot be.
+  const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
   if (edit.removedIds.length > 0) {
     const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
-    const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
     if (brokenClock(ownIds, { recorded, kept: saved, shown })) return blockRefusal('invalid_input');
   }
 
@@ -161,7 +171,10 @@ export async function refuseBlockEdit(
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
     if (jobRefusal) return jobRefusal;
   }
-  return null;
+  const before = { week: shown, period: days.period(recorded) };
+  const after = { week: stampedDays.map((day) => timeOnDay(edit, day, saved)), period: days.period(saved) };
+  const refusal = otherTimeRefusal(edit, before, after, newBreaks);
+  return refusal && { success: false, ...refusal };
 }
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */

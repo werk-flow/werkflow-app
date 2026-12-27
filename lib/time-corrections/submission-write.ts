@@ -71,6 +71,7 @@ const SUBMISSION_REFUSALS = [
   'correction_open_time_too_long',
   'correction_crosses_midnight',
   'correction_ends_running_time',
+  'recorded_time_too_old',
   'future_timestamp',
   'correction_timeline_conflict',
   'correction_timeline_unavailable',

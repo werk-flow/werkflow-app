@@ -249,7 +249,7 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
   },
   'app/api/fotos/oeffnen/route.ts': {
     authorization:
-      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number only, private no-store",
+      "no session: handleLinkRequest accepts same-origin JSON only, counts the client address, the link and its organization, each failing closed, and takes the organization from the row of the token's hash; the database function checks the link, its end and the release again under the case's lock; reads and sets no cookie (proxy.ts skips the path); unknown, expired and foreign tokens and an ended release get one answer; returns the business's name and phone number and, until the case is sent, the id, topic and slot of each photo stored in it, private no-store",
     mustCall: ['handleLinkRequest', 'refuseCall', 'readPhotoLinkSender'],
   },
   'app/api/fotos/code/route.ts': {
@@ -276,6 +276,11 @@ const reviewedHandlers: Record<string, { authorization: string; mustCall: readon
     authorization:
       "no session: handleLinkRequest as for app/api/fotos/oeffnen; one database call removes the photo only from the case of the token's row and only before it was sent, and queues its file for the purge; private no-store",
     mustCall: ['handleLinkRequest', 'refuseCall'],
+  },
+  'app/api/fotos/foto-pruefen/route.ts': {
+    authorization:
+      "no session: handleLinkRequest as for app/api/fotos/oeffnen; checks a photo only when the case of the token's row holds it and it had no check, after the organization's daily limit, failing closed, and a reservation in the ledger; the provider gets the cleaned photo and the motif, never a word of the case, and has no tools; returns whether the wanted thing is readable, never what the photo says, private no-store",
+    mustCall: ['handleLinkRequest', 'checkPhoto', 'refuseCall'],
   },
   'app/api/ids/warenkorb/[token]/route.ts': {
     authorization:
