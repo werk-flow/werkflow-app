@@ -345,20 +345,40 @@ test('returning to an open crop keeps the picture usable', async ({ page }) => {
   await expect(banner(page, 'Dein Profilbild wurde aktualisiert.')).toBeVisible();
 });
 
-test('a retry as another person discards the previous crop and name draft', async ({ page }) => {
-  await openProfile(page, { stylesheet: true });
-  await firstName(page).fill('Marlene');
-  await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
-  await expect(cropDialog(page).getByRole('button', { name: 'Profilbild speichern' })).toBeEnabled();
-  await page
-    .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
-    .dispatchEvent('click');
-  await page.evaluate(() => {
-    // Even two people with the same name must never share a draft.
-    window.profileWorld.row.id = '20000000-0000-4000-8000-0000000000c2';
+for (const source of ['browser', 'browser failure', 'shell failure'] as const)
+  test(`an account switch discards the previous crop and draft (${source})`, async ({ page }) => {
+    await openProfile(page, { stylesheet: true });
+    await firstName(page).fill('Marlene');
+    await dropOnPicture(page, [{ name: 'ich.png', type: 'image/png' }]);
+    await expect(cropDialog(page).getByRole('button', { name: 'Profilbild speichern' })).toBeEnabled();
+    const failShell = () =>
+      page
+        .getByRole('button', { name: 'Profil nicht verfügbar', includeHidden: true })
+        .dispatchEvent('click');
+    if (source !== 'shell failure') await failShell();
+    await page.evaluate((hold) => {
+      // Even two people with the same name must never share a draft.
+      window.profileWorld.row.id = '20000000-0000-4000-8000-0000000000c2';
+      window.profileWorld.holdRead = hold;
+      if (hold) window.profileWorld.read = 'row-failed';
+    }, source === 'browser failure');
+    if (source === 'shell failure') await failShell();
+    else await cropDialog(page).getByRole('button', RETRY).click();
+    await expect(cropDialog(page)).toHaveCount(0);
+    if (source !== 'browser') {
+      await expect(main(page).getByRole('textbox')).toHaveCount(0);
+      if (source === 'browser failure') {
+        await page.waitForFunction(() => window.profileWorld.releaseReads.length === 1);
+        await page.evaluate(() => window.profileWorld.releaseReads[0]?.());
+      }
+      await expect(main(page).getByRole('button', RETRY)).toHaveCount(2);
+      await expect(main(page).getByRole('textbox')).toHaveCount(0);
+      await page.evaluate(() => {
+        window.profileWorld.holdRead = false;
+        window.profileWorld.read = 'row';
+      });
+      await main(page).getByRole('alert').filter({ hasText: 'Dein Name' }).getByRole('button', RETRY).click();
+    }
+    await expect(firstName(page)).toHaveValue('Mara');
+    expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
   });
-  await cropDialog(page).getByRole('button', RETRY).click();
-  await expect(cropDialog(page)).toHaveCount(0);
-  await expect(firstName(page)).toHaveValue('Mara');
-  expect(await page.evaluate(() => window.profileWorld.storage)).toEqual([]);
-});

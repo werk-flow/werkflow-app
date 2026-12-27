@@ -32,11 +32,11 @@ const UserProfileContext = createContext<UserProfileContextValue | null>(null);
 // Provider props
 type UserProfileProviderProps = {
   children: ReactNode;
-  /** Each shell failure has its own identity, even after a successful browser retry. */
-  initialProfile?: UserProfile | { failed: true } | null;
+  /** Each failed read identifies the account whose profile the shell could not load. */
+  initialProfile?: UserProfile | { failed: true; id: string } | null;
 };
 
-async function readProfile(): Promise<UserProfile | null> {
+async function readProfile(onIdentity: (id: string) => void): Promise<UserProfile | null> {
   const supabase = createSupabaseBrowserClient();
   const {
     data: { user },
@@ -44,6 +44,7 @@ async function readProfile(): Promise<UserProfile | null> {
   } = await supabase.auth.getUser();
   if (identityError && !isRejectedIdentity(identityError)) throw identityError;
   if (!user || !user.email) return null;
+  onIdentity(user.id);
 
   const { data, error } = await supabase
     .from('profiles')
@@ -79,13 +80,21 @@ export function UserProfileProvider({ children, initialProfile: result = null }:
   if (result !== adopted) {
     // The latest server read supersedes any browser read, including when the shell lost its profile.
     setAdopted(result);
-    setRead({ profile: initialProfile ?? read.profile, failed: initialProfile === null, request: null });
+    const retained = read.profile?.id === result?.id ? read.profile : null;
+    setRead({ profile: initialProfile ?? retained, failed: initialProfile === null, request: null });
   }
 
   // A save awaits its refresh. Only the newest request may replace the profile or settle its loading state.
   const load = useCallback(async (request: symbol) => {
     try {
-      const profile = await readProfile();
+      const profile = await readProfile((id) => {
+        // Once the account changes, its predecessor's draft must disappear even if the row never arrives.
+        setRead((current) =>
+          current.request === request && current.profile && current.profile.id !== id
+            ? { profile: null, failed: false, request }
+            : current,
+        );
+      });
       setRead((current) =>
         current.request === request ? { profile, failed: false, request: null } : current,
       );
