@@ -117,8 +117,7 @@ async function migrate(database: Database, from: number, migrations: readonly st
 
 /**
  * The phone's one encrypted database (decision 0013, "Local data on a lost phone"). It never replaces
- * a store it cannot read with an empty one: only `replace` does, when the person asks for it. `wipe`, at a
- * session's end, deletes it.
+ * a store it cannot read with an empty one: only `replace` does, when the person asks for it.
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
@@ -184,8 +183,7 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
       return instead();
     });
   /**
-   * If the file goes and the key does not, a repeated wipe finds no file and leaves the key. The next reader
-   * then hears once that the store is unreadable, and the person's tap deletes the key.
+   * If the file goes and the key does not, the store stays unreadable, and the next tap deletes the key.
    */
   async function discard(): Promise<void> {
     await parts.deleteFile();
@@ -196,15 +194,13 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
     /** Runs `work` alone on the open database. Throws `StoreRefusedError` when nobody can read the store. */
     use: <T>(work: (database: Database) => Promise<T>): Promise<T> => inTurn(() => run(work)),
     /**
-     * Runs `deletion`. A store it cannot read goes as a whole while its key is there, because the key opens
-     * what is not damaged. Without its key nobody can read the file, so that one stays.
+     * Runs `deletion`. A store it cannot read stays with its key, because unsent time may lie in it: only the
+     * person's tap deletes that. The app reads nothing of it to anybody.
      */
     wipe: (deletion: (database: Database) => Promise<void>): Promise<void> =>
       inTurn(async () => {
         if (!opened && !(await parts.fileExists())) return;
-        await runOr(deletion, async () => {
-          if ((await parts.readKey()) !== null) await discard();
-        });
+        await runOr(deletion, async () => undefined);
       }),
     /** Deletes a store nobody can read and starts an empty one. A readable store stays as it is. */
     replace: (): Promise<void> =>

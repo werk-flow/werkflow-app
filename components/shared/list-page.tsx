@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { ListContentFrame, ListPageFrame } from '@/components/shared/list-page-frame';
 import { ListPagination, ListPaginationSkeleton } from '@/components/shared/list-pagination';
@@ -7,8 +7,17 @@ import { lastListPage } from '@/lib/ui/list-pagination';
 
 export { ListPageRows } from '@/components/shared/list-page-frame';
 
-export function ListPage(props: Omit<ComponentProps<typeof ListPageFrame>, 'icon'>) {
-  return <ListPageFrame {...props} icon={<Plus aria-hidden="true" />} />;
+const ACTION_ICONS = { plus: Plus, upload: Upload };
+
+export function ListPage({
+  icon = 'plus',
+  ...props
+}: Omit<ComponentProps<typeof ListPageFrame>, 'icon'> & {
+  /** What the primary action does: it creates a record, or it takes files. */
+  icon?: keyof typeof ACTION_ICONS;
+}) {
+  const Icon = ACTION_ICONS[icon];
+  return <ListPageFrame {...props} icon={<Icon aria-hidden="true" />} />;
 }
 
 type Pagination = ComponentProps<typeof ListPagination> | { loading: true; total: number; pageSize?: number };
