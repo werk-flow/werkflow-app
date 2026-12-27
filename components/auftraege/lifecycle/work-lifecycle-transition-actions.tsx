@@ -78,13 +78,19 @@ function transitionButtons({
   pendingState,
   openDialog,
   primaryTransition,
+  size,
   blockedReasonId,
 }: Pick<WorkLifecycleTransitionActionsProps, 'snapshot' | 'transitions' | 'pendingState' | 'openDialog'> & {
   primaryTransition: WorkExecutionState | null;
+  size: 'default' | 'sm';
   /** The id of the text that says why a step waits, or undefined when it may proceed. */
   blockedReasonId: (state: WorkExecutionState) => string | undefined;
 }) {
-  return transitions.map((state) => {
+  // The next action stands first, where the thumb and the eye land.
+  const ordered = transitions.toSorted(
+    (a, b) => Number(b === primaryTransition) - Number(a === primaryTransition),
+  );
+  return ordered.map((state) => {
     const reasonId = blockedReasonId(state);
     const isPrimary = state === primaryTransition;
     return (
@@ -92,7 +98,7 @@ function transitionButtons({
         key={state}
         data-testid={isPrimary ? 'field-primary-next-action' : undefined}
         type="button"
-        size="sm"
+        size={isPrimary ? 'form-submit' : size}
         variant={isPrimary ? 'default' : 'outline'}
         disabled={reasonId !== undefined || pendingState !== null}
         aria-describedby={reasonId}
@@ -199,44 +205,53 @@ export function FieldTransitionActions({
     clock: clockKnown ? clock : null,
   });
 
+  const clockEndIsPrimary = clockEndCompletes && !hasPendingDispatch;
+
+  const steps = (
+    <div key="steps" className="flex flex-wrap gap-2">
+      {showOpenPointsLink && (
+        <Button asChild size="form-submit" data-testid="field-primary-next-action">
+          <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
+            Offene Punkte prüfen
+          </a>
+        </Button>
+      )}
+      {transitionButtons({
+        snapshot,
+        transitions,
+        pendingState,
+        openDialog,
+        primaryTransition,
+        size: 'default',
+        blockedReasonId,
+      })}
+      {isManager && (
+        <ManagerTransitionActions snapshot={snapshot} parking={parking} openDialog={openDialog} />
+      )}
+    </div>
+  );
+  const openGates = completionBlocked && (
+    <WorkLifecycleCompletionGateList
+      key="open-gates"
+      id={COMPLETION_BLOCKED_REASON_ID}
+      gates={failingGates}
+      clockOwner={clockOwner}
+      clockEndCompletes={clockEndCompletes}
+      clockEndIsPrimary={clockEndIsPrimary}
+      completeExecution={completeExecution}
+      refreshGates={refresh}
+      onRefusal={setClockStepRefusal}
+    />
+  );
+
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        {transitionButtons({
-          snapshot,
-          transitions,
-          pendingState,
-          openDialog,
-          primaryTransition,
-          blockedReasonId,
-        })}
-        {showOpenPointsLink && (
-          <Button asChild size="sm" data-testid="field-primary-next-action">
-            <a href={completionBlocked ? `#${COMPLETION_BLOCKED_REASON_ID}` : '#offene-punkte'}>
-              Offene Punkte prüfen
-            </a>
-          </Button>
-        )}
-        {isManager && (
-          <ManagerTransitionActions snapshot={snapshot} parking={parking} openDialog={openDialog} />
-        )}
-      </div>
+      {/* The next action stands first. The keys keep the running clock step while the two change places. */}
+      {clockEndIsPrimary ? [openGates, steps] : [steps, openGates]}
       {startBlocked && (
         <p id={START_BLOCKED_REASON_ID} className="text-sm text-muted-foreground">
           Kläre zuerst die angezeigten offenen Punkte.
         </p>
-      )}
-      {completionBlocked && (
-        <WorkLifecycleCompletionGateList
-          id={COMPLETION_BLOCKED_REASON_ID}
-          gates={failingGates}
-          clockOwner={clockOwner}
-          clockEndCompletes={clockEndCompletes}
-          clockEndIsPrimary={clockEndCompletes && !hasPendingDispatch}
-          completeExecution={completeExecution}
-          refreshGates={refresh}
-          onRefusal={setClockStepRefusal}
-        />
       )}
       {clockStepRefusal && <ErrorText>{clockStepRefusal}</ErrorText>}
     </>
@@ -263,6 +278,7 @@ export function WorkLifecycleTransitionActions({
         pendingState,
         openDialog,
         primaryTransition: null,
+        size: 'sm',
         blockedReasonId: () => undefined,
       })}
       {isManager && (

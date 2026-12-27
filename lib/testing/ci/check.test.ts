@@ -2,7 +2,7 @@
 // Plan fails it, and a skipped job passes only with the plan's reason (lib/testing/ci/check.ts).
 import { expect, test } from 'bun:test';
 import { checkRun, parseScheduler, planIdentityOf, runPlanOf } from './check';
-import { ANDROID_STEP, type CiJob } from './dag';
+import { ANDROID_SHARDS, ANDROID_STEP, type CiJob } from './dag';
 import { type CiResult, type RunPlan } from './results';
 import { jobShards, plannedGroups } from './run-plan';
 
@@ -431,16 +431,20 @@ test("a rerun of failed jobs keeps its Plan, so Check passes on the first attemp
   expect(checkRun({ run: RUN, plan: first, results, scheduler: undefined }).passed).toBe(true);
 });
 
-test('a missing, failed or skipped Android job fails Check once the plan selects it', () => {
+test('a missing, failed or skipped Android part fails Check once the plan selects it', () => {
   const plan: RunPlan = {
     ...RUN_PLAN,
     jobs: [...RUN_PLAN.jobs, 'android'],
     skips: omit(RUN_PLAN.skips, ['android']),
-    outputs: { ...RUN_PLAN.outputs, selected_devices: ANDROID_STEP },
+    outputs: {
+      ...RUN_PLAN.outputs,
+      selected_devices: ANDROID_STEP,
+      android_shards: JSON.stringify(ANDROID_SHARDS),
+    },
   };
   const phonePlan = result('plan', { plan });
-  const ended = (outcome: 'passed' | 'failed') =>
-    result('android', { status: outcome, groups: [{ id: ANDROID_STEP, outcome, durationMs: 1 }] });
+  const ended = (shard: number, outcome: 'passed' | 'failed') =>
+    result('android', { shard, status: outcome, groups: [{ id: ANDROID_STEP, outcome, durationMs: 1 }] });
   const scheduled = (states: Partial<Record<CiJob, string>>) =>
     parseScheduler(
       JSON.stringify(
@@ -458,10 +462,23 @@ test('a missing, failed or skipped Android job fails Check once the plan selects
       results: boundTo(phonePlan, [...passing, ...results]),
       scheduler: scheduled(states),
     });
-  expect(verdict([ended('passed')]).passed).toBe(true);
-  expect(verdict([]).lines).toContain('FAILED android: no result');
-  expect(verdict([ended('failed')]).lines).toContain('FAILED android: failed');
-  const skipped = verdict([], { android: 'skipped' });
+  const parts = jobShards('android', plan) ?? [];
+  expect(parts.length).toBeGreaterThanOrEqual(2);
+  const all = parts.map(({ shard }) => ended(shard, 'passed'));
+  expect(verdict(all).passed).toBe(true);
+  const shortened = parts.slice(0, -1);
+  const incomplete = result('plan', {
+    plan: { ...plan, outputs: { ...plan.outputs, android_shards: JSON.stringify(shortened) } },
+  });
+  const results = boundTo(incomplete, [...passing, ...all.slice(0, -1)]);
+  expect(checkRun({ run: RUN, plan: incomplete, results, scheduler: scheduled({}) }).passed).toBe(false);
+  for (const { shard } of parts) {
+    const others = all.filter((entry) => entry.shard !== shard);
+    expect(verdict(others).lines).toContain(`FAILED android ${shard}: no result`);
+    expect(verdict([...others, ended(shard, 'failed')]).lines).toContain(`FAILED android ${shard}: failed`);
+    expect(verdict([...others, { ...ended(shard, 'passed'), groups: [] }]).passed).toBe(false);
+  }
+  const skipped = verdict(all, { android: 'skipped' });
   expect(skipped.passed).toBe(false);
   expect(skipped.lines).toContain('FAILED android: the plan runs it, but the scheduler skipped it');
 });

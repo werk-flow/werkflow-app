@@ -32,6 +32,8 @@ Admin
 Rechnungen
 1 Rechnung
 Rechnung erstellen
+Ausgang
+Offene Posten
 Alle
 Entwurf
 Zur Freigabe
