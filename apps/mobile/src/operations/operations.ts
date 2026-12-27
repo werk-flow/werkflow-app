@@ -28,9 +28,11 @@ export function answerOf({ outcome, code }: OperationVerdict, status: number): O
   if (status === 200 && code === outcome && (outcome === 'accepted' || outcome === 'replayed'))
     return { ...verdict, means: 'done' };
   // Another organization answers now: the operation waits for its own.
-  if (outcome === 'retry' || code === 'organization_mismatch') return { ...verdict, means: 'waiting' };
-  const known = outcome === 'rejected' || outcome === 'conflict';
-  return { ...verdict, means: known || status < 500 ? 'refused' : 'waiting' };
+  const retry =
+    outcome === 'retry' &&
+    ['unavailable', 'unauthenticated', 'upload_missing', 'update_required'].includes(code);
+  const wait = status >= 500 || retry || code === 'organization_mismatch';
+  return { ...verdict, means: wait ? 'waiting' : 'refused' };
 }
 
 /**

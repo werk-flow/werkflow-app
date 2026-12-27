@@ -5,20 +5,30 @@ import { gpsPhoto } from './gps-photo.fixture';
 const cache = 'file:///cache';
 const scratch = cache + '/ImageManipulator';
 const temporary = scratch + '/render.jpg';
-const renders = new Set<string>();
+const cacheFiles = new Set<string>();
 let fault = '';
 
 class CacheFile {
   constructor(readonly uri: string) {}
+  get exists() {
+    return fault !== 'locked' && cacheFiles.has(this.uri);
+  }
+  get parentDirectory() {
+    return { uri: cache };
+  }
+  get name() {
+    return this.uri.slice(cache.length + 1);
+  }
   get size() {
     return fault === 'stat' ? 0 : gpsPhoto.length;
   }
   async bytes() {
+    if (fault === 'unsupported') return Buffer.from([255, 216, 255, 217]);
     return Buffer.from(fault === 'short' ? gpsPhoto.subarray(0, -2) : gpsPhoto);
   }
   delete() {
-    if (fault === 'busy') throw new Error('device busy');
-    renders.delete(this.uri);
+    if (fault === 'busy' || fault === 'locked' || !cacheFiles.has(this.uri)) throw new Error('device busy');
+    cacheFiles.delete(this.uri);
   }
 }
 class CacheDirectory {
@@ -30,9 +40,12 @@ class CacheDirectory {
     return this.parent.uri + '/' + this.name === scratch;
   }
   list() {
-    return [...renders].map((uri) => new CacheFile(uri));
+    return [...cacheFiles].filter((uri) => uri.startsWith(scratch + '/')).map((uri) => new CacheFile(uri));
   }
 }
+mock.module('expo-file-system/legacy', () => ({
+  readDirectoryAsync: async () => [...cacheFiles].map((uri) => new CacheFile(uri).name),
+}));
 mock.module('expo-file-system', () => ({
   File: CacheFile,
   Directory: CacheDirectory,
@@ -44,20 +57,23 @@ mock.module('expo-image-manipulator', () => ({
   ImageManipulator: {
     manipulate: () => ({
       release: () => undefined,
-      renderAsync: async () => ({
-        release: () => undefined,
-        saveAsync: async () => {
-          if (fault === 'reject') throw new Error('ERR_IMAGE_WRITE_FAILED');
-          renders.add(temporary);
-          return { uri: temporary };
-        },
-      }),
+      renderAsync: async () => {
+        if (fault === 'read') throw new Error('ERR_FILE_SYSTEM_READ_PERMISSION');
+        return {
+          release: () => undefined,
+          saveAsync: async () => {
+            if (fault === 'reject') throw new Error('ERR_IMAGE_WRITE_FAILED');
+            cacheFiles.add(temporary);
+            return { uri: temporary };
+          },
+        };
+      },
     }),
   },
 }));
 const { phonePhotoFiles } = await import('./phone-photo-files');
 
-for (const failure of ['reject', 'short', 'stat', 'busy']) {
+for (const failure of ['reject', 'short', 'stat', 'busy', 'read']) {
   test(`native photo storage failure (${failure}) keeps the source retryable and leaves no rendered copy after restart`, async () => {
     const { phone, photos, picture, signIn } = app();
     await signIn('anna');
@@ -70,17 +86,54 @@ for (const failure of ['reject', 'short', 'stat', 'busy']) {
     expect(await photos.save(taken)).toBe('not_saved');
     expect(phone.disk.cache.has(taken.source)).toBe(true);
     expect(phone.server.documents).toEqual([]);
-    if (failure === 'busy') expect(renders.has(temporary)).toBe(true);
+    if (failure === 'busy') expect(cacheFiles.has(temporary)).toBe(true);
     if (failure !== 'busy') fault = '';
     phone.files.keep = keep;
     expect(await photos.save(taken)).toBe('on_device');
     await photos.send();
     await quiet();
     expect(phone.server.documents).toEqual([taken.documentId]);
-    if (failure === 'busy') expect(renders.has(temporary)).toBe(true);
+    if (failure === 'busy') expect(cacheFiles.has(temporary)).toBe(true);
     fault = '';
     await app(phone).photos.tidy();
-    expect(renders.size).toBe(0);
+    expect(cacheFiles.size).toBe(0);
     expect(phone.disk.cache.size).toBe(0);
   });
 }
+
+test('an unreadable original stays queued through registration and is deleted after restart', async () => {
+  const { phone, store, photos, picture, signIn } = app();
+  await signIn('anna');
+  const taken = picture();
+  phone.files.removeSource = phonePhotoFiles.removeSource;
+  cacheFiles.add(taken.source);
+  fault = 'locked';
+  expect(await photos.save(taken)).toBe('on_device');
+  await photos.send();
+  await quiet();
+  expect(phone.server.documents).toEqual([taken.documentId]);
+  expect(cacheFiles.has(taken.source)).toBe(true);
+  fault = '';
+  expect(await store.pendingSources()).toEqual([{ source: taken.source }]);
+  const restarted = app(phone);
+  await restarted.photos.tidy();
+  expect(cacheFiles.has(taken.source)).toBe(false);
+  expect(await restarted.store.pendingSources()).toEqual([]);
+  // The cache may also have been cleared before the cleanup record was removed.
+  await restarted.store.discard(taken.source);
+  await restarted.photos.tidy();
+  expect(await restarted.store.pendingSources()).toEqual([]);
+});
+
+test('a renderer output with an end marker but no image is refused before storage or upload', async () => {
+  const { phone, photos, picture, signIn } = app();
+  await signIn('anna');
+  phone.files.keep = phonePhotoFiles.keep;
+  fault = 'unsupported';
+  expect(await photos.save(picture())).toBe('unsafe_photo');
+  fault = '';
+  expect(cacheFiles.size).toBe(0);
+  expect(phone.disk.kept.size).toBe(0);
+  await photos.send();
+  expect(phone.server.documents).toEqual([]);
+});

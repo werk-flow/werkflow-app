@@ -1,6 +1,7 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { cleanJpeg } from '@/photos/clean-jpeg';
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import { readDirectoryAsync } from 'expo-file-system/legacy';
 import type { PhotoFiles } from '@/photos/photos';
 import { protect } from '../../modules/file-protection';
 
@@ -12,17 +13,18 @@ const kept = (name: string): File => new File(folder(), name);
 async function render(uri: string): Promise<Uint8Array | null> {
   const context = ImageManipulator.manipulate(uri);
   try {
-    const image = await context.renderAsync().catch(() => null);
-    if (!image) return null;
-    // A failed cache write needs room and a retry. Preserve the source in that case.
+    // A renderer error can be a transient read failure. Leave the source available for retry.
+    const image = await context.renderAsync();
     try {
       const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
       const temporary = new File(result.uri);
       try {
         // Android can report success after a short write. The source must stay retryable.
-        const bytes = cleanJpeg(await temporary.bytes());
-        if (!bytes) throw new Error('The rendered photo is incomplete.');
-        return bytes;
+        const bytes = await temporary.bytes();
+        const clean = cleanJpeg(bytes);
+        if (!clean && (bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9))
+          throw new Error('The rendered photo is incomplete.');
+        return clean;
       } finally {
         temporary.delete();
       }
@@ -75,7 +77,14 @@ export const phonePhotoFiles: PhotoFiles = {
   },
   removeSource: async (uri) => {
     const source = new File(uri);
-    if (source.uri.startsWith(Paths.cache.uri.replace(/\/?$/, '/')) && source.exists) source.delete();
+    if (!source.uri.startsWith(Paths.cache.uri.replace(/\/?$/, '/'))) return;
+    try {
+      source.delete();
+    } catch (error) {
+      // A false exists flag can mean unreadable. Unlike Directory.list on Android, this call throws on a failed read.
+      const names = await readDirectoryAsync(source.parentDirectory.uri);
+      if (names.includes(source.name)) throw error;
+    }
   },
   // On the iPhone the system goes on with it while the app is closed. On Android it runs in the app's own
   // process and breaks off with it (decision 0013).
