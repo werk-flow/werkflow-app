@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
@@ -11,6 +12,8 @@ export function DecisionReasonDialog({
   label = 'Grund',
   missing = 'Bitte gib einen Grund an.',
   initialReason = '',
+  maxLength,
+  read,
   title,
   description,
   confirmLabel,
@@ -23,6 +26,8 @@ export function DecisionReasonDialog({
   label?: string;
   missing?: string;
   initialReason?: string;
+  maxLength?: number;
+  read?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   title: string;
   description: string;
   confirmLabel: string;
@@ -42,6 +47,22 @@ export function DecisionReasonDialog({
     onConfirm(reason.trim());
   };
 
+  const field = (
+    <Field
+      density="form"
+      label={label}
+      htmlFor={fieldId}
+      required
+      error={attempted ? reasonError : undefined}
+    >
+      <Textarea
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        disabled={isBusy}
+        maxLength={maxLength}
+      />
+    </Field>
+  );
   return (
     <DialogLayout
       open
@@ -56,23 +77,9 @@ export function DecisionReasonDialog({
         form: {
           kind: 'ready',
           onSubmit: handleSubmit,
-          submit: { label: confirmLabel, pending: isBusy },
+          submit: { label: confirmLabel, pending: isBusy, disabled: read?.stale ?? false },
           error: submitError,
-          sections: [
-            {
-              fields: (
-                <Field
-                  density="form"
-                  label={label}
-                  htmlFor={fieldId}
-                  required
-                  error={attempted ? reasonError : undefined}
-                >
-                  <Textarea value={reason} onChange={(e) => setReason(e.target.value)} disabled={isBusy} />
-                </Field>
-              ),
-            },
-          ],
+          sections: [{ fields: read ? <StaleRegion {...read}>{field}</StaleRegion> : field }],
         },
       }}
     />

@@ -99,10 +99,14 @@ const commentCopy = {
   comment: { title: 'Mit Kommentar freigeben', confirmLabel: 'Freigeben' },
 };
 
-function toggleRequest(selected: Set<string>, id: string) {
+function revisionKey(request: TimeCorrectionRequest) {
+  return `${request.id}:${request.currentRevision}`;
+}
+
+function toggleRequest(selected: Set<string>, key: string) {
   const next = new Set(selected);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
   return next;
 }
 
@@ -131,7 +135,9 @@ function useCorrectionRows(
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const requests = list.items;
   const leavesOnDecision = mode === 'approvals';
-  const selectedRequests = requests.filter(({ item }) => selected.has(item.id)).map(({ item }) => item);
+  const selectedRequests = requests
+    .filter(({ item }) => selected.has(revisionKey(item)))
+    .map(({ item }) => item);
 
   const actions = useTimeCorrectionRequestActions({
     view,
@@ -143,7 +149,7 @@ function useCorrectionRows(
     leavesOnDecision,
   });
 
-  const { decide, bar, dialog } = useReviewControls(actions, selectedRequests, busy.anyBusy, () =>
+  const { decide, bar, dialog } = useReviewControls(view, actions, selectedRequests, busy.anyBusy, () =>
     setSelected(new Set()),
   );
 
@@ -160,8 +166,8 @@ function useCorrectionRows(
             selection={
               leavesOnDecision
                 ? {
-                    checked: selected.has(id),
-                    toggle: () => setSelected((current) => toggleRequest(current, id)),
+                    checked: selected.has(revisionKey(request)),
+                    toggle: () => setSelected((current) => toggleRequest(current, revisionKey(request))),
                   }
                 : undefined
             }
@@ -207,7 +213,7 @@ export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCo
     );
 
   // Hidden while empty: the time entries section covers an empty approval queue.
-  if (mode === 'approvals' && !list.items.length && !view.isStale) return null;
+  if (mode === 'approvals' && !list.items.length && !view.isStale && !dialog) return null;
   const count = mode === 'approvals' ? list.items.length : view.data.total;
   const content = (
     <StaleRegion stale={view.isStale} onRetry={view.replace}>
@@ -236,13 +242,14 @@ export function TimeCorrectionRequests({ organizationId, mode, barSlot }: TimeCo
     <>
       <Section {...heading} count={count} state={{ kind: 'ready', content }} />
       {!view.isStale && bar && (barSlot ? createPortal(bar, barSlot) : bar)}
-      {!view.isStale && dialog}
+      {dialog}
     </>
   );
 }
 
 // Keep the exact requests and revisions from the click. A later read must not change the decision's target.
 function useReviewControls(
+  view: LiveViewState<CorrectionList>,
   { review, reviewBatch }: ReturnType<typeof useTimeCorrectionRequestActions>,
   selection: TimeCorrectionRequest[],
   disabled: boolean,
@@ -257,7 +264,7 @@ function useReviewControls(
       action,
       batch: false,
       description: `${request.subjectName} · Version ${request.currentRevision}`,
-      draftKey: `${request.id}:${request.currentRevision}:${action}`,
+      draftKey: `${revisionKey(request)}:${action}`,
       confirm: (text) => void review(request, action === 'comment' ? 'approve' : action, text),
     });
   }
@@ -267,7 +274,7 @@ function useReviewControls(
       action,
       batch: true,
       description: `${count} ausgewählt`,
-      draftKey: JSON.stringify([action, selection.map(({ id, currentRevision }) => [id, currentRevision])]),
+      draftKey: JSON.stringify([action, selection.map(revisionKey)]),
       confirm: (text) => void reviewBatch(action === 'comment' ? 'approve' : action, text),
     });
   }
@@ -301,6 +308,8 @@ function useReviewControls(
       label={prompt.batch ? 'Kommentar für Auswahl' : 'Kommentar'}
       missing="Bitte gib einen Kommentar ein."
       initialReason={drafts[prompt.draftKey] ?? ''}
+      maxLength={prompt.batch ? 4000 : 2000}
+      read={{ stale: view.isStale, onRetry: view.replace }}
       isBusy={false}
       submitError={null}
       onClose={() => setPrompt(undefined)}

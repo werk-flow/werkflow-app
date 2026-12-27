@@ -22,6 +22,7 @@ for (const [action, confirm, decision] of [
     const dialog = page.getByRole('dialog');
     const field = dialog.getByRole('textbox', { name: /Kommentar/ });
     await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('maxlength', '2000');
     const submit = dialog.getByRole('button', { name: confirm, exact: true });
     await submit.click();
     await expect(field).toBeFocused();
@@ -64,6 +65,7 @@ test('phone selection refuses both revisions together and restores both ticks on
   await page.getByRole('menuitem', { name: 'Auswahl ablehnen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Auswahl ablehnen' });
   const field = dialog.getByRole('textbox', { name: /Kommentar für Auswahl/ });
+  await expect(field).toHaveAttribute('maxlength', '4000');
   await dialog.getByRole('button', { name: 'Ablehnen', exact: true }).click();
   await expect(field).toBeFocused();
   await field.fill('Die Zeiten überschneiden sich.');
@@ -88,6 +90,49 @@ test('phone selection refuses both revisions together and restores both ticks on
   await bar.getByRole('button', { name: 'Auswahl aufheben' }).click();
   await expect(karla).not.toBeChecked();
   await expect(max).not.toBeChecked();
+  await expect(bar).toHaveCount(0);
+});
+
+test('a failed refresh after another decision keeps the open question until retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.correctionRead = 'pair';
+  });
+  const queue = await openQueue(page);
+  const first = queue.getByRole('listitem').filter({ hasText: 'Karla Kaiser' });
+  await first.getByRole('button', { name: 'Freigeben' }).click();
+  await expectHeldWrite(page, 'review-time-correction');
+  await queue.getByRole('button', { name: 'Rückfrage' }).click();
+  const dialog = page.getByRole('dialog');
+  const field = dialog.getByRole('textbox', { name: /Kommentar/ });
+  const submit = dialog.getByRole('button', { name: 'Rückfrage stellen' });
+  await field.fill('War es am Freitag?');
+  await page.evaluate(() => {
+    window.correctionRead = 'fail';
+  });
+  await answerHeldWrite(page, null);
+  await expect(submit).toBeDisabled();
+  await page.evaluate(() => {
+    window.correctionRead = 'pair';
+  });
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(field).toHaveValue('War es am Freitag?');
+  await expect(submit).toBeEnabled();
+});
+
+test('a replacement revision needs a new selection after a refused batch', async ({ page }) => {
+  const queue = await openQueue(page);
+  const checkbox = queue.getByRole('checkbox', { name: 'Karla Kaiser auswählen' });
+  await checkbox.check();
+  const bar = page.getByRole('toolbar', { name: 'Ausgewählte Zeitkorrekturen' });
+  await bar.getByRole('button', { name: 'Auswahl freigeben' }).click();
+  await expectHeldWrite(page, 'review-time-corrections-batch');
+  await page.evaluate(() => {
+    const state = window.uiContractTimeApprovals;
+    state.corrections = state.corrections.map((request) => ({ ...request, currentRevision: 2 }));
+  });
+  await answerHeldWrite(page, 'stale_revision');
+  await expect(queue).toContainText('Version 2');
+  await expect(checkbox).not.toBeChecked();
   await expect(bar).toHaveCount(0);
 });
 
