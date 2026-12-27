@@ -20,9 +20,11 @@ import {
   CalendarRow,
   type CalendarDensity,
 } from '@/components/shared/calendar-grid';
+import { CalendarMonth, LoadingMonthWeek } from '@/components/shared/calendar-month';
 import { Skeleton } from '@/components/ui/skeleton';
 import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
+import { monthWeeks } from '@/lib/calendar/month-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { cn } from '@/lib/utils';
 
@@ -55,9 +57,11 @@ export function KalenderContentSkeleton({
   view,
   isAdminOrManager,
   columns,
+  monthAnchor,
   density = DEFAULT_BOARD_DENSITY,
 }: {
   view: CalendarNavigationView;
+  monthAnchor?: string | undefined;
   isAdminOrManager: boolean;
   /** The week's days; absent until the browser knows today. */
   columns?: readonly BoardColumn[] | undefined;
@@ -79,7 +83,7 @@ export function KalenderContentSkeleton({
         />
       )}
       {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} />}
-      {view === 'month' && <MonthSkeleton />}
+      {view === 'month' && <MonthSkeleton monthAnchor={monthAnchor} />}
     </div>
   );
 }
@@ -216,15 +220,14 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
   );
 }
 
-function MonthSkeleton(): ReactElement {
+function MonthSkeleton({ monthAnchor }: { monthAnchor: string | undefined }): ReactElement {
+  // Before the selected date reaches the loading view, reserve a typical month.
+  const length = monthAnchor ? monthWeeks(monthAnchor, '').length : 5;
   return (
-    <div className="grid grid-cols-7" aria-hidden="true">
-      {Array.from({ length: 42 }, (_, index) => (
-        <div key={index} className="h-24 space-y-3 border-b border-r p-2">
-          <Skeleton className="h-3 w-5" />
-          {index % 4 === 0 && <Skeleton className="h-6 w-full" />}
-        </div>
-      ))}
+    <div className="flex flex-1 flex-col" aria-hidden="true">
+      <CalendarMonth>
+        {(desktop) => Array.from({ length }, (_, week) => <LoadingMonthWeek key={week} desktop={desktop} />)}
+      </CalendarMonth>
     </div>
   );
 }

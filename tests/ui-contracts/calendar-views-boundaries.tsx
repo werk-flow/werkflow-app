@@ -747,36 +747,89 @@ const monthJobs = [
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
+  const [day, setDay] = useState<Date>();
+  const [loading, setLoading] = useState<'known' | 'unknown'>();
+  const [march, setMarch] = useState(false);
+  const [crowded, setCrowded] = useState(false);
+  const [personal, setPersonal] = useState(false);
+  const phone = usePhoneQuery();
+  const date = march ? calendarAnchorDate('2026-03-15') : monthAnchor;
+  const school = crowded
+    ? [{ employeeRecordId: 'r1', personName: 'Alex Test', startDate: '2026-06-16', endDate: '2026-06-18' }]
+    : [];
+  const board = boardFor(['2026-06-15', '2026-06-16']);
   return (
     <Providers now={Date.parse('2026-06-15T06:00:00.000Z')}>
-      <ViewHarness jobs={monthJobs} board={boardFor([])} needed={getCalendarFetchRange(monthAnchor, 'month')}>
-        {({ jobs, mutations, actions, scroller }) => (
-          <MonthView
-            date={monthAnchor}
-            todayIso="2026-06-15"
-            jobs={jobs}
-            entries={[]}
-            members={members}
-            vacation={[]}
-            sickness={[]}
-            school={[]}
-            holidays={holidays}
-            organizationSettings={settings}
-            currentUserId="manager"
-            currentUserRole="admin"
-            isAdminOrManager
-            mutations={mutations}
-            actions={actions}
-            parkingContexts={new Map()}
-            onParkedContextMissing={() => {}}
-            onOpenDay={(day) => {
-              window.calendarViewContract.opened.push(`Tag ${toLocalDateString(day)}`);
-            }}
-            onSessionClick={() => {}}
-            verticalScroller={scroller}
-          />
-        )}
-      </ViewHarness>
+      <button onClick={() => setLoading('unknown')}>Ohne Datum laden</button>
+      <button onClick={() => setLoading('known')}>Monat laden</button>
+      <button onClick={() => setLoading(undefined)}>Monat zeigen</button>
+      <button onClick={() => setCrowded(true)}>Mit Abwesenheit</button>
+      <button onClick={() => setMarch(true)}>März</button>
+      <button onClick={() => setPersonal(true)}>Persönlich</button>
+      <WithBoardAbsences board={board}>
+        <ViewHarness
+          cardsOpen={phone}
+          jobs={monthJobs}
+          board={board}
+          needed={getCalendarFetchRange(monthAnchor, 'month')}
+        >
+          {({ jobs, mutations, actions, scroller }) => {
+            if (loading)
+              return (
+                <KalenderContentSkeleton
+                  view="month"
+                  isAdminOrManager
+                  monthAnchor={loading === 'known' ? toLocalDateString(date) : undefined}
+                />
+              );
+            const shared = {
+              todayIso: '2026-06-15',
+              jobs,
+              entries: [],
+              members,
+              holidays: crowded
+                ? { ...holidays, closureDays: [{ closureDate: '2026-06-17', label: 'Betriebsruhe' }] }
+                : holidays,
+              organizationSettings: settings,
+              currentUserId: personal ? 'worker' : 'manager',
+              currentUserRole: personal ? ('employee' as const) : ('admin' as const),
+              isAdminOrManager: !personal,
+              mutations,
+              actions: { ...actions, isManager: !personal },
+              parkingContexts: null,
+              onParkedContextMissing: () => {},
+              onSessionClick: () => {},
+              verticalScroller: scroller,
+            };
+            if (day)
+              return (
+                <DayView
+                  {...shared}
+                  date={day}
+                  phone={phone}
+                  board={board}
+                  zoom={1}
+                  onZoomChange={() => {}}
+                  changeRequestMap={{}}
+                  onResetFilters={() => {}}
+                />
+              );
+            return (
+              <MonthView
+                {...shared}
+                date={date}
+                vacation={[]}
+                sickness={[]}
+                school={school}
+                onOpenDay={(opened) => {
+                  window.calendarViewContract.opened.push(`Tag ${toLocalDateString(opened)}`);
+                  if (phone) setDay(opened);
+                }}
+              />
+            );
+          }}
+        </ViewHarness>
+      </WithBoardAbsences>
     </Providers>
   );
 }

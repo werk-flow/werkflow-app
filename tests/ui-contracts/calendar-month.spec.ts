@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
+import { recordRenders } from './render-recorder';
 import {
   card,
   dragPointer,
@@ -18,6 +19,7 @@ import {
 // writes nothing.
 
 test.beforeEach(async ({ page }) => {
+  await recordRenders(page, { name: 'MonthDayCell', prop: 'index' });
   await openCalendarContract(page, 'calendar-month');
   await expect(card(page, 'Monatsauftrag')).toBeVisible();
   await expect(card(page, 'Monatsauftrag')).not.toHaveAttribute('data-locked', '');
@@ -131,4 +133,151 @@ test('failed Undo cancels a dependent gesture and preserves the confirmed positi
     monthDay(page, '2026-06-16').locator('[data-calendar-card]').filter({ hasText: 'Monatsauftrag' }),
   ).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('nicht');
+});
+
+test('dragging across dates paints a valid target without rendering the day cells again', async ({
+  page,
+}) => {
+  const renders = () => page.evaluate(() => window.uiContractRenders.length);
+  const initial = await renders();
+  expect(initial).toBe(35);
+  const before = await page.evaluate(() => window.calendarViewContract.commits);
+  await dragPointer(page, card(page, 'Monatsauftrag'), monthCell(page, '2026-06-16'), {
+    release: false,
+    moves: 25,
+  });
+  const highlight = page.getByRole('grid', { name: 'Monatskalender' }).locator('[data-month-highlight]');
+  await expect(highlight).toBeVisible();
+  await expect(highlight).toHaveAttribute('data-state', 'valid');
+  expect(await page.evaluate(() => window.calendarViewContract.commits)).toBe(before);
+  expect(await renders()).toBe(initial);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(highlight).toBeHidden();
+  expect(await writeCount(page)).toBe(0);
+});
+
+test('the planning shortcut appears on hover and on keyboard focus', async ({ page }) => {
+  const cell = monthCell(page, '2026-06-15');
+  const plan = cell.getByRole('button', { name: 'Termin am 15.6. planen' });
+  await expect(plan).toHaveCSS('opacity', '0');
+  await cell.hover();
+  await expect(plan).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await cell.focus();
+  await page.keyboard.press('Tab');
+  await expect(plan).toBeFocused();
+  await expect(plan).toHaveCSS('opacity', '1');
+});
+
+test.describe('month on touch screens', () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [375, 390]) {
+    test(`at ${width} the month fits seven day targets with marks and no hidden cards`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const grid = page.getByRole('grid', { name: 'Monatskalender' });
+      await expect(grid.locator('[data-calendar-card]')).toHaveCount(0);
+      await expect(grid.getByRole('button')).toHaveCount(35);
+      await expect(monthCell(page, '2026-06-17')).toContainText('+1');
+      expect(
+        await grid.evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().right <= innerWidth,
+        ),
+      ).toBe(true);
+      expect(
+        await grid.getByRole('button').evaluateAll((buttons) =>
+          buttons.every((button) => {
+            const { width, height } = button.getBoundingClientRect();
+            return width >= 44 && height >= 44;
+          }),
+        ),
+      ).toBe(true);
+      await page.getByRole('button', { name: 'Mit Abwesenheit' }).tap();
+      const closure = monthCell(page, '2026-06-17');
+      await expect(closure).toHaveAccessibleName(/Betriebsruhe, 5 Einträge/);
+      await expect(closure.getByRole('button')).toContainText('+2');
+      await expect(closure.locator('[aria-hidden="true"]')).toHaveCount(3);
+      await page.getByRole('button', { name: 'Persönlich' }).tap();
+      await monthCell(page, '2026-06-17').tap();
+      await expect(card(page, 'Vierter Termin')).toBeVisible();
+    });
+  }
+
+  test('at 768 the office can plan without hover and employees see no planning control', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(card(page, 'Monatsauftrag')).toBeVisible();
+    const plan = page.getByRole('button', { name: 'Termin am 15.6. planen' });
+    await expect(plan).toHaveCSS('opacity', '1');
+    await page.getByRole('button', { name: 'Persönlich' }).tap();
+    await expect(plan).toHaveCount(0);
+  });
+
+  test('at 375 the day list moves the same visit to a new date and confirms the save', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await monthCell(page, '2026-06-15').tap();
+    await card(page, 'Monatsauftrag').tap();
+    await page.getByRole('button', { name: 'Verschieben …' }).tap();
+    await page.getByRole('button', { name: 'Kalender öffnen' }).tap();
+    await page.getByRole('button', { name: 'Dienstag, 16. Juni 2026' }).tap();
+    await page.getByRole('button', { name: 'Verschieben', exact: true }).tap();
+    await expect.poll(() => writeCount(page)).toBe(1);
+    expect(await page.evaluate(() => window.calendarWriteContract.calls[0])).toMatchObject({
+      id: 'm1',
+      input: { plannedDate: '2026-06-16' },
+    });
+    await page.evaluate(() => window.calendarWriteContract.complete(0, 'success'));
+    await expectBanner(page, 'Termin wurde auf 16.6. verschoben.');
+    await expect(card(page, 'Monatsauftrag')).toHaveCount(0);
+    await expect(saving(page)).toHaveText('frei');
+  });
+});
+
+async function weekBoxes(region: Locator) {
+  return region.locator('[role="row"]').evaluateAll((rows) =>
+    rows.map((row) => {
+      const { width, height } = row.getBoundingClientRect();
+      return { width, height };
+    }),
+  );
+}
+
+for (const width of [375, 768, 1280]) {
+  test(`at ${width} loading and ready share the weekday line and week heights with and without a date`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const ready = page.getByRole('grid', { name: 'Monatskalender' });
+    const loading = page.getByRole('status', { name: 'Kalender wird geladen' });
+    await page.getByRole('button', { name: 'Ohne Datum laden' }).click();
+    await expect(loading.locator('[role="gridcell"]')).toHaveCount(35);
+    const five = await weekBoxes(loading);
+    await page.getByRole('button', { name: 'Monat zeigen' }).click();
+    await expect.poll(() => weekBoxes(ready)).toEqual(five);
+    await page.getByRole('button', { name: 'März' }).click();
+    await expect(ready.locator('[data-month-cell]')).toHaveCount(42);
+    const six = await weekBoxes(ready);
+    expect(new Set(six.slice(1).map((row) => Math.round(row.height))).size).toBe(1);
+    await page.getByRole('button', { name: 'Monat laden' }).click();
+    await expect(loading.locator('[role="gridcell"]')).toHaveCount(42);
+    expect(await weekBoxes(loading)).toEqual(six);
+  });
+}
+
+test('a closure with a spanning absence keeps three lanes, and overflow lists the whole day', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Mit Abwesenheit' }).click();
+  const day = monthCell(page, '2026-06-17');
+  await expect(day).toHaveAccessibleName(/Betriebsruhe, 5 Einträge/);
+  await expect(day.locator('[data-calendar-card]')).toHaveCount(2);
+  await expect(page.getByRole('gridcell').filter({ hasText: 'Berufsschule' })).toHaveAttribute(
+    'aria-colspan',
+    '3',
+  );
+  await day.getByRole('button', { name: '+2 mehr' }).click();
+  const all = monthDayPopover(page, '2026-06-17');
+  await expect(all.getByText(/Berufsschule/)).toBeVisible();
+  await expect(all.locator('[data-calendar-card]')).toHaveCount(4);
 });
