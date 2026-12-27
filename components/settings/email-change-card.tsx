@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { EMAIL_START, EmailSummary } from '@/components/settings/account-security-parts';
 import { EmailChangeStepIndicator } from '@/components/settings/email-change-step-indicator';
@@ -21,6 +21,35 @@ type EmailChangeCardProps = {
 };
 
 export function EmailChangeCard({ initialState, onActiveChange }: EmailChangeCardProps) {
+  const [shown, setShown] = useState(initialState);
+  const [session, setSession] = useState({ read: initialState, key: 0 });
+
+  // A local step can be ahead of the last read. Keep its input on a matching refresh.
+  // A replacement gets a fresh wizard so even late answers stay with the old code.
+  if (session.read !== initialState) {
+    const same =
+      initialState.step === shown.step &&
+      initialState.currentEmail === shown.currentEmail &&
+      initialState.newEmail === shown.newEmail &&
+      initialState.currentOtpExpiresAt === shown.currentOtpExpiresAt &&
+      initialState.newEmailOtpExpiresAt === shown.newEmailOtpExpiresAt;
+    setSession({ read: initialState, key: same ? session.key : session.key + 1 });
+  }
+  return (
+    <EmailChangeFlow
+      key={session.key}
+      initialState={initialState}
+      onActiveChange={onActiveChange}
+      onShown={setShown}
+    />
+  );
+}
+
+function EmailChangeFlow({
+  initialState,
+  onActiveChange,
+  onShown,
+}: EmailChangeCardProps & { onShown: (state: EmailChangeWizardState) => void }) {
   const wizard = useEmailChangeWizard(initialState);
   const { wizardState, completionState, formError } = wizard;
   const startButton = useRef<HTMLButtonElement>(null);
@@ -32,8 +61,9 @@ export function EmailChangeCard({ initialState, onActiveChange }: EmailChangeCar
     wizardState.step !== 'completion_pending' &&
     !(wizardState.step === 'enter_new' && wizard.timers.currentEmailVerificationWindowExpired);
   useLayoutEffect(() => {
+    onShown(wizardState);
     onActiveChange?.(active);
-  }, [active, onActiveChange]);
+  }, [active, onActiveChange, onShown, wizardState]);
 
   // The person's own action ended the steps, and the control that had the focus is gone with them.
   // A page that opens and a refreshed one (`initialState`) keep their focus.

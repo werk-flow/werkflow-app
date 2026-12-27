@@ -1,5 +1,6 @@
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
+import type { EmailChangeWizardState } from '@/lib/settings/email-change.types';
 import { emailChangeState } from './email-change-service-boundaries';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
@@ -41,8 +42,8 @@ declare global {
   interface Window {
     /** The role whose sidebar the fit contract renders. */
     sidebarFitRole: OrgRole;
-    accountMail?: 'verify_current' | 'failed';
-    failMailRead?: (failed: boolean) => void;
+    accountMail?: 'verify_current' | 'verify_new' | 'failed';
+    readAccountMail?: (result: Partial<EmailChangeWizardState> | null) => void;
     refreshAccounting: (result?: 'failed') => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
@@ -237,11 +238,17 @@ const DOCUMENTS = (
 
 function AccountRoute() {
   const [failed, fail] = useState(window.accountMail === 'failed');
-  const [mail] = useState(() =>
-    emailChangeState(window.accountMail === 'verify_current' ? 'verify_current' : 'idle'),
+  const [mail, setMail] = useState(() =>
+    emailChangeState(window.accountMail === 'failed' ? 'idle' : (window.accountMail ?? 'idle')),
   );
   useEffect(() => {
-    window.failMailRead = fail;
+    window.readAccountMail = (result) => {
+      fail(result === null);
+      if (result)
+        setMail((previous) =>
+          result.step === 'idle' ? emailChangeState('idle') : { ...previous, ...result },
+        );
+    };
   }, []);
   return (
     <AccountSecuritySettings
