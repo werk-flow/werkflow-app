@@ -1,18 +1,6 @@
 import type { ReactElement } from 'react';
 
-import {
-  BOARD_CELL_CLASS,
-  BOARD_CORNER_CLASS,
-  BOARD_DAY_HEADING_CLASS,
-  BOARD_HEADER_CLASS,
-  BOARD_ROW_HEADING_CLASS,
-  BOARD_TEAM_NAME_CLASS,
-  BoardDayHeading,
-  boardGridColumns,
-  boardGridRows,
-  BoardTeamLine,
-  PHONE_DAY_CLASS,
-} from '@/components/kalender/board/board-parts';
+import { PHONE_DAY_CLASS } from '@/components/kalender/board/board-parts';
 import {
   DAY_AXIS_CLASS,
   DAY_CORNER_CLASS,
@@ -22,13 +10,41 @@ import {
   DAY_TIMELINE_CLASS,
   timelineStyle,
 } from '@/components/kalender/day-view/day-parts';
+import {
+  CalendarDayCell,
+  CalendarGrid,
+  CalendarGridHead,
+  CalendarGridRows,
+  CalendarLane,
+  CalendarNameCell,
+  CalendarRow,
+  type CalendarDensity,
+} from '@/components/shared/calendar-grid';
 import { Skeleton } from '@/components/ui/skeleton';
+import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
 import type { CalendarNavigationView } from '@/lib/calendar/navigation';
 import { cn } from '@/lib/utils';
 
-const WEEK = [0, 1, 2, 3, 4, 5, 6] as const;
 const PEOPLE = [0, 1, 2, 3, 4] as const;
+
+/** A week whose dates are not known yet: only its weekdays show. */
+const UNDATED_WEEK = boardColumns({
+  anchorIso: '2026-12-14',
+  horizonWeeks: 1,
+  hideWeekends: false,
+  todayIso: '',
+});
+
+/** The people of a loading week: the widths of their two lines in px and their cards from Monday to Friday. */
+const LOADING_ROWS = [
+  { name: 92, detail: 58, cards: [2, 1, 1, 1, 0] },
+  { name: 68, detail: 74, cards: [1, 1, 0, 1, 0] },
+  { name: 104, detail: 48, cards: [1, 1, 1, 1, 0] },
+  { name: 80, detail: 66, cards: [1, 2, 1, 0, 1] },
+  { name: 98, detail: 54, cards: [1, 0, 1, 0, 0] },
+  { name: 62, detail: 72, cards: [1, 1, 1, 0, 0] },
+] as const;
 
 /**
  * The calendar's view while it loads: the empty frame the view then fills. The
@@ -38,51 +54,60 @@ const PEOPLE = [0, 1, 2, 3, 4] as const;
 export function KalenderContentSkeleton({
   view,
   isAdminOrManager,
+  columns,
+  density = DEFAULT_BOARD_DENSITY,
 }: {
   view: CalendarNavigationView;
   isAdminOrManager: boolean;
+  /** The week's days; absent until the browser knows today. */
+  columns?: readonly BoardColumn[] | undefined;
+  /** The saved density; before it is read the default of `lib/calendar/preferences.ts`. */
+  density?: CalendarDensity;
 }): ReactElement {
   return (
     <div
       className="flex flex-col min-h-full overflow-hidden"
+      data-loading-week={view === 'week' ? '' : undefined}
       role="status"
       aria-label="Kalender wird geladen"
     >
-      {view === 'week' && <WeekSkeleton />}
+      {view === 'week' && (
+        <WeekSkeleton
+          columns={columns}
+          density={density}
+          people={isAdminOrManager ? LOADING_ROWS.length : 1}
+        />
+      )}
       {view === 'day' && <DaySkeleton rows={isAdminOrManager ? PEOPLE.length : 1} />}
       {view === 'month' && <MonthSkeleton />}
     </div>
   );
 }
 
-/** One week of the Plantafel: the line without a person, then a team with its people. */
-function WeekSkeleton(): ReactElement {
+/** The week grid with its days, and in the rows only what is still unknown. */
+function WeekSkeleton({
+  columns,
+  density,
+  people,
+}: {
+  columns: readonly BoardColumn[] | undefined;
+  density: CalendarDensity;
+  people: number;
+}): ReactElement {
+  const days = columns ?? UNDATED_WEEK;
   return (
     <>
-      <div
-        aria-hidden="true"
-        className={cn(BOARD_HEADER_CLASS, 'hidden sm:grid')}
-        style={{ gridTemplateColumns: boardGridColumns(WEEK.length, false) }}
-      >
-        <div className={BOARD_CORNER_CLASS}>Mitarbeiter</div>
-        {WEEK.map((weekday) => (
-          <div key={weekday} className={cn(BOARD_DAY_HEADING_CLASS, weekday >= 5 && 'bg-calendar-cell-off')}>
-            <BoardDayHeading weekday={weekday} number={<Skeleton className="size-6 rounded-full" />} />
-          </div>
-        ))}
-      </div>
       <div aria-hidden="true" className="hidden sm:block">
-        <BoardRowSkeleton />
-        <BoardTeamLine>
-          <div className={BOARD_TEAM_NAME_CLASS}>
-            <Skeleton className="h-3 w-20" />
-          </div>
-        </BoardTeamLine>
-        {PEOPLE.map((person) => (
-          <BoardRowSkeleton key={person} person />
-        ))}
+        <CalendarGrid columns={days}>
+          <CalendarGridHead columns={days} loading={columns ? 'rows' : 'dates'} />
+          <CalendarGridRows columns={days}>
+            {LOADING_ROWS.slice(0, people).map((row) => (
+              <LoadingPerson key={row.name} row={row} columns={days} density={density} />
+            ))}
+          </CalendarGridRows>
+        </CalendarGrid>
       </div>
-      {WEEK.map((weekday) => (
+      {UNDATED_WEEK.map(({ weekday }) => (
         <div
           key={weekday}
           aria-hidden="true"
@@ -97,27 +122,40 @@ function WeekSkeleton(): ReactElement {
   );
 }
 
-function BoardRowSkeleton({ person = false }: { person?: boolean }): ReactElement {
+function LoadingPerson({
+  row,
+  columns,
+  density,
+}: {
+  row: (typeof LOADING_ROWS)[number];
+  columns: readonly BoardColumn[];
+  density: CalendarDensity;
+}): ReactElement {
+  const comfortable = density === 'comfortable';
+  const secondLine = (
+    <Skeleton className={comfortable ? 'mt-1.5 h-3' : 'my-0.5 h-3'} style={{ width: row.detail }} />
+  );
   return (
-    <div
-      className="grid"
-      style={{
-        gridTemplateColumns: boardGridColumns(WEEK.length, false),
-        gridTemplateRows: boardGridRows(1, { compact: false, person }),
-      }}
-    >
-      <div className={BOARD_ROW_HEADING_CLASS} style={{ gridColumn: 1, gridRow: '1 / -1' }}>
-        <Skeleton className="my-0.5 h-4 w-28" />
-        {person && <Skeleton className="my-0.5 h-3 w-16" />}
-      </div>
-      {WEEK.map((weekday) => (
-        <div
-          key={weekday}
-          className={cn(BOARD_CELL_CLASS, weekday >= 5 ? 'bg-calendar-cell-off' : 'bg-background')}
-          style={{ gridColumn: weekday + 2, gridRow: '1 / -1' }}
-        />
+    <CalendarRow lanes={Math.max(...row.cards)} density={density}>
+      <CalendarNameCell
+        avatar={<Skeleton className="size-6.5 shrink-0 rounded-full" />}
+        name={<Skeleton className="h-3.5" style={{ width: row.name }} />}
+        // „Kompakt“ has no role line, so its second line stands for the hours.
+        {...(comfortable ? { detail: secondLine } : { hours: secondLine })}
+      />
+      {columns.map((column, index) => (
+        <CalendarDayCell key={column.date} index={index} tone={column.isWeekend ? 'off' : 'open'}>
+          {comfortable && <span className="mb-0.5 h-4" style={{ gridRow: -2 }} />}
+        </CalendarDayCell>
       ))}
-    </div>
+      {columns.flatMap((column, index) =>
+        Array.from({ length: row.cards[column.weekday] ?? 0 }, (_, lane) => (
+          <CalendarLane key={`${column.date}:${lane}`} column={index} span={1} lane={lane}>
+            <Skeleton className="h-full rounded-sm" />
+          </CalendarLane>
+        )),
+      )}
+    </CalendarRow>
   );
 }
 

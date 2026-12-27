@@ -21,14 +21,16 @@ export const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'reason', header: 'Grund', skeleton: <Skeleton className="h-4 w-32" /> },
 ];
 
+export const MOVEMENT_DATE_WIDTH = 'col-span-2 min-w-0 sm:col-span-1 lg:w-44';
+
 // Search, Lager, movement and person, then the two dates, as wide as the controls.
 const FILTER_WIDTHS = [
   'col-span-2 lg:w-64',
   'lg:w-44',
   'lg:w-52',
   'col-span-2 lg:w-48',
-  'lg:w-40',
-  'lg:w-40',
+  MOVEMENT_DATE_WIDTH,
+  MOVEMENT_DATE_WIDTH,
 ];
 
 /** The movements while they load: the filters, then cards on a phone and the table from the tablet on. */

@@ -2,10 +2,20 @@ import 'server-only';
 
 import type { ActionResult } from '@/lib/action-result';
 import { loggedRead } from '@/lib/data/read-request-cache';
-import { reserveJobPhotoUpload, type JobPhotoTicketError } from '@/lib/documents/job-photo-upload';
+import {
+  isThisPhotoCopy,
+  reserveJobPhotoUpload,
+  type JobPhotoTicketError,
+} from '@/lib/documents/job-photo-upload';
 import { logError } from '@/lib/logging';
 import type { ActionContext } from '@/lib/org/action-context';
+import { deleteStorageObjects } from '@/lib/storage/r2';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { uuidSchema } from '@/lib/validation/uuid';
+import { z } from '@/lib/zod';
+import { revalidateWorkEvidenceViews } from './revalidate';
+import { discardSignatureUpload, type SignatureDiscardError } from './signature-discard';
+import { authorizeWorkArtifactTarget } from './target-access';
 
 // A customer signature of an Arbeitsnachweis is uploaded as a document before
 // the decision references it. The server reserves the upload's document id
@@ -120,4 +130,96 @@ export async function createPhoneSignatureUploadTicket(
     return { success: false, error: 'work_artifact_action_failed' };
   }
   return ticket;
+}
+
+const refused = { success: false, error: 'not_authorized' } as const;
+const unavailable = { success: false, error: 'load_failed' } as const;
+type PhoneDiscard = ActionResult<{ replayed: boolean }, SignatureDiscardError | 'load_failed'>;
+
+async function checkSignatureJob(context: ActionContext, artifactId: string) {
+  const read = await readSignatureUploadTarget(context, artifactId);
+  if (!read.success) return read.error === 'load_failed' ? unavailable : refused;
+  if (read.target.kind !== 'job') return refused;
+  return authorizeWorkArtifactTarget(context, { targetType: 'job', targetId: read.target.jobId });
+}
+
+const discardEvent = z.object({ artifactId: uuidSchema, storagePaths: z.array(z.string()).length(1) });
+
+/**
+ * The transaction deletes the reservation too. Only its audit event proves a repeat.
+ * A lost database answer or a storage failure can leave the file, so finish the
+ * idempotent storage delete against the exact copy the transaction removed.
+ */
+async function replaySignatureDiscard(context: ActionContext, documentId: string): Promise<PhoneDiscard> {
+  const { data: event, error } = await loggedRead(
+    'replaySignatureDiscard: audit read failed',
+    createSupabaseAdminClient()
+      .from('document_audit_events')
+      .select('event_payload')
+      .eq('organization_id', context.orgId)
+      .eq('actor_id', context.userId)
+      .eq('event_type', 'permanently_deleted')
+      .eq('event_payload->>documentId', documentId)
+      .eq('event_payload->>reason', 'discarded_signature_upload')
+      .maybeSingle(),
+  );
+  if (error) return unavailable;
+  if (!event) return refused;
+  const parsed = discardEvent.safeParse(event.event_payload);
+  if (!parsed.success) {
+    logError('replaySignatureDiscard: unreadable audit event', parsed.error);
+    return unavailable;
+  }
+  const { artifactId, storagePaths } = parsed.data;
+  if (!storagePaths[0] || !isThisPhotoCopy(context, documentId, storagePaths[0])) return refused;
+  const access = await checkSignatureJob(context, artifactId);
+  if (!access.success) return access;
+  await deleteStorageObjects({ organizationId: context.orgId, paths: storagePaths });
+  return { success: true, replayed: true };
+}
+
+export async function discardPhoneSignature(
+  context: ActionContext,
+  documentId: string,
+): Promise<PhoneDiscard> {
+  const admin = createSupabaseAdminClient();
+  const { data: reservation, error } = await loggedRead(
+    'discardPhoneSignature: reservation read failed',
+    admin
+      .from('work_artifact_signature_uploads')
+      .select('artifact_id')
+      .eq('organization_id', context.orgId)
+      .eq('document_id', documentId)
+      .eq('created_by', context.userId)
+      .not('revision_id', 'is', null)
+      .maybeSingle(),
+  );
+  if (error) return unavailable;
+  if (!reservation) return replaySignatureDiscard(context, documentId);
+  const access = await checkSignatureJob(context, reservation.artifact_id);
+  if (!access.success) return access;
+
+  // A ticket alone has no registered file and would leave no deletion event.
+  const { data: document, error: documentError } = await loggedRead(
+    'discardPhoneSignature: document read failed',
+    admin
+      .from('documents')
+      .select('storage_path')
+      .eq('organization_id', context.orgId)
+      .eq('id', documentId)
+      .eq('uploaded_by', context.userId)
+      .eq('category', 'photo')
+      .maybeSingle(),
+  );
+  if (documentError) return unavailable;
+  if (!document) return replaySignatureDiscard(context, documentId);
+  if (!isThisPhotoCopy(context, documentId, document.storage_path)) return refused;
+
+  const result = await discardSignatureUpload(context, documentId);
+  if (!result.success)
+    return result.error === 'not_authorized' ? replaySignatureDiscard(context, documentId) : result;
+  revalidateWorkEvidenceViews();
+  if (!result.storagePath) return replaySignatureDiscard(context, documentId);
+  await deleteStorageObjects({ organizationId: context.orgId, paths: [result.storagePath] });
+  return { success: true, replayed: false };
 }

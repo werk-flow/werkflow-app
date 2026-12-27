@@ -1,6 +1,5 @@
-// A staging journey's browser reaches staging, DEV and Stripe's sandbox Checkout only, loads no page
-// outside staging but a sandbox Checkout or a signed billing download, and sends the Vercel bypass to staging's host only. Every
-// value here is made up.
+// Only the staging app gets the bypass. Only sandbox Checkout and signed billing downloads
+// may open as pages outside it. All data here is synthetic.
 import { describe, expect, test } from 'bun:test';
 
 import {
@@ -86,7 +85,7 @@ describe('origin refusal', () => {
     expect(verdict(embedded(`${host}/werkflow-documents-dev/${key}${query}`))).toBe('refused');
   });
 
-  test("DEV's project and the sandbox Checkout's hosts load as assets and frames", () => {
+  test("staging's Supabase project and sandbox Checkout hosts load as assets and frames", () => {
     for (const request of [
       asset(`https://${DEV}.supabase.co/rest/v1/profiles`),
       asset(`wss://${DEV}.supabase.co/realtime/v1/websocket`),
