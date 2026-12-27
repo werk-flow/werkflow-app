@@ -1287,6 +1287,118 @@ describe('a tap the phone did not store', () => {
     expect(clock.state().unsaved).toBe(tap);
   });
 
+  /** Anna lost her session with a tap in the first organization, then signed in to the other. */
+  async function retainedElsewhere(...choices: UnsavedChoice[]) {
+    const phone = await unsavedBreak(...choices);
+    const { session, server, signIn, clock } = phone;
+    const binding = session.binding();
+    const tap = clock.state().unsaved;
+    if (!binding || !tap) throw new Error('The first tap is missing.');
+    session.end(binding, 'expired');
+    const { me } = server;
+    server.me = (userId, organization) => me(userId, organization ?? OTHER_ORGANIZATION);
+    await signIn('anna');
+    await quiet();
+    expect(session.binding()?.organizationId).toBe(OTHER_ORGANIZATION);
+    expect(clock.state().unsaved).toBeNull();
+    return { ...phone, tap };
+  }
+
+  for (const blocked of [false, true])
+    test(`sign-out asks about a tap kept for another organization of the same person (blocked: ${blocked})`, async () => {
+      const { signsOut, questions, client, server, session, changes } = await retainedElsewhere('stay');
+      expect(await changes(ORGANIZATION)).toBe(true);
+      expect(questions).toEqual([]);
+      if (blocked) {
+        server.me = tooOld;
+        await client.checkAccess();
+        expect(session.isOutdated()).toBe(true);
+      }
+      expect(await signsOut()).toBe(false);
+      expect(questions).toEqual([{ canSave: true, organization: 'Haustechnik Muster' }]);
+    });
+
+  test('saving a retained tap writes only to its own organization and counts it there', async () => {
+    const { leaving, disk, operationsOf, tap, server, session, client, clock } = await retainedElsewhere();
+    disk.meddle = () => undefined;
+    const counts: LeavingQuestion['counts'][] = [];
+    const left = await leaving({
+      scope: 'person',
+      askRunning,
+      askUnsaved: async () => 'save',
+      ask: async (question) => (counts.push(question.counts), 'stay'),
+      leave: session.signOutHere,
+    });
+    expect(left).toBe(false);
+    expect(counts).toMatchObject([{ here: 0, elsewhere: 1 }]);
+    expect(await operationsOf(anna)).toEqual([tap.operationId]);
+    expect(await operationsOf(annaElsewhere)).toEqual([]);
+    expect(server.sent).toEqual([]);
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+    expect(server.sent.map(({ operationId, organization }) => [operationId, organization])).toEqual([
+      [tap.operationId, ORGANIZATION],
+    ]);
+  });
+
+  test('two retained taps need two answers, and cancelling the second keeps both', async () => {
+    const { clock, signsOut, questions, signIn, client, session, changes } = await retainedElsewhere(
+      'stay',
+      'leave',
+      'stay',
+      'leave',
+      'leave',
+    );
+    expect(await clock.act(BREAK)).toBe(false);
+    expect(clock.state().unsaved?.owner).toEqual(annaElsewhere);
+    expect(await changes(ORGANIZATION)).toBe(false);
+    expect(questions).toEqual([{ canSave: true }]);
+    expect(await signsOut()).toBe(false);
+    expect(questions).toHaveLength(3);
+    expect(await signsOut()).toBe(true);
+    expect(questions).toHaveLength(5);
+    expect(session.state().status).toBe('signedOut');
+    await signIn('anna');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+    expect(await client.chooseOrganization(ORGANIZATION)).toBe('chosen');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+  });
+
+  test('saving one retained tap and giving up the other leaves only the named time on the phone', async () => {
+    const { clock, disk, leaving, session, server, tap, operationsOf, signIn } = await retainedElsewhere();
+    expect(await clock.act(BREAK)).toBe(false);
+    expect(clock.state().unsaved?.owner).toEqual(annaElsewhere);
+    disk.meddle = () => undefined;
+    const left = await leaving({
+      scope: 'person',
+      askRunning,
+      askUnsaved: async ({ organization }) => (organization === 'Haustechnik Muster' ? 'save' : 'leave'),
+      ask: async () => 'leave',
+      leave: session.signOutHere,
+    });
+    expect(left).toBe(true);
+    expect(await operationsOf(anna)).toEqual([tap.operationId]);
+    expect(await operationsOf(annaElsewhere)).toEqual([]);
+    expect(server.sent).toEqual([]);
+    await signIn('anna');
+    await quiet();
+    expect(clock.state().unsaved).toBeNull();
+  });
+
+  test('another person never gets the question for a retained tap', async () => {
+    const { session, signsOut, questions, signIn } = await retainedElsewhere();
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    session.end(binding, 'expired');
+    await signIn('ben');
+    await quiet();
+    expect(await signsOut()).toBe(true);
+    expect(questions).toEqual([]);
+  });
+
   test('stays for the return when it was made while the server was asked for the chosen organization', async () => {
     const { client, server, clock, disk, changes } = await unsavedBreak();
     disk.meddle = () => undefined;

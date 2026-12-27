@@ -112,8 +112,8 @@ export function createClock({
    */
   const unsaved = new Map<string, ClockTap>();
   /** `signIn`: whose leaving. The next person may work in the organization `to`. */
-  let givenUp: { tap: ClockTap | null; to: string | null; signIn: number | null } = {
-    tap: null,
+  let givenUp: { taps: readonly ClockTap[]; to: string | null; signIn: number | null } = {
+    taps: [],
     to: null,
     signIn: null,
   };
@@ -129,20 +129,21 @@ export function createClock({
   let patience: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
 
-  /** The unsaved tap of the signed-in person. Until the server has named their organization, that of any. */
-  function unsavedTap(binding: Binding | null): ClockTap | null {
-    for (const tap of unsaved.values()) {
-      const { userId, organizationId } = tap.owner;
-      if (userId === binding?.userId && organizationId === (binding.organizationId ?? organizationId))
-        return tap;
-    }
-    return null;
+  /** Sign-out covers every organization of this person, even before the server names the current one. */
+  function retainedTaps(): ClockTap[] {
+    const userId = session.binding()?.userId;
+    return [...unsaved.values()].filter(({ owner }) => owner.userId === userId);
   }
-  /** Forgets the tap its person gave up, once they have left as they said. */
+  /** Forget only the exact taps given up for this departure, after it actually happened. */
   function forgetGivenUp(binding: Binding | null): void {
-    const { tap, to, signIn } = givenUp;
+    const { taps, to, signIn } = givenUp;
     const left = to === null ? binding === null : binding?.organizationId === to && binding.signIn === signIn;
-    if (tap && left && unsaved.get(keyOf(tap.owner)) === tap) unsaved.delete(keyOf(tap.owner));
+    if (!left) return;
+    for (const tap of taps) {
+      const key = keyOf(tap.owner);
+      if (unsaved.get(key) === tap) unsaved.delete(key);
+    }
+    givenUp.taps = [];
   }
 
   /** Another person or organization starts with nothing of the former one's. */
@@ -190,7 +191,10 @@ export function createClock({
     const { view, answeredAt, elsewhere, failed: storeFailed, kept, recordedAt } = unsent.state();
     const { server, answer, failedFrom, patient } = facts;
     const known = confirmed()?.state ?? null;
-    const tap = unsavedTap(session.binding());
+    const retained = retainedTaps();
+    const organization = session.binding()?.organizationId ?? null;
+    const tap =
+      retained.find(({ owner }) => organization === null || owner.organizationId === organization) ?? null;
     memory = advanceShownClock(memory, {
       server: known,
       serverFrom: server?.from ?? -1,
@@ -228,12 +232,7 @@ export function createClock({
       failed,
       unsaved: tap,
       nothingWaits:
-        answeredAt !== null &&
-        !storeFailed &&
-        !view &&
-        !elsewhere &&
-        !acting &&
-        ![...unsaved.values()].some(({ owner }) => owner.userId === session.binding()?.userId),
+        answeredAt !== null && !storeFailed && !view && !elsewhere && !acting && retained.length === 0,
       wrongClock: wrongClock(),
     };
     if (
@@ -374,15 +373,13 @@ export function createClock({
       const tap = outbox.tap(action, selection, confirmed());
       return tap !== null && keep(tap);
     },
-    /** Saves the tap that did not reach the phone's store, with the time it was made. */
-    saveAgain: async (): Promise<boolean> =>
-      state.unsaved && !acting && wrongClock() !== 'refused' ? keep(state.unsaved) : false,
-    /**
-     * The person now leaves for the organization `to`, or signs out (null), although `tap` is not saved. A change
-     * the server does not confirm leaves the tap where it is.
-     */
-    giveUp(tap: ClockTap | null, to: string | null): void {
-      givenUp = { tap, to, signIn: session.binding()?.signIn ?? null };
+    retainedTaps,
+    /** Retry the exact tap the person saw. A question may have outlived its tap or its session. */
+    saveAgain: async (tap: ClockTap | null = state.unsaved): Promise<boolean> =>
+      tap && !acting && wrongClock() !== 'refused' && retainedTaps().includes(tap) ? keep(tap) : false,
+    /** A change the server does not confirm leaves every tap where it is. */
+    giveUp(taps: readonly ClockTap[], to: string | null): void {
+      givenUp = { taps, to, signIn: session.binding()?.signIn ?? null };
     },
     /**
      * Whether the clock runs while its person is about to leave, and whether the phone can end it. Behind

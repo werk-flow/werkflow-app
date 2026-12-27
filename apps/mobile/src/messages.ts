@@ -114,10 +114,10 @@ const LOST_WHEN: Record<LeavingWay, string> = {
 };
 const SET_CLOCK_FIRST = 'Um sie zu speichern, stelle zuerst die Uhr deines Geräts auf automatisch.';
 /** New words: the phone's store did not take the last tap, so it is lost once its person leaves. */
-export function unsavedWords(way: LeavingWay, { canSave }: UnsavedQuestion): LeavingWords {
+export function unsavedWords(way: LeavingWay, { canSave, organization }: UnsavedQuestion): LeavingWords {
   const lost = `Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, ${LOST_WHEN[way]}.`;
   return {
-    title: 'Noch nicht gespeichert',
+    title: organization ? `Noch nicht gespeichert · ${organization}` : 'Noch nicht gespeichert',
     message: canSave ? lost : `${lost} ${SET_CLOCK_FIRST}`,
     propose: canSave ? 'Erneut versuchen' : null,
   };

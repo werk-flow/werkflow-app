@@ -24,7 +24,7 @@ export type RunningQuestion = { canEnd: boolean; failed: boolean };
 type RunningChoice = 'end' | 'leave' | 'stay';
 
 /** What the question about a tap that only the open app holds knows: whether the phone may save it now. */
-export type UnsavedQuestion = { canSave: boolean };
+export type UnsavedQuestion = { canSave: boolean; organization?: string };
 /** `leave` loses the tap. */
 type UnsavedChoice = 'save' | 'leave' | 'stay';
 
@@ -63,7 +63,7 @@ export function createLeaving({
   send: () => Promise<void>;
   clock: Pick<
     ReturnType<typeof createClock>,
-    'state' | 'running' | 'latestSave' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
+    'state' | 'running' | 'latestSave' | 'retainedTaps' | 'settled' | 'retry' | 'act' | 'saveAgain' | 'giveUp'
   >;
 }) {
   let taps = 0;
@@ -84,29 +84,35 @@ export function createLeaving({
     taps += 1;
     const tap = taps;
     // A new wish to leave takes back what the person gave up for an earlier one the server has not confirmed.
-    clock.giveUp(null, null);
+    clock.giveUp([], null);
     const signIn = session.binding()?.signIn;
     // The session may end by itself during each wait, and the next one is not this tap's to end, not even the
     // same person's. The server naming the organization, or changing it, ends nothing here.
     const isWanted = (): boolean => tap === taps && session.binding()?.signIn === signIn;
     const isThere = (): boolean =>
       leaving.scope === 'organization' && leaving.to === session.binding()?.organizationId;
-    let givenUp: ClockTap | null = null;
-    /** Whether only the open app holds a tap that this person has not given up. They can make one during each wait. */
-    const holdsTap = (): boolean => {
-      const { unsaved } = clock.state();
-      // In the organization they leave for, their tap waits for them.
-      const isLeft = leaving.scope === 'person' || unsaved?.owner.organizationId !== leaving.to;
-      return unsaved !== null && unsaved !== givenUp && isLeft;
-    };
-    /** Offers to save that tap. Answers whether the person still wants to leave. */
-    async function saveTap(): Promise<boolean> {
-      const { unsaved, wrongClock } = clock.state();
-      const choice = await askUnsaved({ canSave: wrongClock !== 'refused' });
+    const givenUp = new Set<ClockTap>();
+    /** The next unanswered tap. Switching organizations leaves only the current one. */
+    function nextTap(): ClockTap | undefined {
+      const here = session.binding()?.organizationId;
+      return clock
+        .retainedTaps()
+        .find((held) => !givenUp.has(held) && (scope === 'person' || held.owner.organizationId === here));
+    }
+    /** The answer belongs to this tap even if the organization changes behind the question. */
+    async function saveTap(held: ClockTap): Promise<boolean> {
+      const { organizationId } = held.owner;
+      const organization =
+        organizationId !== session.binding()?.organizationId
+          ? session.me()?.memberships.find((member) => member.organizationId === organizationId)?.name
+          : null;
+      const choice = await askUnsaved({
+        canSave: clock.state().wrongClock !== 'refused',
+        ...(organization ? { organization } : {}),
+      });
       if (!isWanted() || choice === 'stay') return false;
-      if (choice === 'leave') givenUp = unsaved;
-      // With signal the tap is then with the server, and the next question need not name it.
-      else if (await clock.saveAgain()) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
+      if (choice === 'leave') givenUp.add(held);
+      else if (await clock.saveAgain(held)) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       return true;
     }
     /** Whose clock the person lets run on. */
@@ -149,7 +155,8 @@ export function createLeaving({
       const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
       if (isHere()) await waitFor(isRead ? clock.settled() : clock.retry(), binding);
       // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
-      const saved = isHere() && holdsTap() && (await clock.saveAgain());
+      const { unsaved } = clock.state();
+      const saved = isHere() && unsaved && !givenUp.has(unsaved) && (await clock.saveAgain(unsaved));
       if (!isHere()) return false;
       failed = clock.running() !== null && !(await clock.act(null)) && !saved;
       // With signal the end is then with the server, and the next question need not name it.
@@ -165,7 +172,7 @@ export function createLeaving({
       outdated: boolean;
     } | null = null;
     function leave(rechecking: boolean): true {
-      clock.giveUp(givenUp, leaving.scope === 'organization' ? leaving.to : null);
+      clock.giveUp([...givenUp], leaving.scope === 'organization' ? leaving.to : null);
       if (leaving.scope === 'person') leaving.leave();
       else if (!rechecking) leaving.leave(() => check(true));
       return true;
@@ -194,10 +201,12 @@ export function createLeaving({
           !session.isLive(binding) ||
           (scope === 'person' && memberships !== session.me()?.memberships) ||
           holdsClock() ||
-          holdsTap();
-        if (!isThere() && (holdsClock() || holdsTap())) {
+          nextTap() !== undefined;
+        const running = holdsClock();
+        const held = nextTap();
+        if (!isThere() && (running || held)) {
           if (session.visit() === null) await session.opened(isWanted);
-          else if (!(await (holdsClock() ? endClock(binding) : saveTap()))) return false;
+          else if (!(await (held && !running ? saveTap(held) : endClock(binding)))) return false;
           continue;
         }
         const { userId, organizationId } = binding;

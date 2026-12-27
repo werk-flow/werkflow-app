@@ -84,6 +84,9 @@ test('a tap the phone did not store is lost with its person, and the question sa
       'Eine Zeit ist noch nicht auf diesem Gerät gespeichert. Sie geht verloren, wenn du dich jetzt abmeldest.',
     propose: 'Erneut versuchen',
   });
+  expect(unsavedWords('handOver', { canSave: true, organization: 'Haustechnik Muster' }).title).toBe(
+    'Noch nicht gespeichert · Haustechnik Muster',
+  );
   const wrongClock = unsavedWords('changeOrganization', { canSave: false });
   expect(wrongClock.message).toEndWith('stelle zuerst die Uhr deines Geräts auf automatisch.');
   expect(wrongClock.propose).toBeNull();
