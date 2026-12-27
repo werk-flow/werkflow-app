@@ -342,7 +342,7 @@ for (const width of [375, 1280]) {
       await number.fill('10001');
       await expect(dialog.getByText(/Sprich das vorher/)).toHaveCount(0);
       await dialog.getByRole('button', { name: /Anderer Name/ }).click();
-      await dialog.getByLabel('Land', { exact: true }).fill('AB');
+      await dialog.getByLabel('Länderkürzel', { exact: true }).fill('AB');
       await dialog.getByRole('button', { name: /Anderer Name/ }).click();
       await save.click();
       await expectHeldWrite(page, 'number');
@@ -352,7 +352,7 @@ for (const width of [375, 1280]) {
         version: 0,
       });
       await answerHeldWrite(page, 'invalid_country_code');
-      await expect(dialog.getByLabel('Land', { exact: true })).toBeFocused();
+      await expect(dialog.getByLabel('Länderkürzel', { exact: true })).toBeFocused();
       await expect(dialog.getByText(/gültiges Länderkürzel/)).toBeVisible();
       await page.keyboard.press('Escape');
       await search.fill('10007');
@@ -566,6 +566,36 @@ test('a failed mapping refresh preserves the number dialog and blocks saving unt
   await expect(page.getByRole('main').getByText('Hafenkontor Nord GmbH')).toBeVisible();
 });
 
+test('DATEV rejects full inputs instead of saving a valid prefix', async ({ page }, info) => {
+  const dialog = await openNumberDetails(page);
+  const street = dialog.getByLabel('Straße und Hausnummer');
+  const postal = dialog.getByLabel('PLZ');
+  const country = dialog.getByLabel('Länderkürzel', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  const address = 'An der alten Genossenschaftsmühle 123';
+  await street.fill(address);
+  await postal.fill('12345678901');
+  await country.pressSequentially('Schweiz');
+  await save.click();
+  await expect(street).toHaveValue(address);
+  await expect(street).toHaveAccessibleDescription(/höchstens 36 Zeichen/);
+  await expect(postal).toHaveValue('12345678901');
+  await expect(postal).toHaveAccessibleDescription(/höchstens 10 Ziffern/);
+  await expect(country).toHaveValue('Schweiz');
+  await expect(country).toHaveAccessibleDescription(/gültiges Länderkürzel/);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toHaveLength(0);
+  await captureNumberReview(page, info, 'country', country);
+  await street.fill('Mühleweg 1');
+  await postal.fill('8001');
+  await country.fill('CH');
+  await save.click();
+  await expectHeldWrite(page, 'number');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    details: { street: 'Mühleweg 1', postal_code: '8001', country_code: 'CH' },
+  });
+  await answerHeldWrite(page, null);
+});
+
 test('DATEV counts characters and keeps an overlong company name when switching to a surname', async ({
   page,
 }, info) => {
@@ -604,7 +634,7 @@ test('DATEV blur only marks the field just left and submit still focuses the fir
   await expect(surname).toHaveAccessibleDescription(/Nachnamen an/);
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(surname).toBeFocused();
-  await expect(dialog.getByLabel('Land', { exact: true })).toHaveAccessibleDescription(
+  await expect(dialog.getByLabel('Länderkürzel', { exact: true })).toHaveAccessibleDescription(
     /gültiges Länderkürzel/,
   );
 });

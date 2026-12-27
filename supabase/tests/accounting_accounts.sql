@@ -351,7 +351,10 @@ values (pg_temp.id(40), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-25', n
        (pg_temp.id(62), pg_temp.id(10), 'Sonnenhof GmbH', 'gewerblich', null, null),
        (pg_temp.id(63), pg_temp.id(10), 'Sonnenhof  GmbH', 'gewerblich', null, null),
        (pg_temp.id(64), pg_temp.id(10), 'Seeblick GmbH', 'gewerblich', null, 'Kanalweg 12'),
-       (pg_temp.id(65), pg_temp.id(10), 'Seeblick GmbH', 'gewerblich', null, 'Kanalweg  12');
+       (pg_temp.id(65), pg_temp.id(10), 'Seeblick GmbH', 'gewerblich', null, 'Kanalweg  12'),
+       (pg_temp.id(66), pg_temp.id(10), 'Westwind GmbH', 'gewerblich', 'K 25', 'Hafenweg 1'),
+       (pg_temp.id(67), pg_temp.id(10), 'Westwind GmbH', 'gewerblich', 'K  25', 'Hafenweg 2'),
+       (pg_temp.id(68), pg_temp.id(10), 'Westwind GmbH', 'gewerblich', 'K 26', 'Hafenweg 1');
 insert into public.clients (id, organization_id, name, client_type, customer_number)
 select pg_temp.id(n), pg_temp.id(10), 'Nordwind GmbH', 'gewerblich', 'K-' || n from generate_series(43, 61) n;
 -- Give the transaction's later root touch a distinguishable stamp.
@@ -368,6 +371,10 @@ begin
     pg_temp.search('Sonnenhof') #> '{rows,0,ambiguous}', 'true');
   perform pg_temp.expect('internal spaces in an address do not distinguish customers',
     pg_temp.search('Seeblick') #> '{rows,1,ambiguous}', 'true');
+  perform pg_temp.expect('customer numbers differing only by spaces hide even distinct addresses',
+    pg_temp.search('K 25') #> '{rows,0,ambiguous}', 'true');
+  perform pg_temp.expect('a different customer number distinguishes namesakes at the same address',
+    pg_temp.search('K 26') #> '{rows,0,ambiguous}', 'false');
   perform pg_temp.expect('a customer beyond the first 20 by exact CRM number',
     pg_temp.search('k-61') #> '{rows,0,client_id}', to_jsonb(pg_temp.id(61)));
   perform pg_temp.save(pg_temp.number(40, 0, '10042'));

@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FormPair } from '@/components/shared/form-pair';
-import { Field } from '@/components/ui/field';
+import { Field, useRemainingCharacters } from '@/components/ui/field';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
@@ -21,6 +21,12 @@ import {
   type DetailField,
   type NumberDraft,
 } from '@/lib/settings/customer-number';
+
+// Count against the DATEV limit without letting the browser silently save a truncated paste.
+function DatevInput({ maxLength, ...props }: ComponentProps<typeof Input>) {
+  useRemainingCharacters(props.value, maxLength);
+  return <Input {...props} />;
+}
 
 type Editor = {
   draft: NumberDraft;
@@ -41,7 +47,7 @@ function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
         required={key === 'name' && person}
         error={errors[key]}
       >
-        <Input
+        <DatevInput
           value={draft[key]}
           maxLength={limits[key]}
           onBlur={() => {
@@ -81,7 +87,7 @@ function DatevFields({ draft, edit, errors, pending, onInvalid }: Editor) {
         {field('postal_code', 'PLZ')}
         {field('city', 'Ort')}
       </FormPair>
-      {field('country_code', 'Land')}
+      {field('country_code', 'Länderkürzel')}
     </div>
   );
 }

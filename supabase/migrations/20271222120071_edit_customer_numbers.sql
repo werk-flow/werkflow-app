@@ -5,7 +5,7 @@ alter function app_private.save_accounting_numbers(uuid, uuid, uuid, jsonb) set 
 alter function app_private.save_accounting_partner_account(uuid, uuid, uuid, uuid, integer, uuid, jsonb) set schema public;
 
 -- Distinguish namesakes before filtering by number. Send the extra fields only for
--- a shared name; an indistinguishable pair needs a customer number before assignment.
+-- a shared name. The office sees the customer number in preference to the address.
 create or replace function public.search_accounting_customers(
   p_actor_id uuid, p_organization_id uuid, p_search text default '', p_limit integer default 20
 )
@@ -19,16 +19,15 @@ begin
     with keyed as (
       select c.id, lower(c.name) as name, c.customer_number, c.address, own.account_number,
         lower(btrim(regexp_replace(c.name, '[[:space:]]+', ' ', 'g'))) as name_key,
-        lower(btrim(regexp_replace(coalesce(c.address, ''), '[[:space:]]+', ' ', 'g'))) as address_key
+        lower(btrim(regexp_replace(coalesce(c.customer_number, c.address, ''), '[[:space:]]+', ' ', 'g'))) as detail_key
       from public.clients c
       left join public.accounting_partner_accounts own
         on own.client_id = c.id and own.organization_id = p_organization_id
       where c.organization_id = p_organization_id and v_search <> ''
     ), customers as (
       select keyed.*, count(*) over (partition by name_key) as namesakes,
-        account_number is null and customer_number is null and
-          count(*) filter (where account_number is null and customer_number is null)
-            over (partition by name_key, address_key) > 1 as ambiguous
+        account_number is null and count(*) filter (where account_number is null)
+          over (partition by name_key, detail_key) > 1 as ambiguous
       from keyed
     ), matching as materialized (
       select customers.*, row_number() over (order by
