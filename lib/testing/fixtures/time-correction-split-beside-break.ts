@@ -613,9 +613,11 @@ async function withoutBreak(first: 'split' | 'edit' | 'overlap') {
   const phoneSource = entryCorrectionSource(entry);
   assert.ok(phoneSource);
   if (first !== 'overlap') {
-    const change =
-      first === 'split' ? await splitOf(['08:00', '12:00', '16:00']) : { ...endAt('15:45'), source };
-    assert.equal(await decide(change), 'approved');
+    const answer =
+      first === 'split'
+        ? await decide(await splitOf(['08:00', '12:00', '16:00']))
+        : await correctListed('17:00', { entryType: 'clock_out', at: '16:00' }, endAt('15:45'));
+    assert.equal(answer, 'approved');
   }
   const before = await counted();
   const edit = startAt(first === 'overlap' ? '07:00' : '08:15');
