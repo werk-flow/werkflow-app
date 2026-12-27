@@ -6,15 +6,26 @@ import { WEEKDAY_SHORT } from '@/lib/calendar/board-layout';
 import { MONTH_MAX_VISIBLE_ITEMS } from '@/lib/calendar/month-layout';
 import { cn } from '@/lib/utils';
 
+type MonthGridProps = { desktop: boolean; children: ReactNode };
+
+export function useDesktopMonth(): boolean {
+  return useMediaQuery('(min-width: 48rem)');
+}
+
+// With the parking panel beside the grid, scroll inside the calendar before a title disappears.
+function monthColumns(desktop: boolean) {
+  return { gridTemplateColumns: desktop ? 'repeat(7, minmax(100px, 1fr))' : 'repeat(7, minmax(46px, 1fr))' };
+}
+
 /** The weekday line and equal weeks fill the calendar's scroller, even in a short month. */
-export function CalendarMonth({ children }: { children: (desktop: boolean) => ReactNode }): ReactElement {
-  const desktop = useMediaQuery('(min-width: 48rem)');
+export function CalendarMonth({ desktop, children }: MonthGridProps): ReactElement {
   return (
     <>
       <div
         role="row"
+        style={monthColumns(desktop)}
         className={cn(
-          'sticky top-0 grid grid-cols-7 border-y border-calendar-grid bg-background text-xs leading-5 font-semibold text-muted-foreground',
+          'sticky top-0 grid w-fit min-w-full border-y border-calendar-grid bg-background text-xs leading-5 font-semibold text-muted-foreground',
           CALENDAR_LAYER_CLASS.sticky,
         )}
       >
@@ -29,25 +40,20 @@ export function CalendarMonth({ children }: { children: (desktop: boolean) => Re
         ))}
       </div>
       <div role="rowgroup" className="grid flex-1 auto-rows-fr">
-        {children(desktop)}
+        {children}
       </div>
     </>
   );
 }
 
 /** Desktop reserves a date line, three card lanes and the overflow action. A phone has one tap target. */
-export function CalendarMonthWeek({
-  desktop,
-  children,
-}: {
-  desktop: boolean;
-  children: ReactNode;
-}): ReactElement {
+export function CalendarMonthWeek({ desktop, children }: MonthGridProps): ReactElement {
   return (
     <div
       role="row"
-      className="grid grid-cols-7 border-b border-calendar-grid"
+      className="grid border-b border-calendar-grid"
       style={{
+        ...monthColumns(desktop),
         gridTemplateRows: desktop
           ? `36px repeat(${MONTH_MAX_VISIBLE_ITEMS}, 28px) minmax(28px, 1fr)`
           : 'minmax(76px, 1fr)',

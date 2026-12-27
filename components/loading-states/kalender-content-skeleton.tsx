@@ -20,7 +20,7 @@ import {
   CalendarRow,
   type CalendarDensity,
 } from '@/components/shared/calendar-grid';
-import { CalendarMonth, LoadingMonthWeek } from '@/components/shared/calendar-month';
+import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { Skeleton } from '@/components/ui/skeleton';
 import { boardColumns, DEFAULT_BOARD_DENSITY, type BoardColumn } from '@/lib/calendar/board-layout';
 import { DAY_LANE_HEIGHT, DAY_NAME_COLUMN_PX, FITTED_DAY_CSS } from '@/lib/calendar/day-layout';
@@ -222,11 +222,14 @@ function DaySkeleton({ rows }: { rows: number }): ReactElement {
 
 function MonthSkeleton({ monthAnchor }: { monthAnchor: string | undefined }): ReactElement {
   // Before the selected date reaches the loading view, reserve a typical month.
+  const desktop = useDesktopMonth();
   const length = monthAnchor ? monthWeeks(monthAnchor, '').length : 5;
   return (
     <div className="flex flex-1 flex-col" aria-hidden="true">
-      <CalendarMonth>
-        {(desktop) => Array.from({ length }, (_, week) => <LoadingMonthWeek key={week} desktop={desktop} />)}
+      <CalendarMonth desktop={desktop}>
+        {Array.from({ length }, (_, week) => (
+          <LoadingMonthWeek key={week} desktop={desktop} />
+        ))}
       </CalendarMonth>
     </div>
   );

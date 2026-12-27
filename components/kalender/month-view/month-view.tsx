@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { cn, toLocalDateString } from '@/lib/utils';
-import { CalendarMonth } from '@/components/shared/calendar-month';
+import { CalendarMonth, useDesktopMonth } from '@/components/shared/calendar-month';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useBoardHeaderLabels } from '../board/board-header';
 import { canManageBlock } from '@/lib/calendar/day-row-status';
@@ -109,7 +109,8 @@ function useMonthViewState(props: MonthViewProps) {
     closedPeriods: actions.closedPeriods,
     nowMs: clock,
   });
-  useDragSurface(surface);
+  const desktop = useDesktopMonth();
+  useDragSurface(desktop ? surface : null);
   const keyboard = useMonthKeyboard({ weeks, rootRef, onOpenDay });
 
   const roleByUser = useMemo(
@@ -120,6 +121,7 @@ function useMonthViewState(props: MonthViewProps) {
     rootRef,
     highlightRef,
     startDrag,
+    desktop,
     openMore,
     setOpenMore,
     nowTick,
@@ -137,7 +139,7 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
   const { isAdminOrManager, actions, onOpenDay, onSessionClick } = props;
   const state = useMonthViewState(props);
   const { rootRef, highlightRef, startDrag, openMore, setOpenMore, nowTick } = state;
-  const { anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
+  const { desktop, anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
 
   const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
   const bars = useMemo(
@@ -179,27 +181,26 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
       onFocus={keyboard.onFocus}
       onKeyDown={keyboard.onKeyDown}
     >
-      <CalendarMonth>
-        {(desktop) =>
-          keyboard.weeks.map((week) => (
-            <MonthWeek
-              key={week[0]?.date}
-              week={week}
-              labels={labels}
-              desktop={desktop}
-              touch={touch}
-              bars={bars}
-              itemsByDate={itemsByDate}
-              itemFor={itemFor}
-              openMore={openMore}
-              onOpenMore={setOpenMore}
-              onOpenDay={onOpenDay}
-              canAdd={isAdminOrManager}
-              onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
-              onOpenCard={actions.onOpenCard}
-            />
-          ))
-        }
+      <CalendarMonth desktop={desktop}>
+        {keyboard.weeks.map((week) => (
+          <MonthWeek
+            key={week[0]?.date}
+            week={week}
+            nowTick={nowTick}
+            labels={labels}
+            desktop={desktop}
+            touch={touch}
+            bars={bars}
+            itemsByDate={itemsByDate}
+            itemFor={itemFor}
+            openMore={openMore}
+            onOpenMore={setOpenMore}
+            onOpenDay={onOpenDay}
+            canAdd={isAdminOrManager}
+            onAdd={(dateIso) => actions.onAddEntry({ date: dateIso })}
+            onOpenCard={actions.onOpenCard}
+          />
+        ))}
       </CalendarMonth>
       <div
         ref={highlightRef}
