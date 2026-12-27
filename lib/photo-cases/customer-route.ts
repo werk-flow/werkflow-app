@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { PostgrestError } from '@supabase/supabase-js';
+
 import { readCappedBody } from '@/lib/ids/hook-body';
 import { logError } from '@/lib/logging';
 import { consumeRateLimit, photoPageIpCheck, type RateLimitCheck } from '@/lib/security/rate-limit';
@@ -123,7 +125,7 @@ export async function overPhotoLimit({
 export async function openedLink(
   admin: AdminClient,
   hash: string,
-): Promise<{ link: CustomerLink | null } | { error: { message: string } }> {
+): Promise<{ link: CustomerLink | null } | { error: PostgrestError }> {
   // tenant-scope: cross-organization-by-design — the token's hash names its one organization; the caller names none
   const { data, error } = await admin
     .from('photo_case_tokens')

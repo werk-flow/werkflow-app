@@ -46,9 +46,12 @@ const recorderOf =
         .abortSignal(signal),
     );
 
-/** Whether the photo may still go to the provider: its link opens the case, and the case still holds the photo. */
+/**
+ * Whether the photo may still go to the provider: its link opens the case, and the case still holds the photo. A
+ * question the database did not answer throws, so no call is made and the log says why.
+ */
 async function maySend(admin: AdminClient, { hash, organizationId, caseId }: CustomerLink, id: string) {
-  const [opened, { data }] = await Promise.all([
+  const [opened, { data, error }] = await Promise.all([
     openedLink(admin, hash),
     admin
       .from('photo_case_files')
@@ -58,7 +61,9 @@ async function maySend(admin: AdminClient, { hash, organizationId, caseId }: Cus
       .eq('id', id)
       .maybeSingle(),
   ]);
-  return data !== null && 'link' in opened && opened.link !== null;
+  if (error) throw error;
+  if ('error' in opened) throw opened.error;
+  return data !== null && opened.link !== null;
 }
 
 /** Reads the stored photo within the check's time. Null when nothing came of it. */
