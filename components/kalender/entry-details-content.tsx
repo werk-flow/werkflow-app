@@ -126,7 +126,7 @@ function EntryDetailsNotices({
     !isOrphan &&
     !actualClockOutEntry &&
     !interactiveSession.isOnBreakBlock &&
-    (session.endEntryType === 'break_start' || session.clockOut !== null);
+    (session.endEntryType === 'break_start' || !snapshot.isActiveBlock);
 
   return (
     <>

@@ -211,17 +211,20 @@ export function SessionRequestCard({
         {details.failure && <SectionError failure={details.failure} />}
         {blocks.length > 1 && (
           <CardContent className="grid gap-2 pb-4">
-            {blocks.map((block) => (
-              <Button
-                variant="outline"
-                key={block.calendarBlockId}
-                onClick={() => select(block.calendarBlockId)}
-              >
-                {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
-                {block.clockOut ? formatBerlinTime(block.clockOut.timestamp) : 'jetzt'}
-                <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
-              </Button>
-            ))}
+            {blocks.map((block) => {
+              const end = block.clockOut?.timestamp ?? block.boundaryAt;
+              return (
+                <Button
+                  variant="outline"
+                  key={block.calendarBlockId}
+                  onClick={() => select(block.calendarBlockId)}
+                >
+                  {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
+                  {end ? formatBerlinTime(end) : 'jetzt'}
+                  <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
+                </Button>
+              );
+            })}
           </CardContent>
         )}
       </Card>

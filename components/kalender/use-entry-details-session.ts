@@ -98,7 +98,7 @@ export function useEntryDetailsSession(session: WorkSession): EntryDetailsSnapsh
     session.clockOut?.organizationId ??
     null;
   const isOrphan = session.isOrphan || !session.clockIn;
-  const isActiveBlock = !isOrphan && !session.clockOut;
+  const isActiveBlock = !isOrphan && !session.clockOut && !interactiveSession.boundaryAt;
 
   return {
     interactiveSession,

@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { mock, setSystemTime } from 'bun:test';
 import { EMPTY_HOLIDAY_CALENDAR } from '@/lib/personnel/targets';
-import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { currentBreakPolicy, getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import { ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, renderTree } from './page-render';
 
@@ -308,24 +308,68 @@ world.failingTables = failingTables;
 assert.deepEqual(await queuedTimeUsers(), [bueroId]);
 // A substitute may open the submitted block, never the unrelated work on that day.
 const selection = bueroEntries.map((id) => ({ id, version: bueroIn.updated_at }));
-// The submitted clock-in closes the earlier block without belonging to it.
+// The submission closes one job and the next job closes it. Only the latter's time crosses the boundary.
+const originalEntries = world.tables.time_entries;
+assert.ok(originalEntries);
+const job = (id: string, title: string) => ({ id, title, organization_id: ORGANIZATION_A });
+const before = job('6d000000-0000-4000-8000-000000000141', 'Bad');
+const middle = job('6d000000-0000-4000-8000-000000000142', 'Heizung');
+const after = job('6d000000-0000-4000-8000-000000000143', 'Küche');
+world.tables.jobs = [before, middle, after];
 const earlier = {
   ...bueroIn,
   id: '6d000000-0000-4000-8000-000000000130',
   status: 'approved',
+  reviewed_by: adminId,
+  job_id: before.id,
   timestamp: '2026-10-13T05:00:00.000Z',
 };
-const originalEntries = world.tables.time_entries;
-assert.ok(originalEntries);
-world.tables.time_entries = [...originalEntries, earlier];
-const details = await getPendingSessionDetails(selection);
-assert.ok(details.success);
+const later = { ...earlier, id: bueroOut.id, job_id: after.id, timestamp: '2026-10-13T06:45:00.000Z' };
+world.tables.time_entries = [earlier, { ...bueroIn, job_id: middle.id, is_manual: true }, later];
+const submittedStart = selection.slice(0, 1);
+const details = await getPendingSessionDetails(submittedStart);
+const start = {
+  id: bueroIn.id,
+  userId: bueroId,
+  organizationId: ORGANIZATION_A,
+  entryType: 'clock_in',
+  timestamp: bueroIn.timestamp,
+  isManual: true,
+  jobId: middle.id,
+  status: 'pending',
+  reviewedBy: null,
+  reviewedAt: null,
+  createdAt: bueroIn.created_at,
+  updatedAt: bueroIn.updated_at,
+};
 assert.deepEqual(
-  details.blocks.map((block) => block.sourceEntries?.map((entry) => entry.id)),
-  [bueroEntries],
+  details,
+  {
+    success: true,
+    blocks: [
+      {
+        clockIn: start,
+        clockOut: null,
+        boundaryAt: later.timestamp,
+        sourceEntries: [start],
+        jobId: middle.id,
+        jobTitle: middle.title,
+        calendarBlockId: `${start.id}-${middle.id}`,
+        durationMinutes: 45,
+        isOrphan: false,
+        breaks: [],
+        breakPolicy: currentBreakPolicy(getDefaultTimeTrackingSettings(ORGANIZATION_A)),
+      },
+    ],
+  },
+  'a delegate receives only the submitted block and the time it ended',
 );
-assert.equal(details.blocks[0]?.dayEntries, undefined);
-assert.equal(details.blocks[0]?.breakDayPosition, undefined);
+actAs(adminId, 'admin');
+const full = await getPendingSessionDetails(submittedStart);
+assert.ok(full.success);
+assert.equal(full.blocks[0]?.clockOut?.id, later.id);
+assert.equal(full.blocks[0]?.dayEntries?.length, 3);
+actAs(employeeId, 'employee');
 // A submitted break end at a job switch really belongs to both blocks.
 const shared = {
   ...bueroIn,
@@ -346,6 +390,12 @@ assert.deepEqual(
   switched.blocks.map((block) => block.clockIn?.id),
   [bueroIn.id, shared.id],
 );
+const [first, second] = switched.blocks;
+assert.equal(first?.sharedBreakEndId, shared.id);
+assert.equal(first?.clockOut?.jobId, null);
+assert.equal(first?.breaks?.[0]?.breakEnd?.id, shared.id);
+assert.equal(first?.breaks?.[0]?.breakEnd?.jobId, null);
+assert.equal(second?.clockIn?.jobId, shared.job_id);
 world.tables.time_entries = originalEntries;
 await review(bueroEntries, 'decided');
 world.tables.organization_responsibility_delegations = [{ ...delegation, responsibility: 'leave_approval' }];

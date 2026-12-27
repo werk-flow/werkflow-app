@@ -28,7 +28,7 @@ import { canViewChangeRequest } from './change-request-visibility';
 import { readPendingChangeRequestData } from './change-request-reader';
 import { correctedBreaksAsTheyCount } from '@/lib/time-corrections/projection';
 import { canViewEntries } from './helpers';
-import { approvalBlocks } from './pending-sessions';
+import { approvalBlocks, limitedApprovalBlock } from './pending-sessions';
 import { readOrganizationSettings } from './organization-settings-read';
 import type { BlockEdit } from './entry-block-rules';
 import {
@@ -261,15 +261,13 @@ export async function getPendingSessionDetails(
     const titles = await readApprovalJobTitles(admin, orgId, [...new Set(jobIds)]);
     if (!titles) return { success: false, error: 'fetch_failed' };
     if (primaryJob && session.jobTitle) titles.set(primaryJob, session.jobTitle);
+    const canReadDay = canViewEntries(role, session.userId, userId);
     return {
       success: true,
-      blocks: blocks.map((block) => {
-        if (!canViewEntries(role, session.userId, userId)) {
-          delete block.dayEntries;
-          delete block.breakDayPosition;
-        }
-        return { ...block, jobTitle: block.jobId ? (titles.get(block.jobId) ?? null) : null };
-      }),
+      blocks: blocks.map((block) => ({
+        ...(canReadDay ? block : limitedApprovalBlock(block)),
+        jobTitle: block.jobId ? (titles.get(block.jobId) ?? null) : null,
+      })),
     };
   } catch (error) {
     logError('getPendingSessionDetails failed', error);

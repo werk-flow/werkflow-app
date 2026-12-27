@@ -80,7 +80,7 @@ export function useEntryDetailsDisplayedBreaks(
     entryUserId,
     entryOrganizationId,
   } = snapshot;
-  const { breakPolicy, breakDayPosition, clockOut: endEntry } = interactiveSession;
+  const { breakPolicy, breakDayPosition, clockOut: endEntry, boundaryAt } = interactiveSession;
   const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = draft;
 
   const blockStart = editedClockIn ?? clockInDate;
@@ -89,8 +89,8 @@ export function useEntryDetailsDisplayedBreaks(
       editedClockOut ??
       clockOutDate ??
       endWithoutClockOut(endEntry, editedBreaks, editedBlockDate) ??
-      new Date(),
-    [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate],
+      (boundaryAt ? new Date(boundaryAt) : new Date()),
+    [editedClockOut, clockOutDate, endEntry, editedBreaks, editedBlockDate, boundaryAt],
   );
 
   const automaticDisplayBreaks = useMemo(

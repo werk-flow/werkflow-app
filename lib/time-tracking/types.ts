@@ -166,6 +166,8 @@ export type WorkSessionBreak = {
 
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
+  /** End of a closed block when the entry that closes it is outside the reader's scope. */
+  boundaryAt?: string;
   sharedBreakEndId?: string;
   sourceEntries?: TimeEntry[];
   dayEntries?: readonly TimeEntry[];

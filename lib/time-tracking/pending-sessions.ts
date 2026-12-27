@@ -5,7 +5,11 @@ import {
   type TimeEntry,
   type TimeEntryRow,
 } from './types';
-import { calculateCalendarWorkBlocks, createSessionFromCalendarBlock } from './calendar-blocks';
+import {
+  calculateCalendarWorkBlocks,
+  createSessionFromCalendarBlock,
+  isMadeUpDayEnd,
+} from './calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from './settings';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 
@@ -104,6 +108,11 @@ export function groupPendingEntries(rows: TimeEntryRow[]): PendingEntryGroup[] {
   return groups.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
+// A clock-in can close the preceding block but belongs only to its own. A shared break end belongs to both.
+function belongsToBlock(entry: TimeEntry, start: TimeEntry | null): boolean {
+  return !isMadeUpDayEnd(entry) && (entry.entryType !== 'clock_in' || entry.id === start?.id);
+}
+
 /** A decision covers the submission. Each edit covers one of its calendar blocks. */
 export function approvalBlocks(
   session: PendingSession,
@@ -112,11 +121,7 @@ export function approvalBlocks(
 ): InteractiveCalendarSession[] {
   const submitted = new Set(session.entryIds);
   const blocks = calculateCalendarWorkBlocks(day).filter((block) =>
-    // A clock-in can close the preceding block but belongs only to its own. A shared break end belongs to both.
-    block.sourceEntries.some(
-      (entry) =>
-        submitted.has(entry.id) && (entry.entryType !== 'clock_in' || entry.id === block.startEntry.id),
-    ),
+    block.sourceEntries.some((entry) => submitted.has(entry.id) && belongsToBlock(entry, block.startEntry)),
   );
   if (!blocks.length && submitted.size === 1) {
     const { clockIn, clockOut } = session;
@@ -132,4 +137,41 @@ export function approvalBlocks(
     ];
   }
   return blocks.map((block) => createSessionFromCalendarBlock(block, undefined, settings));
+}
+
+/** A substitute without day access sees the block, never the next job, reviewers or nested correction sources. */
+export function limitedApprovalBlock(block: InteractiveCalendarSession): InteractiveCalendarSession {
+  const { clockIn, clockOut, jobId, calendarBlockId, sharedBreakEndId } = block;
+  const visible = (entry: TimeEntry): TimeEntry => ({
+    id: entry.id,
+    userId: entry.userId,
+    organizationId: entry.organizationId,
+    entryType: entry.entryType,
+    timestamp: entry.timestamp,
+    isManual: entry.isManual,
+    jobId: entry.jobId === jobId ? jobId : null,
+    status: entry.status,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+  });
+  const boundary = clockOut && !belongsToBlock(clockOut, clockIn) ? clockOut : null;
+  return {
+    clockIn: clockIn && visible(clockIn),
+    clockOut: clockOut && !boundary ? visible(clockOut) : null,
+    ...(boundary && { boundaryAt: boundary.timestamp }),
+    sourceEntries: (block.sourceEntries ?? []).filter((entry) => belongsToBlock(entry, clockIn)).map(visible),
+    breaks: (block.breaks ?? []).map(({ breakStart, breakEnd }) => ({
+      breakStart: visible(breakStart),
+      breakEnd: breakEnd && visible(breakEnd),
+    })),
+    jobId,
+    durationMinutes: block.durationMinutes,
+    isOrphan: Boolean(block.isOrphan),
+    breakPolicy: block.breakPolicy,
+    ...(calendarBlockId && { calendarBlockId }),
+    ...(sharedBreakEndId && { sharedBreakEndId }),
+    ...(block.isOnBreakBlock && { isOnBreakBlock: true }),
+  };
 }
