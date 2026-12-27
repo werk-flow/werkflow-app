@@ -15,7 +15,8 @@ import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entr
 import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettings } from '@/components/settings/ai-settings-card';
-import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { standbyRuleGroup } from '@/components/settings/standby-rule-card';
+import { FormGroupBody } from '@/components/shared/form-body';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
   OwnQualificationRows,
@@ -706,10 +707,16 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'ki-memory':
       return <KiMemoryHost />;
     case 'time-standby-rule-admin':
-      return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
       return (
-        <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit={false} />
+        <FormGroupBody
+          {...standbyRuleGroup({
+            settings: STANDBY_RULE,
+            organizationId: STANDBY_RULE_ORGANIZATION,
+            canEdit: name === 'time-standby-rule-admin',
+          })}
+          primary={false}
+        />
       );
   }
 }

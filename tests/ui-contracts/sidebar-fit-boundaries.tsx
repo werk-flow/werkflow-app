@@ -2,6 +2,8 @@ import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { TimeSettings } from '@/components/settings/time-settings';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
@@ -271,6 +273,27 @@ const INVOICES = (
   />
 );
 
+function TimeRoute(): ReactElement {
+  return (
+    <TimeSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      breakRule={{
+        breakMode: 'manual',
+        autoBreakThresholdMinutes: 360,
+        autoBreakDurationMinutes: 30,
+        secondStepEnabled: false,
+        secondStepThresholdMinutes: 540,
+        secondStepDurationMinutes: 45,
+      }}
+      standbyRule={null}
+      standbyAllowance={null}
+      holidayRegion="NW"
+      closureDays={[]}
+    />
+  );
+}
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
@@ -279,6 +302,8 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
+  if (ownsFrame && section.slug === 'zeiterfassung')
+    return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (
