@@ -1,14 +1,16 @@
 Aufgaben
-Offene Aufgaben
+Zu erledigen
+0
+Mitteilungen
+0
+Bereich
+:
+Alle
 Alles erledigt.
 Keine Aufgabe wartet auf dich; neue erscheinen hier sofort.
-Benachrichtigungen
-Keine Benachrichtigungen.
-Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
-Meine Anträge
+Keine Urlaubsanträge von dir
+Urlaub beantragst du in der Zeiterfassung. Hier siehst du dann, ob er genehmigt ist.
 Zur Zeiterfassung
-Keine eigenen Urlaubsanträge.
-Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Heute
 Kalender
 Aufgaben

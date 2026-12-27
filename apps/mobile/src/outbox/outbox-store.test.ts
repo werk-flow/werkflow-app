@@ -124,6 +124,41 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   expect(await store.holdsAny()).toBe(true);
 });
 
+test('whoever watches the phone hears that time waits, that it no longer does, and nothing after the end', async () => {
+  const { server, signIn, press, outbox, store } = app();
+  server.reply = () => 'cut';
+  await signIn('anna');
+  const heard: boolean[] = [];
+  const end = store.watchAny((waits) => heard.push(waits));
+  await quiet();
+  expect(heard.at(-1)).toBe(false);
+  await outbox.save(press('end'));
+  await quiet();
+  expect(heard.at(-1)).toBe(true);
+  server.reply = () => accepted(4);
+  await outbox.send();
+  await quiet();
+  expect(heard.at(-1)).toBe(false);
+  const until = heard.length;
+  end();
+  server.reply = () => 'cut';
+  await outbox.save(press('switch', BREAK));
+  await quiet();
+  expect(await store.holdsAny()).toBe(true);
+  expect(heard).toHaveLength(until);
+});
+
+test('a store that cannot answer tells whoever watches it nothing', async () => {
+  const phone = newPhone();
+  phone.database.phone.meddle = () => {
+    throw new Error('database is locked');
+  };
+  const heard: boolean[] = [];
+  createOutboxStore(createDeviceStore(phone.database.parts)).watchAny((waits) => heard.push(waits));
+  await quiet();
+  expect(heard).toEqual([]);
+});
+
 test('a read gets the rows of its person in its organization, and nobody else’s', async () => {
   const { server, signIn, press, outbox, store, operationsOf } = app();
   server.reply = () => 'cut';

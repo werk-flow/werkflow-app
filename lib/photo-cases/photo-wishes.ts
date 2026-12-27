@@ -131,10 +131,11 @@ export class PhotoWishes {
     const { photo } = this.wishOf(keyOf(motif));
     return !photo?.check || photo.check === 'running' || photo.declined ? null : flawOf(photo.check);
   }
-  /** The customer goes on from the motif's step. */
-  goOn(motif: Motif): void {
+  /** The customer goes on from the motif's step, which opened at `openedAt`: an earlier answer stands since then. */
+  goOn(motif: Motif, openedAt: number): void {
     const { photo } = this.wishOf(keyOf(motif));
-    if (photo && this.openRequestOf(motif) && performance.now() - (photo.checkedAt ?? 0) >= READ_MS)
+    if (!photo || !this.openRequestOf(motif)) return;
+    if (performance.now() - Math.max(openedAt, photo.checkedAt ?? 0) >= READ_MS)
       this.changePhoto(keyOf(motif), photo.id, { declined: true });
   }
 

@@ -1,5 +1,7 @@
 Rechnungen
 1 Rechnung
+Ausgang
+Offene Posten
 Alle
 Entwurf
 Zur Freigabe

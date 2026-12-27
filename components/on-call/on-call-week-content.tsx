@@ -84,7 +84,7 @@ function WeekView({ organizationId, week, stale }: WeekProps & { stale: boolean 
   const count = week.shifts.length;
   return (
     <OnCallWeekFrame onPlan={stale ? undefined : plan} handover={handover}>
-      <LiveRouteRefresh tables={['on_call_shifts', 'profiles', 'employee_records']} />
+      <LiveRouteRefresh tables={['on_call_shifts', 'profile_signals', 'employee_records']} />
       <StaleRegion {...freshness}>
         <ListContentFrame
           jump={<OnCallWeekSwitch monday={week.monday} handover={handover} />}
