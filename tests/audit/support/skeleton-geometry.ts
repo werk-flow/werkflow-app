@@ -17,6 +17,7 @@ import { prepareLayoutDetails } from './layout-fixtures';
 import type { SurfaceContext } from './surface-fixtures';
 import { loadingGeometryJourney } from './acceptance-states';
 import { readSkeletonGeometry, stopSkeletonGeometry } from '../../../lib/testing/skeleton-geometry/recorder';
+import { accountingWrite, invoiceCases } from '../../../lib/settings/accounting';
 import { expectReady, writeCapture } from './acceptance-captures';
 import { switchScheme } from '../../../lib/testing/scheme';
 
@@ -62,6 +63,39 @@ async function giveRequestItsFirstEntry({ world }: SurfaceContext): Promise<void
     .throwOnError();
 }
 
+/**
+ * The loading frame leaves room for the sentence that names the last save and for the accounts of the usual
+ * tax rates. A company sees the page without them only until its first save. Every role's case shares the
+ * world, and the fixed attempt key makes a later case's save the same one.
+ */
+async function giveAccountingItsFirstSave({ world }: SurfaceContext): Promise<void> {
+  const usual = [0, 1, 2, 3, 4, 6];
+  const { settings, accounts } = accountingWrite(
+    {
+      adviser: '1234',
+      client: '123',
+      chart: 'SKR03',
+      reversal: 'general_reversal',
+      length: '4',
+      month: '1',
+      from: '2026-01-01',
+      accounts: invoiceCases.map((_, i) => ({ number: usual.includes(i) ? String(8000 + i) : '', key: '' })),
+    },
+    { customer_payments_from: null, supplier_payments_from: null, supplier_invoices_from: null },
+    [],
+  );
+  await createAdminClient()
+    .rpc('save_accounting_mapping', {
+      p_actor_id: world.users.admin.id,
+      p_organization_id: world.orgId,
+      p_expected_version: 0,
+      p_attempt_key: '40000000-0000-4000-8000-000000001660',
+      p_settings: settings,
+      p_accounts: accounts,
+    })
+    .throwOnError();
+}
+
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -73,6 +107,7 @@ export async function captureSkeletonGeometry(
   if (skeletonGeometryExcluded(capture.route)) return;
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
+  if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');
