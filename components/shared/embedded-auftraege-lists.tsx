@@ -4,14 +4,10 @@ import { useId, type ComponentProps, type ReactElement, type ReactNode } from 'r
 import { ChevronRight } from 'lucide-react';
 
 import { PlainButton } from '@/components/ui/plain-button';
+import { ACTIVE_FILTER_OPTIONS } from '@/components/auftraege/list/active-section-frame';
 import { FilterBar } from '@/components/auftraege/list/filter-bar';
 import { UnifiedAuftraegeTable } from '@/components/auftraege/list/unified-auftraege-table';
-import {
-  EMPTY_FILTER_STATE,
-  UNIFIED_STATUS_LABELS,
-  countActiveFilters,
-  type FilterState,
-} from '@/lib/jobs/unified-list';
+import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/jobs/unified-list';
 import { resolveAuftraegeSortColumn, type AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { cn } from '@/lib/utils';
@@ -22,13 +18,6 @@ import type {
   useEmbeddedAuftraegeSortHandlers,
 } from '@/components/shared/use-embedded-auftraege-state';
 import type { useEmbeddedAuftraegeMutations } from '@/components/shared/use-embedded-auftraege-mutations';
-
-const ACTIVE_FILTER_OPTIONS: { value: ActiveStatusFilter; label: string }[] = [
-  { value: 'alle', label: 'Alle' },
-  { value: 'not_started', label: UNIFIED_STATUS_LABELS.not_started },
-  { value: 'in_progress', label: UNIFIED_STATUS_LABELS.in_progress },
-  { value: 'interrupted', label: UNIFIED_STATUS_LABELS.interrupted },
-];
 
 /** Whether a section's search or filters narrow it, so its empty state offers their reset. */
 function narrows(search: string, filters: FilterState): boolean {
