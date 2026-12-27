@@ -83,8 +83,7 @@ function dayCellHeader(props: MonthDayCellProps, openDay: () => void): React.JSX
       {label && (
         <span
           data-calendar-holiday=""
-          className="truncate text-xs text-calendar-holiday-foreground"
-          title={label}
+          className="pointer-events-none truncate text-xs text-calendar-holiday-foreground"
         >
           {label}
         </span>

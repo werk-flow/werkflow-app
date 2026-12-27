@@ -37,6 +37,7 @@ const migratedReaders: Record<string, readonly string[]> = {
   'components/zeiterfassung/time-correction-requests.tsx': ['getTimeCorrectionRequests'],
   'components/zeiterfassung/use-time-correction-dialog.ts': ['getTimeCorrectionFormOptions'],
   'components/zeiterfassung/entry-history.tsx': ['getTimeEntries', 'getProfilesByIds'],
+  'components/zeiterfassung/pending-approvals-cards.tsx': ['getPendingSessionDetails'],
   'components/zeiterfassung/pending-approvals.tsx': ['getPendingSessions', 'getPendingChangeRequests'],
   'components/auftraege/job-detail/job-detail-content.tsx': ['getTimeEntriesForJob'],
   'components/auftraege/job-detail/job-dispatch-section.tsx': ['getJobDispatchCards'],

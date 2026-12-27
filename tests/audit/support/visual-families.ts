@@ -545,7 +545,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'employee',
     covers: ['/einstellungen/profil'],
     route: fixed('/einstellungen/profil'),
-    heading: 'Einstellungen',
+    heading: 'Profil',
   },
 ];
 

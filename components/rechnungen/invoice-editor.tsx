@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useBanner } from '@/components/ui/banner';
 import { ErrorText } from '@/components/ui/error-text';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { saveInvoiceDraft } from '@/lib/invoices/actions';
@@ -21,7 +22,7 @@ import {
 } from '@/lib/invoices/draft-form';
 import type { IssueFinding } from '@/lib/invoices/issue-model';
 import type { DraftAction } from '@/lib/invoices/release';
-import type { InvoiceDetail, InvoiceWorkKind } from '@/lib/invoices/types';
+import { INVOICE_WORK_TABLES, type InvoiceDetail } from '@/lib/invoices/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { InvoiceCatalogLine } from './invoice-catalog-line';
 import { INVOICE_FAILURE_MESSAGES } from './invoice-failure-messages';
@@ -30,12 +31,6 @@ import { InvoiceLinesFields } from './invoice-lines-fields';
 import { SubmitInvoiceButton } from './invoice-release';
 import { InvoiceTermsFields, InvoiceTextFields } from './invoice-terms-fields';
 import { InvoiceTotals } from './invoice-totals';
-
-const WORK_TABLES = {
-  job: 'jobs',
-  project: 'projects',
-  service_case: 'service_cases',
-} as const satisfies Record<InvoiceWorkKind, string>;
 
 const SAVE_FAILED = INVOICE_FAILURE_MESSAGES.save_failed ?? '';
 
@@ -56,12 +51,12 @@ function liveAmounts(form: DraftForm): DraftAmounts | null {
  * keystroke through the invoice core; „Speichern“ sends the whole draft, and
  * the server computes and stores the amounts again. Another session's save
  * shows here at once while nothing is typed; with own changes it asks for a
- * reload, and a save from the older version is refused. An issued invoice
- * shows the same fields, none of them editable, and so does a draft that
- * waits for release. `action` says what a draft offers its caller
- * (lib/invoices/release.ts). A change of status, or into or out of a waiting
- * draft, mounts a new editor: an answer the draft's editor still waits for,
- * such as a catalog line, lands on nothing.
+ * reload, and a save from the older version is refused. A draft that waits
+ * for release shows the same fields, none of them editable. `action` says
+ * what a draft offers its caller (lib/invoices/release.ts). A change into or
+ * out of a waiting draft mounts a new editor: an answer the draft's editor
+ * still waits for, such as a catalog line, lands on nothing. An issued invoice
+ * is a record (invoice-record.tsx) and never comes here.
  */
 export function InvoiceEditor({
   invoice,
@@ -72,9 +67,7 @@ export function InvoiceEditor({
 }) {
   // Between „Ausstellen“ and „Zur Freigabe vorlegen“ the editor stays, with what is typed in it.
   const waiting = action === 'release' || action === 'waiting';
-  return (
-    <InvoiceEditorForm key={`${invoice.id}:${invoice.status}:${waiting}`} invoice={invoice} action={action} />
-  );
+  return <InvoiceEditorForm key={`${invoice.id}:${waiting}`} invoice={invoice} action={action} />;
 }
 
 function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action: DraftAction }) {
@@ -87,8 +80,10 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
   // What the last „Ausstellen“ found at fault; the draft stays a draft.
   const [findings, setFindings] = useState<IssueFinding[]>([]);
   const { run, isPending } = usePendingTask();
-  // An issued invoice, and a draft that waits for release, shows its fields read only.
-  const readOnly = invoice.status !== 'entwurf' || action === 'release' || action === 'waiting';
+  // A draft that waits for release shows its fields read only.
+  const readOnly = action === 'release' || action === 'waiting';
+  // The server's HTML shows the fields before this script runs. React drops a text typed until then.
+  const hydrated = useHydrated();
   const pending = isPending || readOnly;
 
   const parsed = parseDraftForm(form);
@@ -124,7 +119,7 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
   };
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-8">
+    <form onSubmit={submit} noValidate inert={!hydrated} className="space-y-8">
       <IssueFindings findings={findings} />
       {draft.newerElsewhere && (
         <StaleNotice
@@ -140,12 +135,12 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
         amounts={amounts}
         errors={errors}
         disabled={pending}
-        issued={readOnly}
+        readOnly={readOnly}
       />
       <InvoiceTotals amounts={amounts} />
       <InvoiceTermsFields form={form} onChange={setForm} errors={errors} disabled={pending} />
       <InvoiceTextFields form={form} onChange={setForm} disabled={pending} />
-      {invoice.status === 'entwurf' && action !== 'waiting' && (
+      {action !== 'waiting' && (
         <DraftActions
           invoice={{ ...invoice, version: draft.baseVersion }}
           unsaved={draft.dirty}
@@ -159,21 +154,21 @@ function InvoiceEditorForm({ invoice, action }: { invoice: InvoiceDetail; action
   );
 }
 
-/** The lines with their amounts. A draft adds an empty or a catalog line; an issued invoice adds none. */
+/** The lines with their amounts. A draft adds an empty or a catalog line; one that waits for release adds none. */
 function EditorLines({
   form,
   setForm,
   amounts,
   errors,
   disabled,
-  issued,
+  readOnly,
 }: {
   form: DraftForm;
   setForm: (next: DraftForm | ((current: DraftForm) => DraftForm)) => void;
   amounts: DraftAmounts | null;
   errors: Record<string, string | undefined>;
   disabled: boolean;
-  issued: boolean;
+  readOnly: boolean;
 }) {
   const [nextKey, setNextKey] = useState(0);
   return (
@@ -188,9 +183,9 @@ function EditorLines({
         }}
         errors={errors}
         disabled={disabled}
-        issued={issued}
+        readOnly={readOnly}
       />
-      {!issued && (
+      {!readOnly && (
         <InvoiceCatalogLine
           onAdd={(line) => setForm((current) => ({ ...current, lines: [...current.lines, line] }))}
           disabled={disabled}
@@ -209,7 +204,7 @@ function EditorLines({
 function useDraftState(invoice: InvoiceDetail) {
   // The facts show the customer's and recipient's names and the work's label, which other sessions change.
   useRealtimeRouterRefresh({
-    tables: ['invoices', 'clients', ...(invoice.work ? [WORK_TABLES[invoice.work.kind]] : [])],
+    tables: ['invoices', 'clients', ...(invoice.work ? [INVOICE_WORK_TABLES[invoice.work.kind]] : [])],
   });
   const [form, setFormState] = useState(() => draftFormOf(invoice));
   const [baseVersion, setBaseVersion] = useState(invoice.version);

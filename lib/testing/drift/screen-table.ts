@@ -94,7 +94,7 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'employee-zeitkonto': list(),
   'admin-perioden': list(),
   'admin-periode': record(),
-  'admin-zeiterfassung-einstellungen': form,
+  'admin-zeiterfassung-einstellungen': list('formular'),
   'admin-ki-start': chatStart,
   'buero-ki-start': chatStart,
   'employee-ki-start': chatStart,

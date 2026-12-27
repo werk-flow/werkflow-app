@@ -313,6 +313,16 @@ test.describe('month on touch screens', () => {
     });
   }
 
+  test('the label of a closure day takes no press of its own and shows its full text on hover', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByRole('button', { name: 'Mit Abwesenheit' }).click();
+    const day = monthCell(page, '2026-06-17');
+    await expect(day.getByText('Betriebsruhe', { exact: true })).toHaveCSS('pointer-events', 'none');
+    await expect(day).toHaveAttribute('title', 'Betriebsruhe');
+  });
+
   test('at 768 the office can plan without hover and employees see no planning control', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
     await expect(card(page, 'Monatsauftrag')).toBeVisible();

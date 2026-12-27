@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Locator } from '@playwright/test';
 import type { TestUser, TestWorld } from '../../golden/support/world';
 import type { AcceptanceSet, CaptureSpec } from './acceptance-rounds';
+import type { StandaloneCapture } from './acceptance-standalone';
 import type { SurfaceDestination } from './surface-routes';
 
 /**
@@ -40,7 +41,7 @@ export type SetCapture = CaptureSpec & {
   account?: (world: TestWorld) => Promise<{ user: TestUser; organizationId: string }>;
 };
 
-export type OpenSet = AcceptanceSet<SetCapture>;
+export type OpenSet = AcceptanceSet<SetCapture> & { standalone: readonly StandaloneCapture[] };
 
 /** The directory of the set files, which selection reads as inputs of every group that reaches this module. */
 const ACCEPTANCE_SET_DIRECTORY = join(__dirname, 'acceptance-sets');

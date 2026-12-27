@@ -189,6 +189,7 @@ export async function createInventoryLocation(input: {
 
 export function createSupabaseBrowserClient() {
   return {
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }),
     auth: {
       // The browser's session, as the time outbox reads it before a send or a sign-out question.
       getSession: async () => ({

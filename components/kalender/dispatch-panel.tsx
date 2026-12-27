@@ -11,18 +11,9 @@ import { useCallback } from 'react';
 
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
 import { SectionError } from '@/components/ui/section-error';
-import { Skeleton } from '@/components/ui/skeleton';
 import type { DispatchOverview } from '@/lib/dispatch/types';
 import { DispatchPanelBatchForm, DispatchPanelBatchPreviewDetails } from './dispatch-panel-batch';
 import { DispatchPanelOccurrences } from './dispatch-panel-occurrences';
@@ -41,21 +32,6 @@ import { useDispatchPanelOverview } from './use-dispatch-panel-overview';
 
 type DispatchPanelOverview = ReturnType<typeof useDispatchPanelOverview>;
 type RowBusy = ReturnType<typeof useBusyIds>;
-
-/** The list's placeholder until the first overview arrives. */
-function DispatchPanelLoading(): React.JSX.Element {
-  return (
-    <div className="space-y-2" role="status" aria-busy="true">
-      <span className="sr-only">Einsätze werden geladen …</span>
-      <div aria-hidden="true" className="space-y-2">
-        <Skeleton className="h-4 w-44" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-      </div>
-    </div>
-  );
-}
 
 /** The scrolling list: its load state, then challenges, occurrences, unscheduled jobs and travel notes. */
 function DispatchPanelList({
@@ -78,9 +54,8 @@ function DispatchPanelList({
   batch: ReturnType<typeof useDispatchPanelBatch>;
 }): React.JSX.Element {
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-4">
-      {loadError && <SectionError title={loadError} onRetry={() => void retry()} />}
-      {!overview && !loadError && <DispatchPanelLoading />}
+    <div className="flex-1 overflow-y-auto p-4 wrap-anywhere">
+      {loadError && <SectionError title={loadError} onRetry={retry} />}
 
       <StaleRegion stale={isStale} onRetry={retry} className="space-y-5">
         {openChallenges.length > 0 && (
@@ -91,7 +66,9 @@ function DispatchPanelList({
           />
         )}
 
-        <DispatchPanelOccurrences overview={overview} rowBusy={rowBusy} dialogs={dialogs} batch={batch} />
+        {!loadError && (
+          <DispatchPanelOccurrences overview={overview} rowBusy={rowBusy} dialogs={dialogs} batch={batch} />
+        )}
 
         {overview && overview.unscheduledJobs.length > 0 && (
           <DispatchPanelUnscheduledJobs
@@ -133,15 +110,7 @@ function useDispatchRowSettling(
   return { afterMutation, settleRow };
 }
 
-export function DispatchPanel({
-  onClose,
-  onChanged,
-  primaryHeaderHeight = 76,
-}: {
-  onClose: () => void;
-  onChanged?: () => void;
-  primaryHeaderHeight?: number;
-}) {
+export function DispatchPanel({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
   const { showBanner } = useBanner();
   // Row-scoped settle indicator: after a dialog action succeeds, the row it
   // belongs to shows InlinePending until the authoritative re-read lands.
@@ -164,14 +133,14 @@ export function DispatchPanel({
       aria-label="Einsätze"
       tabIndex={-1}
       // `pb-20` keeps the list end and the batch form's submit clear of the clock button.
-      className={`fixed right-0 top-0 bottom-0 ${CALENDAR_LAYER_CLASS.panel} flex w-full max-w-md flex-col border-l bg-background pb-20 shadow-pop outline-none animate-in slide-in-from-right duration-200`}
+      className={`${CALENDAR_LAYER_CLASS.panel} flex w-96 max-w-full shrink-0 flex-col border-l bg-background pb-20 outline-none animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-pop`}
     >
       <DispatchPanelHeader
         overview={overview}
         batchMode={batchMode}
         onToggleBatchMode={batch.toggleBatchMode}
         onClose={onClose}
-        primaryHeaderHeight={primaryHeaderHeight}
+        stale={isStale}
       />
 
       <DispatchPanelList
@@ -185,35 +154,31 @@ export function DispatchPanel({
         batch={batch}
       />
 
-      {batchMode && <DispatchPanelBatchForm batch={batch} />}
+      {batchMode && <DispatchPanelBatchForm batch={batch} stale={isStale} />}
 
       {batchPreview && (
-        <Dialog open onOpenChange={(open) => !open && setBatchPreview(null)} pending={isBatchWorking}>
-          <DialogContent size="md">
-            <DialogHeader>
-              <DialogTitle>Verschiebung prüfen</DialogTitle>
-              <DialogDescription>
-                {batchPreview.itemCount} Besuch
-                {batchPreview.itemCount === 1 ? '' : 'e'} werden gemeinsam verschoben. Die Änderung erfolgt
-                vollständig oder gar nicht.
-              </DialogDescription>
-            </DialogHeader>
-            <DispatchPanelBatchPreviewDetails batchPreview={batchPreview} />
-            <ErrorText>{batchError}</ErrorText>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setBatchPreview(null)} disabled={isBatchWorking}>
-                Abbrechen
-              </Button>
-              <Button
-                pending={isBatchWorking}
-                disabled={isBatchWorking}
-                onClick={() => void runBatchCommit()}
-              >
-                Jetzt verschieben
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <DialogLayout
+          open
+          size="md"
+          onOpenChange={(open) => !open && setBatchPreview(null)}
+          title="Verschiebung prüfen"
+          description={`${batchPreview.itemCount} Besuch${batchPreview.itemCount === 1 ? '' : 'e'} werden gemeinsam verschoben. Die Änderung erfolgt vollständig oder gar nicht.`}
+          state={{
+            kind: 'ready',
+            content: (
+              <div className="space-y-4">
+                <DispatchPanelBatchPreviewDetails batchPreview={batchPreview} />
+                <ErrorText>{batchError}</ErrorText>
+              </div>
+            ),
+            action: {
+              cancel: true,
+              label: 'Jetzt verschieben',
+              pending: isBatchWorking,
+              onClick: () => void runBatchCommit(),
+            },
+          }}
+        />
       )}
 
       <DispatchPanelRowDialogs dialogs={dialogs} settleRow={settleRow} />

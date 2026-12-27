@@ -5,7 +5,7 @@ import 'server-only';
 
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { employmentOf, type EmploymentRow, isEmployedBetween } from '@/lib/personnel/employment';
-import { hasUnclosedLegacySequence } from '@/lib/time-accounts/legacy-projection';
+import { legacyBookingGaps } from '@/lib/time-accounts/legacy-projection';
 import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { hasScheduleTargets, roundSecondsToMinutes } from './calculation';
 import type { UncomputedResultCause } from './period-results';
@@ -117,7 +117,8 @@ function pushEmployeeSourceIntegrityFindings(
       explanation: { startedAt: openSession.started_at },
     });
   const effectiveEmployeeEntries = entriesByEmployee.get(employee.id) ?? [];
-  if (hasUnclosedLegacySequence(effectiveEmployeeEntries, input.shared.endInstant))
+  const { missingStart, missingEnd } = legacyBookingGaps(effectiveEmployeeEntries, input.shared);
+  if (missingStart || missingEnd)
     findingPayload.push({
       employee_record_id: employee.id,
       local_date: null,
