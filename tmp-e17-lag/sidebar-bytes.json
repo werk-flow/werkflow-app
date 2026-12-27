@@ -1,0 +1,390 @@
+{
+  "build": "ccd0c252-d24f-436b-b84f-9e4291693329",
+  "common": [
+    "static/chunks/2ez-uws2cn11o.js",
+    "static/chunks/3haj3eirdtxqg.js",
+    "static/chunks/10jy7jz7s5qim.js",
+    "static/chunks/31wzn5eigzmi3.js",
+    "static/chunks/0e8pw5fkmchhr.js",
+    "static/chunks/0pi1w3ru_ocx3.js",
+    "static/chunks/0sbqenkszl7k4.js",
+    "static/chunks/0if2nwnlrr9a4.js",
+    "static/chunks/29aee5fuggw6t.js",
+    "static/chunks/2xn7q7dvrx2it.js",
+    "static/chunks/0kt0-p9yokgtu.js",
+    "static/chunks/1bikig47faefu.js",
+    "static/chunks/43t-mjjdw1njv.js",
+    "static/chunks/2itr--n4wid9u.js",
+    "static/chunks/2kf1r8tzx87la.js"
+  ],
+  "rows": [
+    {
+      "href": "/ki",
+      "file": "ki/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 2,
+        "bytes": 16429,
+        "list": [
+          "static/chunks/281s6ukf34dh1.js",
+          "static/chunks/44es-z75u56qy.js"
+        ]
+      },
+      "withModules": {
+        "count": 6,
+        "bytes": 83149,
+        "list": [
+          "static/chunks/0jhp-tm-nv7ou.js",
+          "static/chunks/281s6ukf34dh1.js",
+          "static/chunks/2fno3fjbq0e21.js",
+          "static/chunks/2i0xza6tz4udy.js",
+          "static/chunks/3mqfs013wm0db.js",
+          "static/chunks/44es-z75u56qy.js"
+        ]
+      }
+    },
+    {
+      "href": "/kalender",
+      "file": "kalender/page_client-reference-manifest.js",
+      "entry": {
+        "count": 2,
+        "bytes": 15812,
+        "list": [
+          "static/chunks/0igquomcks4rq.js",
+          "static/chunks/3qzb23yihlogf.js"
+        ]
+      },
+      "withModules": {
+        "count": 11,
+        "bytes": 201704,
+        "list": [
+          "static/chunks/0i16d1167yujq.js",
+          "static/chunks/0igquomcks4rq.js",
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/1-r-oi5ct54zc.js",
+          "static/chunks/22obnpr7b0ox_.js",
+          "static/chunks/2imaqxwk1kry9.js",
+          "static/chunks/2n35knstpq6ky.js",
+          "static/chunks/32vwdqpex5vxl.js",
+          "static/chunks/37vhbl8otqp49.js",
+          "static/chunks/3qzb23yihlogf.js",
+          "static/chunks/44lfsmouyqp9x.js"
+        ]
+      }
+    },
+    {
+      "href": "/dokumente",
+      "file": "dokumente/page_client-reference-manifest.js",
+      "entry": {
+        "count": 1,
+        "bytes": 14812,
+        "list": [
+          "static/chunks/33a-3cs6xd7to.js"
+        ]
+      },
+      "withModules": {
+        "count": 7,
+        "bytes": 138887,
+        "list": [
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/1o2af3mvjw_q4.js",
+          "static/chunks/1vhfrg4uqgcku.js",
+          "static/chunks/2ov_2fmqfxw28.js",
+          "static/chunks/33a-3cs6xd7to.js",
+          "static/chunks/3kj5j-iexlca2.js",
+          "static/chunks/3o_36o19mpf_r.js"
+        ]
+      }
+    },
+    {
+      "href": "/rechnungen",
+      "file": "rechnungen/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 2,
+        "bytes": 12427,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/1zgglknj7fkz-.js"
+        ]
+      },
+      "withModules": {
+        "count": 5,
+        "bytes": 51449,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/03-xrdimvk96i.js",
+          "static/chunks/17m3taun_sxuu.js",
+          "static/chunks/1zgglknj7fkz-.js",
+          "static/chunks/2l8-9t358v2mw.js"
+        ]
+      }
+    },
+    {
+      "href": "/anfragen",
+      "file": "anfragen/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 2,
+        "bytes": 12253,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/3x-45tqjpbr_z.js"
+        ]
+      },
+      "withModules": {
+        "count": 8,
+        "bytes": 89101,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/0522ovhqz4c46.js",
+          "static/chunks/0og7epl2rfn_8.js",
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/1_4b59n-7kdcw.js",
+          "static/chunks/2_a-t38otwpck.js",
+          "static/chunks/2y7inn5brgxmp.js",
+          "static/chunks/3x-45tqjpbr_z.js"
+        ]
+      }
+    },
+    {
+      "href": "/angebote",
+      "file": "angebote/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 1,
+        "bytes": 10331,
+        "list": [
+          "static/chunks/0w5p3syevem85.js"
+        ]
+      },
+      "withModules": {
+        "count": 5,
+        "bytes": 49495,
+        "list": [
+          "static/chunks/0w5p3syevem85.js",
+          "static/chunks/11qanf_ahjoi4.js",
+          "static/chunks/13iv0kv0qk84m.js",
+          "static/chunks/30sps4j3fj0bh.js",
+          "static/chunks/34984ca0u3ovw.js"
+        ]
+      }
+    },
+    {
+      "href": "/zeiterfassung",
+      "file": "zeiterfassung/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 1,
+        "bytes": 8937,
+        "list": [
+          "static/chunks/1i6stfl686e68.js"
+        ]
+      },
+      "withModules": {
+        "count": 4,
+        "bytes": 48437,
+        "list": [
+          "static/chunks/1i6stfl686e68.js",
+          "static/chunks/1ykz4d4gcz25i.js",
+          "static/chunks/2cf1pddu_kv7f.js",
+          "static/chunks/378dn0nh0yy2n.js"
+        ]
+      }
+    },
+    {
+      "href": "/qualifikationen",
+      "file": "qualifikationen/page_client-reference-manifest.js",
+      "entry": {
+        "count": 1,
+        "bytes": 7122,
+        "list": [
+          "static/chunks/0ujqa8-hnn2l4.js"
+        ]
+      },
+      "withModules": {
+        "count": 3,
+        "bytes": 21878,
+        "list": [
+          "static/chunks/01lbi-nkg2emk.js",
+          "static/chunks/0ujqa8-hnn2l4.js",
+          "static/chunks/29ai9t91m_5su.js"
+        ]
+      }
+    },
+    {
+      "href": "/mitarbeiter",
+      "file": "mitarbeiter/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 1,
+        "bytes": 6774,
+        "list": [
+          "static/chunks/2vtyktzmzex39.js"
+        ]
+      },
+      "withModules": {
+        "count": 6,
+        "bytes": 99758,
+        "list": [
+          "static/chunks/0j7vp5gym37pd.js",
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/2913c2vqn14e5.js",
+          "static/chunks/2vtyktzmzex39.js",
+          "static/chunks/2y6zkq7hewr91.js",
+          "static/chunks/3nsanfrvhsrve.js"
+        ]
+      }
+    },
+    {
+      "href": "/inventar",
+      "file": "inventar/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 9,
+        "bytes": 133018,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/1hxfuau6u0r_d.js",
+          "static/chunks/23v5ly07p-qd_.js",
+          "static/chunks/29xhmat2cv22n.js",
+          "static/chunks/2ca4x03gg4b53.js",
+          "static/chunks/2lo75xtvxx_cf.js",
+          "static/chunks/3-c53npgm4jio.js",
+          "static/chunks/3m5v0vi0dyk86.js"
+        ]
+      }
+    },
+    {
+      "href": "/auftraege",
+      "file": "auftraege/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 6,
+        "bytes": 92190,
+        "list": [
+          "static/chunks/0_9i_lo6ckuow.js",
+          "static/chunks/0ak4zgbl5nems.js",
+          "static/chunks/0oo2m2z4d74j-.js",
+          "static/chunks/0w3jdqm9ont8a.js",
+          "static/chunks/0xt4496dmxu0a.js",
+          "static/chunks/1fhbwvt9pz6py.js"
+        ]
+      }
+    },
+    {
+      "href": "/kunden",
+      "file": "kunden/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 4,
+        "bytes": 47638,
+        "list": [
+          "static/chunks/00kotgnp5ftxs.js",
+          "static/chunks/0ka5586x3ccdb.js",
+          "static/chunks/22mbpi3g8cjxk.js",
+          "static/chunks/30bsmiuptjavq.js"
+        ]
+      }
+    },
+    {
+      "href": "/dashboard",
+      "file": "dashboard/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 4,
+        "bytes": 44161,
+        "list": [
+          "static/chunks/05_hkzaynr2b7.js",
+          "static/chunks/22obnpr7b0ox_.js",
+          "static/chunks/2cywja7hr3vgw.js",
+          "static/chunks/44dkrl9897kl0.js"
+        ]
+      }
+    },
+    {
+      "href": "/arbeitsvorlagen",
+      "file": "arbeitsvorlagen/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 3,
+        "bytes": 41765,
+        "list": [
+          "static/chunks/02nmonrc21dvw.js",
+          "static/chunks/3amuo4j4zcwik.js",
+          "static/chunks/3lpv860pp6949.js"
+        ]
+      }
+    },
+    {
+      "href": "/service/faelle",
+      "file": "service/faelle/(page)/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 5,
+        "bytes": 40733,
+        "list": [
+          "static/chunks/34984ca0u3ovw.js",
+          "static/chunks/34ek5td1rjciz.js",
+          "static/chunks/3ttvx0ycrc148.js",
+          "static/chunks/3y88dcm71aj7s.js",
+          "static/chunks/43-rpq_30twsj.js"
+        ]
+      }
+    },
+    {
+      "href": "/aufgaben",
+      "file": "aufgaben/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 4,
+        "bytes": 31931,
+        "list": [
+          "static/chunks/01ell5txal56i.js",
+          "static/chunks/2aigqf9gisylt.js",
+          "static/chunks/2fw8trvonac88.js",
+          "static/chunks/2xgj_y_1hueyq.js"
+        ]
+      }
+    },
+    {
+      "href": "/kennzahlen",
+      "file": "kennzahlen/page_client-reference-manifest.js",
+      "entry": {
+        "count": 0,
+        "bytes": 0,
+        "list": []
+      },
+      "withModules": {
+        "count": 1,
+        "bytes": 601,
+        "list": [
+          "static/chunks/0m-bqbbz1b6r6.js"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,2678 @@
+{
+  "buildId": "ccd0c252-d24f-436b-b84f-9e4291693329",
+  "runs": [
+    {
+      "metadata": {
+        "cpu": "QEMU Virtual CPU version 2.5+",
+        "cores": 16,
+        "build": "204c9d9e5831ee7a02249aa35dee0dd8a1a13326",
+        "seed": "ensureTypicalProfile",
+        "viewport": "1280x900",
+        "date": "2026-12-27T02:58:57.786Z"
+      },
+      "rows": [
+        {
+          "role": "admin",
+          "href": "/dashboard",
+          "label": "Start",
+          "load": 6.91,
+          "samples": [
+            {
+              "first": 48.39999961853027,
+              "usable": 455.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 66.19999980926514,
+              "usable": 233.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 48.90000009536743,
+              "usable": 452.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 48.89999961853027,
+              "usable": 420.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 49.40000009536743,
+              "usable": 424.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 90.40000009536743,
+            "usable": 266.80000019073486,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/aufgaben",
+          "label": "Aufgaben",
+          "load": 6.48,
+          "samples": [
+            {
+              "first": 41.69999980926514,
+              "usable": 339.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36.40000009536743,
+              "usable": 47.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 29.40000009536743,
+              "usable": 330.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 27.800000190734863,
+              "usable": 331.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 28.90000009536743,
+              "usable": 328.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 25.199999809265137,
+            "usable": 332.3999996185303,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/ki",
+          "label": "WerkFlow KI",
+          "load": 5.98,
+          "samples": [
+            {
+              "first": 62.40000009536743,
+              "usable": 347.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 72.5,
+              "usable": 361.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 39.40000009536743,
+              "usable": 332.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 51.10000038146973,
+              "usable": 398,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 210.59999990463257,
+              "usable": 723.9000000953674,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 302,
+            "usable": 375.30000019073486,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/auftraege",
+          "label": "Aufträge",
+          "load": 7.02,
+          "samples": [
+            {
+              "first": 84.10000038146973,
+              "usable": 308.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 48.09999990463257,
+              "usable": 258.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 105.30000019073486,
+              "usable": 420.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 167,
+              "usable": 457.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 68.80000019073486,
+              "usable": 340.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 511.40000009536743,
+            "usable": 1049,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/kalender",
+          "label": "Kalender",
+          "load": 8.34,
+          "samples": [
+            {
+              "first": 66.80000019073486,
+              "usable": 466.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 38.60000038146973,
+              "usable": 480.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 76.69999980926514,
+              "usable": 463.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 62.5,
+              "usable": 462.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 54,
+              "usable": 426.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 284.7999997138977,
+            "usable": 427,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/service/faelle",
+          "label": "Service",
+          "load": 7.76,
+          "samples": [
+            {
+              "first": 41.5,
+              "usable": 55.89999961853027,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 43.40000009536743,
+              "usable": 337.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 31.600000381469727,
+              "usable": 331.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 52.5,
+              "usable": 84.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 46,
+              "usable": 339.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 137.40000009536743,
+            "usable": 172.40000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/anfragen",
+          "label": "Anfragen",
+          "load": 7.46,
+          "samples": [
+            {
+              "first": 55.09999990463257,
+              "usable": 102.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 35.40000009536743,
+              "usable": 340.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 46.10000038146973,
+              "usable": 82.60000038146973,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 49.5,
+              "usable": 86.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 42.69999980926514,
+              "usable": 89.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 127.2000002861023,
+            "usable": 424.2000002861023,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/angebote",
+          "label": "Angebote",
+          "load": 7.89,
+          "samples": [
+            {
+              "first": 45.69999980926514,
+              "usable": 80.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 58.90000009536743,
+              "usable": 346.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 89.80000019073486,
+              "usable": 138.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 45,
+              "usable": 87.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 50.90000009536743,
+              "usable": 99.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 201.40000009536743,
+            "usable": 201.40000009536743,
+            "skeleton": false,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/rechnungen",
+          "label": "Rechnungen",
+          "load": 7.78,
+          "samples": [
+            {
+              "first": 42,
+              "usable": 87.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 37.30000019073486,
+              "usable": 327.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 88.19999980926514,
+              "usable": 119.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 38,
+              "usable": 74.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 51.40000009536743,
+              "usable": 365.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 156.10000038146973,
+            "usable": 185,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/zeiterfassung",
+          "label": "Zeiterfassung",
+          "load": 8.09,
+          "samples": [
+            {
+              "first": 112.5,
+              "usable": 481.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 75.90000009536743,
+              "usable": 479.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 45.69999980926514,
+              "usable": 403.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 31.700000286102295,
+              "usable": 421.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 69.7999997138977,
+              "usable": 429.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 47.59999990463257,
+            "usable": 457.5,
+            "skeleton": true,
+            "shift": 0.00015625000000000003,
+            "after": 0.00015625000000000003,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/mitarbeiter",
+          "label": "Mitarbeiter",
+          "load": 7.8,
+          "samples": [
+            {
+              "first": 57.19999980926514,
+              "usable": 436.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 47.09999990463257,
+              "usable": 436.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 62.09999990463257,
+              "usable": 448.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 68.80000019073486,
+              "usable": 468.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 42,
+              "usable": 413.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 153.59999990463257,
+            "usable": 553.8999996185303,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/qualifikationen",
+          "label": "Qualifikationen",
+          "load": 7.93,
+          "samples": [
+            {
+              "first": 37.5,
+              "usable": 334,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 47,
+              "usable": 357.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 96.09999990463257,
+              "usable": 139.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 34.39999961853027,
+              "usable": 54,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 35.700000286102295,
+              "usable": 63.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 163,
+            "usable": 470.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/kunden",
+          "label": "Kunden",
+          "load": 8.04,
+          "samples": [
+            {
+              "first": 39.30000019073486,
+              "usable": 219.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 68.10000038146973,
+              "usable": 345.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 148.40000009536743,
+              "usable": 410.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 99.90000009536743,
+              "usable": 387.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 107.5,
+              "usable": 358.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 113.30000019073486,
+            "usable": 308.6000003814697,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/inventar",
+          "label": "Inventar",
+          "load": 7.61,
+          "samples": [
+            {
+              "first": 53.90000009536743,
+              "usable": 346.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 58,
+              "usable": 112.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 88.2000002861023,
+              "usable": 146.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 80.19999980926514,
+              "usable": 362.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 85.30000019073486,
+              "usable": 142.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 157.90000009536743,
+            "usable": 454.7000002861023,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/dokumente",
+          "label": "Dokumente",
+          "load": 8.31,
+          "samples": [
+            {
+              "first": 90.09999990463257,
+              "usable": 228.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 99.7000002861023,
+              "usable": 190,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 122.69999980926514,
+              "usable": 213,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 47.40000009536743,
+              "usable": 152,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 54.5,
+              "usable": 135.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 281.1000003814697,
+            "usable": 567.5,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/arbeitsvorlagen",
+          "label": "Arbeitsvorlagen",
+          "load": 7.8,
+          "samples": [
+            {
+              "first": 26.59999990463257,
+              "usable": 342,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 35.90000009536743,
+              "usable": 335.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 41.59999990463257,
+              "usable": 81.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36,
+              "usable": 342.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36.5,
+              "usable": 340.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 241.19999980926514,
+            "usable": 276,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "admin",
+          "href": "/kennzahlen",
+          "label": "Wochenzahlen",
+          "load": 7.61,
+          "samples": [
+            {
+              "first": 58.59999990463257,
+              "usable": 329.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 77.5,
+              "usable": 136.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 73.89999961853027,
+              "usable": 168.39999961853027,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 52.40000009536743,
+              "usable": 341.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 73.30000019073486,
+              "usable": 143.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 232.5,
+            "usable": 310.19999980926514,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        }
+      ],
+      "batchStarts": [
+        "batch admin /dashboard 6.91 2026-12-27T02:59:29.050Z",
+        "batch admin /aufgaben 6.48 2026-12-27T02:59:40.686Z",
+        "batch admin /ki 5.98 2026-12-27T02:59:51.586Z",
+        "batch admin /auftraege 7.02 2026-12-27T03:00:07.201Z",
+        "batch admin /kalender 8.34 2026-12-27T03:00:21.950Z",
+        "batch admin /service/faelle 7.76 2026-12-27T03:00:34.750Z",
+        "batch admin /anfragen 7.46 2026-12-27T03:00:45.965Z",
+        "batch admin /angebote 7.89 2026-12-27T03:00:56.637Z",
+        "batch admin /rechnungen 7.78 2026-12-27T03:01:08.290Z",
+        "batch admin /zeiterfassung 8.09 2026-12-27T03:01:19.275Z",
+        "batch admin /mitarbeiter 7.8 2026-12-27T03:01:31.662Z",
+        "batch admin /qualifikationen 7.93 2026-12-27T03:01:44.254Z",
+        "batch admin /kunden 8.04 2026-12-27T03:01:55.545Z",
+        "batch admin /inventar 7.61 2026-12-27T03:02:07.984Z",
+        "batch admin /dokumente 8.31 2026-12-27T03:02:19.807Z",
+        "batch admin /arbeitsvorlagen 7.8 2026-12-27T03:02:31.087Z",
+        "batch admin /kennzahlen 7.61 2026-12-27T03:02:42.139Z"
+      ],
+      "seed": {
+        "employeeRecords": 10,
+        "customers": 1000,
+        "jobs": 2500,
+        "equipment": 900,
+        "pendingSubmissions": 5,
+        "occurrences": 2041,
+        "assignments": 2245,
+        "timeEntries": 132,
+        "window": {
+          "from": "2026-05-31",
+          "to": "2026-07-13",
+          "days": 44
+        },
+        "workdays": 31
+      }
+    },
+    {
+      "metadata": {
+        "cpu": "QEMU Virtual CPU version 2.5+",
+        "cores": 16,
+        "build": "204c9d9e5831ee7a02249aa35dee0dd8a1a13326",
+        "seed": "ensureTypicalProfile",
+        "viewport": "1280x900",
+        "date": "2026-12-27T03:03:04.530Z"
+      },
+      "rows": [
+        {
+          "role": "buero",
+          "href": "/dashboard",
+          "label": "Start",
+          "load": 5.36,
+          "samples": [
+            {
+              "first": 46.5,
+              "usable": 451.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 47.200000286102295,
+              "usable": 433.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 46.59999990463257,
+              "usable": 413.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 46.69999980926514,
+              "usable": 435.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 47.09999990463257,
+              "usable": 444.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 96.19999980926514,
+            "usable": 507.69999980926514,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/aufgaben",
+          "label": "Aufgaben",
+          "load": 5.41,
+          "samples": [
+            {
+              "first": 57.200000286102295,
+              "usable": 76.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 35.09999990463257,
+              "usable": 336.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 53.5,
+              "usable": 351.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 42.19999980926514,
+              "usable": 341.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 57.30000019073486,
+              "usable": 90.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 26.90000009536743,
+            "usable": 329.1000003814697,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/ki",
+          "label": "WerkFlow KI",
+          "load": 6.61,
+          "samples": [
+            {
+              "first": 33.09999990463257,
+              "usable": 368.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 82.60000038146973,
+              "usable": 422.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 164.5,
+              "usable": 541.6999998092651,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 68,
+              "usable": 416.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 40,
+              "usable": 380,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 121.90000009536743,
+            "usable": 170,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/auftraege",
+          "label": "Aufträge",
+          "load": 6.45,
+          "samples": [
+            {
+              "first": 43.09999990463257,
+              "usable": 420.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36.90000009536743,
+              "usable": 442.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 50.09999990463257,
+              "usable": 178.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 91,
+              "usable": 317.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 48.200000286102295,
+              "usable": 206.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 165.19999980926514,
+            "usable": 460.19999980926514,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/kalender",
+          "label": "Kalender",
+          "load": 6.06,
+          "samples": [
+            {
+              "first": 70.40000009536743,
+              "usable": 470.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 34.700000286102295,
+              "usable": 437.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 59.40000009536743,
+              "usable": 470.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 69.40000009536743,
+              "usable": 455.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 49.90000009536743,
+              "usable": 455,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 219.7999997138977,
+            "usable": 409.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/service/faelle",
+          "label": "Service",
+          "load": 6.06,
+          "samples": [
+            {
+              "first": 46.799999713897705,
+              "usable": 62.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 45.39999961853027,
+              "usable": 336,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 45.59999990463257,
+              "usable": 70.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 46,
+              "usable": 77.10000038146973,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 42.30000019073486,
+              "usable": 77,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 220.09999990463257,
+            "usable": 240.40000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/anfragen",
+          "label": "Anfragen",
+          "load": 5.36,
+          "samples": [
+            {
+              "first": 60.69999980926514,
+              "usable": 114.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 38.40000009536743,
+              "usable": 65.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 28.299999713897705,
+              "usable": 71.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 36.10000038146973,
+              "usable": 70,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 32.40000009536743,
+              "usable": 79.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 178.2999997138977,
+            "usable": 211.69999980926514,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/angebote",
+          "label": "Angebote",
+          "load": 4.84,
+          "samples": [
+            {
+              "first": 39,
+              "usable": 69.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 31.5,
+              "usable": 326.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 111.09999990463257,
+              "usable": 134.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 232.5,
+              "usable": 274,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 49.10000038146973,
+              "usable": 397.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 156.59999990463257,
+            "usable": 193.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/rechnungen",
+          "label": "Rechnungen",
+          "load": 5.01,
+          "samples": [
+            {
+              "first": 50.5,
+              "usable": 344.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 52.59999990463257,
+              "usable": 86.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 52.80000019073486,
+              "usable": 339.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 45.799999713897705,
+              "usable": 78.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 39.39999961853027,
+              "usable": 88.39999961853027,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 235.09999990463257,
+            "usable": 235.09999990463257,
+            "skeleton": false,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/zeiterfassung",
+          "label": "Zeiterfassung",
+          "load": 6.17,
+          "samples": [
+            {
+              "first": 44.59999990463257,
+              "usable": 360,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 47.69999980926514,
+              "usable": 415.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 63.39999961853027,
+              "usable": 365.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 44.09999990463257,
+              "usable": 414.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 39.200000286102295,
+              "usable": 393,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 62.69999980926514,
+            "usable": 537.2999997138977,
+            "skeleton": true,
+            "shift": 0.00015625000000000003,
+            "after": 0.00015625000000000003,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/mitarbeiter",
+          "label": "Mitarbeiter",
+          "load": 5.83,
+          "samples": [
+            {
+              "first": 61.80000019073486,
+              "usable": 424.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 42.60000038146973,
+              "usable": 442.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 62.80000019073486,
+              "usable": 437.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 39.80000019073486,
+              "usable": 422.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 51.30000019073486,
+              "usable": 447.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 121.5,
+            "usable": 302.7999997138977,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/qualifikationen",
+          "label": "Qualifikationen",
+          "load": 6.37,
+          "samples": [
+            {
+              "first": 39.19999980926514,
+              "usable": 84.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 49.39999961853027,
+              "usable": 81,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 51.90000009536743,
+              "usable": 63,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36.299999713897705,
+              "usable": 323.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 25,
+              "usable": 326,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 189.5,
+            "usable": 217.19999980926514,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/kunden",
+          "label": "Kunden",
+          "load": 7.65,
+          "samples": [
+            {
+              "first": 38.5,
+              "usable": 214.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 34,
+              "usable": 210.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 86.39999961853027,
+              "usable": 235.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 75.89999961853027,
+              "usable": 383.2999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 64.10000038146973,
+              "usable": 269.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 190.2000002861023,
+            "usable": 447,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/inventar",
+          "label": "Inventar",
+          "load": 8.49,
+          "samples": [
+            {
+              "first": 164.30000019073486,
+              "usable": 230.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 73.40000009536743,
+              "usable": 127.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 59.5,
+              "usable": 109.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 50,
+              "usable": 98.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 61.89999961853027,
+              "usable": 106.39999961853027,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 158,
+            "usable": 447.90000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/dokumente",
+          "label": "Dokumente",
+          "load": 9.75,
+          "samples": [
+            {
+              "first": 49.19999980926514,
+              "usable": 111.89999961853027,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 137.40000009536743,
+              "usable": 221.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 68.69999980926514,
+              "usable": 168.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 68.19999980926514,
+              "usable": 161,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 56.69999980926514,
+              "usable": 334.3999996185303,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 225.59999990463257,
+            "usable": 225.59999990463257,
+            "skeleton": false,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "buero",
+          "href": "/arbeitsvorlagen",
+          "label": "Arbeitsvorlagen",
+          "load": 9.34,
+          "samples": [
+            {
+              "first": 30.300000190734863,
+              "usable": 335.1000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 38.40000009536743,
+              "usable": 371.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 35.09999990463257,
+              "usable": 373.19999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 35.30000019073486,
+              "usable": 336.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 28.90000009536743,
+              "usable": 362.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 166.5,
+            "usable": 233.90000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        }
+      ],
+      "batchStarts": [
+        "batch buero /dashboard 5.36 2026-12-27T03:03:33.575Z",
+        "batch buero /aufgaben 5.41 2026-12-27T03:03:45.156Z",
+        "batch buero /ki 6.61 2026-12-27T03:03:55.665Z",
+        "batch buero /auftraege 6.45 2026-12-27T03:04:08.417Z",
+        "batch buero /kalender 6.06 2026-12-27T03:04:20.521Z",
+        "batch buero /service/faelle 6.06 2026-12-27T03:04:33.146Z",
+        "batch buero /anfragen 5.36 2026-12-27T03:04:43.753Z",
+        "batch buero /angebote 4.84 2026-12-27T03:04:53.984Z",
+        "batch buero /rechnungen 5.01 2026-12-27T03:05:05.331Z",
+        "batch buero /zeiterfassung 6.17 2026-12-27T03:05:16.460Z",
+        "batch buero /mitarbeiter 5.83 2026-12-27T03:05:28.656Z",
+        "batch buero /qualifikationen 6.37 2026-12-27T03:05:40.818Z",
+        "batch buero /kunden 7.65 2026-12-27T03:05:52.049Z",
+        "batch buero /inventar 8.49 2026-12-27T03:06:04.395Z",
+        "batch buero /dokumente 9.75 2026-12-27T03:06:16.163Z",
+        "batch buero /arbeitsvorlagen 9.34 2026-12-27T03:06:27.246Z"
+      ],
+      "seed": {
+        "employeeRecords": 10,
+        "customers": 1000,
+        "jobs": 2500,
+        "equipment": 900,
+        "pendingSubmissions": 5,
+        "occurrences": 2041,
+        "assignments": 2245,
+        "timeEntries": 132,
+        "window": {
+          "from": "2026-05-31",
+          "to": "2026-07-13",
+          "days": 44
+        },
+        "workdays": 31
+      }
+    },
+    {
+      "metadata": {
+        "cpu": "QEMU Virtual CPU version 2.5+",
+        "cores": 16,
+        "build": "204c9d9e5831ee7a02249aa35dee0dd8a1a13326",
+        "seed": "ensureTypicalProfile",
+        "viewport": "1280x900",
+        "date": "2026-12-27T03:07:07.218Z"
+      },
+      "rows": [
+        {
+          "role": "employee",
+          "href": "/dashboard",
+          "label": "Heute",
+          "load": 7.25,
+          "samples": [
+            {
+              "first": 24.699999809265137,
+              "usable": 318.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 40.90000009536743,
+              "usable": 40.90000009536743,
+              "skeleton": false,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 25.799999713897705,
+              "usable": 325.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 26.200000286102295,
+              "usable": 41.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 33.09999990463257,
+              "usable": 43.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 69.59999990463257,
+            "usable": 81.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/aufgaben",
+          "label": "Aufgaben",
+          "load": 6.98,
+          "samples": [
+            {
+              "first": 46.5,
+              "usable": 59.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 26.59999990463257,
+              "usable": 329.3999996185303,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 21,
+              "usable": 324.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 26.40000009536743,
+              "usable": 43.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 30.699999809265137,
+              "usable": 56.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 27,
+            "usable": 333.40000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/ki",
+          "label": "WerkFlow KI",
+          "load": 6.75,
+          "samples": [
+            {
+              "first": 31.200000286102295,
+              "usable": 354.1000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 32.200000286102295,
+              "usable": 357.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 57.19999980926514,
+              "usable": 403.8999996185303,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 30.299999713897705,
+              "usable": 325.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 36.09999990463257,
+              "usable": 383.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 115.2000002861023,
+            "usable": 178.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/kalender",
+          "label": "Kalender",
+          "load": 6.81,
+          "samples": [
+            {
+              "first": 25.100000381469727,
+              "usable": 338.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 22.800000190734863,
+              "usable": 335.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 30.199999809265137,
+              "usable": 387.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 27,
+              "usable": 329.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 29.5,
+              "usable": 373.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 267.09999990463257,
+            "usable": 388.59999990463257,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/auftraege",
+          "label": "Meine Aufträge",
+          "load": 6.48,
+          "samples": [
+            {
+              "first": 31,
+              "usable": 376.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 30,
+              "usable": 369.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 26.09999990463257,
+              "usable": 370.8999996185303,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 31.40000009536743,
+              "usable": 378.7000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 25.90000009536743,
+              "usable": 344.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 114.19999980926514,
+            "usable": 141,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/zeiterfassung",
+          "label": "Zeiterfassung",
+          "load": 5.48,
+          "samples": [
+            {
+              "first": 34.5,
+              "usable": 379.69999980926514,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 30.59999990463257,
+              "usable": 381.5,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 30,
+              "usable": 344.90000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 35.39999961853027,
+              "usable": 406.09999990463257,
+              "skeleton": true,
+              "shift": 0.0004915364583333333,
+              "after": 0.0004915364583333333,
+              "blank": false,
+              "spinner": true
+            },
+            {
+              "first": 31.40000009536743,
+              "usable": 346.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": true
+            }
+          ],
+          "warmup": {
+            "first": 41.59999990463257,
+            "usable": 495.30000019073486,
+            "skeleton": true,
+            "shift": 0.016906249999999998,
+            "after": 0,
+            "blank": false,
+            "spinner": true
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/inventar",
+          "label": "Lager",
+          "load": 5.03,
+          "samples": [
+            {
+              "first": 29.300000190734863,
+              "usable": 325.59999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 27.799999713897705,
+              "usable": 323.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 34.80000019073486,
+              "usable": 341.40000009536743,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 19.300000190734863,
+              "usable": 315.6000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 51.200000286102295,
+              "usable": 67.80000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 94.5,
+            "usable": 392.5,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        },
+        {
+          "role": "employee",
+          "href": "/qualifikationen",
+          "label": "Qualifikationen",
+          "load": 5.62,
+          "samples": [
+            {
+              "first": 28.59999990463257,
+              "usable": 324.7999997138977,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 29.300000190734863,
+              "usable": 324.09999990463257,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 26.700000286102295,
+              "usable": 323.1000003814697,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 27.300000190734863,
+              "usable": 327.2000002861023,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            },
+            {
+              "first": 22.700000286102295,
+              "usable": 321.30000019073486,
+              "skeleton": true,
+              "shift": 0,
+              "after": 0,
+              "blank": false,
+              "spinner": false
+            }
+          ],
+          "warmup": {
+            "first": 109.2999997138977,
+            "usable": 127.90000009536743,
+            "skeleton": true,
+            "shift": 0,
+            "after": 0,
+            "blank": false,
+            "spinner": false
+          }
+        }
+      ],
+      "batchStarts": [
+        "batch employee /dashboard 7.25 2026-12-27T03:07:34.867Z",
+        "batch employee /aufgaben 6.98 2026-12-27T03:07:45.190Z",
+        "batch employee /ki 6.75 2026-12-27T03:07:54.753Z",
+        "batch employee /kalender 6.81 2026-12-27T03:08:05.123Z",
+        "batch employee /auftraege 6.48 2026-12-27T03:08:15.965Z",
+        "batch employee /zeiterfassung 5.48 2026-12-27T03:08:26.648Z",
+        "batch employee /inventar 5.03 2026-12-27T03:08:37.252Z",
+        "batch employee /qualifikationen 5.62 2026-12-27T03:08:47.636Z"
+      ],
+      "seed": {
+        "employeeRecords": 10,
+        "customers": 1000,
+        "jobs": 2500,
+        "equipment": 900,
+        "pendingSubmissions": 5,
+        "occurrences": 2041,
+        "assignments": 2245,
+        "timeEntries": 132,
+        "window": {
+          "from": "2026-05-31",
+          "to": "2026-07-13",
+          "days": 44
+        },
+        "workdays": 31
+      }
+    }
+  ]
+}
