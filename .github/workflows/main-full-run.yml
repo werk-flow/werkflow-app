@@ -54,12 +54,10 @@ jobs:
     name: Full run
     needs: decide
     if: needs.decide.outputs.run == 'true'
-    # A called workflow gets no permission its caller lacks, and GitHub refuses to start the run if a
-    # called job asks for more (lib/testing/workflow-call-permissions.test.ts): ci.yml's Fast job asks
-    # for pull-requests, its Plan job for actions.
+    # GitHub checks even the skipped queue jobs against this ceiling (workflow-call-permissions.test.ts).
     permissions:
       contents: read
-      actions: read
+      actions: write
       pull-requests: read
     uses: ./.github/workflows/ci.yml
     with:
