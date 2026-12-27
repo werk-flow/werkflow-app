@@ -1,7 +1,7 @@
 'use client';
 
 import { FieldNext, useFieldTab } from '@/components/shared/field-record-slots';
-import { ParkingCircle } from 'lucide-react';
+import { Check, ParkingCircle } from 'lucide-react';
 import { useState } from 'react';
 
 import { useClockState } from '@/components/clock-state-context';
@@ -107,9 +107,14 @@ function transitionButtons({
         aria-describedby={reasonId}
         {...openDialog({ type: 'transition', state })}
       >
-        {visit && state === 'execution_complete'
-          ? 'Einsatz abschließen'
-          : workTransitionActionLabel(snapshot.executionState, state)}
+        {visit && state === 'execution_complete' ? (
+          <>
+            <Check aria-hidden />
+            Einsatz abschließen
+          </>
+        ) : (
+          workTransitionActionLabel(snapshot.executionState, state)
+        )}
       </Button>
     );
     return isPrimary ? <FieldNext key={state}>{action}</FieldNext> : action;

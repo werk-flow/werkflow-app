@@ -1,10 +1,6 @@
-'use client';
-
-import JobDetailLoading from '@/components/auftraege/work-pack/job-detail-loading';
-import { useOrganization } from '@/components/organization/organization-context';
-import { FIELD_TABS, FieldRecordFrame } from '@/components/shared/field-record-page';
+import { FieldRecordFrame } from '@/components/shared/field-record-frame';
+import { photoGridProps } from '@/components/shared/photo-grid';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
 
 const row = <Skeleton className="h-11 w-full" />;
 const line = <Skeleton className="h-4 w-48 max-w-full" />;
@@ -18,15 +14,19 @@ const block = (
 );
 
 export default function FieldJobLoading() {
-  const { activeOrg } = useOrganization();
-  if (activeOrg?.role !== 'employee') return <JobDetailLoading />;
   return (
     <FieldRecordFrame
       tab="work"
-      strip={<TabStripSkeleton items={FIELD_TABS} />}
+      strip={
+        <div className="flex h-11 items-center gap-5 border-b">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-4 w-12" />
+          <Skeleton className="h-4 w-16" />
+        </div>
+      }
       placeholder={<Skeleton className="h-13 w-full md:h-9 md:w-40" />}
       parts={{
-        title: null,
+        title: <Skeleton className="h-7 w-64 max-w-full md:h-8" />,
         status: <Skeleton className="h-5 w-32" />,
         goal: line,
         place: (
@@ -46,7 +46,7 @@ export default function FieldJobLoading() {
         photos: (
           <div className="space-y-3">
             {line}
-            <div className="grid grid-cols-4 gap-2">
+            <div {...photoGridProps}>
               {Array.from({ length: 4 }, (_, i) => (
                 <Skeleton key={i} className="aspect-square w-full" />
               ))}

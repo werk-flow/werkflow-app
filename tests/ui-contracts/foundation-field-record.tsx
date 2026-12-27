@@ -11,7 +11,7 @@ export function FieldRecordFixture() {
       goal="Prüfe den Anlagendruck."
       place="Musterstraße 1"
       quick={<Button variant="outline">Route</Button>}
-      contact="Kontakt"
+      contact={<p>Kontakt</p>}
       steps={<p>Arbeitsschritte</p>}
       photos={<Button variant="ghost">Foto</Button>}
       material={<p>Material</p>}

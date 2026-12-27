@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 const DETAIL_COLUMN_LAYOUTS = {
   record: 'record-columns items-start gap-6',
   standard: 'record-columns record-standard items-start text-sm',
-  field: 'items-start text-sm @4xl/detail:grid-cols-[minmax(0,1fr)_20rem] @7xl/detail:grid-cols-3',
+  field: 'items-start gap-6 text-sm @4xl/detail:grid-cols-[minmax(0,1fr)_20rem] @7xl/detail:grid-cols-3',
   /** Two equal columns from a 56rem content width: the job detail. */
   halves: 'gap-6 @4xl/detail:grid-cols-2',
   /** Facts beside a wider work column from 56rem: the project detail. */

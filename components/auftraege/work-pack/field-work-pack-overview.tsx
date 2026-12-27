@@ -7,6 +7,7 @@ import { CalendarClock, KeyRound, MapPin, Navigation, Phone, UserRound } from 'l
 import { type ReactElement } from 'react';
 
 import { jobPriorityMark } from '@/components/auftraege/job-priority';
+import { figureClass } from '@/components/ui/figure';
 import { Button } from '@/components/ui/button';
 import type { FieldWorkPackJob } from '@/lib/jobs/field-work-pack';
 import { contactCustomerLine } from './contact-customer-line';
@@ -208,18 +209,13 @@ export function fieldVisit(
       </>
     ),
     contact: (
-      <div
-        data-testid="field-work-pack-contact"
-        className="flex flex-wrap items-center gap-x-3 md:block md:border-t md:pt-4"
-      >
-        <p className="text-xs font-medium text-muted-foreground max-md:sr-only">
-          {job.contactName ? 'Kontakt' : 'Kunde'}
-        </p>
-        <p className="text-action font-medium md:mt-1 md:text-base md:font-semibold">{name}</p>
+      <div data-testid="field-work-pack-contact" className="border-t pt-4">
+        <p className="text-xs font-medium text-muted-foreground">{job.contactName ? 'Kontakt' : 'Kunde'}</p>
+        <p className="mt-1 text-base font-semibold">{name}</p>
         {job.contactRole && <p>{job.contactRole}</p>}
         {customer && <p>{customer}</p>}
         {phone && (
-          <Button variant="link" flushStart asChild>
+          <Button variant="link" size="sm" flushStart asChild>
             <a href={`tel:${telephoneHref}`}>
               <Phone />
               {phone}
@@ -229,7 +225,7 @@ export function fieldVisit(
         {job.jobNumber && (
           <div className="mt-4 hidden border-t pt-4 md:block">
             <p className="text-xs font-medium text-muted-foreground">Auftrag</p>
-            <Button variant="link" flushStart asChild>
+            <Button variant="link" size="sm" flushStart asChild>
               <a href="#auftrag">{job.jobNumber}</a>
             </Button>
           </div>
@@ -249,8 +245,8 @@ export function fieldVisit(
 function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | undefined) {
   return (
     <FieldLiveOverview>
-      <div className="flex items-start gap-2">
-        <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="flex items-center gap-2">
+        <MapPin aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           {job.siteAddress ?? 'Keine Adresse hinterlegt'}
           {job.siteName && <p className="text-muted-foreground">{job.siteName}</p>}
@@ -258,8 +254,8 @@ function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | un
         {job.siteAddress && <CopyFieldAddress address={job.siteAddress} compact />}
       </div>
       {(job.accessNotes || siteAccess) && (
-        <div className="flex items-start gap-2">
-          <KeyRound aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="flex min-h-11 items-center gap-2 md:min-h-9">
+          <KeyRound aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1 whitespace-pre-wrap">
             {job.accessNotes ? (
               <>
@@ -280,14 +276,19 @@ function fieldPlace(job: FieldWorkPackJob, siteAccess: FieldSiteAccessSlots | un
 
 function fieldSchedule(job: FieldWorkPackJob, cards: EmployeeDispatchCard[] | undefined) {
   const visit = cards?.length === 1 ? cards[0] : null;
-  return visit?.startAt
-    ? [
-        formatBerlin(visit.startAt, 'weekdayDate'),
-        formatBerlinTime(visit.startAt),
-        visit.endAt && '–',
-        visit.endAt && formatBerlinTime(visit.endAt),
-      ]
-        .filter(Boolean)
-        .join(' ')
-    : formatSchedule(job);
+  const date = visit?.startAt ?? job.plannedDate;
+  if (!date) return formatSchedule(job);
+  const today = formatBerlin(date, 'date') === formatBerlin(new Date(), 'date');
+  const start = visit?.startAt ? formatBerlinTime(visit.startAt) : job.plannedTime?.slice(0, 5);
+  return (
+    <>
+      {today ? 'Heute' : formatBerlin(date, 'weekdayDate')}
+      {start && (
+        <span className={figureClass('entry')}>
+          {start}
+          {visit?.endAt && `–${formatBerlinTime(visit.endAt)}`}
+        </span>
+      )}
+    </>
+  );
 }

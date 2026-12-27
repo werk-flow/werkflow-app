@@ -52,7 +52,7 @@ export function CopyFieldAddress({ address, compact = false }: { address: string
   const icon = <ClipboardCopy className="size-4" />;
   const props = { variant: 'ghost', type: 'button', onClick: () => void copyAddress() } as const;
   return compact ? (
-    <Button {...props} size="icon" className="shrink-0" label="Adresse kopieren">
+    <Button {...props} size="icon" className="min-w-11 shrink-0" label="Adresse kopieren">
       {icon}
     </Button>
   ) : (

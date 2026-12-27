@@ -4,6 +4,21 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { cardProps } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
+// The same placeholders repeat in every answer to a tick. Share their server markup.
+const metadata = (
+  <>
+    <Skeleton className="h-3 w-24" />
+    <Skeleton className="h-5 w-full max-w-[200px]" />
+  </>
+);
+const employee = (
+  <>
+    <Skeleton className="size-8 rounded-full" />
+    <Skeleton className="h-4 w-32" />
+    <Skeleton className="h-4 w-16 rounded-full" />
+  </>
+);
+
 export default function JobDetailLoading() {
   return (
     <PageShell>
@@ -30,8 +45,7 @@ export default function JobDetailLoading() {
               <div className="grid gap-3">
                 {Array.from({ length: 10 }).map((_, i) => (
                   <div key={i} className="grid gap-0.5">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-5 w-full max-w-[200px]" />
+                    {metadata}
                   </div>
                 ))}
               </div>
@@ -53,9 +67,7 @@ export default function JobDetailLoading() {
               <Skeleton className="mb-3 h-5 w-40" />
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 py-2">
-                  <Skeleton className="size-8 rounded-full" />
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-4 w-16 rounded-full" />
+                  {employee}
                 </div>
               ))}
             </div>

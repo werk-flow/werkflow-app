@@ -25,6 +25,8 @@ for (const width of [375, 768, 1280, 1920] as const) {
         }),
       ),
     ).toEqual([]);
+    const contact = page.getByRole('main').getByText('Kontakt', { exact: true });
+    await expect(contact).toBeVisible({ visible: width >= 1280 });
     const draft = page.getByRole('textbox', { name: 'Notiz' });
     await draft.fill('Druck geprüft');
     await page.getByRole('tab', { name: 'Auftrag', exact: true }).click();
@@ -36,7 +38,11 @@ for (const width of [375, 768, 1280, 1920] as const) {
     });
     await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
+    await expect(contact).toBeVisible();
     await page.getByRole('tab', { name: 'Arbeitsnachweis' }).click();
+    await page.setViewportSize({ width: width === 375 ? 1920 : 375, height: 812 });
+    await expect(contact).toBeVisible({ visible: width === 375 });
+    await expect(next).toBeVisible();
     await expect(draft).toHaveValue('Druck geprüft');
   });
 }

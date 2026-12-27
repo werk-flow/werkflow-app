@@ -6,7 +6,7 @@
 // attendance, time, or a customer promise.
 
 import { createPortal } from 'react-dom';
-import { FieldNoticeSlot, FieldActionSlot } from '@/components/shared/field-record-slots';
+import { FieldNoticeSlot, FieldStale } from '@/components/shared/field-record-slots';
 import { StaleRegion } from '@/components/shared/stale-region';
 import {
   useContext,
@@ -158,7 +158,6 @@ export function JobDispatchSection({
   onStateChange,
 }: JobDispatchSectionProps): ReactElement | null {
   const notice = useContext(FieldNoticeSlot);
-  const slot = useContext(FieldActionSlot);
   // The acknowledge failure belongs to the card it was clicked on.
   const [actionError, setActionError] = useState<{
     dispatchId: string;
@@ -195,7 +194,7 @@ export function JobDispatchSection({
   const frame = jobDispatchFrame(
     <>
       <StaleRegion stale={isStale} onRetry={retry}>
-        <FieldActionSlot.Provider value={isStale ? null : slot}>
+        <FieldStale.Provider value={isStale}>
           {cards.map((card) => (
             <JobDispatchCard
               key={card.dispatchId}
@@ -208,7 +207,7 @@ export function JobDispatchSection({
               onChallenge={() => challenge.startChallenge(card)}
             />
           ))}
-        </FieldActionSlot.Provider>
+        </FieldStale.Provider>
       </StaleRegion>
 
       <JobDispatchChallengeDialog

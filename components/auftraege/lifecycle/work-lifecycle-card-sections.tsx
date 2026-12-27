@@ -1,8 +1,8 @@
 'use client';
 
 import { StaleRegion } from '@/components/shared/stale-region';
-import { FieldActionSlot, useFieldTab } from '@/components/shared/field-record-slots';
-import { useContext, type ReactElement } from 'react';
+import { FieldStale, useFieldTab } from '@/components/shared/field-record-slots';
+import { type ReactElement } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
 import type { LiveViewState } from '@/hooks/use-live-view';
@@ -114,7 +114,6 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     openDialog,
   } = props;
   const tab = useFieldTab();
-  const slot = useContext(FieldActionSlot);
   const actions = transitionActions(props);
   const history = <WorkLifecycleGatesAndHistory snapshot={snapshot} />;
   const readiness = <WorkLifecycleReadinessSection snapshot={snapshot} onRetry={view.replace} />;
@@ -122,7 +121,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
       {tab ? (
         <div data-field-tab="work" hidden={tab !== 'work'} className="space-y-4">
-          <FieldActionSlot.Provider value={view.isStale ? null : slot}>{actions}</FieldActionSlot.Provider>
+          <FieldStale.Provider value={view.isStale}>{actions}</FieldStale.Provider>
         </div>
       ) : (
         actions
