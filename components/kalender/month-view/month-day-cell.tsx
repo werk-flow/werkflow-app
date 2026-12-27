@@ -21,7 +21,7 @@ export type MonthDayCellProps = {
   touch: boolean;
   label: string | undefined;
   bars: BoardLaneItem<MonthBar>[];
-  barFor: (item: MonthBar) => React.JSX.Element;
+  barFor: (item: MonthBar, full: boolean) => React.JSX.Element;
   items: MonthCellItem[];
   itemFor: (item: MonthCellItem, full: boolean, lane?: number) => React.JSX.Element;
   openMore: string | null;
@@ -66,14 +66,13 @@ function dayCellHeader(props: MonthDayCellProps, openDay: () => void): React.JSX
         desktop ? 'size-6 justify-center' : 'w-full flex-col gap-0.5 pt-1',
         cell.inMonth && 'font-semibold',
         (cell.isPast || !cell.inMonth) && 'text-muted-foreground',
-        !desktop && label && 'underline',
         cell.isToday &&
           (desktop ? 'bg-primary-text text-background hover:bg-primary-text' : 'text-primary-text'),
       )}
       aria-label={`${date} in der Tagesansicht öffnen${!desktop && label ? `, ${label}` : ''}`}
       onClick={openDay}
     >
-      {Number(cell.date.slice(8))}
+      <span className={!desktop && label ? 'underline' : undefined}>{Number(cell.date.slice(8))}</span>
       {!desktop && phoneMarks(props)}
     </PlainButton>
   );
@@ -145,7 +144,7 @@ function dayEntries({ cell, items, itemFor, bars, barFor, openMore, onOpenMore }
           </PopoverTrigger>
           <PopoverContent align="start" className="space-y-1 p-2" data-month-day-popover={cell.date}>
             <p className="px-1 pb-1 text-sm font-medium">{formatRefusalDate(cell.date)}</p>
-            {bars.map(({ item }) => barFor(item))}
+            {bars.map(({ item }) => barFor(item, true))}
             {items.map((item) => itemFor(item, true))}
           </PopoverContent>
         </Popover>

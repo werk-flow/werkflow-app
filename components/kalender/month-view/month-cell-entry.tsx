@@ -48,6 +48,7 @@ function monthVisitCard(
       job={job}
       style={{ gridRow: lane === undefined ? undefined : lane + 1 }}
       size="month"
+      compact={!full}
       draggable={draggable}
       locked={isStartedOccurrence(job, nowTick)}
       className={cn('w-full', full ? 'h-7' : 'h-6')}
@@ -99,6 +100,7 @@ function monthBlockLine(
   {
     draggable,
     canManage,
+    full,
     lane,
     isAdminOrManager,
     nowTick,
@@ -150,12 +152,11 @@ function monthBlockLine(
       }}
     >
       <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-      <span className="truncate">
-        {what}{' '}
-        <span className={figureClass('entry')}>
-          {time} · {workTime}
-        </span>
+      <span className="truncate">{what}</span>{' '}
+      <span className={figureClass('entry', cn('shrink-0 whitespace-nowrap', !full && 'hidden xl:block'))}>
+        {time}
       </span>
+      <span className={figureClass('entry', cn('truncate', !full && 'hidden 2xl:block'))}> · {workTime}</span>
     </PlainButton>
   );
 }

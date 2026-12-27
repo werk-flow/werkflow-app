@@ -112,7 +112,7 @@ export type CalendarCardProps = {
   job: CalendarJob;
   size: CalendarCardSize;
   chips?: readonly CalendarCardChip[];
-  /** Density switch: „Kompakt" drops the second line. */
+  /** „Kompakt" drops the second line. In a month cell the title takes priority over the number. */
   compact?: boolean;
   selected?: boolean;
   /** A linked assignment of the same occurrence is hovered elsewhere. */
@@ -139,6 +139,7 @@ export type CalendarCardProps = {
 
 type CardFacts = {
   size: CalendarCardSize;
+  compact: boolean;
   note: boolean;
   inactive: boolean;
   locked: boolean;
@@ -149,7 +150,7 @@ type CardFacts = {
 /** The title line: kind icon, title and the marks for locked, series, inactive and the month's job number. */
 function cardTitleLine(
   job: CalendarJob,
-  { size, note, inactive, locked, oneLine, alert }: CardFacts,
+  { size, compact, note, inactive, locked, oneLine, alert }: CardFacts,
 ): React.JSX.Element {
   const statusLabel = job.occurrenceStatus
     ? PLANNING_OCCURRENCE_STATUS_LABELS[job.occurrenceStatus]
@@ -191,7 +192,9 @@ function cardTitleLine(
         <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">{statusLabel}</span>
       )}
       {size === 'month' && job.jobNumber && (
-        <span className="ml-auto hidden shrink-0 tabular-nums text-xs opacity-70 sm:inline">
+        <span
+          className={cn('ml-auto shrink-0 tabular-nums text-xs opacity-70', compact && 'hidden xl:block')}
+        >
           {job.jobNumber}
         </span>
       )}
@@ -264,6 +267,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
   const inert = inactive || locked;
   const note = isNoteEntry(job);
   const subtitle = cardSubtitle(job);
+  const number = size === 'month' && job.jobNumber ? `, ${job.jobNumber}` : '';
   const oneLine = size === 'month' || compact;
   return (
     <PlainButton
@@ -276,7 +280,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
       // A move that is taken back renders the card anew; a closing dialog finds it again by this key.
       data-focus-key={`calendar-card:${size}:${rest['data-occurrence-id'] ?? job.occurrenceId ?? job.id}:${rest['data-employee-record-id'] ?? ''}`}
       data-locked={locked ? '' : undefined}
-      aria-label={`${rest['aria-label'] ?? `${job.title}, ${cardTime(job)}${subtitle ? `, ${subtitle}` : ''}`}${locked ? ', begonnen oder vergangen' : ''}${alert ? `, ${alert}` : ''}`}
+      aria-label={`${rest['aria-label'] ?? `${job.title}${number}, ${cardTime(job)}${subtitle ? `, ${subtitle}` : ''}`}${locked ? ', begonnen oder vergangen' : ''}${alert ? `, ${alert}` : ''}`}
       className={cn(
         'group/card relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-sm border border-l-2 text-left text-xs leading-snug transition-colors',
         note
@@ -303,7 +307,7 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
       onFocus={() => onHoverLink?.(job.occurrenceId ?? null)}
       onBlur={() => onHoverLink?.(null)}
     >
-      {cardTitleLine(job, { size, note, inactive, locked, oneLine, alert })}
+      {cardTitleLine(job, { size, compact, note, inactive, locked, oneLine, alert })}
       {!oneLine && job.plannedTime && (
         <span className={figureClass('entry', 'opacity-80')}>{cardTime(job)}</span>
       )}

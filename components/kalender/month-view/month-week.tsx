@@ -56,12 +56,13 @@ export function MonthWeek({
   ...day
 }: MonthWeekProps): React.JSX.Element {
   const { lanes } = useMemo(() => packLanes(bars, week), [bars, week]);
-  const barFor = (item: MonthBar) =>
+  const barFor = (item: MonthBar, full = false) =>
     item.kind === 'job' ? (
       <CalendarCard
         key={item.key}
         job={item.job}
         size="month"
+        compact={!full}
         className="w-full"
         onOpen={(element) => onOpenCard(item.job, element, null)}
       />
