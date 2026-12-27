@@ -5,29 +5,19 @@
 // manager sends the work instruction. Issuing sends NO customer message.
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CircleCheck, CircleHelp } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { ReadinessDimensions } from './dispatch-readiness';
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useClientRead } from '@/hooks/use-client-read';
 import { usePlanningOptions } from '@/hooks/use-planning-options';
 import { useServerAction } from '@/hooks/use-server-action';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SectionError } from '@/components/ui/section-error';
 import { Field } from '@/components/ui/field';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { issueDispatch } from '@/lib/dispatch/actions';
-import { dispatchErrorMessage, type ReadinessDimension } from '@/lib/dispatch/types';
+import { dispatchErrorMessage } from '@/lib/dispatch/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 // A missing recipient shows on the „Empfänger“ field. It is kept in the submit
@@ -119,68 +109,7 @@ function useDispatchIssue({ target, defaultRecipientUserIds, onIssued }: Dispatc
   };
 }
 
-/** The placeholder rows while the readiness check runs. */
-function ReadinessLoading(): React.JSX.Element {
-  return (
-    <div className="space-y-2" role="status" aria-busy="true">
-      <span className="sr-only">Bereitschaft wird geprüft.</span>
-      {Array.from({ length: 3 }, (_, index) => (
-        <div key={index} className="space-y-2 rounded-md border bg-panel px-3 py-2">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3 w-64 max-w-full" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** One readiness dimension per row: ok, warning or unknown, never unknown styled as success. */
-function ReadinessDimensions({ dimensions }: { dimensions: ReadinessDimension[] }): React.JSX.Element {
-  return (
-    <ul className="space-y-2 text-sm">
-      {dimensions.map((dimension) => (
-        <li
-          key={dimension.key}
-          className="rounded-md border bg-panel px-3 py-2"
-          data-readiness-key={dimension.key}
-          data-readiness-state={dimension.state}
-        >
-          <p className="flex items-center gap-1.5 font-medium">
-            {dimension.state === 'ok' ? (
-              <CircleCheck className="size-4 text-success-text" data-readiness-icon="ok" aria-hidden="true" />
-            ) : dimension.state === 'warning' ? (
-              <AlertTriangle
-                className="size-4 text-warning-text"
-                data-readiness-icon="warning"
-                aria-hidden="true"
-              />
-            ) : (
-              <CircleHelp
-                className="size-4 text-muted-foreground"
-                data-readiness-icon="unknown"
-                aria-hidden="true"
-              />
-            )}
-            {dimension.label}
-            {dimension.state === 'unknown' && (
-              <span className="text-xs font-normal text-muted-foreground">(nicht bewertet)</span>
-            )}
-          </p>
-          {dimension.details.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
-              {dimension.details.map((detail, index) => (
-                <li key={index}>{detail}</li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
-  const { open, onOpenChange } = props;
+function DispatchFields({ form }: { form: ReturnType<typeof useDispatchIssue> }) {
   const {
     isJobTarget,
     readinessCheck,
@@ -191,70 +120,84 @@ export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
     setSelectedRecordIds,
     employeeSearch,
     selectedRecordIds,
-    isSubmitting,
-    canSubmit,
     recipientMissing,
-    handleSubmit,
-  } = useDispatchIssue(props);
+  } = form;
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange} pending={isSubmitting}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Einsatz senden</DialogTitle>
-          <DialogDescription>
-            Die zugewiesenen Personen sehen den Einsatz und bestätigen ihn. Es wird keine Nachricht an Kunden
-            versendet.
-          </DialogDescription>
-        </DialogHeader>
-
-        {readinessCheck.failure ? (
-          <SectionError failure={readinessCheck.failure} />
-        ) : !readiness ? (
-          <ReadinessLoading />
-        ) : (
-          <>
-            <ReadinessDimensions dimensions={readiness.dimensions} />
-
-            {isJobTarget && (
-              <Field
-                label="Empfänger"
-                htmlFor="dispatch-recipients"
-                error={recipientMissing ? submitError : employeeSearch.select.loadFailure?.message}
-              >
-                <SearchableMultiSelect
-                  {...employeeSearch.select}
-                  selectedIds={selectedRecordIds}
-                  onSelectionChange={setSelectedRecordIds}
-                  placeholder="Empfänger auswählen"
-                  searchPlaceholder="Mitarbeiter suchen …"
-                  emptyMessage="Keine Personen verfügbar"
-                />
-              </Field>
-            )}
-
-            <Field label="Hinweis (optional)" htmlFor="dispatch-note">
-              <Textarea
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="z. B. Schlüssel beim Hausmeister abholen"
-                maxLength={2000}
+  return readinessCheck.failure ? (
+    <SectionError failure={readinessCheck.failure} />
+  ) : (
+    <>
+      <ReadinessDimensions dimensions={readiness?.dimensions} />
+      {!readiness ? (
+        <>
+          {isJobTarget && (
+            <Field density="form" label="Empfänger">
+              <Skeleton className="h-11 md:h-9" />
+            </Field>
+          )}
+          <Field density="form" label="Hinweis (optional)">
+            <Skeleton className="min-h-22 w-full md:min-h-18.5" />
+          </Field>
+        </>
+      ) : (
+        <>
+          {isJobTarget && (
+            <Field
+              density="form"
+              label="Empfänger"
+              htmlFor="dispatch-recipients"
+              error={recipientMissing ? submitError : employeeSearch.select.loadFailure?.message}
+            >
+              <SearchableMultiSelect
+                {...employeeSearch.select}
+                selectedIds={selectedRecordIds}
+                onSelectionChange={setSelectedRecordIds}
+                placeholder="Empfänger auswählen"
+                searchPlaceholder="Mitarbeiter suchen …"
+                emptyMessage="Keine Personen verfügbar"
               />
             </Field>
-          </>
-        )}
+          )}
 
-        <ErrorText>{recipientMissing ? null : submitError}</ErrorText>
+          <Field density="form" label="Hinweis (optional)" htmlFor="dispatch-note">
+            <Textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="z. B. Schlüssel beim Hausmeister abholen"
+              maxLength={2000}
+            />
+          </Field>
+        </>
+      )}
+    </>
+  );
+}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
-            Abbrechen
-          </Button>
-          <Button pending={isSubmitting} disabled={!canSubmit} onClick={() => void handleSubmit()}>
-            Einsatz senden
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+export function DispatchIssueDialog(props: DispatchIssueDialogProps) {
+  const { open, onOpenChange } = props;
+  const form = useDispatchIssue(props);
+  const { isSubmitting, canSubmit, handleSubmit, recipientMissing, submitError } = form;
+  return (
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Einsatz senden"
+      description="Die zugewiesenen Personen sehen den Einsatz und bestätigen ihn. Es wird keine Nachricht an Kunden versendet."
+      state={{
+        kind: 'form',
+        cancel: false,
+        secondaryAction: { label: 'Abbrechen', onClick: () => onOpenChange(false) },
+        form: {
+          kind: 'ready',
+          sections: [{ fields: <DispatchFields form={form} /> }],
+          onSubmit: (event) => {
+            event.preventDefault();
+            if (canSubmit) void handleSubmit();
+          },
+          error: recipientMissing ? null : submitError,
+          submit: { label: 'Einsatz senden', pending: isSubmitting, disabled: !canSubmit },
+        },
+      }}
+    />
   );
 }

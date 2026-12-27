@@ -1,9 +1,7 @@
 // What a migration changes, read from its SQL for the migration-order gate
-// (docs/technical/environments.md, "The migration rule"). DEV and PROD apply a
-// merged migration after main's newer ones, a fresh database in version order;
-// two migrations commute when they change different objects. The reader names
-// each statement's targets by bare name, with the schema only when the SQL
-// writes it. It follows neither the search path nor an object's kind: an
+// (docs/technical/environments.md, "The migration rule"). The reader names
+// each target by bare name, adding the schema only when the SQL names it.
+// It follows neither the search path nor an object's kind: an
 // unqualified name matches that name in every schema, and a table, view,
 // index, function or type of one name are one target. A statement it cannot
 // read, or one with CASCADE, which removes dependents the SQL does not name, is

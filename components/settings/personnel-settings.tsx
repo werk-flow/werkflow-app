@@ -6,7 +6,7 @@ import {
 } from '@/components/settings/personnel-onboarding-template-settings';
 import { PersonnelPage } from '@/components/settings/personnel-settings-parts';
 import { ResponsibilitySettings } from '@/components/settings/responsibility-settings';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { RegionContent } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { canAdminister } from '@/lib/org/can-administer';

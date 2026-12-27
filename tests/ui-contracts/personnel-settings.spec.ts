@@ -1,14 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ERROR_MESSAGES } from '@/components/settings/responsibility-display';
 import type { ResponsibilityDelegation } from '@/lib/responsibilities/resolution';
 import type { OrgRole } from '@/lib/roles';
 import {
   datePickerDigits,
+  escapeRegExp,
   selectFromSearchable,
   textInDom,
   typeIntoDatePicker,
   visibleText,
 } from '../golden/support/steps/shared';
 import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+// The page's own sentences, so that a new wording cannot leave a "no longer says" check without meaning.
+const noHolder = new RegExp(escapeRegExp(ERROR_MESSAGES.responsibility_delegator_not_current_holder));
+const noMember = new RegExp(escapeRegExp(ERROR_MESSAGES.responsibility_substitute_not_active_member));
 
 // Einstellungen → Mitarbeiter ("Personnel settings"): what each dialog sends, what stays after a refusal, and
 // which roles are offered a change. Who may approve times and absences depends on these values.
@@ -217,7 +223,7 @@ test('a substitution error follows the submitted person and the current pair', a
   await answerHeldWrite(page, 'responsibility_substitute_not_active_member');
   await expect(save).toBeEnabled();
   await expect(note).toBeFocused();
-  await expect(substitute).not.toHaveAccessibleDescription(/kein aktives Organisationsmitglied/);
+  await expect(substitute).not.toHaveAccessibleDescription(noMember);
   await selectFromSearchable(page, delegator, 'Berta Büro');
   await save.click();
   await expect(substitute).toHaveAccessibleDescription(/müssen verschieden sein/);
@@ -294,14 +300,14 @@ test('a server refusal expires once the page confirms then restores eligibility'
   await selectFromSearchable(page, substitute, 'Emil Einsatz');
   await save.click();
   await answerHeldWrite(page, 'responsibility_substitute_not_active_member');
-  await expect(substitute).toHaveAccessibleDescription(/kein aktives Organisationsmitglied/);
+  await expect(substitute).toHaveAccessibleDescription(noMember);
   await show(page, { data: { people: WITHOUT_EMIL } });
   await expect(rule(page).getByText('Berta Büro', { exact: true })).toHaveCount(1);
   await show(page, { data: { people: [...WITHOUT_EMIL, person(EMIL, 'Emil', 'Einsatz', 'employee')] } });
-  await expect(substitute).not.toHaveAccessibleDescription(/kein aktives Organisationsmitglied/);
+  await expect(substitute).not.toHaveAccessibleDescription(noMember);
   await save.click();
   await answerHeldWrite(page, 'responsibility_delegator_not_current_holder');
-  await expect(delegator).toHaveAccessibleDescription(/trägt diese Verantwortung nicht mehr/);
+  await expect(delegator).toHaveAccessibleDescription(noHolder);
   await saveElsewhere(page, id('eb'));
   await expect(rule(page).getByText('Ada Admin', { exact: true })).toHaveCount(0);
   await show(page, {
@@ -319,7 +325,7 @@ test('a server refusal expires once the page confirms then restores eligibility'
       ],
     },
   });
-  await expect(delegator).not.toHaveAccessibleDescription(/trägt diese Verantwortung nicht mehr/);
+  await expect(delegator).not.toHaveAccessibleDescription(noHolder);
 });
 
 test('a rule saved elsewhere reaches an open dialog, and never a confirmation of the old effect', async ({
@@ -361,6 +367,8 @@ test('a rule saved elsewhere reaches an open dialog, and never a confirmation of
     employeeRecordIds: [BERTA, ADA],
   });
   await answerHeldWrite(page, null);
+  // The dialog stays open while an effect loads, so Escape counts only once it is there.
+  await expect(dialog.getByTestId('effective-access-preview')).toBeVisible();
 
   // Left without a save, it starts from the rule as it is now.
   await page.keyboard.press('Escape');
@@ -380,8 +388,6 @@ test('a rule saved elsewhere leaves the entered substitution, and the person it 
   const substitute = dialog.getByRole('combobox', { name: 'Vertretung' });
   const note = dialog.getByRole('textbox', { name: 'Hinweis (optional)' });
   const save = dialog.getByRole('button', { name: 'Vertretung speichern' });
-  const noHolder = /Die vertretene Person trägt diese Verantwortung nicht mehr\./;
-  const noMember = /Die Vertretung ist kein aktives Organisationsmitglied mehr\./;
   await expect(delegator).toContainText('Ada Admin');
   await selectFromSearchable(page, substitute, 'Emil Einsatz');
   await typeIntoDatePicker(dialog, 'Gültig bis', datePickerDigits('2037-03-09'));

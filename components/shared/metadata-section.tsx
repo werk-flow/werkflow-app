@@ -1,8 +1,8 @@
 'use client';
 
-import { PlainButton } from '@/components/ui/plain-button';
+import { COMPACT_FIELDS, MetadataValueRow } from '@/components/shared/metadata-value-row';
 import { useRef, type ReactNode } from 'react';
-import { Pencil, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorText } from '@/components/ui/error-text';
@@ -16,7 +16,6 @@ import { earlyDateError } from '@/lib/ui/date-segments';
 import { parseIsoLocalDate } from '@/lib/utils';
 import { focusLateArrival, focusOnMount } from '@/lib/ui/focus-on-mount';
 import { FORM_LOAD_FAILED, moduleDownload } from '@/lib/ui/module-download';
-import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
 import {
   createFieldNavigationHandlers,
   useMetadataSectionState,
@@ -32,6 +31,8 @@ export class MetadataSaveError extends Error {
 
 export interface MetadataField {
   label: string;
+  /** What the narrow label column of a compact section shows; `label` stays the accessible name. */
+  shortLabel?: string;
   value: React.ReactNode;
   editableConfig?:
     | {
@@ -191,7 +192,7 @@ export function MetadataSection({
             {title}
           </SectionTitle>
         )}
-        <Fields className={compact ? 'grid gap-1.5 text-action leading-normal wrap-anywhere' : 'grid gap-3'}>
+        <Fields className={compact ? COMPACT_FIELDS : 'grid gap-3'}>
           {fields.map((field) => {
             // Picked here, not in a row component: that would render a second component for every fact.
             return !loading && editingFieldLabel === field.label && field.editableConfig ? (
@@ -213,7 +214,7 @@ export function MetadataSection({
                 field={field}
                 {...row}
                 loading={!!loading}
-                downloadsEditor={!editor}
+                preload={editor ? undefined : () => preloadFieldEditor(field.editableConfig)}
                 isEditable={isEditable}
                 onStartEditing={() => {
                   openedLast = section.current;
@@ -286,74 +287,6 @@ function MetadataFieldEditorRow({
     <div className="grid gap-1.5" role="group" aria-label={label}>
       <Term className="text-xs font-medium text-muted-foreground">{label}</Term>
       {compact ? <dd className="grid min-w-0 gap-1.5">{editor}</dd> : editor}
-    </div>
-  );
-}
-
-function MetadataValueRow({
-  field,
-  compact,
-  loading,
-  downloadsEditor,
-  isEditable,
-  isPending,
-  onStartEditing,
-}: {
-  field: MetadataField;
-  compact: boolean;
-  loading: boolean;
-  downloadsEditor: boolean;
-  isEditable: boolean;
-  isPending: boolean;
-  onStartEditing: () => void;
-}) {
-  const canEdit = isEditable && !!field.editableConfig;
-  const Term = compact ? 'dt' : 'span';
-  const Value = compact ? 'dd' : 'div';
-  const preload = () => {
-    if (downloadsEditor) preloadFieldEditor(field.editableConfig);
-  };
-  return (
-    <div
-      className={compact ? 'grid min-w-0 gap-3' : 'group grid min-w-0 gap-0.5'}
-      style={compact ? { gridTemplateColumns: '96px minmax(0, 1fr)' } : undefined}
-      role={compact ? undefined : 'group'}
-      aria-label={compact ? undefined : field.label}
-    >
-      <Term className={compact ? 'text-muted-foreground' : 'text-xs font-medium text-muted-foreground'}>
-        {field.label}
-      </Term>
-      <Value className={compact ? 'flex min-w-0 items-start gap-1.5' : 'flex min-w-0 items-center gap-1.5'}>
-        {loading ? (
-          <Skeleton className="h-3 w-3/4 self-center" />
-        ) : (
-          <span className={compact ? 'min-w-0 flex-1' : 'min-w-0 break-words text-sm'}>
-            {compact && field.value === '' ? '—' : (field.value ?? '—')}
-          </span>
-        )}
-        {loading && canEdit && <span className={`${FIELD_WORKER_TARGET_CLASS} -my-px size-5 shrink-0`} />}
-        {!loading && canEdit && (
-          <PlainButton
-            type="button"
-            onPointerEnter={preload}
-            onPointerDown={preload}
-            onFocus={preload}
-            onClick={() => {
-              preload();
-              onStartEditing();
-            }}
-            aria-label={`${field.label} bearbeiten`}
-            disabled={isPending}
-            className={
-              compact
-                ? '-my-px flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground'
-                : 'shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-100 transition-opacity hover:text-foreground focus-control disabled:pointer-events-none disabled:opacity-40 sm:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 sm:group-hover:opacity-100'
-            }
-          >
-            <Pencil className={compact ? 'size-3.5' : 'size-3'} />
-          </PlainButton>
-        )}
-      </Value>
     </div>
   );
 }

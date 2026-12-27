@@ -1,5 +1,5 @@
 // Which jobs a CI run executes, and why each other job does not (scripts/ci/job.ts plan).
-import { ANDROID_STEP, CI_DAG, CI_JOBS, type CiEvent, type CiJob } from './dag';
+import { ANDROID_SHARDS, ANDROID_STEP, CI_DAG, CI_JOBS, type CiEvent, type CiJob } from './dag';
 import type { CiShard, RunPlan } from './results';
 
 const PR_BROWSER_SKIP =
@@ -68,11 +68,10 @@ function parseShards(value: string | undefined, key = 'shards'): CiShard[] {
   });
 }
 
-/**
- * The shards of a job that runs as several jobs, each with its own result: the browser shards and
- * the component shards. Undefined for a job with one result.
- */
+/** Read the matrix recorded for this run. Before the split, Android wrote one unnumbered result. */
 export function jobShards(job: CiJob, plan: RunPlan): CiShard[] | undefined {
+  if (job === 'android' && plan.outputs.android_shards !== undefined)
+    return parseShards(plan.outputs.android_shards, 'android_shards');
   if (job === 'browser') return plan.shards;
   if (job === 'components') return parseShards(plan.outputs.component_shards, 'component_shards');
   return undefined;
@@ -232,6 +231,7 @@ export function planRun(input: {
       browser: shards.length ? 'true' : 'false',
       shards: JSON.stringify(shards),
       component_shards: JSON.stringify(components),
+      android_shards: JSON.stringify(skips.android ? [] : ANDROID_SHARDS),
     },
   };
 }

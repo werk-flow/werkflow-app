@@ -1,6 +1,6 @@
 'use client';
 
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useSettingsHeader } from '@/components/settings/use-settings-header';
 import type { FormGroupProps, Header } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
