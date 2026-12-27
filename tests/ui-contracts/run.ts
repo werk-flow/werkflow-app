@@ -434,6 +434,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
                 args.importer.endsWith('invoices-list.tsx') ||
+                args.importer.endsWith('offers-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('support-queue.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
