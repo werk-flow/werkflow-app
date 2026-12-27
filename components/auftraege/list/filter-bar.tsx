@@ -118,7 +118,7 @@ export function FilterBar({
     onFiltersChange({ ...filters, [key]: value });
   };
 
-  const customerSearch = useJobEntityOptions({ kind: 'clients', purpose: 'filter' }, filters.clientIds);
+  const customerSearch = useJobEntityOptions({ kind: 'clients' }, filters.clientIds);
 
   const filterFields = (
     <FilterBarFields
