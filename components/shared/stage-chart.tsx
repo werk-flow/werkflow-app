@@ -1,9 +1,8 @@
 'use client';
 
-import { CircleCheck, Eye, Images, ScanSearch, Send, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import {
   Fragment,
-  useId,
   useRef,
   useState,
   type FocusEvent,
@@ -16,28 +15,24 @@ import { Button } from '@/components/ui/button';
 import { figureClass } from '@/components/ui/figure';
 import { PlainButton } from '@/components/ui/plain-button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PHOTO_CASE_STAGE_LABELS, PHOTO_CASE_STAGES, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 import { cn } from '@/lib/utils';
 
-// The automation „Fotos vor der Fahrt“ as a drawing: its five stages with the customers in each. From `lg` it is a
-// canvas that dragging and the arrow keys move; below it is a list from top to bottom.
-
-type Counts = Readonly<Record<PhotoCaseStage, number>>;
-type StageChoice = {
-  /** Null while the page loads. */
-  counts: Counts | null;
-  selected: PhotoCaseStage;
-  onSelect: (stage: PhotoCaseStage) => void;
+type Step<Id extends string> = {
+  id: Id;
+  name: string;
+  icon: LucideIcon;
+  /** Null while loading. */
+  count: number | null;
+};
+type StageChoice<Id extends string> = {
+  steps: readonly Step<Id>[];
+  selected: Id;
+  onSelect: (stage: Id) => void;
+  singular: string;
+  plural: string;
 };
 type Point = { x: number; y: number };
 
-const STAGE_ICONS: Readonly<Record<PhotoCaseStage, LucideIcon>> = {
-  gesendet: Send,
-  geoeffnet: Eye,
-  fotos: Images,
-  geprueft: ScanSearch,
-  bereit: CircleCheck,
-};
 const ORIGIN: Point = { x: 0, y: 0 };
 const KEY_STEPS: Readonly<Record<string, Point>> = {
   ArrowLeft: { x: -40, y: 0 },
@@ -48,35 +43,34 @@ const KEY_STEPS: Readonly<Record<string, Point>> = {
 /** A press that moves less than this chooses a stage; one that moves further moves the drawing. */
 const DRAG_THRESHOLD = 5;
 
-function StageButton({
-  stage,
-  counts,
+function StageButton<Id extends string>({
+  stage: { id, name, icon: Icon, count },
+  singular,
+  plural,
   selected,
   onSelect,
   className,
-}: StageChoice & { stage: PhotoCaseStage; className: string }) {
-  const Icon = STAGE_ICONS[stage];
-  const count = counts?.[stage];
+}: StageChoice<Id> & { stage: Step<Id>; className: string }) {
   return (
     <PlainButton
       focusAppearance="surface"
-      aria-pressed={stage === selected}
-      disabled={counts === null}
-      onClick={() => onSelect(stage)}
+      aria-pressed={id === selected}
+      disabled={count === null}
+      onClick={() => onSelect(id)}
       className={cn(
         'flex min-w-0 items-center gap-2 rounded-lg border p-3',
-        stage === selected ? 'bg-accent text-accent-foreground' : 'bg-card hover:bg-hover',
+        id === selected ? 'bg-accent text-accent-foreground' : 'bg-card hover:bg-hover',
         className,
       )}
     >
       <Icon aria-hidden="true" className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 text-sm font-medium">{PHOTO_CASE_STAGE_LABELS[stage]}</span>
-      {count === undefined ? (
+      <span className="min-w-0 flex-1 text-sm font-medium">{name}</span>
+      {count === null ? (
         <Skeleton className="h-5 w-8" />
       ) : (
         <span className={figureClass('row')}>
           {count}
-          <span className="sr-only">{count === 1 ? ' Kunde' : ' Kunden'}</span>
+          <span className="sr-only">{count === 1 ? singular : plural}</span>
         </span>
       )}
     </PlainButton>
@@ -172,9 +166,8 @@ function useMovableDrawing() {
   };
 }
 
-function StageCanvas(props: StageChoice) {
+function StageCanvas<Id extends string>(props: StageChoice<Id>) {
   const { offset, recenter, canvasProps } = useMovableDrawing();
-  const dots = useId();
   const moved = offset.x !== 0 || offset.y !== 0;
   return (
     <div className="relative hidden lg:block">
@@ -183,26 +176,20 @@ function StageCanvas(props: StageChoice) {
         role="group"
         aria-label="Ablauf, mit den Pfeiltasten verschiebbar"
         className="relative cursor-grab rounded-lg bg-panel py-12 select-none active:cursor-grabbing"
-        style={{ overflow: 'clip', touchAction: 'pan-y' }}
+        style={{
+          overflow: 'clip',
+          touchAction: 'pan-y',
+          backgroundImage: 'radial-gradient(circle, var(--border) 0.75px, transparent 1.75px)',
+          backgroundSize: '24px 24px',
+          backgroundPosition: `${offset.x}px ${offset.y}px`,
+        }}
       >
-        <svg aria-hidden="true" className="absolute inset-0 size-full">
-          <pattern
-            id={dots}
-            width="24"
-            height="24"
-            patternUnits="userSpaceOnUse"
-            patternTransform={`translate(${offset.x} ${offset.y})`}
-          >
-            <circle cx="12" cy="12" r="1.25" fill="var(--border)" />
-          </pattern>
-          <rect width="100%" height="100%" fill={`url(#${dots})`} />
-        </svg>
         <div
           className="relative flex justify-center gap-2 px-4"
           style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
         >
-          {PHOTO_CASE_STAGES.map((stage, index) => (
-            <Fragment key={stage}>
+          {props.steps.map((stage, index) => (
+            <Fragment key={stage.id}>
               {index > 0 && <Arrow />}
               <StageButton {...props} stage={stage} className="w-32 flex-col text-center" />
             </Fragment>
@@ -220,14 +207,14 @@ function StageCanvas(props: StageChoice) {
   );
 }
 
-/** The stages of „Fotos vor der Fahrt“ and how many customers are in each. A stage lists its customers. */
-export function StageChart(props: StageChoice) {
+/** A movable drawing on wide screens and a vertical list on phones. */
+export function StageChart<Id extends string>(props: StageChoice<Id>) {
   return (
     <>
       <StageCanvas {...props} />
       <div className="flex flex-col items-center gap-1 lg:hidden">
-        {PHOTO_CASE_STAGES.map((stage, index) => (
-          <Fragment key={stage}>
+        {props.steps.map((stage, index) => (
+          <Fragment key={stage.id}>
             {index > 0 && <Arrow down />}
             <StageButton {...props} stage={stage} className="w-full text-left" />
           </Fragment>

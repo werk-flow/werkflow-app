@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ComponentProps, type ReactElement } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { Section } from '@/components/shared/section';
@@ -14,12 +14,11 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { PhotoCaseListEntry, PhotoCaseListQuery, PhotoCasePage } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_STAGE_LABELS, type PhotoCaseStage } from '@/lib/photo-cases/stages';
 import { lastListPage } from '@/lib/ui/list-pagination';
-import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
+import { NEW_PHOTO_LINK, PhotoCaseFigures } from './automations-frame';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
 import { NewPhotoLinkDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
-import { StageChart } from './stage-chart';
 import { useLastGoodData } from './use-last-good-data';
 
 const customerCount = (counts: PhotoCasePage['counts']) =>
@@ -55,7 +54,8 @@ function StageCustomers({
   query: { stage, page },
   data: { counts, entries },
   onCreate,
-  ...rowActions
+  onFurtherLink,
+  onDelete,
 }: {
   query: PhotoCaseListQuery;
   data: PhotoCasePage;
@@ -67,7 +67,17 @@ function StageCustomers({
       count={counts[stage]}
       state={
         entries.length > 0
-          ? { kind: 'ready', content: <PhotoCaseRows stage={stage} entries={entries} {...rowActions} /> }
+          ? {
+              kind: 'ready',
+              content: (
+                <PhotoCaseRows
+                  stage={stage}
+                  entries={entries}
+                  onFurtherLink={onFurtherLink}
+                  onDelete={onDelete}
+                />
+              ),
+            }
           : {
               kind: 'empty',
               empty: emptyStage(page > lastListPage(counts[stage]), customerCount(counts) === 0, onCreate),
@@ -84,7 +94,12 @@ export function AutomationsContent({ data, ...props }: AutomationsProps & { data
   const key = `${props.organizationId}:${props.query.stage}:${props.query.page}`;
   const shown = useLastGoodData(key, data);
   return shown ? (
-    <LoadedAutomations {...props} data={shown} refreshFailed={!data} />
+    <LoadedAutomations
+      organizationId={props.organizationId}
+      query={props.query}
+      data={shown}
+      refreshFailed={!data}
+    />
   ) : (
     <ListPage title="Automationen">
       <ListPageContent
@@ -95,7 +110,7 @@ export function AutomationsContent({ data, ...props }: AutomationsProps & { data
 }
 
 /** The page's content, which says so and offers the retry when its last refresh failed. */
-function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; children: ReactElement }) {
+function LastGoodCases({ refreshFailed, children }: { refreshFailed: boolean; children: ReactNode }) {
   const { refresh } = useRouterRefresh();
   return (
     <StaleRegion
@@ -146,6 +161,7 @@ function LoadedAutomations({
   const dialog = usePhotoLinkDialog(organizationId);
   const { counts } = data;
   const customers = customerCount(counts);
+  const summary = `${customers} ${customers === 1 ? 'Kunde' : 'Kunden'}`;
 
   const choose = (stage: PhotoCaseStage) => {
     setChosen(stage);
@@ -155,16 +171,16 @@ function LoadedAutomations({
     <ListPage
       title="Automationen"
       primary={{ ...NEW_PHOTO_LINK, kind: 'action', onClick: dialog.openForm }}
-      summary={
-        <span className="text-sm">
-          {customers} {customers === 1 ? 'Kunde' : 'Kunden'}
-        </span>
-      }
+      summary={<span className="text-sm">{summary}</span>}
     >
       <LastGoodCases refreshFailed={refreshFailed}>
-        <PhotoCasesFrame
-          chart={
-            <StageChart counts={counts} selected={navigation.busy ? chosen : query.stage} onSelect={choose} />
+        <ListPageContent
+          figures={
+            <PhotoCaseFigures
+              counts={counts}
+              selected={navigation.busy ? chosen : query.stage}
+              onSelect={choose}
+            />
           }
           results={{
             kind: 'ready',
@@ -178,15 +194,13 @@ function LoadedAutomations({
               />
             ),
           }}
-          pagination={
-            <ListPagePager
-              label="Kunden"
-              page={query.page}
-              total={counts[query.stage]}
-              busy={navigation.busy}
-              onPageChange={(page) => navigation.navigate({ page })}
-            />
-          }
+        />
+        <ListPagePager
+          label="Kunden"
+          page={query.page}
+          total={counts[query.stage]}
+          busy={navigation.busy}
+          onPageChange={(page) => navigation.navigate({ page })}
         />
       </LastGoodCases>
       {dialog.step?.kind === 'form' ? (

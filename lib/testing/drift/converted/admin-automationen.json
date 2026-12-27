@@ -1,0 +1,47 @@
+{
+  "screens": ["admin-automationen", "buero-automationen"],
+  "files": [
+    "app/(app)/automationen/(page)/page.tsx",
+    "app/(app)/automationen/(page)/loading.tsx",
+    "components/automationen/automations-content.tsx",
+    "components/automationen/automations-frame.tsx",
+    "components/automationen/automations-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "results", "pagination", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "figures": ["plain-button"],
+        "results": ["list-row"],
+        "pagination": ["button"],
+        "primary": ["button"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", "results", "pagination"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "figures": ["plain-button"],
+        "results": ["list-row"],
+        "pagination": ["button"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "figures", "results", "pagination"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "figures": ["plain-button"],
+        "results": ["list-row"],
+        "pagination": ["button"],
+        "primary": ["button"]
+      }
+    }
+  }
+}

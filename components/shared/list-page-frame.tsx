@@ -179,6 +179,17 @@ export function ListPageFrame({
   return primary?.kind === 'create' ? <PageActionProvider>{frame}</PageActionProvider> : frame;
 }
 
+/** Before the organization has access, even the page title stays hidden. */
+export function UnreleasedPageSkeleton() {
+  return (
+    <PageShell>
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+      </PageBody>
+    </PageShell>
+  );
+}
+
 /** Import this frame in route skeletons so switching organizations skips the live action and pager icons. */
 export function ListPageSkeleton({
   primary,

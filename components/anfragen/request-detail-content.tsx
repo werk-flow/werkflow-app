@@ -4,6 +4,8 @@ import { useState } from 'react';
 
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
+import type { RequestPhotoCase } from '@/lib/requests/photo-case';
+import type { RequestWork } from '@/lib/requests/outcome';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { WorkBillingParties } from '@/lib/billing-parties/types';
 import { isDocumentLinkRefreshEvent } from '@/lib/documents/realtime';
@@ -45,9 +47,8 @@ export type RequestDetailData = {
   callbackOverdue: boolean;
   /** The request's Anlage with the number of its detail page. */
   equipment: { label: string; equipmentNumber: string } | null;
-  convertedLink: { label: string; href: string | null } | null;
-  /** The existing work the request was attached to. */
-  attachedLink: { label: string; href: string } | null;
+  work: RequestWork | null;
+  photoCase: RequestPhotoCase | null;
   /** Null when the read failed, so the region shows the failure instead of "none". */
   documents: OrganizationDocument[] | null;
   /** Customers the unmatched caller may already be; null when the lookup failed. */
@@ -74,6 +75,7 @@ function requestSections(
   }: { isEditable: boolean; isOutdated: boolean; documentsOutdated: boolean },
 ): Omit<RecordGroups, 'kind' | 'next'> {
   const { request, documents, events } = data;
+  const photoCase = isOutdated ? null : data.photoCase;
   return {
     main: [
       {
@@ -94,14 +96,14 @@ function requestSections(
           ),
         },
       },
-      ...(request.details
+      ...(request.details || photoCase
         ? [
             {
               id: 'beschreibung',
               title: 'Beschreibung',
               state: {
                 kind: 'ready',
-                content: <RequestDescription>{request.details}</RequestDescription>,
+                content: <RequestDescription details={request.details} photoCase={photoCase} />,
               } as const,
             },
           ]
@@ -140,16 +142,18 @@ function requestSections(
 }
 
 /**
- * Refreshes the page when the request, its documents, its Anlage or, while
- * the caller is unmatched, the customers and contacts its caller matches
- * against change.
+ * Refreshes the request with its documents, linked case and Anlage. An
+ * unmatched caller also depends on the customers and contacts it might match.
  */
-function useRequestLiveUpdates(callerUnmatched: boolean, namesEquipment: boolean): void {
+function useRequestLiveUpdates({ request, photoCase }: RequestDetailData, isEditable: boolean): void {
   const tables: RealtimeTable[] = ['client_requests', 'documents', 'document_links', 'invoices'];
-  if (namesEquipment) tables.push('installed_equipment');
-  if (callerUnmatched) tables.push('clients', 'client_contacts');
+  if (request.equipmentId !== null) tables.push('installed_equipment');
+  if (isEditable && !request.clientId) tables.push('clients', 'client_contacts');
   // One hook, so one burst across these tables refreshes the route once.
-  useRealtimeRouterRefresh({ tables, eventFilter: isDocumentLinkRefreshEvent });
+  useRealtimeRouterRefresh({
+    tables: photoCase ? [...tables, 'photo_cases'] : tables,
+    eventFilter: isDocumentLinkRefreshEvent,
+  });
 }
 
 /**
@@ -180,7 +184,7 @@ function RequestRecord({
   const disabled = isPending || isOutdated;
   const [openDialog, setOpenDialog] = useState<RequestDialog | null>(null);
   const isEditable = request.status === 'offen' || request.status === 'in_klaerung';
-  useRequestLiveUpdates(isEditable && !request.clientId, request.equipmentId !== null);
+  useRequestLiveUpdates(data, isEditable);
 
   return (
     <>

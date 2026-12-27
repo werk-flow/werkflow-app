@@ -63,6 +63,8 @@ export const SCREEN_TABLE: Readonly<Record<string, Row>> = {
   'admin-projekt': record(),
   'admin-projektauftrag': record('auftrag'),
   'employee-projektauftrag': record('einsatz'),
+  'admin-automationen': list(),
+  'buero-automationen': list(),
   'admin-anfragen': list(),
   'buero-anfrage': record(),
   'admin-angebote': list(),

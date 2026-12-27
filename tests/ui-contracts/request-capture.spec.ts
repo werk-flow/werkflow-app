@@ -305,3 +305,31 @@ for (const width of [375, 1280]) {
     }
   });
 }
+
+test('Beschreibung links to the case even without text and names photos only when present', async ({
+  page,
+}) => {
+  await openRequest(page, { read: 'photo-case', stylesheet: true });
+  const link = page.getByRole('link', { name: 'Fotos und Angaben ansehen', exact: true });
+  await expect(link).toHaveAttribute('href', '/automationen/contract-case');
+  const description = page
+    .getByRole('main')
+    .getByText('Seit heute früh kein warmes Wasser.', { exact: true });
+  await expect(description).toBeVisible();
+  expect(await link.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+    await description.evaluate((node) => node.getBoundingClientRect().bottom),
+  );
+  await refreshRequest(page, 'failed');
+  await expect(link).toHaveCount(0);
+  await expect(description).toBeVisible();
+  await refreshRequest(page, 'case-without-photos');
+  await expect(page.getByRole('link', { name: 'Angaben ansehen', exact: true })).toHaveAttribute(
+    'href',
+    '/automationen/contract-case',
+  );
+  await expect(page.getByRole('main').getByText('Beschreibung', { exact: true })).toBeVisible();
+  await expect(description).toHaveCount(0);
+  await refreshRequest(page, 'caller');
+  await expect(description).toBeVisible();
+  await expect(page.getByRole('link', { name: /Angaben ansehen/ })).toHaveCount(0);
+});

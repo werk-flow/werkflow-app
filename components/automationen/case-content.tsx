@@ -356,13 +356,7 @@ function caseNextStep(
   disabled: boolean,
   onOpen: (dialog: CaseDialog) => void,
 ): Extract<RecordGroups, { kind: 'ready' }>['next'] {
-  const { request, work } = sent;
-  if (!isAskable(sent))
-    return requestOutcome({
-      request,
-      attachedLink: request.status === 'hinzugefuegt' ? work : null,
-      convertedLink: request.status === 'umgewandelt' ? work : null,
-    });
+  if (!isAskable(sent)) return requestOutcome(sent);
   return {
     title: 'Nächster Schritt: Arbeit planen',
     action: {

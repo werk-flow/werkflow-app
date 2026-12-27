@@ -18,6 +18,8 @@ import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 type RequestReadAnswer =
+  | 'photo-case'
+  | 'case-without-photos'
   | 'caller'
   | 'known-caller'
   | 'changed-caller'
@@ -59,7 +61,7 @@ function readRequest(): RequestDetailRead {
         callerPhone: '0561 555 0134',
         callerAddress: ADDRESS,
         ...(changed && CHANGED_CALLER),
-        details: 'Seit heute früh kein warmes Wasser.',
+        details: answer === 'case-without-photos' ? null : 'Seit heute früh kein warmes Wasser.',
         clientId: matched ? 'contract-client' : null,
         siteId: matched ? 'contract-site' : null,
       },
@@ -71,8 +73,11 @@ function readRequest(): RequestDetailRead {
       assigneeName: 'Erika Musterfrau',
       callbackOverdue: false,
       equipment: null,
-      convertedLink: null,
-      attachedLink: null,
+      work: null,
+      photoCase:
+        answer === 'photo-case' || answer === 'case-without-photos'
+          ? { id: 'contract-case', hasPhotos: answer === 'photo-case' }
+          : null,
       documents: regionsFailed ? null : [],
       callerMatches:
         regionsFailed || changed

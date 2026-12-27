@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { ErrorText } from '@/components/ui/error-text';
@@ -333,6 +333,11 @@ export function PhotoLinkDialog({
   onClose: () => void;
   onRetry: (entry: PhotoCaseListEntry) => void;
 }) {
+  const whatsApp = useRef<HTMLAnchorElement>(null);
+  // A reminder replaces the loading state inside an already open dialog.
+  useEffect(() => {
+    if (step.kind === 'issued') whatsApp.current?.focus({ preventScroll: true });
+  }, [step.kind]);
   const name = step.kind === 'issued' ? step.customerName : step.entry.customerName;
   return (
     <DialogLayout
@@ -342,7 +347,12 @@ export function PhotoLinkDialog({
       description="WerkFlow verschickt nichts. Du schickst die Nachricht selbst."
       state={
         step.kind === 'issued'
-          ? { kind: 'ready', content: <PhotoLinkShare link={step.link} customerPhone={step.customerPhone} /> }
+          ? {
+              kind: 'ready',
+              content: (
+                <PhotoLinkShare whatsAppRef={whatsApp} link={step.link} customerPhone={step.customerPhone} />
+              ),
+            }
           : step.kind === 'failed'
             ? {
                 kind: 'failed',
