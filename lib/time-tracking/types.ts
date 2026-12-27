@@ -166,6 +166,9 @@ export type WorkSessionBreak = {
 
 export type InteractiveCalendarSession = WorkSession & {
   calendarBlockId?: string;
+  /** End of a closed block when the entry that closes it is outside the reader's scope. */
+  boundaryAt?: string;
+  sharedBreakEndId?: string;
   sourceEntries?: TimeEntry[];
   dayEntries?: readonly TimeEntry[];
   breaks?: WorkSessionBreak[];
@@ -311,6 +314,10 @@ export type PendingSession = {
   /** Resolved job title (if a job is linked to this session) */
   jobTitle: string | null;
 };
+
+export function submittedEntries(session: PendingSession): TimeEntry[] {
+  return [session.clockIn, ...session.breaks, session.clockOut].filter((entry) => entry !== null);
+}
 
 export type GetPendingSessionsResult = { success: true; sessions: PendingSession[] } | ActionFailure;
 

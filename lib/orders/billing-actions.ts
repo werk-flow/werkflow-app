@@ -361,7 +361,7 @@ async function stepOfAttempt(
  */
 export async function saveRemainingBillingStep(
   rawInput: z.input<typeof remainingStepSchema>,
-): Promise<ActionResult<SavedStep>> {
+): Promise<ActionResult<SavedStep & Pick<BillingReview, 'omittedTime'>>> {
   const parsed = remainingStepSchema.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   const { work, attemptKey } = parsed.data;
@@ -369,14 +369,19 @@ export async function saveRemainingBillingStep(
     const caller = await resolveActionContext();
     if (!caller.success) return caller;
     if (!caller.context.isManagerOrAbove) return { success: false, error: 'not_authorized' };
-    const earlier = await stepOfAttempt(caller.context, work, attemptKey);
+    // A recovered step predates this review, so it cannot use its omission counts.
+    const recover = async () => {
+      const saved = await stepOfAttempt(caller.context, work, attemptKey);
+      return saved?.success ? { ...saved, omittedTime: null } : saved;
+    };
+    const earlier = await recover();
     if (earlier) return earlier;
     const read = await readBillingReview(work);
     if (!read.success) return read;
     const { chargingBasis, festpreis, steps } = read.review;
     const remaining = remainingStepPositions(reviewSources(read.review), festpreis);
-    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable'))
-      return await freezeStep(
+    if (remaining.ok && remaining.value.some((position) => position.decision === 'billable')) {
+      const step = await freezeStep(
         caller.context,
         {
           work,
@@ -388,9 +393,11 @@ export async function saveRemainingBillingStep(
         },
         read.review,
       );
-    // A first press of this key may have committed after the lookup above and used up what remained.
+      return step.success ? { ...step, omittedTime: read.review.omittedTime } : step;
+    }
+    // A first press may have committed after the lookup and used up what remained.
     return (
-      (await stepOfAttempt(caller.context, work, attemptKey)) ?? {
+      (await recover()) ?? {
         success: false,
         error: remaining.ok ? 'nothing_to_bill' : remaining.reason,
       }

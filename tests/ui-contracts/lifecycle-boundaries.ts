@@ -149,6 +149,7 @@ declare global {
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-queue'
+      | 'open-items'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'

@@ -168,7 +168,7 @@ begin
   -- A reduction of a used up credit note leaves an amount to pay on it, and nothing to set off.
   reduction := app_private.record_supplier_invoice_payment(office, org, credit, gen_random_uuid(), 'reduction', 100,
     pg_temp.today(), 'Kulanz');
-  perform pg_temp.expect('a used up credit note offers no set-off', app_private.list_open_item_page(office, org, 'supplier',
+  perform pg_temp.expect('a used up credit note offers no set-off', public.list_open_item_page(office, org, 'supplier',
     false, 'R-103') #> '{rows,0}', '{"open_cents":100,"credit_cents":0,"set_off_invoice_count":0}');
   perform app_private.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
 
