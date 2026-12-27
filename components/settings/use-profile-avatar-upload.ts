@@ -1,14 +1,14 @@
 'use client';
 
 import { type Area } from 'react-easy-crop';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { createCroppedAvatarBlob } from '@/components/settings/profile-avatar-crop';
 import { useBanner } from '@/components/ui/banner';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { logError } from '@/lib/logging';
 import type { UserProfile } from '@/lib/profile-reference';
-import { usePendingTask } from '@/hooks/use-server-action';
+import { usePendingTask, useServerAction } from '@/hooks/use-server-action';
 import {
   PROFILE_AVATAR_ALLOWED_MIME_TYPES,
   PROFILE_AVATAR_BUCKET,
@@ -34,38 +34,60 @@ function avatarFileProblem(files: readonly File[]): string | null {
 }
 
 /** Only a refused save leaves a known unused file. A lost answer may have made it the active picture. */
-async function discardUpload(supabase: ReturnType<typeof createSupabaseBrowserClient>, path: string) {
-  try {
-    const { error } = await supabase.storage.from(PROFILE_AVATAR_BUCKET).remove([path]);
-    if (error) throw error;
-    return true;
-  } catch (error) {
-    logError('profile_avatar.cleanup_failed', error);
-    return false;
-  }
+function useUploadCleanup(supabase: ReturnType<typeof createSupabaseBrowserClient>) {
+  const [unusedPath, setUnusedPath] = useState<string | null>(null);
+  const { run: discard, isPending: isCleaning } = useServerAction(async (path: string) => {
+    try {
+      const { error } = await supabase.storage.from(PROFILE_AVATAR_BUCKET).remove([path]);
+      if (error) throw error;
+      setUnusedPath((current) => (current === path ? null : current));
+    } catch (error) {
+      logError('profile_avatar.cleanup_failed', error);
+      setUnusedPath(path);
+    }
+  });
+  return { discard, isCleaning, retryCleanup: unusedPath ? () => discard(unusedPath) : null };
 }
 
 /** The picture opened in the crop dialog, with its section and zoom. Its object URL lives as long as it is open. */
 function useAvatarCrop() {
+  const [file, setFile] = useState<File | null>(null);
   const [cropSource, setCropSource] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (cropSource) URL.revokeObjectURL(cropSource);
-    };
-  }, [cropSource]);
+  // Activity keeps the file and crop while hidden. Give the preview a fresh URL before it is shown again.
+  const mountCrop = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || !file) return;
+      const url = URL.createObjectURL(file);
+      setCropSource(url);
+      return () => URL.revokeObjectURL(url);
+    },
+    [file],
+  );
 
-  const openCrop = useCallback((file: File | null) => {
-    setCropSource(file && URL.createObjectURL(file));
+  const openCrop = useCallback((selection: File | null) => {
+    setFile(selection);
+    setCropSource(null);
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setCroppedAreaPixels(null);
   }, []);
 
-  return { cropSource, crop, setCrop, zoom, setZoom, croppedAreaPixels, setCroppedAreaPixels, openCrop };
+  return {
+    cropOpen: !!file,
+    mountCrop,
+    cropSource,
+    crop,
+    setCrop,
+    zoom,
+    setZoom,
+    croppedAreaPixels,
+    setCroppedAreaPixels,
+    openCrop,
+  };
 }
 
 /** File selection, crop state, upload and removal of the signed-in user's profile picture. */
@@ -77,7 +99,7 @@ export function useProfileAvatarUpload(profile: UserProfile) {
   const { cropSource, croppedAreaPixels } = cropping;
   /** What went wrong last. It shows in the crop dialog while that is open, beside the buttons otherwise. */
   const [error, setError] = useState<string | null>(null);
-  const [unusedPath, setUnusedPath] = useState<string | null>(null);
+  const { discard, isCleaning, retryCleanup } = useUploadCleanup(supabase);
   const { run: runUpload, isPending: isUploading } = usePendingTask();
   const { run: runRemove, isPending: isRemoving } = usePendingTask();
 
@@ -94,7 +116,7 @@ export function useProfileAvatarUpload(profile: UserProfile) {
   }
 
   async function uploadAvatar() {
-    if (readFailed || unusedPath) return;
+    if (readFailed || retryCleanup) return;
     if (!cropSource || !croppedAreaPixels) {
       setError('Das Profilbild konnte nicht vorbereitet werden.');
       return;
@@ -113,7 +135,7 @@ export function useProfileAvatarUpload(profile: UserProfile) {
         }
         const result = await updateProfileAvatar({ avatarPath, previousAvatarPath: profile.avatarPath });
         if (!result.success) {
-          if (!(await discardUpload(supabase, avatarPath))) setUnusedPath(avatarPath);
+          await discard(avatarPath);
           setError('Das Profilbild konnte nicht gespeichert werden.');
           return;
         }
@@ -143,12 +165,9 @@ export function useProfileAvatarUpload(profile: UserProfile) {
 
   return {
     ...cropping,
-    retryCleanup: unusedPath
-      ? async () => {
-          if (await discardUpload(supabase, unusedPath)) setUnusedPath(null);
-        }
-      : null,
+    retryCleanup,
     error,
+    isCleaning,
     isUploading,
     isRemoving,
     chooseFiles,

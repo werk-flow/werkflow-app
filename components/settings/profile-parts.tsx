@@ -50,7 +50,7 @@ export function ProfilePicture({
       {avatarUrl && (
         <AvatarImage
           src={avatarUrl}
-          alt={`Profilbild von ${[firstName, lastName].filter(Boolean).join(' ')}`}
+          alt={`Profilbild von ${[firstName, lastName].filter(Boolean).join(' ').trim() || 'Benutzerkonto'}`}
         />
       )}
       <AvatarFallback className="bg-muted text-base font-semibold text-muted-foreground">

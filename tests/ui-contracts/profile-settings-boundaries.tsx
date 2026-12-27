@@ -1,6 +1,6 @@
 // Einstellungen → Profil with its real profile context. The spec decides what the browser's own reads answer;
 // a save or a removal waits in the write gate.
-import { useState, type ReactElement } from 'react';
+import { Activity, useState, type ReactElement } from 'react';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,8 @@ type ProfileWorld = {
   /** Uploaded and removed paths, in order. */
   storage: string[];
   refuseCleanup?: boolean;
+  holdCleanup?: boolean;
+  releaseCleanup?: () => void;
   holdRead?: boolean;
   releaseReads: (() => void)[];
 };
@@ -72,6 +74,10 @@ export function createSupabaseBrowserClient() {
         },
         remove: async (paths: string[]) => {
           world.storage.push(`remove ${paths.map((path) => path.split('/')[0]).join()}`);
+          if (world.holdCleanup)
+            await new Promise<void>((resolve) => {
+              world.releaseCleanup = resolve;
+            });
           return { error: world.refuseCleanup ? { status: 503 } : null };
         },
       }),
@@ -99,9 +105,10 @@ export async function removeProfileAvatar() {
 }
 
 export function ProfileSettingsContractFixture(): ReactElement {
+  const [hidden, setHidden] = useState(false);
   const [initialProfile, setInitialProfile] = useState(() =>
     window.profileWithoutServerRead
-      ? null
+      ? { failed: true as const }
       : {
           id: PERSON,
           firstName: 'Mara',
@@ -126,13 +133,18 @@ export function ProfileSettingsContractFixture(): ReactElement {
         initialActiveOrgId={ORGANIZATION}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <Button type="button" onClick={() => setInitialProfile(null)}>
+        <Button type="button" onClick={() => setInitialProfile({ failed: true })}>
           Profil nicht verfügbar
         </Button>
+        <Button type="button" onClick={() => setHidden(!hidden)}>
+          Seite wechseln
+        </Button>
         <UserProfileProvider initialProfile={initialProfile}>
-          <main>
-            <ProfileSettings />
-          </main>
+          <Activity mode={hidden ? 'hidden' : 'visible'}>
+            <main>
+              <ProfileSettings />
+            </main>
+          </Activity>
         </UserProfileProvider>
       </OrganizationProvider>
     </BannerProvider>
