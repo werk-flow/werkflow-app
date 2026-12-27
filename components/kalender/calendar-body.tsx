@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { KalenderContentSkeleton } from '@/components/loading-states/kalender-content-skeleton';
 import { useServerAction } from '@/hooks/use-server-action';
 import { ScrollRegion } from '@/components/ui/scroll-region';
@@ -208,7 +208,7 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   const { currentDate, view, preferences } = viewState;
   const { board, entries, vacation, sickness, changeRequestMap } = data.range;
   // The Berufsschule days come with the board's capacity days, so they need no read of their own.
-  const school = schoolCalendarEntries(board);
+  const school = useMemo(() => schoolCalendarEntries(board), [board]);
   const everyView = everyViewProps(props);
   if (view === 'week')
     return (
