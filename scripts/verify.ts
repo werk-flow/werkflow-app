@@ -1,3 +1,4 @@
+import { BOAT_MACHINE_JOBS } from '../lib/testing/boat/boat-arguments';
 import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
