@@ -1,11 +1,13 @@
-// The three real route handlers behind a photo link over the in-memory database, called without a session: every
+// The real route handlers behind a photo link over the in-memory database, called without a session: every
 // token that opens nothing gets one answer, a limiter that cannot decide refuses, and the database receives the
-// organization of nobody and hashes only. supabase/tests/photo_cases.sql proves what the functions do.
+// organization of nobody and hashes only. supabase/tests/photo_cases.sql proves what the functions do,
+// photo-upload-boundaries.ts what happens to a photo's bytes.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { z } from '@/lib/zod';
 import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { companyProfileRow } from './company-profile-rows';
+import { installInMemoryBucket } from './in-memory-bucket';
 
 process.env.EMAIL_OTP_HASH_SECRET = 'fixture-secret';
 console.error = () => {};
@@ -29,6 +31,11 @@ const ENTRY = {
   phone: '',
 };
 
+const CASE = '12771000-0000-4000-8000-0000000000c1';
+const PHOTO = { id: '12771000-0000-4000-8000-000000000011', topic: 'heizung', slot: 'typenschild' };
+const STORED_ID = '12771000-0000-4000-8000-000000000012';
+
+installInMemoryBucket();
 const world = installActionWorld({
   company_document_profiles: [
     {
@@ -38,9 +45,14 @@ const world = installActionWorld({
   ],
   // Organization B has no release: it never had one, or it ended.
   automation_releases: [{ organization_id: ORGANIZATION_A }],
+  photo_case_files: [
+    { organization_id: ORGANIZATION_A, case_id: CASE, id: STORED_ID },
+    { organization_id: ORGANIZATION_A, case_id: '12771000-0000-4000-8000-0000000000c2', id: PHOTO.id },
+  ],
   photo_case_tokens: Object.entries(TOKENS).map(([state, token]) => ({
     token_hash: hash(token),
     organization_id: state === 'ended' ? ORGANIZATION_B : ORGANIZATION_A,
+    case_id: CASE,
     expires_at: state === 'expired' ? '2020-01-01T00:00:00.000Z' : '2999-01-01T00:00:00.000Z',
   })),
 });
@@ -61,7 +73,8 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: null }
       : invalid;
   }
-  if (args.p_link_hash === hash(TOKENS.valid)) return { data: false, error: null };
+  if (args.p_link_hash === hash(TOKENS.valid))
+    return { data: name === 'reserve_photo_case_file' && args.p_file_id === STORED_ID, error: null };
   if (args.p_link_hash === hash(TOKENS.sent)) return { data: true, error: null };
   return invalid;
 };
@@ -70,6 +83,9 @@ const handlers = {
   oeffnen: (await import('@/app/api/fotos/oeffnen/route')).POST,
   code: (await import('@/app/api/fotos/code/route')).POST,
   senden: (await import('@/app/api/fotos/senden/route')).POST,
+  'foto-ticket': (await import('@/app/api/fotos/foto-ticket/route')).POST,
+  'foto-fertig': (await import('@/app/api/fotos/foto-fertig/route')).POST,
+  'foto-entfernen': (await import('@/app/api/fotos/foto-entfernen/route')).POST,
 };
 type Step = keyof typeof handlers;
 
@@ -93,20 +109,24 @@ async function call(step: Step, body: unknown, headers: Record<string, string> =
   return { status: response.status, body: answer };
 }
 const storeCalls = () => world.rpcCalls.filter(({ name }) => name !== 'consume_rate_limit');
-const withToken = (step: Step, token: string) =>
-  call(step, step === 'senden' ? { token, ...ENTRY } : { token });
 const BODIES = {
   oeffnen: { token: TOKENS.valid },
   code: { code: 'ACDE-FGHJ', attemptKey: ATTEMPT },
   senden: { token: TOKENS.valid, ...ENTRY },
+  'foto-ticket': { token: TOKENS.valid, id: PHOTO.id, sizeBytes: 1000 },
+  'foto-fertig': { token: TOKENS.valid, ...PHOTO },
+  'foto-entfernen': { token: TOKENS.valid, id: PHOTO.id },
 } as const;
-const STEPS = ['oeffnen', 'code', 'senden'] as const;
+const LINK_STEPS = ['oeffnen', 'senden', 'foto-ticket', 'foto-fertig', 'foto-entfernen'] as const;
+const STEPS = ['code', ...LINK_STEPS] as const;
+const withToken = (step: (typeof LINK_STEPS)[number], token: string) =>
+  call(step, { ...BODIES[step], token });
 
 // One answer for every token that opens nothing: nobody learns which links exist or existed.
 const REFUSED = { status: 404, body: { error: 'photo_link_invalid' } };
 // Such a token gets it also while the organization is at its limit, and uses nothing of that limit up.
 for (const refused of ['', 'photo_page_per_organization'])
-  for (const step of ['oeffnen', 'senden'] as const)
+  for (const step of LINK_STEPS)
     for (const [label, token] of [
       ['invented', 'x'.repeat(43)],
       ['cut short', TOKENS.valid.slice(1)],
@@ -125,7 +145,7 @@ for (const refused of ['', 'photo_page_per_organization'])
     }
 limits.refused = '';
 // The database decides again under its lock: a link that closed since the read is refused alike.
-for (const step of ['oeffnen', 'senden'] as const)
+for (const step of ['oeffnen', 'senden', 'foto-ticket', 'foto-entfernen'] as const)
   assert.deepEqual(await withToken(step, TOKENS.closing), REFUSED, `${step}: closed in between`);
 
 // Refused before the database: a page of another origin, a form, and a body that is no entry.
@@ -148,22 +168,44 @@ for (const step of STEPS) {
 }
 for (const change of [{ topic: 'gas' }, { text: 'x'.repeat(2001) }, { answers: 'keine' }])
   assert.equal((await call('senden', { ...BODIES.senden, ...change })).status, 400);
+for (const change of [{ id: '../fremd' }, { topic: 'gas' }, { slot: 'raum' }])
+  assert.equal((await call('foto-fertig', { ...BODIES['foto-fertig'], ...change })).status, 400);
 
 // Each limit names itself, and none that cannot decide lets a call through.
 for (const [step, action, error] of [
-  ['oeffnen', 'photo_page_per_ip', 'too_many_from_address'],
-  ['senden', 'photo_page_per_ip', 'too_many_from_address'],
   ['code', 'photo_code_per_ip', 'too_many_from_address'],
-  ['oeffnen', 'photo_page_per_link', 'too_many_for_link'],
-  ['senden', 'photo_page_per_link', 'too_many_for_link'],
-  ['oeffnen', 'photo_page_per_organization', 'too_many_for_business'],
-  ['senden', 'photo_page_per_organization', 'too_many_for_business'],
+  ...LINK_STEPS.flatMap((step) => [
+    [step, 'photo_page_per_ip', 'too_many_from_address'] as const,
+    [step, 'photo_page_per_link', 'too_many_for_link'] as const,
+    [step, 'photo_page_per_organization', 'too_many_for_business'] as const,
+  ]),
+  ['foto-ticket', 'photo_upload_per_link', 'too_many_photos_for_link'],
+  ['foto-ticket', 'photo_upload_per_case', 'too_many_photos_for_case'],
+  ['foto-ticket', 'photo_upload_per_organization', 'too_many_photos_for_business'],
 ] as const) {
   limits.refused = action;
   assert.deepEqual(await call(step, BODIES[step]), { status: 429, body: { error } }, `${step}: ${action}`);
   assert.deepEqual(storeCalls(), []);
 }
+// The last upload succeeded but its answer was lost. Only a new photo needs another upload allowance.
+const recovery = { ...BODIES['foto-ticket'], id: STORED_ID };
+limits.refused = 'photo_upload_per_link';
+assert.deepEqual(await call('foto-ticket', recovery), { status: 200, body: { uploadUrl: null } });
+assert.deepEqual(world.rpcCalls.map(({ args }) => args.p_action).filter(Boolean), [
+  'photo_page_per_ip',
+  'photo_page_per_link',
+  'photo_page_per_organization',
+]);
+assert.deepEqual(await call('foto-ticket', BODIES['foto-ticket']), {
+  status: 429,
+  body: { error: 'too_many_photos_for_link' },
+});
+assert.deepEqual(await call('foto-ticket', { ...recovery, token: TOKENS.closing }), REFUSED);
 limits.refused = '';
+world.failingTables.add('photo_case_files');
+assert.deepEqual(await call('foto-ticket', recovery), { status: 503, body: { error: 'unavailable' } });
+assert.deepEqual(storeCalls(), []);
+world.failingTables.delete('photo_case_files');
 limits.unavailable = true;
 for (const step of STEPS) {
   assert.deepEqual(await call(step, BODIES[step]), { status: 503, body: { error: 'unavailable' } });
@@ -220,5 +262,5 @@ assert.deepEqual(await call('code', { ...BODIES.code, code: 'ACDEFGHK' }), REFUS
 
 // A failure of the database is no refusal, and its text stays on the server.
 world.failingTables.add('photo_case_tokens');
-for (const step of ['oeffnen', 'senden'] as const)
+for (const step of LINK_STEPS)
   assert.deepEqual(await withToken(step, TOKENS.valid), { status: 503, body: { error: 'unavailable' } });

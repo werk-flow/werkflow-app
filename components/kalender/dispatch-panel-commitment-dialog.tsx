@@ -4,17 +4,9 @@ import { useState } from 'react';
 
 import { useServerAction } from '@/hooks/use-server-action';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { Button } from '@/components/ui/button';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-pair';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TimeInput } from '@/components/ui/time-input';
@@ -57,8 +49,7 @@ function useCommitmentForm({ entry, onSaved }: CommitmentDialogProps) {
       windowStart !== '' && windowEnd === '' ? 'Bitte gib auch das Ende des Zeitfensters an.' : undefined,
   };
 
-  const handleSave = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSave = async () => {
     setAttempted(true);
     if (focusFirstInvalidField(fieldErrors) || !committedDate) return;
     setError(null);
@@ -104,78 +95,76 @@ export function CommitmentDialog(props: CommitmentDialogProps) {
   const form = useCommitmentForm(props);
   const { windowStart, windowEnd, source, error, isSaving, attempted, fieldErrors } = form;
 
+  const fields = (
+    <>
+      <Field
+        density="form"
+        label="Zugesagter Tag"
+        htmlFor="commitment-date"
+        required
+        error={attempted ? fieldErrors['commitment-date'] : undefined}
+      >
+        <DatePicker ariaLabel="Zugesagter Tag" value={form.committedDate} onChange={form.setCommittedDate} />
+      </Field>
+      <FormPair>
+        <Field
+          density="form"
+          label="Zeitfenster von (optional)"
+          htmlFor="commitment-window-start"
+          error={attempted ? fieldErrors['commitment-window-start'] : undefined}
+        >
+          <TimeInput value={windowStart} onChange={form.setWindowStart} />
+        </Field>
+        <Field
+          density="form"
+          label="bis"
+          htmlFor="commitment-window-end"
+          error={attempted ? fieldErrors['commitment-window-end'] : undefined}
+        >
+          <TimeInput value={windowEnd} onChange={form.setWindowEnd} />
+        </Field>
+      </FormPair>
+      <Field density="form" label="Wie vereinbart?" htmlFor="commitment-source">
+        <Select
+          value={source}
+          onValueChange={(value) => {
+            const nextSource = Constants.public.Enums.customer_commitment_source.find(
+              (candidate) => candidate === value,
+            );
+            if (nextSource) form.setSource(nextSource);
+          }}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(COMMITMENT_SOURCE_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </>
+  );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} pending={isSaving}>
-      <DialogContent size="md">
-        <DialogHeader>
-          <DialogTitle>Kundenzusage erfassen</DialogTitle>
-          <DialogDescription>
-            Dokumentiert eine bereits getroffene Vereinbarung mit dem Kunden. Es wird keine Nachricht
-            versendet.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={form.handleSave} noValidate className="space-y-4">
-          <Field
-            label="Zugesagter Tag"
-            htmlFor="commitment-date"
-            required
-            error={attempted ? fieldErrors['commitment-date'] : undefined}
-          >
-            <DatePicker
-              ariaLabel="Zugesagter Tag"
-              value={form.committedDate}
-              onChange={form.setCommittedDate}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field
-              label="Zeitfenster von (optional)"
-              htmlFor="commitment-window-start"
-              error={attempted ? fieldErrors['commitment-window-start'] : undefined}
-            >
-              <TimeInput value={windowStart} onChange={form.setWindowStart} />
-            </Field>
-            <Field
-              label="bis"
-              htmlFor="commitment-window-end"
-              error={attempted ? fieldErrors['commitment-window-end'] : undefined}
-            >
-              <TimeInput value={windowEnd} onChange={form.setWindowEnd} />
-            </Field>
-          </div>
-          <Field label="Wie vereinbart?" htmlFor="commitment-source">
-            <Select
-              value={source}
-              onValueChange={(value) => {
-                const nextSource = Constants.public.Enums.customer_commitment_source.find(
-                  (candidate) => candidate === value,
-                );
-                if (nextSource) form.setSource(nextSource);
-              }}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(COMMITMENT_SOURCE_LABELS).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <ErrorText>{error}</ErrorText>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSaving}>
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              Zusage erfassen
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="2xl"
+      title="Kundenzusage erfassen"
+      description="Dokumentiert eine bereits getroffene Vereinbarung mit dem Kunden. Es wird keine Nachricht versendet."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields }],
+          error,
+          onSubmit: form.handleSave,
+          submit: { label: 'Zusage erfassen', pending: isSaving },
+        },
+      }}
+    />
   );
 }
