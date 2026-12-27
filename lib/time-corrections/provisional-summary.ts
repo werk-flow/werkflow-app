@@ -1,6 +1,8 @@
 import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
+import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
+import { correctedBreaksAsTheyCount } from './projection';
 import {
   correctionFactToEntry,
   type TimeCorrectionFact,
@@ -52,10 +54,13 @@ const AS_APPROVED = {
   sourceFingerprint: '',
 };
 
-/** The facts' minutes without breaks, in the intervals the Zeitkonto reads them as. */
+/**
+ * The facts' minutes without breaks, in the intervals the Zeitkonto reads them as. A corrected break
+ * counts as what it became.
+ */
 function ownerMinutes(facts: readonly TimeCorrectionFact[]): number {
-  const entries = facts.map((fact) => correctionFactToEntry(fact, AS_APPROVED));
-  return buildLegacyIntervals(entries, '')
+  const entries = facts.map((fact) => correctionFactToEntry(fact, AS_APPROVED)).sort(compareTimeEntries);
+  return buildLegacyIntervals(correctedBreaksAsTheyCount(entries), '')
     .filter(({ activityKind }) => activityKind !== 'break')
     .reduce(
       (total, { startedAt, endedAt }) =>
@@ -123,7 +128,7 @@ function asTimeline(facts: readonly PendingSubmissionFact[]): TimeCorrectionFact
  * submission hold, so the days are counted before and after as a whole.
  */
 export function summarizePendingCorrections(
-  pending: readonly Pick<TimeCorrectionRequest, 'revision'>[],
+  pending: readonly Pick<TimeCorrectionRequest, 'kind' | 'revision'>[],
   subjectUserId: string,
   submissions: {
     pending: readonly (readonly PendingSubmissionFact[])[];
@@ -144,21 +149,18 @@ export function summarizePendingCorrections(
     ]),
     ...ownerRuns(asTimeline(submittedFacts)),
   ];
+  const minutes = pending.map(({ kind, revision }) => {
+    const before = ownerMinutes(subjectFacts(revision.beforeSnapshot, subjectUserId));
+    // A split changes no minute. Beside a break it gives only its first piece an end to count to.
+    const proposed =
+      kind === 'split' ? before : ownerMinutes(subjectFacts(revision.proposedSnapshot, subjectUserId));
+    return { before, proposed };
+  });
   return {
     count: pending.length,
     submissionCount: submissions.pending.length,
-    beforeMinutes:
-      pending.reduce(
-        (total, request) =>
-          total + ownerMinutes(subjectFacts(request.revision.beforeSnapshot, subjectUserId)),
-        0,
-      ) + acceptedBefore,
-    proposedMinutes:
-      pending.reduce(
-        (total, request) =>
-          total + ownerMinutes(subjectFacts(request.revision.proposedSnapshot, subjectUserId)),
-        0,
-      ) + acceptedAfter,
+    beforeMinutes: minutes.reduce((total, { before }) => total + before, acceptedBefore),
+    proposedMinutes: minutes.reduce((total, { proposed }) => total + proposed, acceptedAfter),
     days: changedDays(runs),
   };
 }

@@ -1,10 +1,10 @@
-// check:changed scans .github/{workflows,held-workflows}/* .github/scripts/*
+// check:changed scans .github/workflows/* .github/scripts/*
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from './temporary-directory';
-import { readWorkflow, workflowsFolder } from './ci-workflow';
+import { readWorkflow, WORKFLOWS_FOLDER } from './ci-workflow';
 import { GITHUB_CURL_STUB } from './github-api-stub';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
@@ -24,7 +24,12 @@ for argument in "$@"; do
   previous="$argument"
 done
 case "$*" in
-  'issue list'*) cat "$STUB/issues.json" ;;
+  'issue list'*)
+    # gh lists the newest 30 issues unless --limit says otherwise.
+    limit=30
+    if [[ "$*" =~ limit.([0-9]+) ]]; then limit="\${BASH_REMATCH[1]}"; fi
+    jq --argjson limit "$limit" '.[:$limit]' "$STUB/issues.json"
+    ;;
   *'/jobs?'*) jq -r "$filter" "$STUB/jobs.json" ;;
 esac
 `;
@@ -197,7 +202,7 @@ test('the production alert workflow offers exactly the titles the release, Boat 
     'Owner action: Boat key',
     'Owner action: agent login',
   ]);
-  const text = readFileSync(join(repositoryRoot, workflowsFolder(), 'production-alert.yml'), 'utf8');
+  const text = readFileSync(join(repositoryRoot, WORKFLOWS_FOLDER, 'production-alert.yml'), 'utf8');
   expect(text).toContain('alert-issue.sh "$ACTION" "$TITLE" "$NOTE"');
   // A pending run replaces the older pending run of its group, so one alert cannot drop another's.
   expect(text).toContain('group: production-alert-${{ inputs.title }}\n');
@@ -309,7 +314,7 @@ test('an unreadable production flag fails the job instead of guessing', () => {
 });
 
 test('only the release, the rollback, the missed-run alert, the ruleset watch, the health check and the PROD inspection can assign the owner', () => {
-  const workflows = join(repositoryRoot, workflowsFolder());
+  const workflows = join(repositoryRoot, WORKFLOWS_FOLDER);
   const callers = readdirSync(workflows).filter((file) =>
     readFileSync(join(workflows, file), 'utf8').includes('AFFECTS_PRODUCTION'),
   );
@@ -327,7 +332,7 @@ test('only the release, the rollback, the missed-run alert, the ruleset watch, t
 
 test('every caller of the health check names its environment first', () => {
   const callers = [
-    ...readdirSync(join(repositoryRoot, workflowsFolder())).map((file) => `${workflowsFolder()}/${file}`),
+    ...readdirSync(join(repositoryRoot, WORKFLOWS_FOLDER)).map((file) => `${WORKFLOWS_FOLDER}/${file}`),
     ...readdirSync(join(repositoryRoot, '.github/scripts')).map((file) => `.github/scripts/${file}`),
   ];
   const calls = callers.flatMap((file) =>
@@ -337,7 +342,7 @@ test('every caller of the health check names its environment first', () => {
       ),
     ].map((call) => ({ file, environment: call[1] ?? '' })),
   );
-  expect(calls.filter((call) => call.file === `${workflowsFolder()}/health.yml`).length).toBeGreaterThan(0);
+  expect(calls.filter((call) => call.file === `${WORKFLOWS_FOLDER}/health.yml`).length).toBeGreaterThan(0);
   expect(calls.filter((call) => call.file === '.github/scripts/release-smoke.sh')).toEqual([
     { file: '.github/scripts/release-smoke.sh', environment: 'prod' },
   ]);
@@ -367,54 +372,128 @@ test('a health check step reports its environment even when it fails', () => {
   expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('');
 });
 
-test('a production expiry warning keeps the proof issue open and assigns the owner on a passing run', () => {
-  const health = readWorkflow('health.yml');
-  const summary = health.runStep('repository', 'Collect the failed checks', {
+/** Runs health.yml's report on a stubbed gh and returns whether it passed and its calls. */
+function healthReport(extraEnv: Record<string, string>) {
+  writeFileSync(join(stub, 'gh.log'), '');
+  const report = readWorkflow('health.yml').runStep('report', 'Open, update or close the health issue', {
+    cwd: repositoryRoot,
     env: {
-      GITHUB_OUTPUT: join(stub, 'output'),
-      STEPS: JSON.stringify({
-        'credential-expiry': { outcome: 'success', outputs: { environment: 'prod' } },
-      }),
+      PATH: `${stub}:${process.env.PATH}`,
+      STUB: stub,
+      ALERT_RUN: RUN_URL,
+      BREAK_CHECK: 'none',
+      GITHUB_REF: 'refs/heads/main',
+      GH_REPO: 'owner/repo',
+      REPOSITORY: 'success',
+      REPOSITORY_FAILED: '',
+      REPOSITORY_PROD_FAILED: 'false',
+      PRODUCTION: 'skipped',
+      PRODUCTION_FAILED: '',
+      PRODUCTION_PROD_FAILED: '',
+      CI_QUEUE: 'success',
+      EXPIRY_OUTCOME: 'success',
+      EXPIRY_ALERTS: '',
+      EXPIRY_TITLE: '',
+      EXPIRY_ENVIRONMENT: '',
+      ...extraEnv,
     },
   });
-  expect(summary.passed, summary.output).toBe(true);
-  expect(readFileSync(join(stub, 'output'), 'utf8')).toBe('failed=\nproduction=true\n');
-
-  const warning = '- `PROD_TOKEN` (prod). Expires on 2027-01-30. Rotate: Create its successor.';
-  const env = {
-    PATH: `${stub}:${process.env.PATH}`,
-    STUB: stub,
-    ALERT_RUN: RUN_URL,
-    BREAK_CHECK: 'none',
-    GITHUB_REF: 'refs/heads/proof',
-    GH_REPO: 'owner/repo',
-    REPOSITORY: 'success',
-    REPOSITORY_FAILED: '',
-    REPOSITORY_PROD_ALERT: 'true',
-    PRODUCTION: 'skipped',
-    PRODUCTION_FAILED: '',
-    PRODUCTION_PROD_FAILED: '',
-    CI_QUEUE: 'success',
-    EXPIRY_ALERTS: warning,
+  return {
+    passed: report.passed,
+    output: report.output,
+    calls: readFileSync(join(stub, 'gh.log'), 'utf8'),
   };
-  const report = health.runStep('report', 'Open, update or close the health issue', {
-    cwd: repositoryRoot,
-    env,
-  });
-  expect(report.passed, report.output).toBe(true);
-  const calls = readFileSync(join(stub, 'gh.log'), 'utf8');
-  const title = 'Weekly health check failed (proof)';
-  expect(calls).toContain(`issue create --title ${title}`);
-  expect(calls).toContain(warning);
-  expect(calls).toContain('--assignee tamaycbn');
+}
 
-  writeOpenIssues([{ number: 12, title }]);
-  const green = health.runStep('report', 'Open, update or close the health issue', {
-    cwd: repositoryRoot,
-    env: { ...env, EXPIRY_ALERTS: '', REPOSITORY_PROD_ALERT: 'false' },
+const HEALTH_TITLE = 'Weekly health check failed';
+const EXPIRING = {
+  EXPIRY_ALERTS: '- `PROD_TOKEN` (prod). Expires on 2027-01-30. Renew: Create its successor.',
+  EXPIRY_TITLE: 'Owner action: keys expire on 2027-01-30',
+  EXPIRY_ENVIRONMENT: 'prod',
+};
+
+test('an expiring production key opens an issue of its own on a passing run and assigns the owner', () => {
+  writeOpenIssues([
+    { number: 11, title: HEALTH_TITLE },
+    { number: 12, title: 'Owner action: keys expire on 2027-01-24' },
+    { number: 13, title: 'Owner action: keys expire on 2027-01-24 (proof)' },
+    { number: 14, title: 'Owner action: Boat key' },
+    { number: 15, title: 'Owner action: keys expire on different dates' },
+  ]);
+  const report = healthReport(EXPIRING);
+  expect(report.passed, report.output).toBe(true);
+  expect(report.calls).toContain(
+    `issue create --title ${EXPIRING.EXPIRY_TITLE} --body ${EXPIRING.EXPIRY_ALERTS}`,
+  );
+  expect(report.calls).toContain('--assignee tamaycbn');
+  expect(report.calls).not.toContain(`issue create --title ${HEALTH_TITLE}`);
+  // The health issue has nothing left to report, and the older date was renewed.
+  expect(report.calls.match(/^issue close \d+/gm)).toEqual(['issue close 12', 'issue close 11']);
+});
+
+test('an expired key is no failed check, while another failed check keeps its own issue', () => {
+  const expired = {
+    ...EXPIRING,
+    EXPIRY_OUTCOME: 'failure',
+    REPOSITORY: 'failure',
+    EXPIRY_ENVIRONMENT: 'dev',
+  };
+  const alone = healthReport({ ...expired, REPOSITORY_FAILED: 'credential-expiry' });
+  expect(alone.passed, alone.output).toBe(true);
+  expect(alone.calls).toContain(`issue create --title ${EXPIRING.EXPIRY_TITLE}`);
+  expect(alone.calls).not.toContain(HEALTH_TITLE);
+  expect(alone.calls).not.toContain('--assignee');
+
+  const both = healthReport({ ...expired, REPOSITORY_FAILED: 'credential-expiry vercel-token' });
+  expect(both.passed).toBe(false);
+  expect(both.calls).toContain(`issue create --title ${HEALTH_TITLE}`);
+  expect(both.calls).toContain('- vercel-token');
+  expect(both.calls).not.toContain('- credential-expiry');
+});
+
+test('the expiry issue closes once no key is due, never because the dates were unreadable', () => {
+  writeOpenIssues([{ number: 12, title: EXPIRING.EXPIRY_TITLE }]);
+  const unreadable = healthReport({
+    EXPIRY_OUTCOME: 'failure',
+    REPOSITORY: 'failure',
+    REPOSITORY_FAILED: 'credential-expiry',
   });
-  expect(green.passed, green.output).toBe(true);
-  expect(readFileSync(join(stub, 'gh.log'), 'utf8')).toContain('issue close 12');
+  expect(unreadable.passed).toBe(false);
+  expect(unreadable.calls).toContain('- credential-expiry');
+  expect(unreadable.calls).not.toContain('issue close');
+
+  const renewed = healthReport({});
+  expect(renewed.passed, renewed.output).toBe(true);
+  expect(renewed.calls).toContain('issue close 12');
+});
+
+test('an expiry issue behind 30 newer alerts still closes, and an open one is never opened twice', () => {
+  const newer = Array.from({ length: 30 }, (_, index) => ({
+    number: 100 - index,
+    title: `CI alert: ${index}`,
+  }));
+  writeOpenIssues([...newer, { number: 12, title: EXPIRING.EXPIRY_TITLE }]);
+  const again = healthReport(EXPIRING);
+  expect(again.passed, again.output).toBe(true);
+  expect(again.calls).toContain('issue comment 12');
+  expect(again.calls).not.toContain('issue create');
+
+  const renewed = healthReport({});
+  expect(renewed.passed, renewed.output).toBe(true);
+  expect(renewed.calls).toContain('issue close 12');
+});
+
+test('a proof run touches proof issues only', () => {
+  writeOpenIssues([
+    { number: 12, title: 'Owner action: keys expire on 2027-01-24' },
+    { number: 13, title: 'Owner action: keys expire on 2027-01-24 (proof)' },
+    { number: 15, title: HEALTH_TITLE },
+    { number: 16, title: `${HEALTH_TITLE} (proof)` },
+  ]);
+  const report = healthReport({ ...EXPIRING, GITHUB_REF: 'refs/heads/proof' });
+  expect(report.passed, report.output).toBe(true);
+  expect(report.calls).toContain(`issue create --title ${EXPIRING.EXPIRY_TITLE} (proof)`);
+  expect(report.calls.match(/^issue close \d+/gm)).toEqual(['issue close 13', 'issue close 16']);
 });
 
 function commit(cwd: string, message: string) {

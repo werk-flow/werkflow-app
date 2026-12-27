@@ -3,6 +3,7 @@ import { logReadFailure, memoizeRequestRead } from '@/lib/data/read-request-cach
 import { createSupabaseAdminClient, type AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows, readInBatches } from '@/lib/supabase/query-batches';
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
+import { EMPLOYMENT_COLUMNS, employmentOf, type EmploymentRow } from '@/lib/personnel/employment';
 import { toEmploymentCondition } from '@/lib/personnel/types';
 import { toWorkSchedule } from '@/lib/personnel/schedule';
 import type { ApprovedAbsenceSpan } from '@/lib/personnel/targets';
@@ -81,8 +82,8 @@ export const readOpenAbsences = memoizeRequestRead(
 );
 
 /** The record fields vacation counting reads, loaded with the record the caller already reads. */
-export type VacationCountingRecord = Pick<Tables<'employee_records'>, 'id' | 'entry_date' | 'exit_date'>;
-export const VACATION_COUNTING_RECORD_COLUMNS = 'id, entry_date, exit_date';
+export type VacationCountingRecord = { id: string } & EmploymentRow;
+export const VACATION_COUNTING_RECORD_COLUMNS = `id, ${EMPLOYMENT_COLUMNS}` as const;
 
 /**
  * The counting context (schedules, conditions, holiday calendar, entry and
@@ -122,7 +123,7 @@ export async function loadVacationCountingContext(
     schedules: (schedulesResult.data ?? []).map(toWorkSchedule),
     conditions: (conditionsResult.data ?? []).map(toEmploymentCondition),
     calendar,
-    employment: { entryDate: record.entry_date, exitDate: record.exit_date },
+    employment: employmentOf(record),
   };
 }
 

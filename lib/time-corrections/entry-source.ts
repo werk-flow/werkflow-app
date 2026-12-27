@@ -7,8 +7,31 @@ import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
 import { UNUSUALLY_LONG_SESSION_MS } from '@/lib/time-tracking/segments';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 import { getLocalDayEnd } from '@werkflow/domain/berlin';
-import { atMidnight, isOpenTooLong, isSession, partsOfShiftEnd } from './shift-end';
-import { correctionFactIdOf, type TimeCorrectionKind } from './types';
+import {
+  atMidnight,
+  breakThatEnds,
+  canSplitAt,
+  isFromClock,
+  isOpenTooLong,
+  isSession,
+  partsOfShiftEnd,
+  withBreakBoundaries,
+} from './shift-end';
+import { boundaryOf, correctionFactIdOf, type TimeCorrectionKind } from './types';
+
+/** Entries as their sources hold them: beside a corrected break, those that the shown ones stand for. */
+function asRecorded(entries: readonly TimeEntry[]): TimeEntry[] {
+  const recorded = entries.flatMap((entry) =>
+    (entry.recorded ?? [entry]).map((row) => ({
+      ...row,
+      pendingCorrectionRequestId: entry.pendingCorrectionRequestId,
+    })),
+  );
+  return [...new Map(recorded.map((entry) => [entry.id, entry])).values()];
+}
+
+/** The type of the boundary that a correction of the entry changes: the server finds a live one by it. */
+export const recordedTypeOf = (entry: TimeEntry): TimeEntry['entryType'] => boundaryOf(entry).entryType;
 
 type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
 
@@ -17,7 +40,7 @@ type EntrySource = { kind: NonNullable<TimeEntry['sourceKind']>; id: string };
 export function correctionSource(entry: TimeEntry | undefined): EntrySource | null {
   if (!entry) return null;
   const kind = entry.correctionApplicationId ? 'correction_application' : entry.sourceKind;
-  const id = entry.correctionApplicationId ?? entry.canonicalSegmentId ?? entry.id;
+  const id = entry.correctionApplicationId ?? entry.canonicalSegmentId ?? boundaryOf(entry).id;
   return kind && id ? { kind, id } : null;
 }
 
@@ -47,13 +70,15 @@ export function entrySourceVersion(entry: TimeEntry): string | undefined {
 /**
  * The source a correction of one entry names, as a correction request's
  * `source` takes it, with the version it rests on. Null when the entry names
- * no source or no version.
+ * no source or no version. Null too when its source, which finds a boundary by
+ * its type, holds it as another type than the entry shows (`recordedTypeOf`).
  */
 export function entryCorrectionSource(
   entry: TimeEntry,
 ): (EntrySource & { factId?: string; version: string }) | null {
   const target = entryCorrectionTarget(entry);
   const version = entrySourceVersion(entry);
+  if (target && !target.factId && recordedTypeOf(entry) !== entry.entryType) return null;
   return target && version ? { ...target, version } : null;
 }
 
@@ -64,27 +89,32 @@ export function entryCorrectionSource(
  * (`mergeApplicationCorrection`).
  */
 export function correctsTimeOnly(entry: TimeEntry): boolean {
+  const entryType = recordedTypeOf(entry);
   return (
-    entry.correctionApplicationId !== undefined &&
-    (entry.entryType === 'break_start' || entry.entryType === 'break_end')
+    entry.correctionApplicationId !== undefined && (entryType === 'break_start' || entryType === 'break_end')
   );
 }
 
 /**
  * Whether the Verlauf's row of one activity corrects only its time: a Pause
  * of an approved correction. The server refuses any other change of a break
- * itself. A break end also starts the next activity.
+ * itself, also once it became another activity. A break end also starts the next activity.
  */
 export function activityCorrectsTimeOnly(kind: TimeSegmentKind, entry: TimeEntry): boolean {
-  return kind === 'break' && correctsTimeOnly(entry);
+  return (kind === 'break' || recordedTypeOf(entry) === 'break_start') && correctsTimeOnly(entry);
 }
 
 export type SplitInterval = {
   start: TimeEntry;
   end: TimeEntry;
-  canDelete: boolean;
+  /** Undefined for live time beside a break: its shift decides (`canLeaveShift`), as does `canReassign`. */
+  canDelete?: boolean;
   /** Whether the interval is its whole source: the server moves a correction to another person whole. */
-  canReassign: boolean;
+  canReassign?: boolean;
+  /** False for corrected time beside a break that did not come from the clock (`isFromClock`). */
+  canSplit?: boolean;
+  /** Whether a break holds a boundary of corrected time: the server makes no other break of it. */
+  besideBreak?: boolean;
 };
 
 // As in deleteSessionActivity, removing work also removes its adjacent break.
@@ -109,16 +139,19 @@ function canDeleteSessionActivity(
 // A null value marks a whole-session boundary that has no activity to split.
 type HistoryIntervals = Map<string, SplitInterval | null>;
 
-function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
+/** `stored` holds the correction's own entries, `entries` also the boundaries of a break beside them. */
+function indexApplication(stored: TimeEntry[], entries: TimeEntry[], intervals: HistoryIntervals) {
   let from = 0;
+  const storedTypeOf = new Map(stored.map(({ id, entryType }) => [id, entryType]));
   for (const [index, entry] of entries.entries()) {
     if (entry.entryType !== 'clock_out') continue;
     const session = entries.slice(from, index + 1);
+    const isWhole = isSession(stored.slice(from, index + 1));
     from = index + 1;
     if (!isSession(session)) continue;
     // Even when a shift starts or ends on a break, its outer boundaries
     // can move the whole session. A real activity below adds its other choices.
-    if (session.length === entries.length && session[0]) {
+    if (isWhole && session.length === entries.length && session[0]) {
       intervals.set(session[0].id, null);
       intervals.set(entry.id, null);
     }
@@ -136,8 +169,10 @@ function indexApplication(entries: TimeEntry[], intervals: HistoryIntervals) {
       const interval = {
         start,
         end,
-        canDelete: canDeleteSessionActivity(session, i),
-        canReassign: session.length === entries.length,
+        canDelete: isWhole && canDeleteSessionActivity(session, i),
+        canReassign: isWhole && session.length === entries.length,
+        canSplit: isWhole || isFromClock(start.activitySelection, start.isManual),
+        besideBreak: storedTypeOf.get(start.id) !== 'clock_in' || storedTypeOf.get(end.id) !== 'clock_out',
       };
       intervals.set(start.id, interval);
       if (end.entryType === 'clock_out') intervals.set(end.id, interval);
@@ -149,7 +184,11 @@ type HistoryRange = { from: string; to: string };
 
 /** A split replaces the entire segment. Only join consecutive day pieces,
  * and never assume a boundary at midnight or the window edge is the real one. */
-function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval | undefined {
+function wholeSegment(
+  stored: TimeEntry[],
+  entries: TimeEntry[],
+  range: HistoryRange,
+): SplitInterval | undefined {
   const start = entries[0];
   const end = entries.at(-1);
   if (
@@ -174,24 +213,33 @@ function wholeSegment(entries: TimeEntry[], range: HistoryRange): SplitInterval 
     )
       return;
   }
-  return { start, end, canDelete: true, canReassign: true };
+  const isWhole = stored[0]?.entryType === 'clock_in' && stored.at(-1)?.entryType === 'clock_out';
+  return isWhole ? { start, end, canDelete: true, canReassign: true } : { start, end };
 }
 
 /** Group by what the server replaces, before the view filters rows. A legacy
  * entry owns only one boundary and cannot replace a pair. */
 export function entrySplitIntervals(entries: readonly TimeEntry[], range: HistoryRange): HistoryIntervals {
   const intervals: HistoryIntervals = new Map();
-  const sources = Map.groupBy(entries, (entry) =>
+  const recorded = asRecorded(entries);
+  const approvedOf = Map.groupBy(
+    recorded.filter(({ status }) => status === 'approved').sort(compareTimeEntries),
+    ({ userId }) => userId,
+  );
+  const sources = Map.groupBy(recorded, (entry) =>
     entry.correctionApplicationId ? 'application:' + entry.correctionApplicationId : entry.canonicalSegmentId,
   );
   for (const [id, source] of sources) {
     if (!id || source.some((entry) => entry.status !== 'approved' || entry.pendingCorrectionRequestId))
       continue;
     source.sort(compareTimeEntries);
+    const last = source.at(-1);
+    const end = last && breakThatEnds(approvedOf.get(last.userId) ?? [], last);
+    const whole = withBreakBoundaries(source, end?.timestamp ?? null);
     if (source[0]?.correctionApplicationId) {
-      indexApplication(source, intervals);
+      indexApplication(source, whole, intervals);
     } else {
-      const interval = wholeSegment(source, range);
+      const interval = wholeSegment(source, whole, range);
       if (interval) for (const entry of source) intervals.set(entry.id, interval);
     }
   }
@@ -210,16 +258,17 @@ const holdsClosedMonth = (rows: readonly TimeEntry[], { closedPeriods = [] }: Hi
 
 /**
  * Whether the dialog can name a time to the minute that splits the interval into two pieces the
- * server accepts (`isOpenTooLong`): the first full minute, or for a long interval the last one that
- * the first piece may run to.
+ * server accepts (`canSplitAt`, `isOpenTooLong`): the last full minute that leaves a second piece and
+ * that the first piece may run to.
  */
-const canSplit = ({ start, end }: SplitInterval): boolean => {
+const canSplit = ({ start, end, canSplit: isAllowed = true }: SplitInterval): boolean => {
+  if (!isAllowed) return false;
   const from = new Date(start.timestamp);
+  const until = new Date(end.timestamp);
   const longest = Math.max(from.getTime() + UNUSUALLY_LONG_SESSION_MS, getLocalDayEnd(from).getTime() + 1);
-  const isLong = longest < Date.parse(end.timestamp);
-  const minute = Math.floor((isLong ? longest : from.getTime() + 60_000) / 60_000) * 60_000;
-  const second = { entryType: 'clock_in' as const, timestamp: new Date(minute).toISOString() };
-  return minute < Date.parse(end.timestamp) && !isOpenTooLong(second, end);
+  const at = new Date(Math.floor(Math.min(longest, until.getTime() - 60_000) / 60_000) * 60_000);
+  const second = { entryType: 'clock_in' as const, timestamp: at.toISOString() };
+  return canSplitAt(from, at, until) && !isOpenTooLong(second, end);
 };
 
 /** Whether two entries are boundaries of one source: one segment, one correction, or the entry itself. */
@@ -249,7 +298,7 @@ function areShifts(entries: readonly TimeEntry[], mayStayOpen: boolean): boolean
  * True when the window cuts off or does not explain the shift: only the server can answer then.
  */
 function canLeaveShift(entry: TimeEntry, kind: 'delete' | 'reassign', history: HistoryWindow): boolean {
-  const rows = history.entries
+  const rows = asRecorded(history.entries)
     .filter((row) => row.userId === entry.userId && row.status === 'approved')
     .sort(compareTimeEntries);
   const first = rows.find((row) => isOneSource(row, entry));
@@ -303,11 +352,12 @@ export function canChooseEntryCorrectionKind(
     const own = history.entries.filter((row) => isOneSource(row, entry));
     if (holdsClosedMonth(own, history)) return false;
   }
-  const resumes = entry.entryType === 'break_end' && entry.correctionApplicationId !== undefined;
+  const resumes = recordedTypeOf(entry) === 'break_end' && entry.correctionApplicationId !== undefined;
   // Reassignment moves the whole session. The action after a break names only one activity.
   if (kind === 'reassign') {
     if (!isOffice || resumes) return false;
-    if (interval || entry.correctionApplicationId || !history) return interval?.canReassign ?? true;
+    if (interval?.canReassign !== undefined) return interval.canReassign;
+    if (entry.correctionApplicationId || !history) return true;
     return canLeaveShift(entry, kind, history);
   }
   if (interval === null && entry.correctionApplicationId) return kind === 'edit';

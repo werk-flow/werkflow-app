@@ -89,6 +89,55 @@ for (const role of ['admin', 'buero'] as const) {
   });
 }
 
+test('Büro sees whose time the Admin changed and the deletion of a former member’s entry', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
+  await openContractFixture(page, 'entry-history-buero', { stylesheet: true });
+  const changes = page.getByRole('region', { name: 'Direkte Änderungen an erfassten Zeiten' });
+  await expect(changes.getByRole('columnheader')).toHaveText([
+    'Mitarbeiter',
+    'Vorher',
+    'Nachher',
+    'Geändert von',
+    'Geändert am',
+  ]);
+  await expect(changes.getByRole('row', { name: /Alex Test/ }).getByRole('cell')).toHaveText([
+    'Alex Test',
+    'Einstempeln · 07.09.2026, 07:30',
+    'Einstempeln · 07.09.2026, 07:00',
+    'Robin Beispiel',
+    '09.09.2026, 10:45',
+  ]);
+  await expect(
+    changes.getByRole('row', { name: /Kim Muster/ }).getByRole('cell', { name: 'Gelöscht' }),
+  ).toBeVisible();
+  await expect(changes.getByRole('row', { name: /Löschung ausstehend/ }).getByRole('cell')).toHaveText([
+    'Robin Beispiel',
+    'Einstempeln · 07.09.2026, 07:30 · Löschung ausstehend',
+    'Einstempeln · 07.09.2026, 07:30 · Genehmigt',
+    'Robin Beispiel',
+    '09.09.2026, 10:25',
+  ]);
+  const summer = 'Einstempeln · 25.10.2026, 02:30:00 MESZ';
+  const winter = 'Einstempeln · 25.10.2026, 02:30:00 MEZ';
+  const repeatedHour = changes.getByRole('row', { name: /25\.10\.2026/ });
+  await expect(repeatedHour.getByRole('cell')).toHaveText([
+    'Robin Beispiel',
+    summer,
+    winter,
+    'Robin Beispiel',
+    '26.10.2026, 09:30',
+  ]);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(changes.getByText('Geändert von Robin Beispiel am 09.09.2026, 10:45')).toBeVisible();
+  await expect(changes.getByText('Nachher: Gelöscht')).toBeVisible();
+  await expect(changes.getByText(/^Vorher: .*Löschung ausstehend$/)).toBeVisible();
+  await expect(changes.getByText(/^Nachher: .*Genehmigt$/)).toBeVisible();
+  await expect(changes.getByText('Vorher: ' + summer)).toBeVisible();
+  await expect(changes.getByText('Nachher: ' + winter)).toBeVisible();
+});
+
 test('Genehmigt keeps the pending correction visible and counts only approved entries', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-09-09T10:00:00Z'));
   await openContractFixture(page, 'entry-history-pending', { stylesheet: true });

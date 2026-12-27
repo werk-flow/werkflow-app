@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # The newest full run on one main commit, as the release gate and the nightly read it.
-# Sourced (release-candidate.sh): after check_app_id, `newest_full_run <sha>` prints
+# Sourced (release-candidate.sh): `newest_full_run <sha>` prints
 #   `<completed_at> <conclusion> <url>` of the newest one, or nothing while it has none, and
 #   returns 1 after an ::error:: on stderr when a read fails or a row is malformed.
 # Run (nightly.yml): full-run-verdict.sh head writes head_has_full_run=true to $GITHUB_OUTPUT when
 #   the newest full run on GITHUB_SHA, a commit of main, is green, and false otherwise. A failed
 #   read fails the step, and the nightly then runs.
-# GitHub's REST API answers this public repository's runs and check runs without a token. GH_TOKEN,
+# GitHub's REST API answers this public repository's runs and jobs without a token. GH_TOKEN,
 # where set, goes along as a header: GitHub allows 60 anonymous requests an hour per IP address,
 # which other tenants of a shared runner may spend. Every request goes to this repository on
 # api.github.com, whatever the environment names, so no variable can send the token or the
 # decision elsewhere.
-source "$(dirname "${BASH_SOURCE[0]}")/check-app.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/curl-headers.sh"
 readonly api=https://api.github.com/repos/werk-flow/werkflow-app
 
@@ -73,13 +72,10 @@ readonly full_run_row='if .status == "completed" then
 # A full run is ci.yml called with `full` from a job named `Full run`, so its aggregate
 # job is `Full run / Check` (.github/workflows/nightly.yml). Only a nightly, release or
 # main-full-run run on main counts: their workflow files come from the commit itself, so no
-# other branch can stand in for one, and no pull request starts them. A runner off GitHub
-# Actions posts a full run's `Full run / Check` as the CI App (check-app.sh,
-# scripts/ci/publish-check.ts), which only that runner can; another app's check run or a commit
-# status of that name counts for nothing. Every source must name this commit as its head, so a
-# run of another commit never stands in for it. Every attempt of a run counts, so a rerun still
-# running never hides its failed attempt. The newest completed full run decides; a later failure
-# replaces a pass, and so does one that ended in the same second.
+# other branch can stand in for one, and no pull request starts them. Both the run and its
+# job must name this commit as their head. Every attempt counts, so a rerun still running
+# never hides its failed attempt. The newest completed full run decides. A failure replaces
+# a pass even when they ended in the same second.
 newest_full_run() {
   local sha="$1" runs run list rows checks=""
   runs="$(github_list "actions/runs?head_sha=${sha}&branch=main" workflow_runs \
@@ -91,17 +87,12 @@ newest_full_run() {
     list="$(github_list "actions/runs/${run}/jobs?filter=all" jobs)" || return 1
     rows="$(jq -r --arg sha "$sha" 'select(.head_sha == $sha and .name == "Full run / Check")
       | . + {url: .html_url} | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
-      || { malformed_full_run "full-run job" "$sha"; return 1; }
+      || {
+        echo "::error::GitHub lists a full-run job on ${sha} without a valid status, end time, conclusion or URL; the gate does not decide on it." >&2
+        return 1
+      }
     checks+="${rows}"$'\n'
   done
-  if test -n "$CHECK_APP_ID"; then
-    list="$(github_list "commits/${sha}/check-runs?check_name=Full%20run%20%2F%20Check&filter=all&app_id=${CHECK_APP_ID}" check_runs)" \
-      || return 1
-    rows="$(jq -r --arg sha "$sha" --argjson app "$CHECK_APP_ID" 'select(.app.id == $app and .head_sha == $sha
-      and .name == "Full run / Check") | . + {url: (.details_url // .html_url)} | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
-      || { malformed_full_run "CI App check run" "$sha"; return 1; }
-    checks+="${rows}"$'\n'
-  fi
   printf '%s\n' "$checks" | sed '/^$/d' | sort | awk '
     # Among the runs that ended last, a non-success wins: a tie never lets a pass hide a later failure.
     $1 != last { last = $1; pick = $0; next }
@@ -109,16 +100,11 @@ newest_full_run() {
     END { if (last != "") print pick }'
 }
 
-malformed_full_run() {
-  echo "::error::GitHub lists a ${1} on ${2} without a valid status, end time, conclusion or URL; the gate does not decide on it." >&2
-}
-
 if test "${BASH_SOURCE[0]}" = "$0"; then
   set -euo pipefail
   test "${1:-}" = head || { echo "::error::Usage: full-run-verdict.sh head"; exit 1; }
   test "$GITHUB_REF" = refs/heads/main \
     || { echo "::error::The nightly asks for a commit of main, not ${GITHUB_REF}."; exit 1; }
-  check_app_id || exit 1
   latest="$(newest_full_run "$GITHUB_SHA")" || exit 1
   echo "Newest full run on ${GITHUB_SHA}: ${latest:-none}"
   conclusion="$(cut -d ' ' -f 2 <<< "$latest")"

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 
 import { getCachedOrganizationCalendar } from '@/lib/data/cached';
 import { addLocalDays, resolveBerlinWallTime } from '@werkflow/domain/berlin';
+import { employmentOf, isEmployedBetween } from '@/lib/personnel/employment';
 import { loadSchoolDaySpansByRecord } from '@/lib/personnel/school-day-server';
 import { loadActiveSicknessSpansByRecord } from '@/lib/sickness/server';
 import type { AdminClient } from '@/lib/supabase/admin';
@@ -16,11 +17,13 @@ import { readCompleteRows } from '@/lib/supabase/query-batches';
 import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import { correctionDayOwner } from '@/lib/time-corrections/timeline-validation';
 import {
+  boundaryOf,
   correctionFactToEntry,
   isTimeCorrectionSnapshot,
   type TimeCorrectionApplicationProjection,
   type TimeCorrectionSource,
 } from '@/lib/time-corrections/types';
+import { entryBusinessDate } from '@/lib/time-tracking/closed-period-dates';
 import { toTimeSegmentFact } from '@/lib/time-tracking/segments';
 import { toStandbyRuleVersions } from '@/lib/time-tracking/standby-rule';
 import { TIME_ENTRY_TYPES, type TimeEntry, type TimeEntryRow } from '@/lib/time-tracking/types';
@@ -107,7 +110,7 @@ function startPeriodActivityReads(
       (from, to) =>
         admin
           .from('employee_records')
-          .select('*')
+          .select('*, employee_earlier_employments(first_day, last_day)')
           .eq('organization_id', context.orgId)
           .order('id')
           .range(from, to),
@@ -440,6 +443,17 @@ function projectApprovedCorrectionApplications(
 }
 
 /**
+ * The entries of the period that wait for approval. The period close guard repeats this rule in SQL
+ * (20271222120065_keep_a_month_open_for_time_waiting_for_approval.sql).
+ */
+function pendingEntriesOf(rows: readonly TimeEntryRow[], { start, end }: PeriodBounds): TimeEntry[] {
+  return toLegacyEntries(rows.filter(({ status }) => status === 'pending')).filter((entry) => {
+    const date = entryBusinessDate(entry);
+    return start <= date && date <= end;
+  });
+}
+
+/**
  * Each employee record's recorded time: the clock entries of its corrected live sessions, older
  * entries and corrections in one order, and the live segments of its uncorrected sessions, which
  * count as they are. A correction counts on the record it names, also after that record lost its
@@ -480,12 +494,15 @@ function groupRecordedTimeByEmployee(
       entry.canonicalSegmentId
         ? recordBySegment.get(entry.canonicalSegmentId)
         : entry.correctionApplicationId
-          ? recordByFact.get(entry.id)
+          ? recordByFact.get(boundaryOf(entry).id)
           : recordByUser.get(entry.userId),
     ),
     segmentsByEmployee: Map.groupBy(
       uncorrected.flatMap(({ row }) => (Date.parse(row.ended_at ?? '') > periodStart ? [row] : [])),
       (row) => row.employee_record_id,
+    ),
+    pendingByEmployee: Map.groupBy(pendingEntriesOf(legacyRows, bounds), ({ userId }) =>
+      recordByUser.get(userId),
     ),
   };
 }
@@ -539,7 +556,7 @@ function indexPeriodSources(
   const { employees, projects, jobs } = sources;
   const accountByEmployee = new Map((accounts ?? []).map((account) => [account.employee_record_id, account]));
   const eventsByEmployee = groupAccountEventsByEmployee(accountEvents);
-  const { entriesByEmployee, segmentsByEmployee } = groupRecordedTimeByEmployee(
+  const { entriesByEmployee, segmentsByEmployee, pendingByEmployee } = groupRecordedTimeByEmployee(
     sources,
     context,
     bounds,
@@ -547,8 +564,7 @@ function indexPeriodSources(
     endInstant,
   );
   const isEmployedInPeriod = (employee: (typeof employees)[number]) =>
-    (employee.entry_date === null || employee.entry_date <= bounds.end) &&
-    (employee.exit_date === null || employee.exit_date >= bounds.start);
+    isEmployedBetween(employmentOf(employee), bounds.start, bounds.end);
   const periodEmployees = (employees ?? []).filter(isEmployedInPeriod);
   // People outside the period matter only with recorded time or an open correction in it, or a result
   // in its last close.
@@ -561,6 +577,7 @@ function indexPeriodSources(
       !isEmployedInPeriod(employee) &&
       (segmentsByEmployee.has(employee.id) ||
         hasEntryInPeriod(employee) ||
+        pendingByEmployee.has(employee.id) ||
         sources.lastCloseRecordIds.has(employee.id) ||
         findPendingCorrectionRequest(employee.id, { startInstant, endInstant, sources }) !== undefined),
   );
@@ -581,6 +598,7 @@ function indexPeriodSources(
     eventsByEmployee,
     entriesByEmployee,
     segmentsByEmployee,
+    pendingByEmployee,
     periodEmployees,
     leftOutEmployees,
     projectNumberById,
