@@ -10,6 +10,7 @@ import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
+import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
 import { createPhoneClock } from '@/session/phone-clock';
@@ -33,6 +34,7 @@ const session = createSession({
 const phoneClock = createPhoneClock();
 const client = createFieldSyncClient({
   session,
+  app: RUNNING_APP,
   backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl,
   onAnswer: (...answer) => {
     phoneClock.answered(...answer);
@@ -96,6 +98,8 @@ export async function signIn(email: string, password: string): Promise<SignInFai
 }
 
 export const useSessionState = (): SessionState => useSyncExternalStore(session.subscribe, session.state);
+/** Whether the server refused this version of the app, also while nobody is signed in. */
+export const useOutdated = (): boolean => useSyncExternalStore(session.subscribe, session.isOutdated);
 export const useDay = (): DayState => useSyncExternalStore(day.subscribe, day.state);
 export const useClock = (): ClockState => useSyncExternalStore(clock.subscribe, clock.state);
 /** What the signed-in person's clock holds unsent in their organization. */
@@ -105,15 +109,7 @@ export const useUnsentTime = (): UnsentTimeState =>
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
 export function useUnsentTimeWaits(): boolean {
   const [waits, setWaits] = useState(false);
-  useEffect(() => {
-    let shown = true;
-    // A store that does not answer says nothing, and the sign-in needs no answer.
-    outboxStore.holdsAny().then(
-      (holds) => shown && setWaits(holds),
-      () => undefined,
-    );
-    return () => void (shown = false);
-  }, []);
+  useEffect(() => outboxStore.watchAny(setWaits), []);
   return waits;
 }
 
@@ -137,7 +133,7 @@ export function useSessionLifecycle(): void {
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
         void outbox.send();
-        void checkAccess();
+        void client.networkReturned();
       }),
     );
     return () => {

@@ -39,7 +39,7 @@ test('a problem turns the job red', () => {
   expect(staging.at('jobs', 'security', 'continue-on-error')).toBeUndefined();
   expect(staging.step('security', CHECK)['continue-on-error']).toBeUndefined();
   // --no-install: an import that needs a package fails here, instead of Bun fetching it beside the token.
-  expect(staging.step('security', CHECK).run).toBe('bun --no-install scripts/check-dev-security.ts');
+  expect(staging.step('security', CHECK).run).toBe('bun --no-install scripts/check-staging-security.ts');
 });
 
 test('the job holds one secret, the read-only staging token, in the environment of the check alone', () => {
@@ -112,7 +112,7 @@ beforeAll(() => {
     `globalThis.fetch = async (url, init) => {
   if (!String(url).endsWith('/projects/mbkkzuqjbdvzelqvuzcn/database/query/read-only')) throw new Error('foreign address');
   if (init.headers.Authorization !== 'Bearer ${TOKEN}') return new Response('', { status: 401 });
-  return new Response(process.env.DEV_BODY, { status: Number(process.env.DEV_STATUS) });
+  return new Response(process.env.STUB_BODY, { status: Number(process.env.STUB_STATUS) });
 };
 `,
   );
@@ -126,7 +126,7 @@ function runCheck(status: number, body: string, token = TOKEN) {
       '--no-install',
       '--preload',
       preload,
-      'scripts/check-dev-security.ts',
+      'scripts/check-staging-security.ts',
     ],
     {
       cwd: checkout,
@@ -134,8 +134,8 @@ function runCheck(status: number, body: string, token = TOKEN) {
         NODE_ENV: 'test',
         PATH: process.env.PATH,
         SUPABASE_DEV_READ_TOKEN: token,
-        DEV_STATUS: String(status),
-        DEV_BODY: body,
+        STUB_STATUS: String(status),
+        STUB_BODY: body,
       },
       stdout: 'pipe',
       stderr: 'pipe',

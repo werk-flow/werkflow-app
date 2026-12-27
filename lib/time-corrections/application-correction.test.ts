@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { afterEach, describe, expect, mock, setSystemTime, test } from 'bun:test';
 import { createInMemoryAdmin } from '@/lib/testing/fixtures/in-memory-admin';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { clockMinutes } from '@/lib/testing/time-correction-arbitraries';
@@ -378,6 +378,7 @@ const activities = (facts: readonly TimeCorrectionFact[]) =>
   facts.map((item) => [item.entryType, item.timestamp.slice(11, 16), item.activityKind, item.jobId]);
 
 describe('A correction of one activity inside a session with a break', () => {
+  afterEach(() => setSystemTime());
   const inSession = (input: Omit<Parameters<typeof correct>[0], 'snapshot'>) =>
     correct({ ...input, snapshot: sessionWithBreak });
 
@@ -461,7 +462,8 @@ describe('A correction of one activity inside a session with a break', () => {
     ).toEqual({ error: 'time_correction_split_keeps_session_bounds' });
   });
 
-  test('deletes the work after the break, so the session ends when the break begins', async () => {
+  test.each([2026, 2037])('deleting the last work in %i ends at the break', async (year) => {
+    setSystemTime(new Date(Date.UTC(year, 10, 1)));
     const result = await inSession({ kind: 'delete', factId: 'b2', proposedFacts: [] });
     if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
     expect(recorded(result.proposed.facts)).toEqual([
@@ -471,7 +473,8 @@ describe('A correction of one activity inside a session with a break', () => {
     ]);
   });
 
-  test('deletes the work before the break, so the session starts when the break ends', async () => {
+  test.each([2026, 2037])('deleting the first work in %i starts at break end', async (year) => {
+    setSystemTime(new Date(Date.UTC(year, 10, 1)));
     const result = await inSession({ kind: 'delete', factId: 'b0', proposedFacts: [] });
     if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
     expect(recorded(result.proposed.facts)).toEqual([

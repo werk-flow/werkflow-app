@@ -1,8 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Briefcase, CalendarPlus, ExternalLink, NotebookPen, ParkingSquare, Send, X } from 'lucide-react';
+import { Briefcase, CalendarPlus, ExternalLink, NotebookPen, Send, X } from 'lucide-react';
 import Link from 'next/link';
+import { SectionTitle } from '@/components/shared/section-title';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
@@ -16,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 
 interface ParkplatzPanelProps {
   jobs: CalendarJob[];
+  loading: boolean;
   error: React.ReactElement | null;
   onClose: () => void;
   memberNames: Record<string, string>;
@@ -94,37 +98,34 @@ function ParkplatzCardActions({
   onScheduleJob,
 }: ParkplatzCardActionProps): React.JSX.Element {
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
+    <div className="mt-2 flex flex-wrap gap-1.5">
       {context && (
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1 px-2 text-xs"
           aria-label={`${job.title} einplanen`}
           onClick={() => onScheduleJob(job)}
         >
-          <CalendarPlus className="size-3" aria-hidden="true" />
+          <CalendarPlus aria-hidden="true" />
           Einplanen am …
         </Button>
       )}
       <Button
         variant="ghost"
         size="sm"
-        className="gap-1 px-2 text-xs"
         aria-label={`Parkplatz-Kontext für ${job.title} ${context ? 'bearbeiten' : 'ergänzen'}`}
         onClick={() => onEditContext(job)}
       >
-        <NotebookPen className="size-3" aria-hidden="true" />
+        <NotebookPen aria-hidden="true" />
         {context ? 'Kontext bearbeiten' : 'Kontext ergänzen'}
       </Button>
       <Button
         variant="ghost"
         size="sm"
-        className="gap-1 px-2 text-xs"
         aria-label={`Einsatz für ${job.title} senden`}
         onClick={() => onDispatchJob(job)}
       >
-        <Send className="size-3" aria-hidden="true" />
+        <Send aria-hidden="true" />
         Einsatz senden
       </Button>
     </div>
@@ -150,10 +151,7 @@ function ParkplatzCard({
     <div
       data-parkplatz-card=""
       data-job-id={job.id}
-      className={cn(
-        'group relative rounded-lg border bg-card p-3 transition-colors hover:border-input',
-        'cursor-grab active:cursor-grabbing',
-      )}
+      className="cursor-grab py-3 wrap-anywhere active:cursor-grabbing"
       onPointerDown={(event) => {
         // In read-only mode the engine's lock notice answers the press; the card stays put.
         if (event.target instanceof Element && event.target.closest('a, button')) return;
@@ -173,57 +171,77 @@ function ParkplatzCard({
         });
       }}
     >
-      {job.jobNumber && (
-        <Link
-          href={`/auftraege/${job.jobNumber}`}
-          className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
-          title="Auftragsdetails öffnen"
-          aria-label={`Auftragsdetails für ${job.title} öffnen`}
-        >
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </Link>
-      )}
-      <div className="min-w-0">
-        <div className="mb-1 flex items-center gap-1.5">
-          <Briefcase className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="line-clamp-2 break-words text-sm font-medium" title={job.title}>
-            {job.title}
-          </span>
+      <div className="flex items-start gap-1.5">
+        <Briefcase className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{job.title}</p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {job.jobNumber && <span>{job.jobNumber}</span>}
+            {jobPriorityMark(job.priority, { size: 'xs' })}
+          </div>
+          {job.clientName && <p className="text-xs text-muted-foreground">{job.clientName}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {job.jobNumber && <span className="text-xs text-muted-foreground">{job.jobNumber}</span>}
-          {jobPriorityMark(job.priority, { size: 'xs' })}
-        </div>
-        {job.clientName && <p className="mt-1 truncate text-xs text-muted-foreground">{job.clientName}</p>}
-        <ParkplatzCardAssignees job={job} memberNames={memberNames} />
-        {showContext && <ParkplatzCardContext context={context} />}
-        <ParkplatzCardActions
-          job={job}
-          context={context}
-          onEditContext={onEditContext}
-          onDispatchJob={onDispatchJob}
-          onScheduleJob={onScheduleJob}
-        />
+        {job.jobNumber && (
+          <Button
+            variant="ghost"
+            size="icon"
+            asChild
+            label={`Auftragsdetails für ${job.title} öffnen`}
+            title="Auftragsdetails öffnen"
+          >
+            <Link href={`/auftraege/${job.jobNumber}`}>
+              <ExternalLink aria-hidden />
+            </Link>
+          </Button>
+        )}
       </div>
+      <ParkplatzCardAssignees job={job} memberNames={memberNames} />
+      {showContext && <ParkplatzCardContext context={context} />}
+      <ParkplatzCardActions
+        job={job}
+        context={context}
+        onEditContext={onEditContext}
+        onDispatchJob={onDispatchJob}
+        onScheduleJob={onScheduleJob}
+      />
     </div>
   );
 }
 
-/**
- * The Parkplatz on the shared engine (P1-24a): every card is a drag source
- * whose buttons carry the keyboard path, the panel is a drop zone, and „Einplanen am …"
- * is the keyboard route back onto the calendar. On a desktop the panel sits
- * beside the calendar and narrows it, so every column stays a drop target;
- * on a phone it covers the list.
- */
-export function ParkplatzPanel({
-  jobs,
-  error,
-  onClose,
-  memberNames,
-  parkingContexts,
-  ...actions
-}: ParkplatzPanelProps) {
+function ParkingRowsLoading() {
+  return [0, 1, 2].map((key) => (
+    <div key={key} className="py-3" aria-hidden>
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="my-0.5 h-3 w-1/3" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+        <IconButtonSkeleton />
+      </div>
+      <Skeleton className="mt-1.5 h-5 w-20" />
+      <Skeleton className="mt-1.5 h-4 w-2/3" />
+      <Skeleton className="mt-0.5 h-4 w-full" />
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <ButtonSkeleton variant="ghost" size="sm">
+          <CalendarPlus />
+          Einplanen am …
+        </ButtonSkeleton>
+        <ButtonSkeleton variant="ghost" size="sm">
+          <NotebookPen />
+          Kontext bearbeiten
+        </ButtonSkeleton>
+        <ButtonSkeleton variant="ghost" size="sm">
+          <Send />
+          Einsatz senden
+        </ButtonSkeleton>
+      </div>
+    </div>
+  ));
+}
+
+function useParkingPanel(onClose: () => void, error: ParkplatzPanelProps['error']) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { registerDropZone, startDrag } = useCalendarDrag();
 
@@ -232,6 +250,12 @@ export function ParkplatzPanel({
     if (!element || error) return;
     return registerDropZone({ zone: 'parkplatz', element });
   }, [registerDropZone, error]);
+
+  useEffect(() => {
+    const toggle = document.querySelector<HTMLButtonElement>('[data-parkplatz-zone]');
+    panelRef.current?.focus();
+    return () => toggle?.focus();
+  }, []);
 
   useEffect(() => {
     // Escape closes the panel unless a dialog above it owns the key, or its page hides it
@@ -249,21 +273,47 @@ export function ParkplatzPanel({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  return { panelRef, startDrag };
+}
+
+/**
+ * The Parkplatz on the shared engine (P1-24a): every card is a drag source
+ * whose buttons carry the keyboard path, the panel is a drop zone, and „Einplanen am …"
+ * is the keyboard route back onto the calendar. On a desktop the panel sits
+ * beside the calendar and narrows it, so every column stays a drop target;
+ * on a phone it covers the list.
+ */
+export function ParkplatzPanel({
+  jobs,
+  loading,
+  error,
+  onClose,
+  memberNames,
+  parkingContexts,
+  ...actions
+}: ParkplatzPanelProps) {
+  const { panelRef, startDrag } = useParkingPanel(onClose, error);
   return (
     <aside
       ref={panelRef}
       data-parkplatz-panel=""
       aria-label="Parkplatz"
+      tabIndex={-1}
       className={cn(
-        'flex w-80 max-w-full shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-pop',
+        'flex w-96 max-w-full outline-none shrink-0 flex-col border-l bg-background animate-in slide-in-from-right duration-200 max-sm:fixed max-sm:inset-y-0 max-sm:right-0 max-sm:shadow-pop',
         CALENDAR_LAYER_CLASS.panel,
       )}
     >
       <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-        <div className="flex items-center gap-2">
-          <ParkingSquare className="size-5 text-parked" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Parkplatz</h2>
-          {!error && <span className="text-xs tabular-nums text-muted-foreground">({jobs.length})</span>}
+        <div className="flex items-baseline gap-2.5">
+          <SectionTitle as="h2" className="text-foreground">
+            Parkplatz
+          </SectionTitle>
+          {loading ? (
+            <Skeleton className="h-4 w-12" />
+          ) : (
+            !error && <span className="text-action tabular-nums text-muted-foreground">{jobs.length}</span>
+          )}
         </div>
         <Button variant="ghost" size="icon" label="Parkplatz schließen" onClick={onClose}>
           <X className="size-4" aria-hidden="true" />
@@ -274,10 +324,14 @@ export function ParkplatzPanel({
       {/* The bottom clearance keeps the last card's actions free of the clock button, which floats over the panel. */}
       <div
         inert={!!error}
-        className={cn('flex-1 space-y-2 overflow-y-auto p-3 pb-24', error && 'opacity-60')}
+        aria-busy={loading}
+        className={cn('flex-1 divide-y overflow-y-auto px-4 pb-24', error && 'opacity-60')}
       >
-        {!error && jobs.length === 0 ? (
+        {loading ? (
+          <ParkingRowsLoading />
+        ) : !error && jobs.length === 0 ? (
           <EmptyState
+            className="pt-4"
             title="Noch keine geparkten Aufträge"
             reason="Geparkt ist, was du bewusst noch nicht einplanst."
             nextStep="Ziehe Aufträge hierher, um sie zu parken."

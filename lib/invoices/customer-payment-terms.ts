@@ -1,4 +1,5 @@
 import { formatTaxRate } from '@/lib/document-rendering/format';
+import { daysText } from '@/lib/invoices/issued-terms';
 import { uuidSchema } from '@/lib/validation/uuid';
 import { z } from '@/lib/zod';
 
@@ -50,11 +51,6 @@ export const customerPaymentTermsSchema = z.object({
   applying: paymentTermsSchema,
 });
 export type CustomerPaymentTerms = z.output<typeof customerPaymentTermsSchema>;
-
-function daysText(days: number, dative: boolean): string {
-  if (days === 1) return '1 Tag';
-  return `${String(days)} ${dative ? 'Tagen' : 'Tage'}`;
-}
 
 /** „30 Tage, 2 % Skonto in 7 Tagen“ or „14 Tage, kein Skonto“. */
 export function paymentTermsLabel(terms: PaymentTerms): string {

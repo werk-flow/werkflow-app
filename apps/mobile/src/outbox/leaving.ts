@@ -10,6 +10,8 @@ export type LeavingQuestion = {
   counts: UnsentCounts | 'unreadable' | null;
   /** Whether a send can still help. The server has refused an event that is stopped. */
   stopped: boolean;
+  /** The server no longer answers this version of the app, so nothing goes out before the update. */
+  outdated: boolean;
   /** The person has already sent, and this is what stayed. */
   tried: boolean;
 };
@@ -88,7 +90,9 @@ export function createLeaving({
     /** Whether only the open app holds a tap that this person has not given up. They can make one during each wait. */
     const holdsTap = (): boolean => {
       const { unsaved } = clock.state();
-      return unsaved !== null && unsaved !== givenUp;
+      // In the organization they leave for, their tap waits for them.
+      const isLeft = leaving.scope === 'person' || unsaved?.owner.organizationId !== leaving.to;
+      return unsaved !== null && unsaved !== givenUp && isLeft;
     };
     /** Offers to save that tap. Answers whether the person still wants to leave. */
     async function saveTap(): Promise<boolean> {
@@ -121,9 +125,12 @@ export function createLeaving({
     /** Offers to end that clock, and no other one. Answers whether the person still wants to leave. */
     async function endClock(binding: Binding): Promise<boolean> {
       if (leaving.scope !== 'person') return true;
-      const choice = await leaving.askRunning({ canEnd: clock.running() === 'can_end', failed });
+      const canEnd = clock.running() === 'can_end';
+      const choice = await leaving.askRunning({ canEnd, failed });
       if (!isWanted() || choice === 'stay') return false;
       if (choice === 'leave') {
+        // They agreed while the phone could not end it. If it can now, they are asked again.
+        if (!canEnd && clock.running() === 'can_end') return true;
         runsOn = binding;
         failed = false;
         return true;
@@ -174,16 +181,14 @@ export function createLeaving({
       let counts: LeavingQuestion['counts'] = null;
       let stopped = false;
       try {
-        const [{ here, elsewhere }, { next }] = await inTime(
-          Promise.all([store.count(owner), store.read(owner)]),
+        const [{ here, elsewhere }, isStopped] = await inTime(
+          Promise.all([store.count(owner), store.isStopped(userId, organizationId)]),
           STORE_WAIT_MS,
         );
         // Until the server has named the organization, nobody knows which of the person's time is another's.
         if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
-        else {
-          counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
-          stopped = here > 0 && (!next || next.verdict !== null);
-        }
+        else counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
+        stopped = isStopped;
       } catch (error) {
         // Unsent time may lie in a store nobody can read.
         if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
@@ -200,10 +205,19 @@ export function createLeaving({
         continue;
       }
       void sendNow();
-      const choice = await ask({ counts, stopped, tried });
+      const outdated = session.isOutdated();
+      const choice = await ask({ counts, stopped, outdated, tried });
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
-        if (mustAskFirst()) continue;
+        // They agreed to when the rest goes out, which the server can change behind the question: it no longer
+        // answers this version, or it refused what was on its way. A store that does not say so leaves it open.
+        const isStopped =
+          stopped ||
+          (counts !== null &&
+            counts !== 'unreadable' &&
+            (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
+        if (!isWanted()) return false;
+        if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
         return leave();
       }
       await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);

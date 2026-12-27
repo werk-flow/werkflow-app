@@ -69,6 +69,7 @@ type CalendarActionErrorCode =
   | 'project_not_found'
   | 'qualification_declined'
   | 'qualification_warning'
+  | 'recorded_time_too_old'
   | 'request_already_reviewed'
   | 'request_not_found'
   | 'request_not_pending'
@@ -225,6 +226,7 @@ const CALENDAR_MESSAGES = {
   request_not_pending: REQUEST_STATE,
   request_already_reviewed: REQUEST_STATE,
   period_closed: SHARED_FAILURE_MESSAGES.period_closed,
+  recorded_time_too_old: SHARED_FAILURE_MESSAGES.recorded_time_too_old,
   attempt_changed: SHARED_FAILURE_MESSAGES.attempt_changed,
   title_or_description_required: JOB_WRITE,
   job_number_required: JOB_WRITE,

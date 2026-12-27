@@ -881,6 +881,7 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
         {panel && (
           <ParkplatzPanel
             jobs={[contractJob('Ersatzteil'), parked]}
+            loading={false}
             parkingContexts={parkingContexts}
             error={null}
             memberNames={{}}

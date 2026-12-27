@@ -207,7 +207,8 @@ async function setUp(
   };
   const moveTo = (day: Date): Edit => openDraft(day).edit;
   const recorded = () => tables.time_entries ?? [];
-  return { save, moveTo, asOpened, recordedBreaks, recorded, requests, calls: () => requests.length };
+  const calls = () => requests.length;
+  return { snapshot, save, moveTo, asOpened, recordedBreaks, recorded, requests, calls };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
@@ -234,6 +235,14 @@ const EVENING = [
 ];
 
 const CASES: Record<string, () => Promise<void>> = {
+  'only open blocks are live, never a job switch or a midnight break end': async () => {
+    const switched = BLOCK.map((row) => (row.id === breakEndId ? { ...row, job_id: caller } : row));
+    const open = [entry(clockInId, 'clock_in', '2026-07-17T06:00:00.000Z')];
+    const live = [];
+    for (const rows of [switched, EVENING.slice(0, -1), open])
+      live.push((await setUp(rows)).snapshot.isActiveBlock);
+    assert.deepEqual(live, [false, false, true]);
+  },
   'moving a complete block before an older start never gives the older start its end': async () => {
     const earlier = entry('40000000-0000-4000-8000-000000000005', 'clock_in', '2026-07-15T06:00:00.000Z');
     const rows = [
