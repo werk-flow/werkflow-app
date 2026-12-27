@@ -59,7 +59,7 @@ A PR is ready when all of these hold on its latest commit:
 Once the gate holds, queue the PR and keep watching.
 
 1. Run `git fetch` and take a last look at the PR.
-2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts text-only PRs first. Never jump the queue another way or use `--admin` or another bypass.
+2. Run `bun scripts/ci/queue-pr.ts <n>`. The command puts text-only PRs first, unless the PR is part of a stack: GitHub cannot jump those, so queue a stack from its lowest PR up. Never jump the queue another way or use `--admin` or another bypass.
 3. Watch for a comment from `merge-queue-notice.yml`. A failed run reports checks on the queue commit, so the comment on your PR wakes your watch.
 4. On a comment, [classify the failure](testing.md#failures). If your PR is still queued and a PR ahead fails on its own for the same reason, leave yours alone. A push or removal costs its place. Otherwise push a fix and repeat these steps once the gate holds.
 
