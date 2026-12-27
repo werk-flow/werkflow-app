@@ -76,6 +76,7 @@ export const UNSENT_TITLE = 'Noch nicht übertragen';
 export const SEND_NOW = 'Jetzt senden';
 export const SEND_AGAIN = 'Erneut senden';
 export const DELETE = 'Löschen';
+export const CHANGE_PENDING = 'Wird bearbeitet';
 /** New words: the phone has no form for it yet (werk-flow/werkflow-planning#702). */
 export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';

@@ -16,6 +16,8 @@ export type UnsentTimeState = {
   readonly view: ClockDeviceView | null;
   /** The phone's store did not answer, so more may wait than `view` shows. */
   readonly failed: boolean;
+  /** A resend or deletion outlives the sheet and the wait for the store. */
+  readonly change: 'pending' | 'failed' | null;
   /** When the store last answered for this person (`performance.now()`); null before its first answer. */
   readonly answeredAt: number | null;
   /** The clock this phone kept: as the server last confirmed it, with every event recorded since. */
@@ -43,6 +45,7 @@ function heldBack(view: ClockDeviceView | null): ClockDeviceView | null {
 const NOTHING: UnsentTimeState = {
   view: null,
   failed: false,
+  change: null,
   answeredAt: null,
   kept: null,
   recordedAt: null,
@@ -65,6 +68,7 @@ export function createUnsentTime({
   confirmed: () => SeenClock;
 }) {
   let state = NOTHING;
+  const changing = new Set<string>();
   let shownFor = '';
   let seen = '';
   const listeners = new Set<() => void>();
@@ -107,6 +111,7 @@ export function createUnsentTime({
         set({
           view: readable ? view : heldBack(view),
           failed: false,
+          change: view ? state.change : null,
           answeredAt: performance.now(),
           kept,
           recordedAt: afterAt ? new Date(afterAt) : null,
@@ -127,7 +132,8 @@ export function createUnsentTime({
     const whose = [binding?.generation, binding?.organizationId].join();
     if (whose !== shownFor) {
       shownFor = whose;
-      set(NOTHING);
+      const held = holder();
+      set(held && changing.has(todayHolderKey(held.owner)) ? { ...NOTHING, change: 'pending' } : NOTHING);
     }
     const now = [whose, session.visit()].join();
     if (now === seen) return;
@@ -138,7 +144,6 @@ export function createUnsentTime({
   store.subscribe(() => void refresh());
 
   // Only the wait expires. The transaction keeps its place between sends and notifies the view when it commits.
-  const changing = new Set<string>();
   async function settle(operationIds: readonly string[] | null): Promise<boolean | 'pending'> {
     const held = holder();
     if (!held) return false;
@@ -146,6 +151,7 @@ export function createUnsentTime({
     const key = todayHolderKey(owner);
     if (changing.has(key)) return 'pending';
     changing.add(key);
+    set({ ...state, change: 'pending' });
 
     const { turn, done } = operationIds
       ? betweenSends(async () => {
@@ -154,21 +160,25 @@ export function createUnsentTime({
           await store.remove(owner, operationIds, confirmed());
         })
       : { turn: null, done: store.change(owner, outboxWithRetry, true).then(() => void send()) };
-    let late = false;
-    const result = done
-      .then(
-        () => true,
-        () => {
-          if (late && session.isLive(binding)) set({ ...state, failed: true });
-          return false;
-        },
-      )
-      .finally(() => changing.delete(key));
+    const finish = (saved: boolean) => {
+      changing.delete(key);
+      const current = holder();
+      if (current && todayHolderKey(current.owner) === key)
+        set({ ...state, change: !saved && session.isLive(binding) ? 'failed' : null });
+      return saved;
+    };
+    // A successful write starts a read through the store subscription. Keep the buttons busy until it answers.
+    const result = done.then(
+      async () => {
+        await reading;
+        return finish(true);
+      },
+      () => finish(false),
+    );
     try {
       if (turn) await inTime(turn, SEND_WAIT_MS);
       return await inTime(result, STORE_WAIT_MS);
     } catch {
-      late = true;
       return 'pending';
     }
   }

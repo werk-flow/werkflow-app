@@ -2,6 +2,7 @@ import { deletionScope, type ClockDeviceView } from '@werkflow/domain/time-outbo
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  CHANGE_PENDING,
   chainPill,
   chainReason,
   chainStatus,
@@ -22,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
 import { openTimeOnWeb } from '@/components/web-pages';
+import type { UnsentTimeState } from '@/outbox/unsent-time';
 import {
   deleteUnsentTime,
   resendUnsentTime,
@@ -42,13 +44,15 @@ const PILLS = {
 type Action = 'send' | 'resend' | 'delete';
 
 /** Every unsent time with its state, what happens to it, and what its person can do about a stop. */
-function Chain({ view }: { view: ClockDeviceView }) {
+function Chain({ view, change }: { view: ClockDeviceView; change: UnsentTimeState['change'] }) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
+  const pending = change === 'pending';
+  const busy = running !== null || pending;
   const status = chainStatus(view);
   const { confirmed, shown } = useClock();
   const pill = chainPill(view, shown);
-  const steps = chainSteps(view, confirmed);
+  const steps = pending ? null : chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
   const run = async (action: Action, task: () => Promise<boolean | 'pending'>) => {
@@ -70,9 +74,12 @@ function Chain({ view }: { view: ClockDeviceView }) {
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill state={PILLS[pill.state]} label={pill.label} />
+        <StatusPill
+          state={pending ? 'waiting' : PILLS[pill.state]}
+          label={pending ? CHANGE_PENDING : pill.label}
+        />
       </View>
-      <Text tone="quiet">{chainReason(view)}</Text>
+      {!pending && <Text tone="quiet">{chainReason(view)}</Text>}
       {steps && <Text tone="quiet">{steps.intro}</Text>}
       {steps?.steps.map((step, index) => (
         <View key={step} style={styles.step}>
@@ -95,24 +102,19 @@ function Chain({ view }: { view: ClockDeviceView }) {
           </View>
         ))}
       </View>
-      {failed && <Banner tone="error" message={STORAGE_FAILED} />}
+      {(failed || change === 'failed') && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>
         {status === 'pending' && (
-          <Button variant="outline" label={SEND_NOW} busy={running !== null} onPress={() => void send()} />
+          <Button variant="outline" label={SEND_NOW} busy={busy} onPress={() => void send()} />
         )}
         {status === 'failed' && (
-          <Button
-            variant="outline"
-            label={SEND_AGAIN}
-            busy={running !== null}
-            onPress={() => void resend()}
-          />
+          <Button variant="outline" label={SEND_AGAIN} busy={busy} onPress={() => void resend()} />
         )}
         {status !== 'pending' && status !== 'unreadable' && (
-          <Button variant="link" label={CORRECT_ON_WEB} onPress={openTimeOnWeb} />
+          <Button variant="link" label={CORRECT_ON_WEB} busy={busy} onPress={openTimeOnWeb} />
         )}
         {status !== 'pending' && (
-          <Button variant="danger" label={DELETE} busy={running !== null} onPress={() => void remove()} />
+          <Button variant="danger" label={DELETE} busy={busy} onPress={() => void remove()} />
         )}
       </View>
     </View>
@@ -121,8 +123,8 @@ function Chain({ view }: { view: ClockDeviceView }) {
 
 /** The clock's section for what the phone holds unsent. Nothing while it holds none for the signed-in person. */
 export function UnsentTimePanel() {
-  const { view } = useUnsentTime();
-  return view && <Chain view={view} />;
+  const { view, change } = useUnsentTime();
+  return view && <Chain view={view} change={change} />;
 }
 
 const styles = StyleSheet.create({
