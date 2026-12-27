@@ -101,6 +101,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   offer: 'Angebot',
   photo: 'Foto',
   document: 'Dokument',
+  original: 'Original',
 };
 
 /** Areas of the settings navigation (lib/settings/sections.ts); the others' symbols stand elsewhere on this page. */
