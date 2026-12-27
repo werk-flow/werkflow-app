@@ -3,6 +3,7 @@ import { Archive, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
+import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge, CountBadge, type badgeVariants } from '@/components/ui/badge';
 import { Button, type buttonVariants } from '@/components/ui/button';
@@ -138,6 +139,19 @@ export function ButtonBlock() {
   );
 }
 
+const CHECKLIST_EXAMPLES = [
+  { label: 'Gasleitung auf Dichtheit prüfen', checked: true, pending: false, readOnly: false },
+  {
+    label: 'Abgaswerte messen',
+    checked: false,
+    pending: false,
+    readOnly: false,
+    note: 'Nachweis erwartet: Messprotokoll',
+  },
+  { label: 'Anlage entlüften', checked: true, pending: true, readOnly: false },
+  { label: 'Kundin einweisen', checked: true, pending: false, readOnly: true },
+];
+
 export function ControlBlock() {
   const [page, setPage] = useState('day');
   return (
@@ -161,6 +175,15 @@ export function ControlBlock() {
               <Checkbox aria-label="Gesperrt" checked disabled />
             </Example>
           </Row>
+        </Group>
+        <Group title="Schritte zum Abhaken" note="Die ganze Zeile hakt ab.">
+          <ul>
+            {CHECKLIST_EXAMPLES.map(({ note, ...tick }) => (
+              <ChecklistRow key={tick.label} tick={{ ...tick, onTick: ignore }}>
+                {note}
+              </ChecklistRow>
+            ))}
+          </ul>
         </Group>
         <Group title="Tabs" note="Wechselt die Ansicht auf derselben Seite.">
           <Tabs value={page} onValueChange={setPage} panels={false}>

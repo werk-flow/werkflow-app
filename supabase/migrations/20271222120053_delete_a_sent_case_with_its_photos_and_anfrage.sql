@@ -66,6 +66,7 @@ drop function public.delete_photo_case(uuid, uuid, uuid);
 -- people at once the first one wins and the other is refused.
 -- Refusals: not_authorized, automation_not_released, photo_case_not_found, photo_case_has_request,
 -- photo_case_has_work, photo_case_in_use.
+-- @destructive: after release 01b1eca4ad8a8a826ccb4142f10b7f042e2e7bcf: that release has no photo cases. Earlier three-argument calls still refuse a sent case because p_with_request defaults to false.
 create function public.delete_photo_case(
   p_actor_id uuid, p_organization_id uuid, p_case_id uuid, p_with_request boolean default false
 )

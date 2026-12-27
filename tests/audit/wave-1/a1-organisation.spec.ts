@@ -52,19 +52,19 @@ import {
   textInDom,
   visibleText,
 } from '../../golden/support/steps/shared';
+import { endClockBreak, startClockBreak, switchClockJob } from '../../golden/support/steps/time-activities';
 import {
-  DAILY_TIME_SUMMARY_NAME,
-  TIME_PAGE_TEXT,
   clockInConfirmationButton,
   clockInLauncher,
   clockInOnJob,
   clockOut,
+} from '../../golden/support/steps/time-clock';
+import {
+  DAILY_TIME_SUMMARY_NAME,
+  TIME_PAGE_TEXT,
   dailyTimeSummaries,
-  endClockBreak,
   firstDailyTimeSummary,
-  startClockBreak,
-  switchClockJob,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-entries';
 import { WORK_TIME_TEXT, createJob, createProject } from '../../golden/support/steps/work';
 import { goldenTestEmail, goldenTestOrganizationName } from '../../golden/support/seed';
 import { readOrganizationCode, upgradeChoiceLink } from '../support/a1-steps';

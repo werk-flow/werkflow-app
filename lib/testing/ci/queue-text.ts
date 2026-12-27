@@ -5,6 +5,8 @@ export type QueueCandidate = {
   state: string;
   isDraft: boolean;
   changedFiles: number;
+  /** Its place in the merge queue, counted from 1; undefined outside the queue. */
+  queuePosition: number | undefined;
   /** Every changed file; a rename names its old path too. */
   files: readonly { filename: string; previous_filename?: string | undefined }[];
 };
@@ -23,6 +25,7 @@ export function jumpRefusal(
     previous_filename === undefined ? [filename] : [filename, previous_filename],
   );
   if (pull.state !== 'OPEN' || pull.isDraft) return 'it is not open and ready for review';
+  if (pull.queuePosition === 1) return 'it is first already';
   if (pull.files.length !== pull.changedFiles)
     return `GitHub lists ${pull.files.length} of its ${pull.changedFiles} files`;
   if (paths.includes('AGENTS.md')) return 'the owner merges a change to AGENTS.md';

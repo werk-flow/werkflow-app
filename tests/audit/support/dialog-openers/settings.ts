@@ -30,6 +30,8 @@ import {
   SEEDED_WHOLESALER,
   seedWholesalerConnection,
 } from '../../../golden/support/db/wholesaler-connections';
+import { seedRefusedClockStart } from '../../../golden/support/db/attention';
+import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
 import {
   askCustomerButton,
   askCustomerDialog,
@@ -46,6 +48,7 @@ import {
 import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
 import { ensureFurtherRequest } from '../photo-case-round-fixtures';
 import type { DialogOpener } from '../dialog-opener';
+import { surfaceFixture } from '../surface-fixtures';
 import { openSurface } from '../surface-routes';
 
 /** The responsibility whose card the settings openers use; every card has both dialogs. */
@@ -66,6 +69,18 @@ export const SETTINGS_OPENERS = {
       return profileAvatarUploadButton(page);
     },
     layer: profileAvatarDialog,
+  },
+  // /aufgaben belongs to this sweep (lib/testing/selection/surface-groups.ts).
+  'settings.refused-phone-work': {
+    trigger: async ({ page, world, route }) => {
+      const { employee } = world.users;
+      await surfaceFixture(world, 'settings.refused-phone-work', () =>
+        seedRefusedClockStart(world, employee),
+      );
+      await openSurface(page, { route });
+      return refusedPhoneWorkEntry(page, 'Stempelzeit', `${employee.firstName} ${employee.lastName}`);
+    },
+    layer: (page) => page.getByRole('dialog', { name: /^Stempelzeit von / }),
   },
   // The action leaves with the switcher's list, so the focus goes back to the switcher.
   'settings.create-org': {

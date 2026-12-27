@@ -17,9 +17,16 @@ signInAs(world, 'admin');
 
 const { default: OnboardingLayout } = await import('@/app/onboarding/layout');
 const { default: CreateOrganizationPage } = await import('@/app/onboarding/create-organization/page');
+const { CreateOrganizationScreen } = await import(
+  '@/app/onboarding/create-organization/create-organization-screen'
+);
 
 /** The onboarding layout around the naming page, as the server renders the route. */
-const route = () => renderTree(() => OnboardingLayout({ children: createElement(CreateOrganizationPage) }));
+const route = () =>
+  renderTree(
+    () => OnboardingLayout({ children: createElement(CreateOrganizationPage) }),
+    new Set([CreateOrganizationScreen]),
+  );
 
 // A member without a paid reservation goes to the dashboard.
 await assert.rejects(route(), { message: 'redirect:/dashboard' });

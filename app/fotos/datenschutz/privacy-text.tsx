@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { SectionTitle } from '@/components/shared/section-title';
 import { StandaloneScreen, StandaloneTitle } from '@/components/shared/standalone-screen';
-import { BackButton } from './back-button';
+import { BackToPhotoLinkButton } from './back-button';
 
 const USE = [
   {
@@ -11,7 +11,7 @@ const USE = [
   },
   {
     title: 'Was speichern wir?',
-    text: 'Ihren Namen und Ihre Telefonnummer, Ihre Adresse, Ihr Anliegen, Ihre Antworten und Ihre Fotos, auch wenn Sie später noch etwas nachreichen. Dazu, wann Sie den Link geöffnet und alles abgeschickt haben. Den Aufnahmeort, den ein Handy im Foto speichert, entfernen wir.',
+    text: 'Ihren Namen und Ihre Telefonnummer, Ihre Adresse, Ihr Anliegen, Ihre Antworten und Ihre Fotos, auch wenn Sie später noch etwas nachreichen. Dazu, wann Sie den Link geöffnet und alles abgeschickt haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Ihre übrigen Eingaben bleiben bis zum Absenden nur in Ihrem Browser. Den Aufnahmeort, den ein Handy im Foto speichert, entfernen wir.',
   },
   {
     title: 'Müssen Sie etwas angeben?',
@@ -86,7 +86,7 @@ export function PrivacyText({ business }: { business: ReactNode }) {
           <p>Wir löschen einmal am Tag. Deshalb kann es jeweils bis zu einem Tag länger dauern.</p>
         </PrivacySection>
         {BROWSER_AND_RIGHTS.map(asSection)}
-        <BackButton />
+        <BackToPhotoLinkButton />
       </div>
     </StandaloneScreen>
   );

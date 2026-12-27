@@ -22,12 +22,13 @@ interface DurationHoursInputProps
 type DurationFrameProps = {
   steps: Pick<React.ComponentProps<typeof FormStepper>, 'decrease' | 'increase'>;
   disabled: boolean | undefined;
+  invalid: React.AriaAttributes['aria-invalid'];
   className: string | undefined;
   children: React.ReactElement;
 };
 
 /** The frame outside a form-density field: both steps together at its end. */
-function DurationFrame({ steps, disabled, className, children }: DurationFrameProps) {
+function DurationFrame({ steps, disabled, invalid, className, children }: DurationFrameProps) {
   return (
     <div
       className={cn(
@@ -37,12 +38,13 @@ function DurationFrame({ steps, disabled, className, children }: DurationFramePr
         'overflow-hidden',
         FIELD_WORKER_AUTO_HEIGHT_CLASS,
         disabled && 'cursor-not-allowed opacity-50',
+        (invalid === true || invalid === 'true') && 'border-destructive',
         className,
       )}
     >
       {children}
-      <span className="border-l px-2 text-xs font-medium text-muted-foreground">Std.</span>
-      <div className="flex h-full shrink-0 border-l">
+      <span className="border-x px-2 text-xs font-medium text-muted-foreground">Std.</span>
+      <div className="flex h-full shrink-0">
         <StepButton
           icon={Minus}
           iconSize="size-3.5"
@@ -55,7 +57,7 @@ function DurationFrame({ steps, disabled, className, children }: DurationFramePr
           iconSize="size-3.5"
           step={steps.increase}
           disabled={disabled}
-          look="h-full w-8 border-l"
+          look="h-full w-8"
         />
       </div>
     </div>
@@ -135,7 +137,7 @@ export const DurationHoursInput = React.forwardRef<HTMLInputElement, DurationHou
         {input}
       </FormStepper>
     ) : (
-      <DurationFrame steps={steps} disabled={disabled} className={className}>
+      <DurationFrame steps={steps} disabled={disabled} invalid={invalid} className={className}>
         {input}
       </DurationFrame>
     );

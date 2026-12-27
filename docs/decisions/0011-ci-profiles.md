@@ -73,3 +73,11 @@ Switch to `fleet`:
 ## Amendment 2026-12-03: the timer starts the nightly and date look-ahead
 
 This supersedes the nightly cron in the amendment of 2026-11-23. GitHub started some runs after the missed-run alert had already opened. The CI alert timer now dispatches the nightly and date look-ahead, as it does the weekday release. GitHub Actions executes the runs. See [Monitoring](../technical/recovery-and-incidents.md#monitoring).
+
+## Amendment 2026-12-26: the fallback is withdrawn
+
+The owner decided on 2026-12-26 to remove the second CI from `main` (werk-flow/werkflow-planning#1274). GitHub Actions has run every check since 2026-11-23. The fallback was frozen with open work, it was removed from every machine, and no workflow reached its code. Changes to the live CI still had to edit it: 38 landings in the last month.
+
+This withdraws rules 1 to 9, "Add a group, a job or a schedule" and the fallback in the amendment of 2026-11-23. There is one CI and no profile, switch or inventory. The annotated tag `archive/ci-fallback-2026-12-26` keeps the code and its guide, `docs/technical/ci-local-fallback.md`.
+
+What the inventory proved for GitHub Actions stays a test. `lib/testing/ci/workflows.test.ts` lists each workflow with its triggers and jobs and fails when one appears, changes or goes. `lib/testing/ci/plans.test.ts` holds that a full run plans every registered test group in the job of its kind. To add a workflow job or trigger, add it to the first; to add a kind of test group, give it a job in the second.

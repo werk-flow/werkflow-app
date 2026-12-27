@@ -29,6 +29,8 @@ import {
   boardFilterPopover,
   boardRowCards,
   boardSearch,
+  openBoardSearch,
+  openCalendarFilters,
   boardTeamHeader,
   boardWeekNumber,
   calendarAbsenceBarStarting,
@@ -411,6 +413,7 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
     });
 
     await test.step('Search narrows the cards; the filter popover holds the conflict filter', async () => {
+      await openBoardSearch(adminPage);
       await boardSearch(adminPage).fill(searched.title);
       await expectGone(boardRowCards(adminPage, moved.title));
       await expect(boardRowCards(adminPage, searched.title)).toHaveCount(1);
@@ -425,6 +428,7 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
     });
 
     await test.step('Density persists across a reload; shortcuts move the window and switch views', async () => {
+      await openCalendarFilters(adminPage);
       await densityToggle(adminPage, 'compact').click();
       await shortcutsButton(adminPage).click();
       await expect(shortcutsDialog(adminPage)).toBeVisible();
@@ -437,6 +441,7 @@ test.describe('P1-24a Plantafel, day and month audit @AUDIT-W3-P1-24A @AUDIT-W3'
         .toBe('compact');
       await openPlantafel(adminPage, monday);
       await expect(plantafel(adminPage)).toHaveAttribute('data-density', 'compact');
+      await openCalendarFilters(adminPage);
       await densityToggle(adminPage, 'comfortable').click();
       // The shortcuts move by the horizon; a one-week horizon makes each step one week.
       await chooseBoardHorizon(adminPage, 1);

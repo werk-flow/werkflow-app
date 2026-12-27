@@ -55,9 +55,12 @@ export function qualificationCoverageRow(page: Page, capabilityName: string): Lo
   );
 }
 
+/** The own entry at the width's own layout: a row on the phone, a table row from the tablet up. */
 export function ownQualificationCard(page: Page, capabilityName: string): Locator {
   return confirmed(
-    page.locator(`[data-testid="own-qualification-card"][data-capability-name="${capabilityName}"]`),
+    page
+      .locator(`[data-testid="own-qualification-card"][data-capability-name="${capabilityName}"]`)
+      .filter({ visible: true }),
   );
 }
 

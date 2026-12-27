@@ -18,7 +18,7 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
-    component: 'components/anfragen/anfragen-content.tsx',
+    component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
@@ -30,7 +30,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['calendar', 'tasks'],
   },
   {
-    component: 'components/inventar/inventory-content.tsx',
+    component: 'components/inventar/inventory-parts.tsx',
     route: '/inventar',
     role: 'admin',
     tabs: ['all', 'locations', 'planned', 'movements', 'orders'],
@@ -60,21 +60,35 @@ export const PAGE_TAB_SETS = [
     tabs: ['members', 'invitations', 'teams', 'qualifications'],
   },
   {
+    component: 'components/rechnungen/invoices-columns.tsx',
+    route: '/rechnungen',
+    role: 'admin',
+    tabs: ['alle', 'entwurf', 'zur_freigabe', 'ausgestellt', 'storniert'],
+  },
+  {
     component: 'components/service/maintenance-tabs-shell.tsx',
     route: '/service/wartung',
     role: 'admin',
     tabs: ['due', 'plans', 'coverages', 'billing'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'admin',
     tabs: ['overview', 'approvals', 'history'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'employee',
     tabs: ['overview', 'history'],
   },
 ] as const satisfies readonly PageTabSet[];
+
+/** The in-page tab sets of the screens outside the app shell. No audit opens these tabs yet. */
+export const STANDALONE_TAB_SETS: readonly Pick<PageTabSet, 'component' | 'tabs'>[] = [
+  {
+    component: 'components/support/support-queue-columns.tsx',
+    tabs: ['offen', 'eingegangen', 'in_bearbeitung', 'erledigt', 'abgelehnt', 'alle'],
+  },
+];

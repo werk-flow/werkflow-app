@@ -69,21 +69,19 @@ export async function loadSeriesExtensionSource(
   };
 }
 
-/** The selected occurrence, its series and the series lineage a reschedule starts from. */
-export async function loadRescheduleSource(
+type RescheduleVisit = {
+  selected: RescheduleSelection;
+  selectedOriginalStartLocal: string;
+  seriesId: string;
+  seriesLineageId: string;
+};
+
+/** The selected occurrence of a series, with the version its reschedule expects. */
+export async function loadRescheduleVisit(
   admin: AdminClient,
   orgId: string,
   occurrenceId: string,
-): Promise<
-  | {
-      success: true;
-      selected: RescheduleSelection;
-      selectedOriginalStartLocal: string;
-      series: SeriesRow;
-      lineageOccurrences: LineageOccurrence[];
-    }
-  | ActionFailure<'series_not_found' | 'invalid_occurrence' | 'load_failed'>
-> {
+): Promise<({ success: true } & RescheduleVisit) | ActionFailure<'series_not_found' | 'invalid_occurrence'>> {
   const { data: selected, error: selectedError } = await admin
     .from('planning_occurrences')
     .select(
@@ -103,38 +101,47 @@ export async function loadRescheduleSource(
   if (!selected.start_at && !selected.start_date) {
     return { success: false as const, error: 'invalid_occurrence' };
   }
-  const { data: series, error: seriesError } = await admin
-    .from('planning_series')
-    .select('*')
-    .eq('organization_id', orgId)
-    .eq('id', selected.series_id)
-    .single();
-  if (seriesError || !series) {
-    return { success: false as const, error: 'series_not_found' };
-  }
-  const seriesLineageId = selected.series_lineage_id;
-  const { data: lineageOccurrences, error: lineageError } = await readCompleteRows(
-    (from, to) =>
-      admin
-        .from('planning_occurrences')
-        .select('id, series_id, original_start_local, start_at, start_date, status, is_exception')
-        .eq('organization_id', orgId)
-        .eq('series_lineage_id', seriesLineageId)
-        .not('original_start_local', 'is', null)
-        .order('original_start_local', { ascending: true })
-        .order('id')
-        .range(from, to),
-    LIST_ROW_CAP,
-  );
-  if (lineageError) {
-    logError('Failed to load the series lineage', lineageError);
-    return { success: false as const, error: 'load_failed' };
-  }
   return {
     success: true as const,
     selected,
     selectedOriginalStartLocal: selected.original_start_local,
-    series,
-    lineageOccurrences: lineageOccurrences ?? [],
+    seriesId: selected.series_id,
+    seriesLineageId: selected.series_lineage_id,
   };
+}
+
+/** The series and the series lineage a reschedule starts from. */
+export async function loadRescheduleSeries(
+  admin: AdminClient,
+  orgId: string,
+  { seriesId, seriesLineageId }: Pick<RescheduleVisit, 'seriesId' | 'seriesLineageId'>,
+): Promise<
+  | { success: true; series: SeriesRow; lineageOccurrences: LineageOccurrence[] }
+  | ActionFailure<'series_not_found' | 'load_failed'>
+> {
+  const [{ data: series, error: seriesError }, { data: lineageOccurrences, error: lineageError }] =
+    await Promise.all([
+      admin.from('planning_series').select('*').eq('organization_id', orgId).eq('id', seriesId).single(),
+      readCompleteRows(
+        (from, to) =>
+          admin
+            .from('planning_occurrences')
+            .select('id, series_id, original_start_local, start_at, start_date, status, is_exception')
+            .eq('organization_id', orgId)
+            .eq('series_lineage_id', seriesLineageId)
+            .not('original_start_local', 'is', null)
+            .order('original_start_local', { ascending: true })
+            .order('id')
+            .range(from, to),
+        LIST_ROW_CAP,
+      ),
+    ]);
+  if (seriesError || !series) {
+    return { success: false as const, error: 'series_not_found' };
+  }
+  if (lineageError) {
+    logError('Failed to load the series lineage', lineageError);
+    return { success: false as const, error: 'load_failed' };
+  }
+  return { success: true as const, series, lineageOccurrences: lineageOccurrences ?? [] };
 }

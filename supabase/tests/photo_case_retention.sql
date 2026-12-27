@@ -250,6 +250,11 @@ select pg_temp.send_case(81);
 select pg_temp.add_case(82, '1 day');
 select pg_temp.add_unsent_photo(82, 1);
 
+-- Cases 1 and 10 are due in full. Case 4 loses only its unsent photo.
+insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+select pg_temp.id(1, number), pg_temp.organization_of(number), pg_temp.id(4, number, 3)
+from unnest(array[1, 4, 10]) as number;
+
 grant select on expected to service_role;
 grant execute on function pg_temp.expect(text, anyelement, anyelement), pg_temp.id(integer, integer, integer),
   pg_temp.organization_of(integer) to service_role;
@@ -328,6 +333,10 @@ begin
   end loop;
 end;
 $$;
+select pg_temp.expect('removed photo ids stay until the job deletes their case', array(
+  select case_id from app_private.photo_case_removals
+  where organization_id = pg_temp.organization_of(4)
+), array[pg_temp.id(1, 4)]);
 select pg_temp.expect('no further request outlives its case', (select count(*) from public.photo_case_rounds
   where case_id in (pg_temp.id(1, 10), pg_temp.id(1, 19))), 0::bigint);
 select pg_temp.expect('each deleted file waits eight days for the purge', array(

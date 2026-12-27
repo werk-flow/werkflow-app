@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { clockDock, clockStatus } from '../golden/support/steps/time-tracking';
+import { clockDock, clockStatus } from '../golden/support/steps/time-clock';
 import { CLOCK_OUTBOX_CHUNK_URL } from './clock-outbox-chunk';
 import { RUNNING_CLOCK_STATE } from './clock-state-fixture';
 import {

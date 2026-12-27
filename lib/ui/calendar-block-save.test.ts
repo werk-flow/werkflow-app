@@ -99,6 +99,7 @@ async function setUp(
   );
   const { toTimeEntries } = await import('@/lib/time-tracking/types');
   const { useEntryDetailsSession } = await import('@/components/kalender/use-entry-details-session');
+  const { useEntryDetailsDraft } = await import('@/components/kalender/use-entry-details-draft');
   const { buildEditableBreaks, applyDatePart, moveBreakToDay } = await import(
     '@/components/kalender/entry-details-timeline'
   );
@@ -108,14 +109,20 @@ async function setUp(
   assert.ok(block);
   const session = createSessionFromCalendarBlock(block, undefined, settings);
   let read: ReturnType<typeof useEntryDetailsSession> | undefined;
+  let openedDraft: ReturnType<typeof useEntryDetailsDraft> | undefined;
   renderToStaticMarkup(
     createElement(function Reader() {
       read = useEntryDetailsSession(session);
+      openedDraft = useEntryDetailsDraft({ open: true, startInEditMode: false, snapshot: read });
+      if (!openedDraft.isEditing) openedDraft.handleStartEdit();
       return null;
     }),
   );
-  assert.ok(read);
+  assert.ok(read && openedDraft);
   const snapshot = read;
+  const { editedClockIn, editedClockOut, editedBreaks, editedBlockDate } = openedDraft;
+  /** The form's fields as it opens, before anything is typed. */
+  const asOpened = { editedClockIn, editedClockOut, editedBreaks, editedBlockDate };
   type Draft = Parameters<typeof saveEntryDetailsEdit>[0]['draft'];
   type Edit = Partial<
     Pick<Draft, 'editedClockIn' | 'editedClockOut' | 'editedBreaks' | 'removedBreaks' | 'editedBlockDate'>
@@ -183,7 +190,8 @@ async function setUp(
     editedBreaks: recordedBreaks.map((workBreak) => moveBreakToDay(workBreak, day)),
     editedBlockDate: day,
   });
-  return { save, moveTo, recordedBreaks, recorded: () => tables.time_entries ?? [], calls: () => calls };
+  const recorded = () => tables.time_entries ?? [];
+  return { save, moveTo, asOpened, recordedBreaks, recorded, calls: () => calls };
 }
 
 const SAVED = 'Arbeitszeit wurde gespeichert.';
@@ -219,6 +227,17 @@ const CASES: Record<string, () => Promise<void>> = {
         ['clock_in', '2026-07-15T10:30:00.000Z'],
       ],
     );
+  },
+  'an evening that ends at midnight keeps its end when it is saved as it opened': async () => {
+    const evening = [
+      entry(clockInId, 'clock_in', '2026-07-15T18:00:00.000Z'),
+      entry(clockOutId, 'clock_out', '2026-07-15T22:00:00.000Z'),
+    ];
+    const { save, asOpened, recorded } = await setUp(evening);
+    assert.equal(asOpened.editedClockOut?.toISOString(), '2026-07-15T22:00:00.000Z');
+    const message = await save(asOpened);
+    assert.equal(message, SAVED);
+    assert.deepEqual(times(recorded()), times(evening));
   },
   "a new break goes into today's finished block": async () => {
     const { save, recorded } = await setUp(

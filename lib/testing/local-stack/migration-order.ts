@@ -50,12 +50,7 @@ const withVersion = (name: string): Migration[] => {
 };
 
 /** Check only added files; the base catalog supplies the function signatures old callers use. */
-function addedMigrationCompatibility(
-  root: string,
-  base: string,
-  added: readonly Migration[],
-  head: string | undefined,
-): string[] {
+function addedMigrationCompatibility(root: string, base: string, added: readonly Migration[]): string[] {
   const previous = added.length
     ? latestDatabaseFunctions(
         migrationsAt(root, base)
@@ -67,36 +62,30 @@ function addedMigrationCompatibility(
       )
     : [];
   return added.flatMap(({ name }) =>
-    newMigrationCompatibilityProblems(
-      head
-        ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
-        : readFileSync(join(root, MIGRATIONS, name), 'utf8'),
-      previous,
-    ).map((problem) => `${MIGRATIONS}/${name}:${problem}`),
+    newMigrationCompatibilityProblems(readFileSync(join(root, MIGRATIONS, name), 'utf8'), previous).map(
+      (problem) => `${MIGRATIONS}/${name}:${problem}`,
+    ),
   );
 }
 
 /**
- * One problem per migration the working tree, or the commit `head`, adds since its merge base with
+ * One problem per migration the working tree adds since its merge base with
  * `mainRef` that shares its version with another migration on `mainRef` or in an open pull
  * request, or changes an object a migration on `mainRef` with a higher version also changes. Each
  * names the lowest free version that clears both. `openPullRequests` is null when GitHub could not
- * be read. The merge queue passes `head` to check a batch prefix against its parent without a
- * checkout (lib/testing/ci/queue.ts). Also refuses incompatible statements and function inputs in
+ * be read. Also refuses incompatible statements and function inputs in
  * added files, with the release marker or NOT VALID fix each requires.
  */
 export function migrationOrderProblems(input: {
   repositoryRoot: string;
   mainRef: string;
-  head?: string;
   openPullRequests: readonly OpenMigration[] | null;
 }): string[] {
   const root = input.repositoryRoot;
-  const { head } = input;
-  const base = git(root, ['merge-base', head ?? 'HEAD', input.mainRef]).trim();
+  const base = git(root, ['merge-base', 'HEAD', input.mainRef]).trim();
   const onMain = migrationsAt(root, input.mainRef).flatMap(withVersion);
   const known = new Set([...migrationsAt(root, base), ...onMain.map((migration) => migration.name)]);
-  const added = (head ? migrationsAt(root, head) : readdirSync(join(root, MIGRATIONS)))
+  const added = readdirSync(join(root, MIGRATIONS))
     .filter((name) => !known.has(name))
     .flatMap(withVersion)
     .sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -128,13 +117,9 @@ export function migrationOrderProblems(input: {
         const shared = sharedChanges(mine, changesOnMain(other.name));
         return shared.length ? [{ ...other, shared }] : [];
       });
-  const compatibility = addedMigrationCompatibility(root, base, added, head);
+  const compatibility = addedMigrationCompatibility(root, base, added);
   const order = added.flatMap(({ name, version }) => {
-    const mine = migrationChanges(
-      head
-        ? git(root, ['show', `${head}:${MIGRATIONS}/${name}`])
-        : readFileSync(join(root, MIGRATIONS, name), 'utf8'),
-    );
+    const mine = migrationChanges(readFileSync(join(root, MIGRATIONS, name), 'utf8'));
     const twins = elsewhere.filter((other) => other.version === version).map((other) => other.where);
     const conflicts = twins.length ? [] : conflictsAt(version, mine);
     // The lowest version after the original that no other migration holds and no newer migration conflicts with.

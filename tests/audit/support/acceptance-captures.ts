@@ -17,7 +17,7 @@ import {
   clockInOnJob,
   clockOut,
   runningClockLauncher,
-} from '../../golden/support/steps/time-tracking';
+} from '../../golden/support/steps/time-clock';
 import { currentRunKey } from '../../golden/support/run-state';
 import type { TestWorld } from '../../golden/support/world';
 import type { CaptureSpec } from './acceptance-rounds';

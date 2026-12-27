@@ -8,7 +8,9 @@ import { labMeasurementDigest, labWorkloadDigest } from '../../../lib/testing/la
 import { getLabStep, type LabMetric, type LabRole, type LabStep } from '../../../lib/testing/lab-steps';
 import {
   LIVE_READ_HELD_ATTRIBUTE,
+  LIVE_READ_PENDING_ATTRIBUTE,
   REALTIME_REFRESH_COUNT_ATTRIBUTE,
+  ROUTE_REFRESH_ATTRIBUTE,
 } from '../../../lib/ui/route-refresh-signal';
 import { workspaceAppOrigin } from '../../../lib/testing/runner/app-port';
 import {
@@ -229,26 +231,82 @@ async function engineCounts(
   };
 }
 
-async function realtimeRefreshes(page: Page): Promise<number> {
-  return Number((await page.locator('html').getAttribute(REALTIME_REFRESH_COUNT_ATTRIBUTE)) ?? '0');
+type PageMoment = {
+  /** The route refreshes that Realtime events started in this document. */
+  refreshes: number;
+  /** A live read or a route refresh is queued or running. */
+  refreshing: boolean;
+  /** A dialog holds a live read back. */
+  held: boolean;
+  probe: LabProbeCounts | null;
+};
+
+/** One page call, so no refresh runs between the values. */
+async function readPageMoment(page: Page): Promise<PageMoment> {
+  return page.evaluate(
+    ({ count, held, busy }) => {
+      const root = document.documentElement;
+      return {
+        refreshes: Number(root.getAttribute(count) ?? '0'),
+        refreshing: busy.some((attribute) => root.hasAttribute(attribute)),
+        held: root.hasAttribute(held),
+        probe: window.__werkflowLab?.read() ?? null,
+      };
+    },
+    {
+      count: REALTIME_REFRESH_COUNT_ATTRIBUTE,
+      held: LIVE_READ_HELD_ATTRIBUTE,
+      busy: [ROUTE_REFRESH_ATTRIBUTE, LIVE_READ_PENDING_ATTRIBUTE],
+    },
+  );
 }
 
-/** Settled, nothing in flight, and no request started or finished for QUIET_MS; a loop is a finding. */
-async function untilQuiet(session: LabSession): Promise<void> {
+/**
+ * What moved while an end of the step was taken, after the network's `quietActivity`. A refresh is
+ * marked before it is counted and sends its request. Elapsed quiet cannot tell: the gateway mark may
+ * take longer than QUIET_MS.
+ */
+function movedSince(quietActivity: number, moment: PageMoment, network: LabNetwork): string | null {
+  if (moment.refreshing) return 'a live read or route refresh is queued or running';
+  return network.activity() === quietActivity ? null : 'a request while the end of the step was taken';
+}
+
+/**
+ * Takes one end of a step on a quiet page: settled, nothing in flight, and no request started or
+ * finished for QUIET_MS. Taking it needs several round trips, so `take` says what moved meanwhile.
+ * If something did, the page settles again and the end is taken anew: a live refresh, its request and
+ * its gateway reads fall on one side together.
+ * A page that never stays quiet is a finding.
+ */
+async function takeWhenQuiet<Taken extends { moving: string | null }>(
+  session: LabSession,
+  liveShell: boolean,
+  take: (quietActivity: number) => Promise<Taken>,
+): Promise<Taken> {
+  const { page, network } = session;
+  const clean: { taken: Taken | null } = { taken: null };
   await expect
     .poll(
       async () => {
-        await settled(session.page);
-        const inFlight = session.network.inFlight();
+        if (liveShell) await settleLiveShell(page);
+        await settled(page);
+        const inFlight = network.inFlight();
         if (inFlight.length) return `in flight: ${inFlight.join(', ')}`;
-        return session.network.quietForMs() >= QUIET_MS ? 'quiet' : 'recent request';
+        if (network.quietForMs() < QUIET_MS) return 'recent request';
+        const quietActivity = network.activity();
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        const taken = await take(quietActivity);
+        if (taken.moving) return taken.moving;
+        clean.taken = taken;
+        return 'quiet';
       },
       { message: 'The page never went quiet', timeout: QUIET_TIMEOUT_MS, intervals: [250] },
     )
     .toBe('quiet');
-  await session.page.evaluate(
-    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
+  if (!clean.taken) throw new Error('The page went quiet, but the end of the step was not taken.');
+  return clean.taken;
 }
 
 /** Lets the page sit for IDLE_FRAMES animation frames, about three seconds: the trigger of an idle step. */
@@ -301,20 +359,19 @@ export async function recordLabStep(
   )
     throw new Error(`${stepId} is registered for another role, viewport or CPU profile than this session.`);
   const { page, network, cdp, backend } = session;
-  const heldLiveRead = async (): Promise<boolean> =>
-    (await page.locator('html').getAttribute(LIVE_READ_HELD_ATTRIBUTE)) !== null;
-  let heldAtStart = false;
-  if (page.url() !== 'about:blank') {
-    await settleLiveShell(page);
-    await untilQuiet(session);
-    heldAtStart = await heldLiveRead();
-  }
-  const startMark = await backend.mark(`${stepId}-start-${Date.now()}`);
-  const engineBefore = await engineCounts(cdp);
-  const echoesBefore = page.url() === 'about:blank' ? 0 : await realtimeRefreshes(page);
-  await resetLabProbe(page);
-  if (page.url() !== 'about:blank') await resetShifts(page);
-  network.reset();
+  const loaded = page.url() !== 'about:blank';
+  const takeStart = async (quietActivity: number) => {
+    const mark = await backend.mark(`${stepId}-start-${Date.now()}`);
+    const engine = await engineCounts(cdp);
+    await resetLabProbe(page);
+    await resetShifts(page);
+    const moment = await readPageMoment(page);
+    const moving = movedSince(quietActivity, moment, network);
+    // Directly after the page call: a refresh queued since then waits out REALTIME_DEBOUNCE_MS first.
+    if (!moving) network.reset();
+    return { moving, mark, engine, moment };
+  };
+  const start = loaded ? await takeWhenQuiet(session, true, takeStart) : await takeStart(network.activity());
   let documents = 0;
   const onDocument = (): void => {
     documents += 1;
@@ -334,26 +391,29 @@ export async function recordLabStep(
   // after join, past QUIET_MS, and only then starts the join catch-up. Every
   // lab route renders in the app shell, whose live shell the start of the
   // next step settles too; a document without one fails this wait.
-  if (documents) await settleLiveShell(page);
-  await untilQuiet(session);
+  const end = await takeWhenQuiet(session, documents > 0, async (quietActivity) => {
+    const engine = await engineCounts(cdp);
+    const moment = await readPageMoment(page);
+    const traffic = network.read();
+    const mark = await backend.mark(`${stepId}-end-${Date.now()}`);
+    return { moving: movedSince(quietActivity, moment, network), engine, moment, traffic, mark };
+  });
   page.off('domcontentloaded', onDocument);
   // A dialog opened before the live shell settled holds the views' catch-up;
   // a step that closes the dialog would count that released read as its own.
-  if (heldAtStart && !documents && !(await heldLiveRead()))
+  if (start.moment.held && !documents && !end.moment.held)
     throw new Error(
       `${stepId} released a live read that a dialog held since before the step: settle the page (settleLiveShell) before you open the dialog.`,
     );
-  const engineAfter = await engineCounts(cdp);
-  const probe: LabProbeCounts | null = await page.evaluate(() => window.__werkflowLab?.read() ?? null);
+  const { traffic } = end;
+  const { probe } = end.moment;
   if (!probe) throw new Error('The lab probe is not installed on this document.');
   if (probe.unobserved.length)
     throw new Error(
       `${stepId}: measurement missing, the browser reports no ${probe.unobserved.join(', ')} entries.`,
     );
-  const traffic = network.read();
-  const echoRenders = (await realtimeRefreshes(page)) - (documents ? 0 : echoesBefore);
-  const endMark = await backend.mark(`${stepId}-end-${Date.now()}`);
-  const gatewayWindow = backend.requestsBetween(startMark, endMark);
+  const echoRenders = end.moment.refreshes - (documents ? 0 : start.moment.refreshes);
+  const gatewayWindow = backend.requestsBetween(start.mark, end.mark);
   const backendRequests = gatewayWindow.own;
   const rows = options.rows ? await options.rows() : null;
   // Before the reveal, which may move content the test itself streamed in.
@@ -371,8 +431,8 @@ export async function recordLabStep(
     reactCommits: probe.reactCommits,
     componentRenders: probe.componentRenders,
     domMutations: probe.domMutations,
-    layoutCount: delta(engineBefore.layoutCount, engineAfter.layoutCount),
-    recalcStyleCount: delta(engineBefore.recalcStyleCount, engineAfter.recalcStyleCount),
+    layoutCount: delta(start.engine.layoutCount, end.engine.layoutCount),
+    recalcStyleCount: delta(start.engine.recalcStyleCount, end.engine.recalcStyleCount),
     longTasks: probe.longTasks,
     longAnimationFrames: probe.longAnimationFrames,
   };
@@ -410,7 +470,7 @@ export async function recordLabStep(
   for (const request of backendRequests) backendByPath[request] = (backendByPath[request] ?? 0) + 1;
   appendFileSync(
     resolve(directory, LAB_DIAGNOSIS),
-    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((engineAfter.taskSeconds - engineBefore.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads, otherGatewayClients: gatewayWindow.foreign })}\n`,
+    `${JSON.stringify({ stepId, routeRenders: traffic.routeRenderRequests, sequence: traffic.sequence, longTaskMs: Math.round(probe.longTaskMs), mainThreadMs: Math.round((end.engine.taskSeconds - start.engine.taskSeconds) * 1000), backendByPath, missingRows: traffic.missingRows, duplicateReads: traffic.duplicateReads, otherGatewayClients: gatewayWindow.foreign })}\n`,
   );
   // A repeat of the same answer is a read the app did not need, whatever the step's references allow.
   if (traffic.duplicateReads.length)

@@ -47,6 +47,11 @@ export type InvoiceSyntax = {
   net: string;
   gross: string;
   prepaid: string;
+  rounding: string;
+  /** The payment terms as text (BT-20). */
+  paymentTerms: string;
+  /** A discount for early payment in a field of its own, which EN 16931 lacks and EXTENDED and UBL have. */
+  paymentDiscounts: readonly string[];
   taxTotals: string;
   /** The VAT rows; below one, its values. */
   taxes: string;
@@ -64,6 +69,7 @@ const TRADE = 'SupplyChainTradeTransaction';
 const AGREEMENT = `${TRADE}/ApplicableHeaderTradeAgreement`;
 const DELIVERY = `${TRADE}/ApplicableHeaderTradeDelivery`;
 const SETTLEMENT = `${TRADE}/ApplicableHeaderTradeSettlement`;
+const PAYMENT_TERMS = `${SETTLEMENT}/SpecifiedTradePaymentTerms`;
 const TOTALS = `${SETTLEMENT}/SpecifiedTradeSettlementHeaderMonetarySummation`;
 
 const CII_DOCUMENT = new Set(['ExchangedDocumentContext', 'ExchangedDocument', TRADE]);
@@ -86,7 +92,7 @@ const CII: InvoiceSyntax = {
   typeCode: 'ExchangedDocument/TypeCode',
   number: 'ExchangedDocument/ID',
   issueDate: 'ExchangedDocument/IssueDateTime/DateTimeString',
-  dueDates: [`${SETTLEMENT}/SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString`],
+  dueDates: [`${PAYMENT_TERMS}/DueDateDateTime/DateTimeString`],
   deliveryDates: `${DELIVERY}/ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString`,
   periodStart: `${SETTLEMENT}/BillingSpecifiedPeriod/StartDateTime/DateTimeString`,
   periodEnd: `${SETTLEMENT}/BillingSpecifiedPeriod/EndDateTime/DateTimeString`,
@@ -101,6 +107,12 @@ const CII: InvoiceSyntax = {
   net: `${TOTALS}/TaxBasisTotalAmount`,
   gross: `${TOTALS}/GrandTotalAmount`,
   prepaid: `${TOTALS}/TotalPrepaidAmount`,
+  rounding: `${TOTALS}/RoundingAmount`,
+  paymentTerms: `${PAYMENT_TERMS}/Description`,
+  paymentDiscounts: [
+    `${PAYMENT_TERMS}/ApplicableTradePaymentDiscountTerms/CalculationPercent`,
+    `${PAYMENT_TERMS}/ApplicableTradePaymentDiscountTerms/ActualDiscountAmount`,
+  ],
   taxTotals: `${TOTALS}/TaxTotalAmount`,
   taxes: `${SETTLEMENT}/ApplicableTradeTax`,
   tax: {
@@ -136,7 +148,7 @@ const UBL_AGGREGATES = new Set(
   (
     'AccountingSupplierParty AllowanceCharge ClassifiedTaxCategory CreditNoteLine Delivery InvoiceLine ' +
     'InvoicePeriod Item LegalMonetaryTotal OrderLineReference OrderReference Party PartyLegalEntity ' +
-    'PartyTaxScheme PaymentMeans Price SellersItemIdentification TaxCategory TaxScheme TaxSubtotal TaxTotal'
+    'PartyTaxScheme PaymentMeans PaymentTerms Price SellersItemIdentification TaxCategory TaxScheme TaxSubtotal TaxTotal'
   ).split(' '),
 );
 
@@ -168,6 +180,9 @@ const UBL: InvoiceSyntax = {
   net: 'LegalMonetaryTotal/TaxExclusiveAmount',
   gross: 'LegalMonetaryTotal/TaxInclusiveAmount',
   prepaid: 'LegalMonetaryTotal/PrepaidAmount',
+  rounding: 'LegalMonetaryTotal/PayableRoundingAmount',
+  paymentTerms: 'PaymentTerms/Note',
+  paymentDiscounts: ['PaymentTerms/SettlementDiscountPercent', 'PaymentTerms/SettlementDiscountAmount'],
   taxTotals: 'TaxTotal/TaxAmount',
   taxes: 'TaxTotal/TaxSubtotal',
   tax: { category: 'TaxCategory/ID', rate: 'TaxCategory/Percent', net: 'TaxableAmount', tax: 'TaxAmount' },

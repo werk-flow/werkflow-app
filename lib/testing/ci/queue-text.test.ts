@@ -7,6 +7,7 @@ const pull = (files: QueueCandidate['files'], change: Partial<QueueCandidate> = 
   state: 'OPEN',
   isDraft: false,
   changedFiles: files.length,
+  queuePosition: undefined,
   files,
   ...change,
 });
@@ -15,6 +16,11 @@ const doc = { filename: 'docs/technical/testing.md' };
 
 test('a ready pull request of text alone may jump', () => {
   expect(jumpRefusal(pull([doc, { filename: '.claude/skills/run-epic/SKILL.md' }]), scans)).toBeUndefined();
+});
+
+test('a pull request that waits in the queue may jump, the first one has nothing to gain', () => {
+  expect(jumpRefusal(pull([doc], { queuePosition: 2 }), scans)).toBeUndefined();
+  expect(jumpRefusal(pull([doc], { queuePosition: 1 }), scans)).toBe('it is first already');
 });
 
 test.each([

@@ -66,6 +66,10 @@ const PHOTO_REFUSALS: Readonly<Record<string, { remedy: PhotoRemedy; error: stri
     remedy: 'another',
     error: `Dieses Foto ist nicht angekommen, ${ANOTHER_PHOTO}`,
   },
+  photo_missing: {
+    remedy: 'another',
+    error: `Dieses Foto ist nicht mehr da, ${ANOTHER_PHOTO}`,
+  },
   photo_refused: {
     remedy: 'another',
     error: `Dieses Foto ist nicht vollständig angekommen, ${ANOTHER_PHOTO}`,

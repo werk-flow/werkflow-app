@@ -1,4 +1,4 @@
-// check:changed scans supabase/functions/** .github/scripts/deploy-edge-functions.sh .github/{workflows,held-workflows}/{staging,release,rollback}.yml
+// check:changed scans supabase/functions/** .github/scripts/deploy-edge-functions.sh .github/workflows/{staging,release,rollback}.yml
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,7 +8,7 @@ import {
   HEALTH_CHECK_TOKEN_HEADER,
   type HealthDependencies,
 } from '../../supabase/functions/health/handler';
-import { workflowsFolder } from '../testing/ci-workflow';
+import { WORKFLOWS_FOLDER } from '../testing/ci-workflow';
 
 // The edge functions (docs/technical/environments.md#credentials). The deploy
 // steps turn JWT verification off by name, so every named function must check
@@ -20,7 +20,7 @@ const repositoryRoot = resolve(import.meta.dir, '../..');
 // Every deploy goes through one script, which holds the list of names.
 const DEPLOY_SCRIPT = '.github/scripts/deploy-edge-functions.sh';
 const DEPLOY_WORKFLOWS = ['staging.yml', 'release.yml', 'rollback.yml'].map(
-  (name) => `${workflowsFolder()}/${name}`,
+  (name) => `${WORKFLOWS_FOLDER}/${name}`,
 );
 // The guard each function's handler calls before it acts: the secret-key check or the health token.
 const CALLER_GUARDS = ['createMailAuthorizer', 'hasToken('];

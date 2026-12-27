@@ -99,6 +99,13 @@ describe('parseIsoLocalDate', () => {
     expect(parseIsoLocalDate('kein Datum')).toBeUndefined();
   });
 
+  test('keeps a year below 100 instead of reading it as 19xx', () => {
+    const date = parseIsoLocalDate('0026-12-10');
+    expect(date?.getFullYear()).toBe(26);
+    expect(date?.getHours()).toBe(0);
+    if (date) expect(toLocalDateString(date)).toBe('0026-12-10');
+  });
+
   test('round-trips with toLocalDateString', () => {
     const date = parseIsoLocalDate('2026-09-13');
     expect(date).toBeDefined();

@@ -12,6 +12,7 @@ import { SettingsCardHeading } from '@/components/settings/settings-card-heading
 import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Card } from '@/components/ui/card';
+import { FormDisclosureSkeleton } from '@/components/ui/form-disclosure';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { INVOICE_KIND_LABELS, INVOICE_KINDS } from '@/lib/invoices/types';
 import { SettingsCheckboxSkeleton, SettingsFieldSkeleton } from './settings-card-skeleton';
@@ -56,10 +57,10 @@ function NumberSeriesSkeleton({ canEdit }: { canEdit: boolean }): ReactElement {
           }
           kinds={INVOICE_KINDS}
         >
-          {canEdit && <Skeleton className="h-5 w-24" />}
+          {canEdit && <FormDisclosureSkeleton className="w-24" />}
         </NumberSeriesRow>
       }
-      add={<Skeleton className="h-5 w-48" />}
+      add={<FormDisclosureSkeleton className="w-48" />}
     />
   );
 }

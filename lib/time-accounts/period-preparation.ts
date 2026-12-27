@@ -10,11 +10,12 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { buildLegacyIntervals } from './legacy-intervals';
 
+import { earlierEmploymentsBetween, employmentOf } from '@/lib/personnel/employment';
 import type { DailyTarget } from '@/lib/personnel/targets';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { calculateEmployeePeriod, hasScheduleTargets } from './calculation';
 import { resolveEmployeeDailyTargets } from './period-daily-targets';
-import { pushEmployeeFindings } from './period-findings';
+import { pushEmployeeFindings, pushLeftOutEmployeeFindings } from './period-findings';
 import { resolvePoliciesForPeriod } from './period-policies';
 import { employeeSetupGaps, type UncomputedResultCause } from './period-results';
 import {
@@ -361,6 +362,8 @@ function appendEmployeePeriodResults(
     overtime_candidate_minutes: calculation.overtimeCandidateMinutes,
     closing_balance_minutes: calculation.closingBalanceMinutes,
     authoritative_targets: calculation.hasAuthoritativeTargets,
+    // Not stored: prepare_time_period refuses a month whose targets missed one of them.
+    earlier_employments: earlierEmploymentsBetween(employmentOf(employee), bounds.start, bounds.end).length,
   });
   pushEmployeeFindings({
     employee,
@@ -418,5 +421,12 @@ export async function buildTimePeriodPreparation(input: {
   for (const employee of index.periodEmployees) {
     appendEmployeePeriodResults(employee, policiesByEmployee, shared);
   }
+  for (const employee of index.leftOutEmployees)
+    pushLeftOutEmployeeFindings({
+      employee,
+      intervals: buildEmployeeActivityIntervals(employee, shared),
+      wasInLastClose: sources.lastCloseRecordIds.has(employee.id),
+      shared,
+    });
   return payloads;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlarmClock,
   Bot,
@@ -15,7 +15,9 @@ import {
   Palmtree,
   ParkingSquare,
   Send,
+  Smartphone,
   TriangleAlert,
+  UserMinus,
   UserPlus,
 } from 'lucide-react';
 
@@ -30,6 +32,8 @@ import {
 } from '@/lib/attention/task-sections';
 import type { AttentionTask } from '@/lib/attention/types';
 import { TaskRow } from './aufgaben-task-row';
+import { RefusedPhoneTaskRow } from './refused-phone-task-row';
+import type { RefusedPhoneSettlement } from './use-refused-phone-settlement';
 
 /** A backlog section shows its first rows; „Alle anzeigen“ opens the rest. */
 const BACKLOG_PREVIEW_ROWS = 3;
@@ -65,6 +69,12 @@ export const SECTION_PRESENTATION: Record<
     title: 'Besuch prüfen',
     testId: 'attention-visit-review-tasks',
   },
+  refusedPhoneWork: {
+    icon: <Smartphone className="size-4" />,
+    title: 'Vom Handy nicht übernommen',
+    testId: 'attention-refused-phone-tasks',
+    previewRows: BACKLOG_PREVIEW_ROWS,
+  },
   overdueJob: {
     icon: <AlarmClock className="size-4" />,
     title: 'Überfällige Aufträge',
@@ -87,6 +97,11 @@ export const SECTION_PRESENTATION: Record<
     icon: <UserPlus className="size-4" />,
     title: 'Beitrittsanfragen',
     testId: 'attention-join-request-tasks',
+  },
+  accountDeletion: {
+    icon: <UserMinus className="size-4" />,
+    title: 'Kontolöschungen',
+    testId: 'attention-account-deletion-tasks',
   },
   siteAccess: {
     icon: <ClipboardCheck className="size-4" />,
@@ -137,11 +152,19 @@ export const SECTION_PRESENTATION: Record<
   },
 };
 
+const TASKS_HEADING_ID = 'aufgaben-heading';
+
 /** „Offene Aufgaben“ above its groups, for the page and its skeleton. */
 export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-4" aria-labelledby="aufgaben-heading">
-      <h2 id="aufgaben-heading" className="text-sm font-semibold">
+    <section className="space-y-4" aria-labelledby={TASKS_HEADING_ID}>
+      {/* It takes the focus of the last entry's dialog when the entry leaves with it. */}
+      <h2
+        id={TASKS_HEADING_ID}
+        tabIndex={-1}
+        data-focus-key={TASKS_HEADING_ID}
+        className="text-sm font-semibold focus-control"
+      >
         Offene Aufgaben
       </h2>
       {children}
@@ -149,7 +172,13 @@ export function AufgabenTaskSectionFrame({ children }: { children: React.ReactNo
   );
 }
 
-export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
+export function AufgabenTaskSection({
+  tasks,
+  settlement,
+}: {
+  tasks: AttentionTask[];
+  settlement: RefusedPhoneSettlement;
+}) {
   return (
     <AufgabenTaskSectionFrame>
       {tasks.length === 0 && (
@@ -162,7 +191,7 @@ export function AufgabenTaskSection({ tasks }: { tasks: AttentionTask[] }) {
       )}
 
       {groupAttentionTasks(tasks).map((section) => (
-        <TaskGroup key={section.key} section={section} />
+        <TaskGroup key={section.key} section={section} settlement={settlement} />
       ))}
     </AufgabenTaskSectionFrame>
   );
@@ -181,11 +210,16 @@ function taskKey(task: AttentionTask): string {
   return `${task.sourceType}:${task.sourceId}`;
 }
 
-function TaskGroup({ section }: { section: AttentionTaskSection }) {
+function TaskGroup({
+  section,
+  settlement,
+}: {
+  section: AttentionTaskSection;
+  settlement: RefusedPhoneSettlement;
+}) {
   const { icon, testId, previewRows } = SECTION_PRESENTATION[section.key];
   const title = sectionTitle(section);
   const [showAll, setShowAll] = useState(false);
-  const restId = useId();
   const anchor = attentionSectionAnchor(section.key);
   const groupRef = useRef<HTMLDivElement>(null);
   // „Alle in Aufgaben“ opens this section: the tasks arrive after the page, so
@@ -195,10 +229,12 @@ function TaskGroup({ section }: { section: AttentionTaskSection }) {
   }, [anchor]);
   const total = section.tasks.length;
   const shown = previewRows ?? total;
-  const preview = section.tasks.slice(0, shown);
   // „Alle anzeigen“ renders the rest from the overview without a read; a long
-  // backlog stays out of the page until then.
-  const rest = section.tasks.slice(shown);
+  // backlog stays out of the page until then. An entry whose settlement failed
+  // stays in sight with its reason.
+  const visible = section.tasks.filter(
+    (task, index) => showAll || index < shown || settlement.failures.has(task.sourceId),
+  );
 
   return (
     <div id={anchor} ref={groupRef} className="scroll-mt-4 space-y-2" data-testid={testId}>
@@ -208,29 +244,38 @@ function TaskGroup({ section }: { section: AttentionTaskSection }) {
         {previewRows !== undefined && <span className="tabular-nums">({total})</span>}
       </h3>
       <Card className="gap-0 divide-y py-0">
-        {preview.map((task) => (
-          <TaskRow key={taskKey(task)} task={task} />
-        ))}
-        {rest.length > 0 && (
-          <>
-            <div id={restId} hidden={!showAll} className="divide-y">
-              {showAll && rest.map((task) => <TaskRow key={taskKey(task)} task={task} />)}
-            </div>
-            <div className="flex items-center justify-between gap-2 px-4 py-2">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
-              </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={showAll}
-                aria-controls={restId}
-                onClick={() => setShowAll((current) => !current)}
-              >
-                {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
-              </Button>
-            </div>
-          </>
+        {/* One list: a row that moves across the preview's end keeps its focus and its open dialog. */}
+        <div className="divide-y">
+          {visible.map((task, position) => {
+            if (task.sourceType !== 'field_sync_refusal') return <TaskRow key={taskKey(task)} task={task} />;
+            // The row in this one's place once it has left: in the preview the next task, which moves up if it
+            // was hidden, below it the next returned entry. The last row hands over to the one before it.
+            const next = (position < shown ? section.tasks : visible)[position + 1];
+            return (
+              <RefusedPhoneTaskRow
+                key={taskKey(task)}
+                task={task}
+                settlement={settlement}
+                focusReturn={(next ?? visible[position - 1])?.sourceId ?? TASKS_HEADING_ID}
+              />
+            );
+          })}
+        </div>
+        {total > shown && (
+          <div className="flex items-center justify-between gap-2 px-4 py-2">
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {showAll ? `Alle ${total}, die ältesten zuerst` : `Die ${shown} ältesten von ${total}`}
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              // No aria-controls: a closing dialog returns focus to the button that controls its row's container.
+              aria-expanded={showAll}
+              onClick={() => setShowAll((current) => !current)}
+            >
+              {showAll ? 'Weniger anzeigen' : 'Alle anzeigen'}
+            </Button>
+          </div>
         )}
       </Card>
     </div>

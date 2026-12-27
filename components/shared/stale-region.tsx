@@ -22,6 +22,7 @@ const DEFAULT_NOTICE =
 export function StaleRegion({
   stale,
   onRetry,
+  retryPending = false,
   notice = DEFAULT_NOTICE,
   className,
   children,
@@ -29,6 +30,8 @@ export function StaleRegion({
   stale: boolean;
   /** The view's awaited read, usually `view.replace`: a person's retry never waits behind a stuck read. */
   onRetry: () => Promise<unknown>;
+  /** The caller's own read is running. A route refresh needs it: `onRetry` cannot await one. */
+  retryPending?: boolean;
   notice?: string;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */
   className?: string;
@@ -37,6 +40,7 @@ export function StaleRegion({
   const retry = useServerAction(async () => {
     await onRetry();
   });
+  const pending = retry.isPending || retryPending;
   return (
     <div data-stale={stale || undefined}>
       {stale && (
@@ -50,8 +54,8 @@ export function StaleRegion({
             size="sm"
             variant="outline"
             onClick={() => void retry.run()}
-            disabled={retry.isPending}
-            pending={retry.isPending}
+            disabled={pending}
+            pending={pending}
             className="shrink-0"
           >
             Erneut versuchen

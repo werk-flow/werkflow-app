@@ -8,8 +8,12 @@ export function usePathname(): string {
   return window.sidebarTasksOpen ? '/aufgaben' : '/dashboard';
 }
 
-export function useRouter(): { push: () => void; prefetch: () => void; refresh: () => void } {
-  return { push: () => undefined, prefetch: () => undefined, refresh: () => undefined };
+export function useRouter(): { push: (path: string) => void; prefetch: () => void; refresh: () => void } {
+  return {
+    push: (path) => window.uiContractServices.navigation.push(path),
+    prefetch: () => undefined,
+    refresh: () => undefined,
+  };
 }
 
 export default function dynamic<Props extends object>(

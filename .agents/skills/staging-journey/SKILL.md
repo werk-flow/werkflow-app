@@ -5,14 +5,16 @@ description: Use when an agent must prove a flow on staging end to end without t
 
 # Staging journeys
 
-A staging journey drives the deployed `main` (staging) in a real browser as a new user would, with this machine's [agent keys](../../../docs/technical/machine-setup.md#agent-keys). It finds what the test groups cannot see: staging's configuration, its Stripe sandbox and webhooks, DEV's data. It never gates CI or a release ([testing](../../../docs/technical/testing.md#ci)).
+A staging journey drives the last commit of `main` deployed to staging in a real browser as a new user would, with this machine's [agent keys](../../../docs/technical/machine-setup.md#agent-keys). It finds what the test groups cannot see: staging's configuration, its Stripe sandbox and webhooks, DEV's data. It never gates CI or a release ([testing](../../../docs/technical/testing.md#ci)).
 
-Use one when a change touches a provider, the deployed configuration or a flow across Stripe and the app, after its PR merged and `staging.yml` deployed it. Use the test groups for everything else.
+After a PR merges, run a journey if it changed a provider, the deployed configuration, or a flow across Stripe and the app. A merge updates DEV and can leave staging on an older commit. Use the test groups for everything else.
 
 ## Before you start
 
 1. `bun run agent-access:check` passes on this machine. Without its keys, report that and stop: never borrow another machine's key.
-2. The commit you want to prove is on staging: the `Deploy staging` job of the newest `staging.yml` run on `main` passed.
+2. Deploy staging with `gh workflow run staging.yml --ref main`.
+3. Wait for the new run to appear in `gh run list --workflow staging.yml --branch main --event workflow_dispatch --limit 1 --json headSha,conclusion`. Continue only when the newest dispatch passed (`success`).
+4. Run `git fetch origin main`, then `git merge-base --is-ancestor <merged-commit> <headSha>`. Exit 0 confirms the build includes your PR's squash commit.
 
 ## Commands
 

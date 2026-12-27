@@ -168,8 +168,8 @@ mock.module('@/lib/storage/r2', () => ({
   },
   uploadStagingPath: (organizationId: string, path: string) =>
     `${organizationId}/staging/${path.slice(organizationId.length + 1)}`,
-  promoteUploadedObject: async ({ path }: { path: string }) => {
-    storageCalls.push(`promote ${path}`);
+  copyStagedUpload: async ({ path }: { path: string }) => {
+    storageCalls.push(`copy ${path}`);
     return { exists: true, sizeBytes: 2048, contentType: 'image/jpeg', path: `${path}-copy` };
   },
   discardStorageObjects: async ({ paths }: { paths: readonly string[] }) => {
@@ -307,9 +307,36 @@ assert.deepEqual(
   queue.page.entries.map((entry) => entry.filedForCaller),
   [false, false, false, true],
 );
+// A page past the end is no failure: it answers no rows with the filter's own total. A read that
+// really failed still says so, on that page as on the first.
+assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 100_000 }), {
+  success: true,
+  page: { total: 4, entries: [] },
+});
+world.failingTables.add('problem_reports');
+for (const page of [1, 100_000])
+  assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page }), {
+    success: false,
+    error: 'load_failed',
+  });
+world.failingTables.delete('problem_reports');
+// Past the end the count is a second read. When only that one fails, no total is known.
+const failsTable = world.failingTables.has.bind(world.failingTables);
+let reportReads = 0;
+world.failingTables.has = (table) =>
+  failsTable(table) || (table === 'problem_reports' && ++reportReads === 2);
+assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 100_000 }), {
+  success: false,
+  error: 'load_failed',
+});
+assert.equal(reportReads, 2, 'the page read is refused, then the count fails');
+world.failingTables.has = failsTable;
 const open = await support.listSupportProblemReports({ status: 'offen', bucket: 'ohne', page: 1 });
 assert.ok(open.success);
 assert.ok(open.page.entries.every((entry) => entry.id !== deletedReportId));
+const pastOpen = await support.listSupportProblemReports({ status: 'offen', bucket: 'ohne', page: 2 });
+assert.ok(pastOpen.success);
+assert.deepEqual(pastOpen.page, { total: open.page.total, entries: [] });
 assert.deepEqual(await support.listSupportProblemReports({ status: 'alle', bucket: 'alle', page: 0 }), {
   success: false,
   error: 'invalid_input',

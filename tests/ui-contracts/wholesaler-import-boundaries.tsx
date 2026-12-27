@@ -44,8 +44,10 @@ type WholesalerImportContract = {
   pricingError: string | null;
   /** Keeps the confirm waiting after it records its input, so the dialog stays pending. */
   confirmHeld: boolean;
-  /** The refusal the next confirm answers, such as prices_changed. */
+  /** The refusal the next confirm answers; prices_changed also moves the valve's price. */
   confirmError: string | null;
+  /** How often another session moved the valve's price, a cent each time. */
+  priceMoves: number;
   confirmations: ConfirmWholesalerImportInput[];
   abandoned: string[];
 };
@@ -113,7 +115,7 @@ function pipePurchase(rebateBasisPoints: number): WholesalerPriceChange {
 }
 
 /** The own articles' price changes for the rebates; a rebate of CU1 adds the pipe's purchase price. */
-function pricePreview(rebates: Record<string, number | null>): WholesalerPricePreview {
+function pricePreview(rebates: Record<string, number | null>, priceMoves: number): WholesalerPricePreview {
   const pipeRebate = rebates.CU1 ?? null;
   const changes: WholesalerPriceChange[] = [
     {
@@ -127,7 +129,7 @@ function pricePreview(rebates: Record<string, number | null>): WholesalerPricePr
       rebateGroup: null,
       rebateBasisPoints: null,
       old: { amountCents: 1250, priceQuantity: 1 },
-      new: { amountCents: 1300, priceQuantity: 1 },
+      new: { amountCents: 1300 + priceMoves, priceQuantity: 1 },
       validFrom: TODAY,
     },
     ...(pipeRebate === null ? [] : [pipePurchase(pipeRebate)]),
@@ -167,8 +169,8 @@ function pricePreview(rebates: Record<string, number | null>): WholesalerPricePr
     ],
     rebates,
     changes,
-    // A stand's fingerprint per rebate of CU1, as the database answers one per set of changes.
-    fingerprint: (pipeRebate ?? 0).toString(16).padStart(32, '0'),
+    // A stand's fingerprint per rebate of CU1 and price move, as the database answers one per set of changes.
+    fingerprint: ((pipeRebate ?? 0) + priceMoves * 0x10000).toString(16).padStart(32, '0'),
   };
 }
 
@@ -204,6 +206,7 @@ export function initializeWholesalerImportBoundary(): void {
     pricingError: null,
     confirmHeld: false,
     confirmError: null,
+    priceMoves: 0,
     confirmations: [],
     abandoned: [],
   };
@@ -242,7 +245,10 @@ export async function previewWholesalerPrices(
   contract.pricings.push(input);
   if (contract.pricingError) return { success: false, error: contract.pricingError };
   // At first the delivery's 30 % for CU1 and no rebate for AR1.
-  return { success: true, prices: pricePreview(input.rebates ?? { AR1: null, CU1: 3000 }) };
+  return {
+    success: true,
+    prices: pricePreview(input.rebates ?? { AR1: null, CU1: 3000 }, contract.priceMoves),
+  };
 }
 
 export async function confirmWholesalerImport(
@@ -257,6 +263,7 @@ export async function confirmWholesalerImport(
   if (contract.confirmError) {
     const error = contract.confirmError;
     contract.confirmError = null;
+    if (error === 'prices_changed') contract.priceMoves += 1;
     return { success: false, error };
   }
   return {

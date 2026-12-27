@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@werkflow/database-types';
+import { ROW_PAGE_SIZE } from '@/lib/supabase/query-batches';
 import type { JobInstructionItemRow } from './types';
 
 // A manager can grow one instruction list to a thousand items. Hydration gave
@@ -47,9 +48,10 @@ function itemRow(itemId: string, sortOrder: number, content: string): JobInstruc
 /**
  * A real service-role client whose PostgREST requests the tables answer, in
  * table order (the order the database sorts them in), with the `eq` and `in`
- * filters each request really sent.
+ * filters and the page each request really sent, cut at the response limit.
+ * `onRead` sees every table read and may answer it itself.
  */
-function adminOver(tables: Tables) {
+function adminOver(tables: Tables, onRead: (table: string, offset: number) => Response | void = () => {}) {
   const request: typeof fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -66,7 +68,11 @@ function adminOver(tables: Tables) {
         ]);
       }
       if (init?.method && init.method !== 'GET') throw new Error(`Unexpected ${init.method} ${url.pathname}`);
-      let rows = tables[url.pathname.replace('/rest/v1/', '')] ?? [];
+      const table = url.pathname.replace('/rest/v1/', '');
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const answered = onRead(table, offset);
+      if (answered) return answered;
+      let rows = tables[table] ?? [];
       for (const [column, filter] of url.searchParams) {
         if (filter.startsWith('eq.')) rows = rows.filter((row) => row[column] === filter.slice(3));
         if (filter.startsWith('in.')) {
@@ -74,7 +80,8 @@ function adminOver(tables: Tables) {
           rows = rows.filter((row) => values.has(String(row[column])));
         }
       }
-      return Response.json(rows);
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? ROW_PAGE_SIZE), ROW_PAGE_SIZE);
+      return Response.json(rows.slice(offset, offset + limit));
     },
     { preconnect: () => {} },
   );
@@ -113,7 +120,7 @@ test.skipIf(ISOLATED)('instruction item hydration passes in an isolated process'
     new Response(child.stderr).text(),
   ]);
   expect(status, `${stdout}\n${stderr}`).toBe(0);
-  expect(stderr).toContain('2 pass');
+  expect(stderr).toContain('3 pass');
 });
 
 async function loadHydration() {
@@ -176,7 +183,7 @@ test.skipIf(!ISOLATED)(
 );
 
 test.skipIf(!ISOLATED)(
-  'hydrated items keep their requirements in sort order with fulfillments and predecessor labels',
+  'hydrated items keep their requirements in sort order with fulfillments, and their predecessors by label',
   async () => {
     const hydrateInstructionItems = await loadHydration();
     const first = itemRow(id(1, 1), 0, 'Heizkreis entleeren');
@@ -263,11 +270,78 @@ test.skipIf(!ISOLATED)(
           },
         ],
         predecessors: [
-          { id: first.id, content: 'Heizkreis entleeren' },
           { id: outsideItemId, content: 'Anlage abschalten' },
-          { id: goneItemId, content: 'Früherer Eintrag' },
+          { id: goneItemId, content: 'Früherer Schritt' },
+          { id: first.id, content: 'Heizkreis entleeren' },
         ],
       },
     ]);
+  },
+);
+
+test.skipIf(!ISOLATED)(
+  'items with more requirements and predecessors than one answer holds keep them all',
+  async () => {
+    const hydrateInstructionItems = await loadHydration();
+    const perItem = 11;
+    const rows = Array.from({ length: 100 }, (_, index) => itemRow(id(1, index), index, `Schritt ${index}`));
+    const slots = Array.from({ length: perItem }, (_, slot) => slot);
+    const tables = {
+      // In `sort_order`, so the last requirement of every item lies behind the first answer.
+      job_instruction_item_evidence_requirements: slots.flatMap((slot) =>
+        rows.map((row, index) => ({
+          id: id(2, slot * rows.length + index),
+          organization_id: ORGANIZATION,
+          instruction_item_id: row.id,
+          description: `Nachweis ${slot}`,
+          document_category: 'photo',
+        })),
+      ),
+      job_instruction_item_dependencies: slots.flatMap((slot) =>
+        rows.map((row, index) => ({
+          organization_id: ORGANIZATION,
+          dependent_item_id: row.id,
+          predecessor_item_id: id(1, (index + slot + 1) % rows.length),
+        })),
+      ),
+    };
+    const paged = Object.keys(tables);
+    const reads: string[] = [];
+    const countReads = (table: string) => {
+      if (paged.includes(table)) reads.push(table);
+    };
+
+    const items = await hydrateInstructionItems(adminOver(tables, countReads), ORGANIZATION, rows);
+    expect(items).toHaveLength(rows.length);
+    for (const [index, item] of (items ?? []).entries()) {
+      expect(item.evidenceRequirements.map((entry) => entry.description)).toEqual(
+        slots.map((slot) => `Nachweis ${slot}`),
+      );
+      expect(item.predecessors.map((entry) => entry.content)).toEqual(
+        slots
+          .map((slot) => (index + slot + 1) % rows.length)
+          .toSorted((left, right) => left - right)
+          .map((position) => `Schritt ${position}`),
+      );
+    }
+    expect(reads.toSorted()).toEqual(paged.flatMap((table) => [table, table]).toSorted());
+
+    // Items whose rows fit one answer cost one request per table, as before.
+    reads.length = 0;
+    await hydrateInstructionItems(adminOver(tables, countReads), ORGANIZATION, rows.slice(0, 50));
+    expect(reads.toSorted()).toEqual(paged.toSorted());
+
+    // A later page that fails fails the list; it never shows an item without its last requirements.
+    for (const failing of paged)
+      expect(
+        await hydrateInstructionItems(
+          adminOver(tables, (table, offset) =>
+            table === failing && offset > 0 ? Response.json({ message: 'boom' }, { status: 400 }) : undefined,
+          ),
+          ORGANIZATION,
+          rows,
+        ),
+        failing,
+      ).toBeNull();
   },
 );
