@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { listProductSources, repositoryRoot } from '../conventions/product-sources';
 
 // Tier 2 for retired database functions. Every public function in the
-// generated types (which `types:check` keeps equal to DEV) is reached by code:
+// generated types needs a caller or a reason to stay:
 //   1. product source or an edge function names it as a string literal (an
 //      `.rpc('name'` call, or a literal union that a dynamic `.rpc` takes), or
 //   2. SQL_CALLERS names the database function or the policies that call it,
@@ -14,8 +14,7 @@ import { listProductSources, repositoryRoot } from '../conventions/product-sourc
 // An uncalled function is executable surface without an owner: drop it in a
 // migration with a `@destructive` marker once the deployed build no longer
 // calls it (docs/technical/environments.md#the-migration-rule, item 8).
-// A function that a committed migration drops counts as gone before DEV and
-// the types catch up.
+// A committed drop counts immediately, even before staging and the types catch up.
 
 /**
  * Function -> its SQL caller: a public function, an `app_private.` function

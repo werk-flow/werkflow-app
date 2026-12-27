@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { LOOKAHEAD_GROUP, LOOKAHEAD_SUBMIT } from '@/components/settings/jobs-projects-parts';
 import { SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
-import { useGroupRead } from '@/components/settings/use-group-read';
+import { useGroupRead } from '@/hooks/use-group-read';
 import type { FormGroupProps } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Field } from '@/components/ui/field';

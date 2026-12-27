@@ -138,9 +138,12 @@ const startWithoutEnd = () => {
  * Entered work from 08:00 to 16:00, on a job up to its break from 12:00 to 12:30. Corrections move its start
  * to 08:01 and change that work once more, then a save moves the break to 09:00 until 09:30.
  */
-async function breakEarlierAfter(change: Parameters<typeof correctListed>[2]): Promise<string> {
+async function breakEarlierAfter(
+  change: Parameters<typeof correctListed>[2],
+  resumeJob: string | null = null,
+): Promise<string> {
   const start = enter('clock_in', '08:00', jobId);
-  const pause: [string, string] = [enter('break_start', '12:00'), enter('break_end', '12:30')];
+  const pause: [string, string] = [enter('break_start', '12:00'), enter('break_end', '12:30', resumeJob)];
   enter('clock_out', '16:00');
   await move(start, 'clock_in', '08:01');
   const answer = await correctListed('42:00', { entryType: 'clock_in', at: '08:01' }, change);
@@ -148,6 +151,15 @@ async function breakEarlierAfter(change: Parameters<typeof correctListed>[2]): P
   const { card, billing } = await jobMinutes(jobId);
   return `${answer}, ${saved}, on the job ${card} and ${billing}`;
 }
+
+const earlierCalloutBreak = (resumeJob: string | null) =>
+  breakEarlierAfter(
+    {
+      kind: 'reclassify',
+      proposedFacts: [boundary('clock_in', '08:01', { activityKind: 'callout' })],
+    },
+    resumeJob,
+  );
 
 /** An evening until midnight, as entered or as corrected, and work from 07:00 to 09:00 on the day after. */
 const evenings = {
@@ -470,11 +482,8 @@ const cases: Record<string, () => Promise<string>> = {
       kind: 'reallocate',
       proposedFacts: [boundary('clock_in', '08:01', { jobId: null })],
     }),
-  'start before a break corrected and made a call-out, the break earlier': async () =>
-    breakEarlierAfter({
-      kind: 'reclassify',
-      proposedFacts: [boundary('clock_in', '08:01', { activityKind: 'callout' })],
-    }),
+  'start before a break corrected and made a call-out, the break earlier': () => earlierCalloutBreak(null),
+  'the same call-out with an internal break, the break earlier': () => earlierCalloutBreak(jobId),
 };
 for (const [evening, enterEvening] of Object.entries(evenings)) {
   cases[`${evening}, the next day's start earlier`] = async () =>

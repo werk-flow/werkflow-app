@@ -39,7 +39,12 @@ async function runFixture(): Promise<void> {
     assert.ok(!waiting(`tab=${tab}`).includes('Typ:'), `${tab} waits for no article filters`);
   for (const column of ['Zeitpunkt', 'Vorher', 'Danach', 'Grund'])
     assert.ok(waiting('tab=movements').includes(column), `the movements wait for the column „${column}“`);
-  assert.ok(waiting('tab=orders').includes('Bestellung anlegen'), 'the orders wait for their own button');
+  for (const label of ['Bewegung:', 'Person:', 'Zeitraum:'])
+    assert.ok(waiting('tab=movements').includes(label), 'missing movement control ' + label);
+  const orders = waiting('tab=orders');
+  for (const label of ['Bestellung anlegen', 'Im Shop bestellen', 'Status:', 'Großhändler:', 'Kommission'])
+    assert.ok(orders.includes(label), 'missing order part ' + label);
+  assert.ok(!orders.includes('Empfangene Warenkörbe'), 'orders reserve no space for optional baskets');
   assert.ok(waiting('tab=planned').includes('Offen geplant'), 'the planned articles wait for their table');
   assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');
   role = 'employee';

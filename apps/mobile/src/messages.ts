@@ -1,5 +1,5 @@
 import { SHARED_FAILURE_MESSAGES } from '@werkflow/copy/action-messages';
-import type { LeavingQuestion, UnsavedQuestion } from '@/outbox/leaving';
+import type { LeavingQuestion, RunningQuestion, UnsavedQuestion } from '@/outbox/leaving';
 import type { NoAnswer } from '@/session/auth';
 import type { EndReason, SignInFailure } from '@/session/session';
 
@@ -86,6 +86,18 @@ const SENT_LATER: Record<LeavingWay, string> = {
 
 /** A question before somebody leaves. `propose` is the step that settles it, or null where none can help. */
 export type LeavingWords = { title: string; message: string; propose: string | null };
+
+/** New words but the button and the failure: the web ends the clock with the session, the phone asks. */
+export function runningWords({ canEnd, failed }: RunningQuestion): LeavingWords {
+  return {
+    title: 'Deine Zeiterfassung läuft noch',
+    message:
+      failed && canEnd
+        ? 'Die Erfassung konnte nicht beendet werden. Bitte versuche es erneut.'
+        : 'Sie läuft nach der Abmeldung weiter, bis du sie beendest.',
+    propose: canEnd ? 'Erfassung beenden' : null,
+  };
+}
 
 const LOST_WHEN: Record<LeavingWay, string> = {
   signOut: 'wenn du dich jetzt abmeldest',
