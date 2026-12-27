@@ -9,7 +9,7 @@ import type { ActionContext } from '@/lib/org/action-context';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { formatProfileName } from '@/lib/members/profile-name';
 import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
-import { getTimeCorrectionRequests } from '@/lib/time-corrections/read-actions';
+import { readCorrectionRequestList } from '@/lib/time-corrections/request-list';
 import { TIME_CORRECTION_KIND_LABELS } from '@/lib/time-corrections/types';
 import { readInBatches } from '@/lib/supabase/query-batches';
 import { logReadFailure } from '@/lib/data/read-request-cache';
@@ -46,6 +46,16 @@ async function readVacationQueue(context: ActionContext) {
   return responsibilities ? queue : { success: false as const };
 }
 
+// Tasks need the same review rights as the approval cards, but no activity times.
+function readCorrectionQueue(context: ActionContext) {
+  return readCorrectionRequestList({
+    organizationId: context.orgId,
+    callerUserId: context.userId,
+    callerRole: context.role,
+    filter: { status: 'submitted' },
+  });
+}
+
 export async function deriveApprovalTasks(
   context: ActionContext,
   { approvals, office }: Pick<AttentionFirstSets, 'approvals' | 'office'>,
@@ -59,7 +69,7 @@ export async function deriveApprovalTasks(
     canAdminister(context.role) && office?.change_requests_wait
       ? getPendingChangeRequests(context.orgId)
       : NOTHING_WAITS,
-    approvals?.time_corrections_wait ? getTimeCorrectionRequests(context.orgId, 'approvals') : NOTHING_WAITS,
+    approvals?.time_corrections_wait ? readCorrectionQueue(context) : NOTHING_WAITS,
     approvals?.vacations_wait ? readVacationQueue(context) : NOTHING_WAITS,
   ]);
   const businessToday = getBusinessTodayIso();

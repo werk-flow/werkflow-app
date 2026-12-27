@@ -47,6 +47,7 @@ import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
 import { readAttentionOverviewContract } from './aufgaben-boundaries';
 import { readEquipmentContract } from './equipment-actions-boundaries';
+import { readSubstituteAbsencesContract } from './personnel-settings-service-boundaries';
 import { absenceAffectedVisitsInputSchema } from '@/lib/calendar/absence-visits-types';
 
 declare global {
@@ -154,6 +155,7 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
     return { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false };
   if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
     return readCaseBillingContract();
+  if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

@@ -74,7 +74,12 @@ export function ColumnsTableHeader<Column extends string>({
             />
           ) : (
             <TableHead key={column.id} className={columnClass(column)} numeric={column.numeric}>
-              {column.header}
+              {column.sort && column.sort.length > 1 ? (
+                // Short placeholder cells give the table no hint how wide a group of sort targets is.
+                <div style={{ minWidth: 'max-content' }}>{column.header}</div>
+              ) : (
+                column.header
+              )}
             </TableHead>
           ),
         )}

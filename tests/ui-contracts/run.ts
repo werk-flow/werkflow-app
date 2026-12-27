@@ -408,10 +408,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );
-            builder.onResolve({ filter: /^next\/image$/ }, (args) => {
-              if (/components\/sidebar\/(app-shell|sidebar-skeleton)\.tsx$/.test(args.importer))
-                return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
-            });
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
               if (args.importer.endsWith('organization-context.tsx'))
                 return { path: join(import.meta.dir, 'organization-service-boundaries.ts') };
@@ -444,6 +440,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-sites-card.tsx') ||
                 args.importer.endsWith('login-form.tsx') ||
                 args.importer.endsWith('reset-password-form.tsx') ||
+                args.importer.endsWith('vacation-approvals-list.tsx') ||
                 args.importer.endsWith('aufgaben-task-row.tsx') ||
                 args.importer.endsWith('account-deletion-task-row.tsx') ||
                 args.importer.endsWith('refused-phone-task-dialog.tsx') ||
@@ -512,7 +509,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'service-evidence-boundaries.ts') };
               },
             );
-            // The Bereitschaft dialogs save through these actions.
+            // The Bereitschaft week and its dialogs save through these actions.
             builder.onResolve({ filter: /^@\/lib\/on-call\/actions$/ }, (args) => {
               if (/on-call-(?:(?:shift|handover)-dialog|week-content)\.tsx$/.test(args.importer))
                 return { path: join(import.meta.dir, 'on-call-service-boundaries.ts') };
@@ -622,11 +619,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
+                  /^(?:@\/lib\/invoices\/(?:line-source-actions|issue-actions|release-actions|batch-release-actions|settings-actions|delivery-actions)|@\/hooks\/use-realtime-router-refresh|next\/navigation|next\/link)$/,
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series)|invoice-settings-form|release-queue|release-queue-rows)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -710,6 +707,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               path: join(import.meta.dir, 'account-deletion-service-boundaries.ts'),
             }));
             // The WerkFlow KI card switches through a held stand-in whose response renders the route.
+            builder.onResolve({ filter: /^@\/lib\/settings\/accounting-actions$/ }, () => ({
+              path: join(import.meta.dir, 'accounting-boundaries.ts'),
+            }));
             builder.onResolve({ filter: /^@\/lib\/ai\/settings-actions$/ }, () => ({
               path: join(import.meta.dir, 'ai-settings-service-boundaries.ts'),
             }));
@@ -757,10 +757,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/subscription\/actions$/ }, () => ({
               path: join(import.meta.dir, 'organization-checkout-boundaries.tsx'),
             }));
-            builder.onResolve({ filter: /^next\/image$/ }, (args) => {
-              if (args.importer.endsWith('standalone-screen.tsx'))
-                return { path: join(import.meta.dir, 'standalone-image-boundary.tsx') };
-            });
             // The offline view's device read, held until the spec answers it.
             builder.onResolve({ filter: /^@\/lib\/field-sync\/device\/today-store$/ }, (args) => {
               if (args.importer.endsWith('offline-today.tsx'))
@@ -804,7 +800,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^next\/link$/ }, (args) => {
-              if (args.importer.endsWith('worker-start-sections.tsx'))
+              if (
+                args.importer.endsWith('worker-start-sections.tsx') ||
+                args.importer.endsWith('worker-start-current.tsx')
+              )
                 return { path: join(import.meta.dir, 'sidebar-service-boundaries.tsx') };
             });
             // The pathname of the `(auth)` layout's landing wipe, moved by the spec.
@@ -846,6 +845,36 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/time-tracking\/standby-rule-actions$/ }, () => ({
               path: join(import.meta.dir, 'standby-rule-service-boundaries.ts'),
             }));
+            // The writes of Einstellungen → Mitarbeiter wait there too, and its refresh names its tables.
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(?:lib\/responsibilities\/actions|lib\/personnel\/onboarding-actions|hooks\/use-realtime-router-refresh)$/,
+              },
+              (args) => {
+                if (
+                  /components\/settings\/(?:use-)?(?:responsibility|personnel)-[a-z-]+\.tsx?$/.test(
+                    args.importer,
+                  )
+                )
+                  return { path: join(import.meta.dir, 'personnel-settings-service-boundaries.ts') };
+              },
+            );
+            builder.onResolve(
+              {
+                filter:
+                  /^@\/(lib\/(?:dispatch\/actions|commitments\/actions|data\/background-read-client)|components\/organization\/organization-context)$/,
+              },
+              (args) => {
+                if (
+                  /\/(calendar-entry-dialog|dispatch-panel-(row-dialogs|commitment-dialog))\.tsx$/.test(
+                    args.importer,
+                  ) ||
+                  (args.importer.endsWith('dispatch-issue-dialog.tsx') && args.path.endsWith('/actions'))
+                )
+                  return { path: join(import.meta.dir, 'calendar-dialog-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/calendar\/client$/ }, () => ({
               path: join(import.meta.dir, 'calendar-service-boundaries.tsx'),
             }));

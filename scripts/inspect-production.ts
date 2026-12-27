@@ -19,16 +19,9 @@ import { committedMigrationVersions } from '../lib/testing/local-stack/dev-migra
 import { loadEnvLocal } from '../tests/golden/support/env';
 
 /**
- * `bun run prod:inspect`: the one way PROD's structure is inspected. It prints
- * the pending migration versions, the names of objects that differ from DEV,
- * and the advisor findings outside the reviewed exceptions. It reads through
- * the Management API's read-only query endpoint, PROD with the read-only PROD
- * token that only the PROD inspection job holds (.github/workflows/prod-inspect.yml),
- * DEV with SUPABASE_ACCESS_TOKEN (in the job, the DEV-scoped DEV_INSPECT_SUPABASE_TOKEN).
- * It never prints a table row, a definition, an advisor's text, a
- * configuration value or a response body: the job's log is public. On a
- * workstation it fails and names the job. Exit 1 means a problem or an
- * unverified check.
+ * Compare ledgers and catalogs with staging. Check production advisor findings against exceptions.
+ * It reads staging with DEV_INSPECT_SUPABASE_TOKEN as SUPABASE_ACCESS_TOKEN.
+ * Print versions and names only. Exit 1 for a problem or an unverified check.
  */
 const label = '[prod:inspect]';
 const repositoryRoot = resolve(import.meta.dir, '..');
@@ -62,10 +55,10 @@ async function main(): Promise<void> {
 
     const drift = catalogDrift(devCatalog, prodCatalog);
     const driftProblems = ledger.matchesDev ? drift : [];
-    if (drift.length === 0) console.log(`${label} Schema: PROD matches DEV.`);
+    if (drift.length === 0) console.log(`${label} Schema: production matches staging.`);
     else {
       console.log(
-        `${label} Schema: ${drift.length} objects differ from DEV${ledger.matchesDev ? ', with identical migration ledgers' : ', expected while DEV holds migrations PROD lacks'}:`,
+        `${label} Schema: ${drift.length} objects differ from staging${ledger.matchesDev ? ', with identical migration ledgers' : ', expected while staging has unreleased migrations'}:`,
       );
       for (const line of drift) console.log(`  ${line}`);
     }

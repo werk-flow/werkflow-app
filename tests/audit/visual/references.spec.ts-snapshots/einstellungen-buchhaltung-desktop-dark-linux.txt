@@ -1,0 +1,117 @@
+HK
+Haustechnik Krämer GmbH
+Admin
+Suchen
+Strg
+K
+Start
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Ausführung
+Aufträge
+Kalender
+Service
+Verkauf
+Anfragen
+Angebote
+Rechnungen
+Team
+Zeiterfassung
+Mitarbeiter
+Qualifikationen
+Betrieb
+Kunden
+Inventar
+Dokumente
+Arbeitsvorlagen
+Wochenzahlen
+MK
+Martin Krämer
+Admin
+Persönlich
+Profil
+Name und Profilbild
+Konto & Sicherheit
+E-Mail und Passwort
+Aufträge & Projekte
+Persönliche Tabellenansicht
+Abonnement & Abrechnung
+Plan und Abrechnung
+Organisation
+Start
+Startansicht und Widgets
+Organisation
+Allgemeine Organisationsdaten
+Dokumente & Briefpapier
+Angebote als PDF
+Rechnungen
+Nummernkreis und Zahlungsziel
+Buchhaltung
+Angaben der Steuerberatung
+Großhändler
+Zugänge für Shop und Preise
+Kalender
+Kalenderansichten und Regeln
+Zeiterfassung
+Arbeitszeiten und Freigaben
+Mitarbeiter
+Freigaben und Vertretungen
+Kunden
+Kundenverwaltung und Defaults
+Datenexport
+Alle Daten herunterladen
+Buchhaltung
+Für die DATEV-Dateien an deine Steuerberatung.
+Angaben der Steuerberatung
+Frag sie nach diesen Angaben.
+Beraternummer
+*
+Pflichtfeld
+Mandantennummer
+*
+Pflichtfeld
+Kontenrahmen
+*
+Pflichtfeld
+SKR03
+SKR04
+Stornorechnungen buchen als
+*
+Pflichtfeld
+Generalumkehr
+Gegenbuchung
+Stellen der Sachkonten
+*
+Pflichtfeld
+Debitorennummern haben eine Stelle mehr.
+Wirtschaftsjahr beginnt im
+*
+Pflichtfeld
+Monat wählen
+Rechnungen übergeben ab
+*
+Pflichtfeld
+Datum wählen
+Ältere Rechnungen übergibt WerkFlow nicht.
+Konten
+Den Steuerschlüssel brauchst du nur, wenn das Konto ihn nicht schon enthält.
+Wofür
+Konto
+Steuerschlüssel
+Rechnungen mit 19 % USt.
+Konto
+Steuerschlüssel
+Rechnungen mit 7 % USt.
+Konto
+Steuerschlüssel
+Rechnungen mit 0 % USt.
+Konto
+Steuerschlüssel
+Anzahlungsrechnungen mit 19 % USt.
+Konto
+Steuerschlüssel
+Anzahlungsrechnungen mit 7 % USt.
+Konto
+Steuerschlüssel
+Nicht eingestempelt

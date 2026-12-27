@@ -18,10 +18,10 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Columns of a detail page and its skeleton | `DetailColumns` (`components/shared/`) |
 | Form field | `Field`; on an invalid submit, `focusFirstInvalidField` (`lib/ui/field-validation`) |
 | Action or submit | `Button`: `default` for the one primary, `outline` for an action repeated per row, `selected` for the chosen of several or a toggle that is on, `destructive` only for an irreversible step |
-| An icon or a choice that can wrap | `Button` with `size="icon"` for a labelled icon or `size="choice"` for text. Both are at least 44 px high on phones and 36 px on desktop. Use `shape="round-on-phone"` for the action inside a round field. |
+| An icon or a choice that can wrap | `Button`: `size="icon"` for a labelled icon, `size="choice"` for text, both at least 44 px high on phones, 36 px on desktop; `shape="round-on-phone"` for the action inside a round field |
 | Clickable region with its own shape | `PlainButton` |
 | Search field | `SearchInput`, named with `aria-label` |
-| Link inside running text | `TextLink`; a standalone link is `Button variant="link"` |
+| Link inside running text | `TextLink`; standalone: `Button variant="link"`, `flushStart` below text |
 | State | `StatusPill` (`domain`, `state`; the map picks the color) |
 | Exception on an item | `Marker` (`name`, or a free one its `family`); a job's priority `jobPriorityMark` |
 | What an item is | `KindIcon` (`kind`) |
@@ -65,6 +65,7 @@ First ask of every choice: entities or a fixed enum? A raw `Select` holds a fixe
 | Feedback | `Banner` through `useBanner()`, `UrlFlashBanner` after a redirect, `ErrorText` inline |
 | Failed region | `SectionError` with `title`, or `failure`; its sign is `FailureIcon`; `held` keeps a failure as content, like a failed chat answer; a server-loaded region `RegionLoadError` (`components/shared/`); a whole page `app/(app)/error.tsx` |
 | Empty list or region | `EmptyState` with `reason` and one of `action`, `nextStep`, `onReset`, `done`; `size="compact"` inside a card section |
+| Week grid | `CalendarGrid` (`components/shared/calendar-grid`) |
 | Sideways scroll | `ScrollRegion` (`calendar`, `tab-strip`, `area-nav`, `table`) |
 | In-page tabs | [PageTabs](#page-patterns) |
 | Edit of recorded time in a closed month | `useClosedTimePeriods` with `isEntryInClosedPeriod` |
@@ -86,8 +87,8 @@ Use them instead of re-implementing: focus return to opener or neighbour (re-ren
 
 Use the pattern for the page and its loading view. Pass the same labels, columns and available actions to both. The parts set `data-pattern` on their roots and `data-pattern-region` on the regions you use.
 
-- `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap. `ListPage` owns its separate bottom action.
-- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Give the frame a German title and at most one `primary`. Its create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
+- `PageHeader` aligns the title and the scrolling `PageBody` on desktop. Both sit in one `PageShell`. Give the header its subtitle and route navigation. It owns inset, divider and spacing. Phone header actions can wrap.
+- `ListPage` and `ListPageContent` in `components/shared/list-page` draw `list-page`. Pass `back` for a parent list and `primary={null}` when no action applies. Group `results` by title. The create dialog uses `usePageAction`. While loading, pass `kind: 'loading'` with its label. Put the count in `summary`, `null` while it loads. `ListPageRows` holds the phone links and placeholders. Show `pagination` only for multiple pages; past the end, `pagePastTheEnd` replaces it. Desktop puts `primary` in `header`, then `figures`, `tabs` beside the search and refresh `tools`, `filters`, `results` and `pagination`. Wide screens can add `detail`. On phones `tools` precede `tabs` and `primary` follows the body.
 - `primary` with `kind: 'link'` opens a creation page.
 - `eyebrow` names the area above the title.
 - `refresh` serves lists without `search`.

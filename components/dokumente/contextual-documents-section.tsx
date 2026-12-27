@@ -77,7 +77,9 @@ export function documentDialogIntent({
 
 type ContextualDocumentsSectionProps = {
   title: string;
-  description: string;
+  description?: string;
+  /** One group of a record among others, without the card. */
+  bare?: boolean;
   documents: OrganizationDocument[];
   jobDocumentGroups?: ProjectJobDocumentGroup[];
   documentTarget: DocumentContextTarget;
@@ -437,6 +439,7 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
 export function ContextualDocumentsSection({
   title,
   description,
+  bare = false,
   documents,
   jobDocumentGroups = [],
   documentTarget,
@@ -464,6 +467,7 @@ export function ContextualDocumentsSection({
       data-testid="contextual-documents-section"
       title={showCount ? `${title} (${section.totalDocumentCount})` : title}
       description={description}
+      bare={bare}
       actions={
         canUpload ? (
           <ContextualDocumentsSectionToolbar section={section} emphasizeUpload={emphasizeUpload} />

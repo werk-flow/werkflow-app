@@ -43,7 +43,12 @@ type SectionAction = {
   name?: string;
   /** Outlined, where the step weighs more than a quiet one. */
   outline?: true;
-} & ({ href: string } | { onClick: () => void; pending?: boolean; disabled?: boolean });
+} & (
+  | { href: string }
+  | { onClick: () => void; pending?: boolean; disabled?: boolean }
+  /** Its place beside a real heading while the page loads. */
+  | { loading: true }
+);
 
 /** One quiet or outlined step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
@@ -54,7 +59,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {action.label}
     </>
   );
-  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action)
     return (
       <Button {...look} asChild>
@@ -77,8 +82,22 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
   );
 }
 
+function HeadingIcon({ icon: Icon, loading }: { icon: LucideIcon; loading: boolean }) {
+  return (
+    <Icon
+      aria-hidden
+      className={cn(
+        'relative top-0.5 size-4 shrink-0 text-muted-foreground max-md:hidden',
+        loading && 'invisible',
+      )}
+    />
+  );
+}
+
 type SectionHeading = {
   title: string;
+  /** What the title names, where the sections of a page are things of one kind. The phone keeps the room for the action. */
+  icon?: LucideIcon;
   /**
    * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
    * unknown; pass a count that is already known while the content loads.
@@ -92,15 +111,28 @@ type SectionHeading = {
 type SectionProps = {
   density?: 'regular' | 'compact' | 'fact' | 'form';
   state: RegionState;
-} & (SectionHeading | { title?: never; count?: number; action?: never; note?: never });
+} & (SectionHeading | { title?: never; icon?: never; count?: number; action?: never; note?: never });
 
 /** A flat group of related information. A list can use its result count as the heading. */
-export function Section({ title, count, action, note, density = 'regular', state }: SectionProps) {
+export function Section({
+  title,
+  icon: Icon,
+  count,
+  action,
+  note,
+  density = 'regular',
+  state,
+}: SectionProps) {
   const form = density === 'form';
   const fact = density === 'fact';
   const loading = state.kind === 'loading';
   const heading = title && (
-    <SectionTitle as="h2" fact={fact} className="min-w-0 text-foreground">
+    <SectionTitle
+      as="h2"
+      fact={fact}
+      className={cn('min-w-0 text-foreground', Icon && 'items-baseline')}
+      icon={Icon && <HeadingIcon icon={Icon} loading={loading} />}
+    >
       {loading ? <span className="invisible">{title}</span> : title}
     </SectionTitle>
   );

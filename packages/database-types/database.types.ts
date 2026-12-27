@@ -13470,6 +13470,75 @@ export type Database = {
           },
         ];
       };
+      photo_case_files: {
+        Row: {
+          case_id: string;
+          created_at: string;
+          document_id: string | null;
+          id: string;
+          organization_id: string;
+          size_bytes: number;
+          slot: string;
+          storage_path: string | null;
+          title: string;
+          topic: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          case_id: string;
+          created_at?: string;
+          document_id?: string | null;
+          id: string;
+          organization_id: string;
+          size_bytes: number;
+          slot: string;
+          storage_path?: string | null;
+          title: string;
+          topic: string;
+        };
+        Update: {
+          case_id?: string;
+          created_at?: string;
+          document_id?: string | null;
+          id?: string;
+          organization_id?: string;
+          size_bytes?: number;
+          slot?: string;
+          storage_path?: string | null;
+          title?: string;
+          topic?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_case_files_case_id_organization_id_fkey";
+            columns: ["case_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "photo_cases";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_files_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_files_document_id_organization_id_fkey";
+            columns: ["document_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "ordinary_documents";
+            referencedColumns: ["id", "organization_id"];
+          },
+          {
+            foreignKeyName: "photo_case_files_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       photo_case_tokens: {
         Row: {
           case_id: string;
@@ -14800,6 +14869,50 @@ export type Database = {
             columns: ["reporter_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      profile_signals: {
+        Row: {
+          id: string;
+          member_id: string | null;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id: string;
+          member_id?: string | null;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          member_id?: string | null;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profile_signals_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profile_signals_member_id_organization_id_fkey";
+            columns: ["member_id", "organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organization_members";
+            referencedColumns: ["user_id", "organization_id"];
+          },
+          {
+            foreignKeyName: "profile_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -25239,6 +25352,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      get_accounting_mapping: {
+        Args: { p_actor_id: string; p_organization_id: string };
+        Returns: Json;
+      };
       get_artifact_extra_state: {
         Args: { p_artifact_id: string; p_organization_id: string };
         Returns: Json;
@@ -27658,6 +27775,14 @@ export type Database = {
         };
         Returns: boolean;
       };
+      remove_photo_case_file: {
+        Args: {
+          p_file_id: string;
+          p_link_hash: string;
+          p_organization_id: string;
+        };
+        Returns: undefined;
+      };
       remove_work_dependency: {
         Args: {
           p_actor_id: string;
@@ -28064,6 +28189,15 @@ export type Database = {
         };
         Returns: string;
       };
+      reserve_photo_case_file: {
+        Args: {
+          p_file_id: string;
+          p_link_hash: string;
+          p_organization_id: string;
+          p_upload_paths: string[];
+        };
+        Returns: boolean;
+      };
       reserve_work_artifact_revision_signature_upload: {
         Args: {
           p_actor_id: string;
@@ -28269,6 +28403,17 @@ export type Database = {
           p_sources: Json;
         };
         Returns: Json;
+      };
+      save_accounting_mapping: {
+        Args: {
+          p_accounts: Json;
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_settings: Json;
+        };
+        Returns: number;
       };
       save_ai_offer_draft: {
         Args: {
@@ -29598,6 +29743,19 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string;
+      };
+      store_photo_case_file: {
+        Args: {
+          p_file_id: string;
+          p_link_hash: string;
+          p_organization_id: string;
+          p_size_bytes: number;
+          p_slot: string;
+          p_storage_path: string;
+          p_title: string;
+          p_topic: string;
+        };
+        Returns: undefined;
       };
       submit_invoice: {
         Args: {
