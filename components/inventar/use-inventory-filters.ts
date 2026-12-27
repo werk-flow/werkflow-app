@@ -68,15 +68,8 @@ function filterValues(query: Query): FilterValues {
   };
 }
 
-const DATES_RESET = { from: '', to: '' } as const;
 /** The history's filters at their defaults; the item views' type and stock stay. */
-const HISTORY_RESET = {
-  search: '',
-  location: 'all',
-  kind: 'all',
-  person: 'all',
-  ...DATES_RESET,
-} as const;
+const HISTORY_RESET = { search: '', location: 'all', kind: 'all', person: 'all', from: '', to: '' } as const;
 const ORDERS_RESET = { orderState: 'all', supplier: 'all' } as const;
 /** The item views' filters at their defaults. */
 const ITEMS_RESET = { search: '', type: 'all', stock: 'all', location: 'all' } as const;
@@ -96,7 +89,10 @@ export function useInventoryFilters(
   const [appliedFilterKey, setAppliedFilterKey] = useState(filterKey);
   if (appliedFilterKey !== filterKey) {
     setAppliedFilterKey(filterKey);
-    if (filterKey !== null) setValues(filterValues(query));
+    if (filterKey !== null) {
+      const search = query.search && values.search.trim() === query.search ? values.search : query.search;
+      setValues({ ...filterValues(query), search });
+    }
   }
 
   const change =
@@ -141,7 +137,7 @@ export function useInventoryFilters(
     changeToDate: change('to'),
     changeOrderState: change('orderState'),
     changeSupplier: change('supplier'),
-    clearDates: () => reset(DATES_RESET),
+    clearDates: () => reset({ from: '', to: '' }),
     resetHistoryFilters: () => reset(HISTORY_RESET),
     resetOrderFilters: () => {
       setValues((previous) => ({ ...previous, ...ORDERS_RESET }));
