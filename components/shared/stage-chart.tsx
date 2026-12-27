@@ -70,7 +70,7 @@ function StageButton<Id extends string>({
       ) : (
         <span className={figureClass('row')}>
           {count}
-          <span className="sr-only">{count === 1 ? singular : plural}</span>
+          <span className="sr-only">{` ${count === 1 ? singular : plural}`}</span>
         </span>
       )}
     </PlainButton>

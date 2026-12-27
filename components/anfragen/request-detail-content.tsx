@@ -74,8 +74,7 @@ function requestSections(
     documentsOutdated,
   }: { isEditable: boolean; isOutdated: boolean; documentsOutdated: boolean },
 ): Omit<RecordGroups, 'kind' | 'next'> {
-  const { request, documents, events } = data;
-  const photoCase = isOutdated ? null : data.photoCase;
+  const { request, documents, events, photoCase } = data;
   return {
     main: [
       {

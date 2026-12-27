@@ -316,12 +316,18 @@ test('Beschreibung links to the case even without text and names photos only whe
     .getByRole('main')
     .getByText('Seit heute früh kein warmes Wasser.', { exact: true });
   await expect(description).toBeVisible();
-  expect(await link.evaluate((node) => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
-    await description.evaluate((node) => node.getBoundingClientRect().bottom),
-  );
+  // The failure notice moves the whole section down. The link stays on the same line below the text.
+  const gap = async () =>
+    (await link.evaluate((node) => node.getBoundingClientRect().top)) -
+    (await description.evaluate((node) => node.getBoundingClientRect().bottom));
+  const before = await gap();
+  expect(before).toBeGreaterThanOrEqual(0);
   await refreshRequest(page, 'failed');
-  await expect(link).toHaveCount(0);
+  await expect(visibleText(page, 'Die Anfrage konnte nicht aktualisiert werden')).toBeVisible();
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', '/automationen/contract-case');
   await expect(description).toBeVisible();
+  expect(await gap()).toBe(before);
   await refreshRequest(page, 'case-without-photos');
   await expect(page.getByRole('link', { name: 'Angaben ansehen', exact: true })).toHaveAttribute(
     'href',
