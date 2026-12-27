@@ -1,7 +1,6 @@
-// Configure browser uploads and downloads with `bun scripts/setup-r2-cors.ts`.
-// Match NEXT_PUBLIC_SITE_URL to the staging or production bucket. This script always allows localhost.
-// Normally use the Cloudflare dashboard. The script needs bucket admin access because
-// runtime tokens only manage objects (docs/technical/environments.md).
+// Use `bun scripts/setup-r2-cors.ts` only for staging. Never run it against production.
+// Verify R2_BUCKET_NAME first. The script writes CORS rules that always allow localhost.
+// It needs bucket admin access (docs/technical/environments.md).
 
 import { GetBucketCorsCommand, PutBucketCorsCommand, S3Client } from '@aws-sdk/client-s3';
 
@@ -27,12 +26,12 @@ if (siteUrl) {
   try {
     origins.add(new URL(siteUrl).origin);
   } catch {
-    console.error('Invalid NEXT_PUBLIC_SITE_URL. Set the site URL for the configured bucket.');
+    console.error('Invalid NEXT_PUBLIC_SITE_URL. Check the staging bucket and site URL.');
     process.exit(1);
   }
 } else if (!localOnly) {
   console.error(
-    'Set NEXT_PUBLIC_SITE_URL for the staging or production bucket. ' +
+    'Verify the staging bucket and set NEXT_PUBLIC_SITE_URL. ' +
       'Without it, R2_CORS_LOCAL_ONLY=1 allows only localhost and breaks uploads from the deployed app.',
   );
   process.exit(1);
