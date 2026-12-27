@@ -47,6 +47,9 @@ const rowsSchema = z.array(
       reason: row.reason,
     })),
 );
+const sources = z.array(z.object({ source: z.string() }));
+const schedule = (database: Database, source: string): Promise<void> =>
+  database.run('INSERT OR IGNORE INTO photo_cleanup (source) VALUES (?)', [source]);
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
 
 const move = (
@@ -79,23 +82,34 @@ export function createPhotoStore(device: DeviceStore) {
     device.use((database) => move(database, owner, documentId, state, reason));
 
   return {
-    /** Keeps the row of a photo whose file is already in place. */
-    add: ({ userId, organizationId }: Owner, photo: NewPhoto): Promise<void> =>
+    /** The camera's cache file may outlive registration if a deletion fails or the app stops. */
+    pendingSources: () =>
+      device.use(async (database) =>
+        sources.parse(await database.all('SELECT source FROM photo_cleanup', [])),
+      ),
+    discard: (source: string) => device.use((database) => schedule(database, source)),
+    discarded: (source: string) =>
+      device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
+    /** Remember the original in the same transaction that takes responsibility for the clean copy. */
+    add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<void> =>
       device.use((database) =>
-        database.run(
-          `INSERT INTO photos (document_id, user_id, organization_id, job_id, file_name, content_type, size_bytes, taken_at, state)
+        inTransaction(database, async () => {
+          await schedule(database, source);
+          await database.run(
+            `INSERT INTO photos (document_id, user_id, organization_id, job_id, file_name, content_type, size_bytes, taken_at, state)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'saved')`,
-          [
-            photo.documentId,
-            userId,
-            organizationId,
-            photo.jobId,
-            photo.fileName,
-            photo.contentType,
-            photo.sizeBytes,
-            photo.takenAt,
-          ],
-        ),
+            [
+              photo.documentId,
+              userId,
+              organizationId,
+              photo.jobId,
+              photo.fileName,
+              photo.contentType,
+              photo.sizeBytes,
+              photo.takenAt,
+            ],
+          );
+        }),
       ),
     /** The photos of `owner`, in the order they were taken. */
     read: ({ userId, organizationId }: Owner): Promise<StoredPhoto[]> =>

@@ -262,6 +262,8 @@ describe('the way to the server', () => {
     const { phone, photos, store, picture, comeBack, id } = await onePhoto();
     const others = [picture(), picture(), picture()];
     for (const other of others) await photos.save(other);
+    // Finish the offline passes triggered by saving before testing a single connected pass.
+    await photos.send();
     const [second, third, fourth] = others.map(({ documentId }) => documentId);
     const tried: string[] = [];
     phone.disk.transfer = (_, name) => {
@@ -442,4 +444,73 @@ describe('the clean-up', () => {
     await again.photos.tidy();
     expect([...phone.disk.kept.keys()]).toEqual([id]);
   });
+});
+
+test('cleanup retries deletion of the original after registration and a restart', async () => {
+  const running = app();
+  await running.signIn('anna');
+  const { phone, photos, picture } = running;
+  const taken = picture();
+  phone.disk.meddle = (step) => {
+    if (step === 'removeSource') throw new Error('device busy');
+  };
+  expect(await photos.save(taken)).toBe('on_device');
+  await quiet();
+  expect(phone.server.documents).toEqual([taken.documentId]);
+  expect(phone.disk.cache.size).toBe(1);
+  phone.disk.meddle = () => undefined;
+  const again = await restarted(phone);
+  await again.photos.tidy();
+  await arrivedOnce(again, taken.documentId);
+});
+
+test('a ticket for a different photo or media type cannot send any bytes', async () => {
+  for (const mismatch of [{ documentId: JOB }, { contentType: 'image/png' }]) {
+    const { phone, photos, id, store } = await onePhoto();
+    phone.server.reply = () =>
+      Response.json({
+        documentId: id,
+        contentType: 'image/jpeg',
+        uploadUrl: 'https://storage.example.test/unrelated',
+        expiresAt: '2026-12-24T12:30:00.000Z',
+        ...mismatch,
+      });
+    await photos.send();
+    expect(asked(phone, 'PUT')).toBe(0);
+    expect(await store.read(anna)).toMatchObject([{ documentId: id, state: 'saved' }]);
+  }
+});
+
+test('a different registered document cannot release the only copy of this photo', async () => {
+  const { phone, photos, id, store } = await onePhoto();
+  phone.server.reply = (what) => (what === 'PUT' ? 'cut' : undefined);
+  await photos.send();
+  phone.server.reply = () => Response.json({ documentId: JOB, state: 'registered' });
+  await photos.send();
+  expect(phone.disk.kept.has(id)).toBe(true);
+  expect(await store.read(anna)).toMatchObject([{ documentId: id, state: 'uploading' }]);
+});
+
+test('going into the background while getting a ticket starts no transfer', async () => {
+  const { phone, photos, session, comeBack } = await onePhoto();
+  phone.server.reply = (what) => {
+    if (what === 'POST uploads') session.setForeground(false);
+    return undefined;
+  };
+  await photos.send();
+  expect(asked(phone, 'PUT')).toBe(0);
+  phone.server.reply = () => undefined;
+  await comeBack();
+  expect(asked(phone, 'PUT')).toBe(1);
+});
+
+test('an update blocks new photos while a photo already taken can still be saved', async () => {
+  const { session, photos, picture, signIn } = app();
+  await signIn('anna');
+  const taken = picture();
+  const binding = session.binding();
+  if (!binding) throw new Error('No session');
+  session.checked(binding, 'outdated');
+  expect(photos.take(JOB, { uri: 'file:///cache/new.jpg', contentType: 'image/jpeg' })).toBeNull();
+  expect(await photos.save(taken)).toBe('on_device');
 });
