@@ -11,7 +11,7 @@ import { de } from 'react-day-picker/locale';
 
 import { cn } from '@/lib/utils';
 import { Calendar } from '@/components/ui/calendar';
-import { clickedSegment } from '@/components/ui/clicked-segment';
+import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
 import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useDatePickerSegments } from '@/components/ui/use-date-picker-segments';
@@ -22,7 +22,7 @@ interface DatePickerProps {
   value: Date | undefined;
   onChange: (date: Date | undefined) => void;
   placeholder?: string;
-  size?: 'filter';
+  size?: 'list-filter';
   disabled?: boolean;
   // Lets a form Label point at the picker (htmlFor/id) and gives the group a
   // field-specific accessible name instead of the generic "Datum".
@@ -34,11 +34,6 @@ interface DatePickerProps {
 
 type DateSegment = (typeof DATE_SEGMENTS)[number];
 
-const segmentBaseClass =
-  'px-1 py-0.5 leading-5 rounded-sm cursor-pointer transition-colors select-none tabular-nums';
-const segmentActiveClass = 'bg-foreground text-background';
-const segmentInactiveClass = 'hover:bg-hover';
-
 function datePickerClassName(
   disabled: boolean,
   filter: boolean,
@@ -47,11 +42,11 @@ function datePickerClassName(
   return cn(
     'inline-flex h-9 w-full items-center gap-0.5 rounded-md border border-input bg-background px-3 py-1 text-base transition-[color,box-shadow] outline-none md:text-sm',
     'focus-field',
-    filter && 'h-11 px-0 py-0 md:h-9',
     FIELD_WORKER_TARGET_CLASS,
     FIELD_WORKER_AUTO_HEIGHT_CLASS,
     field?.invalid && 'border-destructive',
     field?.form && ['h-11 md:h-9', formControlClass(disabled, field.invalid)],
+    filter && 'h-11 px-0 py-0 md:h-9',
     disabled && ['pointer-events-none cursor-not-allowed', !field?.form && 'opacity-50'],
   );
 }
@@ -119,26 +114,20 @@ function DatePickerSegments({
 }) {
   return (
     <>
-      <span
-        data-segment="day"
-        className={cn(segmentBaseClass, activeSegment === 'day' ? segmentActiveClass : segmentInactiveClass)}
-      >
+      <span data-segment="day" className={cn(segmentClassName(activeSegment === 'day'), 'px-1 tabular-nums')}>
         {displayDay}
       </span>
       <span className="text-muted-foreground select-none">.</span>
       <span
         data-segment="month"
-        className={cn(
-          segmentBaseClass,
-          activeSegment === 'month' ? segmentActiveClass : segmentInactiveClass,
-        )}
+        className={cn(segmentClassName(activeSegment === 'month'), 'px-1 tabular-nums')}
       >
         {displayMonth}
       </span>
       <span className="text-muted-foreground select-none">.</span>
       <span
         data-segment="year"
-        className={cn(segmentBaseClass, activeSegment === 'year' ? segmentActiveClass : segmentInactiveClass)}
+        className={cn(segmentClassName(activeSegment === 'year'), 'px-1 tabular-nums')}
       >
         {displayYear}
       </span>
@@ -206,11 +195,11 @@ export function DatePicker({
         const segment = clickedSegment(event.target, DATE_SEGMENTS);
         if (segment) handleSegmentClick(segment);
       }}
-      className={datePickerClassName(disabled, size === 'filter', field)}
+      className={datePickerClassName(disabled, size === 'list-filter', field)}
     >
       <DatePickerCalendarPopover
         open={open}
-        filter={size === 'filter'}
+        filter={size === 'list-filter'}
         setOpen={setOpen}
         disabled={disabled}
         value={value}

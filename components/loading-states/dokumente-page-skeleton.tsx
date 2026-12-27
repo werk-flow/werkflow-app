@@ -6,9 +6,9 @@ import {
   DocumentLibraryFrame,
   viewTakesUploads,
 } from '@/components/dokumente/document-library-frame';
-import { DocumentTableSkeleton } from '@/components/dokumente/document-library-table';
+import { DocumentTableSkeleton } from '@/components/dokumente/document-library-columns';
 import { DocumentTrashSkeleton } from '@/components/dokumente/document-library-view-switch';
-import { WorkContextSkeleton } from '@/components/dokumente/document-work-context-view';
+import { WorkContextSkeleton } from '@/components/dokumente/document-work-context-columns';
 import { ListPageSkeleton } from '@/components/shared/list-page-frame';
 import type { DocumentLibraryView } from '@/lib/documents/types';
 

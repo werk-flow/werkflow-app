@@ -1,6 +1,8 @@
 'use client';
 
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
+
+import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 
 import { Field } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -84,7 +86,7 @@ function FilterSelect<Value extends string>({
 function filterOf<Value extends string>(
   base: typeof CATEGORY_FILTER,
   choice: Omit<FilterChoice<Value>, 'label'> & { none: Value; available: boolean; note: boolean },
-): DocumentLibraryTools['filters'][number] {
+): ComponentProps<typeof ListFilters>['filters'][number] {
   const { options, content, value, onChange, none, available, note } = choice;
   const chosen = value === none ? undefined : options.find((option) => option.value === value);
   return {
@@ -136,6 +138,7 @@ export function documentLibraryTools({
       note: true,
     }),
   ];
+  const desktop = filters(false);
   return {
     links: documentViewLinks({ navigation, category, linkFilter }),
     search: {
@@ -147,7 +150,8 @@ export function documentLibraryTools({
       },
       onSubmit: () => updateSearch(),
     },
-    filters: filters(false),
-    sheetFilters: filters(true),
+    filters: <ListFilters filters={desktop} />,
+    phoneFilter: <ListFilterSheet filters={filters(true)} />,
+    chips: <ListFilterChips filters={desktop} />,
   };
 }

@@ -318,7 +318,7 @@ function useTimeCorrectionFieldState(
     kind,
     isOffice,
     canChooseKind,
-    allowBreak: interval?.start.entryType !== 'break_end' && interval?.end.entryType !== 'break_start',
+    allowBreak: !interval?.besideBreak,
     setKind,
     startAt: useSplitStart ? splitStart : startAt,
     setStartAt: useSplitStart ? setSplitStart : setStartAt,

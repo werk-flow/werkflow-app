@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { useBanner } from '@/components/ui/banner';
 import type { CalendarBoardRow } from '@/lib/calendar/board';
@@ -8,13 +9,13 @@ import { isOrgRole, type OrgRole } from '@/lib/roles';
 import type { InteractiveCalendarSession, TimeEntry } from '@/lib/time-tracking/types';
 import { ShortcutsHelp } from './board/shortcuts-help';
 import { CalendarEntryDialog } from './calendar-entry-dialog';
-import { DispatchIssueDialog } from './dispatch-issue-dialog';
+import { lazyDispatchIssueDialog } from './dispatch-issue-dialog-lazy';
 import { DispatchPanel } from './dispatch-panel';
 import { JobEventPopover } from './job-event-popover';
 import type { CalendarMember } from './members';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
-import { ParkingContextDialog } from './parking-context-dialog';
-import { ScheduleParkedDialog } from './schedule-parked-dialog';
+import { lazyParkingContextDialog } from './parking-context-dialog-lazy';
+import { ParkingContextOverlay } from './parking-context-overlay';
 import type { CalendarData } from './use-calendar-data';
 import type { CalendarAddEntry, CalendarOverlays } from './use-calendar-overlays';
 import type { CalendarViewScope } from './use-calendar-view-scope';
@@ -24,54 +25,21 @@ const { Dialog: EntryDetailsDialog } = lazyDialog(() =>
   import('./entry-details-dialog').then((mod) => mod.EntryDetailsDialog),
 );
 
-type ShowBanner = ReturnType<typeof useBanner>['showBanner'];
+const lazyScheduleParkedDialog = lazyDialog(() =>
+  import('./schedule-parked-dialog').then((mod) => mod.ScheduleParkedDialog),
+);
 
-/** The Parkplatz context of `job`; it settles the park flow a drag or a card command started. */
-function ParkingContextOverlay({
-  job,
-  parkFlow,
-  data,
-  showBanner,
-}: {
-  job: CalendarJob;
-  parkFlow: ParkFlowState;
-  data: CalendarData;
-  showBanner: ShowBanner;
-}): React.JSX.Element {
-  const { parkFlowRef, setParkingContextJob } = parkFlow;
-  return (
-    <ParkingContextDialog
-      jobId={job.jobId ?? job.id}
-      jobTitle={job.title}
-      expectedExecutionVersion={job.executionVersion ?? 0}
-      isAlreadyParked={!parkFlow.hasPendingPark()}
-      existingContext={data.parkingContexts?.get(job.jobId ?? job.id) ?? null}
-      onClose={() => {
-        parkFlowRef.current?.cancelled();
-        parkFlowRef.current = null;
-        setParkingContextJob(null);
-      }}
-      onSaveStart={() => (parkFlowRef.current ? () => undefined : data.handleOperationStart())}
-      onSaveFailed={() => {
-        parkFlowRef.current?.failed();
-        parkFlowRef.current = null;
-      }}
-      onSaved={async () => {
-        const flow = parkFlowRef.current;
-        parkFlowRef.current = null;
-        // The contexts map is current before the dialog closes: a Parkplatz card dragged right after the
-        // save reads it at the pointer, and a stale map would refuse the drop as „ohne Kontext“.
-        await data.fetchParkingContexts();
-        setParkingContextJob(null);
-        if (flow) {
-          flow.saved(() => parkFlow.undoPark(job));
-          return;
-        }
-        showBanner({ variant: 'success', message: 'Parkplatz-Kontext wurde gespeichert.' });
-      }}
-    />
-  );
+/** The open Parkplatz offers all three dialogs on every card, so opening it downloads them. */
+function useParkplatzDialogDownloads(parkplatzOpen: boolean): void {
+  useEffect(() => {
+    if (!parkplatzOpen) return;
+    lazyScheduleParkedDialog.preload();
+    lazyParkingContextDialog.preload();
+    lazyDispatchIssueDialog.preload();
+  }, [parkplatzOpen]);
 }
+
+type ShowBanner = ReturnType<typeof useBanner>['showBanner'];
 
 /** The details of the selected session, with the names the calendar already holds. */
 function EntryDetailsOverlay({
@@ -119,10 +87,11 @@ function ParkedDispatchOverlay({
   onIssued: () => void;
 }): React.JSX.Element {
   return (
-    <DispatchIssueDialog
+    <lazyDispatchIssueDialog.Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
       target={{ jobId: job.jobId ?? job.id }}
       defaultRecipientUserIds={job.assignedUserIds}
-      onClose={onClose}
       onIssued={onIssued}
     />
   );
@@ -183,9 +152,9 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
   const { currentUserId, currentUserRole, calendarHeaderHeight, showBanner, onManualEntrySuccess } = props;
   const { announce } = props;
   const { addEntry, setAddEntry, parkedDispatchJob, setParkedDispatchJob } = overlays;
-  const { selectedSession, setSelectedSession } = overlays;
   const { parkingContextJob, scheduleParkedJob, setScheduleParkedJob } = parkFlow;
   const { handleSilentRefresh } = data;
+  useParkplatzDialogDownloads(isAdminOrManager && overlays.parkplatzOpen);
   const boardRowsForForms = isAdminOrManager ? boardRows : [];
   return (
     <>
@@ -218,10 +187,11 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
       )}
 
       {isAdminOrManager && scheduleParkedJob && (
-        <ScheduleParkedDialog
+        <lazyScheduleParkedDialog.Dialog
+          open
+          onOpenChange={(open) => !open && setScheduleParkedJob(null)}
           job={scheduleParkedJob}
           rows={boardRowsForForms}
-          onClose={() => setScheduleParkedJob(null)}
           onSchedule={(input) => parkFlow.handleScheduleParked(scheduleParkedJob, input)}
         />
       )}
@@ -249,14 +219,14 @@ export function CalendarDialogs(props: CalendarDialogsProps): React.JSX.Element 
         onPark={isAdminOrManager ? parkFlow.handlePark : null}
       />
 
-      {selectedSession && (
+      {overlays.selectedSession && (
         <EntryDetailsOverlay
-          session={selectedSession}
+          session={overlays.selectedSession}
           members={members}
           data={data}
           currentUserId={currentUserId}
           currentUserRole={currentUserRole}
-          onClose={() => setSelectedSession(null)}
+          onClose={() => overlays.setSelectedSession(null)}
         />
       )}
       <ShortcutsHelp open={overlays.helpOpen} onOpenChange={overlays.setHelpOpen} />

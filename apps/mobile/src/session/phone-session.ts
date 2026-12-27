@@ -1,9 +1,14 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import { randomUUID } from 'expo-crypto';
+import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createFieldSyncClient } from '@/api/field-sync-client';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { createOutbox } from '@/outbox/outbox';
+import { createOutboxStore } from '@/outbox/outbox-store';
 import { createAuth } from '@/session/auth';
+import { onNetworkReturn } from '@/session/network-return';
 import { phoneVault } from '@/session/phone-vault';
 import { createSession, type SessionState, type SignInFailure } from '@/session/session';
 import { createSessionStore } from '@/session/session-store';
@@ -14,13 +19,15 @@ import { phoneDatabase } from '@/store/phone-database';
 import { APP_VARIANTS, supabaseOf } from '@/variant';
 
 // The one session of this app and its way to the server, on the phone's own parts.
-const dayStore = createDayStore(createDeviceStore(phoneDatabase));
+const device = createDeviceStore(phoneDatabase);
+const dayStore = createDayStore(device);
 const session = createSession({
   store: clearingDay(createSessionStore(phoneVault), dayStore),
   auth: createAuth(supabaseOf(EMBEDDED_VARIANT)),
 });
 const client = createFieldSyncClient({ session, backendUrl: APP_VARIANTS[EMBEDDED_VARIANT].backendUrl });
 const day = createDay({ session, request: client.request, store: dayStore });
+const outbox = createOutbox({ session, client, store: createOutboxStore(device), createId: randomUUID });
 
 export const { signOutHere, wipe } = session;
 export const { checkAccess, chooseOrganization } = client;
@@ -52,6 +59,11 @@ export function useSessionLifecycle(): void {
       session.setForeground(foreground);
       if (returned) void checkAccess();
     });
-    return () => changes.remove();
+    // The app listens to the phone's network here and nowhere else.
+    const network = addNetworkStateListener(onNetworkReturn(() => void outbox.send()));
+    return () => {
+      changes.remove();
+      network.remove();
+    };
   }, []);
 }

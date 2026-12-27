@@ -3,9 +3,13 @@ import { toWorkSchedule, type WorkSchedule } from '../../../../lib/personnel/sch
 import { toEmploymentCondition, type EmploymentCondition } from '../../../../lib/personnel/types';
 import {
   parseHolidayRegionHistory,
-  type EmploymentInterval,
   type OrganizationHolidayCalendar,
 } from '../../../../lib/personnel/targets';
+import {
+  EMPLOYMENT_COLUMNS,
+  employmentOf,
+  type EmploymentInterval,
+} from '../../../../lib/personnel/employment';
 import { createAdminClient } from './shared';
 
 // P1-06: the exact target/counting context the app itself uses, so spec
@@ -42,7 +46,7 @@ export async function getTargetContextForRecord(
     admin.from('organization_closure_days').select('id, closure_date, label').eq('organization_id', orgId),
     admin
       .from('employee_records')
-      .select('entry_date, exit_date')
+      .select(EMPLOYMENT_COLUMNS)
       .eq('organization_id', orgId)
       .eq('id', employeeRecordId)
       .single(),
@@ -72,10 +76,7 @@ export async function getTargetContextForRecord(
         label: row.label,
       })),
     },
-    employment: {
-      entryDate: record.entry_date,
-      exitDate: record.exit_date,
-    },
+    employment: employmentOf(record),
   };
 }
 

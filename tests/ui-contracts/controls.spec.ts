@@ -1003,6 +1003,46 @@ test(
 );
 
 test(
+  'the personnel record of a deleted login says why it offers no access step',
+  {
+    annotation: { type: 'fixture', description: 'personnel' },
+  },
+  async ({ page }) => {
+    await page.evaluate(() => {
+      window.uiContractPersonnel.snapshot.steps.access = [];
+    });
+    await uploadPersonnelContractFile(page);
+    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+    await expect(section.getByText('Die Person hat ihr WerkFlow-Konto gelöscht.')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Zugang steuern', exact: true })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Übergang erfassen', exact: true })).toBeEnabled();
+  },
+);
+
+test(
+  'a personnel step refuses a year before 1900 at its date and sends nothing',
+  {
+    annotation: { type: 'fixture', description: 'personnel' },
+  },
+  async ({ page }) => {
+    const section = page.getByRole('main').getByTestId('personnel-lifecycle');
+    await section.getByRole('button', { name: 'Übergang erfassen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Beschäftigungsübergang erfassen', exact: true });
+    // „Austritt vormerken“ takes effect today or earlier, so its own date rule lets the year 202 pass.
+    await expect(dialog.getByRole('combobox', { name: 'Übergang' })).toContainText('Austritt vormerken');
+    await dialog.getByLabel('Grund').fill('Kündigung liegt vor');
+    const day = dialog.getByRole('group', { name: 'Wirksam am' });
+    await day.focus();
+    await page.keyboard.type('1511202');
+    await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(dialog.getByText('Bitte wähle ein gültiges Datum.')).toBeVisible();
+    await expect(day).toContainText('15.11.0202');
+    await expect(day).toBeFocused();
+    expect(await page.evaluate(() => window.uiContractPersonnel.employmentSteps)).toEqual([]);
+  },
+);
+
+test(
   'a personnel step that a refresh took away is cleared and never saved as another step',
   {
     annotation: { type: 'fixture', description: 'personnel' },

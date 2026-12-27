@@ -6,6 +6,7 @@ export type Database = {
   run: (sql: string, values: (string | number)[]) => Promise<void>;
   /** The first row, or null. */
   first: (sql: string, values?: (string | number)[]) => Promise<unknown>;
+  all: (sql: string, values: (string | number)[]) => Promise<unknown[]>;
   close: () => Promise<void>;
 };
 
@@ -44,6 +45,22 @@ const MIGRATIONS: readonly string[] = [
     organization_id TEXT NOT NULL,
     valid_until INTEGER NOT NULL,
     snapshot TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
+  // `position` is the order of the taps. The formats of `record` and their version are
+  // @werkflow/domain's (time-outbox-schema). A record this app cannot read still names its time here.
+  `CREATE TABLE time_events (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    captured_at TEXT NOT NULL,
+    record TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE time_clocks (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    record TEXT NOT NULL,
     PRIMARY KEY (user_id, organization_id)
   ) STRICT`,
 ];

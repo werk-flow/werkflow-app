@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { Children, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import type { AreaNav } from '@/components/shared/area-nav';
 import { PageActionButton, PageActionProvider, PageActionLoading } from '@/components/shared/page-action';
 import { PageHeader } from '@/components/shared/page-header';
 import { ListWithPhoneAction } from '@/components/shared/list-selection';
@@ -22,6 +24,8 @@ type Primary = { label: string; docked?: boolean } &
     /** Several things to create: the list puts its menu around the trigger, or returns null where nothing is created. */
     | { kind: 'menu'; disabled: boolean; menu: (trigger: ReactElement) => ReactElement | null }
     | { kind: 'loading' }
+    /** Creates on a page of its own; it opens in a new tab as every link does. */
+    | { kind: 'link'; href: string }
   );
 
 function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean; icon: ReactElement }) {
@@ -56,6 +60,10 @@ function ListAction({ primary, phone, icon }: { primary: Primary; phone: boolean
       ) ??
       // Where nothing is created, the header keeps the button's height; the phone's bar hides itself.
       (phone ? null : <div className="h-9" />))
+    ) : primary.kind === 'link' ? (
+      <Button asChild size={size} className={className}>
+        <Link href={primary.href}>{words}</Link>
+      </Button>
     ) : (
       <PageActionButton size={size} className={className}>
         {words}
@@ -100,6 +108,7 @@ function PhoneSummaryEnd({
 export function ListPageFrame({
   icon,
   title,
+  eyebrow,
   nav,
   summary,
   phoneSummary,
@@ -110,7 +119,10 @@ export function ListPageFrame({
 }: {
   icon: ReactElement;
   title: string;
-  nav?: ReactNode;
+  /** The area above the title, for a list outside the app shell. */
+  eyebrow?: string;
+  /** The area's one `AreaNav`. The page passes it, so a list outside an area does not load it. */
+  nav?: ReactElement<ComponentProps<typeof AreaNav>>;
   /** Null reserves the summary line while the route loads. Omit it on lists without a summary. */
   summary?: ReactNode;
   /** A different count or emphasis on a phone. */
@@ -136,6 +148,7 @@ export function ListPageFrame({
       <PageHeader
         pattern="list-page"
         title={title}
+        {...(eyebrow && { eyebrow })}
         nav={nav}
         subtitle={
           (summary !== undefined || phoneSummary !== undefined || phoneRefresh || menu) && (

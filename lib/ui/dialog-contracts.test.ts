@@ -8,6 +8,11 @@ type DialogException = { kind: ExceptionKind; reason: string };
 // Exact owners/titles make additions and changed responsibilities require review.
 // Search, upload, override and multi-operation dialogs must not acquire an accidental default action.
 const exceptions: Record<string, DialogException> = {
+  'components/aufgaben/refused-phone-task-dialog.tsx#RefusedPhoneTaskDialog|{`${task.workName} von ${task.personName}`}':
+    {
+      kind: 'command',
+      reason: 'Links to where the work is checked or added, then one explicit settlement; it has no fields.',
+    },
   'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     kind: 'multiple-actions',
     reason:
@@ -33,10 +38,6 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Confirms conversion of existing request data; there are no editable fields.',
     },
-  'components/anfragen/request-detail-content.tsx#RequestDetailContent|Kunden zuordnen': {
-    kind: 'command',
-    reason: 'Enter in the staged customer picker selects a result; assignment is explicit.',
-  },
   'components/on-call/on-call-history-dialog.tsx#OnCallHistoryDialog|Verlauf der Bereitschaft': {
     kind: 'command',
     reason: 'Read-only history of one shift; its only button closes it, there is nothing to submit.',
@@ -148,10 +149,11 @@ const exceptions: Record<string, DialogException> = {
       kind: 'command',
       reason: 'Preview resolved authority holders before explicitly saving responsibility configuration.',
     },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    kind: 'destructive',
-    reason: 'Cancellation confirmation has no editable data and must remain explicit.',
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      kind: 'destructive',
+      reason: 'Cancellation confirmation has no editable data and must remain explicit.',
+    },
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     kind: 'multiple-actions',
     reason: 'Deletion remains an explicit command; non-delete correction forms are enforced separately.',

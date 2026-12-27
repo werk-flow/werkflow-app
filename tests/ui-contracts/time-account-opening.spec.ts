@@ -145,3 +145,30 @@ test('Enter in the opening date sends the correction as typed', async ({ page })
     { input: { openedOn: '2026-08-15', reason: 'Konto ab August führen' } },
   ]);
 });
+
+test('an opening date before 1900 stays in the dialog with its reason, and nothing is sent', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-09-09T10:00:00Z') });
+  const submit = await openDialog(page);
+  await reason(page).fill('Konto ab August führen');
+  // The dialog names an emptied date itself; the date field names a year before 1900. One shows at a time.
+  await date(page).getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page.getByRole('gridcell', { selected: true }).getByRole('button').click();
+  await submit.click();
+  await expect(dialog(page).getByRole('alert')).toHaveText('Wähle das Eröffnungsdatum.');
+  await expect(date(page)).toBeFocused();
+
+  await page.keyboard.type('1508202');
+  await submit.click();
+  await expect(dialog(page).getByRole('alert')).toHaveText('Bitte wähle ein gültiges Datum.');
+  await expect(date(page)).toHaveAccessibleDescription(/Bitte wähle ein gültiges Datum\./);
+  await expect(date(page)).toBeFocused();
+  await expect(reason(page)).toHaveValue('Konto ab August führen');
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+
+  await page.keyboard.type('15082026');
+  await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectHeldWrite(page, 'correct-opening-date');
+});

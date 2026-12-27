@@ -2,7 +2,8 @@ import { Suspense } from 'react';
 
 import { resolvePageMembership } from '@/lib/org/page-context';
 import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-button';
-import { PageHeaderActions } from '@/components/shared/page-action';
+import { EmptyState } from '@/components/ui/empty-state';
+import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungContent } from '@/components/zeiterfassung/zeiterfassung-content';
 import { ZeiterfassungContentSkeleton } from '@/components/loading-states/zeiterfassung-content-skeleton';
 import { getCurrentClockState } from '@/lib/time-tracking/clock-state-actions';
@@ -117,7 +118,7 @@ async function ZeiterfassungData({
       canApproveLeave={Boolean(leaveApprovalHolder)}
       isAdmin={isAdmin}
       currentUserRole={currentUserRole}
-      initialTab={tab === 'approvals' || tab === 'history' ? tab : 'overview'}
+      initialView={timeViewOf(tab, Boolean(timeApprovalHolder ?? leaveApprovalHolder))}
       members={membersRead.members}
       initialOverview={initialOverview}
     />
@@ -132,7 +133,13 @@ export default async function ZeiterfassungPage({ searchParams }: ZeiterfassungP
   const [{ tab }, { user, membership }] = await Promise.all([searchParams, resolvePageMembership()]);
 
   if (!membership) {
-    return <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>;
+    return (
+      <EmptyState
+        title="Noch keine Organisation ausgewählt"
+        reason="Arbeitszeiten gehören zu einer Organisation."
+        nextStep="Wähle zuerst eine Organisation aus."
+      />
+    );
   }
 
   const activeOrgId = membership.orgId;
@@ -142,9 +149,7 @@ export default async function ZeiterfassungPage({ searchParams }: ZeiterfassungP
   return (
     <>
       {/* Outside the Suspense boundary: the action stays usable while the tabs load. */}
-      <PageHeaderActions>
-        <ManualEntryButton currentUserId={user.id} />
-      </PageHeaderActions>
+      <ManualEntryButton currentUserId={user.id} />
       <Suspense fallback={<ZeiterfassungContentSkeleton />}>
         <ZeiterfassungData
           activeOrgId={activeOrgId}

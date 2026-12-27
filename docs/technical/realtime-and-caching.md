@@ -140,8 +140,9 @@ A picker receives its whole list only when the list is bounded by nature, such a
 
 ### Reads outside the Server Action queue
 
-- `lib/data/background-reads.ts` is the closed registry of background readers. Each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a new public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
-- Every such GET authenticates the session, requires the requested organization to equal the active one, and returns a private, non-cacheable response.
+- `lib/data/background-reads.ts` is the closed registry: each kind pairs an input schema with a reader that keeps its own membership and subject checks. A new kind is a public read endpoint: follow [security](security.md#read-request-authorization-reuse) first.
+- Every such GET returns a private, non-cacheable response.
+- A background read whose connection breaks before an answer repeats once after a second, unless offline or aborted (`lib/data/repeat-broken-read.ts`).
 
 ### Live list pages
 
@@ -162,7 +163,7 @@ The two live-view hooks implement the contract; a surface never re-implements it
 
 An `eventFilter` that inspects payload columns treats a missing column as relevant, because a deletion notification carries only `id` and `organization_id`. Synthetic catch-up events bypass every filter.
 
-The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. Failed reads follow rule 5. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
+The provider catches up after database readiness to cover writes between join and confirmation. A confirmation timeout or database subscription error triggers one fallback catch-up per interruption and replaces the channel. The replacement catches up when ready. A recovery read starts after the invalidation and covers the same scope and window. Views that subscribe after readiness catch up then (`lib/realtime/listener-registry.ts`).
 
 ## Latency targets
 

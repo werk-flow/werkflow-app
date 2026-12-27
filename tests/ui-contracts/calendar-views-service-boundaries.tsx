@@ -1,5 +1,6 @@
 import type { updatePlanningCalendarEntry as ServerUpdatePlanning } from '@/lib/planning/actions';
 import type { updateJob as ServerUpdateJob } from '@/lib/jobs/actions';
+import type { PlanningConflict } from '@/lib/planning/types';
 import { unexpectedWrite } from './held-write-boundary';
 import { reviewTimeCorrectionContract } from './time-approval-boundaries';
 
@@ -10,7 +11,9 @@ import { reviewTimeCorrectionContract } from './time-approval-boundaries';
  * release of refresh ownership against the real components.
  */
 /** A saved visit answers with its new version, one higher per held call. */
-type Result = { success: true; version: number } | { success: false; error: string };
+type Result =
+  | { success: true; version: number }
+  | { success: false; error: string; conflicts?: PlanningConflict[]; fingerprint?: string };
 type HeldCall = {
   kind: 'planning' | 'status' | 'job' | 'park' | 'unpark' | 'entries';
   id: string;
@@ -22,6 +25,8 @@ declare global {
     calendarWriteContract: {
       calls: HeldCall[];
       complete: (index: number, outcome: 'success' | 'failure' | 'reject', error?: string) => void;
+      /** Refuses the write with one warning, whose text is its fingerprint too. */
+      warn: (index: number, error: 'planning_warning' | 'stale_assessment', message: string) => void;
     };
   }
 }
@@ -33,6 +38,17 @@ window.calendarWriteContract = {
     if (outcome === 'reject') call.reject(new Error('controlled transport failure'));
     else
       call.resolve(outcome === 'success' ? { success: true, version: 4 + index } : { success: false, error });
+  },
+  warn(index, error, message) {
+    const conflict: PlanningConflict = {
+      kind: 'overlap',
+      severity: 'warning',
+      employeeRecordId: null,
+      localDate: null,
+      message,
+      details: {},
+    };
+    held[index]?.resolve({ success: false, error, conflicts: [conflict], fingerprint: message });
   },
 };
 function hold(call: HeldCall): Promise<Result> {
@@ -92,6 +108,8 @@ export const resubmitTimeCorrection = unexpectedWrite;
 export function parkWorkTarget(input: unknown): Promise<Result> {
   return hold({ kind: 'park', id: 'park', input });
 }
+// A parked job's context edit; no contract drives it.
+export const setJobParkingContext = unexpectedWrite;
 export function unparkJobIntoSchedule(input: unknown): Promise<Result> {
   return hold({ kind: 'unpark', id: 'unpark', input });
 }

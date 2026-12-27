@@ -35,6 +35,7 @@ import { useClock } from './surface/use-now-tick';
 import { checkOccurrenceMovable, checkParkable } from '@/lib/calendar/refusal-checks';
 import { PLANNING_OCCURRENCE_STATUS_LABELS } from '@/lib/planning/types';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { lazyParkingContextDialog } from './parking-context-dialog-lazy';
 import { PlanningOccurrenceEditDialog } from './planning-occurrence-edit-dialog';
 import type { CalendarMutations } from './mutations/use-calendar-mutations';
 import { moveSuccessMessage } from './board/board-surface-drop';
@@ -198,7 +199,13 @@ function CardPopoverActions({
         </Button>
       )}
       {parkable && (
-        <Button variant="outline" size="sm" onClick={onPark}>
+        <Button
+          variant="outline"
+          size="sm"
+          onPointerEnter={lazyParkingContextDialog.preload}
+          onFocus={lazyParkingContextDialog.preload}
+          onClick={onPark}
+        >
           <ParkingSquare className="mr-2 size-3.5" aria-hidden="true" />
           Parken
         </Button>

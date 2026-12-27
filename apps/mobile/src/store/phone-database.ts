@@ -27,6 +27,7 @@ export const phoneDatabase: DatabaseParts = {
         await database.runAsync(sql, values);
       },
       first: (sql, values = []) => database.getFirstAsync(sql, values),
+      all: (sql, values) => database.getAllAsync(sql, values),
       close: () => database.closeAsync(),
     };
   },

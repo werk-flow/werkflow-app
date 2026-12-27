@@ -160,6 +160,27 @@ describe('canonical time segment projections', () => {
     ]);
   });
 
+  // A correction makes another activity of a break while it runs, and the person taps „Pause“ again.
+  test('ends the first of two breaks in a row where the second one starts', () => {
+    expect(
+      projectTimeSegmentsToLegacyTransitions(
+        [
+          segment('break', '2026-08-31T10:00:00.000Z', '2026-08-31T11:00:00.000Z'),
+          segment('break', '2026-08-31T11:00:00.000Z', '2026-08-31T11:30:00.000Z'),
+        ],
+        new Date('2026-08-31T00:00:00.000Z'),
+        new Date('2026-09-01T00:00:00.000Z'),
+      ).map(({ entryType, timestamp }) => [entryType, timestamp]),
+    ).toEqual([
+      ['clock_in', '2026-08-31T10:00:00.000Z'],
+      ['break_start', '2026-08-31T10:00:00.000Z'],
+      ['break_end', '2026-08-31T11:00:00.000Z'],
+      ['break_start', '2026-08-31T11:00:00.000Z'],
+      ['break_end', '2026-08-31T11:30:00.000Z'],
+      ['clock_out', '2026-08-31T11:30:00.000Z'],
+    ]);
+  });
+
   test('ends a session that closes during a break in valid order', () => {
     const segments = [
       segment('work', '2026-08-31T08:00:00.000Z', '2026-08-31T10:00:00.000Z'),

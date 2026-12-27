@@ -1,10 +1,17 @@
 import { describe, expect, test } from 'bun:test';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
+import { phoneSummary } from '@/components/auftraege/list/unified-auftraege-display';
+import { rowValues } from '@/components/auftraege/list/unified-auftraege-row-cells';
+import { auftraegeColumns } from '@/components/auftraege/list/unified-auftraege-columns';
 import {
   JOB_ROW_CONTENT_CHECKS,
   PROJECT_ROW_CONTENT_CHECKS,
   TABLE_ROW_CONTENT_CHECKS,
 } from '@/components/auftraege/list/unified-auftraege-row-memo';
+import { AuftraegeTableSkeleton } from '@/components/auftraege/list/unified-auftraege-table-skeleton';
+import { useAuftraegeLocalUpdates } from '@/components/auftraege/list/use-auftraege-local-updates';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import { memoPropsEqual, sameFields, sameItems, sameRecords } from './memo-equality';
@@ -154,6 +161,12 @@ describe('an Aufträge job row', () => {
       expect(sameJobRow(previous, { ...previous, project: changedProject })).toBe(false);
   });
 
+  test('updates when a parking reason appears or disappears', () => {
+    const parked = { ...previous, job: { ...job, parkingReason: 'Kunde' } };
+    expect(sameJobRow(previous, parked)).toBe(false);
+    expect(sameJobRow(parked, previous)).toBe(false);
+  });
+
   test('renders again for changed assignees, columns, settling marker or parent project', () => {
     expect(sameJobRow(previous, { ...previous, assignedUserIds: ['user-1', 'user-2'] })).toBe(false);
     expect(sameJobRow(previous, { ...previous, visibleColumns: ['nr'] })).toBe(false);
@@ -197,6 +210,7 @@ describe('an Aufträge project row', () => {
     const changedJob = { ...job, title: 'Heizung tauschen' };
     const changes: ProjectRowProps[] = [
       { ...previous, project: { ...project, jobCount: 2 } },
+      { ...previous, project: { ...project, parkingReason: 'Freigabe' } },
       { ...previous, childJobs: [changedJob] },
       { ...previous, projectAssignedUserIds: undefined },
       { ...previous, clientMap: { 'client-1': 'Schulz KG' } },
@@ -204,5 +218,80 @@ describe('an Aufträge project row', () => {
       { ...previous, jobs: [job, changedJob] },
     ];
     for (const next of changes) expect(sameProjectRow(previous, next)).toBe(false);
+  });
+});
+
+/** The list's jobs after a saved job came back from the server. */
+function jobsAfterSave(shown: Job[], saved: Job): Job[] {
+  let jobs = shown;
+  function Save() {
+    const { handleJobUpsert } = useAuftraegeLocalUpdates({
+      setJobs: (update) => {
+        jobs = typeof update === 'function' ? update(jobs) : update;
+      },
+      setRawProjects: () => undefined,
+      setJobAssignmentMap: () => undefined,
+    });
+    handleJobUpsert(saved);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Save));
+  return jobs;
+}
+
+describe('what an Aufträge row shows', () => {
+  const parked: Job = { ...job, status: 'geparkt', parkingReason: 'Kunde' };
+
+  test('an edited parked job keeps its reason, which the save does not return', () => {
+    const saved: Job = { ...job, status: 'geparkt', title: 'Heizung tauschen' };
+    expect(jobsAfterSave([parked], saved)).toEqual([{ ...saved, parkingReason: 'Kunde' }]);
+  });
+
+  test('a job that is no longer parked loses its reason', () => {
+    expect(jobsAfterSave([parked], job)).toEqual([job]);
+  });
+
+  test('a link that shows neither title nor number still names its record', () => {
+    const linkName = (record: Job, columns: AuftraegeColumnId[]) =>
+      renderToStaticMarkup(rowValues(record, '—', columns, '/auftraege/AUF-1').identity).match(
+        /aria-label="([^"]+)"/,
+      )?.[1];
+    expect(linkName(job, ['kunde'])).toBe('—: Heizung warten');
+    expect(linkName(job, ['datum'])).toBe('Öffnen: Heizung warten');
+    expect(linkName({ ...job, title: '' }, ['datum'])).toBe('Öffnen: AUF-1');
+    expect(linkName(job, ['nr'])).toBeUndefined();
+  });
+
+  test('the loading rows show the saved columns', () => {
+    const saved: AuftraegeColumnId[] = ['bezeichnung', 'datum'];
+    const html = renderToStaticMarkup(
+      createElement(AuftraegeTableSkeleton, { count: 1, showActions: true, visibleColumns: saved }),
+    );
+    expect(html.match(/<td /g)).toHaveLength(auftraegeColumns(saved, true).length);
+  });
+
+  test('a project without a visible state shows a dash, because it has no priority', () => {
+    const { status } = rowValues(project, 'Müller GmbH', ['bezeichnung', 'prioritaet']);
+    expect(renderToStaticMarkup(status)).toContain('—');
+  });
+
+  test.each([
+    { counts: { jobCount: 2, cancelledJobCount: 2 }, shown: 'Storniert' },
+    {
+      counts: { jobCount: 2, cancelledJobCount: 1, completedJobCount: 1 },
+      shown: 'Abgeschlossen automatisch',
+    },
+    { counts: { jobCount: 2, cancelledJobCount: 1, parkedJobCount: 1 }, shown: 'Geparkt automatisch' },
+  ])('a project row reads $shown on both layouts when its jobs give that state', ({ counts, shown }) => {
+    const record = { ...project, ...counts };
+    const phone = phoneSummary(record, null);
+    const table = rowValues(record, 'Müller GmbH', ['status']).status;
+    const text = (node: ReactNode) =>
+      renderToStaticMarkup(node)
+        .replace(/<[^>]+>|·/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    expect(text(table)).toBe(shown);
+    expect(`${text(phone.status)} ${text(phone.meta).replace('PRJ-1', '').trim()}`.trim()).toBe(shown);
   });
 });

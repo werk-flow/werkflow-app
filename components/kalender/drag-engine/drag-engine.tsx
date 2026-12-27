@@ -10,6 +10,7 @@ import {
   type DragVerdict,
 } from '@/lib/calendar/drag-ghost';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
+import { lazyParkingContextDialog } from '../parking-context-dialog-lazy';
 import { targetKey, type CalendarDragPayload, type CalendarDragTarget, type DragModifiers } from './payload';
 
 /**
@@ -213,6 +214,8 @@ function advanceDrag(
     drag.targetKey = key;
     drag.target = target;
     drag.verdict = target && surface ? surface.checkTarget(target, drag.session.payload, modifiers) : null;
+    // The drop on the Parkplatz opens its context dialog: a card it takes, held over it, is the intent.
+    if (zone && drag.verdict?.ok) lazyParkingContextDialog.preload();
     surface?.onTargetChange?.(target, drag.verdict, drag.session.payload);
   }
   paintDragGhost(ghost, drag);

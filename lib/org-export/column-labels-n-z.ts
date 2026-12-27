@@ -472,6 +472,7 @@ export const COLUMN_LABELS_N_TO_Z = {
   timezone: 'Zeitzone',
   title: 'Titel',
   to_state: 'Zu Status',
+  topic: 'Thema',
   track_individual_assets: 'Einzelstücke verfolgen',
   track_quantity: 'Menge verfolgen',
   transition_kind: 'Art des Übergangs',

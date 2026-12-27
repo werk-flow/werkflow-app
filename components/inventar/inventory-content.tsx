@@ -4,7 +4,6 @@ import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
@@ -395,16 +394,7 @@ function InventoryTabFrame({
       search={{ value: filters.search, onChange: filters.changeSearch, pending: navigation.busy }}
       phoneFilter={<ListFilterSheet filters={itemFilters} />}
       filters={<ListFilters filters={itemFilters} />}
-      chips={
-        <ListFilterChips
-          filters={itemFilters}
-          reset={
-            <Button variant="link" onClick={filters.resetItemFilters}>
-              Alle zurücksetzen
-            </Button>
-          }
-        />
-      }
+      chips={<ListFilterChips filters={itemFilters} onReset={filters.resetItemFilters} />}
       results={results(
         <div aria-busy={navigation.busy} inert={navigation.busy} className={TAB_CONTENT_CLASS}>
           {/* Past the last page only the pager speaks: the list is not empty. */}

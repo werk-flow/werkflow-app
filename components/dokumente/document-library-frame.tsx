@@ -4,7 +4,7 @@ import type { ComponentProps, ReactElement } from 'react';
 import { Layers, Paperclip } from 'lucide-react';
 
 import type { LinkTab } from '@/components/shared/area-nav';
-import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
 import type { DocumentLibraryView } from '@/lib/documents/types';
 
@@ -25,19 +25,17 @@ export function viewTakesUploads(view: DocumentLibraryView): boolean {
 
 const VIEWS_LABEL = 'Dokumente anzeigen';
 
-type Filters = ComponentProps<typeof ListFilters>['filters'];
-
-export const CATEGORY_FILTER = { label: 'Kategorie', icon: Layers, value: 'Alle', fields: () => null };
-export const LINK_FILTER = { label: 'Verknüpfung', icon: Paperclip, value: 'Alle', fields: () => null };
+export const CATEGORY_FILTER = { label: 'Kategorie', icon: Layers, value: 'Alle' };
+export const LINK_FILTER = { label: 'Verknüpfung', icon: Paperclip, value: 'Alle' };
 
 type Content = ComponentProps<typeof ListContentFrame<DocumentLibraryView>>;
 
 export type DocumentLibraryTools = {
   links: readonly LinkTab[];
   search: Pick<Extract<NonNullable<Content['search']>, { value: string }>, 'value' | 'onChange' | 'onSubmit'>;
-  filters: Filters;
-  /** The same filters in the phone's one sheet. */
-  sheetFilters: Filters;
+  filters: ReactElement;
+  phoneFilter: ReactElement;
+  chips: ReactElement;
 };
 
 /** The library's tools above its results. Without `tools` it holds their places while the page loads. */
@@ -47,8 +45,6 @@ export function DocumentLibraryFrame({
 }: Pick<Content, 'results' | 'jump' | 'notice' | 'pagination' | 'sections' | 'selection'> & {
   tools?: DocumentLibraryTools;
 }): ReactElement {
-  const loading = !tools;
-  const placeholders = [CATEGORY_FILTER, LINK_FILTER];
   return (
     <ListContentFrame
       tabs={
@@ -61,9 +57,9 @@ export function DocumentLibraryFrame({
         placeholder: 'Dokumente suchen…',
         ...(tools?.search ?? { loading: true }),
       }}
-      phoneFilter={<ListFilterSheet loading={loading} filters={tools?.sheetFilters ?? placeholders} />}
-      filters={<ListFilters loading={loading} filters={tools?.filters ?? placeholders} />}
-      chips={tools && <ListFilterChips filters={tools.filters} />}
+      phoneFilter={tools?.phoneFilter ?? <ListFilterSheetSkeleton />}
+      filters={tools?.filters ?? <ListFiltersSkeleton filters={[CATEGORY_FILTER, LINK_FILTER]} />}
+      chips={tools?.chips}
       {...content}
     />
   );

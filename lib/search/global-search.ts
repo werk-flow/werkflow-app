@@ -89,27 +89,6 @@ export const SEARCH_SOURCE_GROUPS: Record<SearchSource, readonly SearchGroupKind
   chats: ['chats'],
 };
 
-/** The list a group's „Alle anzeigen“ opens, filtered by the query; null for the chats, which have none. */
-export function searchListHref(source: SearchSource, query: string): string | null {
-  const q = encodeURIComponent(query);
-  switch (source) {
-    case 'kunden':
-      return `/kunden?q=${q}`;
-    case 'auftraege':
-      return `/auftraege?active_q=${q}&parked_q=${q}&archived_q=${q}&archived_open=1`;
-    case 'anfragen':
-      return `/anfragen?status=alle&q=${q}`;
-    case 'anlagen':
-      return `/service/anlagen?q=${q}`;
-    case 'wartungsvertraege':
-      return `/service/wartung?q=${q}`;
-    case 'dokumente':
-      return `/dokumente?view=all&q=${q}`;
-    case 'chats':
-      return null;
-  }
-}
-
 /** Joins the present parts of a hit's second line. */
 export function hitDetail(parts: ReadonlyArray<string | null | undefined>): string | null {
   const present = parts.filter((part): part is string => Boolean(part?.trim()));

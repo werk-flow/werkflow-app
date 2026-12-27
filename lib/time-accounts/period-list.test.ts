@@ -179,7 +179,16 @@ if (process.env.PERIOD_LIST_FIXTURE !== '1') {
         },
       ],
       employee_records: [
-        { organization_id, id: 'worker', user_id: null, first_name: 'Max', last_name: 'Mustermann' },
+        {
+          organization_id,
+          id: 'worker',
+          user_id: null,
+          first_name: 'Max',
+          last_name: 'Mustermann',
+          entry_date: null,
+          exit_date: null,
+          employee_earlier_employments: [],
+        },
       ],
       // Friday the 31st was stored without a target; by the corrected Wochenplan it has one.
       work_schedules: [

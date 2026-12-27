@@ -1,7 +1,7 @@
 import type * as React from 'react';
 
 /** The form of a date or time field: the one its `data-form` names when it stands outside it, else the one around it. */
-function owningForm(field: HTMLElement): HTMLFormElement | null {
+export function owningForm(field: HTMLElement): HTMLFormElement | null {
   const owner = field.dataset.form ? document.getElementById(field.dataset.form) : field.closest('form');
   return owner instanceof HTMLFormElement ? owner : null;
 }

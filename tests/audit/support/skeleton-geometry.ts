@@ -37,6 +37,31 @@ async function giveOrdinaryJobNumber({ world }: SurfaceContext): Promise<void> {
     .throwOnError();
 }
 
+/**
+ * Creating a request in the app writes its first history entry with it, so no real request lacks one.
+ * Every role's case shares the world, so a later case finds the entry already there.
+ */
+async function giveRequestItsFirstEntry({ world }: SurfaceContext): Promise<void> {
+  const { requestId } = await prepareLayoutDetails(world);
+  const server = createAdminClient();
+  const { count } = await server
+    .from('client_request_events')
+    .select('id', { count: 'exact', head: true })
+    .eq('request_id', requestId)
+    .eq('organization_id', world.orgId)
+    .throwOnError();
+  if (count) return;
+  await server
+    .from('client_request_events')
+    .insert({
+      organization_id: world.orgId,
+      request_id: requestId,
+      event_type: 'created',
+      created_by: world.users.admin.id,
+    })
+    .throwOnError();
+}
+
 /** A role, route, tab and viewport cannot borrow another view's exceptions. */
 export async function captureSkeletonGeometry(
   context: SurfaceContext,
@@ -47,6 +72,7 @@ export async function captureSkeletonGeometry(
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
+  if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   const accepted: readonly string[] = baseline;
   const view = capture.view;
   if (view.kind === 'dialog') throw new Error('Skeleton geometry audits page and tab frames.');

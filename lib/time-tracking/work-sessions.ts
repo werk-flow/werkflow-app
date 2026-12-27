@@ -44,6 +44,11 @@ export function windowReadEnd(toMs: number): number {
   return endsADay ? toMs + 1 : toMs;
 }
 
+/** Whether the entry ends the day before its own date: an end at midnight (`entryBusinessDate`). */
+export function closesDayBefore(entry: Pick<TimeEntry, 'entryType' | 'timestamp'>): boolean {
+  return entryBusinessDate(entry) !== formatBerlinLocalDate(entry.timestamp);
+}
+
 /**
  * Whether an entry belongs to a window, its ends included. An event that
  * closes a day at the next midnight (`entryBusinessDate`) counts at the
@@ -55,8 +60,7 @@ export function isInEntryWindow(
   window: { fromMs: number; toMs: number },
 ): boolean {
   const instant = Date.parse(entry.timestamp);
-  const closesDayBefore = entryBusinessDate(entry) !== formatBerlinLocalDate(new Date(instant));
-  const countedAt = closesDayBefore ? instant - 1 : instant;
+  const countedAt = closesDayBefore(entry) ? instant - 1 : instant;
   return countedAt >= window.fromMs && countedAt <= window.toMs;
 }
 

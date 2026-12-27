@@ -24,6 +24,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
   },
   {
+    component: 'components/auftraege/list/job-list-frame.tsx',
+    route: '/auftraege',
+    role: 'admin',
+    tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
     component: 'components/dashboard/office-start-layout.tsx',
     route: '/dashboard',
     role: 'admin',
@@ -72,15 +78,23 @@ export const PAGE_TAB_SETS = [
     tabs: ['due', 'plans', 'coverages', 'billing'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'admin',
     tabs: ['overview', 'approvals', 'history'],
   },
   {
-    component: 'components/zeiterfassung/zeiterfassung-content.tsx',
+    component: 'components/zeiterfassung/time-view-tabs.tsx',
     route: '/zeiterfassung',
     role: 'employee',
     tabs: ['overview', 'history'],
   },
 ] as const satisfies readonly PageTabSet[];
+
+/** The in-page tab sets of the screens outside the app shell. No audit opens these tabs yet. */
+export const STANDALONE_TAB_SETS: readonly Pick<PageTabSet, 'component' | 'tabs'>[] = [
+  {
+    component: 'components/support/support-queue-columns.tsx',
+    tabs: ['offen', 'eingegangen', 'in_bearbeitung', 'erledigt', 'abgelehnt', 'alle'],
+  },
+];

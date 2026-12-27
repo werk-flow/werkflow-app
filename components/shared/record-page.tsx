@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 
 type Action = { label: string; icon: LucideIcon; onClick: () => void; disabled?: boolean };
 type RecordSection = Pick<ComponentProps<typeof Section>, 'title' | 'state' | 'count'>;
-export type RecordSections = {
+type RecordSections = {
   facts: RecordSection;
   main: RecordSection;
   side?: { afterMain?: RecordSection; afterFacts?: RecordSection };

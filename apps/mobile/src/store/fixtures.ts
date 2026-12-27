@@ -97,6 +97,7 @@ export function memoryDatabase() {
               ? { snapshot: '\0\0', quick_check: '*** in database main ***' }
               : file.sqlite.query(sql).get(...values),
         ),
+      all: (sql, values) => run(sql, () => file.sqlite.query(sql).all(...values)),
       close: async () => {
         // What a connection had not committed is gone with it, as when the phone ends the app.
         if (file.sqlite.inTransaction) file.sqlite.run('ROLLBACK');

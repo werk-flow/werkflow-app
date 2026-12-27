@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
-import { usePageBodyKeyboardScroll } from '@/components/shared/page-body-keyboard-scroll';
+import { usePageBodies } from '@/components/shared/page-body-keyboard-scroll';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -129,7 +129,7 @@ function LongConfirmation(): React.JSX.Element {
 function SwitchedPageBody(): React.JSX.Element {
   const [passThrough, setPassThrough] = useState(true);
   const mainRef = useRef<HTMLDivElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
   return (
     <section aria-label="Rahmenwechsel">
       <Button onClick={() => setPassThrough((current) => !current)}>Rahmen umschalten</Button>
@@ -154,7 +154,7 @@ function PresentationControls(): React.JSX.Element {
   const [soleControlDisabled, setSoleControlDisabled] = useState(false);
   // The app shell owns the page-body keyboard scroll; the fixture mounts the same hook around its PageBody.
   const mainRef = useRef<HTMLDivElement>(null);
-  usePageBodyKeyboardScroll(mainRef);
+  usePageBodies(mainRef);
   return (
     <main className="space-y-4 p-6" style={{ paddingTop: 96 }}>
       <section aria-label="Seitenkopf">
@@ -291,7 +291,7 @@ function PresentationControls(): React.JSX.Element {
         {shortBlock && (
           <TimeBlock
             block={shortBlock}
-            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2 }]}
+            segments={[{ id: 'short', type: 'work', startMinutes: 0, endMinutes: 2, elapsedMs: 2 * 60_000 }]}
             startMinutes={0}
             endMinutes={2}
             hourWidth={60}

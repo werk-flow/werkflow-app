@@ -63,6 +63,8 @@ export const REALTIME_TABLES = [
   'site_access_proposals',
   'job_visit_reports',
   'client_requests',
+  // The phone work the server refused, and its settlement: Admin's and Büro's Aufgaben.
+  'field_sync_refusals',
   'client_follow_ups',
   'client_communication_settings',
   'client_communication_preferences',

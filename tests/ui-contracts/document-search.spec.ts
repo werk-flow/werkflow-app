@@ -127,7 +127,7 @@ test('the views keep their place where nothing can be created', async ({ page })
 
 test('on the phone one sheet holds both filters, and a chip takes one away', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.getByRole('button', { name: 'Filter, 1 aktiv', exact: true }).click();
+  await page.getByRole('button', { name: /^Filter\s*1$/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Filter' });
   await expect(sheet.getByRole('combobox')).toHaveCount(2);
   await expect(sheet.getByText('sind in „Alle Dateien“ verfügbar')).toHaveCount(0);

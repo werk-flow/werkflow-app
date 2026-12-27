@@ -320,15 +320,16 @@ const auditDefinitions: readonly (readonly [string, string, readonly string[]])[
   ['security:offline-shell', 'security/offline-shell.spec.ts', ['standalone', 'work']],
   ['security:offline-today', 'security/offline-today.spec.ts', ['standalone', 'work', 'planning']],
   ['security:offline-clock', 'security/offline-clock.spec.ts', ['standalone', 'time']],
+  ['security:phone-outbox', 'security/phone-outbox.spec.ts', ['time']],
   // No browser request reaches PostHog while a counted workflow step runs (usage statistics).
   ['security:usage-statistics', 'security/usage-statistics.spec.ts', ['time']],
   ['security:offline-drafts', 'security/offline-drafts.spec.ts', ['standalone', 'work', 'documents']],
   ['security:offer-prices', 'security/offer-prices.spec.ts', ['commercial', 'work', 'documents']],
-  // The no-signal visit end to end, and the office's refusals of a replay (decision record 0010).
+  // The no-signal visit end to end, the office's settlement of its conflict, and refusals of a replay (decision record 0010).
   [
     'security:offline-visit',
     'security/offline-visit.spec.ts',
-    ['standalone', 'work', 'time', 'documents', 'planning'],
+    ['standalone', 'work', 'time', 'documents', 'planning', 'attention'],
   ],
   // Problem reports: the screenshot redraw (problem-report-scrubbing.md), a redacted report, support's queue.
   ['problem-reports:redraw', 'problem-reports/screenshot-redraw.spec.ts', ['customers', 'work']],
@@ -367,12 +368,13 @@ const sqlDefinitions: readonly (readonly [string, readonly string[], readonly st
       'time_account_opening_correction.sql',
       'time_account_bulk_opening.sql',
       'payroll_mapping_confirmation.sql',
+      'earlier_employments.sql',
     ],
     ['time', 'personnel', 'work'],
   ],
   ['p1-24', ['p1_24_people_lifecycle.sql'], ['personnel', 'documents', 'time', 'work']],
   ['people', ['people_boundaries.sql', 'employment_target_signals.sql'], ['personnel', 'attention', 'time']],
-  ['join-requests', ['organization_join_requests.sql', 'account_deletion.sql'], ['personnel', 'attention']],
+  ['join-requests', sql.JOIN_REQUEST_SQL_FILES, ['personnel', 'attention']],
   ['attention-read-writes', ['attention_read_writes.sql'], ['attention', 'personnel']],
   ['attention-pending-sets', ['attention_pending_sets.sql'], ['attention', 'planning', 'work']],
   ['visit-outcome', ['job_visit_outcome.sql'], ['work', 'attention', 'planning']],
