@@ -34,6 +34,9 @@ type ExcludedTable =
   | 'automation_releases'
   // Hashes of the links and codes that open a customer's photo case: capabilities, no record.
   | 'photo_case_tokens'
+  // Photos of a case: a sent one is a document of the Anfrage and in `documents`; one the customer
+  // has not sent yet is not the organization's. What the photo check read is a program's reading of that document.
+  | 'photo_case_files'
   // Account-wide sign-in codes of a person, no business record.
   | 'email_change_challenges'
   // Rate-limit state of a person before any membership exists.
@@ -61,8 +64,12 @@ type ExcludedTable =
   | 'inventory_page_signals'
   // Billing review invalidation: organization id and timestamp, no business record.
   | 'billing_review_signals'
+  // Open items invalidation: organization id and timestamp, no business record.
+  | 'open_item_signals'
   // Leistung invalidation: the Leistung's id and a timestamp, no business record.
   | 'leistung_signals'
+  // Profile invalidation contains only ids and a timestamp.
+  | 'profile_signals'
   // The read index of each approved correction: the span of each person's
   // facts, derived from the snapshots `time_correction_applications` exports.
   | 'time_correction_application_spans'

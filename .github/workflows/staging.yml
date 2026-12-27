@@ -1,6 +1,6 @@
 name: Staging
 
-# Every merge updates DEV. Only a dispatch (nightly or by hand) builds the app,
+# Every merge updates the staging backend. Only a dispatch (nightly or by hand) builds the app,
 # after the same commit's migrations. vercel.json disables Git builds of main.
 on:
   push:
@@ -12,22 +12,21 @@ permissions:
 
 concurrency:
   group: staging
-  # A newer merge must not replace a waiting deploy. All DEV migrations stay serial.
+  # A newer merge must not replace a waiting deploy. Staging migrations stay serial.
   queue: max
 
 jobs:
   migrate:
-    name: Migrate DEV
-    # A manual run from another branch would push that branch's migrations to DEV.
+    name: Migrate staging
+    # Only main may migrate staging.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: ./.github/actions/supabase-cli
-      # --include-all applies a merged migration whose version sorts before one DEV already holds;
-      # the migration-order gate let it merge only when the two change different objects. The
-      # release applies a migration to PROD only once this step recorded it in DEV's ledger.
+      # --include-all picks up earlier versions. The order gate checks for shared objects.
+      # Release requires every version in the staging ledger before migrating production.
       - name: Apply pending migrations
         env:
           DATABASE_URL: ${{ secrets.DEV_DATABASE_URL }}
@@ -59,11 +58,10 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: bash .github/scripts/staging-deploy.sh "$GITHUB_SHA"
 
-  # The cloud canary's read-only check (C10) of DEV's grants, publication and deletion triggers, after
-  # each migration. `deploy` does not wait for it: a red job turns the run red and stops nothing
-  # (docs/technical/security.md, "Verify your work"). It needs `migrate`, so it too runs on main only.
+  # After migration on main, C10 checks staging grants, publication and deletion triggers.
+  # Failure marks the run red without blocking deploy (docs/technical/security.md).
   security:
-    name: Check DEV security
+    name: Check staging security
     needs: migrate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -81,14 +79,14 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      # The token may only read DEV's database; DEV_DATABASE_URL could also write. --no-install: Bun
-      # never fetches a missing package beside the token.
-      - name: Compare DEV's live schema with the security rules
+      # Only the read token belongs here. DEV_DATABASE_URL can write.
+      # --no-install prevents package downloads beside the token.
+      - name: Check the staging schema against the security rules
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
-        run: bun --no-install scripts/check-dev-security.ts
+        run: bun --no-install scripts/check-staging-security.ts
 
-  # A green merge can close a DEV alert. Only a deploy can close a deploy alert.
+  # A green merge can close a staging backend alert. Only a deploy can close a deploy alert.
   # Neither alert assigns the owner (docs/technical/recovery-and-incidents.md).
   alert:
     name: Alert
@@ -113,8 +111,8 @@ jobs:
           TITLE: 'CI alert: staging'
           RESULTS: ${{ needs.migrate.result }} ${{ needs.security.result }}
           ALERT_DETAIL: >-
-            A red "Check DEV security" names each problem of DEV's live schema in its log.
-            "Unverified" there means DEV gave no usable answer.
+            See "Check staging security" for schema problems.
+            "Unverified" means the check could not confirm the schema.
         run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"
       - name: Report the staging deploy
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.deploy.result != 'skipped' }}

@@ -30,7 +30,7 @@ begin
   values (org, '13371000-0000-4000-8000-000000000002', 'buero');
   insert into public.clients (id, organization_id, name, client_type)
   select ('13371000-0000-4000-8000-00000000002' || n)::uuid, org, 'Kunde ' || n, 'gewerblich' from generate_series(1, 3) n;
-  perform app_private.save_accounting_mapping(actor, org, 0, gen_random_uuid(), '{"chart":"SKR03","adviser_number":1001,
+  perform public.save_accounting_mapping(actor, org, 0, gen_random_uuid(), '{"chart":"SKR03","adviser_number":1001,
     "client_number":1,"account_length":4,"fiscal_year_start_month":1,"reversal_style":"general_reversal",
     "customer_invoices_from":"2026-01-01"}', '[]');
 end $$

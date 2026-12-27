@@ -11,7 +11,6 @@ import { dismissDialog, pressKey } from './interaction';
 import {
   confirmed,
   expectBannerAfter,
-  listEntry,
   listPager,
   openMenuItem,
   selectFromSearchable,
@@ -35,7 +34,7 @@ export const INVENTORY_COPY = {
   movementSource: { external: 'Externe Quelle' },
   movementTarget: { correctionOut: 'Korrektur/Ausgang' },
   material: {
-    section: 'Material & Inventar',
+    section: 'Material',
     planSaved: 'Die Materialplanung wurde gespeichert.',
     noDirectProjectMaterial: 'Noch kein direktes Projektmaterial erfasst.',
     inheritedFromJobs: 'Aus Aufträgen übernommen',
@@ -282,9 +281,15 @@ export function inventoryItemCount(page: Page): Locator {
   return page.getByRole('main').getByRole('status', { name: SHARED_COPY.pagination.count, exact: true });
 }
 
-/** The item whose name shows exactly this name: its table row, or its card on a phone. */
+/** The item whose name shows exactly this name: its table row, or its group on a phone. */
 export function inventoryItemRow(page: Page, name: string): Locator {
-  return listEntry(page.getByRole('main'), { has: page.getByText(name, { exact: true }) });
+  const main = page.getByRole('main');
+  return confirmed(
+    main
+      .getByRole('row')
+      .or(main.getByRole('group', { name, exact: true }))
+      .filter({ has: page.getByText(name, { exact: true }), visible: true }),
+  );
 }
 
 export function inventoryItemCreatedMessage(page: Page): Locator {
@@ -514,6 +519,10 @@ export async function createInventoryItem(
   await expect(dialog).toHaveCount(0);
 }
 
+function jobMaterialHeading(page: Page): Locator {
+  return page.getByRole('heading', { name: INVENTORY_COPY.material.section, exact: true });
+}
+
 export async function takeMaterialOnJobPage(
   page: Page,
   jobNumber: string,
@@ -521,7 +530,7 @@ export async function takeMaterialOnJobPage(
   quantity: number,
 ): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
-  await expect(visibleText(page, INVENTORY_COPY.material.section)).toBeVisible();
+  await expect(jobMaterialHeading(page)).toBeVisible();
   await takeFromStockButton(page).click();
   await expect(page.getByRole('heading', { name: JOB_MATERIAL_ACTIONS.take.heading })).toBeVisible();
 
@@ -542,7 +551,7 @@ export async function returnMaterialOnJobPage(
   quantity: number,
 ): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
-  await expect(visibleText(page, INVENTORY_COPY.material.section)).toBeVisible();
+  await expect(jobMaterialHeading(page)).toBeVisible();
   await jobMaterialLine(page, itemName)
     .locator('button:enabled')
     .filter({ hasText: JOB_MATERIAL_ACTIONS.return.trigger })

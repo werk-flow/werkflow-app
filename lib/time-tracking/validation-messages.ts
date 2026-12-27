@@ -15,6 +15,10 @@ export const CHANGES_BY_CORRECTION_ONLY =
 
 /** Codes whose sentence names nothing but the rule. */
 const RULE_SENTENCES = {
+  block_moves_shared_break_end:
+    'Nicht gespeichert: Zu dieser Uhrzeit endet eine Pause und beginnt zugleich der nächste Eintrag. Ändere die Uhrzeit im „Verlauf“ mit einer Zeitkorrektur, dann passen beide.',
+  block_changes_other_time:
+    'Nicht gespeichert: Damit würde sich auch die Zeit eines anderen Eintrags ändern. Prüfe die Einträge dieses Tages im „Verlauf“.',
   clock_in_during_break:
     'Während einer laufenden Pause kann kein manueller Arbeitsbeginn hinzugefügt werden.',
   clock_in_while_working:
@@ -33,6 +37,8 @@ const RULE_SENTENCES = {
     'Diesem Arbeitsblock fehlt das Ende. Du kannst seinen Beginn nur am selben Tag und vor der nächsten erfassten Zeit ändern. Für einen anderen Tag lösche den Block und trage die Zeit dort neu ein.',
   manual_entries_missing: 'Mindestens ein Eintrag ist erforderlich.',
   manual_timestamp_invalid: 'Ungültiges Datum oder Uhrzeit.',
+  future_start_without_end:
+    'Der Beginn liegt in der Zukunft, und das Ende fehlt. Trag auch das Ende ein, oder trag den Beginn erst ein, wenn die Arbeit angefangen hat.',
   manual_entry_in_future: 'Manuelle Einträge können nicht in der Zukunft liegen.',
   manual_entries_span_days: 'Manuelle Einträge müssen innerhalb desselben Tages liegen.',
   job_on_clock_out: 'Ein Auftrag kann nur einem Eintrag zugewiesen werden, der einen Arbeitsblock startet.',

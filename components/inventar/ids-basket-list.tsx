@@ -2,10 +2,10 @@
 
 import { ShoppingBasket } from 'lucide-react';
 
-import { ListRow } from '@/components/ui/list-row';
+import { ListResultRow } from '@/components/shared/list-rows';
+import { OrderTarget, positionCount } from './order-state-badge';
 import { TextLink } from '@/components/ui/text-link';
-import { RegionLoadError } from '@/components/shared/region-load-error';
-import { SectionTitle } from '@/components/shared/section-title';
+import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
 import type { IdsWaitingBasketLink, IdsWaitingBaskets } from '@/lib/ids/basket-schemas';
 import { formatBerlinDateTime } from '@/lib/utils';
@@ -14,47 +14,55 @@ import { formatBerlinDateTime } from '@/lib/utils';
 // „Empfangene Warenkörbe“ above the orders, shown only while one waits, and the
 // waiting line in an Auftrag's material section. Employees never receive them.
 
-const TARGET_PREFIX = { job: 'Auftrag', project: 'Projekt', location: 'Lager' } as const;
-
 const basketHref = (id: string) => `/inventar/warenkoerbe/${id}`;
 
 /** „Empfangene Warenkörbe“: nothing while none waits; a failed read with its retry. */
 export function IdsWaitingBasketList({ baskets }: { baskets: IdsWaitingBaskets }) {
-  if (baskets.status === 'failed')
-    return <RegionLoadError title="Die empfangenen Warenkörbe konnten nicht geladen werden" />;
   // Hidden while empty: only companies with a shop connection receive baskets.
-  if (baskets.baskets.length === 0) return null;
+  if (baskets.status === 'loaded' && !baskets.baskets.length) return null;
   return (
-    <section className="space-y-2" aria-labelledby="ids-waiting-baskets">
-      <SectionTitle as="h2" id="ids-waiting-baskets" icon={<ShoppingBasket className="size-4" />}>
-        Empfangene Warenkörbe
-      </SectionTitle>
-      <ul className="space-y-2" aria-label="Empfangene Warenkörbe">
-        {baskets.baskets.map((basket) => (
-          <ListRow asChild key={basket.id} className="items-start">
-            <li>
-              <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0 text-sm font-medium wrap-anywhere">
-                    <TextLink href={basketHref(basket.id)}>Warenkorb von {basket.supplierName}</TextLink>
-                  </p>
-                  <StatusPill domain="shopBasket" state={basket.returnKind}>
-                    {basket.returnKind === 'bestellt' ? 'Im Shop bestellt' : 'Nur Warenkorb'}
-                  </StatusPill>
-                </div>
-                <p className="text-xs text-muted-foreground wrap-anywhere">
-                  {TARGET_PREFIX[basket.target.kind]} {basket.target.label}
+    <Section
+      title="Empfangene Warenkörbe"
+      icon={ShoppingBasket}
+      note="Die Filter gelten nur für Bestellungen."
+      state={
+        baskets.status === 'failed'
+          ? { kind: 'failed', message: 'Die empfangenen Warenkörbe konnten nicht geladen werden' }
+          : {
+              kind: 'ready',
+              content: <BasketRows baskets={baskets.baskets} />,
+            }
+      }
+    />
+  );
+}
+
+function BasketRows({ baskets }: { baskets: Extract<IdsWaitingBaskets, { status: 'loaded' }>['baskets'] }) {
+  return (
+    <ul className="divide-y border-y" aria-label="Empfangene Warenkörbe">
+      {baskets.map((basket) => (
+        <li key={basket.id}>
+          <ListResultRow
+            title={<TextLink href={basketHref(basket.id)}>Warenkorb von {basket.supplierName}</TextLink>}
+            status={
+              <StatusPill domain="shopBasket" state={basket.returnKind}>
+                {basket.returnKind === 'bestellt' ? 'Im Shop bestellt' : 'Nur Warenkorb'}
+              </StatusPill>
+            }
+            meta={
+              <div className="min-w-0 space-y-0.5 wrap-anywhere">
+                <p>
+                  <OrderTarget target={basket.target} />
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {basket.lineCount === 1 ? '1 Position' : `${basket.lineCount} Positionen`} · empfangen{' '}
-                  {formatBerlinDateTime(basket.receivedAt)}
+                <p>
+                  {positionCount(basket.lineCount)} · empfangen {formatBerlinDateTime(basket.receivedAt)}
                 </p>
               </div>
-            </li>
-          </ListRow>
-        ))}
-      </ul>
-    </section>
+            }
+          />
+        </li>
+      ))}
+    </ul>
   );
 }
 

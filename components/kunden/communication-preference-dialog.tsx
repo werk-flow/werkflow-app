@@ -10,6 +10,7 @@ import type { ClientContact } from '@/lib/clients/types';
 import type { CommunicationPreferenceInput } from '@/lib/customer-relationships/types';
 import {
   CHANNEL_LABELS,
+  COMMUNICATION_LIMITS,
   PURPOSE_LABELS,
   STATE_LABELS,
   isCommunicationChannel,
@@ -60,7 +61,7 @@ export function CommunicationPreferenceDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Kontaktpräferenz festhalten"
-      description="Die Vorgabe gilt für den gewählten Zweck und Kanal. Ansprechpartner-spezifische Angaben überschreiben den Kundenstandard."
+      description={`Die Vorgabe gilt für den gewählten Zweck und Kanal. Ansprechpartner-spezifische Angaben überschreiben den Kundenstandard. ${COMMUNICATION_LIMITS}`}
       showDescriptionOnPhone
       size="form"
       state={{

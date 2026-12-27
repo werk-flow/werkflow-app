@@ -6,7 +6,7 @@ import { CLOUD_SECURITY_QUERY, getDevSecurityProblems } from './cloud-security';
 
 const TOKEN = 'synthetic-metadata-token';
 
-/** Answers DEV's read-only endpoint with `answer`, after it checked the one request the check may send. */
+/** Validate the single read-only staging request before returning `answer`. */
 function devAnswers(answer: () => Response | Promise<Response>): typeof fetch {
   return Object.assign(
     async (url: URL | RequestInfo, init?: RequestInit): Promise<Response> => {
@@ -37,11 +37,11 @@ test('cloud grant drift is returned as a failure, not discarded by a local catal
 
 test('unavailable or malformed provider evidence cannot be interpreted as clean grants', async () => {
   await expect(withResponse(new Response('sensitive provider body', { status: 503 }))).rejects.toThrow(
-    'DEV security metadata query returned HTTP 503.',
+    'Staging security metadata query returned HTTP 503.',
   );
   for (const malformed of [{ result: [] }, null, [{}], [{ problem: null }], ['problem']])
     await expect(withResponse(Response.json(malformed, { status: 201 }))).rejects.toThrow(
-      'DEV security metadata query returned no list of problems.',
+      'Staging security metadata query returned no list of problems.',
     );
 });
 
@@ -50,10 +50,10 @@ test('an answer that never arrives fails by its name only, never with the token 
     throw new TypeError(`Header 'Authorization' has invalid value: 'Bearer ${TOKEN}'`);
   });
   await expect(getDevSecurityProblems(TOKEN, refused)).rejects.toThrow(
-    /^DEV security metadata query got no answer \(TypeError\)\.$/,
+    /^Staging security metadata query got no answer \(TypeError\)\.$/,
   );
   await expect(withResponse(new Response('sensitive provider body', { status: 201 }))).rejects.toThrow(
-    /^DEV security metadata query got no answer \(SyntaxError\)\.$/,
+    /^Staging security metadata query got no answer \(SyntaxError\)\.$/,
   );
 });
 

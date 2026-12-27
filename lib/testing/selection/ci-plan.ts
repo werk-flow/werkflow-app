@@ -191,12 +191,14 @@ export function scriptsCiRuns(
  */
 export const EVERY_DECLARATION = 'every declaration';
 export const REGISTRY_ROWS: Readonly<Record<string, readonly string[] | typeof EVERY_DECLARATION>> = {
-  'lib/testing/selection/test-groups.ts': ['TEST_SCOPE_PREFIXES', 'auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-groups.ts': ['auditDefinitions', 'sqlDefinitions'],
+  'lib/testing/selection/test-scope-prefixes.ts': EVERY_DECLARATION,
   'lib/testing/selection/sql-file-lists.ts': EVERY_DECLARATION,
   'lib/testing/selection/skeleton-groups.ts': EVERY_DECLARATION,
   'lib/testing/selection/component-areas.ts': ['COMPONENT_AREAS'],
   'lib/testing/selection/dialog-inventory.ts': ['DIALOG_INVENTORY'],
   'lib/testing/selection/service-dialog-inventory.ts': EVERY_DECLARATION,
+  'lib/testing/selection/customer-dialog-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/page-tab-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/mobile-route-inventory.ts': EVERY_DECLARATION,
   'lib/testing/selection/surface-groups.ts': ['MANAGER_GROUPS', 'PART_GROUPS', 'FIELD_GROUPS'],
@@ -614,15 +616,17 @@ function shardsOf(groupIds: readonly string[], durations: GroupDurations): CiSha
 
 /**
  * The selected component areas in the fewest jobs whose longest, packed like the browser shards,
- * holds at most `COMPONENT_SHARD_SECONDS`; one job per area when no fewer do. That packing balances
- * the jobs, and a partial selection it cannot fit may take one job more than an exact partition.
+ * holds at most `COMPONENT_SHARD_SECONDS`; an area above that takes a job of its own. That packing
+ * balances the jobs, and a partial selection it cannot fit may take one job more than an exact partition.
  */
 export function componentShards(groupIds: readonly string[], durations: GroupDurations): CiShard[] {
   if (!groupIds.length) return [];
   const seconds = groupSecondsOf(durations);
   const fits = (shards: readonly string[][]): boolean =>
-    shards.every((ids) => ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS);
-  let count = shardCount(groupIds, seconds, COMPONENT_SHARD_SECONDS);
+    shards.every(
+      (ids) => ids.length === 1 || ids.reduce((sum, id) => sum + seconds(id), 0) <= COMPONENT_SHARD_SECONDS,
+    );
+  let count = 1;
   while (count < groupIds.length && !fits(pack(groupIds, count, seconds))) count += 1;
   return numbered(pack(groupIds, Math.min(count, groupIds.length), seconds));
 }

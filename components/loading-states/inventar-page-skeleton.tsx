@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 
 import {
   EMPLOYEE_INVENTORY,
-  EmployeeStockRow,
   hasOwnFilters,
   inventoryPrimary,
   InventoryResults,
@@ -13,13 +12,14 @@ import {
   ITEM_FILTERS,
   OFFICE_INVENTORY,
 } from '@/components/inventar/inventory-parts';
-import { InventoryTabSkeleton } from '@/components/inventar/inventory-tab-skeleton';
+import { ORDER_FILTERS, OrderTools } from '@/components/inventar/order-list-skeleton';
+import { MOVEMENT_FILTERS } from '@/components/inventar/inventory-movement-columns';
+import { InventoryTabSkeleton, StockRowsSkeleton } from '@/components/inventar/inventory-tab-skeleton';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListContentFrame, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { Section } from '@/components/shared/section';
 import { BUTTON_VARIANTS } from '@/components/ui/button';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { cn } from '@/lib/utils';
@@ -36,6 +36,23 @@ const ITEM_TOOLS = {
   phoneFilter: <ListFilterSheet loading filters={FILTERS} />,
   filters: <ListFilters loading filters={FILTERS} />,
 } as const;
+
+const historyFilters = Object.values(MOVEMENT_FILTERS);
+const HISTORY_TOOLS = {
+  search: { loading: true },
+  phoneFilter: <ListFilterSheet loading filters={historyFilters} />,
+  filters: <ListFilters loading filters={historyFilters} />,
+} as const;
+
+const orderFilters = Object.values(ORDER_FILTERS);
+const ORDER_TOOLS = {
+  filters: (
+    <OrderTools
+      phone={<ListFilterSheet loading filters={orderFilters} />}
+      desktop={<ListFilters loading filters={orderFilters} />}
+    />
+  ),
+};
 
 const SUMMARY = <Skeleton className="my-0.5 h-4 w-56" />;
 
@@ -54,29 +71,13 @@ function OfficeSkeleton(): ReactElement {
       <InventoryResults
         tabs={{ loading: true }}
         {...(!hasOwnFilters(tab) && ITEM_TOOLS)}
+        {...(tab === 'movements' && HISTORY_TOOLS)}
+        {...(tab === 'orders' && ORDER_TOOLS)}
         results={{ kind: 'loading', skeleton: <InventoryTabSkeleton tab={tab} /> }}
       />
     </ListPageSkeleton>
   );
 }
-
-const STOCK_ROWS = (
-  <div className="divide-y">
-    {Array.from({ length: 7 }, (_, index) => (
-      <EmployeeStockRow
-        key={index}
-        skeleton
-        name={<Skeleton className="my-0.5 h-4 w-2/3" />}
-        quantity={<Skeleton className="my-1 h-3 w-20" />}
-        action={
-          <ButtonSkeleton variant="outline" size="sm">
-            Umlagern
-          </ButtonSkeleton>
-        }
-      />
-    ))}
-  </div>
-);
 
 /** The first Lager; how many follow is unknown. */
 function EmployeeSkeleton(): ReactElement {
@@ -85,7 +86,9 @@ function EmployeeSkeleton(): ReactElement {
       <ListContentFrame
         results={{
           kind: 'ready',
-          content: <Section title="Lager" state={{ kind: 'loading', skeleton: STOCK_ROWS }} />,
+          content: (
+            <Section title="Lager" state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={7} /> }} />
+          ),
         }}
       />
     </ListPageSkeleton>

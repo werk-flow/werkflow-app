@@ -8,7 +8,7 @@ import { getDevSecurityProblems } from '../../lib/testing/spec-support/cloud-sec
 import { captureRealtimeBoundaries } from './support/realtime-boundaries';
 
 // Independent from the timing canary so a known speed failure cannot hide
-// provider security drift. Every invocation owns a fresh disposable DEV world.
+// provider security drift. Every invocation owns a fresh disposable staging world.
 test('C10: Cloud-Berechtigungen bleiben auf die vorgesehenen Rollen beschränkt @CANARY', async () => {
   expect(await getDevSecurityProblems(requireDevAccessToken())).toEqual([]);
 });

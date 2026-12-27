@@ -13,7 +13,11 @@ const SECTIONS = [
   },
   {
     title: 'Was gespeichert wird',
-    text: 'Was Sie hier eingeben: Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Bis zum Absenden bleiben Ihre Eingaben nur in Ihrem Browser.',
+    text: 'Was Sie hier eingeben: Ihre Fotos, Ihr Anliegen, Ihre Antworten, Ihre Adresse und Ihre Telefonnummer. Dazu der Name, unter dem der Betrieb den Link für Sie angelegt hat, und wann Sie den Link geöffnet und die Angaben gesendet haben. Ein Foto wird gespeichert, sobald Sie es ausgewählt haben. Alles andere bleibt bis zum Absenden nur in Ihrem Browser.',
+  },
+  {
+    title: 'Prüfung der Fotos',
+    text: 'Ein Programm prüft jedes Foto darauf, ob das Gewünschte zu erkennen ist, und liest Hersteller, Modell, Baujahr und Fehlercode ab. Das übernimmt ein Anbieter für künstliche Intelligenz im Auftrag von WerkFlow. Er bekommt das Foto. Ihren Namen, Ihre Adresse und Ihre Antworten senden wir ihm nicht mit.',
   },
   {
     title: 'Wofür',

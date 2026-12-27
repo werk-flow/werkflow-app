@@ -1,4 +1,4 @@
-// Rule test: a DEV script never prints its token, even when Bun's fetch tracing is switched on in
+// Rule test: a staging script never prints its token, even when Bun's fetch tracing is switched on in
 // the environment (BUN_CONFIG_VERBOSE_FETCH), which prints every request header. The token here
 // is made up, and every request goes to a loopback server.
 import { afterAll, expect, test } from 'bun:test';
@@ -45,7 +45,7 @@ test('tracing would print the bearer, so the check below can see a leak', async 
   expect(output).toContain(SYNTHETIC);
 });
 
-test("neither DEV request prints the token, with Bun's fetch tracing on", async () => {
+test("neither staging request prints the token, with Bun's fetch tracing on", async () => {
   const output = await traced(`
     import { queryDevReadOnly, readDevProject } from './lib/security/dev-management-api';
     // The real fetch with the module's own options; only the address moves to loopback.

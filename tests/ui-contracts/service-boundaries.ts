@@ -1,7 +1,7 @@
 export type FailureMode = 'returned' | 'thrown' | 'none';
 import { createContext, useContext } from 'react';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
-import { unexpectedWrite } from './held-write-boundary';
+import { holdWrite, unexpectedWrite } from './held-write-boundary';
 import {
   deleteEntryBlockContract,
   reviewChangeRequestContract,
@@ -183,6 +183,7 @@ export async function createInventoryLocation(input: {
 
 export function createSupabaseBrowserClient() {
   return {
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }),
     auth: {
       // The browser's session, as the time outbox reads it before a send or a sign-out question.
       getSession: async () => ({
@@ -240,7 +241,11 @@ export const deleteJobMaterialLine = unexpectedWrite;
 export const takeJobMaterial = unexpectedWrite;
 export const takeProjectMaterial = unexpectedWrite;
 export const returnJobMaterial = unexpectedWrite;
-export const transferInventoryStock = unexpectedWrite;
+export async function transferInventoryStock(input: unknown) {
+  if (window.uiContractFixture !== 'inventory-employee-stock') return unexpectedWrite();
+  const error = await holdWrite('transfer', input);
+  return error ? { success: false, error } : { success: true };
+}
 export const setJobMaterialReservation = unexpectedWrite;
 export function useRouter(): {
   replace: (path: string) => void;

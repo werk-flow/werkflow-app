@@ -27,7 +27,11 @@ import {
   timelineStyle,
 } from '@/components/shared/calendar-timeline';
 import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
+import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { CalendarPage } from '@/components/shared/calendar-page';
+import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
+import { OnCallNowSkeleton } from '@/components/loading-states/on-call-now-skeleton';
+import { ListDay, dayRowClass } from '@/components/shared/list-day';
 import { CalendarHeaderSkeleton } from '@/components/loading-states/kalender-page-skeleton';
 import { ClientRecipientLine } from '@/components/shared/client-recipient-line';
 import { DetailColumns } from '@/components/shared/detail-columns';
@@ -154,6 +158,7 @@ function RowTable() {
 }
 
 export function ListBlock() {
+  const desktop = useDesktopMonth();
   return (
     <Block
       title="Listen und Zeilen"
@@ -179,6 +184,13 @@ export function ListBlock() {
             </div>
           </div>
         </ScrollRegion>
+      </Group>
+      <Group title="Monatskalender" note="Die Wochentage bleiben beim Scrollen sichtbar.">
+        <div role="grid" aria-label="Monatskalender">
+          <CalendarMonth desktop={desktop}>
+            <LoadingMonthWeek desktop={desktop} />
+          </CalendarMonth>
+        </div>
       </Group>
       <Group title="Tabelle" note="Zahlen stehen rechts, ein Strich heißt: keine Angabe.">
         <RowTable />
@@ -416,6 +428,19 @@ export function PageBlock() {
       purpose="Der Rahmen, in dem jede Seite steht: Kopf, Inhalt, Spalten und Karten."
     >
       <FoundationList />
+      <Group title="Dein Tag">
+        <ListDay onCall={<OnCallNowSkeleton />}>
+          <WorkerStartSkeleton />
+        </ListDay>
+        <Button asChild size="choice" variant="ghost" className={dayRowClass(true)}>
+          <a href="#anlage">
+            Heizungsanlage
+            <StatusPill domain="work" state="in_progress" washed>
+              Läuft
+            </StatusPill>
+          </a>
+        </Button>
+      </Group>
       <SelectionBlock />
       <Group
         title="Kalender"

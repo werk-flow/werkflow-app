@@ -72,6 +72,27 @@ test('cancellation terminates an owned descendant, not only its launcher', async
   }
 });
 
+test('a launcher killed alone ends what it started, also while that holds its output open', async () => {
+  // The descendant ends by itself, so a session that waits for it fails the assertion instead of hanging.
+  const descendant = `console.log(process.pid); setTimeout(() => console.log('finished'), 3000);`;
+  const launcher = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(descendant)}], {stdio:['ignore','inherit','ignore']}).once('spawn', () => console.log('launcher ' + process.pid)); setInterval(() => {}, 1000);`;
+  let output = '';
+  let killed = false;
+  const code = await runSessionCommand(command(launcher), {
+    signal: new AbortController().signal,
+    onStdout: (chunk) => {
+      output += chunk.toString();
+      const pid = /launcher (\d+)\n/.exec(output)?.[1];
+      if (killed || !pid || !/^\d+\n/m.test(output)) return;
+      killed = true;
+      process.kill(Number(pid), 'SIGKILL');
+    },
+  });
+  expect(code).toBe(1);
+  expect(output).not.toContain('finished');
+  expect(alive(Number(/^(\d+)\n/m.exec(output)?.[1]))).toBe(false);
+});
+
 test('a session restores signal listeners, also when its operation fails', async () => {
   const listeners = process.listenerCount('SIGHUP');
   expect(await withTestSession(async () => 42)).toBe(42);

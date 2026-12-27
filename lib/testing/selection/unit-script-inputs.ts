@@ -143,7 +143,7 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/check-dev-security.ts',
+    path: 'scripts/check-staging-security.ts',
     coveredBy: [
       {
         module: 'lib/testing/spec-support/cloud-security.ts',
@@ -182,6 +182,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   {
     path: 'scripts/dev-server.ts',
     coveredBy: [{ module: 'lib/testing/runner/app-port.ts', test: 'lib/testing/runner/app-port.test.ts' }],
+  },
+  {
+    path: 'scripts/phone-artwork.ts',
+    tests: ['lib/mobile/phone-artwork.test.ts'],
   },
   {
     path: 'scripts/mobile-run.ts',
@@ -290,6 +294,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     coveredBy: [{ module: 'lib/document-structure/probe.ts', test: 'lib/document-structure/probe.test.ts' }],
   },
 
+  {
+    path: 'scripts/phone-production.ts',
+    tests: ['lib/security/production-access.test.ts'],
+  },
   {
     path: 'scripts/prod-watch.ts',
     coveredBy: [
@@ -455,8 +463,8 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
   },
   { path: '.github/vercel/ignored-build-step.sh', tests: ['lib/testing/vercel-build-step.test.ts'] },
   {
-    path: 'scripts/ci/queue-text.ts',
-    coveredBy: [{ module: 'lib/testing/ci/queue-text.ts', test: 'lib/testing/ci/queue-text.test.ts' }],
+    path: 'scripts/ci/queue-pr.ts',
+    tests: ['lib/testing/ci/queue-pr-cli.test.ts'],
   },
   {
     path: 'scripts/ci/text-tests.ts',

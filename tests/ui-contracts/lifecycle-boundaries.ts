@@ -29,7 +29,7 @@ declare global {
     uiContractDriftConverted?: boolean;
     /** The page, planted fault and selection of the drift-layouts fixture (drift-layout-fixture.tsx). */
     uiContractDriftLayout?: {
-      page: 'list' | 'chat' | 'form' | 'dialog' | 'record';
+      page: import('./drift-layout-fixture').LayoutPage;
       example?: import('./foundation-record').RecordExample;
       fault?: string;
       selected?: boolean;
@@ -149,6 +149,7 @@ declare global {
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-queue'
+      | 'open-items'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'
@@ -180,6 +181,7 @@ declare global {
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'
+      | 'invoice-release'
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'
@@ -192,6 +194,7 @@ declare global {
       | 'maintenance-follow-up'
       | 'maintenance-create'
       | 'maintenance-settings'
+      | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
       | 'site-access-review'

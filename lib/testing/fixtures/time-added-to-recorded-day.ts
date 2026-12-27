@@ -2,11 +2,17 @@
 // running-time-correction-world.ts: a Zeitkorrektur, „Zeit nachtragen“, their approval and the calendar's
 // deletion, through the real actions. Prints the answers and the minutes of every case as JSON.
 import assert from 'node:assert/strict';
+import { setSystemTime } from 'bun:test';
+import { formatBerlinLocalDate, formatBerlinLocalDateTime } from '@werkflow/domain/berlin';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
+import { computeZeiterfassungLiveTotals } from '@/lib/time-tracking/live-totals';
+import { memberLiveDay, memberStatusOf } from '@/lib/time-tracking/member-day';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
 import type { ManualEntryInput, TimeEntryType } from '@/lib/time-tracking/types';
 import { entryCorrectionSource } from '@/lib/time-corrections/entry-source';
+import { databaseSnapshot } from './workforce-boundary-support';
 import { ORGANIZATION_A } from './action-boundary-world';
-import { remove } from './entered-day-world';
+import { remove, save, work as enteredWork } from './entered-day-world';
 import {
   adminId,
   adminRecordId,
@@ -22,12 +28,14 @@ import {
   now,
   onThePhone,
   onTheWeb,
+  readClock,
   rowsOf,
   startAt,
   startCase,
   text,
   weekEntries,
   workerId,
+  workerRecordId,
   world,
   type Submission,
 } from './running-time-correction-world';
@@ -199,6 +207,50 @@ const LIVE_DAY = async (): Promise<void> => {
 /** What the former clock wrote when work resumed on another job. */
 const formerPair = (): void => older(...FORGOTTEN, ['clock_in', '08:30', 1], ['clock_out', '10:00']);
 
+async function activityBesideManualShift(activity: 'work' | 'break'): Promise<void> {
+  const saved = await byHandFor(workerId, 'admin', '07:00', [
+    ['clock_in', '12:30'],
+    ['clock_out', '16:00'],
+  ]);
+  assert.ok(saved.success);
+  await clock('08:00', 'start', 'work');
+  if (activity === 'break') await clock('12:00', 'switch', 'break');
+}
+
+async function memberToday() {
+  return memberStatusOf(
+    await weekEntries(),
+    getDefaultTimeTrackingSettings(ORGANIZATION_A),
+    formatBerlinLocalDate(now()),
+  );
+}
+
+async function liveDayAfterManualShift(expectedStart?: string) {
+  goTo('16:10');
+  const member = await memberToday();
+  const { state, shows } = await readClock();
+  assert.equal(member.clockInTime, expectedStart ?? state.clockInTime, 'the member’s shift start');
+  const nowMs = Date.parse(now());
+  const live = memberLiveDay(member, undefined, nowMs).breakdown;
+  const clockDay = computeZeiterfassungLiveTotals(state, shows.presence, undefined, nowMs).breakdown;
+  assert.deepEqual(live, clockDay, 'the member’s live day must match the clock');
+  return {
+    presence: state.todayMinutes,
+    break: state.trackedBreakMinutes,
+    status: member.status,
+    since: member.statusStartedAt && formatBerlinLocalDateTime(member.statusStartedAt).slice(11, 16),
+    liveWork: live.workMinutes,
+    liveBreak: live.breakMinutes,
+  };
+}
+
+async function closedBreakMinutes() {
+  return {
+    memberBreak: (await memberToday()).trackedBreakMinutes,
+    clockBreak: (await readClock()).state.trackedBreakMinutes,
+  };
+}
+
 type Case = () => Promise<unknown>;
 const cases: Record<string, Case> = {
   'added inside running work after a break': async () => {
@@ -313,6 +365,48 @@ const cases: Record<string, Case> = {
     const running = await byHandAndStored('25:45', ...pair);
     await clock('26:00', 'end');
     return [...running, ...(await byHandAndStored('27:00', ...pair))];
+  },
+  'an admin enters afternoon work before a break that stays open': async () => {
+    await activityBesideManualShift('break');
+    return liveDayAfterManualShift(at('08:00'));
+  },
+  'a manual shift ends while the worker is still working': async () => {
+    await activityBesideManualShift('work');
+    return liveDayAfterManualShift(at('08:00'));
+  },
+  'the worker resumes after the manual shift ends': async () => {
+    await activityBesideManualShift('break');
+    await clock('16:05', 'switch', 'work');
+    return liveDayAfterManualShift(at('08:00'));
+  },
+  'the worker starts a break after the manual shift ends': async () => {
+    await activityBesideManualShift('work');
+    await clock('16:05', 'switch', 'break');
+    // Both displays lose the earlier start on this switch (werk-flow/werkflow-planning#1421).
+    return liveDayAfterManualShift();
+  },
+  'a normal clock-out ends the member’s live day': async () => {
+    await LIVE_DAY();
+    return (await memberToday()).status;
+  },
+  'a break ends at its own clock-out despite the manual shift starting inside it': async () => {
+    await activityBesideManualShift('break');
+    await clock('15:00', 'end');
+    return closedBreakMinutes();
+  },
+  'a break ends when work resumes despite the manual shift starting inside it': async () => {
+    await activityBesideManualShift('break');
+    await clock('15:00', 'switch', 'work');
+    await clock('15:30', 'end');
+    return closedBreakMinutes();
+  },
+  'the office adds a shift after work that followed an unpaired break': async () => {
+    older(['clock_in', '08:00'], ['break_start', '12:00'], ['clock_in', '12:30'], ['clock_out', '16:00']);
+    const saved = await byHandFor(workerId, 'admin', '19:00', [
+      ['clock_in', '17:00'],
+      ['clock_out', '18:00'],
+    ]);
+    return saved.success ? 'accepted' : saved.error;
   },
   'by hand beside clocked work': async () => {
     await LIVE_DAY();
@@ -518,4 +612,98 @@ startCase();
 older(['clock_in', '08:00'], ['clock_out', '17:00']);
 ahead['a kept end that is still to come'] = await correctAt('13:00', ['clock_in', '08:00'], startAt('07:30'));
 
-process.stdout.write(JSON.stringify({ results, repairs, ahead }));
+// A refused time changes neither the entries nor their history and files no request.
+const age: Record<string, unknown> = {};
+const in1926 = (timestamp: string) => timestamp.replace('2026', '1926');
+const old = (time: string) => in1926(at(time));
+const manualStart = async (timestamp: string) => {
+  as('admin');
+  const result = await addManualEntry({
+    organizationId: ORGANIZATION_A,
+    targetUserId: workerId,
+    entries: [{ entryType: 'clock_in', timestamp }],
+  });
+  return result.success ? 'saved' : result.error;
+};
+const changesTo = ([start, end]: [string, string], when: typeof at) => [
+  { id: start, timestamp: when('08:00') },
+  { id: end, timestamp: when('12:00') },
+];
+function oldBlock(): [string, string] {
+  const ids = enteredWork('08:00', '12:00');
+  for (const row of rowsOf('time_entries')) row.timestamp = in1926(text(row.timestamp));
+  return ids;
+}
+const oldWork = work('08:00', '12:00').proposedFacts.map((fact) => ({
+  ...fact,
+  timestamp: in1926(fact.timestamp),
+}));
+async function checkAge(name: string, attempt: () => Promise<unknown>) {
+  const before = databaseSnapshot(world);
+  age[name] = [await attempt(), databaseSnapshot(world) === before];
+  startCase();
+}
+goTo('18:00');
+startCase();
+await checkAge('manual start', () => manualStart(old('08:00')));
+await checkAge('short year', () => manualStart('0202-11-04T08:00:00Z'));
+await checkAge('one millisecond before Berlin midnight', () => manualStart('2016-11-04T00:59:59.999+02:00'));
+const block = enteredWork('08:00', '12:00');
+await checkAge('moving a block', () => save(block, { changes: changesTo(block, old) }));
+const recorded = oldBlock();
+await checkAge('new break in old work', () =>
+  save(recorded, { addedBreaks: [{ start: old('09:00'), end: old('09:30') }] }),
+);
+as('employee');
+await checkAge('added time', () => onTheWeb({ kind: 'add', source: null, proposedFacts: oldWork }));
+await checkAge('missed clock on the phone', () =>
+  onThePhone({ kind: 'missed_clock', source: null, proposedFacts: oldWork }),
+);
+const [oldStart] = oldBlock();
+await checkAge('edited time', () =>
+  onTheWeb({
+    kind: 'edit',
+    source: { kind: 'legacy_entry', id: oldStart },
+    proposedFacts: [boundary('clock_in', '07:00', { timestamp: old('07:00') })],
+  }),
+);
+const [from, to] = enteredWork('08:00', '12:00');
+await checkAge('calendar move', () =>
+  onTheWeb({
+    kind: 'edit',
+    source: null,
+    proposedFacts: [],
+    calendarAdjustment: oldWork.map((fact, index) => ({
+      source: { kind: 'legacy_entry', id: index === 0 ? from : to, version: at('00:00') },
+      employeeRecordId: workerRecordId,
+      entryType: fact.entryType,
+      originalTimestamp: at(index === 0 ? '08:00' : '12:00'),
+      timestamp: fact.timestamp,
+    })),
+  }),
+);
+age['Berlin midnight'] = await manualStart('2016-11-03T23:00:00Z');
+startCase();
+setSystemTime(new Date('2028-02-29T12:00:00Z'));
+age['leap day clamps to February 28'] = await manualStart('2018-02-28T00:00:00+01:00');
+goTo('18:00');
+startCase();
+const ids = oldBlock();
+age['move forward'] = await save(ids, { changes: changesTo(ids, at) });
+startCase();
+const unchanged = oldBlock();
+age['keep old block start with another offset'] = await save(unchanged, {
+  changes: [{ id: unchanged[0], timestamp: '1926-11-04T08:00:00+01:00' }],
+});
+startCase();
+age['delete old block'] = await remove(oldBlock());
+startCase();
+const [kept] = oldBlock();
+as('employee');
+age['keep old instant with another offset'] = await onTheWeb({
+  kind: 'edit',
+  source: { kind: 'legacy_entry', id: kept },
+  proposedFacts: [boundary('clock_in', '08:00', { timestamp: '1926-11-04T08:00:00+01:00' })],
+});
+
+process.stdout.write(JSON.stringify({ results, repairs, ahead, age }));
