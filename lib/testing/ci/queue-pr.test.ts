@@ -85,6 +85,7 @@ afterAll(() => void setSystemTime());
 type Reading = Awaited<ReturnType<Parameters<typeof waitForCheapJump>[0]>>;
 const reading = (kind: 'front' | 'ordinary', buildMinutes?: number): Reading => ({
   decision: { kind },
+  headRefOid: 'checked',
   frontBuildStartedAt:
     buildMinutes === undefined ? undefined : new Date(NOW.getTime() - buildMinutes * 60_000).toISOString(),
 });
@@ -114,6 +115,11 @@ test('a jump waits for a young build and acts on the last reading', async () => 
 test('a PR that changes during the wait gets its new decision at once', async () => {
   const last = reading('ordinary', 12);
   expect(await wait(reading('front', 11), last)).toEqual({ waits: 1, result: last });
+});
+
+test('a push during the wait stops the command', async () => {
+  const pushed = { ...reading('front', 1), headRefOid: 'unchecked' };
+  await expect(wait(reading('front', 11), pushed)).rejects.toThrow('Check the merge gate');
 });
 
 test('a jump goes ahead after 20 minutes without a young build', async () => {

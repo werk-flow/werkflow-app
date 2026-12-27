@@ -90,6 +90,7 @@ async function readQueue() {
   const stacked = pull.stack !== null;
   return {
     pull,
+    headRefOid: pull.headRefOid,
     queuePosition,
     stacked,
     decision: queueDecision({ ...pull, stacked, files, queuePosition }, await readScan(), values.reason),
