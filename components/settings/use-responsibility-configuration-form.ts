@@ -56,7 +56,11 @@ function usePreviewResult(data: ResponsibilitySettingsData | null, isSaving: boo
   };
   // The read omits operational access for a proposed holder. A fresh read can therefore
   // change who inherits a delegation even if the visible rule and people look identical.
-  if (result && !isSaving && result.read !== data) outdated();
+  if (result && !isSaving && result.read !== data) {
+    // A failed read has its own retry. Drop the effect without replacing a save refusal.
+    if (data && !error) outdated();
+    else setResult(null);
+  }
   return { preview: result?.effect ?? null, setResult, error, setError, outdated };
 }
 

@@ -178,7 +178,9 @@ test('a change in office membership invalidates the role preview even with the s
   await expect(mode).toContainText('Standardrollen: Admin und Büro');
 });
 
-test('a refused holder cannot be confirmed again and the remaining choices survive', async ({ page }) => {
+test('a refused holder stays explained through a failed refresh and the remaining choices survive', async ({
+  page,
+}) => {
   await openPage(page);
   const dialog = await openHolderChecklist(page);
   await dialog.getByRole('checkbox', { name: /Emil Einsatz/ }).check();
@@ -187,8 +189,13 @@ test('a refused holder cannot be confirmed again and the remaining choices survi
   const confirm = dialog.getByRole('button', { name: 'Änderung bestätigen' });
   await confirm.click();
   await answerHeldWrite(page, 'responsibility_holder_not_active_member');
-  await expect(dialog).toContainText('Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.');
+  const refusal = 'Eine ausgewählte Person ist kein aktives Organisationsmitglied mehr.';
+  await expect(dialog).toContainText(refusal);
   await expect(confirm).toHaveCount(0);
+  await show(page, { data: null });
+  await expect(dialog).toContainText(STALE);
+  await expect(visibleText(dialog, refusal)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Erneut versuchen' }).click();
   await show(page, { data: { people: WITHOUT_EMIL } });
   await dialog.getByRole('button', { name: 'Wirkung prüfen' }).click();
   expect((await inputs(page)).at(-1)).toMatchObject({ employeeRecordIds: [ADA, BERTA] });
@@ -836,6 +843,7 @@ test('a stale read blocks an open confirmation and needs another preview after r
   await expect(confirm).toBeVisible();
   await show(page, { data: null });
   await expect(confirm).toHaveCount(0);
+  await expect(dialog).not.toContainText(OUTDATED);
   await expect(preview).toBeDisabled();
   await submitDialog(dialog);
   expect(await inputs(page)).toHaveLength(1);

@@ -76,7 +76,7 @@ export function ConfigurationDialog({
             requiresSeparateClick: preview !== null,
             pending: form.isSaving || form.isLoadingPreview,
           },
-          error: stale.stale ? null : form.error,
+          error: form.error,
         },
       }}
     />
