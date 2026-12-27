@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { FieldRow, FieldTable, type FieldCell, type FieldRowLayout } from '@/components/shared/field-table';
+import { useState, type FormEvent } from 'react';
+import { AreaFormGroup } from '@/components/shared/area-form';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Section } from '@/components/shared/section';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -25,161 +26,178 @@ import { formatGermanDate } from '@/lib/utils';
 
 type SettingsEmployee = TimeAccountSettingsData['employees'][number];
 
-/** The non-default policies: a click on one assigns it. */
-function PolicyChoiceButtons({
-  formId,
-  employee,
-  policies,
-  isPending,
-  pendingValue,
-}: {
-  formId: string;
-  employee: SettingsEmployee;
-  policies: TimeAccountSettingsData['policies'];
-  isPending: boolean;
-  pendingValue: string | null;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={`Regel für ${employee.employeeName}`}>
-      {policies
-        .filter((policy) => !policy.isDefault)
-        .map((policy) => (
-          <TimeAccountSubmitButton
-            key={policy.id}
-            form={formId}
-            name="policyId"
-            value={policy.id}
-            variant={employee.assignedPolicyId === policy.id ? 'selected' : 'outline'}
-            size="sm"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Regel wird zugewiesen"
-          >
-            {policy.name} · V{policy.version}
-          </TimeAccountSubmitButton>
-        ))}
-    </div>
-  );
+type Policy = TimeAccountSettingsData['policies'][number];
+
+const dateId = 'policy-assignment-date';
+const reasonId = 'policy-assignment-reason';
+function assignmentErrors(data: FormData) {
+  return {
+    [dateId]: data.get('validFrom') ? undefined : 'Bitte wähle ein gültiges Datum.',
+    [reasonId]: String(data.get('reason') ?? '').trim() ? undefined : 'Gib einen Grund an.',
+  };
+}
+function ruleChoices([first, ...others]: [Policy, ...Policy[]], employee: SettingsEmployee) {
+  const choice = (policy: Policy) => ({
+    value: policy.id,
+    label: policy.name + ' · V' + policy.version,
+    selected: employee.assignedPolicyId === policy.id,
+  });
+  return [choice(first), ...others.map(choice)] as const;
 }
 
-/** The table shows the rules first; a card puts them last, below the date and the reason they take. */
-function policyAssignmentCells(
-  layout: FieldRowLayout,
-  controls: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
-): FieldCell[] {
-  const choices = { key: 'policy', content: controls.choices };
-  const fields = [
-    { key: 'validFrom', field: { label: 'Gültig ab', required: true }, content: controls.validFrom },
-    { key: 'reason', field: { label: 'Grund', required: true }, content: controls.reason },
-  ];
-  return layout === 'row' ? [choices, ...fields] : [...fields, choices];
-}
-
-function EmployeeTimePolicyAssignment({
+function EmployeeRuleDialog({
   employee,
   policies,
   today,
-  layout,
+  open,
+  onOpenChange,
 }: {
   employee: SettingsEmployee;
-  policies: TimeAccountSettingsData['policies'];
+  policies: [Policy, ...Policy[]];
   today: string;
-  layout: FieldRowLayout;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const { handleSubmit, handleKeyDown, isPending, pendingValue, error } = useTimeAccountForm({
+  const { handleSubmit, clearError, isPending, pendingValue, error } = useTimeAccountForm({
     action: 'assignPolicy',
     serverAction: assignEmployeeTimePolicy,
     fallback: 'assignment_failed',
     successMessage: () => 'Die Regel ist zugewiesen.',
   });
-  const formId = `policy-assignment-${layout}-${employee.employeeRecordId}`;
-  const choices = (
-    <PolicyChoiceButtons
-      formId={formId}
-      employee={employee}
-      policies={policies}
-      isPending={isPending}
-      pendingValue={pendingValue}
-    />
-  );
-  const validFrom = (
-    <TimeAccountDateField
-      form={formId}
-      name="validFrom"
-      initialValue={today}
-      ariaLabel={`Regel gültig ab für ${employee.employeeName}`}
-    />
-  );
-  // Enter in the text field must not submit through the first rule button.
-  const reason = (
-    <Input
-      form={formId}
-      name="reason"
-      defaultValue="Individuelle Arbeitszeitregel"
-      aria-label={`Grund der Regel für ${employee.employeeName}`}
-      onKeyDown={handleKeyDown}
-      required
-    />
-  );
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   return (
-    <FieldRow
-      layout={layout}
-      name={employee.employeeName}
-      form={
-        <form id={formId} onSubmit={handleSubmit} className="contents">
-          <input type="hidden" name="employeeRecordId" value={employee.employeeRecordId} />
-        </form>
-      }
-      cells={policyAssignmentCells(layout, { choices, validFrom, reason })}
-      error={error}
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title={employee.employeeName}
+      description="Ein Klick auf eine Regel weist sie zu."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          error,
+          onSubmit: async (event) => {
+            const next = assignmentErrors(new FormData(event.currentTarget));
+            setErrors(next);
+            if (focusFirstInvalidField(next)) return clearError();
+            if (await handleSubmit(event)) onOpenChange(false);
+          },
+          submit: {
+            label: `Regel für ${employee.employeeName}`,
+            name: 'policyId',
+            choices: ruleChoices(policies, employee),
+            pending: isPending,
+            pendingValue,
+          },
+          sections: [
+            {
+              fields: (
+                <>
+                  <input type="hidden" name="employeeRecordId" value={employee.employeeRecordId} />
+                  <Field density="form" label="Gültig ab" htmlFor={dateId} required error={errors[dateId]}>
+                    <TimeAccountDateField
+                      id={dateId}
+                      name="validFrom"
+                      initialValue={today}
+                      ariaLabel={`Regel gültig ab für ${employee.employeeName}`}
+                      onPick={() => setErrors((previous) => ({ ...previous, [dateId]: undefined }))}
+                    />
+                  </Field>
+                  <Field density="form" label="Grund" htmlFor={reasonId} required error={errors[reasonId]}>
+                    <Input
+                      name="reason"
+                      defaultValue="Individuelle Arbeitszeitregel"
+                      aria-label={`Grund der Regel für ${employee.employeeName}`}
+                      onChange={() => setErrors((previous) => ({ ...previous, [reasonId]: undefined }))}
+                    />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+        },
+      }}
     />
   );
 }
 
-export function EmployeeTimePolicyAssignmentCard({
+export function EmployeeTimePolicyAssignments({
   settings,
   today,
 }: {
   settings: TimeAccountSettingsData;
   today: string;
 }) {
+  const [draft, setDraft] = useState<{ id: number; person: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const employee = settings.employees.find((row) => row.employeeRecordId === draft?.person);
+  const [first, ...others] = settings.policies.filter((policy) => !policy.isDefault);
+  const standard = settings.policies.find((policy) => policy.isDefault);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Individuelle Regeln</CardTitle>
-        <CardDescription>
-          Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine
-          datumswirksame Ausnahme festgelegt werden. Ein Klick auf eine Regel weist sie zu.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {settings.policies.length < 2 ? (
-          <p className="text-sm text-muted-foreground">
-            Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
-          </p>
-        ) : (
-          <FieldTable
-            heads={[
-              { label: 'Mitarbeiter' },
-              { label: 'Regel' },
-              { label: 'Gültig ab', className: 'w-48' },
-              { label: 'Grund' },
-            ]}
-            renderRows={(layout) =>
-              settings.employees.map((employee) => (
-                <EmployeeTimePolicyAssignment
-                  key={employee.employeeRecordId}
+    <AreaFormGroup
+      title="Individuelle Regeln"
+      description="Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine datumswirksame Ausnahme festgelegt werden."
+      state={{
+        kind: 'read',
+        content:
+          !first || settings.policies.length < 2 ? (
+            <p className="text-sm text-muted-foreground">
+              Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
+            </p>
+          ) : settings.employees.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Lege zuerst Mitarbeitende an, um eine individuelle Ausnahme zuzuweisen.
+            </p>
+          ) : (
+            <>
+              <div className="divide-y">
+                {settings.employees.map((row) => {
+                  const rule = row.assignedPolicyId
+                    ? settings.policies.find((policy) => policy.id === row.assignedPolicyId)
+                    : standard;
+                  return (
+                    <ListRow
+                      key={row.employeeRecordId}
+                      variant="result"
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 wrap-anywhere">
+                        <p className="text-sm font-semibold">{row.employeeName}</p>
+                        <p className="text-action text-muted-foreground">{rule?.name ?? '—'}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Regel ändern für ${row.employeeName}`}
+                        onClick={() => {
+                          setDraft((previous) => ({
+                            id: (previous?.id ?? 0) + 1,
+                            person: row.employeeRecordId,
+                          }));
+                          setOpen(true);
+                        }}
+                      >
+                        Regel ändern
+                      </Button>
+                    </ListRow>
+                  );
+                })}
+              </div>
+              {draft && employee && (
+                <EmployeeRuleDialog
+                  key={draft.id}
                   employee={employee}
-                  policies={settings.policies}
+                  policies={[first, ...others]}
                   today={today}
-                  layout={layout}
+                  open={open}
+                  onOpenChange={setOpen}
                 />
-              ))
-            }
-          />
-        )}
-      </CardContent>
-    </Card>
+              )}
+            </>
+          ),
+      }}
+    />
   );
 }
 
@@ -329,6 +347,7 @@ export function PendingTimeAccountAdjustments({
 }) {
   return (
     <Section
+      density="form"
       title="Offene Freigaben"
       count={pendingAdjustments.length}
       state={{

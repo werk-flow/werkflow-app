@@ -75,13 +75,4 @@ export function TimePeriodDetailSkeleton() {
   );
 }
 
-export function TimeAccountSettingsSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      <SubpageTitle />
-      <Skeleton className="h-44 w-full rounded-lg" />
-      <Skeleton className="h-40 w-full rounded-lg" />
-      <Skeleton className="h-40 w-full rounded-lg" />
-    </div>
-  );
-}
+export { TimeAccountSettingsSkeleton } from './time-account-settings-skeleton';

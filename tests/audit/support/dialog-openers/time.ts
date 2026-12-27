@@ -12,6 +12,7 @@ import {
 import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedSicknessReport } from '../../../golden/support/db/sickness';
 import {
+  confirmP123DefaultPolicy,
   seedApprovedManualInterval,
   seedPendingManualInterval,
 } from '../../../golden/support/db/time-tracking';
@@ -56,6 +57,8 @@ import {
 } from '../../../golden/support/steps/time-clock';
 import {
   openingDateDialog,
+  employeeRuleButton,
+  createExceptionTimePolicy,
   timeAccountAdjustmentDialog,
   timeAccountCorrectionButton,
 } from '../../../golden/support/steps/time-accounts';
@@ -299,6 +302,25 @@ export const TIME_OPENERS = {
       return approveAllTimeEntriesButton(context.page);
     },
     layer: approveAllTimeEntriesConfirmation,
+  },
+  'time.employee-rule': {
+    trigger: async ({ page, world, businessDate }) => {
+      const settings = timeAccountSettings(page);
+      await surfaceFixture(world, 'time.employee-rule', async () => {
+        await confirmP123DefaultPolicy({
+          organizationId: world.orgId,
+          actorUserId: world.users.admin.id,
+          effectiveFrom: businessDate,
+        });
+        const name = worldName('Ausnahmeregel', world.runId);
+        await createExceptionTimePolicy(settings, { name, validFrom: businessDate });
+        await expect(settings.getByRole('heading', { name, exact: true })).toBeVisible();
+        return name;
+      });
+      return enabled(employeeRuleButton(settings, employeeName(world)));
+    },
+    layer: (page) =>
+      page.getByRole('dialog').filter({ has: page.getByRole('group', { name: /^Regel für / }) }),
   },
   'time.account-adjustment': {
     trigger: (context) => timeAccountCorrection(context, 'correctAccount'),

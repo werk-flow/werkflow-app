@@ -31,9 +31,13 @@ import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-butto
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
+import { ContractPathname } from './service-boundaries';
+import { holdWrite } from './held-write-boundary';
+import { TimeAccountSettingsContent } from '@/components/zeiterfassung/time-account-settings';
+import { payrollCodesByKey } from '@/lib/time-accounts/payroll-mapping';
+import { TimeAreaFrame, TimeAreaTabs } from '@/components/zeiterfassung/time-area-frame';
 import {
-  EmployeeTimePolicyAssignmentCard,
+  EmployeeTimePolicyAssignments,
   PendingTimeAccountAdjustments,
 } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
@@ -87,6 +91,8 @@ const FEEDBACK_FIXTURES = [
   'time-account-bulk-opening',
   'time-account-approvals',
   'time-account-individual-rule',
+  'time-rules-admin',
+  'time-rules-buero',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -209,7 +215,7 @@ const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   employeeCount: 1,
   openAccountCount: 1,
   payrollMapping: null,
-  payrollCodes: {},
+  payrollCodes: payrollCodesByKey(null),
   suggestedStartDate: '2026-09-01',
   missingAccounts: [],
   employees: [
@@ -218,6 +224,31 @@ const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   accounts: [],
   pendingAdjustments: [],
 };
+
+function RulesHost({ isAdmin }: { isAdmin: boolean }) {
+  const office = { isAdmin, canProposeAdjustments: true, canManage: true, managementReadFailed: false };
+  const [access, setAccess] = useState(() => Promise.resolve(office));
+  const [path, setPath] = useState('/zeiterfassung/zeitkonto');
+  return (
+    <ContractPathname value={path}>
+      <div
+        onClickCapture={(event) => {
+          if (!(event.target instanceof HTMLAnchorElement)) return;
+          event.preventDefault();
+          setPath(event.target.pathname);
+          setAccess(holdWrite('access', null).then(() => ({ ...office, canManage: false })));
+        }}
+      >
+        <TimeAreaFrame nav={<TimeAreaTabs access={access} />}>
+          <TimeAccountSettingsContent
+            access={office}
+            settings={{ ...ONE_EXCEPTION_RULE, accounts: window.uiContractTimeAccounts }}
+          />
+        </TimeAreaFrame>
+      </div>
+    </ContractPathname>
+  );
+}
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -680,8 +711,11 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TimeAccountBulkOpeningHost />;
     case 'time-account-approvals':
       return <TimeAccountApprovalsHost />;
+    case 'time-rules-admin':
+    case 'time-rules-buero':
+      return <RulesHost isAdmin={name === 'time-rules-admin'} />;
     case 'time-account-individual-rule':
-      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
+      return <EmployeeTimePolicyAssignments settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':

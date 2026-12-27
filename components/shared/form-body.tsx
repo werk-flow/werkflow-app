@@ -49,14 +49,14 @@ type SingleSubmit = Submit & {
   blockedReason?: string;
   choices?: never;
 };
-type SubmitChoice = { label: string; value: string };
+type SubmitChoice = { label: string; value: string; selected?: boolean };
 /** The form ends in a choice: outlined buttons, each sending its own value. Enter sends none of them. */
 type ChoiceSubmit = {
   /** Names the buttons as a group. */
   label: string;
   /** The form field that carries the pressed button's value. */
   name: string;
-  choices: readonly [SubmitChoice, SubmitChoice, SubmitChoice?];
+  choices: readonly [SubmitChoice, ...SubmitChoice[]];
   pending: boolean;
   /** The value being sent: its button is busy, the others wait. */
   pendingValue: string | null;
@@ -96,7 +96,7 @@ export type FormGroupProps<Id extends string = string> = {
   id: Id;
   /** Names the form and heads its first section, unless that section has a title of its own. */
   title: string;
-  description?: string;
+  description?: ReactNode;
   state: GroupState;
   /** The group's own failed refresh: its content stays and turns inert, the other groups stay usable. */
   stale?: Edit['stale'];
@@ -226,14 +226,19 @@ function ChoiceButtons({
   submit: ChoiceSubmit;
   look: ComponentProps<typeof FormActions>['look'];
 }) {
-  const choices = submit.choices.filter((choice) => choice !== undefined);
+  const { choices } = submit;
+  const variable = choices.some((choice) => choice.selected !== undefined);
   return (
     <div
       role="group"
       aria-label={submit.label}
-      className={cn('grid gap-2', choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
+      className={cn(
+        'grid gap-2',
+        choices.length > 1 && (choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'),
+        variable && 'min-w-0 max-h-48 overflow-y-auto p-1',
+      )}
     >
-      {choices.map(({ label, value }) => {
+      {choices.map(({ label, value, selected }) => {
         const pressedPending = submit.pending && submit.pendingValue === value;
         return (
           <Button
@@ -242,12 +247,14 @@ function ChoiceButtons({
             name={submit.name}
             value={value}
             {...look}
-            variant="outline"
+            size={variable ? 'choice' : look.size}
+            aria-pressed={selected}
+            variant={selected ? 'selected' : 'outline'}
             style={pressedPending ? PENDING_CHOICE_PADDING : undefined}
             pending={pressedPending}
             disabled={submit.pending}
           >
-            {label}
+            {variable ? <span className="min-w-0 wrap-anywhere">{label}</span> : label}
           </Button>
         );
       })}
@@ -364,7 +371,7 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
  * The group's heading: its title, or its first section's own, with the description right below. Both are
  * known before the read answers, so they are words in every state.
  */
-function GroupHeading({ title, description }: { title: string; description: string | undefined }) {
+function GroupHeading({ title, description }: { title: string; description: ReactNode }) {
   return (
     <div className="mb-3.5">
       <SectionTitle as="h2" className="text-foreground">

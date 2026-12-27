@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AreaFormGroup } from '@/components/shared/area-form';
 import { DatePicker } from '@/components/ui/date-picker';
 import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
@@ -343,36 +343,41 @@ export function MissingTimeAccountsCard({
   // Kept here: the form goes when another session opens the last account, the refusal of this one stays.
   const [error, setError] = useState<string | null>(null);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Zeitkonten</CardTitle>
-        <CardDescription>
+    <AreaFormGroup
+      title="Zeitkonten"
+      description={
+        <>
           {settings.openAccountCount} von {settings.employeeCount} Zeitkonten sind eröffnet. Ein Monat umfasst
           jede Person, die in ihm beschäftigt ist: Eintritt spätestens an seinem letzten Tag, Austritt
           frühestens an seinem ersten. Jeder Anfangssaldo wird mit Datum und Grund ausdrücklich bestätigt.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {settings.missingAccounts.length === 0 ? (
-          <div>
-            <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
-            <ErrorText className="mt-2">{error}</ErrorText>
+        </>
+      }
+      state={{
+        kind: 'read',
+        content: (
+          <div className="space-y-5">
+            {settings.missingAccounts.length === 0 ? (
+              <div>
+                <p className="text-sm text-muted-foreground">Alle Zeitkonten sind eröffnet.</p>
+                <ErrorText className="mt-2">{error}</ErrorText>
+              </div>
+            ) : (
+              <OpenTimeAccountsForm
+                missingAccounts={settings.missingAccounts}
+                suggestedStartDate={settings.suggestedStartDate}
+                error={error}
+                onError={setError}
+              />
+            )}
+            <TimeAccountList
+              accounts={settings.accounts}
+              today={today}
+              suggestedStartDate={settings.suggestedStartDate}
+              isAdmin
+            />
           </div>
-        ) : (
-          <OpenTimeAccountsForm
-            missingAccounts={settings.missingAccounts}
-            suggestedStartDate={settings.suggestedStartDate}
-            error={error}
-            onError={setError}
-          />
-        )}
-        <TimeAccountList
-          accounts={settings.accounts}
-          today={today}
-          suggestedStartDate={settings.suggestedStartDate}
-          isAdmin
-        />
-      </CardContent>
-    </Card>
+        ),
+      }}
+    />
   );
 }
