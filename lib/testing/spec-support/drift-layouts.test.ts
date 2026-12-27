@@ -355,6 +355,7 @@ test('desktop field actions stay in the header and links in facts, with both wor
     { header: ['quick'], facts: ['next'] },
   ] as const)
     expect(problems({ inside })).toContain('1920 px: next belongs in header and quick in facts');
+  expect(problems({ components: field[1280].components ?? {} })).toContain('1920 px: side needs a button');
   expect(problems({ docked: ['next'] })).toContain('1920 px: no field region docks on desktop');
   expect(problems({ components: { next: ['button'] } })).toContain('1920 px: quick needs a button');
   expect(layoutProblems(fieldRecordLayout('no-step'), 'employee-auftrag')).toContain(
