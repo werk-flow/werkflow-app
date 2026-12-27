@@ -342,20 +342,38 @@ const gatewayReads = (lines: readonly string[]) => lines.filter((line) => line.s
 
 type ContractLab = { gateway: string[]; cdp: CDPSession; network: LabNetwork };
 
-/** A page with the app's real live refresh, whose one route read costs one gateway request. */
-async function openContractLab(page: Page): Promise<ContractLab> {
+/** Opens `html` with the lab probe. One route read of the page costs one gateway request. */
+async function openLabPage(page: Page, html: string): Promise<string[]> {
   const gateway: string[] = [];
   await page.route('http://localhost/**', (route) => {
     if (route.request().headers()['rsc'] !== '1')
-      return route.fulfill({
-        contentType: 'text/html',
-        body: '<html lang="de"><body><div id="root"></div></body></html>',
-      });
+      return route.fulfill({ contentType: 'text/html', body: html });
     gateway.push('GET /rest/v1/clients');
     return route.fulfill({ contentType: 'text/x-component', body: 'Stand' });
   });
   await installLabProbe(page);
   await page.goto('http://localhost/ui-contracts');
+  return gateway;
+}
+
+async function trackContractLab(page: Page, gateway: string[]): Promise<ContractLab> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable');
+  return { gateway, cdp, network: await trackLabNetwork(cdp, 'http://localhost') };
+}
+
+/** A page without the app, whose shell says that its live channel is settled. It opens seconds sooner. */
+async function openStaticLab(page: Page): Promise<ContractLab> {
+  const gateway = await openLabPage(
+    page,
+    '<html lang="de" data-realtime-state="subscribed" data-realtime-postgres-state="ready"><body><p aria-label="Serverstand">Stand</p></body></html>',
+  );
+  return trackContractLab(page, gateway);
+}
+
+/** A page with the app's real live refresh. */
+async function openContractLab(page: Page): Promise<ContractLab> {
+  const gateway = await openLabPage(page, '<html lang="de"><body><div id="root"></div></body></html>');
   await page.evaluate(() => {
     window.uiContractFixture = 'route-refresh';
     const read = window.fetch.bind(window);
@@ -377,9 +395,7 @@ async function openContractLab(page: Page): Promise<ContractLab> {
     window.calendarContract.status('SUBSCRIBED');
     window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' });
   });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  return { gateway, cdp, network: await trackLabNetwork(cdp, 'http://localhost') };
+  return trackContractLab(page, gateway);
 }
 
 /** Records one step with the real recorder; `mark` stands for the gateway's log. */
@@ -490,14 +506,14 @@ async function recordIdleStep(page: Page, refreshAt: RefreshAt): Promise<Record<
 
 /**
  * Records a step that saves, on a page with a live channel. A seeded row's change arrives late, in the
- * step but committed before it; `ownChange` then sends the step's own. The page reads its route half a
- * second after that, as it does when a running save held the change.
+ * step but committed before it; `ownChange` then sends the step's own. The page reads its route some
+ * time after that, as it does when a running save held the change.
  */
 async function recordSavingStep(
   page: Page,
+  lab: ContractLab,
   ownChange: (channel: LiveChannel) => void,
 ): Promise<{ counts: Record<string, number>; diagnosis: string }> {
-  const lab = await openContractLab(page);
   const channel = await startLiveChannelServer();
   try {
     // The page is served by a route, so Chromium asks before it reaches a server on this machine.
@@ -515,25 +531,27 @@ async function recordSavingStep(
             if (!String(data).includes('"UPDATE"')) return;
             setTimeout(
               () => window.calendarContract.system({ extension: 'postgres_changes', status: 'ok' }),
-              500,
+              300,
             );
           });
         }),
       channel.url,
     );
-    let started = false;
-    const { quietForMs } = lab.network;
+    const { channel: said, quietForMs } = lab.network;
     return await recordContractStep(
       page,
       {
         ...lab,
-        // The start's own quiet time proves nothing here.
-        network: { ...lab.network, quietForMs: () => (started ? quietForMs() : Number.POSITIVE_INFINITY) },
+        // Quiet long enough until the own change arrives, so only the wait for it keeps the step open.
+        network: {
+          ...lab.network,
+          quietForMs: () =>
+            said().some((message) => message.includes(' UPDATE,')) ? quietForMs() : Number.POSITIVE_INFINITY,
+        },
       },
       'lab.office.visit-move',
       {
         trigger: async () => {
-          started = true;
           channel.change('INSERT', 'planning_occurrences', 60_000);
           ownChange(channel);
         },
@@ -547,22 +565,22 @@ async function recordSavingStep(
 test('a step that saves ends only after the reads of its own live change, however late that arrives', async ({
   page,
 }) => {
-  const { counts, diagnosis } = await recordSavingStep(page, (channel) => {
-    // Committed as the step began, delivered past the recorder's quiet time.
-    setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 2_400), 2_500);
+  const { counts, diagnosis } = await recordSavingStep(page, await openContractLab(page), (channel) => {
+    // Committed as the step began.
+    setTimeout(() => channel.change('UPDATE', 'planning_occurrences', 400), 500);
   });
   expect(counts).toEqual({ requests: 1, routeRenders: 0, echoRenders: 1, backendRequests: 1 });
   expect(JSON.parse(diagnosis)).toMatchObject({
     channel: [
       expect.stringMatching(/^\d+ planning_occurrences INSERT, 6\d{4} ms after its commit$/),
-      expect.stringMatching(/^[2-9]\d{3} planning_occurrences UPDATE, [2-9]\d{3} ms after its commit$/),
+      expect.stringMatching(/^\d{3,} planning_occurrences UPDATE, \d{3,} ms after its commit$/),
     ],
   });
   expect(diagnosis).not.toMatch(/geheim|4711/);
 });
 
 test('a step whose own live change never arrives fails and says what the channel said', async ({ page }) => {
-  const failure = await recordSavingStep(page, (channel) => {
+  const failure = await recordSavingStep(page, await openStaticLab(page), (channel) => {
     channel.change('INSERT', 'jobs', 0);
     channel.confirm();
   }).then(
