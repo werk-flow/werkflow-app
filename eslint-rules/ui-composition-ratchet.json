@@ -210,7 +210,6 @@
     "components/angebote/leistungen/leistung-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/leistungen/leistung-price-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/leistungen/leistung-price-dialog.tsx:0de689f68bec35cf:2",
-    "components/angebote/offer-header-dialog.tsx:0de689f68bec35cf:1",
     "components/angebote/offer-skonto-tier-fields.tsx:0de689f68bec35cf:1",
     "components/arbeitsvorlagen/work-template-capabilities-editor.tsx:87e86ce38eafb01f:1",
     "components/arbeitsvorlagen/work-template-editor-dialog.tsx:87e86ce38eafb01f:1",
@@ -310,9 +309,7 @@
     "components/zeiterfassung/time-correction-dialog-timeline.tsx:5b74312de4e4f715:1",
     "components/zeiterfassung/time-correction-requests-card.tsx:757071a1d1c4a86b:1",
     "components/zeiterfassung/time-correction-requests.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1",
-    "components/zeiterfassung/vacation-approvals-cards.tsx:cbfbc7f8472e257e:1",
-    "components/zeiterfassung/vacation-approvals.tsx:5b74312de4e4f715:1"
+    "components/zeiterfassung/time-period-findings.tsx:87e86ce38eafb01f:1"
   ],
   "nestedCards": []
 }

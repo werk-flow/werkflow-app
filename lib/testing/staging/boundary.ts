@@ -1,7 +1,5 @@
-// The staging journey kit's browser boundary (.claude/skills/staging-journey/SKILL.md). A journey's
-// browser reaches staging, DEV, Stripe's sandbox Checkout and staging's signed billing downloads only, and the Vercel bypass reaches
-// staging's host only: the kit's route asks these functions about every request and every redirect
-// hop before it is sent (Tier 1).
+// Check each request and redirect before sending it (.claude/skills/staging-journey/SKILL.md,
+// Tier 1). Only the staging app receives the Vercel bypass.
 
 /** Staging: the branch alias of `main` (docs/technical/environments.md, "Vercel"). */
 export const STAGING_ORIGIN = 'https://werkflow-app-git-main-werkflows-projects.vercel.app';
@@ -11,7 +9,7 @@ const SANDBOX_CHECKOUT = /^https:\/\/checkout\.stripe\.com\/(?:[a-z]+\/)*cs_test
 
 /**
  * A signed R2 download of a WerkFlow invoice original, which the billing page opens as its PDF button's
- * page (lib/storage/r2.ts, `createWerkflowBillingDownloadUrl`): DEV's EU bucket `werkflow-documents-dev`
+ * page (lib/storage/r2.ts, `createWerkflowBillingDownloadUrl`): staging's EU bucket `werkflow-documents-dev`
  * (docs/technical/environments.md), never PROD's, the original's key
  * `werkflow-billing/invoices/<Stripe invoice>/<sha256>.pdf` (lib/werkflow-billing/issue-invoice.ts) and
  * a SigV4 signature only staging's server can make. The R2 account id is server configuration the kit
@@ -33,10 +31,10 @@ const STRIPE_SANDBOX_ASSET_HOSTS =
   /^(?:[a-z0-9-]+\.)*(?:stripe\.com|stripe\.network|stripecdn\.com|hcaptcha\.com)$/;
 
 /**
- * `staging`: a request to staging, which carries the bypass. `elsewhere`: a request to DEV's Supabase
- * project or, from a frame or a script, to Stripe's sandbox Checkout hosts, without the bypass.
- * `refused`: everything else, PROD included, and a page outside staging except a sandbox Checkout or a
- * signed billing download the app sent the journey to. A journey that needs another origin adds it here, with a test.
+ * Only the staging app (`staging`) gets the bypass. `elsewhere` allows staging's Supabase
+ * project and sandbox Checkout assets without it. Only sandbox Checkout and signed billing
+ * downloads can open as pages outside the app. Refuse everything else, including production.
+ * Add any new origin here with a test.
  */
 export type RequestVerdict = 'staging' | 'elsewhere' | 'refused';
 
