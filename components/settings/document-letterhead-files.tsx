@@ -2,12 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import {
+  FILE_SLOTS,
+  FIRST_PAGE_MISSING,
+  FileSlotFrame,
+  FileSlots,
+  type FileSlot,
+} from '@/components/settings/document-parts';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { FileInput } from '@/components/ui/file-input';
-import { InlinePending } from '@/components/ui/inline-pending';
+import { FileInput, useFileDrop } from '@/components/ui/file-input';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import type { ActionResult } from '@/lib/action-result';
@@ -18,6 +22,7 @@ import {
   type StoredCompanyFile,
 } from '@/lib/company-profile/profile';
 import { uploadCompanyFile } from '@/lib/company-profile/upload-client';
+import { uploadRuleFailure } from '@/lib/storage/upload-rules';
 
 const FILE_FAILURES = {
   not_authorized: 'Nur Admins und das Büro können Logo und Briefpapier ändern.',
@@ -28,32 +33,10 @@ const FILE_FAILURES = {
   file_unreadable:
     'Die Datei lässt sich nicht lesen. Speichere sie neu als PNG, JPG oder PDF und lade sie noch einmal hoch.',
   file_missing: 'Die Datei ist nicht vollständig angekommen. Lade sie noch einmal hoch.',
-  stationery_first_missing: 'Lade zuerst das Briefpapier für die erste Seite hoch.',
+  stationery_first_missing: FIRST_PAGE_MISSING,
+  several_files: 'Bitte wähle nur eine Datei aus.',
   file_changed: 'Jemand hat die Datei inzwischen geändert. Lade die Seite neu und prüf sie noch einmal.',
 } satisfies Record<string, string>;
-
-type FileRow = { kind: CompanyFileKind; label: string; description: string; types: string };
-
-const FILE_ROWS: readonly FileRow[] = [
-  {
-    kind: 'logo',
-    label: 'Logo',
-    description: 'Steht oben rechts im Briefkopf, wenn kein Briefpapier hinterlegt ist.',
-    types: 'PNG oder JPG, höchstens 2 MB',
-  },
-  {
-    kind: 'stationery_first',
-    label: 'Briefpapier erste Seite',
-    description: 'Liegt unter der ersten Seite jedes Angebots.',
-    types: 'PDF, PNG oder JPG im Format A4, höchstens 5 MB',
-  },
-  {
-    kind: 'stationery_following',
-    label: 'Briefpapier Folgeseiten',
-    description: 'Liegt unter jeder weiteren Seite. Ohne bleiben die Folgeseiten weiß.',
-    types: 'PDF, PNG oder JPG im Format A4, höchstens 5 MB',
-  },
-];
 
 const TYPE_LABELS: Record<string, string> = {
   'application/pdf': 'PDF',
@@ -62,9 +45,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 /**
- * A row's upload or removal and what it shows: a banner when it succeeds, the
- * reason on the row when it fails. The row of another organization unmounts
- * on a switch, so a late result of that row shows nowhere.
+ * A slot's upload or removal and what it shows: a banner when it succeeds, the
+ * reason in the slot when it fails. The slot of another organization unmounts
+ * on a switch, so a late result of that slot shows nowhere.
  */
 function useFileTask() {
   const { showBanner } = useBanner();
@@ -107,90 +90,93 @@ function useRemovalKey(): (files: readonly (string | null)[]) => string {
   };
 }
 
-function LetterheadFileRow({
-  row,
+function LetterheadFile({
+  slot,
   organizationId,
   stored,
   alsoRemoves,
   blockedBy,
 }: {
-  row: FileRow;
+  slot: FileSlot;
   organizationId: string;
   stored: StoredCompanyFile | null;
-  /** The following pages' file a removal of this row removes too, or null. */
+  /** The following pages' file a removal of this slot removes too, or null. */
   alsoRemoves: StoredCompanyFile | null;
-  /** Why the row cannot take a file yet, or null. */
+  /** Why the slot cannot take a file yet, or null. */
   blockedBy: string | null;
 }) {
   const { perform, isPending, failure } = useFileTask();
   const removalKey = useRemovalKey();
+  const rule = COMPANY_FILE_RULES[slot.kind];
 
-  const status = stored ? `Hinterlegt (${TYPE_LABELS[stored.mimeType] ?? 'Datei'})` : 'Noch nicht hinterlegt';
-  const label = (
-    <span className="flex items-center gap-2">
-      {row.label}
-      <InlinePending active={isPending} label={`${row.label} wird gespeichert`} />
-    </span>
-  );
-  const description = (
-    <>
-      {row.description} {status} · {row.types}
-      {blockedBy && <span className="block">{blockedBy}</span>}
-    </>
-  );
+  const upload = (files: readonly File[]) =>
+    void perform(
+      async () => {
+        const [file] = files;
+        if (!file || files.length > 1) return { success: false, error: 'several_files' };
+        const refusal = uploadRuleFailure(rule, file.type, file.size);
+        if (refusal) return { success: false, error: refusal };
+        return uploadCompanyFile(organizationId, slot.kind, file, stored?.storagePath ?? null);
+      },
+      `${slot.label} wurde gespeichert.`,
+      `${slot.label} konnte nicht gespeichert werden. Versuch es noch einmal.`,
+    );
+  // Only an empty slot takes a dropped file: over a stored one, a slip would replace the stationery. The
+  // others refuse it, so the browser does not open the file in place of the page and its unsaved details.
+  const { over, handlers } = useFileDrop({
+    onFiles: upload,
+    disabled: isPending || stored !== null || blockedBy !== null,
+  });
+
   return (
-    <div className="py-4 first:pt-0 last:pb-0">
-      <Field label={label} description={description} error={failure ?? undefined}>
-        {blockedBy ? null : (
-          <div className="flex flex-wrap gap-2">
-            <FileInput
-              buttonLabel={stored ? 'Ersetzen' : 'Hochladen'}
-              fileName={null}
-              accept={COMPANY_FILE_RULES[row.kind].mimeTypes.join(',')}
-              disabled={isPending}
-              onSelect={(file) => {
-                if (!file) return;
-                void perform(
-                  () => uploadCompanyFile(organizationId, row.kind, file, stored?.storagePath ?? null),
-                  `${row.label} wurde gespeichert.`,
-                  `${row.label} konnte nicht gespeichert werden. Versuch es noch einmal.`,
-                );
-              }}
-            />
-            {stored && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending}
-                onClick={() =>
-                  void perform(
-                    () =>
-                      removeCompanyDocumentFile({
-                        organizationId,
-                        kind: row.kind,
-                        expectedStoragePath: stored.storagePath,
-                        expectedFollowingStoragePath: alsoRemoves?.storagePath ?? null,
-                        attemptKey: removalKey([stored.storagePath, alsoRemoves?.storagePath ?? null]),
-                      }),
-                    `${row.label} wurde entfernt.`,
-                    `${row.label} konnte nicht entfernt werden. Versuch es noch einmal.`,
-                  )
-                }
-              >
-                Entfernen
-              </Button>
-            )}
-          </div>
-        )}
-      </Field>
-    </div>
+    <FileSlotFrame
+      slot={slot}
+      status={stored ? `Hinterlegt (${TYPE_LABELS[stored.mimeType] ?? 'Datei'})` : undefined}
+      blockedBy={blockedBy}
+      pending={isPending}
+      error={failure}
+      drop={handlers}
+    >
+      <FileInput
+        buttonLabel={stored ? 'Ersetzen' : 'Hochladen'}
+        fileName={null}
+        accept={rule.mimeTypes.join(',')}
+        disabled={isPending}
+        drop={stored ? undefined : { words: 'Datei hierher ziehen oder', over }}
+        onSelect={(file) => {
+          if (file) upload([file]);
+        }}
+      />
+      {stored && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isPending}
+          onClick={() =>
+            void perform(
+              () =>
+                removeCompanyDocumentFile({
+                  organizationId,
+                  kind: slot.kind,
+                  expectedStoragePath: stored.storagePath,
+                  expectedFollowingStoragePath: alsoRemoves?.storagePath ?? null,
+                  attemptKey: removalKey([stored.storagePath, alsoRemoves?.storagePath ?? null]),
+                }),
+              `${slot.label} wurde entfernt.`,
+              `${slot.label} konnte nicht entfernt werden. Versuch es noch einmal.`,
+            )
+          }
+        >
+          Entfernen
+        </Button>
+      )}
+    </FileSlotFrame>
   );
 }
 
 /**
  * Logo and stationery: each uploads straight to storage and replaces the
- * stored file the row shows. The rows belong to one organization and start
- * anew for another.
+ * stored file the slot shows. The page mounts anew for another organization.
  */
 export function DocumentLetterheadFiles({
   organizationId,
@@ -200,30 +186,19 @@ export function DocumentLetterheadFiles({
   files: Record<CompanyFileKind, StoredCompanyFile | null>;
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Logo und Briefpapier</CardTitle>
-        <CardDescription>
-          Mit Briefpapier druckt WerkFlow keinen eigenen Briefkopf und keinen Fuß, denn beides steht auf
-          deinem Briefpapier.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="divide-y">
-        {FILE_ROWS.map((row) => (
-          <LetterheadFileRow
-            key={`${organizationId}:${row.kind}`}
-            row={row}
-            organizationId={organizationId}
-            stored={files[row.kind]}
-            alsoRemoves={row.kind === 'stationery_first' ? files.stationery_following : null}
-            blockedBy={
-              row.kind === 'stationery_following' && !files.stationery_first
-                ? 'Lade zuerst das Briefpapier für die erste Seite hoch.'
-                : null
-            }
-          />
-        ))}
-      </CardContent>
-    </Card>
+    <FileSlots>
+      {FILE_SLOTS.map((slot) => (
+        <LetterheadFile
+          key={slot.kind}
+          slot={slot}
+          organizationId={organizationId}
+          stored={files[slot.kind]}
+          alsoRemoves={slot.kind === 'stationery_first' ? files.stationery_following : null}
+          blockedBy={
+            slot.kind === 'stationery_following' && !files.stationery_first ? FIRST_PAGE_MISSING : null
+          }
+        />
+      ))}
+    </FileSlots>
   );
 }

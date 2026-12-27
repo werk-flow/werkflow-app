@@ -248,6 +248,7 @@ const PAGE_FRAMES = new Set<string>([
   '/einstellungen/profil',
   '/einstellungen/auftraege-projekte',
   '/einstellungen/organisation',
+  '/einstellungen/dokumente',
   '/einstellungen/buchhaltung',
 ]);
 

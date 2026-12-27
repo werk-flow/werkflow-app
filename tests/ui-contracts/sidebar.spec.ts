@@ -256,6 +256,19 @@ for (const role of Constants.public.Enums.org_role) {
     await openSettings(page, role, 1280, ACCOUNT_PATH);
     const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
     await expect(column).toHaveCSS('width', '224px');
+    const wrapped = await column.getByRole('link').evaluateAll((links) =>
+      links
+        .filter((link) => {
+          const label = link.querySelector('span');
+          if (!label) throw new Error('Missing settings label');
+          return (
+            label.clientHeight > parseFloat(getComputedStyle(label).lineHeight) ||
+            label.scrollWidth > label.clientWidth
+          );
+        })
+        .map((link) => link.getAttribute('aria-label')),
+    );
+    expect(wrapped, 'Every settings label fits one line').toEqual([]);
     await expect(column.getByRole('link')).toHaveCount(role === 'admin' ? 15 : role === 'buero' ? 13 : 4);
     await expect(column.getByRole('link', { name: ACCOUNT })).toHaveAttribute('aria-current', 'page');
     const people = column.getByRole('link', { name: 'Mitarbeiter', exact: true });
@@ -398,6 +411,7 @@ for (const [name, loadedControl] of [
   [JOBS, 'Ansicht speichern'],
   ['Organisation', 'Organisation speichern'],
   ['Profil', 'Profil speichern'],
+  ['Dokumente & Briefpapier', 'Angaben speichern'],
 ] as const)
   for (const width of [375, 1280, 1920]) {
     test(`„${name}“ draws its own title and keeps the navigation in place at ${width} px`, async ({
@@ -864,6 +878,19 @@ test('an unsaved name in the profile survives a visit to another settings page a
   await expect(title).toHaveText('Aufträge');
   await page.goBack();
   await expect(firstName).toHaveValue('Marlene');
+});
+
+test('the office keeps its company details draft on return from another settings page', async ({ page }) => {
+  await openSettings(page, 'buero', 1280, '/einstellungen/dokumente', 'section', 'Firmenangaben');
+  const city = page.getByLabel('Ort', { exact: true });
+  await city.fill('Sonnenstadt');
+  await page
+    .getByRole('complementary', { name: 'Einstellungsbereiche' })
+    .getByRole('link', { name: ACCOUNT })
+    .click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await page.goBack();
+  await expect(city).toHaveValue('Sonnenstadt');
 });
 
 test('Büro reads the organization and is offered neither a save, the switch nor the deletion', async ({

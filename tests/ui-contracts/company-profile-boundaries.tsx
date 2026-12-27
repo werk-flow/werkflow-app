@@ -1,89 +1,101 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 
-import { DocumentCompanyProfileForm } from '@/components/settings/document-company-profile-form';
-import { DocumentLetterheadFiles } from '@/components/settings/document-letterhead-files';
-import { DocumentSamplePreview } from '@/components/settings/document-sample-preview';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { EMPTY_COMPANY_PROFILE_DETAILS, type CompanyProfileDetails } from '@/lib/company-profile/profile';
+import {
+  EMPTY_COMPANY_PROFILE_DETAILS,
+  type CompanyDocumentProfile,
+  type StoredCompanyFile,
+} from '@/lib/company-profile/profile';
 
-// The Dokumente settings as the page renders them, for two organizations
-// whose profiles have the same version. „Organisation wechseln“ stands in for
-// the route's refresh after the active organization changed, „Briefpapier
-// entfernen“ for the refresh after another tab removed the first page's
-// stationery, which keeps the version.
+// Einstellungen → Dokumente & Briefpapier for two organizations whose
+// profiles have the same version. The buttons above the page stand in for the
+// route's refresh: „Organisation wechseln“ after the active organization
+// changed, „Erste Seite weg“ and „Anderes Logo“ after another session changed
+// a file, which keeps the version, „Neue Version“ after a save, and „Lesen
+// scheitert“ for a refresh whose read failed, until it is pressed again.
 const ORGANIZATION_A = 'contract-organization-a';
 const ORGANIZATION_B = 'contract-organization-b';
-type ContractOrganization = typeof ORGANIZATION_A | typeof ORGANIZATION_B;
-const PROFILES: Record<ContractOrganization, CompanyProfileDetails> = {
-  [ORGANIZATION_A]: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Sonnenberg GmbH' },
-  [ORGANIZATION_B]: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: 'Haustechnik Lindenhof GmbH' },
+const COMPANY_NAMES = {
+  [ORGANIZATION_A]: 'Haustechnik Sonnenberg GmbH',
+  [ORGANIZATION_B]: 'Haustechnik Lindenhof GmbH',
 };
-const LOGO = { storagePath: `${ORGANIZATION_A}/briefpapier/contract-logo/logo`, mimeType: 'image/png' };
-/** The logo another session uploaded in place of the first. */
-const OTHER_LOGO = {
-  storagePath: `${ORGANIZATION_A}/briefpapier/contract-other-logo/logo`,
+
+const fileOf = (name: string): StoredCompanyFile => ({
+  storagePath: `${ORGANIZATION_A}/briefpapier/${name}`,
   mimeType: 'image/png',
-};
+});
+type Files = CompanyDocumentProfile['files'];
+const NO_FILES: Files = { logo: null, stationery_first: null, stationery_following: null };
 
-function useContractOrganization() {
-  const [organizationId, setOrganizationId] = useState<ContractOrganization>(ORGANIZATION_A);
-  const switchButton = (
-    <Button type="button" onClick={() => setOrganizationId(ORGANIZATION_B)}>
-      Organisation wechseln
-    </Button>
-  );
-  return { organizationId, switchButton };
-}
-
-export function CompanyProfileContractFixture(): React.JSX.Element {
-  const { organizationId, switchButton } = useContractOrganization();
-  const [stationery, setStationery] = useState(true);
+function DocumentSettingsFixture({ initialFiles }: { initialFiles: Files }): ReactElement {
+  const [organizationId, setOrganizationId] = useState<keyof typeof COMPANY_NAMES>(ORGANIZATION_A);
+  const [files, setFiles] = useState(initialFiles);
+  const [version, setVersion] = useState(3);
+  const [failed, setFailed] = useState(false);
+  const refreshes = {
+    'Organisation wechseln': () => {
+      setOrganizationId(ORGANIZATION_B);
+      setFiles(initialFiles.stationery_first ? initialFiles : NO_FILES);
+    },
+    'Erste Seite weg': () => setFiles({ ...files, stationery_first: null }),
+    'Anderes Logo': () => setFiles({ ...files, logo: fileOf('contract-other-logo/logo') }),
+    'Neue Version': () => setVersion(version + 1),
+    'Lesen scheitert': () => setFailed(!failed),
+  };
   return (
     <BannerProvider>
-      <main>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION_A,
+            name: COMPANY_NAMES[ORGANIZATION_A],
+            uniqueCode: ORGANIZATION_A,
+            role: 'buero',
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION_A}
+        initialActiveOrgCookieNeedsSync={false}
+      >
         <h1>Komponentenverträge</h1>
-        {switchButton}
-        <Button type="button" onClick={() => setStationery(false)}>
-          Briefpapier entfernen
-        </Button>
-        <DocumentCompanyProfileForm
-          organizationId={organizationId}
-          version={3}
-          details={PROFILES[organizationId]}
-          stationery={{ first: stationery, following: false }}
-        />
-      </main>
+        {Object.entries(refreshes).map(([name, refresh]) => (
+          <Button key={name} type="button" onClick={refresh}>
+            {name}
+          </Button>
+        ))}
+        <main>
+          <DocumentSettings
+            organizationId={organizationId}
+            profile={
+              failed
+                ? null
+                : {
+                    version,
+                    updatedAt: null,
+                    details: { ...EMPTY_COMPANY_PROFILE_DETAILS, companyName: COMPANY_NAMES[organizationId] },
+                    files,
+                  }
+            }
+          />
+        </main>
+      </OrganizationProvider>
     </BannerProvider>
   );
 }
 
-/**
- * The logo row and the Musterangebot: A has a logo, B has none, neither
- * profile was saved. „Anderes Logo“ stands in for the refresh after another
- * session uploaded a logo in place of A's.
- */
-export function CompanyLetterheadContractFixture(): React.JSX.Element {
-  const { organizationId, switchButton } = useContractOrganization();
-  const [logo, setLogo] = useState(LOGO);
+/** Both organizations have stationery for the first page. */
+export function CompanyProfileContractFixture(): ReactElement {
   return (
-    <BannerProvider>
-      <main>
-        <h1>Komponentenverträge</h1>
-        {switchButton}
-        <Button type="button" onClick={() => setLogo(OTHER_LOGO)}>
-          Anderes Logo
-        </Button>
-        <DocumentLetterheadFiles
-          organizationId={organizationId}
-          files={{
-            logo: organizationId === ORGANIZATION_A ? logo : null,
-            stationery_first: null,
-            stationery_following: null,
-          }}
-        />
-        <DocumentSamplePreview organizationId={organizationId} profileUpdatedAt={null} />
-      </main>
-    </BannerProvider>
+    <DocumentSettingsFixture
+      initialFiles={{ ...NO_FILES, stationery_first: fileOf('contract-first/stationery_first') }}
+    />
   );
+}
+
+/** A has a logo, B has none. */
+export function CompanyLetterheadContractFixture(): ReactElement {
+  return <DocumentSettingsFixture initialFiles={{ ...NO_FILES, logo: fileOf('contract-logo/logo') }} />;
 }
