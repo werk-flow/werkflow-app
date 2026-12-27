@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { CalendarDays, Repeat2 } from 'lucide-react';
 
+import { FormPair } from '@/components/shared/form-pair';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -69,8 +70,8 @@ export function PlanningEntryScheduleFields({
 }: PlanningEntryScheduleFieldsProps) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Datum" htmlFor="planning-date" required error={dateError}>
+      <FormPair>
+        <Field density="form" label="Datum" htmlFor="planning-date" required error={dateError}>
           <DatePicker
             ariaLabel="Datum des Termins"
             value={parseIsoLocalDate(date)}
@@ -82,7 +83,7 @@ export function PlanningEntryScheduleFields({
             }}
           />
         </Field>
-        <Field label="Zeitart" htmlFor="planning-time-kind">
+        <Field density="form" label="Zeitart" htmlFor="planning-time-kind">
           <Select
             value={timeKind}
             onValueChange={(value) => {
@@ -99,33 +100,25 @@ export function PlanningEntryScheduleFields({
             </SelectContent>
           </Select>
         </Field>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {timeKind === 'timed' ? (
-          <>
-            <Field label="Beginn" htmlFor="planning-time" required>
-              <TimeInput value={time} onChange={onTimeChange} />
-            </Field>
-            <Field label="Dauer" htmlFor="planning-duration" required>
-              <DurationHoursInput
-                id="planning-duration"
-                value={durationHours}
-                onChange={onDurationHoursChange}
-              />
-            </Field>
-          </>
-        ) : (
-          <Field label="Kalendertage" htmlFor="planning-days" required>
-            <QuantityStepper
-              id="planning-days"
-              min={1}
-              value={durationDays}
-              onChange={onDurationDaysChange}
+      </FormPair>
+      {timeKind === 'timed' ? (
+        <FormPair>
+          <Field density="form" label="Beginn" htmlFor="planning-time" required>
+            <TimeInput value={time} onChange={onTimeChange} />
+          </Field>
+          <Field density="form" label="Dauer" htmlFor="planning-duration" required>
+            <DurationHoursInput
+              id="planning-duration"
+              value={durationHours}
+              onChange={onDurationHoursChange}
             />
           </Field>
-        )}
-      </div>
+        </FormPair>
+      ) : (
+        <Field density="form" label="Kalendertage" htmlFor="planning-days" required>
+          <QuantityStepper id="planning-days" min={1} value={durationDays} onChange={onDurationDaysChange} />
+        </Field>
+      )}
     </>
   );
 }
@@ -158,8 +151,8 @@ function PlanningRecurrenceRhythm({
   'frequency' | 'onFrequencyChange' | 'interval' | 'onIntervalChange'
 >): React.JSX.Element {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Rhythmus" htmlFor="planning-frequency">
+    <FormPair>
+      <Field density="form" label="Rhythmus" htmlFor="planning-frequency">
         <Select
           value={frequency}
           onValueChange={(value) => {
@@ -177,7 +170,7 @@ function PlanningRecurrenceRhythm({
           </SelectContent>
         </Select>
       </Field>
-      <Field label="Alle" htmlFor="planning-interval">
+      <Field density="form" label="Alle" htmlFor="planning-interval">
         <div className="flex items-center gap-2">
           <QuantityStepper
             id="planning-interval"
@@ -191,7 +184,7 @@ function PlanningRecurrenceRhythm({
           </span>
         </div>
       </Field>
-    </div>
+    </FormPair>
   );
 }
 
@@ -213,8 +206,8 @@ function PlanningRecurrenceEnd({
   | 'onUntilDateChange'
 >): React.JSX.Element {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Field label="Ende" htmlFor="planning-end-mode">
+    <FormPair>
+      <Field density="form" label="Ende" htmlFor="planning-end-mode">
         <Select
           value={endMode}
           onValueChange={(value) => {
@@ -232,7 +225,7 @@ function PlanningRecurrenceEnd({
         </Select>
       </Field>
       {endMode === 'count' ? (
-        <Field label="Termine" htmlFor="planning-count">
+        <Field density="form" label="Termine" htmlFor="planning-count">
           <QuantityStepper
             id="planning-count"
             min={2}
@@ -241,7 +234,7 @@ function PlanningRecurrenceEnd({
           />
         </Field>
       ) : (
-        <Field label="Letztes Datum" htmlFor="planning-until">
+        <Field density="form" label="Letztes Datum" htmlFor="planning-until">
           <DatePicker
             ariaLabel="Letztes Datum der Serie"
             value={parseIsoLocalDate(untilDate)}
@@ -249,7 +242,7 @@ function PlanningRecurrenceEnd({
           />
         </Field>
       )}
-    </div>
+    </FormPair>
   );
 }
 
@@ -272,12 +265,12 @@ export function PlanningEntryRecurrenceFields({
 }: PlanningEntryRecurrenceFieldsProps) {
   return (
     <div className="space-y-3 border-t pt-4">
-      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
         <Checkbox checked={recurring} onCheckedChange={(checked) => onRecurringChange(checked === true)} />
         <Repeat2 className="size-4 text-muted-foreground" /> Wiederholen
       </label>
       {recurring && (
-        <div className="space-y-4 rounded-lg border bg-panel p-3">
+        <div className="space-y-4">
           <PlanningRecurrenceRhythm
             frequency={frequency}
             onFrequencyChange={onFrequencyChange}
@@ -287,12 +280,13 @@ export function PlanningEntryRecurrenceFields({
           {frequency === 'weekly' && (
             <div className="space-y-2">
               <Label id="planning-weekdays-label">Wochentage</Label>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="planning-weekdays-label">
+              <div className="flex flex-wrap gap-1" role="group" aria-labelledby="planning-weekdays-label">
                 {WEEKDAYS.map(([label, value]) => (
                   <Button
                     key={value}
                     type="button"
-                    size="cell"
+                    size="icon"
+                    label={label}
                     variant={weekdays.includes(value) ? 'selected' : 'outline'}
                     className="p-0"
                     aria-pressed={weekdays.includes(value)}

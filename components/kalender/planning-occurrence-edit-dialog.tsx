@@ -6,16 +6,7 @@ import { usePendingTask } from '@/hooks/use-server-action';
 
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { errorsByControlId, REASON_MIN_8_MESSAGE } from '@/lib/ui/planning-field-validation';
 import { formatMinutesAsHoursInput } from '@/lib/jobs/planned-working';
@@ -265,6 +256,60 @@ function OccurrenceEditSchedule({
   );
 }
 
+function OccurrenceEditFields({ job, edit }: { job: CalendarJob; edit: PlanningOccurrenceEdit }) {
+  const { fields, review, submit, status, fieldErrors, extension } = edit;
+  const { conflicts, setConflicts, reason, setReason } = review;
+  const { setSubmitError } = submit;
+  const { statusIntent, setStatusIntent } = status;
+  function changeStatus(intent: PlanningStatusIntent) {
+    setStatusIntent(intent);
+    setReason('');
+    setConflicts([]);
+    setSubmitError(null);
+  }
+  return (
+    <>
+      {job.seriesId && (
+        <PlanningSeriesScopeField
+          scope={fields.scope}
+          onScopeChange={fields.setScope}
+          onConflictsChange={setConflicts}
+          extension={extension}
+        />
+      )}
+      <OccurrenceEditSchedule job={job} edit={edit} />
+      {conflicts.length > 0 && (
+        <PlanningOccurrenceConflictWarning
+          conflicts={conflicts}
+          reason={reason}
+          reasonError={fieldErrors.reason}
+          onReasonChange={setReason}
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        {job.seriesId && (
+          <Button type="button" variant="outline" onClick={() => changeStatus('skipped')}>
+            Auslassen
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={() => changeStatus('cancelled')}>
+          Termin absagen
+        </Button>
+      </div>
+      {statusIntent && (
+        <PlanningOccurrenceStatusPanel
+          statusIntent={statusIntent}
+          onStatusIntentChange={setStatusIntent}
+          reason={reason}
+          reasonError={status.statusReasonError}
+          onReasonChange={setReason}
+          onSubmitErrorChange={setSubmitError}
+        />
+      )}
+    </>
+  );
+}
+
 export function PlanningOccurrenceEditDialog({
   job,
   open,
@@ -273,10 +318,10 @@ export function PlanningOccurrenceEditDialog({
   onOutdated,
 }: PlanningOccurrenceEditDialogProps) {
   const edit = usePlanningOccurrenceEdit({ job, open, onSuccess });
-  const { fields, review, submit, status, fieldErrors, extension } = edit;
-  const { conflicts, setConflicts, reason, setReason } = review;
-  const { submitting, submitError, setSubmitError, outdated } = submit;
-  const { statusIntent, setStatusIntent } = status;
+  const { review, submit, status } = edit;
+  const { conflicts } = review;
+  const { submitting, submitError, outdated } = submit;
+  const { statusIntent } = status;
   const command = { job, onOpenChange, onSuccess, edit };
   const changeOpen = (next: boolean) => {
     onOpenChange(next);
@@ -284,128 +329,29 @@ export function PlanningOccurrenceEditDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen} pending={submitting}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Geplanten Termin bearbeiten</DialogTitle>
-          <DialogDescription>Die Planung ändert keine bereits erfasste Arbeitszeit.</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void (statusIntent ? submitOccurrenceStatus(command) : submitOccurrenceEdit(command));
-          }}
-          noValidate
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <DialogBody className="space-y-4">
-            {job.seriesId && (
-              <PlanningSeriesScopeField
-                scope={fields.scope}
-                onScopeChange={fields.setScope}
-                onConflictsChange={setConflicts}
-                extension={extension}
-              />
-            )}
-            <OccurrenceEditSchedule job={job} edit={edit} />
-            {conflicts.length > 0 && (
-              <PlanningOccurrenceConflictWarning
-                conflicts={conflicts}
-                reason={reason}
-                reasonError={fieldErrors.reason}
-                onReasonChange={setReason}
-              />
-            )}
-            {statusIntent && (
-              <PlanningOccurrenceStatusPanel
-                statusIntent={statusIntent}
-                onStatusIntentChange={setStatusIntent}
-                reason={reason}
-                reasonError={status.statusReasonError}
-                onReasonChange={setReason}
-                onSubmitErrorChange={setSubmitError}
-              />
-            )}
-            <ErrorText>{submitError}</ErrorText>
-          </DialogBody>
-          <PlanningOccurrenceEditFooter
-            isSeries={Boolean(job.seriesId)}
-            submitting={submitting}
-            shownWarnings={conflicts.length > 0 ? review.fingerprint : null}
-            statusIntent={statusIntent}
-            onStatusIntentChange={setStatusIntent}
-            onReasonChange={setReason}
-            onConflictsChange={setConflicts}
-            onSubmitErrorChange={setSubmitError}
-            onOpenChange={changeOpen}
-          />
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface PlanningOccurrenceEditFooterProps {
-  isSeries: boolean;
-  submitting: boolean;
-  /** The fingerprint of the shown warnings, which the submit confirms; null without warnings. */
-  shownWarnings: string | null;
-  statusIntent: PlanningStatusIntent | null;
-  onStatusIntentChange: (statusIntent: PlanningStatusIntent | null) => void;
-  onReasonChange: (reason: string) => void;
-  onConflictsChange: (conflicts: PlanningConflict[]) => void;
-  onSubmitErrorChange: (submitError: string | null) => void;
-  onOpenChange: (open: boolean) => void;
-}
-
-/** Skip and cancel start the status step; the submit saves the edit or the status change. */
-function PlanningOccurrenceEditFooter({
-  isSeries,
-  submitting,
-  shownWarnings,
-  statusIntent,
-  onStatusIntentChange,
-  onReasonChange,
-  onConflictsChange,
-  onSubmitErrorChange,
-  onOpenChange,
-}: PlanningOccurrenceEditFooterProps) {
-  return (
-    <DialogFooter className="pt-4">
-      <div className="flex flex-col gap-2 sm:mr-auto sm:flex-row">
-        {isSeries && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              onStatusIntentChange('skipped');
-              onReasonChange('');
-              onConflictsChange([]);
-              onSubmitErrorChange(null);
-            }}
-          >
-            Auslassen
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="destructive"
-          onClick={() => {
-            onStatusIntentChange('cancelled');
-            onReasonChange('');
-            onConflictsChange([]);
-            onSubmitErrorChange(null);
-          }}
-        >
-          Termin absagen
-        </Button>
-      </div>
-      <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-        Schließen
-      </Button>
-      <Button pending={submitting} type="submit" value={shownWarnings ?? undefined} disabled={submitting}>
-        {submitting ? 'Wird geprüft …' : statusIntent ? 'Status speichern' : 'Änderung speichern'}
-      </Button>
-    </DialogFooter>
+    <DialogLayout
+      open={open}
+      onOpenChange={changeOpen}
+      title="Geplanten Termin bearbeiten"
+      description="Die Planung ändert keine bereits erfasste Arbeitszeit."
+      size="form"
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [{ fields: <OccurrenceEditFields job={job} edit={edit} /> }],
+          error: submitError,
+          onSubmit: () =>
+            void (statusIntent ? submitOccurrenceStatus(command) : submitOccurrenceEdit(command)),
+          submit: {
+            label: statusIntent ? 'Status speichern' : 'Änderung speichern',
+            pendingLabel: 'Wird geprüft …',
+            pending: submitting,
+            ...(conflicts.length && review.fingerprint ? { value: review.fingerprint } : {}),
+          },
+        },
+      }}
+    />
   );
 }
