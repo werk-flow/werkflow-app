@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { ListContentFrame, ListPageRows, ListPageSkeleton } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
@@ -43,7 +43,7 @@ export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   );
 }
 
-export function AccountingMonthsSkeleton() {
+function AccountingMonthsSkeleton() {
   return (
     <ListContentFrame
       results={{
@@ -71,23 +71,19 @@ export function AccountingMonthsSkeleton() {
 
 // Keep room for two lines even when there is nothing outstanding. PageHeader reserves one on desktop.
 export function AccountingSummary({ children }: { children: ReactNode }) {
-  return (
-    <div className="min-h-10 md:min-h-0">
-      <Suspense fallback={<AccountingSummarySkeleton />}>{children}</Suspense>
-    </div>
-  );
+  return <div className="min-h-10 md:min-h-0">{children}</div>;
 }
 
 function AccountingSummarySkeleton() {
   return (
-    <>
+    <AccountingSummary>
       <div className="flex h-5 items-center">
         <Skeleton className="h-3 w-48" />
       </div>
       <div className="flex h-5 items-center md:hidden">
         <Skeleton className="h-3 w-24" />
       </div>
-    </>
+    </AccountingSummary>
   );
 }
 

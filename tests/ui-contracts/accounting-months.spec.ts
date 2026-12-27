@@ -144,6 +144,27 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveAttribute('href', settings);
   });
 
+  test(`at ${width} a failed refresh keeps the months and summary until retry succeeds`, async ({ page }) => {
+    await open(page, width);
+    const area = results(page);
+    await change(page, null);
+    await expect(area.getByRole('status')).toContainText('nicht aktualisiert');
+    await expect(area.locator('[inert]')).toContainText('47.046,40 €');
+    await expect(page.getByRole('main').getByText(summary)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.evaluate(() => {
+      window.accountingMonths = { kind: 'no-accounts' };
+    });
+    await area.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(area.getByRole('link', { name: 'Konten eintragen' })).toBeVisible();
+    await expect(area.locator('[data-stale]')).toHaveCount(0);
+    await expect(area).not.toContainText('47.046,40 €');
+    await expect(page.getByRole('main').getByText(summary)).toHaveCount(0);
+    await change(page, null);
+    await expect(area.locator('[inert]')).toContainText('Konten eintragen');
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
+  });
+
   test(`at ${width} loading keeps the area and a failed read retries the list`, async ({ page }) => {
     await open(page, width);
     const measure = () =>

@@ -1,13 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccountingMonthsContent } from '@/components/rechnungen/accounting-months-content';
-import {
-  AccountingMonthsPageSkeleton,
-  AccountingSummary,
-} from '@/components/rechnungen/accounting-months-skeleton';
-import { ACCOUNTING_MONTHS_HEAD } from '@/components/rechnungen/invoice-area';
-import { ListPage } from '@/components/shared/list-page';
+import { AccountingMonthsPageSkeleton } from '@/components/rechnungen/accounting-months-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
-import { accountingSummary } from '@/lib/accounting/months';
 import type { AccountingMonth, AccountingMonths } from '@/lib/accounting/months-read';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { ContractPathname } from './service-boundaries';
@@ -57,12 +51,7 @@ export function AccountingMonthsFixture() {
           {result === 'loading' ? (
             <AccountingMonthsPageSkeleton />
           ) : (
-            <ListPage
-              {...ACCOUNTING_MONTHS_HEAD}
-              summary={<AccountingSummary>{accountingSummary(result)}</AccountingSummary>}
-            >
-              <AccountingMonthsContent result={result} />
-            </ListPage>
+            <AccountingMonthsContent result={result} />
           )}
         </main>
       </ContractPathname>

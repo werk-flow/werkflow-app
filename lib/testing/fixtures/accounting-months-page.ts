@@ -28,6 +28,7 @@ async function shown() {
     (element) => element.type === AccountingMonthsContent,
   );
   assert.ok(content, 'the page rendered no list');
+  assert.equal(content.key, ORGANIZATION_A, 'retained months must reset with the organization');
   return field(content, 'props', 'result');
 }
 

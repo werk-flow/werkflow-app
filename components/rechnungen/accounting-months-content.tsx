@@ -3,14 +3,19 @@
 import { addLocalMonthsClamped } from '@werkflow/domain/berlin';
 import Link from 'next/link';
 
-import { ListPageContent } from '@/components/shared/list-page';
-import type { RegionState } from '@/components/shared/section';
+import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import { RegionContent, type RegionState } from '@/components/shared/section';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
 import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
+import { accountingSummary } from '@/lib/accounting/months';
 import type { AccountingMonths } from '@/lib/accounting/months-read';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { ACCOUNTING_SETTINGS, AccountingMonthRows, AccountingSettingsNote } from './accounting-months-list';
+import { AccountingSummary } from './accounting-months-skeleton';
+import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
 
 function monthResults(result: AccountingMonths | null): RegionState {
   if (!result) return { kind: 'failed', message: 'Die Übergaben konnten nicht geladen werden' };
@@ -59,10 +64,29 @@ export function AccountingMonthsContent({ result }: { result: AccountingMonths |
     ],
   });
   useBusinessDayRefresh(refresh);
+  const { shown, stale } = useGroupRead(result);
+  const state = monthResults(shown);
   return (
-    <ListPageContent
-      results={monthResults(result)}
-      sections={result?.kind !== 'no-accounts' && <AccountingSettingsNote />}
-    />
+    <ListPage
+      title={ACCOUNTING_MONTHS_HEAD.title}
+      nav={ACCOUNTING_MONTHS_HEAD.nav}
+      summary={<AccountingSummary>{accountingSummary(shown)}</AccountingSummary>}
+    >
+      <ListPageContent
+        results={
+          stale.stale
+            ? {
+                kind: 'ready',
+                content: (
+                  <StaleRegion stale onRetry={stale.onRetry}>
+                    <RegionContent state={state} />
+                  </StaleRegion>
+                ),
+              }
+            : state
+        }
+        sections={shown?.kind !== 'no-accounts' && <AccountingSettingsNote />}
+      />
+    </ListPage>
   );
 }
