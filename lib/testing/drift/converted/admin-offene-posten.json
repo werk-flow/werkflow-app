@@ -1,0 +1,39 @@
+{
+  "screens": ["admin-offene-posten", "buero-offene-posten"],
+  "files": [
+    "app/(app)/rechnungen/offene-posten/page.tsx",
+    "app/(app)/rechnungen/offene-posten/loading.tsx",
+    "components/rechnungen/invoice-area.tsx",
+    "components/rechnungen/open-items-content.tsx",
+    "components/rechnungen/open-items-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "figures", "tools", "results"],
+      "components": {
+        "header": ["button"],
+        "figures": ["plain-button"],
+        "tools": ["input", "button"],
+        "results": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "figures", ["tools", "filters"], "results"],
+      "components": {
+        "figures": ["plain-button"],
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "figures", ["tools", "filters"], "results"],
+      "components": {
+        "figures": ["plain-button"],
+        "tools": ["input", "button"],
+        "filters": ["popover-trigger"]
+      }
+    }
+  },
+  "note": "The area links sit in the header. On the phone the filter opens from tools and refresh moves to the header."
+}

@@ -1,7 +1,7 @@
 // Which jobs a run executes: the fast tier for a PR, browser shards once in the integration run,
 // nothing for a push whose tree already passed (lib/testing/ci/run-plan.ts).
 import { expect, test } from 'bun:test';
-import type { CiEvent } from './dag';
+import { ANDROID_SHARDS, type CiEvent } from './dag';
 import { jobShards, plannedGroups, planRun } from './run-plan';
 
 const SHARDS = [
@@ -253,13 +253,16 @@ test('only integration and main run Android when selected', () => {
   const selected = { ...OUTPUTS, selected_devices: 'step:android-app' };
   const job = 'android';
   for (const event of ['integration', 'main'] as const) {
-    expect(plan(event, { outputs: selected }).jobs).toContain(job);
+    const run = plan(event, { outputs: selected });
+    expect(run.jobs).toContain(job);
+    expect(jobShards(job, run)).toEqual(ANDROID_SHARDS);
     expect(plan(event).skips[job]).toContain('selects no device job');
   }
   // The release ships only after a green full run, so the phone must not hold one back.
   for (const event of ['pr', 'full'] as const) {
     const run = plan(event, { outputs: selected });
     expect(run.jobs).not.toContain(job);
+    expect(jobShards(job, run)).toEqual([]);
     expect(run.skips[job]).toContain('once per landing');
   }
   expect(plannedGroups(job, selected)).toEqual(['step:android-app']);
