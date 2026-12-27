@@ -148,10 +148,7 @@ function FieldWorkPackOverviewActions({ job }: { job: FieldWorkPackJob }): React
             variant={phone ? 'outline' : 'default'}
             className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4"
           >
-            <a
-              href={routeHref(job.siteAddress)}
-              aria-label={`Navigation zu ${job.siteAddress} öffnen`}
-            >
+            <a href={routeHref(job.siteAddress)} aria-label={`Navigation zu ${job.siteAddress} öffnen`}>
               <Navigation className="size-4" />
               Route
             </a>
@@ -179,10 +176,7 @@ export function fieldVisit(
       <>
         {job.siteAddress && (
           <Button asChild variant="outline" className="min-w-0 flex-1">
-            <a
-              href={routeHref(job.siteAddress)}
-              aria-label={`Navigation zu ${job.siteAddress} öffnen`}
-            >
+            <a href={routeHref(job.siteAddress)} aria-label={`Navigation zu ${job.siteAddress} öffnen`}>
               <Navigation />
               Route
             </a>
