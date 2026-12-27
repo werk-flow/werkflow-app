@@ -6,14 +6,13 @@ import { readStagingAgentKeys } from '../../lib/security/staging-agent-keys';
 import { devMcpLaunch } from '../../lib/security/supabase-dev-mcp';
 
 /**
- * The stdio MCP server `supabase` of Claude Code and Codex: Supabase's MCP server on DEV, read-only,
- * on this machine's agent token (lib/security/supabase-dev-mcp.ts). Standard output belongs to the
- * MCP protocol, so a refusal goes to standard error and names no value.
+ * Claude Code and Codex use this machine's token for read-only access to staging.
+ * Reserve stdout for MCP. Send refusals to stderr without values.
  */
 const checkout = resolve(import.meta.dir, '../..');
 
 function refuse(why: string): never {
-  console.error(`[supabase-dev] Refused: ${why}`);
+  console.error(`[supabase] Refused: ${why}`);
   process.exit(1);
 }
 

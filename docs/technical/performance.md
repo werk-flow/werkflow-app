@@ -24,7 +24,7 @@ A journey is a step one role repeats many times a day, measured from the user's 
 5. **Change, rebuild, measure again.** State the result as absolute numbers before and after, for count and time (`bun scripts/lab-counts.ts report --runs <run keys>`).
 6. **Refuse complexity for a tiny win.** When the gain is a few milliseconds or bytes and the code grows, drop the change and record the decision.
 7. **Lower the reference.** Run `bun scripts/lab-counts.ts ratchet --run <run key>` and commit the file with the change. An unlowered win is room for the next regression.
-8. **Let the owner feel it.** Under ["For the owner to look at"](../../AGENTS.md#decide-or-ask), name the journey and where to try it. [Deploy staging](environments.md#vercel) before the owner tries the change.
+8. **Let the owner feel it.** For a user-visible change, say where to try the journey under ["For the owner to look at"](../../AGENTS.md#decide-or-ask). [Deploy staging](environments.md#vercel) before the owner tries it.
 
 ### Read a lab table
 

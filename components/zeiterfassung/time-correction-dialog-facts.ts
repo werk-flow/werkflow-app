@@ -5,6 +5,7 @@ import {
   resolveWallTimeAtOffsetOf,
 } from '@werkflow/domain/berlin';
 import { recordedTypeOf } from '@/lib/time-corrections/entry-source';
+import { canSplitAt } from '@/lib/time-corrections/shift-end';
 import type { TimeCorrectionKind } from '@/lib/time-corrections/types';
 import type { TimeEntry, TimeSegmentKind } from '@/lib/time-tracking/types';
 
@@ -73,7 +74,7 @@ export function validateTimeCorrectionTimes(
       endAt: endAt ? undefined : MISSING_TIME_MESSAGE,
     };
   }
-  if (!(startAt < splitAt && splitAt < endAt)) {
+  if (!canSplitAt(startAt, splitAt, endAt)) {
     return { splitAt: 'Die Trennzeit muss zwischen Beginn und Ende liegen.' };
   }
   return {};

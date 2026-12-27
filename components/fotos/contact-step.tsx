@@ -193,7 +193,7 @@ function SendProgress({
   error: string | null;
 }) {
   return (
-    <div aria-live="polite" className="space-y-4">
+    <div aria-live="polite" className="space-y-4 transition-none">
       {lines.map((line) => (
         <PhotoLineNotice key={line.title} line={line} disabled={isPending} />
       ))}

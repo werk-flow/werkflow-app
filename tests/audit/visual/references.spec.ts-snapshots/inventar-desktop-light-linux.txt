@@ -68,10 +68,8 @@ Lager
 :
 Alle
 Artikel
-Typ
 Lager
 Bestand
-Reserviert
 Offen geplant
 Verfügbar
 Status
@@ -82,6 +80,7 @@ Hauptlager
 20 Stück
 20 Stück
 0 Stück
+reserviert
 0 Stück
 20 Stück
 Auf Lager

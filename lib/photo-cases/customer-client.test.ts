@@ -5,8 +5,10 @@ import { customerActions } from './customer-client';
 // repeat sends no picture that had already arrived.
 
 const realFetch = globalThis.fetch;
+const realTimeout = AbortSignal.timeout;
 afterEach(() => {
   globalThis.fetch = realFetch;
+  AbortSignal.timeout = realTimeout;
 });
 
 const PHOTO = { id: '12773000-0000-4000-8000-000000000001', topic: 'bad', slot: 'raum' } as const;
@@ -17,8 +19,9 @@ const picture = new Blob(['picture'], { type: 'image/jpeg' });
 async function storeWith(...answers: (Response | null)[]) {
   const calls: string[] = [];
   globalThis.fetch = Object.assign(
-    async (input: string | URL | Request) => {
+    async (input: string | URL | Request, init?: RequestInit) => {
       calls.push(String(input));
+      init?.signal?.throwIfAborted();
       const answer = answers[calls.length - 1];
       if (!answer) throw new TypeError('Failed to fetch');
       return answer;
@@ -59,17 +62,21 @@ test('a break at any step can be repeated, and a refusal keeps its reason', asyn
   });
 });
 
-test('a ticket or a finish that stalls ends as a failure, so „Absenden“ never waits for ever', async () => {
-  const limits: number[] = [];
-  const realTimeout = AbortSignal.timeout;
-  AbortSignal.timeout = (milliseconds) => {
-    limits.push(milliseconds);
-    return realTimeout.call(AbortSignal, milliseconds);
-  };
-  try {
-    await storeWith(ticket(UPLOAD), new Response(), Response.json({ stored: true }));
-  } finally {
-    AbortSignal.timeout = realTimeout;
+test('a call that stalls at any step ends as a failure, so „Absenden“ never waits for ever', async () => {
+  const expected = [30_000, 90_000, 30_000];
+  for (const stalled of expected.keys()) {
+    const limits: number[] = [];
+    AbortSignal.timeout = (milliseconds) => {
+      limits.push(milliseconds);
+      return limits.length > stalled ? AbortSignal.abort() : realTimeout.call(AbortSignal, milliseconds);
+    };
+    const { result, calls } = await storeWith(
+      ticket(UPLOAD),
+      new Response(),
+      Response.json({ stored: true }),
+    );
+    expect(result).toEqual({ success: false, error: 'unavailable' });
+    expect(calls).toHaveLength(stalled + 1);
+    expect(limits).toEqual(expected.slice(0, stalled + 1));
   }
-  expect(limits).toEqual([30_000, 90_000, 30_000]);
 });

@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { PRODUCTION_SUPABASE } from '../../scripts/phone-production';
 import { z } from '../zod';
 
 import {
@@ -13,6 +14,7 @@ import {
   productionMcpRefusal,
   stagingDeploymentJobs,
   stagingDeploymentLogged,
+  stagingDispatchIds,
   STAGING_SCRIPT_MARKS,
   stagingScriptsCurrent,
   supabaseProjectRefs,
@@ -22,9 +24,9 @@ import { WORKFLOWS_FOLDER } from '../testing/ci-workflow';
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const PROD = 'prodprodprodprodprod';
-const DEV = 'devdevdevdevdevdevde';
+const STAGING = 'devdevdevdevdevdevde';
 const servers = new Map<string, unknown[]>([
-  ['supabase', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${DEV}` }]],
+  ['supabase', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${STAGING}` }]],
   ['database', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${PROD}&read_only=true` }]],
   ['pg', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', `--project-ref=${PROD}`] }]],
   ['team__db', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${PROD}` }]],
@@ -32,9 +34,9 @@ const servers = new Map<string, unknown[]>([
   ['defaulted', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=\${MISSING:-${PROD}}` }]],
   ['unresolved', [{ type: 'http', url: 'https://mcp.supabase.com/mcp?project_ref=${MISSING}' }]],
   ['supabase_alt', [{ type: 'http', url: '${ENDPOINT}' }]],
-  ['neutral', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${DEV}` }]],
+  ['neutral', [{ type: 'http', url: `https://mcp.supabase.com/mcp?project_ref=${STAGING}` }]],
   ['supabase_local', [{ type: 'http', url: 'http://127.0.0.1:54321/mcp' }]],
-  ['supabase_stdio', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', '--project-ref', DEV] }]],
+  ['supabase_stdio', [{ command: 'npx', args: ['@supabase/mcp-server-supabase', '--project-ref', STAGING] }]],
   ['supabase_org', [{ type: 'http', url: 'https://mcp.supabase.com/mcp' }]],
   ['supabase_unscoped', [{ command: 'npx', args: ['@supabase/mcp-server-supabase'] }]],
   ['supabase_empty', [{}]],
@@ -53,16 +55,16 @@ test('the cloud-backend table of the environments doc yields both Supabase refs'
   expect(refs?.production).toMatch(/^[a-z]{20}$/);
   expect(refs?.dev).toMatch(/^[a-z]{20}$/);
   // The other homes of the production ref agree with the doc the guard reads.
+  expect(PRODUCTION_SUPABASE).toBe(`https://${refs?.production}.supabase.co`);
   for (const file of ['eslint.config.mjs', `${WORKFLOWS_FOLDER}/release.yml`])
     expect(readFileSync(resolve(repositoryRoot, file), 'utf8'), file).toContain(
       refs?.production ?? 'missing',
     );
 });
 
-test('DEV, local and unrelated MCP tools pass', () => {
+test('Staging, local and unrelated MCP tools pass', () => {
   expect(refusal('mcp__supabase__execute_sql', { query: 'select 1' })).toBeUndefined();
   expect(refusal('mcp__supabase__list_migrations')).toBeUndefined();
-  // The Vercel log-name rule leaves DEV Supabase logs alone.
   expect(refusal('mcp__supabase__get_logs', { service: 'api' })).toBeUndefined();
   expect(refusal('mcp__t3-code__task_status', { taskId: 'a' })).toBeUndefined();
   // "prod" in the tool part names no server.
@@ -72,7 +74,7 @@ test('DEV, local and unrelated MCP tools pass', () => {
 
 test('a Supabase server whose project the hook cannot establish is refused', () => {
   // No configuration entry: the org-wide connector or a server from a scope the hook does not read.
-  expect(refusal('mcp__claude_ai_Supabase__list_tables', { project_id: DEV })).toContain(
+  expect(refusal('mcp__claude_ai_Supabase__list_tables', { project_id: STAGING })).toContain(
     'cannot tell whether',
   );
   expect(refusal('mcp__supabase__execute_sql', {}, { ...context, servers: new Map() })).toContain(
@@ -133,7 +135,9 @@ test('a server configured for the production ref is refused under any name', () 
 test('a server configuration is judged as the agent expands its variables', () => {
   for (const tool of ['mcp__expanded__execute_sql', 'mcp__defaulted__execute_sql'])
     expect(refusal(tool), tool).toContain('configured for the production Supabase project');
-  expect(refusal('mcp__expanded__execute_sql', {}, { ...context, env: { TARGET_REF: DEV } })).toBeUndefined();
+  expect(
+    refusal('mcp__expanded__execute_sql', {}, { ...context, env: { TARGET_REF: STAGING } }),
+  ).toBeUndefined();
   expect(refusal('mcp__unresolved__execute_sql')).toContain('cannot tell whether');
   // The variable hides the whole target; the server name still marks it as Supabase.
   expect(refusal('mcp__supabase_alt__execute_sql')).toContain('cannot tell whether');
@@ -158,10 +162,10 @@ test('without the ref or the server configuration, every Supabase server is refu
   ).toContain('names the production Supabase project');
 });
 
-test('the refusal names the structure-only path and the DEV server', () => {
+test('the refusal names the structure-only path and the staging server', () => {
   const reason = refusal('mcp__supabase-prod-readonly__execute_sql');
   expect(reason).toContain('gh workflow run prod-inspect.yml');
-  expect(reason).toContain('the DEV server `supabase`');
+  expect(reason).toContain('the staging server `supabase`');
 });
 
 const VERCEL = 'mcp__claude_ai_Vercel__';
@@ -251,56 +255,41 @@ test('a metrics query may group and filter only by the allowed dimensions', () =
     expect(query({ filter, groupBy: ['route'], aggregation: 'count' }), filter).toBeUndefined();
 });
 
-/** GitHub's answer to STAGING_DEPLOYMENTS_QUERY: the workflow at `path` with the given runs, the nth with run id 100 + n and check run id 200 + n. */
+/** The nth workflow run has id 100 + n and check run id 200 + n. */
 const stagingAnswer = (
   runs: { event: string; branch: string | null; job: string; annotations: string[] }[],
   path = '/werk-flow/werkflow-app/actions/workflows/staging.yml',
-): unknown => ({
+) => ({
   data: {
-    node: {
-      resourcePath: path,
-      runs: {
-        nodes: runs.map((run, index) => ({
-          databaseId: 100 + index,
-          event: run.event,
-          checkSuite: {
-            branch: run.branch === null ? null : { name: run.branch },
-            checkRuns: {
-              nodes: [
-                {
-                  databaseId: 200 + index,
-                  name: run.job,
-                  annotations: { nodes: run.annotations.map((message) => ({ message })) },
-                },
-              ],
+    nodes: runs.map((run, index) => ({
+      id: `WFR_${100 + index}`,
+      workflow: { resourcePath: path },
+      databaseId: 100 + index,
+      event: run.event,
+      checkSuite: {
+        branch: run.branch === null ? null : { name: run.branch },
+        checkRuns: {
+          nodes: [
+            {
+              databaseId: 200 + index,
+              name: run.job,
+              annotations: { nodes: run.annotations.map((message) => ({ message })) },
             },
-          },
-        })),
+          ],
+        },
       },
-    },
+    })),
   },
 });
 
+const DEPLOY = { event: 'workflow_dispatch', branch: 'main', job: 'Deploy staging' };
 const RUNS = [
-  {
-    event: 'push',
-    branch: 'main',
-    job: 'Deploy staging',
-    annotations: ['Staging deployment dpl_staged of abc.'],
-  },
-  {
-    event: 'workflow_dispatch',
-    branch: 'main',
-    job: 'Deploy staging',
-    annotations: ['The staging build dpl_red ended ERROR.'],
-  },
-  // A pull request runs its own copy of the workflow; another branch or job proves nothing either.
-  { event: 'pull_request', branch: 'main', job: 'Deploy staging', annotations: ['dpl_pull'] },
-  { event: 'workflow_dispatch', branch: 'feature', job: 'Deploy staging', annotations: ['dpl_feature'] },
-  { event: 'push', branch: null, job: 'Deploy staging', annotations: ['dpl_unbranched'] },
-  { event: 'push', branch: 'main', job: 'Migrate DEV', annotations: ['dpl_migrate'] },
+  { ...DEPLOY, annotations: ['Staging deployment dpl_staged of abc.'] },
+  { ...DEPLOY, annotations: ['The staging build dpl_red ended ERROR.'] },
+  { ...DEPLOY, job: 'Migrate DEV', annotations: ['dpl_migrate'] },
 ];
 const STAGED = stagingAnswer(RUNS);
+const IDS = STAGED.data.nodes.map((run) => run.id);
 
 /** GitHub's answer for a staging run's jobs: the Actions jobs of runs 100 and 101, as RUNS names them. */
 const MAIN_SHA = 'a'.repeat(40);
@@ -318,19 +307,60 @@ const LOG = [
   '2026-12-21T08:52:11.3633222Z ##[error]The staging build dpl_red ended ERROR.',
 ].join('\r\n');
 
+const dispatchRow = (node_id: string) => ({
+  node_id,
+  event: 'workflow_dispatch',
+  head_branch: 'main',
+  path: '.github/workflows/staging.yml',
+});
+
+test('staging requires a complete first page of distinct dispatches', () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `WFR_${i}`);
+  const read = (total_count: unknown, rows: string[]) =>
+    stagingDispatchIds({ total_count, workflow_runs: rows.map(dispatchRow) });
+  expect(read(2, ['a'])).toBeUndefined();
+  expect(read(1, ['a', 'b'])).toBeUndefined();
+  expect(read(2, ['a', 'a'])).toBeUndefined();
+  expect(read(25, ids)).toEqual(ids);
+  expect(read(0, [])).toEqual([]);
+  for (const count of [undefined, -1, 25.5, '25']) expect(read(count, ids)).toBeUndefined();
+});
+
+test('the hook finds a staging dispatch behind 100 newer pushes to main and refuses a partial page', () => {
+  const { call, writePage, nodes } = stagingHook();
+  const staging = call('dpl_red');
+  expect(staging.exitCode, staging.output).toBe(0);
+  writePage(0, []);
+  const empty = call('dpl_red');
+  expect(empty.exitCode, empty.output).toBe(2);
+  expect(empty.output).toContain('dpl_red is no staging build');
+  writePage(2, nodes.slice(1, 2));
+  const partial = call('dpl_red');
+  expect(partial.exitCode, partial.output).toBe(2);
+  expect(partial.output).toContain("could not read staging's deployments");
+});
+
 test("only ids that the staging workflow's Deploy staging check runs annotated on main are candidates", () => {
-  const found = stagingDeploymentJobs(STAGED);
+  const found = stagingDeploymentJobs(STAGED, IDS);
   expect([...(found?.keys() ?? [])].sort()).toEqual(['dpl_red', 'dpl_staged']);
   expect(found?.get('dpl_red')).toEqual([{ run: 101, job: 201 }]);
   for (const answer of [
     null,
     {},
-    { data: { node: null } },
+    { data: { nodes: [null, ...STAGED.data.nodes.slice(1)] } },
+    { data: { nodes: [...STAGED.data.nodes, ...STAGED.data.nodes] } },
     { errors: [{ message: 'rate limited' }] },
+    { ...STAGED, errors: [{ message: 'partial response' }] },
+    stagingAnswer(RUNS.slice(1)),
+    stagingAnswer(RUNS.map((run) => ({ ...run, event: 'push' }))),
+    stagingAnswer(RUNS.map((run) => ({ ...run, event: 'pull_request' }))),
+    stagingAnswer(RUNS.map((run) => ({ ...run, branch: 'feature' }))),
+    stagingAnswer(RUNS.map((run) => ({ ...run, branch: null }))),
     stagingAnswer(RUNS, '/werk-flow/werkflow-app/actions/workflows/ci.yml'),
     stagingAnswer(RUNS, '/someone/fork/actions/workflows/staging.yml'),
   ])
-    expect(stagingDeploymentJobs(answer)).toBeUndefined();
+    expect(stagingDeploymentJobs(answer, IDS)).toBeUndefined();
+  expect(stagingDeploymentJobs(STAGED, IDS.toReversed())).toBeUndefined();
 });
 
 // Another workflow's token can add a check run named Deploy staging to a staging run's check suite.
@@ -450,7 +480,7 @@ test('servers come from every Claude Code and Codex scope, keyed as in tool name
   ).toThrow();
 });
 
-test('the hook refuses PROD MCP calls with the reason and lets DEV calls through', () => {
+test('the hook refuses PROD MCP calls with the reason and lets staging calls through', () => {
   const production = supabaseProjectRefs(repositoryRoot)?.production ?? 'missing';
   const home = temporaryDirectory('mcp-hook-');
   mkdirSync(join(home, 'project'));
@@ -504,15 +534,33 @@ test('the hook refuses PROD MCP calls with the reason and lets DEV calls through
   }
 });
 
-test("the hook reads staging's deployments from GitHub and refuses a production deployment's build log", () => {
+function stagingHook() {
   const bin = temporaryDirectory('staging-gh-');
   // A Deploy staging check run that no job of its run backs, and an annotation added to the real job's
   // check run, as another workflow's token could write them.
-  const injected = { event: 'push', branch: 'main', job: 'Deploy staging', annotations: ['dpl_injected'] };
+  const injected = { ...DEPLOY, annotations: ['dpl_injected'] };
   const appended = RUNS.map((run, index) =>
     index === 1 ? { ...run, annotations: [...run.annotations, 'dpl_appended'] } : run,
   );
-  writeFileSync(join(bin, 'answer.json'), JSON.stringify(stagingAnswer([...appended, injected])));
+  const others = Array.from({ length: 20 - appended.length - 1 }, () => ({ ...DEPLOY, annotations: [] }));
+  const { nodes } = stagingAnswer([...appended, injected, ...others]).data;
+  const pushes = Array.from({ length: 100 }, (_, index) => ({
+    databaseId: 300 + index,
+    event: 'push',
+    checkSuite: { branch: { name: 'main' }, checkRuns: { nodes: [] } },
+  }));
+  const history = [...pushes, ...nodes];
+  const node = {
+    resourcePath: '/werk-flow/werkflow-app/actions/workflows/staging.yml',
+    runs: { nodes: history.slice(0, 20) },
+  };
+  writeFileSync(join(bin, 'unfiltered.json'), JSON.stringify({ data: { node } }));
+  const writePage = (total_count: number, page: typeof nodes, change: object = {}) => {
+    const workflow_runs = page.map(({ id }) => ({ ...dispatchRow(id), ...change }));
+    writeFileSync(join(bin, 'runs.json'), JSON.stringify({ total_count, workflow_runs }));
+    writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { nodes: page } }));
+  };
+  writePage(25, nodes);
   writeFileSync(join(bin, 'jobs.json'), JSON.stringify(JOBS));
   writeFileSync(join(bin, 'job.log'), LOG);
   // The job's scripts as read at its commit: main's own.
@@ -520,14 +568,20 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
   const writeScripts = (texts: string[]) =>
     texts.forEach((text, index) => writeFileSync(join(bin, `script-${index}`), text));
   writeScripts(scripts);
-  // A stub of the GitHub CLI: the workflow's node id, the GraphQL answer, then a run's jobs.
+  // The old workflow query sees only pushes. GitHub filters the REST list before taking a page.
   writeFileSync(
     join(bin, 'gh'),
     [
       '#!/bin/sh',
       'case "$1 $2" in',
       '  "api repos/werk-flow/werkflow-app/actions/workflows/staging.yml") echo W_staging ;;',
-      `  "api graphql") cat "${join(bin, 'answer.json')}" ;;`,
+      '  "api repos/werk-flow/werkflow-app/actions/workflows/staging.yml/runs?event=workflow_dispatch&branch=main&per_page=20")',
+      `    cat "${join(bin, 'runs.json')}" ;;`,
+      '  "api graphql") case "$*" in',
+      `    *"id=W_staging") cat "${join(bin, 'unfiltered.json')}" ;;`,
+      `    *"ids[]=WFR_101"|*"${nodes.map(({ id }) => `ids[]=${id}`).join(' -f ')}") cat "${join(bin, 'answer.json')}" ;;`,
+      '    *) exit 3 ;;',
+      '  esac ;;',
       `  "api repos/werk-flow/werkflow-app/actions/runs/"*) cat "${join(bin, 'jobs.json')}" ;;`,
       `  "api repos/werk-flow/werkflow-app/actions/jobs/"*) cat "${join(bin, 'job.log')}" ;;`,
       '  "api -H") case "$4" in',
@@ -554,13 +608,16 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
     });
     return { exitCode: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
   };
+  return { bin, call, scripts, writeScripts, writePage, nodes };
+}
+
+test("the hook reads staging's deployments from GitHub and refuses a production deployment's build log", () => {
+  const { bin, call, scripts, writeScripts, writePage, nodes } = stagingHook();
   for (const id of ['dpl_production', 'dpl_injected', 'dpl_appended']) {
     const refused = call(id);
     expect(refused.exitCode, refused.output).toBe(2);
     expect(refused.output).toContain(`${id} is no staging build`);
   }
-  const staging = call('dpl_red');
-  expect(staging.exitCode, staging.output).toBe(0);
   // A job of an older commit, or a rerun of one, ran scripts that let Vercel's text print any line.
   for (const [index, { mark }] of STAGING_SCRIPT_MARKS.entries()) {
     writeScripts(scripts.map((text, at) => (at === index ? text.replace(mark, '') : text)));
@@ -569,6 +626,18 @@ test("the hook reads staging's deployments from GitHub and refuses a production 
     expect(older.output).toContain('dpl_red is no staging build');
   }
   writeScripts(scripts);
+  for (const change of [
+    { path: '.github/workflows/ci.yml' },
+    { event: 'push' },
+    { head_branch: 'feature' },
+    { node_id: null },
+  ]) {
+    writePage(nodes.length, nodes, change);
+    const refused = call('dpl_red');
+    expect(refused.exitCode, refused.output).toBe(2);
+    expect(refused.output).toContain("could not read staging's deployments");
+  }
+  writePage(nodes.length, nodes);
   writeFileSync(join(bin, 'jobs.json'), '{"message":"Bad credentials"}');
   const unconfirmed = call('dpl_red');
   expect(unconfirmed.exitCode, unconfirmed.output).toBe(2);
@@ -663,12 +732,11 @@ test('both registered hook commands refuse when the guard itself fails', () => {
   }
 });
 
-test("the hook lets the DEV wrapper's Claude Code and Codex configurations through, and refuses them on PROD", () => {
+test("the hook lets the staging wrapper's Claude Code and Codex configurations through, and refuses them on PROD", () => {
   const refs = supabaseProjectRefs(repositoryRoot);
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
   const script = resolve(repositoryRoot, '.claude/hooks/refuse-production-mcp.ts');
   const wrapper = join(repositoryRoot, 'scripts/mcp/supabase-dev.ts');
-  // The forms of docs/technical/machine-setup.md, step 4: one Claude Code server, one Codex server.
   const verdict = (ref: string, tool: 'claude' | 'codex') => {
     const home = temporaryDirectory('mcp-wrapper-');
     mkdirSync(join(home, 'project'));
@@ -706,11 +774,10 @@ test("the hook lets the DEV wrapper's Claude Code and Codex configurations throu
   }
 });
 
-test('the checked-in Claude Code and Codex configurations start only the DEV wrapper, and the hook lets them through', () => {
+test('the checked-in Claude Code and Codex configurations start only the staging wrapper, and the hook lets them through', () => {
   const refs = supabaseProjectRefs(repositoryRoot);
   if (!refs) throw new Error('The environments doc names no Supabase refs.');
-  // docs/technical/machine-setup.md, step 4: each checkout starts its own wrapper on DEV's ref, so a
-  // project outside this repository gets no server and a stale root checkout stalls no worktree.
+  // Each checkout starts its own wrapper so a stale root checkout cannot stall other worktrees.
   const expected = { command: 'bun', args: ['scripts/mcp/supabase-dev.ts', `--project-ref=${refs.dev}`] };
   const claude: unknown = JSON.parse(readFileSync(join(repositoryRoot, '.mcp.json'), 'utf8'));
   const codex: unknown = Bun.TOML.parse(readFileSync(join(repositoryRoot, '.codex/config.toml'), 'utf8'));

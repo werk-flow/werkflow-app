@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEVICE_STEPS } from '../lib/testing/ci/dag';
+import { ANDROID_STEP } from '../lib/testing/ci/dag';
 import { componentShards, planLog, plannerOutputs } from '../lib/testing/selection/ci-plan';
 import { E_INVOICE_STEP } from '../lib/testing/selection/e-invoice-selection';
 import { prepareSelection } from './ci/selection';
@@ -38,7 +38,7 @@ if (output)
         plan,
         fast,
         selectedInvoices: invoices ? E_INVOICE_STEP : '',
-        selectedDevices: devices ? Object.values(DEVICE_STEPS).join() : '',
+        selectedDevices: devices ? ANDROID_STEP : '',
         componentShards: componentShards(fast.components, durations),
       }),
     )

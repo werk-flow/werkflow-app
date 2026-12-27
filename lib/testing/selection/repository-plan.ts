@@ -113,7 +113,6 @@ function declaredJobInputs(groups: readonly TestGroup[], files: ReadonlySet<stri
     'supabase/config.toml',
     GROUP_DURATIONS_FILE,
     // The GitHub release, full-run and health jobs' shell entry points read these.
-    '.github/scripts/check-app.json',
     '.github/scripts/curl-headers.sh',
     '.github/scripts/vercel-api.sh',
   ];
