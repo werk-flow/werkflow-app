@@ -531,6 +531,31 @@ describe('the running clock at the sign-out', () => {
     expect(await operationsOf()).toHaveLength(1);
   });
 
+  test('saving a switch at sign-out still reports a failed end and retries only that end at its original time', async () => {
+    const { leaves, phone, clock, running, server, store } = await clockedIn('end', 'stay', 'end');
+    server.reply = () => 'cut';
+    const disk = phone.database.phone;
+    let writes = 0;
+    disk.meddle = (sql) => {
+      if (sql.includes('INSERT INTO time_events') && ++writes !== 2) throw new Error('disk full');
+    };
+    expect(await clock.act(BREAK)).toBe(false);
+    const change = clock.state().unsaved;
+    if (change?.action !== 'switch') throw new Error('The unsaved switch is missing.');
+    expect(await leaves()).toBe(false);
+    expect(running).toEqual([first, { canEnd: true, failed: true }]);
+    const end = clock.state().unsaved;
+    if (end?.action !== 'end') throw new Error('The unsaved end is missing.');
+    disk.meddle = () => undefined;
+    setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+    expect(await leaves()).toBe(true);
+    const { outbox } = await store.read(end.owner);
+    expect(outbox.events.map(({ operationId, capturedAt }) => [operationId, capturedAt])).toEqual([
+      [change.operationId, change.capturedAt.toISOString()],
+      [end.operationId, end.capturedAt.toISOString()],
+    ]);
+  });
+
   test('an end the phone could not save is asked about again and keeps its time', async () => {
     const { leaves, phone, clock, server, running } = await clockedIn(
       () => {

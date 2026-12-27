@@ -132,7 +132,7 @@ Releases and dependency changes audit their commit for advisories; other changes
 1. `Check` is green.
 2. For a migration, a policy or a privileged function: `bun run test:verify --group sql:security`, plus the table's or function's SQL group. Then `bun run migrations:check` and `bun run types:check -- --local`.
 3. For a dependency change: `bun run security:dependencies`. A network failure proves nothing.
-4. `staging.yml` checks DEV's live grants, publication and deletion triggers per merge; failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
+4. `staging.yml` checks staging's grants, publication and deletion triggers per merge. Failure opens `CI alert: staging`. Before releases, the [cloud canary](testing.md#commands) adds mail authorization and Realtime delivery to foreign or removed receivers.
 5. Record which permission check guards each new operation and why it fits, and every residual exposure with the owner's acceptance, in the slice record or the commit body.
 
 ## Known residual exposure
@@ -171,7 +171,7 @@ Owner-accepted, until closed.
 | --- | --- | --- |
 | Customer contacts and invoice delivery, sites, work, signatures | Operations, by role and assignment. | Keep history, trash and versions. The owner sets contractual retention and deletion before client import; guess none. |
 | Personnel, sickness, time, payroll and organization exports | Employment operations, through personnel access classes and releases. An export is a copy outside the app's access control. | The owner decides lawful purpose, recipients and retention. Ending access does not authorize deleting employment or time history. Export archives: [due for deletion](document-storage-and-access.md#storage-cleanup) 7 days after their build began. |
-| Photo cases | Caller's contact and answers; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
+| Photo cases | Caller's contact, answers, photos; Admin and Büro. | [Spec](../features/automations.md#current-limits). |
 | Refused phone operations | Refused phone work, for the office ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-11-the-refusal-record)). No free text; Admin and Büro only. | 90 days after settlement; erased with the person's account. |
 | Mail | Invitations, codes, business documents. | The provider keeps metadata; a delivery stays with its document. |
 | Account deletion requests | Who, where, when; Admin only. | Until withdrawal or ended access. One committed just after, or after an unwritten planned end, stays hidden in Aufgaben until access changes or membership ends. |

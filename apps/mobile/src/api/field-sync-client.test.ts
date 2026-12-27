@@ -67,13 +67,14 @@ async function annaWith(
     },
     { preconnect: () => undefined },
   );
-  const heard = { offline: 0 };
+  const heard = { offline: 0, answers: 0 };
   const client = createFieldSyncClient({
     session,
     app: THIS_APP,
     backendUrl: 'https://server.example.test',
     send,
     onOffline: () => (heard.offline += 1),
+    onAnswer: () => (heard.answers += 1),
   });
   await session.signIn('anna@example.test', 'x');
   /** The app after a restart of the same phone. */
@@ -405,6 +406,28 @@ describe('the way to the server', () => {
     // Work that starts only now is still hers.
     expect(await client.request(binding, operation, results)).toEqual({ kind: 'ended' });
     expect(sent).toEqual([]);
+  });
+
+  test('a late response cannot set the new session’s phone clock', async () => {
+    const late = Promise.withResolvers<Response>();
+    const { session, client, heard } = await annaWith(() => late.promise);
+    const request = client.request(bindingOf(session), operation, results);
+    await settled();
+    late.resolve(Response.json({ results: [] }));
+    session.signOutHere();
+    expect(await request).toEqual({ kind: 'ended' });
+    expect(heard.answers).toBe(0);
+  });
+
+  test('an offline renewal cannot mark the phone offline after sign-out', async () => {
+    const { session, client, heard } = await annaWith(me);
+    const access = Promise.withResolvers<{ kind: 'offline' }>();
+    session.accessToken = () => access.promise;
+    const request = client.request(bindingOf(session), operation, results);
+    access.resolve({ kind: 'offline' });
+    session.signOutHere();
+    await request;
+    expect(heard.offline).toBe(0);
   });
 
   test('a handover stops what is running, and work held for Anna never goes out as Ben', async () => {

@@ -72,7 +72,7 @@ test('drift names each object that is missing or differs, never its definition',
   expect(catalogDrift(dev, prod)).toEqual([
     'function public.b(): differs',
     'index public.jobs_idx: only on PROD',
-    'policy public.jobs.read: only on DEV',
+    'policy public.jobs.read: only on staging',
   ]);
   expect(catalogDrift(dev, dev)).toEqual([]);
 });
@@ -182,7 +182,7 @@ test('a PROD call the token may not make names the inspection job; other failure
   expect(PROD_DENIED).toContain('gh workflow run prod-inspect.yml');
 });
 
-test('a run needs the PROD token and the DEV token, and says which one is missing', () => {
+test('a run needs the PROD token and the staging token, and says which one is missing', () => {
   const tokens = (env: Record<string, string | undefined>) => {
     try {
       return projectTokens(env);
@@ -198,6 +198,6 @@ test('a run needs the PROD token and the DEV token, and says which one is missin
     'PROD_INSPECT_SUPABASE_TOKEN is not set. PROD is read only by the PROD inspection job',
   );
   expect(tokens({ PROD_INSPECT_SUPABASE_TOKEN: 'p' })).toBe(
-    'SUPABASE_ACCESS_TOKEN, the DEV token, is not set.',
+    'SUPABASE_ACCESS_TOKEN, the staging token, is not set.',
   );
 });

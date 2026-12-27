@@ -73,6 +73,8 @@ export const RETURN_TO_SETTLE =
 export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
 export const LOST_ACCESS =
   'Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem Büro dieser Organisation.';
+export const WEB_OPEN_FAILED =
+  'Du kannst die Zeiterfassung gerade nicht im Browser öffnen. Versuche es erneut.';
 /** New words, for every screen: a stop must not wait until somebody opens the clock. */
 export const TIME_STOPPED = 'Auf diesem Gerät liegen noch Zeiten, die nicht erfasst wurden.';
 export const OPEN_CLOCK = 'Zeiterfassung öffnen';
@@ -81,6 +83,7 @@ export const UNSENT_TITLE = 'Noch nicht übertragen';
 export const SEND_NOW = 'Jetzt senden';
 export const SEND_AGAIN = 'Erneut senden';
 export const DELETE = 'Löschen';
+export const CHANGE_PENDING = 'Wird bearbeitet';
 /** New words: the phone has no form for it yet (werk-flow/werkflow-planning#702). */
 export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';

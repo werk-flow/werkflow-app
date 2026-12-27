@@ -143,4 +143,4 @@ Domain terms, each defined by its feature spec: `Auftrag` (work order), `Projekt
 - Generated types (`packages/database-types/database.types.ts`) and live Supabase inspection outrank every schema description.
 - A schema change follows [the migration rule](docs/technical/environments.md#the-migration-rule): one expand-only migration per PR at most.
 - The stack is settled ([decision 0001](docs/decisions/0001-infrastructure-stack.md)). Propose no provider migration without a superseding decision.
-- `main` is staging on DEV, `production` is PROD. `release` ships a green `main` weekdays by 05:00 Berlin; `rollback` is the way back ([release and rollback](docs/technical/environments.md#release-and-rollback)).
+- `main` is staging. `production` serves customers. `release` ships a green `main` weekdays by 05:00 Berlin. Use `rollback` to revert ([release and rollback](docs/technical/environments.md#release-and-rollback)).

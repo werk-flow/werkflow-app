@@ -287,6 +287,7 @@ describe('the review names each step’s invoices and offers the kinds a draft t
     material: [],
     time: [],
     timeRevision: null,
+    omittedTime: null,
     steps: list,
   });
   const issued = (id: string, kind: HeldBillingPosition['kind']): HeldBillingPosition => ({

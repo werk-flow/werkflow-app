@@ -1,4 +1,5 @@
 import {
+  BookCheck,
   CircleDashed,
   Clock,
   CreditCard,
@@ -71,6 +72,7 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
+  Buchhaltung: BookCheck,
   Großhändler: Truck,
   Zeiterfassung: Clock,
 };
@@ -139,6 +141,32 @@ export function MarkerBlock(): ReactNode {
               Hoch
             </Marker>
           </Row>
+        </Group>
+        <Group
+          title="Über mehrere Zeilen"
+          note="Das Zeichen steht in der Mitte der ersten Zeile, in beiden Größen."
+        >
+          {[false, true].map((secondary) => (
+            <div
+              key={String(secondary)}
+              data-wrapped-markers=""
+              className="grid gap-2"
+              style={{ maxWidth: 192 }}
+            >
+              <Marker name="review" wrap secondary={secondary}>
+                Vielleicht doppelt: schon einmal erfasst
+              </Marker>
+              <Marker name="high" wrap secondary={secondary}>
+                Dringender als alle anderen in der Liste
+              </Marker>
+              <Marker family={null} glyph={House} wrap secondary={secondary}>
+                Liegt im Lager und ist für dich reserviert
+              </Marker>
+              <Marker name="overdue" wrap secondary={secondary}>
+                Überfällig
+              </Marker>
+            </div>
+          ))}
         </Group>
         <Group title="Live-Punkt" note="Jetzt arbeitet jemand daran. Er ist kein Zustand.">
           <Row>

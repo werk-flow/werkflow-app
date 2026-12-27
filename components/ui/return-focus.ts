@@ -53,8 +53,8 @@ type Origin = { controls: HTMLElement[]; keys: string[] };
 
 const EMPTY_ORIGIN: Origin = { controls: [], keys: [] };
 
-/** A layer's way back: its opening chain, the controls around the chain, nearest first, and when the layer closed. */
-type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string; closedAt: number | null };
+/** A layer's way back: its opening chain, the controls around the chain, nearest first, and the press count when the layer closed. */
+type ReturnPath = Origin & { neighbours: HTMLElement[]; pathname: string; pressesAtClose: number | null };
 
 /** What a control opens and what closes again, told by its role: a dialog or popover, a menu, an option list. */
 const CLOSING_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -87,7 +87,8 @@ function isLayerContainer(element: Element): boolean {
 
 /** The opening chain of the last focused control (never a layer's own container). */
 let lastFocusOrigin: Origin = EMPTY_ORIGIN;
-let lastPressAt = Number.NEGATIVE_INFINITY;
+/** Counted, not timed: a press in the same millisecond as a return's start still comes after it. */
+let presses = 0;
 /** The last input was a key, not a press or the wheel. */
 let usesKeyboard = true;
 
@@ -103,7 +104,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
     () => {
-      lastPressAt = performance.now();
+      presses += 1;
       usesKeyboard = false;
     },
     true,
@@ -132,8 +133,8 @@ const pathOfLayer = new WeakMap<Element, ReturnPath>();
 function pathOfReplacedLayer({ controls }: Origin): ReturnPath | undefined {
   const layer = controls[0]?.closest('[role="dialog"], [role="alertdialog"]');
   const path = layer && !layer.isConnected ? pathOfLayer.get(layer) : undefined;
-  if (!path || (path.closedAt !== null && lastPressAt > path.closedAt)) return undefined;
-  return { ...path, closedAt: null };
+  if (!path || (path.pressesAtClose !== null && presses !== path.pressesAtClose)) return undefined;
+  return { ...path, pressesAtClose: null };
 }
 
 /** The shown controls that carry a remembered focus key now. */
@@ -180,9 +181,16 @@ const STABLE_FRAMES = 3;
 /** A card that renders anew after a move is taken back appears well within this time. */
 const MISSING_BEFORE_NEIGHBOUR_MS = 1_000;
 
+/** When a return started, and how many presses there had been. */
+type ReturnStart = { at: number; pressesBefore: number };
+
+function startReturn(): ReturnStart {
+  return { at: performance.now(), pressesBefore: presses };
+}
+
 /** The return started too long ago, or the user has pressed somewhere since. */
-function movedOnSince(startedAt: number): boolean {
-  return lastPressAt > startedAt || performance.now() - startedAt > RESTORE_DEADLINE_MS;
+function movedOnSince({ at, pressesBefore }: ReturnStart): boolean {
+  return presses !== pressesBefore || performance.now() - at > RESTORE_DEADLINE_MS;
 }
 
 /**
@@ -191,15 +199,15 @@ function movedOnSince(startedAt: number): boolean {
  * Watching ends when the user moves on, or after ten seconds.
  */
 function returnAgainWhenRemoved(path: ReturnPath, focused: HTMLElement): void {
-  const startedAt = performance.now();
+  const start = startReturn();
   const observer = new MutationObserver(() => {
     const active = document.activeElement;
-    const waiting = !movedOnSince(startedAt);
+    const waiting = !movedOnSince(start);
     if (active === focused && waiting) return;
     observer.disconnect();
     // In an open dialog, its focus trap has moved the lost focus on to the dialog itself.
     if (waiting && !focused.isConnected && active && (active === document.body || isLayerContainer(active)))
-      restoreFocus(path, { closing: null, startedAt: performance.now() });
+      restoreFocus(path, { closing: null, start: startReturn() });
   });
   observer.observe(document.body, { childList: true, subtree: true });
 }
@@ -214,10 +222,10 @@ function returnAgainWhenRemoved(path: ReturnPath, focused: HTMLElement): void {
  */
 function restoreFocus(
   path: ReturnPath,
-  wait: { closing: Element | null; startedAt: number; stableFrames?: number; missingSince?: number | null },
+  wait: { closing: Element | null; start: ReturnStart; stableFrames?: number; missingSince?: number | null },
 ): void {
-  const { closing, startedAt, stableFrames = 0 } = wait;
-  if (movedOnSince(startedAt)) return;
+  const { closing, start, stableFrames = 0 } = wait;
+  if (movedOnSince(start)) return;
   const now = performance.now();
   const opener = returnTarget(path);
   const missingSince = opener ? null : (wait.missingSince ?? now);
@@ -225,9 +233,7 @@ function restoreFocus(
   const target = opener ?? (stayedMissing ? neighbourTarget(path) : null);
   const active = document.activeElement;
   const next = (frames: number): void => {
-    requestAnimationFrame(() =>
-      restoreFocus(path, { closing, startedAt, stableFrames: frames, missingSince }),
-    );
+    requestAnimationFrame(() => restoreFocus(path, { closing, start, stableFrames: frames, missingSince }));
   };
   if (target && active === target) {
     if (stableFrames < STABLE_FRAMES) next(stableFrames + 1);
@@ -266,13 +272,13 @@ export function useReturnFocus(handlers: {
         ...origin,
         neighbours: neighboursOfChain(origin),
         pathname: window.location.pathname,
-        closedAt: null,
+        pressesAtClose: null,
       };
       if (event.currentTarget instanceof Element) pathOfLayer.set(event.currentTarget, path.current);
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event) => {
-      if (path.current) path.current.closedAt = performance.now();
+      if (path.current) path.current.pressesAtClose = presses;
       onCloseAutoFocus?.(event);
       if (event.defaultPrevented) return;
       const remembered = path.current;
@@ -280,7 +286,7 @@ export function useReturnFocus(handlers: {
       if (!remembered || (remembered.controls.length === 0 && remembered.keys.length === 0)) return;
       event.preventDefault();
       const closing = event.currentTarget instanceof Element ? event.currentTarget : null;
-      restoreFocus(remembered, { closing, startedAt: performance.now() });
+      restoreFocus(remembered, { closing, start: startReturn() });
     },
   };
 }

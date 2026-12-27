@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { chainIsOnlyNotes, deletionScope } from '@werkflow/domain/time-outbox';
 import { accepted, app, BREAK, clockOf, quiet, type Reply } from './fixtures';
 
 const NOW = new Date('2026-12-23T08:00:00.000Z');
 beforeEach(() => void setSystemTime(NOW));
-afterEach(() => void setSystemTime());
+afterEach(() => {
+  jest.useRealTimers();
+  setSystemTime();
+});
 
 const REFUSED: Reply = { outcome: 'rejected', code: 'closed_period' };
 const WRONG_CLOCK: Reply = { outcome: 'conflict', code: 'device_clock_wrong' };
@@ -43,6 +46,7 @@ describe('what the clock shows', () => {
     expect(unsent.state()).toEqual({
       view: null,
       failed: false,
+      change: null,
       answeredAt: null,
       elsewhere: false,
       kept: null,
@@ -183,6 +187,75 @@ describe('„Erneut senden“', () => {
   });
 });
 
+for (const action of ['resend', 'remove'] as const)
+  test(`${action} stops waiting after three seconds and a late write counts once`, async () => {
+    const { store, unsent, shown, sentIds, ids, operationsOf } = await stoppedBy(REFUSED);
+    const gate = Promise.withResolvers<void>();
+    let writes = 0;
+    const { change, remove } = store;
+    const asked = shown();
+    const run = () => (action === 'resend' ? unsent.resend() : unsent.remove(asked));
+    if (action === 'resend') {
+      store.change = async (...args) => {
+        if (args[2]) {
+          writes += 1;
+          await gate.promise;
+        }
+        return change(...args);
+      };
+    } else {
+      store.remove = async (...args) => {
+        writes += 1;
+        await gate.promise;
+        return remove(...args);
+      };
+    }
+    jest.useFakeTimers({ now: NOW });
+    const results: Awaited<ReturnType<typeof unsent.remove>>[] = [];
+    void run().then((result) => results.push(result));
+    await quiet();
+    jest.advanceTimersByTime(2999);
+    await quiet();
+    expect(results).toEqual([]);
+    jest.advanceTimersByTime(1);
+    await quiet();
+    expect(results).toEqual(['pending']);
+    expect(unsent.state().change).toBe('pending');
+    await unsent.refresh();
+    expect(unsent.state().change).toBe('pending');
+    expect(await run()).toBe('pending');
+    expect(writes).toBe(1);
+    expect(await operationsOf()).toEqual(ids);
+    gate.resolve();
+    await quiet();
+    expect(writes).toBe(1);
+    expect(sentIds()).toEqual(action === 'resend' ? ids : []);
+    expect(shown()).toEqual([]);
+    expect(unsent.state().change).toBeNull();
+  });
+
+test('a late deletion failure stays visible across reads until the person tries again', async () => {
+  const { store, unsent, shown, ids, operationsOf } = await stoppedBy(REFUSED);
+  const gate = Promise.withResolvers<void>();
+  const { remove } = store;
+  store.remove = () => gate.promise;
+  jest.useFakeTimers({ now: NOW });
+  const result = unsent.remove(shown());
+  await quiet();
+  jest.advanceTimersByTime(3000);
+  expect(await result).toBe('pending');
+  gate.reject(new Error('disk I/O error'));
+  await quiet();
+  await unsent.refresh();
+  expect(unsent.state().change).toBe('failed');
+  expect(await operationsOf()).toEqual(ids);
+  store.remove = remove;
+  expect(await unsent.remove(shown())).toBe(true);
+  await quiet();
+  expect(unsent.state().change).toBeNull();
+  expect(shown()).toEqual([]);
+});
+
 describe('„Löschen“', () => {
   test('deletes what the question showed; a tap made meanwhile goes out on the server’s clock', async () => {
     const { unsent, clock, tap, shown, server, operationsOf } = await stoppedBy(REFUSED);
@@ -209,12 +282,40 @@ describe('„Löschen“', () => {
     await quiet();
     expect(phone.sentIds()).toEqual([first.operationId]);
     expect(phone.statuses()[0]).toEqual([first.operationId, 'failed']);
-    let removed: boolean | undefined;
+    let removed: Awaited<ReturnType<typeof phone.unsent.remove>> | undefined;
     const removal = phone.unsent.remove(phone.shown()).then((answer) => (removed = answer));
     await quiet();
     expect(removed).toBeUndefined();
     return { ...phone, reply, removal, first: first.operationId, second: second.operationId };
   }
+
+  test('stops waiting for a send after fifteen seconds and respects a later sign-out', async () => {
+    const { store, session, unsent, shown, operationsOf, ids, outbox, server } = await stoppedBy(REFUSED);
+    const gate = Promise.withResolvers<void>();
+    const { read } = store;
+    store.read = async (...args) => {
+      await gate.promise;
+      return read(...args);
+    };
+    jest.useFakeTimers({ now: NOW });
+    const pass = outbox.send();
+    await quiet();
+    const results: Awaited<ReturnType<typeof unsent.remove>>[] = [];
+    void unsent.remove(shown()).then((result) => results.push(result));
+    await quiet();
+    jest.advanceTimersByTime(14999);
+    await quiet();
+    expect(results).toEqual([]);
+    jest.advanceTimersByTime(1);
+    await quiet();
+    expect(results).toEqual(['pending']);
+    session.signOutHere();
+    gate.resolve();
+    await pass;
+    await quiet();
+    expect(await operationsOf()).toEqual(ids);
+    expect(server.sent).toEqual([]);
+  });
 
   test('waits for a send in flight, and nothing it names is sent after it', async () => {
     const { reply, removal, first, sentIds, operationsOf } = await sendInFlight();
@@ -315,6 +416,29 @@ describe('„Löschen“', () => {
     expect(statuses()).toEqual([]);
     expect(sentIds()).toEqual([]);
   });
+
+  for (const unreadable of ['first', 'last'] as const)
+    test(`deleting the ${unreadable} unreadable event changes the expectation only for a new head`, async () => {
+      const { ids, shown, setVersion, unsent, server, clock } = await stoppedBy(REFUSED);
+      const [first, last] = ids;
+      if (!first || !last) throw new Error('Two events must wait.');
+      setVersion(2, unreadable === 'first' ? first : last);
+      await unsent.refresh();
+      server.clock = (...asked) => clockOf(...asked, 12);
+      await clock.refresh();
+      const [stop] = shown();
+      if (stop?.status !== 'unreadable') throw new Error('The unreadable stop is missing.');
+      expect(await unsent.remove([stop])).toBe(true);
+      await quiet();
+      if (unreadable === 'last') {
+        expect(server.sent).toEqual([]);
+        expect(await unsent.resend()).toBe(true);
+        await quiet();
+      }
+      expect(server.sent.map(({ operationId, payload }) => [operationId, payload.expectedVersion])).toEqual([
+        unreadable === 'first' ? [last, 12] : [first, 3],
+      ]);
+    });
 
   test('an event of a newer app version is a stop, and once deleted the tap behind it goes out', async () => {
     const { phone, unsent, statuses, shown, ids, tap, sentIds, session } = await stoppedBy(REFUSED, 1);

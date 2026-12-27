@@ -195,15 +195,37 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
   let currentBreakStart: TimeEntry | null = null;
   let onBreak = false;
 
+  const pushBreak = (breakStart: TimeEntry, breakEnd: TimeEntry | null, isOpen = false) => {
+    sessions.push({
+      breakStart,
+      breakEnd,
+      durationMinutes: breakEnd
+        ? (Date.parse(breakEnd.timestamp) - Date.parse(breakStart.timestamp)) / 60_000
+        : null,
+      isOpen,
+      pendingState: determinePendingState(breakStart, breakEnd),
+    });
+  };
+
+  // A manual shift can start inside a live break. A resume belongs to the next activity,
+  // while a break end at clock-out or at another break belongs to the break itself.
+  const endAfterClockIn = (start: TimeEntry, index: number): TimeEntry | null => {
+    if (!start.canonicalSegmentId) return null;
+    for (let i = index + 1; i < activeEntries.length; i += 1) {
+      const end = activeEntries[i];
+      if (!end || !closesOnStartDay(start, end)) break;
+      if (end.entryType !== 'break_end') continue;
+      if ((end.endedBreakSegmentId ?? end.canonicalSegmentId) === start.canonicalSegmentId) return end;
+    }
+    return null;
+  };
+
   for (const [index, entry] of activeEntries.entries()) {
     if (currentBreakStart && !closesOnStartDay(currentBreakStart, entry)) {
-      sessions.push({
-        breakStart: currentBreakStart,
-        breakEnd: null,
-        durationMinutes: null,
-        isOpen: false,
-        pendingState: determinePendingState(currentBreakStart, null),
-      });
+      pushBreak(currentBreakStart, null);
+      currentBreakStart = null;
+    } else if (currentBreakStart && entry.entryType === 'clock_in' && !onBreak) {
+      pushBreak(currentBreakStart, endAfterClockIn(currentBreakStart, index));
       currentBreakStart = null;
     }
 
@@ -215,42 +237,42 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
     }
 
     if (currentBreakStart && (ranOn || entry.entryType === 'break_end' || entry.entryType === 'clock_out')) {
-      const breakStartTime = new Date(currentBreakStart.timestamp).getTime();
-      const breakEndTime = new Date(entry.timestamp).getTime();
-
-      sessions.push({
-        breakStart: currentBreakStart,
-        breakEnd: entry,
-        durationMinutes: (breakEndTime - breakStartTime) / 60000,
-        isOpen: false,
-        pendingState: determinePendingState(currentBreakStart, entry),
-      });
+      pushBreak(currentBreakStart, entry);
       currentBreakStart = null;
     }
 
     if (entry.entryType === 'break_start') {
-      if (currentBreakStart) {
-        sessions.push({
-          breakStart: currentBreakStart,
-          breakEnd: null,
-          durationMinutes: null,
-          isOpen: true,
-          pendingState: determinePendingState(currentBreakStart, null),
-        });
-      }
+      if (currentBreakStart) pushBreak(currentBreakStart, null, true);
       currentBreakStart = entry;
     }
   }
 
-  if (currentBreakStart) {
-    sessions.push({
-      breakStart: currentBreakStart,
-      breakEnd: null,
-      durationMinutes: null,
-      isOpen: true,
-      pendingState: determinePendingState(currentBreakStart, null),
-    });
-  }
+  if (currentBreakStart) pushBreak(currentBreakStart, null, true);
 
   return sessions;
+}
+
+/** Only a closed or still-running break occupies time. A superseded start has no window. */
+export function breakWindows(entries: TimeEntry[]): BreakSession[] {
+  return calculateBreakSessions(entries).filter(({ breakEnd, isOpen }) => breakEnd !== null || isOpen);
+}
+
+/**
+ * Since when the work or break that runs has gone on without a gap. `startedAt` is its own start, for
+ * a read in the instant of a switch: what runs has no length yet, and `entries` leave it out.
+ */
+export function runsWithoutGapSince(entries: TimeEntry[], startedAt: string): string {
+  const intervals = [
+    ...calculateWorkSessions(entries).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
+    ...breakWindows(entries).map(({ breakStart, breakEnd }) => ({
+      start: breakStart,
+      end: breakEnd,
+    })),
+  ]
+    .flatMap(({ start, end }) => (start ? [{ from: start.timestamp, until: end?.timestamp ?? null }] : []))
+    .sort((left, right) => Date.parse(right.from) - Date.parse(left.from));
+  return intervals.reduce(
+    (since, { from, until }) => (until && Date.parse(until) === Date.parse(since) ? from : since),
+    intervals.find(({ until }) => until === null)?.from ?? startedAt,
+  );
 }

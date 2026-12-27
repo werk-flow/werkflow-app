@@ -206,7 +206,8 @@ export function createClock({
       online,
       scope: holder?.scope ?? null,
     });
-    const shown = asOfNow(memory.shown);
+    // A saved tap may be missing from the last view. Keep the memory for recovery, but hide its clock.
+    const shown = storeFailed ? { ...memory.shown, state: null } : asOfNow(memory.shown);
     const onDevice = view?.status === 'pending';
     const now = session.state();
     // Until a check has named the organization there is no clock to read, so the check's failure is the clock's.
@@ -253,7 +254,8 @@ export function createClock({
   /** Ends with its answer, or once a newer read starts: its answer counts no more then, however late it comes. */
   function read(): Promise<void> {
     const binding = session.binding();
-    if (!binding || binding.organizationId === null || session.visit() === null) return reading;
+    if (!binding || binding.organizationId === null || session.visit() === null || session.isOutdated())
+      return reading;
     replaceReading();
     const replaced = new Promise<void>((resolve) => (replaceReading = resolve));
     reading = Promise.race([ask(binding, binding.organizationId), replaced]);
@@ -391,7 +393,10 @@ export function createClock({
       const stopped = unsent.state().view?.status === 'stopped';
       const clock = stopped || shown.settling ? known : shown.state;
       if (!clock?.isClockedIn) return null;
-      return stopped || needsReview(clock) || session.isOutdated() || wrongClock() === 'refused'
+      return stopped ||
+        needsReview(keptClockAt(clock, new Date())) ||
+        session.isOutdated() ||
+        wrongClock() === 'refused'
         ? 'cannot_end'
         : 'can_end';
     },
