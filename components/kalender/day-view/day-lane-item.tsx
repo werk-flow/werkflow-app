@@ -1,7 +1,8 @@
 'use client';
 
+import { formatDuration } from '@/lib/time-tracking/helpers';
 import { isStartedOccurrence } from '@/lib/calendar/board';
-import { DAY_MIN_ITEM_WIDTH } from '@/lib/calendar/day-layout';
+import { timelineBox, timelineExtent, timelineHandle } from '@/components/shared/calendar-timeline';
 import { canManageBlock } from '@/lib/calendar/day-row-status';
 import type { DayRow, DayRowItem } from '@/lib/calendar/day-rows';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
@@ -130,24 +131,9 @@ function visitDragSession(
   };
 }
 
-const VISIT_EDGE_HANDLES = {
-  start: {
-    hitClassName: 'absolute inset-y-0 -left-2 w-6 cursor-ew-resize',
-    markClassName:
-      'absolute inset-y-0 left-2 w-2 bg-calendar-planning-strong opacity-0 transition-opacity group-hover/card:opacity-60',
-    ghostLabel: 'Beginn ändern',
-  },
-  end: {
-    hitClassName: 'absolute inset-y-0 -right-2 w-6 cursor-ew-resize',
-    markClassName:
-      'absolute inset-y-0 right-2 w-2 bg-calendar-planning-strong opacity-0 transition-opacity group-hover/card:opacity-60',
-    ghostLabel: 'Ende ändern',
-  },
-} as const;
-
 /** A movable visit's edge: its own drag, which changes the time instead of moving the card. */
 function visitEdgeHandle(
-  edge: keyof typeof VISIT_EDGE_HANDLES,
+  edge: 'start' | 'end',
   {
     row,
     item,
@@ -157,40 +143,32 @@ function visitEdgeHandle(
     item: JobItem;
   },
 ): React.JSX.Element {
-  const { hitClassName, markClassName, ghostLabel } = VISIT_EDGE_HANDLES[edge];
-  return (
-    <span
-      role="presentation"
-      className={hitClassName}
-      onPointerDown={(event) => {
-        event.stopPropagation();
-        startDrag(event, {
-          payload: {
-            kind: 'resizeJob',
-            job: item.job,
-            edge,
-            sourceRowKey: row.model.key,
-          },
-          ghost: { label: ghostLabel, width: 120, height: 24 },
-          pointerOffset: resizePointerOffset(
-            event,
-            edge === 'start' ? item.startMinutes : item.endMinutes,
-            hourWidth,
-          ),
-        });
-      }}
-    >
-      <span className={markClassName} />
-    </span>
-  );
+  const ghostLabel = edge === 'start' ? 'Beginn ändern' : 'Ende ändern';
+  return timelineHandle(edge, 'visit', (event) => {
+    event.stopPropagation();
+    startDrag(event, {
+      payload: {
+        kind: 'resizeJob',
+        job: item.job,
+        edge,
+        sourceRowKey: row.model.key,
+      },
+      ghost: { label: ghostLabel, width: 120, height: 24 },
+      pointerOffset: resizePointerOffset(
+        event,
+        edge === 'start' ? item.startMinutes : item.endMinutes,
+        hourWidth,
+      ),
+    });
+  });
 }
 
 /** One item in a person's lanes: a recorded block or a planned visit. */
-export function DayLaneItem(props: DayLaneItemProps): React.JSX.Element {
+export function dayLaneItem(props: DayLaneItemProps): React.JSX.Element {
   return props.item.kind === 'block' ? (
-    <DayLaneBlock {...props} item={props.item} />
+    <DayLaneBlock key={props.item.key} {...props} item={props.item} />
   ) : (
-    <DayLaneJob {...props} item={props.item} />
+    <DayLaneJob key={props.item.key} {...props} item={props.item} />
   );
 }
 
@@ -259,20 +237,23 @@ function DayLaneJob({
   const locked = isStartedOccurrence(job, nowTick);
   const { people } = useBoardAbsences();
   const warnings = unavailableAssigneeWarnings(job, people);
-  const width = Math.max(DAY_MIN_ITEM_WIDTH, ((item.endMinutes - item.startMinutes) / 60) * hourWidth);
+  const { style, extent } = timelineBox(item, hourWidth, laneTop, laneHeight);
+  const interval = `${formatMinutesOfDay(item.startMinutes)}–${formatMinutesOfDay(item.endMinutes)}`;
+  const name = [
+    job.title,
+    interval,
+    job.estimatedDurationMinutes && formatDuration(job.estimatedDurationMinutes),
+    job.clientName,
+    job.location ?? job.clientAddress ?? job.projectName,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
-    <div
-      className="absolute"
-      style={{
-        left: (item.startMinutes / 60) * hourWidth,
-        width,
-        top: laneTop,
-        height: laneHeight,
-      }}
-    >
+    <div className="absolute" style={style}>
       <CalendarCard
         job={job}
         size="day"
+        aria-label={name}
         chips={warnings.chips}
         alert={warnings.alert}
         draggable={draggable}
@@ -282,6 +263,7 @@ function DayLaneJob({
         onOpen={(element) => actions.onOpenCard(job, element, model.row)}
         onPointerDown={(event) => startDrag(event, visitDragSession(event, { row, item, dateIso }))}
       >
+        {timelineExtent(extent, 'visit')}
         {draggable && !locked && (
           <>
             {visitEdgeHandle('start', { row, item, hourWidth, startDrag })}

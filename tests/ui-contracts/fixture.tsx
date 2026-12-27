@@ -169,6 +169,7 @@ import { PersonnelSettingsContractFixture } from './personnel-settings-boundarie
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
+import { ProfileSettingsContractFixture } from './profile-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -1001,6 +1002,8 @@ createRoot(root).render(
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
+  ) : window.uiContractFixture === 'profile-settings' ? (
+    <ProfileSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

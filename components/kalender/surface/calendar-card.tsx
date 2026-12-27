@@ -147,34 +147,23 @@ type CardFacts = {
   alert: string | undefined;
 };
 
-/** The title line: kind icon, title and the marks for locked, series, inactive and the month's job number. */
-function cardTitleLine(
+/** The signs behind the title: a warning, the lock, the series and the status of an inactive visit. */
+function cardTitleMarks(
   job: CalendarJob,
-  { size, compact, note, inactive, locked, oneLine, alert }: CardFacts,
+  {
+    size,
+    inactive,
+    locked,
+    oneLine,
+    alert,
+  }: Pick<CardFacts, 'size' | 'inactive' | 'locked' | 'oneLine' | 'alert'>,
+  markedDay: boolean,
 ): React.JSX.Element {
   const statusLabel = job.occurrenceStatus
     ? PLANNING_OCCURRENCE_STATUS_LABELS[job.occurrenceStatus]
     : undefined;
-  const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
-  const number = size === 'month' ? job.jobNumber : null;
-  const title = (
-    <span className={cn('flex min-w-0 items-center gap-1', number && compact && 'w-20 grow')}>
-      <Icon
-        className={cn(
-          'size-3 shrink-0',
-          note ? 'text-calendar-note-foreground' : 'text-calendar-planning-strong',
-        )}
-        aria-hidden="true"
-      />
-      <span
-        className={cn(
-          'min-w-0 font-medium',
-          !oneLine ? 'line-clamp-2 break-words' : 'truncate',
-          inactive && 'line-through',
-        )}
-      >
-        {job.title}
-      </span>
+  return (
+    <>
       {/* A day timeline card can be too short for its warning chip: its title line always carries the icon,
           clear of the end resize handle that covers the card's last 16 px. */}
       {(oneLine || size === 'day') && alert && (
@@ -190,8 +179,61 @@ function cardTitleLine(
         <Repeat2 className="size-3 shrink-0 opacity-70" role="img" aria-label="Serientermin" />
       )}
       {inactive && statusLabel && (
-        <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground">{statusLabel}</span>
+        <span
+          className={cn(
+            'rounded-sm bg-muted px-1 text-xs text-muted-foreground',
+            markedDay ? 'truncate' : 'shrink-0',
+          )}
+          title={markedDay ? statusLabel : undefined}
+        >
+          {statusLabel}
+        </span>
       )}
+    </>
+  );
+}
+
+/** The title line: kind icon, title and the marks for locked, series, inactive and the month's job number. */
+function cardTitleLine(
+  job: CalendarJob,
+  { size, compact, note, inactive, locked, oneLine, alert }: CardFacts,
+): React.JSX.Element {
+  const Icon = note ? StickyNote : job.entryKind === 'internal' ? CalendarDays : Briefcase;
+  // On the timeline the marks can move together to a second line. Reserve a
+  // readable title beside the kind icon even when a status needs the full width.
+  const markedDay = size === 'day' && !oneLine && Boolean(inactive || locked || alert || job.seriesId);
+  const marks = cardTitleMarks(job, { size, inactive, locked, oneLine, alert }, markedDay);
+  const number = size === 'month' ? job.jobNumber : null;
+  const title = (
+    <span
+      className={cn(
+        'flex min-w-0 items-center',
+        markedDay ? 'flex-wrap gap-x-1' : 'gap-1',
+        number && compact && 'w-20 grow',
+      )}
+    >
+      <Icon
+        className={cn(
+          'size-3 shrink-0',
+          note ? 'text-calendar-note-foreground' : 'text-calendar-planning-strong',
+        )}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          'min-w-0 font-medium',
+          markedDay && 'w-8 grow',
+          oneLine || markedDay
+            ? 'truncate'
+            : size === 'day'
+              ? 'line-clamp-2 text-ellipsis'
+              : 'line-clamp-2 break-words',
+          inactive && 'line-through',
+        )}
+      >
+        {job.title}
+      </span>
+      {markedDay ? <span className="ml-auto flex max-w-full items-center gap-1">{marks}</span> : marks}
     </span>
   );
   if (!number) return title;
@@ -213,19 +255,20 @@ function cardTitleLine(
 
 /** The job number and the subtitle under the title. */
 function cardSubtitleLine(job: CalendarJob, subtitle: string, size: CalendarCardSize): React.JSX.Element {
+  if (size === 'day') {
+    const place = job.location ?? job.clientAddress;
+    return (
+      <span className="flex min-w-0 flex-col opacity-80">
+        {job.clientName && <span className="truncate">{job.clientName}</span>}
+        {place && <span className="truncate">{place}</span>}
+        {!place && !job.clientName && <span className="truncate">{subtitle}</span>}
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn(
-        'flex min-w-0 gap-1 text-xs opacity-80',
-        size === 'day' ? 'flex-col items-start' : 'items-center',
-      )}
-    >
-      {job.jobNumber && size !== 'day' && <span className="shrink-0 tabular-nums">{job.jobNumber}</span>}
-      {subtitle && (
-        <span className={cn('min-w-0', size === 'day' ? 'line-clamp-2 break-words' : 'truncate')}>
-          {subtitle}
-        </span>
-      )}
+    <span className="flex min-w-0 items-center gap-1 text-xs opacity-80">
+      {job.jobNumber && <span className="shrink-0 tabular-nums">{job.jobNumber}</span>}
+      {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
     </span>
   );
 }
@@ -295,7 +338,11 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
         note
           ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
           : 'border-calendar-planning-border border-l-calendar-planning-strong bg-calendar-planning text-calendar-planning-foreground',
-        oneLine ? 'h-6 justify-center px-1.5' : 'px-2 py-1.5',
+        oneLine
+          ? 'h-6 justify-center px-1.5'
+          : size === 'day'
+            ? 'gap-0 px-1.5 py-1 leading-tight'
+            : 'px-2 py-1.5',
         !inert && draggable && 'cursor-grab active:cursor-grabbing hover:bg-calendar-planning-border/40',
         inactive && 'opacity-60',
         selected && 'ring-2 ring-ring',
@@ -318,7 +365,9 @@ export const CalendarCard = forwardRef<HTMLButtonElement, CalendarCardProps>(fun
     >
       {cardTitleLine(job, { size, compact, note, inactive, locked, oneLine, alert })}
       {!oneLine && job.plannedTime && (
-        <span className={figureClass('entry', 'opacity-80')}>{cardTime(job)}</span>
+        <span className={figureClass('entry', cn('opacity-80', size === 'day' && 'shrink-0 truncate'))}>
+          {cardTime(job)}
+        </span>
       )}
       {!oneLine && (subtitle || job.jobNumber) && cardSubtitleLine(job, subtitle, size)}
       {!oneLine && chips.length > 0 && cardChipRow(chips)}
