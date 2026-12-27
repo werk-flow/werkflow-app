@@ -900,7 +900,13 @@ for (const width of [375, 1280]) {
       ],
       width === 375 ? 'stacked' : 'side by side',
     );
-    await dialog.getByRole('checkbox', { name: /Neutralisationsbox/ }).check();
+    const option = dialog.getByRole('checkbox', { name: /Neutralisationsbox/ });
+    const nextOption = dialog.getByRole('checkbox', { name: /Magnetfilter/ });
+    // A 44 px tap area must not reach into the next option: it would change the accepted amount.
+    await expect
+      .poll(async () => ((await nextOption.boundingBox())?.y ?? 0) - ((await option.boundingBox())?.y ?? 0))
+      .toBeGreaterThanOrEqual(44);
+    await option.check();
     await expect(dialog.getByText(/6.039,25/)).toBeVisible();
     await dialog.getByRole('textbox', { name: 'Notiz' }).fill('Telefonisch bestätigt');
     await expect(dialog.getByText('Datei auswählen')).toBeInViewport();

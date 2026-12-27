@@ -55,7 +55,7 @@ export function AcceptanceOptions({
     <fieldset className="min-w-0 space-y-3">
       <legend className="text-action font-medium">Gewählte Optionen</legend>
       {options.map((option) => (
-        <div key={option.number} className="flex items-start gap-2">
+        <div key={option.number} className="flex min-h-8 items-start gap-2">
           <ListCheckbox
             id={`offer-accept-option-${option.number}`}
             checked={chosen.includes(option.number)}

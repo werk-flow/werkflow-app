@@ -88,7 +88,7 @@ const LEGACY_RECIPIENT_OFFER: OfferWithCosts = {
   },
 };
 
-// Revision 1 as sent: a boiler and a Neutralisationsbox if needed.
+// Revision 1 as sent: a boiler, with a Neutralisationsbox and a Magnetfilter if needed.
 const SENT_CONTENT: RevisionContent = [
   {
     number: '1',
@@ -120,6 +120,20 @@ const SENT_CONTENT: RevisionContent = [
         priceQuantity: 1,
         taxRateBasisPoints: 1900,
         amountCents: 18500,
+        positionType: 'bedarf',
+      },
+      {
+        number: '1.3',
+        kind: 'free',
+        name: 'Magnetfilter',
+        description: '',
+        quantity: '1',
+        unit: 'piece',
+        unitLabel: 'Stk',
+        unitPriceCents: 9500,
+        priceQuantity: 1,
+        taxRateBasisPoints: 1900,
+        amountCents: 9500,
         positionType: 'bedarf',
       },
     ],
