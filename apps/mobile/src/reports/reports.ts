@@ -1,4 +1,3 @@
-import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import type { createFieldSyncClient } from '@/api/field-sync-client';
@@ -35,7 +34,7 @@ const NOTHING: ReportsState = { person: '', reports: null, failed: false, sendin
 
 /** Why a picture is not at the report. `left` can be saved again: their files are still there. */
 export type PhotosTaken = {
-  problem: Exclude<PhotoSaveResult, 'on_device'> | 'too_many' | null;
+  problem: Exclude<PhotoSaveResult, 'on_device'> | null;
   left: readonly TakenPhoto[];
 };
 
@@ -84,15 +83,21 @@ export function createReports({
   async function refresh(): Promise<void> {
     const binding = session.binding();
     const owner = binding && ownerOf(binding);
-    if (!owner) return;
+    if (!owner) return set(NOTHING);
     const read = await store.read(owner).then(
       (reports) => ({ reports, failed: false }),
       () => ({ failed: true }),
     );
     if (session.isLive(binding)) set(read);
   }
+  let previous = ownerNow();
   session.subscribe(() => {
-    const key = keyOf(ownerNow());
+    const owner = ownerNow();
+    const now = session.state();
+    if (previous && now.status === 'signedOut' && now.reason === 'forbidden')
+      void store.revoke(previous).catch(() => set({ failed: true }));
+    previous = owner;
+    const key = keyOf(owner);
     if (key === state.person) return;
     set({ ...NOTHING, person: key });
     void refresh();
@@ -116,7 +121,11 @@ export function createReports({
       await photos.send();
       await sendOperations();
       for (const report of await stopOverdue(owner)) {
-        if (report.state !== 'ready' || !report.photos.every(({ state: at }) => at === 'registered'))
+        if (
+          !report.form ||
+          report.state !== 'ready' ||
+          !report.photos.every(({ state: at }) => at === 'registered')
+        )
           continue;
         // In the box a report can no longer be changed, so without signal it does not get there.
         await client.checkAccess();
@@ -243,7 +252,7 @@ export function createReports({
         !session.isLive(binding)
       )
         return false;
-      return change((owner) => store.release(owner, report.reportId));
+      return change((owner) => store.release(owner, report.reportId, report.form));
     },
     /** Opens a report to change it. Answers it, or null when it lies in the box or the store did not answer. */
     async open(reportId: string): Promise<OpenReport | null> {
@@ -262,7 +271,7 @@ export function createReports({
       unwritten.delete(reportId);
       await writing;
       const removed = session.isLive(binding) && (await change((owner) => store.remove(owner, reportId)));
-      if (!removed || isListed(reportId)) deleted.delete(reportId);
+      if (!removed) deleted.delete(reportId);
       await photos.tidy();
       return removed;
     },
@@ -272,17 +281,14 @@ export function createReports({
       pictures: readonly { uri: string; name?: string | undefined }[],
       picking = false,
     ): Promise<PhotosTaken> {
-      const stored = state.reports?.find(({ reportId }) => reportId === report.reportId);
       const taken: TakenPhoto[] = [];
       for (const picture of pictures) {
         const photo = photos.take(report, picture, picking);
         if (!photo) return { problem: 'not_saved', left: [] };
         taken.push(photo);
       }
-      const room = WORK_ARTIFACT_DRAFT_PHOTO_LIMIT - (stored?.photos.length ?? 0);
-      if (!(await write(report, picking))) return { problem: 'not_saved', left: taken.slice(0, room) };
-      const { problem, left } = await savePhotos(taken.slice(0, room));
-      return { problem: problem ?? (taken.length > room ? 'too_many' : null), left };
+      if (!(await write(report, picking))) return { problem: 'not_saved', left: taken };
+      return savePhotos(taken);
     },
     savePhotos,
     removePhoto: (documentId: string): Promise<boolean> =>

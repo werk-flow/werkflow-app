@@ -9,9 +9,6 @@ import { protect } from '../../modules/file-protection';
 const folder = (): Directory => new Directory(Paths.document, 'photos');
 const kept = (name: string): File => new File(folder(), name);
 
-/** Where a kept photo lies, for the screen that shows it. */
-export const photoUri = (name: string): string => kept(name).uri;
-
 /** UIKit and Glide decode HEIC as well as JPEG and apply the source orientation before encoding. */
 async function render(uri: string): Promise<Uint8Array | null> {
   const context = ImageManipulator.manipulate(uri);

@@ -102,7 +102,12 @@ export function createOperations({
   return {
     send: createPasses(session, async (binding, owner) => {
       for (const operation of await store.read(owner))
-        if (operation.state === 'waiting' && !(await sendOne(binding, owner, operation))) return;
+        if (
+          operation.state === 'waiting' &&
+          (await store.maySend(owner, operation)) &&
+          !(await sendOne(binding, owner, operation))
+        )
+          return;
     }),
   };
 }

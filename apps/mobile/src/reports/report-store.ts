@@ -1,8 +1,9 @@
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
-import { noAccessTimeOver } from '@werkflow/domain/draft-limits';
+import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
 import { addOperation, type AnswerRule } from '@/operations/operation-store';
-import { reportDraft, reportFormSchema, type ReportForm } from '@/reports/report-form';
+import { readForm } from '@/reports/report-send';
+import { reportDraft, type ReportForm } from '@/reports/report-form';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -16,11 +17,11 @@ import { inTransaction, type Database, type DeviceStore } from '@/store/device-s
 type ReportState = 'draft' | 'ready' | 'sent' | 'stopped';
 /** The reasons the phone gives itself, beside the server's codes. */
 export const PAST_LIMIT = 'past_limit';
-export const REFERENCE_GONE = 'reference_gone';
+const REFERENCE_GONE = 'reference_gone';
 /** The person lost the job: the report is never sent again. */
 export const NO_ACCESS = 'forbidden';
 
-export type ReportPhoto = {
+type ReportPhoto = {
   documentId: string;
   linkId: string;
   fileName: string;
@@ -92,19 +93,12 @@ async function readReports(database: Database, { userId, organizationId }: Owner
     ),
   );
   return rows.map((row) => {
-    let written: unknown;
-    try {
-      written = JSON.parse(row.form);
-    } catch {
-      // Keep an unreadable draft for its author without hiding their other reports.
-      written = null;
-    }
     return {
       reportId: row.report_id,
       jobId: row.job_id,
-      form: reportFormSchema.safeParse(written).data ?? null,
+      form: readForm(row.form),
       state: row.state,
-      reason: row.reason,
+      reason: row.state === 'sent' && isPastUnsentLimit({ updatedAt: row.since }) ? PAST_LIMIT : row.reason,
       since: row.since,
       changedAt: row.changed_at,
       photos: photos.filter(({ reportId }) => reportId === row.report_id),
@@ -137,6 +131,10 @@ async function forget(database: Database, id: string): Promise<void> {
     'DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE report_id = ?)',
     [id],
   );
+  await database.run("DELETE FROM operations WHERE kind = ? AND json_extract(payload, '$.artifactId') = ?", [
+    WORK_ARTIFACT_DRAFT_KIND,
+    id,
+  ]);
   await database.run('DELETE FROM photos WHERE report_id = ?', [id]);
   await database.run('DELETE FROM reports WHERE report_id = ?', [id]);
 }
@@ -174,9 +172,16 @@ export function createReportStore(device: DeviceStore) {
     read: (owner: Owner): Promise<StoredReport[]> => device.use((database) => readReports(database, owner)),
     /** Keeps what the person wrote, as a draft. The first change of a new report makes its row. */
     write: (owner: Owner, { reportId, jobId, form }: Pick<StoredReport, 'reportId' | 'jobId' | 'form'>) =>
-      device.use((database) => {
+      changing(async (database) => {
+        // Android has one pending picker result for the entire app, also across handovers.
+        if (form?.picking)
+          await database.run(
+            `UPDATE reports SET form = json_remove(form, '$.picking')
+           WHERE report_id <> ? AND json_valid(form) AND json_extract(form, '$.picking') = 1`,
+            [reportId],
+          );
         const now = new Date().toISOString();
-        return database.run(
+        await database.run(
           `INSERT INTO reports (report_id, user_id, organization_id, job_id, form, state, since, changed_at)
            VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)
            ON CONFLICT (report_id) DO UPDATE
@@ -184,13 +189,27 @@ export function createReportStore(device: DeviceStore) {
            WHERE user_id = excluded.user_id AND organization_id = excluded.organization_id AND ${FREE}`,
           [reportId, owner.userId, owner.organizationId, jobId, JSON.stringify(form), now, now],
         );
+        if (!(await database.first('SELECT 1 WHERE changes() = 1')))
+          throw new Error('Report is no longer editable');
       }),
     /** Its person wants to change it: it and its photos stay until it is saved again. */
     open: (owner: Owner, id: string): Promise<void> =>
       device.use((database) => move(database, owner, id, 'draft')),
     /** Its person saved it, or sends it again: it goes, and so does each photo that stopped. */
-    release: (owner: Owner, id: string): Promise<void> =>
+    release: (owner: Owner, id: string, snapshot?: ReportForm): Promise<void> =>
       changing(async (database) => {
+        const report = (await readReports(database, owner)).find((row) => row.reportId === id);
+        if (!report?.form || report.reason === NO_ACCESS) throw new Error('Report unavailable');
+        if (
+          snapshot &&
+          !(await database.first(`SELECT 1 FROM reports WHERE ${MINE} AND state = 'draft' AND form = ?`, [
+            ...keyOf(id, owner),
+            JSON.stringify(snapshot),
+          ]))
+        )
+          throw new Error('Report changed while saving');
+        // Replay the original envelope. It may have reached the server already.
+        if (report.state === 'sent') return move(database, owner, id, 'sent', '', "state = 'sent'");
         await move(database, owner, id, 'ready');
         await database.run(
           `UPDATE photos SET state = 'uploading', reason = NULL WHERE ${MINE} AND state = 'stopped'`,
@@ -203,7 +222,8 @@ export function createReportStore(device: DeviceStore) {
     remove: (owner: Owner, id: string): Promise<void> =>
       changing(async (database) => {
         const report = (await readReports(database, owner)).find(({ reportId }) => reportId === id);
-        if (report && report.state !== 'sent') await forget(database, id);
+        if (!report || (report.state === 'sent' && report.form)) throw new Error('Report cannot be deleted');
+        await forget(database, id);
       }),
     /**
      * Puts a saved report into the box, once the server has each of its photos. The step reads the report
@@ -222,8 +242,8 @@ export function createReportStore(device: DeviceStore) {
             report.photos.map(({ linkId, documentId }) => ({ linkId, documentId })),
           );
         if (!draft) return move(database, owner, id, 'stopped', 'invalid');
-        if (!current()) return;
-        await move(database, owner, id, 'sent');
+        if (!current() || isPastUnsentLimit({ updatedAt: report.since })) return;
+        await database.run(`UPDATE reports SET state = 'sent' WHERE ${MINE}`, keyOf(id, owner));
         await addOperation(database, owner, {
           operationId,
           kind: WORK_ARTIFACT_DRAFT_KIND,
@@ -234,6 +254,15 @@ export function createReportStore(device: DeviceStore) {
       });
       return attached;
     },
+    /** Loss of membership applies to this organization only. Retain the original refusal date. */
+    revoke: ({ userId, organizationId }: Owner): Promise<void> =>
+      changing(async (database) => {
+        await database.run(
+          `UPDATE reports SET state = 'stopped', reason = ?, since = ?
+          WHERE user_id = ? AND organization_id = ? AND reason IS NOT ?`,
+          [NO_ACCESS, new Date().toISOString(), userId, organizationId, NO_ACCESS],
+        );
+      }),
     /** Deletes what the server refused for lost access once its time is over, whoever uses the phone. */
     forgetLost: (now: Date): Promise<void> =>
       changing(async (database) => {

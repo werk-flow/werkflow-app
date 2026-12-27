@@ -1,0 +1,62 @@
+import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import { z } from '@werkflow/contracts/zod';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
+import type { StoredOperation } from '@/operations/operation-store';
+import { reportFormSchema, type ReportForm } from '@/reports/report-form';
+import type { Owner } from '@/store/day-store';
+import type { Database } from '@/store/device-store';
+
+export function readForm(form: string): ReportForm | null {
+  try {
+    const written: unknown = JSON.parse(form);
+    return reportFormSchema.safeParse(written).data ?? null;
+  } catch {
+    // An unreadable draft stays for its author without hiding their other reports.
+    return null;
+  }
+}
+
+const parent = z.object({ state: z.string(), since: z.string(), form: z.string() });
+const photoParent = z.object({ report_id: z.string().nullable() });
+const draft = z.object({ artifactId: z.string() });
+
+/** Recheck the parent at each send. A list read before a long upload may already be obsolete. */
+async function eligible(
+  database: Database,
+  { userId, organizationId }: Owner,
+  id: string,
+  state: 'ready' | 'sent',
+) {
+  const report = parent.safeParse(
+    await database.first(
+      'SELECT state, since, form FROM reports WHERE report_id = ? AND user_id = ? AND organization_id = ?',
+      [id, userId, organizationId],
+    ),
+  ).data;
+  return (
+    report?.state === state &&
+    !isPastUnsentLimit({ updatedAt: report.since }) &&
+    readForm(report.form) !== null
+  );
+}
+
+export async function maySendPhoto(database: Database, owner: Owner, id: string): Promise<boolean> {
+  const photo = photoParent.safeParse(
+    await database.first(
+      'SELECT report_id FROM photos WHERE document_id = ? AND user_id = ? AND organization_id = ?',
+      [id, owner.userId, owner.organizationId],
+    ),
+  ).data;
+  return !!photo && (photo.report_id === null || eligible(database, owner, photo.report_id, 'ready'));
+}
+
+export async function maySendOperation(
+  database: Database,
+  owner: Owner,
+  operation: StoredOperation,
+): Promise<boolean> {
+  if (operation.kind === DOCUMENT_REGISTER_KIND) return maySendPhoto(database, owner, operation.operationId);
+  if (operation.kind !== WORK_ARTIFACT_DRAFT_KIND) return true;
+  const report = draft.safeParse(operation.payload).data;
+  return !!report && eligible(database, owner, report.artifactId, 'sent');
+}

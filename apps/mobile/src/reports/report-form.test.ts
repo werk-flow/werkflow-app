@@ -167,3 +167,14 @@ test('what the person may not see is not sent', () => {
       .authorizedBy,
   ).toBe('Frau Beispiel');
 });
+
+test('labor minutes use the shared range even with leading zeroes', () => {
+  const texts = {
+    title: 'Extra',
+    changeDescription: 'a',
+    changeReason: 'b',
+    requestedByContext: 'c',
+    actualLaborMinutes: '0000090',
+  };
+  expect(checkedForm(form(texts, { kind: 'change_work' })).saved?.content.actualLaborMinutes).toBe('0000090');
+});

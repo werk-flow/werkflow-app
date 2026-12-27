@@ -38,7 +38,13 @@ export type TakenPhoto = Omit<NewPhoto, 'sizeBytes' | 'contentType'> & {
 };
 
 /** `on_device` says that the phone holds the photo, not that the server has it. */
-export type PhotoSaveResult = 'on_device' | 'not_saved' | 'too_large' | 'no_photo' | 'unsafe_photo';
+export type PhotoSaveResult =
+  | 'on_device'
+  | 'not_saved'
+  | 'too_large'
+  | 'no_photo'
+  | 'unsafe_photo'
+  | 'too_many';
 
 const UPLOADS_PATH = '/api/field-sync/v1/uploads';
 /** What the web calls a photo whose file has no name. */
@@ -165,6 +171,7 @@ export function createPhotos({
       return 'next';
     }
     for (let attempt = 0; attempt < UPLOAD_TRIES; attempt += 1) {
+      if (!(await store.maySend(owner, documentId))) return 'next';
       const ticket = await client.request(
         binding,
         {
@@ -185,6 +192,7 @@ export function createPhotos({
       }
       if (ticket.value.documentId !== documentId || ticket.value.contentType !== contentType) return 'wait';
       await store.uploading(owner, documentId);
+      if (!(await store.maySend(owner, documentId))) return 'next';
       const status = await transfer(binding, photo, ticket.value.uploadUrl);
       if (status === null) return 'broke_off';
       if (status >= 200 && status < 300) {
@@ -247,8 +255,9 @@ export function createPhotos({
         if (kept > DOCUMENT_MAX_FILE_SIZE_BYTES) return 'too_large';
         const contentType = 'image/jpeg';
         const fileName = jpegName(photo.fileName);
-        await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept }, source);
-        return 'on_device';
+        return (await store.add(owner, { ...photo, fileName, contentType, sizeBytes: kept }, source))
+          ? 'on_device'
+          : 'too_many';
       } catch {
         return 'not_saved';
       }
