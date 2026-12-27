@@ -1,18 +1,22 @@
 import { inScope } from '../../lib/testing/drift/patterns';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { fieldRecordLayout } from '../../lib/testing/drift/field-record-layout';
 import { layoutFindings } from '../../lib/testing/drift/layout-measure';
 import { openContractFixture } from './open-fixture';
+
+async function openField(page: Page, example: 'ready' | 'refused' = 'ready') {
+  await page.addInitScript((example) => {
+    window.uiContractDriftLayout = { page: 'field', fault: 'live-field', example };
+  }, example);
+  await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
+}
 
 for (const width of [375, 768, 1280, 1920] as const) {
   test(`the field work at ${width} px keeps one action and preserves a draft across tabs and a direct link`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 812 });
-    await page.addInitScript(() => {
-      window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
-    });
-    await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
+    await openField(page);
     const next = page.getByRole('button', { name: 'Einsatz abschließen' });
     await expect(next).toBeVisible();
     const layout = fieldRecordLayout('ready');
@@ -54,10 +58,7 @@ for (const width of [375, 768, 1280, 1920] as const) {
 test('a same-job search link reveals equipment when Next changes the fragment without hashchange', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    window.uiContractDriftLayout = { page: 'field', fault: 'live-field' };
-  });
-  await openContractFixture(page, 'drift-layouts', { stylesheet: true, heading: 'Wärmepumpe prüfen' });
+  await openField(page);
   await page.evaluate(() => {
     const hit = document.createElement('a');
     hit.href = '#anlage-1';
@@ -72,4 +73,26 @@ test('a same-job search link reveals equipment when Next changes the fragment wi
   await page.getByRole('link', { name: 'Zur Anlage' }).click();
   await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('main').locator('#anlage-1')).toBeFocused();
+});
+
+test('the field checklist keeps attribution in order outside its checkboxes', async ({ page }) => {
+  await openField(page, 'refused');
+  await expect(page.getByRole('region', { name: 'Arbeitsschritte' })).not.toContainText('Erstellt von');
+  const history = page.getByRole('list', { name: 'Verlauf der Arbeitsschritte' });
+  await expect(history).toBeVisible();
+  await expect(history.getByRole('listitem')).toHaveText([
+    /Absperrventil prüfen.*Erstellt von Anne.*Zuletzt offen von Otto/,
+    /Leitung entleeren.*Erstellt von Anne.*Zuletzt offen von Otto/,
+  ]);
+});
+
+test('a link to equipment that failed to load focuses the error and exposes its retry', async ({ page }) => {
+  await openField(page, 'refused');
+  await page.evaluate(() => {
+    location.hash = 'anlage-1';
+  });
+  await expect(page.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('alert')).toBeFocused();
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('main').locator('#anlage-1')).toBeVisible();
 });

@@ -92,7 +92,9 @@ export async function FieldWorkPackPage({
           <>
             {planning}
             {context}
-            {equipment}
+            <div id="anlagen" className="empty:hidden">
+              {equipment}
+            </div>
           </>
         }
         order={

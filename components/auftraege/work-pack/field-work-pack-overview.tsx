@@ -221,7 +221,7 @@ export function fieldVisit(
     ),
     planning: (
       <div className="space-y-2 text-sm">
-        <p className="flex flex-wrap gap-2">Termin: {cards?.length === 1 ? schedule : formatSchedule(job)}</p>
+        <p className="flex flex-wrap gap-2">Termin: {cards?.length ? schedule : formatSchedule(job)}</p>
         {job.plannedWorkingMinutes ? <p>Geplant: {formatDuration(job.plannedWorkingMinutes)}</p> : null}
         {jobPriorityMark(job.priority, { label: `Priorität ${JOB_PRIORITY_LABELS[job.priority]}` })}
       </div>

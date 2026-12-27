@@ -385,7 +385,7 @@ export function DriftLayoutFixture(): ReactNode {
   if (page === 'field' && name === 'live-field')
     return (
       <main data-field-worker="" className="h-dvh [--shell-actions:0px]" style={{ paddingBottom: 72 }}>
-        <FieldRecordFixture />
+        <FieldRecordFixture failed={example === 'refused'} />
       </main>
     );
   if (page === 'field') return <FieldRecord example={example} />;

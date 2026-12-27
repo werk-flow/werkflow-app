@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 export type FieldTab = 'work' | 'details' | 'order';
 export const FieldPanel = createContext<FieldTab | null>(null);
 export const FieldNoticeSlot = createContext<HTMLElement | null>(null);
+export const FieldHistorySlot = createContext<HTMLElement | null | undefined>(undefined);
 export const FieldStale = createContext(false);
 export const FieldActionSlot = createContext<HTMLElement | null | undefined>(undefined);
 

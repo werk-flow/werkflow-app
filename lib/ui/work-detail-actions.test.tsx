@@ -12,6 +12,7 @@ import { ProjectDetailContent } from '@/components/auftraege/project-detail/proj
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { BannerProvider } from '@/components/ui/banner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
+import type { EmployeeDispatchCard } from '@/lib/dispatch/types';
 import type { Job, JobWithDetails, Project } from '@/lib/jobs/types';
 import { inertRouter } from '@/lib/testing/inert-router';
 import { correctionFact, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
@@ -193,32 +194,34 @@ describe('project evidence time sources', () => {
   });
 });
 
-test('a date-only dispatch shows this worker’s day without another visit’s start time', () => {
-  const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
-  const { schedule, planning } = fieldVisit(
-    fieldJob,
-    [
-      {
-        dispatchId: 'visit',
-        revisionNumber: 1,
-        targetKind: 'occurrence',
-        startAt: null,
-        endAt: null,
-        startDate: '2001-01-05',
-        endDateExclusive: '2001-01-06',
-        locationText: null,
-        note: null,
-        committedToCustomer: false,
-        committedWindowText: null,
-        myState: 'ausstehend',
-        myOpenChallengeReason: null,
-      },
-    ],
-    undefined,
-  );
-  for (const section of [schedule, planning]) {
-    const html = renderToStaticMarkup(section);
-    expect(html).toContain('05.01.2001');
-    expect(html).not.toContain('08:00');
-  }
-});
+const dayVisit = {
+  dispatchId: 'visit',
+  revisionNumber: 1,
+  targetKind: 'occurrence',
+  startAt: null,
+  endAt: null,
+  startDate: '2001-01-05',
+  endDateExclusive: '2001-01-06',
+  locationText: null,
+  note: null,
+  committedToCustomer: false,
+  committedWindowText: null,
+  myState: 'ausstehend',
+  myOpenChallengeReason: null,
+} satisfies EmployeeDispatchCard;
+
+for (const cards of [
+  [dayVisit],
+  [dayVisit, { ...dayVisit, dispatchId: 'next', startDate: '2001-01-06', endDateExclusive: '2001-01-07' }],
+]) {
+  test(`the worker’s schedule excludes another worker’s earlier appointment (visit count ${cards.length})`, () => {
+    const fieldJob = projectFieldWorkPackJob({ ...job, plannedDate: '2001-01-04', plannedTime: '08:00:00' });
+    const { schedule, planning } = fieldVisit(fieldJob, cards, undefined);
+    for (const section of [schedule, planning]) {
+      const html = renderToStaticMarkup(section);
+      expect(html).toContain(cards.length === 1 ? '05.01.2001' : 'Mehrere Einsätze');
+      expect(html).not.toContain('04.01.2001');
+      expect(html).not.toContain('08:00');
+    }
+  });
+}

@@ -4,8 +4,15 @@ import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { fieldEquipmentAnchor } from '@/lib/installed-equipment/types';
 import { cn } from '@/lib/utils';
-import { FieldActionSlot, FieldNoticeSlot, FieldPanel, type FieldTab } from './field-record-slots';
+import {
+  FieldActionSlot,
+  FieldNoticeSlot,
+  FieldHistorySlot,
+  FieldPanel,
+  type FieldTab,
+} from './field-record-slots';
 import { DetailColumns } from './detail-columns';
 import { StandardRecordHeader } from './page-header';
 import { PageBody, PageShell } from './page-shell';
@@ -38,6 +45,13 @@ function fieldTargets() {
   action.dataset.patternRegion = 'next';
   const notice = document.createElement('div');
   notice.className = 'mb-4 empty:hidden';
+  const history = document.createElement('div');
+  history.className = 'mb-6 empty:hidden';
+  function place(element: HTMLElement) {
+    return (parent: HTMLDivElement | null) => {
+      parent?.append(element);
+    };
+  }
   let focused: HTMLElement | null = null;
   function placeAction(parent: HTMLDivElement | null) {
     if (!parent) return;
@@ -50,16 +64,17 @@ function fieldTargets() {
       if (current instanceof HTMLElement && action.contains(current)) focused = current;
     };
   }
-  function placeNotice(parent: HTMLDivElement | null) {
-    parent?.append(notice);
-  }
-  return { action, notice, placeAction, placeNotice };
+  return { action, notice, history, placeAction, placeNotice: place(notice), placeHistory: place(history) };
 }
 
 function useFieldAnchor(setTab: (tab: FieldTab) => void) {
   useLayoutEffect(() => {
     function reveal(hash: string) {
-      const target = document.getElementById(hash.slice(1));
+      const id = hash.slice(1);
+      const equipment = id.startsWith(fieldEquipmentAnchor('')) ? document.getElementById('anlagen') : null;
+      // A failed read has no card, or only a disabled copy of the last one.
+      const target =
+        equipment?.querySelector<HTMLElement>('[role="alert"]') ?? document.getElementById(id) ?? equipment;
       if (!target) return;
       const panel = target.closest('[data-field-tab]')?.getAttribute('data-field-tab');
       if (panel === 'details' || panel === 'order' || panel === 'work') setTab(panel);
@@ -136,6 +151,7 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
               parts,
               tab,
               desktop,
+              targets?.placeHistory,
               <PageTabs label="Einsatz" value={tab} onChange={setTab} items={FIELD_TABS} />,
             )}
           </DetailColumns>
@@ -148,13 +164,21 @@ export function FieldRecordFrame(parts: FieldSections & { summary: ReactNode }) 
   return (
     <FieldPanel.Provider value={tab}>
       <FieldNoticeSlot.Provider value={targets?.notice ?? null}>
-        <FieldActionSlot.Provider value={targets?.action ?? null}>{frame}</FieldActionSlot.Provider>
+        <FieldHistorySlot.Provider value={targets?.history ?? null}>
+          <FieldActionSlot.Provider value={targets?.action ?? null}>{frame}</FieldActionSlot.Provider>
+        </FieldHistorySlot.Provider>
       </FieldNoticeSlot.Provider>
     </FieldPanel.Provider>
   );
 }
 
-function fieldWork(parts: FieldSections, tab: FieldTab, desktop: boolean, strip: ReactNode) {
+function fieldWork(
+  parts: FieldSections,
+  tab: FieldTab,
+  desktop: boolean,
+  history: React.Ref<HTMLDivElement> | undefined,
+  strip: ReactNode,
+) {
   const work = tab === 'work';
   return (
     <div className="flex min-w-0 flex-col gap-6 @7xl/detail:contents">
@@ -192,6 +216,7 @@ function fieldWork(parts: FieldSections, tab: FieldTab, desktop: boolean, strip:
       </div>
       <div className="order-last min-w-0 space-y-6 @7xl/detail:col-span-2">
         {parts.execution}
+        <div className={work ? 'contents' : 'hidden'} ref={history} />
         {parts.time}
       </div>
     </div>
