@@ -22,7 +22,7 @@ export function usePendingTask(options: { waitLine?: string } = {}): {
   isPending: boolean;
 } {
   const { run: runWithWaitLine, isPending } = useActionRunner(
-    (endWaitLine, task: TaskWithWaitLine) => task(endWaitLine),
+    async (endWaitLine, task: TaskWithWaitLine) => task(endWaitLine),
     options,
   );
   const run = useCallback((task: () => Promise<void>) => runWithWaitLine(() => task()), [runWithWaitLine]);
