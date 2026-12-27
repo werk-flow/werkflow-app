@@ -107,8 +107,8 @@ test('the pointer on „Parken“ starts the download, an opened card alone does
   expect(await downloads(page)).toBe(1);
 });
 
-test('a card dragged over the Parkplatz starts the download before its drop', async ({ page }) => {
-  await dragPointer(page, card(page), page.getByRole('group', { name: 'Parkplatz' }), {
+test('dragging over the loading Parkplatz starts the download before drop', async ({ page }) => {
+  await dragPointer(page, card(page), page.getByRole('button', { name: 'Parkplatz' }), {
     beforeRelease: async () => {
       await expect.poll(() => downloads(page)).toBe(1);
       await arrive(page, true);
@@ -123,7 +123,7 @@ test('a refused drag restores the visit and retries the same draft once with und
   await page.evaluate(() => {
     window.uiContractManualEntryButton.held = false;
   });
-  await dragPointer(page, card(page), page.getByRole('group', { name: 'Parkplatz' }));
+  await dragPointer(page, card(page), page.getByRole('button', { name: 'Parkplatz' }));
   const dialog = form(page);
   await selectFromSearchable(page, dialog.locator('#parking-reason'), 'Material');
   await dialog.getByLabel('Notiz (optional)').fill('Ventil fehlt');

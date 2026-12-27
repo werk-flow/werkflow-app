@@ -1,6 +1,6 @@
 // Parking from the calendar with the real flow, card popover, drag engine and context dialog, whose
 // download the spec holds or fails (manual-entry-button-boundaries.ts).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDragProvider,
   useCalendarDrag,
@@ -11,6 +11,7 @@ import { JobEventPopover, type OpenCard } from '@/components/kalender/job-event-
 import { useCalendarMutations } from '@/components/kalender/mutations/use-calendar-mutations';
 import { CalendarLiveRegion } from '@/components/kalender/surface/live-region';
 import { CalendarClockContext } from '@/components/kalender/surface/use-now-tick';
+import { ParkplatzButton } from '@/components/kalender/parkplatz-button';
 import { ParkingContextOverlay } from '@/components/kalender/parking-context-overlay';
 import { useParkFlow } from '@/components/kalender/use-park-flow';
 import { BannerProvider, useBanner } from '@/components/ui/banner';
@@ -43,18 +44,6 @@ const readContextsWhenAnswered = (): Promise<boolean> =>
   new Promise((resolve) => {
     window.uiContractAnswerContexts = () => resolve(true);
   });
-
-function ParkingDropZone(): React.JSX.Element {
-  const { registerDropZone } = useCalendarDrag();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(
-    () => (ref.current ? registerDropZone({ zone: 'parkplatz', element: ref.current }) : undefined),
-    [registerDropZone],
-  );
-  return (
-    <div ref={ref} role="group" aria-label="Parkplatz" style={{ width: 300, height: 200, marginTop: 200 }} />
-  );
-}
 
 function ParkingCalendar(): React.JSX.Element {
   const { showBanner } = useBanner();
@@ -127,7 +116,7 @@ function ParkingCalendar(): React.JSX.Element {
         </Button>
       ))}
       <output aria-label="Geparkt">{parked.length}</output>
-      <ParkingDropZone />
+      <ParkplatzButton count="loading" isOpen={false} onToggle={() => {}} />
       <JobEventPopover
         card={card}
         onClose={() => setCard(null)}

@@ -55,7 +55,7 @@ function DispatchPanelList({
 }): React.JSX.Element {
   return (
     <div className="flex-1 overflow-y-auto p-4 wrap-anywhere">
-      {loadError && <SectionError title={loadError} onRetry={() => void retry()} />}
+      {loadError && <SectionError title={loadError} onRetry={retry} />}
 
       <StaleRegion stale={isStale} onRetry={retry} className="space-y-5">
         {openChallenges.length > 0 && (

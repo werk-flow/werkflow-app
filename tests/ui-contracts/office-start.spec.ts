@@ -422,14 +422,16 @@ test('dispatch hides visits on first failure and keeps the last visits inert on 
   await failRead();
   await expect(panel.getByRole('alert')).toContainText('Die Einsatzdaten konnten nicht geladen werden');
   await expect(panel.getByText(/^Geplante Besuche/)).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Erneut versuchen' }).click();
+  const retry = panel.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await expect(retry).toBeDisabled();
   await answerVisit(page);
   await expect(visit).toBeVisible();
   await page.evaluate(() => window.calendarContract.emit('planning_dispatches'));
   await failRead();
   await expect(panel.locator('[data-stale] [inert]')).toContainText('Wärmepumpe');
   await expect(visit).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await expect(retry).toBeEnabled();
 });
 
 async function rowGeometry(row: Locator, text: Locator) {

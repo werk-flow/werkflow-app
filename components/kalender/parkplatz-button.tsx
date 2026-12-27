@@ -24,7 +24,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
     const hydrated = useHydrated();
     const buttonRef = useRef<HTMLButtonElement>(null);
     useImperativeHandle<HTMLButtonElement | null, HTMLButtonElement | null>(ref, () => buttonRef.current);
-    const available = typeof count === 'number';
+    const available = count !== null;
     useEffect(() => {
       const element = buttonRef.current;
       if (!element || !available) return;
@@ -40,7 +40,7 @@ export const ParkplatzButton = forwardRef<HTMLButtonElement | null, ParkplatzBut
         onClick={onToggle}
         disabled={!hydrated}
         aria-label={
-          available && count > 0
+          typeof count === 'number' && count > 0
             ? `Parkplatz, ${count} ${count === 1 ? 'geparkter Auftrag' : 'geparkte Aufträge'}`
             : 'Parkplatz'
         }
