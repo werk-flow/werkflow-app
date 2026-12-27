@@ -25,6 +25,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
   },
   {
+    component: 'components/aufgaben/aufgaben-tabs.tsx',
+    route: '/aufgaben',
+    role: 'admin',
+    tabs: ['tasks', 'Alle', 'Team', 'Ausführung', 'Verkauf', 'Betrieb', 'notes', 'own'],
+  },
+  {
     component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',

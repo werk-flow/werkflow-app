@@ -163,5 +163,18 @@
     "ui:contracts:shell": 427,
     "ui:contracts:time": 474,
     "ui:contracts:work": 448
+  },
+  "componentTests": {
+    "ui:contracts:calendar": 95,
+    "ui:contracts:customers": 148,
+    "ui:contracts:design": 155,
+    "ui:contracts:fields": 127,
+    "ui:contracts:inventory": 159,
+    "ui:contracts:organization": 243,
+    "ui:contracts:report-redraw": 15,
+    "ui:contracts:reports": 41,
+    "ui:contracts:shell": 287,
+    "ui:contracts:time": 219,
+    "ui:contracts:work": 246
   }
 }

@@ -719,3 +719,9 @@ Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request n
 - **The payload.** The payload's `source` may carry `originalTimestamp`: the recorded time of the live entry that an `edit` opened. A live source has no `factId`, and over midnight it holds several entries of one type. A phone takes the time from the entry's `timestamp` in the own-time read, whose shape does not change.
 - **An entry without that time.** When the source holds no entry of the proposed type at `originalTimestamp`, or the request proposes more than one fact, the request answers `conflict` with `version_conflict` and files nothing.
 - **Without the field.** A payload without it files as before, with one exception. When the source already has an entry of that type at the proposed time and the server would change another one, the request does not say which it means. It answers `conflict` with `version_conflict`. A phone that lets a person correct an entry at 00:00 therefore sends the field.
+
+## Amendment 2026-12-27: recovery follows the recorded start
+
+Even without signal, the phone asks for recovery at the same moment as the server. Recovery is due only after the open session has run for more than 24 hours. Legacy time and a stopped clock have no session to recover.
+
+An approved correction can move `clockInTime` in either direction. Only then do the web clock, `GET /api/field-sync/v1/clock` and the clock the phone keeps carry the recorded start as `recoveryMeasuredFrom`. When the field is absent, the phone counts from `clockInTime`.

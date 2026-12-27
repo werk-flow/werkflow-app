@@ -63,7 +63,7 @@ const graph = new Map<string, string[]>([
 ]);
 const runnerModules = runnerModulesOf(graph, []);
 const repositoryRoot = resolve(import.meta.dir, '../../..');
-const durations: GroupDurations = { source: 'test', defaultSeconds: 60, groups: {} };
+const durations: GroupDurations = { source: 'test', defaultSeconds: 60, groups: {}, componentTests: {} };
 const ids = (plan: ReturnType<typeof ciPlan>): string[] => plan.browser.map((entry) => entry.id);
 const planFor = (
   changedFiles: readonly string[] | undefined,
@@ -138,6 +138,7 @@ const sampledDurations: GroupDurations = {
     'audit:layout:time': 20,
     'golden:p1-21': 10,
   },
+  componentTests: {},
 };
 // In the fixture's order, as the plan lists its groups.
 const SAMPLE = [
@@ -609,6 +610,7 @@ test('a capped plan takes the split of the shards whose longest shard is shortes
     source: 'test',
     defaultSeconds: 450,
     groups: Object.fromEntries(visual.map((entry) => [entry.id, 700])),
+    componentTests: {},
   };
   const { shards } = planFor(undefined, { groups: [...visual, ...others], durations: recorded });
   expect(shards).toHaveLength(MAX_SHARDS);
@@ -638,7 +640,7 @@ test('shards hold every selected group once and never exceed the job budget', ()
 
 test('a selection takes as few shards as hold its recorded seconds at the target, and an unknown group counts the default', () => {
   const planned = (seconds: Record<string, number>, defaultSeconds = 60): string[][] =>
-    planFor(undefined, { durations: { source: 'test', defaultSeconds, groups: seconds } })
+    planFor(undefined, { durations: { source: 'test', defaultSeconds, groups: seconds, componentTests: {} } })
       .shards.filter((shard) => !shard.groups.startsWith('audit:visual'))
       .map((shard) => shard.groups.split(','));
   const target = TARGET_SHARD_SECONDS;
@@ -664,6 +666,7 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
       source: 'test',
       defaultSeconds: 60,
       groups: { 'golden:gg-00': 1900, 'golden:p1-04': 0, 'audit:wave-2:p1-13': 0 },
+      componentTests: {},
     },
     rowChanges: [],
     dependencies: {},
@@ -674,7 +677,12 @@ test('a pool never takes more shards than it has groups, so no shard is empty', 
     { shard: 3, groups: 'audit:wave-2:p1-13' },
     { shard: 4, groups: 'golden:p1-04' },
   ]);
-  const long: GroupDurations = { source: 'test', defaultSeconds: TARGET_SHARD_SECONDS * 3, groups: {} };
+  const long: GroupDurations = {
+    source: 'test',
+    defaultSeconds: TARGET_SHARD_SECONDS * 3,
+    groups: {},
+    componentTests: {},
+  };
   expect(componentShards(['ui:contracts:work'], long)).toEqual([{ shard: 1, groups: 'ui:contracts:work' }]);
 });
 
@@ -691,7 +699,7 @@ test('when the shard budget binds, the visual and other shards split it by the s
   ]);
   const { shards } = planFor(undefined, {
     groups: [...visual, ...others],
-    durations: { source: 'test', defaultSeconds: 60, groups: seconds },
+    durations: { source: 'test', defaultSeconds: 60, groups: seconds, componentTests: {} },
   });
   const packed = shards.map((shard) => shard.groups.split(','));
   // The targets want 3 visual and 18 other shards. 3 + 7 would load an other shard with 2,800 s.
