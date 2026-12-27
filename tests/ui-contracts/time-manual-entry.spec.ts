@@ -66,7 +66,7 @@ test('a future start refused in start-only mode shows the reason in the form and
   await answerHeldWrite(page, 'future_start_without_end');
   await expect(
     dialog.getByText(
-      'Der Beginn liegt in der Zukunft. Bitte gib auch ein Ende an oder trage die Zeit erst ein, wenn sie begonnen hat.',
+      'Der Beginn liegt in der Zukunft, und das Ende fehlt. Trag auch das Ende ein, oder trag den Beginn erst ein, wenn die Arbeit angefangen hat.',
       { exact: true },
     ),
   ).toBeVisible();
