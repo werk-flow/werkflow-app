@@ -114,7 +114,17 @@ export function createReports({
   }
 
   const send = createPasses(session, async (binding, owner) => {
-    await store.forgetLost(new Date());
+    const expired = await store.forgetLost(new Date(), (id) => {
+      for (const batch of imports.values())
+        if (batch.reportId === id) return batch.left.map((photo) => photo.source);
+      return [];
+    });
+    for (const id of expired) {
+      deleted.set(id, 'done');
+      unwritten.delete(id);
+      for (const [key, batch] of imports) if (batch.reportId === id) imports.delete(key);
+    }
+    if (expired.length) await photos.tidy();
     if ((await stopOverdue(owner)).length === 0) return refresh();
     set({ sending: true });
     try {
@@ -163,7 +173,11 @@ export function createReports({
       await store
         .write(next.owner, next, () => !deleted.has(next.reportId))
         .then(
-          () => (isNew ||= !isListed(next.reportId)),
+          () => {
+            const batch = importOf(next);
+            if (batch) batch.unsaved = undefined;
+            isNew ||= !isListed(next.reportId);
+          },
           () => (stored = false),
         );
     }
@@ -196,10 +210,14 @@ export function createReports({
 
   // The editor can unmount while a photo is being converted. Keep its outstanding
   // files with the draft until they are stored or its owner deletes the draft.
-  const imports = new Map<
-    string,
-    { pending: number; left: readonly TakenPhoto[]; report: OpenReport | undefined }
-  >();
+  type PhotoImport = {
+    reportId: string;
+    pending: number;
+    left: readonly TakenPhoto[];
+    rejected: Exclude<PhotosTaken['problem'], 'not_saved'>;
+    unsaved: OpenReport | undefined;
+  };
+  const imports = new Map<string, PhotoImport>();
   const importKey = (owner: Owner, id: string) => `${keyOf(owner)} ${id}`;
   function importOf({ owner, reportId }: OpenReport) {
     return imports.get(importKey(owner, reportId));
@@ -216,29 +234,43 @@ export function createReports({
       return { problem: ok ? null : 'not_saved', left: [] };
     }
     const key = importKey(first.owner, first.reportId);
-    const batch = imports.get(key) ?? { pending: 0, left: [], report };
+    if (deleted.has(first.reportId)) return { problem: 'not_saved', left: [] };
+    const batch: PhotoImport = imports.get(key) ?? {
+      reportId: first.reportId,
+      pending: 0,
+      left: [],
+      rejected: null,
+      unsaved: isListed(first.reportId) ? undefined : report,
+    };
+    const replacing = report && batch.rejected;
     batch.pending++;
+    // Include in-flight sources in expiry cleanup even if conversion finishes later.
+    batch.left = [...batch.left.filter((photo) => !taken.includes(photo)), ...taken];
     imports.set(key, batch);
     set({});
     const result =
       report && !(await write(report, picking))
         ? { problem: 'not_saved' as const, left: taken }
-        : await keepPhotos(taken);
+        : await keepPhotos(taken, batch);
+    if (replacing && !result.problem) batch.rejected = null;
     batch.pending--;
     batch.left = [...batch.left.filter((photo) => !taken.includes(photo)), ...result.left];
-    if (!batch.pending && !batch.left.length) imports.delete(key);
+    if (!batch.pending && !batch.left.length && !batch.rejected) imports.delete(key);
     set({});
     return result;
   }
 
   /** Saves photos one after the other, and stops at the first the phone has no room for. */
-  async function keepPhotos(taken: readonly TakenPhoto[]): Promise<PhotosTaken> {
+  async function keepPhotos(taken: readonly TakenPhoto[], batch: PhotoImport): Promise<PhotosTaken> {
     let problem: PhotosTaken['problem'] = null;
     for (const [index, photo] of taken.entries()) {
       const result = await photos.save(photo);
       await refresh();
       if (result === 'not_saved') return { problem: result, left: taken.slice(index) };
-      if (result !== 'on_device') problem = result;
+      if (result !== 'on_device') {
+        batch.rejected = result;
+        problem = result;
+      }
     }
     return { problem, left: [] };
   }
@@ -274,7 +306,7 @@ export function createReports({
       const draft = held.findLast((report) => report.state === 'draft' && report.form);
       if (owner && draft?.form) return { owner, reportId: draft.reportId, jobId, form: draft.form };
       // A failed first write has no row yet. Its retry still belongs to this editor.
-      for (const { report } of imports.values())
+      for (const { unsaved: report } of imports.values())
         if (report?.jobId === jobId && keyOf(report.owner) === keyOf(owner) && !isListed(report.reportId))
           return report;
       return held.length > 0 || jobLabel === null ? null : start({ jobId, jobLabel, startedAt });
