@@ -565,16 +565,13 @@ async function runFixture(): Promise<void> {
   tables.time_segments = [segment('2026-07-16T12:00:00.000Z', '2026-07-16T15:00:00.000Z')];
   await expectRefusal({ changes: moved('2026-07-16') }, 'overlapping_time_block');
   tables.time_segments = [segment('2026-07-15T13:00:00.000Z', '2026-07-15T15:00:00.000Z')];
-  await expectRefusal(
-    { changes: [{ id: clockOut, timestamp: '2026-07-15T14:01:00.000Z' }] },
-    'overlapping_time_block',
-  );
-  for (const change of [
-    { id: clockIn, jobId: ownJob },
-    { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' },
-    { id: clockOut, timestamp: '2026-07-15T13:30:00.000Z' },
-  ])
-    assert.deepEqual(await save({ changes: [change] }), { success: true });
+  const endAt = (time: string) => ({ changes: [{ id: clockOut, timestamp: `2026-07-15T${time}:00.000Z` }] });
+  await expectRefusal(endAt('14:01'), 'overlapping_time_block');
+  assert.deepEqual(await save({ changes: [{ id: clockIn, jobId: ownJob }] }), { success: true });
+  const earlier = { id: clockIn, timestamp: '2026-07-15T04:00:00.000Z' };
+  assert.deepEqual(await save({ changes: [earlier] }), { success: true });
+  // This clock-out ends the stamped work in the week. Moving it would take half an hour from it.
+  await expectRefusal(endAt('13:30'), 'block_changes_other_time');
 
   // A block that ends at Berlin midnight is a whole block, although its end lies on the next day.
   reset();
@@ -664,14 +661,15 @@ async function runFixture(): Promise<void> {
     'sequence_clock_in_while_open',
   );
 
-  // Stamped work that ended in a break: the break is free for the block.
+  // A clock-in at the break start comes first in the week and leaves the stamped start without an end.
   reset();
   tables.time_segments = [
     segment('2026-07-16T08:00:00.000Z', '2026-07-16T10:00:00.000Z'),
     segment('2026-07-16T10:00:00.000Z', '2026-07-16T10:30:00.000Z', 2, 'break'),
   ];
   await expectRefusal(onCorrectedDay('09:59', '11:00'), 'overlapping_time_block');
-  assert.deepEqual(await save(onCorrectedDay('10:00', '11:00')), { success: true });
+  await expectRefusal(onCorrectedDay('10:00', '11:00'), 'block_changes_other_time');
+  assert.deepEqual(await save(onCorrectedDay('10:30', '11:00')), { success: true });
 
   // A correction that adds the missed clock-out of the changed block itself.
   reset();
