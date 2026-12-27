@@ -21,8 +21,7 @@ const ACTION_FILE = /^\.github\/actions\/([^/]+)\//;
 
 /** The folders of the workspace packages the app imports, directly or through another package; every package beside an unresolved import. */
 function packageFolders(graph: ReadonlyMap<string, readonly string[]>): string[] {
-  // Only a package import leaves the app: an `@/` import is the app's own source, whatever file of
-  // the web app has the same path.
+  // An `@/` import is the app's own source, whatever file of the web app has the same path.
   const imported = deviceGraphRoots([...graph.keys()]).flatMap((file) =>
     (graph.get(file) ?? []).filter((target) => target.startsWith('packages/')),
   );
@@ -47,7 +46,8 @@ export function deviceReason(input: {
 }): string | undefined {
   if (input.changedFiles === undefined) return 'The diff against the base could not be read';
   const code = input.changedFiles.filter((file) => !isDocsFile(file));
-  const app = code.find((file) => file.startsWith(APP));
+  // The production address lives outside the app because the project reference belongs under scripts/.
+  const app = code.find((file) => file.startsWith(APP) || file === 'scripts/phone-production.ts');
   if (app) return `The phone app changed (${app})`;
   const folders = packageFolders(input.graph);
   const shared = code.find((file) => folders.some((folder) => file.startsWith(folder)));
