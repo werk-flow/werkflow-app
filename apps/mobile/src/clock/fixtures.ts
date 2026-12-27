@@ -16,7 +16,6 @@ export const ownClockAnswer = {
   currentSegmentId: '60000000-0000-4000-8000-000000000002',
   recoveryReason: null,
   clockInTime: '2026-12-23T06:00:00.000Z',
-  recoveryMeasuredFrom: '2026-12-23T06:00:00.000Z',
   statusStartedAt: '2026-12-23T10:45:00.000Z',
   currentActivity: { kind: 'break', allocationKind: 'none' },
   currentJob: null,

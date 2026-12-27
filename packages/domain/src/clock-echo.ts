@@ -66,13 +66,14 @@ export function applyTransitionEcho(
     legacyOpen: false,
     fetchedAt: now,
   };
+  if (result.outcome === 'ended' || !previous.isClockedIn || previous.sessionId !== result.sessionId)
+    delete closed.recoveryMeasuredFrom;
   if (result.outcome === 'ended') {
     return {
       ...closed,
       status: 'clocked_out',
       isClockedIn: false,
       isOnBreak: false,
-      recoveryMeasuredFrom: null,
       clockInTime: null,
       statusStartedAt: null,
       breakStartTime: null,
@@ -92,7 +93,6 @@ export function applyTransitionEcho(
     status: isBreak ? 'on_break' : 'working',
     isClockedIn: true,
     isOnBreak: isBreak,
-    recoveryMeasuredFrom: previous.recoveryMeasuredFrom ?? now,
     clockInTime: previous.clockInTime ?? now,
     statusStartedAt: now,
     breakStartTime: isBreak ? now : null,

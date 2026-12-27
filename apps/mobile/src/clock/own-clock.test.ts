@@ -17,14 +17,14 @@ const read = (body: unknown) =>
 const FAILED: Answer<never> = { kind: 'failed' };
 
 test('the shared clock rules run on the answer: the end of a break resumes its job', async () => {
-  const answer = await read({ ...ownClockAnswer, clockInTime: '2026-12-23T06:30:00.000Z' });
+  const recoveryMeasuredFrom = '2026-12-23T05:30:00.000Z';
+  const answer = await read({ ...ownClockAnswer, recoveryMeasuredFrom });
   if (answer.kind !== 'ok') throw new Error('No clock.');
   const clock = answer.value;
   expect(clock).toMatchObject({
     isClockedIn: true,
     isOnBreak: true,
     legacyOpen: false,
-    recoveryMeasuredFrom: ownClockAnswer.recoveryMeasuredFrom,
     breakStartTime: ownClockAnswer.statusStartedAt,
     activeJobId: null,
     fetchedAt: ownClockAnswer.confirmedAt,
@@ -35,6 +35,7 @@ test('the shared clock rules run on the answer: the end of a break resumes its j
     { outcome: 'active', sessionId: clock.sessionId, segmentId: null, version: 5, recoveryReason: null },
     new Date('2026-12-23T11:15:00.000Z'),
   );
+  expect(resumed.recoveryMeasuredFrom).toBe(recoveryMeasuredFrom);
   expect([resumed.status, resumed.activeJobInfo?.title, resumed.breakMinutes]).toEqual([
     'working',
     ownClockAnswer.resumeJob.title,
@@ -53,7 +54,6 @@ test('after a break from a job the person may no longer clock on, „Weiter“ n
 test('a field of a newer server loses nothing, and one that is missing or unknown fails the read', async () => {
   expect((await read({ ...ownClockAnswer, mood: 'gut' })).kind).toBe('ok');
   expect(await read({ ...ownClockAnswer, sessionVersion: undefined })).toEqual(FAILED);
-  expect(await read({ ...ownClockAnswer, recoveryMeasuredFrom: undefined })).toEqual(FAILED);
   expect(await read({ ...ownClockAnswer, status: 'asleep' })).toEqual(FAILED);
 });
 

@@ -47,13 +47,7 @@ test.each([
 });
 
 test('legacy time has no session to recover, even after a day', () => {
-  const legacy = {
-    ...shift,
-    captureModel: 'legacy' as const,
-    legacyOpen: true,
-    sessionId: null,
-    sessionVersion: null,
-    recoveryMeasuredFrom: null,
-  };
+  const noSession = { ...shift, sessionId: null, sessionVersion: null };
+  const legacy = { ...noSession, captureModel: 'legacy' as const, legacyOpen: true };
   expect(keptClockAt(legacy, at('2026-11-12T06:00:01.000Z')).recoveryReason).toBeNull();
 });

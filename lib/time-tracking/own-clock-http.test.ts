@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-test('the route returns only the caller’s own clock, with the recorded start for recovery even after a correction', async () => {
+test('the web and phone return only the caller’s clock and send a separate recovery start only when it differs', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/field-sync-own-clock-http.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

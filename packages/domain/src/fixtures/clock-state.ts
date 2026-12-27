@@ -25,7 +25,6 @@ export const CLOCKED_OUT: LiveClockState = {
   isClockedIn: false,
   isOnBreak: false,
   clockInTime: null,
-  recoveryMeasuredFrom: null,
   statusStartedAt: null,
   breakStartTime: null,
   todayMinutes: 0,
@@ -58,7 +57,6 @@ export const WORKING: LiveClockState = {
   status: 'working',
   isClockedIn: true,
   clockInTime: '2026-11-11T06:00:00.000Z',
-  recoveryMeasuredFrom: '2026-11-11T06:00:00.000Z',
   statusStartedAt: '2026-11-11T06:00:00.000Z',
   activeJobId: JOB_ID,
   activeJobInfo: {

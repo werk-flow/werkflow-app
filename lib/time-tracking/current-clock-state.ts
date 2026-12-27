@@ -81,7 +81,6 @@ async function buildLegacyClockState(
       currentActivity: getLegacyCurrentActivity(currentState),
       resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
-      recoveryMeasuredFrom: null,
       recoveryReason: null,
       legacyOpen: currentState.isClockedIn,
       fetchedAt: input.now.toISOString(),

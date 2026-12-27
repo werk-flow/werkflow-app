@@ -16,7 +16,6 @@ export const RUNNING_CLOCK_STATE: LiveClockState = {
   isClockedIn: true,
   isOnBreak: false,
   clockInTime: '2026-09-12T08:00:00.000Z',
-  recoveryMeasuredFrom: '2026-09-12T08:00:00.000Z',
   statusStartedAt: '2026-09-12T08:00:00.000Z',
   breakStartTime: null,
   todayMinutes: 30,

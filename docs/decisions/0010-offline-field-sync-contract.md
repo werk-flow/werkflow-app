@@ -714,6 +714,6 @@ Decided for werk-flow/werkflow-planning#700. The native app keeps the server's l
 
 ## Amendment 2026-12-27: recovery follows the recorded start
 
-An approved correction can move `clockInTime` in either direction. To ask for recovery at the same moment without signal, the phone needs the recorded start of the open session. `GET /api/field-sync/v1/clock` returns it as `recoveryMeasuredFrom`, or `null` for legacy time or a stopped clock. Recovery is due only after the session has run for more than 24 hours.
+Even without signal, the phone asks for recovery at the same moment as the server. Recovery is due only after the open session has run for more than 24 hours. Legacy time and a stopped clock have no session to recover.
 
-Ship a new field on the server one production release before an app that requires it.
+An approved correction can move `clockInTime` in either direction. Only then do the web clock, `GET /api/field-sync/v1/clock` and the clock the phone keeps carry the recorded start as `recoveryMeasuredFrom`. When the field is absent, the phone counts from `clockInTime`.

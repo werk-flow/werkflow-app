@@ -229,7 +229,11 @@ export async function buildCanonicalClockState(
   const jobs = await readClockJobs(admin, caller, activeJobId, goesOn);
   if (!jobs.success) return jobs;
   // The read does not hold the whole of a shift that began before it.
-  const beganBeforeRead = Date.parse(session.started_at) < input.readFrom.getTime();
+  const recorded = Date.parse(session.started_at);
+  const clockInTime =
+    recorded < input.readFrom.getTime()
+      ? session.started_at
+      : runsWithoutGapSince(input.entries, running?.startedAt ?? session.started_at);
   return {
     success: true,
     state: {
@@ -238,9 +242,8 @@ export async function buildCanonicalClockState(
       status: isOnBreak ? 'on_break' : 'working',
       isClockedIn: true,
       isOnBreak,
-      clockInTime: beganBeforeRead
-        ? session.started_at
-        : runsWithoutGapSince(input.entries, running?.startedAt ?? session.started_at),
+      clockInTime,
+      ...(Date.parse(clockInTime) !== recorded ? { recoveryMeasuredFrom: session.started_at } : {}),
       statusStartedAt: startedAt,
       breakStartTime: isOnBreak ? startedAt : null,
       activeJobId,
@@ -252,7 +255,6 @@ export async function buildCanonicalClockState(
       currentActivity: activity,
       resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
-      recoveryMeasuredFrom: session.started_at,
       recoveryReason: sessionRecoveryReason(session, input.now),
       legacyOpen: false,
       fetchedAt: input.now.toISOString(),

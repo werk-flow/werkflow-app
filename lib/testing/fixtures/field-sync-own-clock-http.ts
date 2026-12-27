@@ -141,6 +141,7 @@ mock.module('@/lib/data/cached', () => ({
   },
 }));
 const { GET, HEAD } = await import('@/app/api/field-sync/v1/clock/route');
+const { GET: webClock } = await import('@/app/api/time-tracking-state/route');
 const { getCurrentClockState } = await import('@/lib/time-tracking/clock-state-actions');
 
 const read = (headers: Record<string, string> = {}, query = '') =>
@@ -187,10 +188,16 @@ async function readClock(headers?: Record<string, string>, query?: string) {
   const pageCaller = world.callerId;
   world.callerId = CALLER_ID;
   const web = await getCurrentClockState(clock.organizationId);
+  if (clock.organizationId === ORGANIZATION_A) {
+    const url = `http://localhost/api/time-tracking-state?kind=clock&organizationId=${clock.organizationId}`;
+    assert.deepEqual(await (await webClock(new Request(url))).json(), web);
+  }
   world.callerId = pageCaller;
   assert.ok(web.success, JSON.stringify(web));
   const shared = Object.entries(clock).filter(([field]) => field in web.state);
-  assert.equal(shared.length, 21, 'the facts keep the names of the web clock');
+  const hasStart = 'recoveryMeasuredFrom' in clock;
+  assert.equal('recoveryMeasuredFrom' in web.state, hasStart, 'both clocks carry the same start');
+  assert.equal(shared.length, hasStart ? 21 : 20, 'the facts keep the names of the web clock');
   assert.deepEqual(
     Object.fromEntries(shared),
     Object.fromEntries(shared.map(([field]) => [field, Reflect.get(web.state, field)])),
@@ -213,7 +220,7 @@ assert.deepEqual(
   [idle.status, idle.captureModel, idle.sessionId, idle.sessionVersion, idle.recoveryReason],
   ['clocked_out', 'none', null, null, null],
 );
-assert.equal(idle.recoveryMeasuredFrom, null);
+assert.ok(!('recoveryMeasuredFrom' in idle), 'a stopped clock has no recorded start');
 assert.deepEqual([idle.clockInTime, idle.statusStartedAt, idle.currentActivity], [null, null, null]);
 assert.deepEqual([idle.todayMinutes, idle.workMinutes, idle.breakMinutes], [180, 165, 15]);
 assert.equal(idle.dayBreakPolicy?.autoBreakThresholdMinutes, 120);
@@ -222,8 +229,9 @@ assert.deepEqual([idle.confirmedAt, idle.berlinDate], [NOW, '2026-12-04']);
 
 // Live time runs: its session, activity, job and start, and only the closed minutes before it.
 const standby: Part = { id: firstPart, kind: 'standby', from: at('07:00'), to: at('10:00') };
-holds(sessionRow(session, caller, [standby, running]));
+holds({ ...sessionRow(session, caller, [standby, running]), started_at: '2026-12-04T07:00:00+01:00' });
 const live = await readClock();
+assert.ok(!('recoveryMeasuredFrom' in live), 'a different offset still names the same instant');
 assert.deepEqual(
   [live.status, live.captureModel, live.sessionId, live.sessionVersion, live.currentSegmentId],
   ['working', 'canonical', session, 2, secondPart],
@@ -249,6 +257,7 @@ assert.deepEqual([onBreak.resumeActivity, onBreak.resumeJob], [workOnJob, jobLab
 // The office approved an earlier start of the running time: the activity and the shift count from it.
 holds(sessionRow(session, caller, [running]));
 const uncorrected = await readClock();
+assert.ok(!('recoveryMeasuredFrom' in uncorrected), 'an uncorrected session has one start');
 assert.deepEqual([uncorrected.clockInTime, uncorrected.statusStartedAt], [at('10:00'), at('10:00')]);
 const correction = { organization_id: ORGANIZATION_A, request_id: id(30), revision: 1 };
 const earlierStart = {
@@ -291,12 +300,15 @@ assert.notEqual(corrected.version, uncorrected.version, 'the correction answers 
 
 // A correction to another job: the clock names that job and goes on with it.
 const workOnCorrectedJob = { ...workOnJob, jobId: correctedJobId };
-const onCorrectedJob = { ...earlierStart, jobId: correctedJobId, activity: workOnCorrectedJob };
+const laterStart = { ...earlierStart, timestamp: at('10:15') };
+const onCorrectedJob = { ...laterStart, jobId: correctedJobId, activity: workOnCorrectedJob };
 world.tables.time_correction_applications = world.tables.time_correction_applications.map((row) => ({
   ...row,
   applied_snapshot: { schemaVersion: 1, facts: [onCorrectedJob] },
 }));
 const otherJob = await readClock();
+assert.equal(otherJob.clockInTime, at('10:15'));
+assert.equal(otherJob.recoveryMeasuredFrom, at('10:00'));
 assert.deepEqual(
   [otherJob.currentActivity, otherJob.resumeActivity],
   [workOnCorrectedJob, workOnCorrectedJob],
@@ -346,7 +358,8 @@ world.tables.time_entries = [
 ];
 const legacy = await readClock();
 assert.deepEqual([legacy.status, legacy.captureModel, legacy.sessionId], ['working', 'legacy', null]);
-assert.deepEqual([legacy.recoveryMeasuredFrom, legacy.recoveryReason], [null, null]);
+assert.ok(!('recoveryMeasuredFrom' in legacy), 'legacy time has no session to recover');
+assert.equal(legacy.recoveryReason, null);
 assert.deepEqual([legacy.statusStartedAt, legacy.currentJob], [at('08:00'), jobLabel]);
 world.tables.time_entries = [];
 

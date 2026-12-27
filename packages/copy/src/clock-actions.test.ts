@@ -35,7 +35,6 @@ function state(overrides: Partial<LiveClockState>): LiveClockState {
     isClockedIn: true,
     isOnBreak: false,
     clockInTime: '2026-09-15T06:00:00.000Z',
-    recoveryMeasuredFrom: '2026-09-15T06:00:00.000Z',
     statusStartedAt: '2026-09-15T06:00:00.000Z',
     breakStartTime: null,
     todayMinutes: 0,

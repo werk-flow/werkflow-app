@@ -65,7 +65,7 @@ const storedClockFactsSchema = z.object({
   // with a field this code does not know is a stop.
   currentActivity: timeActivitySelectionSchema.nullable(),
   resumeActivity: timeActivitySelectionSchema.nullable(),
-  recoveryMeasuredFrom: text.nullish(),
+  recoveryMeasuredFrom: text.exactOptional(),
   recoveryReason: text.nullable(),
   legacyOpen: z.boolean(),
   fetchedAt: text,
@@ -82,9 +82,6 @@ function liveClockOf({
 }: StoredClockFacts): LiveClockState {
   return {
     ...stored,
-    // Until the next read, older clocks keep using the displayed start. Legacy time has no session.
-    recoveryMeasuredFrom:
-      stored.recoveryMeasuredFrom ?? (stored.isClockedIn && !stored.legacyOpen ? stored.clockInTime : null),
     trackedBreakMinutes: trackedBreakMinutes ?? stored.breakMinutes,
     uncountedStandbyMinutes: uncountedStandbyMinutes ?? 0,
     standbyCountsAsWorkingTime: standbyCountsAsWorkingTime ?? true,

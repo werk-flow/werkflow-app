@@ -13,16 +13,6 @@ afterEach(() => {
 
 type Phone = ReturnType<typeof app>;
 
-const stopped = {
-  status: 'clocked_out',
-  captureModel: 'none',
-  sessionId: null,
-  sessionVersion: null,
-  recoveryMeasuredFrom: null,
-  clockInTime: null,
-  currentActivity: null,
-};
-
 /** Notes what the clock shows, each time it changes: its status and the marker beside it. */
 function watched({ clock }: Phone): string[] {
   const shown: string[] = [];
@@ -201,7 +191,8 @@ describe('without signal', () => {
     const online = app(offline.phone);
     const shown = watched(online);
     online.server.reply = () => {
-      online.server.clock = (...asked) => clockOf(...asked, 3, stopped);
+      online.server.clock = (...asked) =>
+        clockOf(...asked, 3, { status: 'clocked_out', sessionId: null, sessionVersion: null });
       return accepted(4);
     };
     await online.session.restore();
@@ -240,20 +231,20 @@ describe('without signal', () => {
 
 describe('a kept clock that has aged', () => {
   const EVENING = new Date('2026-12-23T19:00:00.000Z');
-  /** Anna's app without signal, two days after the server's last clock. */
-  async function twoDaysLater(change: object): Promise<Phone> {
+  async function offlineAt(change: object, at = '2026-12-25T06:00:00.000Z'): Promise<Phone> {
     setSystemTime(EVENING);
     const before = app();
     before.server.clock = (...asked) =>
       clockOf(...asked, 3, { confirmedAt: EVENING.toISOString(), ...change });
     await before.signIn('anna');
     await quiet();
-    setSystemTime(new Date('2026-12-25T06:00:00.000Z'));
+    setSystemTime(new Date(at));
     return restarted(before, false);
   }
 
   test('lets a person clock in without signal, and shows none of the old day’s minutes', async () => {
-    const phone = await twoDaysLater(stopped);
+    const nothing = { status: 'clocked_out', captureModel: 'none', sessionId: null, sessionVersion: null };
+    const phone = await offlineAt({ ...nothing, clockInTime: null, currentActivity: null });
     expect(phone.clock.state()).toMatchObject({
       ready: true,
       shown: { state: { todayMinutes: 0, workMinutes: 0 } },
@@ -262,34 +253,16 @@ describe('a kept clock that has aged', () => {
   });
 
   test('after a restart without signal a later displayed start cannot delay recovery', async () => {
-    const before = app();
-    before.server.clock = (...asked) => clockOf(...asked, 3, { clockInTime: '2026-12-23T07:00:00.000Z' });
-    await before.signIn('anna');
-    await quiet();
-    setSystemTime(new Date('2026-12-24T06:00:01.000Z'));
-    const phone = await restarted(before, false);
-    expect(phone.clock.state().shown.state).toMatchObject({
-      clockInTime: '2026-12-23T07:00:00.000Z',
-      recoveryReason: 'unusually_long',
-    });
+    const clockInTime = '2026-12-23T07:00:00.000Z';
+    const corrected = { clockInTime, recoveryMeasuredFrom: ownClockAnswer.clockInTime };
+    const phone = await offlineAt(corrected, '2026-12-24T06:00:01.000Z');
+    expect(phone.clock.state().shown.state).toMatchObject({ clockInTime, recoveryReason: 'unusually_long' });
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
 
-  test('a stored clock without the recorded start stays visible and uses its displayed start until refreshed', async () => {
-    const before = await signedIn();
-    const changed = before.phone.database.phone.file?.sqlite.run(
-      "UPDATE time_clocks SET record = json_remove(record, '$.base.recoveryMeasuredFrom')",
-    );
-    expect(changed?.changes).toBe(1);
-    const phone = await restarted(before, false);
-    expect(phone.clock.state().shown.state).toMatchObject({
-      status: 'working',
-      recoveryMeasuredFrom: ownClockAnswer.clockInTime,
-    });
-  });
-
-  test('takes no tap for a session that runs longer than the server lets one run', async () => {
-    const phone = await twoDaysLater({});
+  test('a stored clock without a separate recorded start measures recovery from its displayed start', async () => {
+    const phone = await offlineAt({});
+    expect(phone.clock.state().shown.state).not.toHaveProperty('recoveryMeasuredFrom');
     expect(phone.clock.state().shown.state?.recoveryReason).toBe('unusually_long');
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
@@ -557,6 +530,7 @@ describe('whose clock it is', () => {
     const [row] =
       phone.phone.database.phone.file?.sqlite.query('SELECT record FROM time_clocks').values() ?? [];
     const record = String(row?.[0]);
+    expect(record).not.toContain('recoveryMeasuredFrom');
     expect(record).toContain(ownClockAnswer.resumeJob.id);
     expect(record).not.toContain(ownClockAnswer.resumeJob.title);
   });

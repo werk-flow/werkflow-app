@@ -351,7 +351,6 @@ export function liveClockStateOf(
       : null,
     resumeActivity: null,
     resumeJobInfo: null,
-    recoveryMeasuredFrom: running ? (segments[0]?.startedAt ?? null) : null,
     recoveryReason: null,
     legacyOpen: false,
     fetchedAt: new Date(fetchedAtMs).toISOString(),
