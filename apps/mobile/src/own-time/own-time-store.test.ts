@@ -175,6 +175,17 @@ test('a sign-out, another person and another organization leave nothing of it, a
   }
 });
 
+test('a new name of the same person keeps what it showed when own time does not answer', async () => {
+  const { server, session, ownTime, bindingOf, signIn } = app();
+  await signIn('anna');
+  ownTime.show();
+  await settled();
+  server.reply = () => 'offline';
+  session.checked(bindingOf(), { ...meOf(ANNA), name: 'Anna Neu' });
+  await settled();
+  expect([ownTime.state().time?.days.length, ownTime.state().noAnswer]).toEqual([2, 'offline']);
+});
+
 test('an app that is too old asks for nothing, keeps what it showed and says neither „kein Netz“ nor a failure', async () => {
   const { server, session, ownTime, bindingOf, checked, signIn } = app();
   await signIn('anna');

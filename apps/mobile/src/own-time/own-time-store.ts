@@ -73,9 +73,8 @@ export function createOwnTime({
     const now = session.state();
     if (now === seen) return;
     seen = now;
-    const binding = session.binding();
-    if (binding !== shownFor) {
-      shownFor = binding;
+    if (!shownFor || !session.isLive(shownFor)) {
+      shownFor = session.binding();
       set(NONE);
     }
     start();
