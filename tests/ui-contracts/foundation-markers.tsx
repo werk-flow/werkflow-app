@@ -231,15 +231,6 @@ export function MarkerBlock(): ReactNode {
           ))}
         </Row>
       </Group>
-      <Group title="Aufgaben" note="Vor einer Aufgabe. Das Symbol sagt, worum es geht.">
-        <Row>
-          {TASKS.map(([Icon, label]) => (
-            <Example key={label} label={label}>
-              <KindIcon action={Icon} />
-            </Example>
-          ))}
-        </Row>
-      </Group>
       {/* Plain symbols from fingerabdruck-symbole at 375 and 1280 px. */}
       <Group
         title="Arbeitsschritte"
@@ -276,6 +267,21 @@ export function MarkerBlock(): ReactNode {
           </Example>
         </Row>
       </Group>
+    </Block>
+  );
+}
+
+/** A block of its own: `markers.spec.ts` measures every sign of `MarkerBlock` in one screenshot. */
+export function TaskSignBlock(): ReactNode {
+  return (
+    <Block title="Aufgaben-Symbole" purpose="Vor einer Aufgabe. Das Symbol sagt, worum es geht.">
+      <Row>
+        {TASKS.map(([Icon, label]) => (
+          <Example key={label} label={label}>
+            <KindIcon action={Icon} />
+          </Example>
+        ))}
+      </Row>
     </Block>
   );
 }
