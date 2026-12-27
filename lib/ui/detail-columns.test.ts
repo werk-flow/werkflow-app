@@ -83,13 +83,13 @@ const OUTSIDE_SHELL_DETAIL_PAGES: readonly (Omit<DetailPage, 'route'> & { route:
     skeleton: 'components/loading-states/support-report-skeleton.tsx',
   },
 ];
-const FIELD_RECORD = 'components/shared/field-record-frame.tsx';
+const FIELD_RECORD = 'components/shared/field-record-page.tsx';
 const ALL_DETAIL_PAGES = [
   ...DETAIL_PAGES,
   ...OUTSIDE_SHELL_DETAIL_PAGES,
   {
-    pages: ['components/shared/field-record-page.tsx'],
-    skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
+    pages: [FIELD_RECORD],
+    skeleton: 'components/auftraege/work-pack/field-job-loading.tsx',
   },
 ];
 
@@ -120,7 +120,8 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
-  if (source.includes('<FieldRecordFrame')) return layoutsOf(read(FIELD_RECORD));
+  if (source.includes('<FieldRecordFrame') && !source.includes('<DetailColumns'))
+    return layoutsOf(read(FIELD_RECORD));
   if (source.includes('<RecordPage')) {
     const available = layoutsOf(read(RECORD));
     const layouts: string[] = [];
@@ -183,7 +184,6 @@ test('every file that renders DetailColumns is a paired page, its skeleton or a 
   const known = new Set([
     HOME,
     RECORD,
-    FIELD_RECORD,
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
     ...Object.keys(VARIANT_PAGES),
   ]);

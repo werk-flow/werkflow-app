@@ -49,17 +49,15 @@ export function CopyFieldAddress({ address, compact = false }: { address: string
     }
   }
 
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size={compact ? 'icon' : 'default'}
-      className={compact ? 'shrink-0' : 'min-w-0 flex-1 px-2 sm:flex-none sm:px-4'}
-      aria-label="Adresse kopieren"
-      onClick={() => void copyAddress()}
-    >
-      <ClipboardCopy className="size-4" />
-      {!compact && 'Adresse'}
+  const icon = <ClipboardCopy className="size-4" />;
+  const props = { variant: 'ghost', type: 'button', onClick: () => void copyAddress() } as const;
+  return compact ? (
+    <Button {...props} size="icon" className="shrink-0" label="Adresse kopieren">
+      {icon}
+    </Button>
+  ) : (
+    <Button {...props} className="min-w-0 flex-1 px-2 sm:flex-none sm:px-4" aria-label="Adresse kopieren">
+      {icon}Adresse
     </Button>
   );
 }

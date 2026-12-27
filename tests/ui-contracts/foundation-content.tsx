@@ -1,3 +1,4 @@
+import { FieldRecordFixture } from './foundation-field-record';
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
@@ -335,6 +336,11 @@ export function PageBlock() {
       <DropBlock />
       <ChatBlock />
       <FoundationRecord />
+      <Group title="Einsatz">
+        <div data-field-worker="" className="h-dvh [--shell-actions:0px]">
+          <FieldRecordFixture />
+        </div>
+      </Group>
       <Group
         title="Detailseite mit mehreren Abschnitten"
         note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."

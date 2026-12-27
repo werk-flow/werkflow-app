@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { FieldTab } from './field-record-frame';
+import type { FieldTab } from './field-record-page';
 
 export const FieldPanel = createContext<FieldTab | null>(null);
 export const FieldNoticeSlot = createContext<HTMLElement | null>(null);

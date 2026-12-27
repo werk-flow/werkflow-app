@@ -24,6 +24,12 @@ export const PAGE_TAB_SETS = [
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
   },
   {
+    component: 'components/shared/field-record-page.tsx',
+    route: '/auftraege/[jobNumber]',
+    role: 'employee',
+    tabs: ['work', 'details', 'order'],
+  },
+  {
     component: 'components/dashboard/office-start-layout.tsx',
     route: '/dashboard',
     role: 'admin',

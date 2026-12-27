@@ -5,7 +5,12 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { readProductSources } from '../../ui/dialog-discovery';
 import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory';
-import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
+import {
+  DYNAMIC_PHONE_ROUTES,
+  EMPLOYEE_PHONE_ROUTES,
+  EMPLOYEE_WORK_PACKS,
+  MANAGER_PHONE_ROUTES,
+} from './mobile-route-inventory';
 import { PAGE_TAB_SETS, STANDALONE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 
 function tabValues(array: ts.ArrayLiteralExpression) {
@@ -186,7 +191,7 @@ test('every in-page tab set is inventoried with each of its values', () => {
 
 test('every page tab set sits on an inventoried page of its role', () => {
   const admin = new Set<string>([...MANAGER_PHONE_ROUTES, ...DYNAMIC_PHONE_ROUTES]);
-  const employee = new Set<string>(EMPLOYEE_PHONE_ROUTES);
+  const employee = new Set<string>([...EMPLOYEE_PHONE_ROUTES, ...EMPLOYEE_WORK_PACKS]);
   for (const set of PAGE_TAB_SETS)
     expect((set.role === 'admin' ? admin : employee).has(set.route)).toBe(true);
 });
