@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { ShieldCheck } from 'lucide-react';
 
 import { OwnResponsibilitySummary } from '@/components/settings/own-responsibility-summary';
@@ -143,6 +143,19 @@ function NoDelegations({ canEdit }: { canEdit: boolean }): React.JSX.Element {
   );
 }
 
+function DelegationSection(props: ComponentProps<typeof DelegationList>) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-medium">Vertretungen</h3>
+      {props.delegations.length === 0 ? (
+        <NoDelegations canEdit={props.canEdit} />
+      ) : (
+        <DelegationList {...props} />
+      )}
+    </section>
+  );
+}
+
 function ResponsibilityCard({
   data,
   responsibility,
@@ -155,7 +168,8 @@ function ResponsibilityCard({
     .filter((delegation) => delegation.responsibility === responsibility)
     .toSorted((left, right) => right.validFrom.localeCompare(left.validFrom));
   const canEdit = data.isOwner;
-  const [configurationOpen, setConfigurationOpen] = useState(false);
+  // Undefined until the first press: a card nobody edits builds no dialog.
+  const [configurationOpen, setConfigurationOpen] = useState<boolean>();
   const [delegationOpen, setDelegationOpen] = useState(false);
   // The button waits while the delegation dialog downloads.
   const delegationWaiting = lazyDelegationDialog.useWaiting(delegationOpen);
@@ -176,14 +190,7 @@ function ResponsibilityCard({
       <CardContent className="space-y-5 wrap-anywhere">
         <CurrentHolderSection people={data.people} holders={effective.holders} />
 
-        <section className="space-y-2">
-          <h3 className="text-sm font-medium">Vertretungen</h3>
-          {delegations.length === 0 ? (
-            <NoDelegations canEdit={canEdit} />
-          ) : (
-            <DelegationList data={data} delegations={delegations} canEdit={canEdit} />
-          )}
-        </section>
+        <DelegationSection data={data} delegations={delegations} canEdit={canEdit} />
       </CardContent>
       <CardFooter className="flex flex-col items-start gap-3 border-t sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
@@ -210,13 +217,15 @@ function ResponsibilityCard({
         ) : null}
       </CardFooter>
 
-      <ConfigurationDialog
-        key={`configuration-${effective.configurationId ?? 'default'}`}
-        data={data}
-        responsibility={responsibility}
-        open={configurationOpen}
-        onOpenChange={setConfigurationOpen}
-      />
+      {configurationOpen === undefined ? null : (
+        <ConfigurationDialog
+          key={`configuration-${effective.configurationId ?? 'default'}`}
+          data={data}
+          responsibility={responsibility}
+          open={configurationOpen}
+          onOpenChange={setConfigurationOpen}
+        />
+      )}
       <lazyDelegationDialog.Dialog
         key={`delegation-${effective.configurationId ?? 'default'}`}
         data={data}
