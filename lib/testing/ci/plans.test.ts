@@ -71,7 +71,7 @@ const GRAPH = new Map<string, string[]>([
   ['components/work/card.tsx', ['lib/jobs/status.ts']],
   ['scripts/verify.ts', ['lib/testing/selection/group-selection.ts']],
 ]);
-const DURATIONS: GroupDurations = { source: 'test', defaultSeconds: 300, groups: {} };
+const DURATIONS: GroupDurations = { source: 'test', defaultSeconds: 300, groups: {}, componentTests: {} };
 
 /** The plan of one run, as scripts/ci-plan.ts and scripts/ci/job.ts plan would make it. */
 function planOf(input: {

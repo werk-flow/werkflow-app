@@ -1,5 +1,5 @@
 // The Management API runs staging queries in read-only transactions. Keep this dependency-free
-// for staging.yml's `Check staging security` job (scripts/check-dev-security.ts).
+// for staging.yml's `Check staging security` job (scripts/check-staging-security.ts).
 // Errors name the query and status or failure type, never the token or response body.
 
 const DEV_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';

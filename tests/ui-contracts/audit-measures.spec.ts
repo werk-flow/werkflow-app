@@ -705,7 +705,11 @@ test('primary actions count each view and each dialog separately and exempt only
     page,
     'admin:/inventar:dialog:inventory.order-create:ready:1280:light',
     testInfo,
-    { mainIdentity: `admin:${ordersMain}:1280:light` },
+    {
+      mainIdentity: `admin:${ordersMain}:1280:light`,
+      // Its own limit: the pages listed in the baseline leave it as they get fixed.
+      limits: { [`admin:${ordersMain}:1280:light:main`]: 3 },
+    },
   );
   await show(
     page,

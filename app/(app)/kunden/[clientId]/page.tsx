@@ -12,7 +12,7 @@ import { getInstalledEquipmentForClient } from '@/lib/installed-equipment/action
 import { getOrgMembersForUser } from '@/lib/members/queries';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
 import { KundenDetailContent } from '@/components/kunden/kunden-detail-content';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RecordPage } from '@/components/shared/record-page';
 import { RouteRedirect } from '@/components/shared/route-redirect';
 import { SiteAccessReviewOpener } from '@/components/kunden/site-access-review';
 import { readSiteAccessReview } from '@/lib/site-access-proposals/review-read';
@@ -83,9 +83,8 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
   if (!membership) redirect('/kunden');
 
   const activeOrgId = membership.orgId;
-  const isAdminOrManager = canDoOfficeWork(membership.role);
 
-  if (!isAdminOrManager) {
+  if (!canDoOfficeWork(membership.role)) {
     redirect('/dashboard');
   }
 
@@ -110,7 +109,14 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
     !clientResult.success &&
     (clientResult.error === 'load_failed' || clientResult.error === 'unexpected_error')
   ) {
-    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
+    return (
+      <RecordPage
+        variant="standard"
+        back={{ label: 'Kunden', href: '/kunden' }}
+        fallback="Kunde"
+        state={{ kind: 'failed', message: 'Der Kunde konnte nicht geladen werden' }}
+      />
+    );
   }
 
   if (!clientResult.success) {
@@ -119,10 +125,6 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
         <KundenDetailLoading />
       </RouteRedirect>
     );
-  }
-
-  if (!membersResult.success) {
-    return <RegionLoadError title="Der Kunde konnte nicht geladen werden" />;
   }
 
   const { client, archivedAt, sourceNumber } = clientResult;
@@ -148,8 +150,7 @@ async function KundenDetailData({ clientId }: { clientId: string }) {
             }
           : null
       }
-      members={membersResult.members.map(customerPageMember)}
-      isAdminOrManager={isAdminOrManager}
+      members={membersResult.success ? membersResult.members.map(customerPageMember) : null}
       visibleColumns={visibleColumns}
       currentUserId={user.id}
       relationshipBundle={relationshipResult.success ? relationshipResult.data : null}

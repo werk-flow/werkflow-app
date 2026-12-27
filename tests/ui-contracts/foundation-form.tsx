@@ -14,6 +14,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SelectWithCreate } from '@/components/ui/select-with-create';
 import { SearchableMultiSelect } from '@/components/ui/searchable-select';
 import { useState, type ReactElement } from 'react';
+import {
+  AreaForm,
+  AreaReadGroup,
+  AreaVersionList,
+  AreaActionRow,
+  AreaRowActions,
+  AreaFieldRow,
+  AreaLoadingGroup,
+  AreaFieldSkeleton,
+  AreaChoiceSkeleton,
+} from '@/components/shared/area-form';
 import { FormPair } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { FormLayout } from '@/components/shared/form-page';
@@ -145,6 +156,64 @@ export function FormBlock() {
       <Stage height={1100}>
         <FormGroupsExample />
       </Stage>
+      <AreaForm description="Jede Änderung gilt ab einem Datum.">
+        <AreaReadGroup title="Arbeitszeitregel">
+          <>
+            <AreaVersionList
+              label="Versionen von Frühschicht"
+              title="Frühschicht"
+              versions={[{ label: 'Version 1', dates: 'ab 01.01.2026', status: 'Gilt heute' }]}
+            />
+            <AreaActionRow
+              title="Anna Beispiel"
+              detail="Frühschicht"
+              action={
+                <Button variant="outline" size="sm" disabled>
+                  Regel ändern
+                </Button>
+              }
+            />
+            <AreaActionRow
+              stacked="start"
+              title="Tom Muster"
+              detail="Zeitausgleich"
+              action={
+                <AreaRowActions
+                  field={<Input placeholder="Grund" aria-label="Grund" readOnly />}
+                  error={null}
+                >
+                  <Button variant="outline" size="sm" disabled>
+                    Ablehnen
+                  </Button>
+                  <Button variant="outline" size="sm" disabled>
+                    Freigeben
+                  </Button>
+                </AreaRowActions>
+              }
+            />
+            <AreaRowActions note="Wartet auf Freigabe." error={null}>
+              <Button variant="outline" size="sm" disabled>
+                Zurückziehen
+              </Button>
+            </AreaRowActions>
+            <AreaFieldRow id="example-wage" label="Sollzeit">
+              <Input defaultValue="100" readOnly />
+            </AreaFieldRow>
+          </>
+        </AreaReadGroup>
+        <AreaLoadingGroup
+          title="Weitere Regeln"
+          placeholder="So viel Platz braucht die Beschreibung."
+          summary
+        >
+          <>
+            <AreaActionRow stacked="center" loading action="Zeitkonto korrigieren" />
+            <AreaVersionList loading />
+            <AreaFieldSkeleton label="Gültig ab" hint="Das Datum bestimmt die erste Version." />
+            <AreaChoiceSkeleton labels={['Standardversion bestätigen', 'Neue Ausnahmeregel anlegen']} />
+          </>
+        </AreaLoadingGroup>
+      </AreaForm>
     </Group>
   );
 }
@@ -299,6 +368,8 @@ function FormGroupsExample() {
     <FormGroupsLayout
       header={SETTINGS_HEADER}
       primary="pausenregel"
+      // The rule and the region come from one read.
+      stale={{ stale: rule.unread, onRetry: async () => rule.setUnread(false), through: REGION.id }}
       groups={[
         {
           ...BREAK_RULE,
