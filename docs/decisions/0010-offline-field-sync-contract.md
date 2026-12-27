@@ -711,3 +711,9 @@ Decided for werk-flow/werkflow-planning#700. The native app keeps the server's l
 - **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
 - **Content.** The clock holds no job, customer or project name, only the job's id.
 - **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
+## Amendment 2026-12-27: recovery follows the recorded start
+
+An approved correction can move `clockInTime` in either direction. To ask for recovery at the same moment without signal, the phone needs the recorded start of the open session. `GET /api/field-sync/v1/clock` returns it as `recoveryMeasuredFrom`, or `null` for legacy time or a stopped clock. Recovery is due only after the session has run for more than 24 hours.
+
+Ship a new field on the server one production release before an app that requires it.

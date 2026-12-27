@@ -41,6 +41,7 @@ const idle: LiveClockState = {
   isClockedIn: false,
   isOnBreak: false,
   clockInTime: null,
+  recoveryMeasuredFrom: null,
   statusStartedAt: null,
   breakStartTime: null,
   todayMinutes: 0,

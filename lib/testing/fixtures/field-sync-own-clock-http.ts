@@ -190,7 +190,7 @@ async function readClock(headers?: Record<string, string>, query?: string) {
   world.callerId = pageCaller;
   assert.ok(web.success, JSON.stringify(web));
   const shared = Object.entries(clock).filter(([field]) => field in web.state);
-  assert.equal(shared.length, 20, 'the facts keep the names of the web clock');
+  assert.equal(shared.length, 21, 'the facts keep the names of the web clock');
   assert.deepEqual(
     Object.fromEntries(shared),
     Object.fromEntries(shared.map(([field]) => [field, Reflect.get(web.state, field)])),
@@ -213,6 +213,7 @@ assert.deepEqual(
   [idle.status, idle.captureModel, idle.sessionId, idle.sessionVersion, idle.recoveryReason],
   ['clocked_out', 'none', null, null, null],
 );
+assert.equal(idle.recoveryMeasuredFrom, null);
 assert.deepEqual([idle.clockInTime, idle.statusStartedAt, idle.currentActivity], [null, null, null]);
 assert.deepEqual([idle.todayMinutes, idle.workMinutes, idle.breakMinutes], [180, 165, 15]);
 assert.equal(idle.dayBreakPolicy?.autoBreakThresholdMinutes, 120);
@@ -284,6 +285,7 @@ world.tables.time_correction_request_sources = [
 ];
 const corrected = await readClock();
 assert.deepEqual([corrected.clockInTime, corrected.statusStartedAt], [at('09:30'), at('09:30')]);
+assert.equal(corrected.recoveryMeasuredFrom, at('10:00'), 'recovery still uses the recorded start');
 assert.deepEqual([corrected.sessionId, corrected.currentSegmentId], [session, secondPart]);
 assert.notEqual(corrected.version, uncorrected.version, 'the correction answers a new version');
 
@@ -344,6 +346,7 @@ world.tables.time_entries = [
 ];
 const legacy = await readClock();
 assert.deepEqual([legacy.status, legacy.captureModel, legacy.sessionId], ['working', 'legacy', null]);
+assert.deepEqual([legacy.recoveryMeasuredFrom, legacy.recoveryReason], [null, null]);
 assert.deepEqual([legacy.statusStartedAt, legacy.currentJob], [at('08:00'), jobLabel]);
 world.tables.time_entries = [];
 

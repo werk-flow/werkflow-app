@@ -252,6 +252,7 @@ export async function buildCanonicalClockState(
       currentActivity: activity,
       resumeActivity: jobs.resumeActivity,
       resumeJobInfo: jobs.resumeJobInfo,
+      recoveryMeasuredFrom: session.started_at,
       recoveryReason: sessionRecoveryReason(session, input.now),
       legacyOpen: false,
       fetchedAt: input.now.toISOString(),

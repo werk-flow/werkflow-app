@@ -717,6 +717,7 @@ describe('what the clock shows', () => {
         status: 'on_break',
         isClockedIn: true,
         clockInTime: '2026-11-11T07:00:00.000Z',
+        recoveryMeasuredFrom: '2026-11-11T07:00:00.000Z',
         statusStartedAt: '2026-11-11T11:00:00.000Z',
         workMinutes: 240,
       }),
@@ -746,6 +747,7 @@ describe('what the clock shows', () => {
       expect.objectContaining({ status: before?.status, workMinutes: before?.workMinutes }),
     );
     expect(after?.state?.status).toBe('clocked_out');
+    expect(after?.state?.recoveryMeasuredFrom).toBeNull();
     expect(after?.state?.workMinutes).toBe(480);
   });
 

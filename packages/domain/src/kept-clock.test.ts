@@ -36,3 +36,24 @@ test('a session that runs longer than 24 hours needs its recovery, and an ended 
   expect(keptClockAt(marked, at('2026-11-14T06:00:00.000Z')).recoveryReason).toBe('open_segment_missing');
   expect(keptClockAt(CLOCKED_OUT, at('2026-11-14T06:00:00.000Z')).recoveryReason).toBeNull();
 });
+
+test.each([
+  ['later', '2026-11-11T07:00:00.000Z'],
+  ['earlier', '2026-11-11T05:00:00.000Z'],
+])('moving the displayed start %s leaves recovery due only after 24 recorded hours', (_, clockInTime) => {
+  const corrected = { ...shift, clockInTime, recoveryMeasuredFrom: '2026-11-11T06:00:00.000Z' };
+  expect(keptClockAt(corrected, at('2026-11-12T06:00:00.000Z')).recoveryReason).toBeNull();
+  expect(keptClockAt(corrected, at('2026-11-12T06:00:01.000Z')).recoveryReason).toBe('unusually_long');
+});
+
+test('legacy time has no session to recover, even after a day', () => {
+  const legacy = {
+    ...shift,
+    captureModel: 'legacy' as const,
+    legacyOpen: true,
+    sessionId: null,
+    sessionVersion: null,
+    recoveryMeasuredFrom: null,
+  };
+  expect(keptClockAt(legacy, at('2026-11-12T06:00:01.000Z')).recoveryReason).toBeNull();
+});

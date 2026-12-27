@@ -258,6 +258,7 @@ await fc.assert(
       if ((await onTheWeb({ ...changeOf(entry, change), source })) === 'accepted') await approveLatest();
     }
     const { shown, week, state } = await read();
+    assert.equal(Date.parse(text(state.recoveryMeasuredFrom)), recorded, 'recovery keeps the recorded start');
     // Corrections can leave two ends of a break in a row around an activity that had no time. The week
     // counts nothing between them, so where the time goes on is open there.
     fc.pre(

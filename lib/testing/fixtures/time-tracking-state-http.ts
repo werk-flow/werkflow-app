@@ -77,6 +77,7 @@ const state: LiveClockState = {
   isClockedIn: true,
   isOnBreak: false,
   clockInTime: '2026-09-12T07:00:00Z',
+  recoveryMeasuredFrom: '2026-09-12T07:00:00Z',
   statusStartedAt: '2026-09-12T08:00:00Z',
   breakStartTime: null,
   todayMinutes: 60,

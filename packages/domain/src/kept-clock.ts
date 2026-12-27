@@ -39,6 +39,6 @@ export function keptClockAt(state: LiveClockState, now: Date): LiveClockState {
   const today = Date.parse(state.fetchedAt) < now.getTime() ? onDayOf(state, now) : state;
   const tooLong =
     state.isClockedIn &&
-    getNonNegativeElapsedMs(state.clockInTime, now.getTime()) > UNUSUALLY_LONG_SESSION_MS;
+    getNonNegativeElapsedMs(state.recoveryMeasuredFrom, now.getTime()) > UNUSUALLY_LONG_SESSION_MS;
   return tooLong && state.recoveryReason === null ? { ...today, recoveryReason: 'unusually_long' } : today;
 }
