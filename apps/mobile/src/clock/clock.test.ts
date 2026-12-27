@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { z } from '@werkflow/contracts/zod';
-import { accepted, app, BREAK, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
+import { accepted, app, BREAK, CLOCKED_OUT, clockOf, CONFIRMED, newPhone, quiet } from '../outbox/fixtures';
 import { ANNA, BEN, meOf, ORGANIZATION, OTHER_ORGANIZATION } from '../session/fixtures';
+import { chainPill, chainSteps, pillOf } from '../clock-messages';
 import { ownClockAnswer } from './fixtures';
 import { readOwnClock } from './own-clock';
 
@@ -127,6 +128,81 @@ describe('with signal', () => {
     expect(phone.clock.state()).toMatchObject({ ready: true, shown: { settling: true } });
   });
 
+  test('behind a refused end it still names the clock the server confirmed, also while the read fails', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => ({ outcome: 'rejected', code: 'closed_period' });
+    phone.server.clock = () => new Response('', { status: 503 });
+    expect(await phone.clock.act(null)).toBe(true);
+    await quiet();
+    const { view } = phone.unsent.state();
+    const { shown, confirmed } = phone.clock.state();
+    expect(view?.status).toBe('stopped');
+    expect(shown.state?.isClockedIn).toBe(false);
+    expect(confirmed?.isClockedIn).toBe(true);
+    expect(view && chainSteps(view, confirmed)?.steps).toHaveLength(4);
+  });
+
+  test('a start the server recorded counts as confirmed, until a later read finds its session ended', async () => {
+    const phone = app();
+    const { server, clock } = phone;
+    server.clock = (...asked) => clockOf(...asked, 3, CLOCKED_OUT);
+    await phone.signIn('anna');
+    await quiet();
+    const { sessionId } = accepted(1).state;
+    server.reply = () => 'cut';
+    expect(await clock.act({ kind: 'work', allocationKind: 'unallocated', jobId: null })).toBe(true);
+    expect(await clock.act(null)).toBe(true);
+    await quiet();
+    // Back with signal the server records the start and refuses the end, and the read behind it fails.
+    setSystemTime(new Date(CONFIRMED.getTime() + 60_000));
+    const before = server.sent.length;
+    server.reply = (_, count) =>
+      count === before + 1 ? accepted(1) : { outcome: 'rejected', code: 'closed_period' };
+    server.clock = () => new Response('', { status: 503 });
+    await phone.outbox.send();
+    await quiet();
+    const stepsNow = () => {
+      const { view } = phone.unsent.state();
+      expect(view?.status).toBe('stopped');
+      return view && chainSteps(view, clock.state().confirmed);
+    };
+    expect(clock.state().confirmed).toMatchObject({ isClockedIn: true, sessionId });
+    expect(stepsNow()?.steps).toHaveLength(4);
+    // The office ends that session. The times still wait, and the panel no longer asks for its end.
+    setSystemTime(new Date(CONFIRMED.getTime() + 120_000));
+    server.clock = (...asked) => clockOf(...asked, 2, CLOCKED_OUT);
+    await clock.refresh();
+    await quiet();
+    expect(clock.state().confirmed?.isClockedIn).toBe(false);
+    expect(stepsNow()).toBeNull();
+  });
+
+  test('a new confirmed clock reaches the screen also while the shown one stands on unsent time', async () => {
+    const phone = await signedIn();
+    phone.server.reply = () => 'cut';
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    const { shown } = phone.clock.state();
+    let heard = 0;
+    phone.clock.subscribe(() => (heard += 1));
+    phone.server.clock = (...asked) => clockOf(...asked, 9);
+    await phone.clock.refresh();
+    expect(phone.clock.state().confirmed?.sessionVersion).toBe(9);
+    expect(phone.clock.state().shown.state).toBe(shown.state);
+    expect(heard).toBeGreaterThan(0);
+  });
+
+  test('a clock that waits for the server’s answer says so, though the panel of unsent time is empty', async () => {
+    const phone = await signedIn();
+    const answer = Promise.withResolvers<Response>();
+    phone.server.clock = () => answer.promise;
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    const { view } = phone.unsent.state();
+    expect([phone.clock.state().ready, view]).toEqual([false, null]);
+    expect(pillOf(phone.clock.state().shown, view)).toBe('sending');
+  });
+
   test('of two reads only the newer one counts, whichever answers last', async () => {
     const phone = await signedIn();
     const older = Promise.withResolvers<Response>();
@@ -140,6 +216,71 @@ describe('with signal', () => {
     expect(phone.clock.state().shown.state?.sessionVersion).toBe(6);
   });
 
+  test('a retry ends with the newest read, not with one whose answer no longer counts', async () => {
+    const phone = await signedIn();
+    const reads = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()] as const;
+    const from = phone.server.clocksRead;
+    phone.server.clock = () => (phone.server.clocksRead === from + 1 ? reads[0] : reads[1]).promise;
+    let ended = false;
+    const retried = phone.clock.retry().then(() => (ended = true));
+    await quiet();
+    void phone.clock.refresh();
+    reads[0].resolve(clockOf(ANNA, null, 5));
+    await quiet();
+    expect(ended).toBe(false);
+    reads[1].resolve(clockOf(ANNA, null, 6));
+    await retried;
+    expect(phone.clock.state().shown.state?.sessionVersion).toBe(6);
+  });
+
+  test('a retry ends once a newer read has failed, however long the older one still takes', async () => {
+    const phone = await signedIn();
+    const failing = () => new Response('', { status: 503 });
+    phone.server.clock = failing;
+    await phone.clock.refresh();
+    phone.server.clock = () => new Promise(() => undefined);
+    let busy = true;
+    void phone.clock.retry().then(() => (busy = false));
+    await quiet();
+    expect(busy).toBe(true);
+    phone.server.clock = failing;
+    await phone.client.checkAccess();
+    await quiet();
+    expect([busy, phone.clock.state().failed]).toEqual([false, true]);
+  });
+
+  test('a wait for a read that is open goes on in the background, where no new one starts', async () => {
+    const phone = await signedIn();
+    const answer = Promise.withResolvers<Response>();
+    phone.server.clock = () => answer.promise;
+    void phone.clock.refresh();
+    let done = false;
+    const waited = phone.clock.settled().then(() => (done = true));
+    phone.session.setForeground(false);
+    void phone.clock.refresh();
+    await quiet();
+    expect(done).toBe(false);
+    answer.resolve(clockOf(ANNA, null, 5));
+    await waited;
+    expect(phone.clock.state().shown.state?.sessionVersion).toBe(5);
+  });
+
+  test('time on its way to the server says so in its panel, and waits for a network only without one', async () => {
+    const phone = await signedIn();
+    const pill = () => {
+      const { view } = phone.unsent.state();
+      return view && chainPill(view, phone.clock.state().shown);
+    };
+    const reply = Promise.withResolvers<'cut'>();
+    phone.server.reply = () => reply.promise;
+    expect(await phone.clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(pill()).toEqual({ state: 'sending', label: 'Wird übertragen' });
+    reply.resolve('cut');
+    await quiet();
+    expect(pill()).toEqual({ state: 'pending', label: 'Wartet auf Netz' });
+  });
+
   test('a check that fails holds the taps back too: the app says so and offers a retry', async () => {
     const before = await signedIn();
     const phone = app(before.phone);
@@ -149,6 +290,28 @@ describe('with signal', () => {
     await quiet();
     expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
   });
+
+  test.each(['503', 'cut'])(
+    'a first check after the sign-in that fails (%s) says so, until a retry brings the clock',
+    async (answer) => {
+      const phone = app();
+      const { me } = phone.server;
+      phone.server.me = () => (answer === '503' ? new Response('', { status: 503 }) : cut());
+      await phone.session.signIn('anna@example.test', 'x');
+      // Nobody has asked yet, so the clock still loads.
+      expect(phone.clock.state().failed).toBe(false);
+      await phone.client.checkAccess();
+      await quiet();
+      expect(phone.session.binding()?.organizationId).toBeNull();
+      expect(phone.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
+      phone.server.me = me;
+      await phone.clock.retry();
+      await quiet();
+      expect(phone.clock.state()).toMatchObject({ ready: true, failed: false });
+      phone.session.signOutHere();
+      expect(phone.clock.state().failed).toBe(false);
+    },
+  );
 
   test('a new name of the person changes nothing about their clock and their unsent time', async () => {
     const phone = await signedIn();
@@ -259,11 +422,48 @@ describe('a kept clock that has aged', () => {
     expect(await phone.clock.act(BREAK)).toBe(false);
   });
 
+  test('leaving checks the 24-hour limit even when no screen has refreshed the clock', async () => {
+    const { clock } = await signedIn();
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+    expect(await clock.act(null)).toBe(false);
+  });
+
+  test('leaving checks the age of the confirmed clock while the shown clock settles', async () => {
+    const { clock, server } = await signedIn();
+    server.clock = () => 'cut';
+    expect(await clock.act(BREAK)).toBe(true);
+    await quiet();
+    expect(clock.state().shown.settling).toBe(true);
+    expect(clock.running()).toBe('can_end');
+    setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
+    expect(clock.running()).toBe('cannot_end');
+  });
+
   test('takes none either in an app that stood open past those 24 hours', async () => {
     const phone = await signedIn();
     expect(phone.clock.state().ready).toBe(true);
     setSystemTime(new Date('2026-12-24T07:00:00.000Z'));
     expect(await phone.clock.act(BREAK)).toBe(false);
+  });
+
+  test('an open sheet offers the recovery within a minute of those 24 hours, and not before', async () => {
+    const phone = await signedIn();
+    jest.useFakeTimers({ now: CONFIRMED });
+    const close = phone.clock.watch();
+    const reasonAt = (instant: string) => {
+      setSystemTime(new Date(instant));
+      jest.advanceTimersByTime(60_000);
+      return phone.clock.state().shown.state?.recoveryReason;
+    };
+    expect(phone.clock.state().shown.state?.todayMinutes).toBe(285);
+    expect(reasonAt('2026-12-24T05:00:00.000Z')).toBeNull();
+    // Past midnight its closed minutes are none of today's.
+    expect(phone.clock.state().shown.state?.todayMinutes).toBe(0);
+    expect(reasonAt('2026-12-24T06:01:00.000Z')).toBe('unusually_long');
+    close();
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   test('ages in an open app as well, and so does the clock its unsent taps lead to', async () => {
@@ -485,8 +685,8 @@ describe('a stopped chain', () => {
     expect(await phone.clock.act(null)).toBe(true);
     expect(phone.clock.state().shown.device?.events.map(({ status }) => status)).toEqual(['failed', 'held']);
     expect(phone.server.sent).toHaveLength(1);
-    // The question about the stopped time comes anyway, and an end would only wait behind it.
-    expect(phone.clock.running()).toBeNull();
+    // It runs on, and an end would only wait behind the stopped time.
+    expect(phone.clock.running()).toBe('cannot_end');
   });
 });
 

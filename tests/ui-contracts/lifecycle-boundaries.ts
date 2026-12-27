@@ -180,6 +180,7 @@ declare global {
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'
+      | 'invoice-release'
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'

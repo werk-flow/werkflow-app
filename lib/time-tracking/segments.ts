@@ -25,6 +25,8 @@ export type RunningActivity = { userId: string } & Pick<TimeSegmentFact, 'kind' 
 
 export type TimeSegmentProjectionPoint = {
   segmentId: string;
+  /** A resume belongs to the new activity and also ends this break. */
+  endedBreakSegmentId?: string;
   sliceIndex: number;
   entryType: TimeEntryType;
   timestamp: string;
@@ -249,7 +251,7 @@ export function projectTimeSegmentsToLegacyTransitions(
           pushProjectionPoint(points, current, 'break_start', current.slice.startedAt);
         }
       } else if (previous.segment.kind === 'break' && current.segment.kind !== 'break') {
-        pushProjectionPoint(points, current, 'break_end', current.slice.startedAt);
+        pushProjectionPoint(points, current, 'break_end', current.slice.startedAt, previous.segment.id);
       } else if (previous.segment.kind !== 'break' && current.segment.kind === 'break') {
         pushProjectionPoint(points, current, 'break_start', current.slice.startedAt);
       } else if (current.segment.kind === 'break') {
@@ -291,9 +293,11 @@ function pushProjectionPoint(
   },
   entryType: TimeEntryType,
   timestamp: string,
+  endedBreakSegmentId?: string,
 ): void {
   points.push({
     segmentId: slice.segment.id,
+    ...(endedBreakSegmentId ? { endedBreakSegmentId } : {}),
     sliceIndex: slice.sliceIndex,
     entryType,
     timestamp,
