@@ -39,8 +39,9 @@ assign_owner() {
   fi
 }
 
+# gh lists 30 issues unless told otherwise, so an older alert would be opened twice and never closed.
 open_issues() {
-  gh issue list --state open --label "$label" --json number,title \
+  gh issue list --state open --label "$label" --limit 1000 --json number,title \
     | jq -r --arg title "$1" '.[] | select(.title == $title) | .number'
 }
 

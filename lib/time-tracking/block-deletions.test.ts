@@ -8,10 +8,8 @@ const MISSING = 'missing_clock';
  * in the week and in the Zeitkonto, the billed hours of both jobs, and what blocks the month.
  */
 const EXPECTED = {
-  // `B 0` before is wrong, not a rule: the job's reader finds a day only by a clock-in on the job
-  // (werk-flow/werkflow-planning#1192).
   'a break end that starts the next job': {
-    before: ['450+30', '450+30', 'A 4', 'B 0'],
+    before: ['450+30', '450+30', 'A 4', 'B 3.5'],
     deleted: [
       ['deleted', '210+0', '210+0', 'A 0', 'B 3.5'],
       ['deleted', '240+30', '240+30', 'A 4', 'B 0'],
@@ -26,11 +24,11 @@ const EXPECTED = {
     ],
   },
   'three blocks that share their break ends': {
-    before: ['480+60', '480+60', 'A 5.5', 'B 0'],
+    before: ['480+60', '480+60', 'A 5.5', 'B 2.5'],
     deleted: [
-      ['deleted', '240+30', '240+30', 'A 0', 'B 2.5'],
+      ['deleted', '240+30', '240+30', 'A 1.5', 'B 2.5'],
       ['deleted', '330+30', '330+30', 'A 5.5', 'B 0'],
-      ['deleted', '390+60', '390+60', 'A 4', 'B 0'],
+      ['deleted', '390+60', '390+60', 'A 4', 'B 2.5'],
     ],
   },
   'work after a break without an end': {
@@ -49,10 +47,10 @@ const EXPECTED = {
     ],
   },
   'a corrected end': {
-    before: ['390+30', '390+30', 'A 4', 'B 0'],
+    before: ['390+30', '390+30', 'A 4', 'B 2.5'],
     deleted: [
       ['deleted', '150+0', '150+0', 'A 0', 'B 2.5'],
-      ['stale_version', '390+30', '390+30', 'A 4', 'B 0'],
+      ['stale_version', '390+30', '390+30', 'A 4', 'B 2.5'],
     ],
   },
   'work past midnight': {
@@ -60,7 +58,7 @@ const EXPECTED = {
     deleted: [['invalid_input', '0+0', '360+0', 'A 0', 'B 0']],
   },
   'clocked work beside the blocks': {
-    before: ['510+30', '510+30', 'A 4', 'B 0'],
+    before: ['510+30', '510+30', 'A 4', 'B 3.5'],
     deleted: [
       ['deleted', '270+0', '270+0', 'A 0', 'B 3.5'],
       ['deleted', '300+30', '300+30', 'A 4', 'B 0'],

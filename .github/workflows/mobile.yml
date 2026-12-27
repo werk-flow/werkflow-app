@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       platform:
-        description: The phone a proof needs, android or ios. Empty runs both
+        description: android or ios, or ios-device for just the unsigned build. Empty runs all jobs
         type: string
         default: ''
       keep_evidence:
@@ -25,7 +25,7 @@ permissions:
 jobs:
   android:
     name: Android app
-    if: inputs.platform != 'ios'
+    if: inputs.platform == '' || inputs.platform == 'android'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -50,7 +50,7 @@ jobs:
 
   ios:
     name: iOS app
-    if: inputs.platform != 'android'
+    if: inputs.platform == '' || inputs.platform == 'ios'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -72,3 +72,19 @@ jobs:
         with:
           path: ${{ steps.mobile.outputs.cache-paths }}
           key: ${{ steps.mobile.outputs.cache-key }}
+
+  # The simulator flows already take most of their hour. Compile for hardware in parallel.
+  ios-device:
+    name: Unsigned iPhone Release
+    if: inputs.platform != 'android'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Compile for iPhone
+        run: bun apps/mobile/e2e/run.ts ios-device
+      - name: Check privacy reasons and list encryption
+        run: bun apps/mobile/e2e/ios-release.ts apps/mobile/ios/build/Build/Products/Release-iphoneos/*.app

@@ -22,6 +22,7 @@ import { gitEnvironment } from './git-environment';
 import { createMachine, runScript } from './boat-machine';
 import { withMachine } from './run-machine';
 import { backendValueDigests } from '../evidence/proof-environment';
+import { wallClockGroup } from './boat-plan';
 import {
   boatFailure,
   changedSinceHead,
@@ -36,7 +37,6 @@ import {
   unavailable,
   unpackResults,
   linkedDestination,
-  wallClockGroup,
   withheldFile,
 } from './verify-on-boat';
 import { temporaryDirectory } from '../temporary-directory';
