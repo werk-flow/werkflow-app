@@ -292,6 +292,37 @@ test('on a Sunday the focus on Monday lands beside the names, not behind them', 
   expect((await add.boundingBox())?.x).toBeGreaterThanOrEqual(names.x + names.width);
 });
 
+test('from a Sunday the next week opens on its Monday, not where today had scrolled the grid', async ({
+  page,
+}) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  expect(await scroller.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Nächste Woche', exact: true }).click();
+  await resolveCalendarRead(page, 1, 'Andere Woche');
+  await expect(page.getByRole('columnheader', { name: 'Mo 14.09.', exact: true })).toBeVisible();
+  await expect(scroller).toHaveJSProperty('scrollLeft', 0);
+});
+
+test('hiding the weekend on a Sunday leaves a manual scroll of the week alone', async ({ page }) => {
+  await openStart(page, '2026-09-13T10:00:00Z', 800);
+  await resolveCalendarRead(page, 0, 'Rohrprüfung');
+  const scroller = page.getByRole('region', { name: 'Kalenderansicht' });
+  await expect(scroller).toHaveAttribute('data-calendar-state', 'ready');
+  // Narrow enough that the five working days still scroll.
+  await scroller.evaluate((element) => {
+    element.style.width = '500px';
+    element.scrollLeft = 80;
+  });
+  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await page.getByRole('checkbox', { name: 'Wochenende ausblenden' }).check();
+  await expect(page.getByRole('columnheader', { name: /^So 13\.09\./ })).toHaveCount(0);
+  await expect(scroller).toHaveJSProperty('scrollLeft', 80);
+});
+
 test('embedded calendar reveals today repeatedly and waits for an uncovered week', async ({ page }) => {
   await openStart(page, '2026-09-08T10:00:00Z');
   await resolveCalendarRead(page, 0, 'Rohrprüfung');

@@ -100,10 +100,10 @@ export const SCRIPT_UNIT_COVERAGE: readonly ScriptUnitCoverage[] = [
     ],
   },
   {
-    path: 'scripts/check-dev-migration-history.ts',
+    path: 'scripts/check-staging-migrations.ts',
     coveredBy: [
       {
-        module: 'lib/testing/local-stack/dev-migration-history.ts',
+        module: 'lib/testing/local-stack/staging-migrations.ts',
         test: 'lib/testing/local-stack/migration-history.test.ts',
       },
     ],
