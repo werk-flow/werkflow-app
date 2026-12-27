@@ -2,11 +2,13 @@ import { PATIENCE_MS, type createClock } from '@/clock/clock';
 import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
+import type { UnsentCount, UnsentWork } from '@/outbox/unsent-work';
 import type { AppSession, Binding } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
 
 /** What the question names: how much waits here and in the person's other organizations; `unreadable` when nobody can read the store any more, null when it did not answer. */
 export type LeavingQuestion = {
+  work?: UnsentCount[];
   counts: UnsentCounts | 'unreadable' | null;
   /** Whether a send can still help. The server has refused an event that is stopped. */
   stopped: boolean;
@@ -51,12 +53,14 @@ const SEND_WAIT_MS = 15_000;
 export function createLeaving({
   session,
   store,
+  work,
   checkAccess,
   send,
   clock,
 }: {
   session: AppSession;
   store: OutboxStore;
+  work: UnsentWork;
   checkAccess: () => Promise<void>;
   send: () => Promise<void>;
   clock: Pick<
@@ -181,23 +185,32 @@ export function createLeaving({
       if (isThere()) return leave();
       const owner = { userId, organizationId: organizationId ?? '' };
       let counts: LeavingQuestion['counts'] = null;
+      let other: UnsentCount[] = [];
       let stopped = false;
       try {
-        const [{ here, elsewhere }, isStopped] = await inTime(
-          Promise.all([store.count(owner), store.isStopped(userId, organizationId)]),
+        const [{ here, elsewhere }, isStopped, waiting] = await inTime(
+          Promise.all([store.count(owner), store.isStopped(userId, organizationId), work.count(owner)]),
           STORE_WAIT_MS,
         );
         // Until the server has named the organization, nobody knows which of the person's time is another's.
         if (organizationId === null) counts = { here: here + elsewhere, elsewhere: 0 };
         else counts = { here, elsewhere: scope === 'person' ? elsewhere : 0 };
         stopped = isStopped;
+        other = waiting
+          .filter((row) => row.kind !== 'time')
+          .flatMap((row) => {
+            if (organizationId === null) return [{ ...row, here: row.here + row.elsewhere, elsewhere: 0 }];
+            if (scope === 'person') return [row];
+            return row.here ? [{ ...row, elsewhere: 0 }] : [];
+          });
       } catch (error) {
         // Unsent time may lie in a store nobody can read.
         if (error instanceof StoreRefusedError && error.reason === 'unreadable') counts = 'unreadable';
       }
       if (!isWanted()) return false;
       if (mustAskFirst()) continue;
-      if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0) return leave();
+      if (!other.length && counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0)
+        return leave();
       if (session.visit() === null) {
         // Android never shows a dialog that opens in the background, and it never answers. What waits may be
         // sent by the return, so it is counted again. One gap stays: Android knows a moment before JavaScript
@@ -208,7 +221,7 @@ export function createLeaving({
       }
       void sendNow();
       const outdated = session.isOutdated();
-      const choice = await ask({ counts, stopped, outdated, tried });
+      const choice = await ask({ counts, ...(other.length && { work: other }), stopped, outdated, tried });
       if (choice === 'stay' || !isWanted()) return false;
       if (choice === 'leave') {
         // They agreed to when the rest goes out, which the server can change behind the question: it no longer

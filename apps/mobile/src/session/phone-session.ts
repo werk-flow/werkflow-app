@@ -1,6 +1,6 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
+import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -16,9 +16,12 @@ import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
 import { createOwnTime, type OwnTimeState } from '@/own-time/own-time-store';
+import { createUnsentWork, type WorkKind } from '@/outbox/unsent-work';
 import { phonePhotoFiles } from '@/photos/phone-photo-files';
 import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
 import { createPhotos } from '@/photos/photos';
+import { createReportStore } from '@/reports/report-store';
+import { createReports } from '@/reports/reports';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -85,32 +88,59 @@ const packs = createPacks({
   day,
   clock,
 });
-const leaving = createLeaving({
-  session,
-  store: outboxStore,
-  checkAccess: client.checkAccess,
-  send: outbox.send,
-  clock,
-});
 
 // The photos, and every operation that is not time.
 const operations = createOperations({
   session,
   client,
   store: createOperationStore(device),
-  rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered },
-  onDone: () => void photos.tidy(),
+  rules: {
+    [DOCUMENT_REGISTER_KIND]: registrationAnswered,
+    [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+  },
+  onDone: () => {
+    void photos.tidy();
+    void reports.refresh();
+  },
 });
 const photos = createPhotos({
   session,
   client,
   store: createPhotoStore(device),
   files: phonePhotoFiles,
-  sendOperations: operations.send,
+  sendOperations: () => {
+    void reports.refresh();
+    return operations.send();
+  },
   createId: randomUUID,
 });
 
-/** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
+// The Arbeitsnachweise, which hold back their photos until they are saved.
+const reports = createReports({
+  session,
+  client,
+  store: createReportStore(device),
+  photos,
+  sendOperations: operations.send,
+  createId: randomUUID,
+  // The Einsatz lists it, also without signal.
+  onArrived: (jobId) => void packs.reload(jobId),
+});
+
+/** Sends everything that waits on this phone. The unsent time goes first. */
+const sendWork = async (): Promise<void> =>
+  void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()]));
+const unsentWork = createUnsentWork(device, outboxStore);
+const leaving = createLeaving({
+  session,
+  store: outboxStore,
+  checkAccess: client.checkAccess,
+  work: unsentWork,
+  send: sendWork,
+  clock,
+});
+
+/** Signs this phone out, after the questions about the running clock and about work that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'person', ...questions, leave: session.signOutHere });
 /** Whether the person may go to the organization `to`: no time of the one they are in waits here, or they go anyway. */
@@ -129,8 +159,11 @@ export const {
   isCurrent: isCurrentCorrection,
   correct: correctOwnTime,
 } = ownTime;
-/** Deletes a store nobody can read. The day and the unsent time then read the new one. */
-export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
+/** Deletes a store nobody can read, and the photos only it named. The rest then reads the new one. */
+export const startNewStore = async (): Promise<void> => {
+  await day.startNewStore();
+  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh()]);
+};
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
 export const {
@@ -187,10 +220,26 @@ export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
 
 /** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
-export function useUnsentTimeWaits(): boolean {
+function useUnsentTimeWaits(): boolean {
   const [waits, setWaits] = useState(false);
   useEffect(() => outboxStore.watchAny(setWaits), []);
   return waits;
+}
+
+/** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
+export function useHeldWork(): readonly WorkKind[] {
+  const time = useUnsentTimeWaits();
+  const [held, setHeld] = useState<readonly WorkKind[]>([]);
+  useEffect(() => {
+    let shown = true;
+    // A store that does not answer says nothing, and the sign-in needs no answer.
+    unsentWork.held().then(
+      (kinds) => shown && setHeld(kinds),
+      () => undefined,
+    );
+    return () => void (shown = false);
+  }, []);
+  return [...(time ? ['time' as const] : []), ...held.filter((kind) => kind !== 'time')];
 }
 
 /** Who is signed in, as the server last said; null before its first answer. */
@@ -208,14 +257,12 @@ export function useSessionLifecycle(): void {
       session.setForeground(foreground);
       if (returned) void checkAccess();
     });
-    // The app listens to the phone's network here and nowhere else. The unsent time goes first; the
-    // confirmed check then brings the day and the clock.
+    // The app listens to the phone's network here and nowhere else. The confirmed check brings the day
+    // and the clock.
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
-        void outbox.send();
+        void sendWork();
         void client.networkReturned();
-        void photos.send();
-        void operations.send();
       }),
     );
     return () => {

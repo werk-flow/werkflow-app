@@ -1,0 +1,74 @@
+import { expect, test } from 'bun:test';
+import { leavingWords, NEW_STORE_QUESTION, unsentWorkNotice } from './messages';
+import type { UnsentCount, WorkKind } from './outbox/unsent-work';
+
+const waits = (kind: WorkKind, here: number, sendable = here, elsewhere = 0): UnsentCount => ({
+  kind,
+  here,
+  elsewhere,
+  sendable,
+});
+const away = (kind: WorkKind): UnsentCount => waits(kind, 0, 0, 1);
+const words = (work: UnsentCount[], state: { outdated?: boolean; tried?: boolean } = {}) => {
+  const time = work.find((row) => row.kind === 'time');
+  return leavingWords('signOut', {
+    counts: time ?? { here: 0, elsewhere: 0 },
+    stopped: time?.sendable === 0,
+    work: work.filter((row) => row.kind !== 'time'),
+    outdated: false,
+    tried: false,
+    ...state,
+  });
+};
+const STAY =
+  'Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, solange du abgemeldet bist.';
+
+test('the question names every kind that waits, and offers „Jetzt senden“ only where something can go', () => {
+  expect(words([waits('time', 1), waits('reports', 1), waits('photos', 2, 0)])).toEqual({
+    title: 'Noch nicht übertragen',
+    message: `Auf diesem Gerät warten noch Zeiten, Arbeitsnachweise und Fotos, die das Büro nicht erreicht haben. ${STAY}`,
+    propose: 'Jetzt senden',
+  });
+  // Only its person's save lets a draft go.
+  expect(words([waits('reports', 1, 0)])).toMatchObject({
+    message: `Auf diesem Gerät warten noch Arbeitsnachweise, die das Büro nicht erreicht haben. ${STAY}`,
+    propose: null,
+  });
+  expect(words([waits('time', 1), waits('reports', 1)], { outdated: true }).propose).toBeNull();
+  const stopped = words([waits('time', 1, 0), waits('reports', 1, 0)]);
+  expect(stopped.message).toEndWith(`${STAY} Öffne die Uhr, um die Zeiten zu klären.`);
+  expect(stopped.propose).toBeNull();
+  expect(words([waits('reports', 1)], { tried: true }).message).toStartWith('Noch nicht alles');
+  expect(words([away('time'), away('reports'), away('photos')]).message).toBe(
+    'Auf diesem Gerät warten noch Zeiten, Arbeitsnachweise und Fotos für eine andere Organisation. Wechsle dorthin, um sie zu senden.',
+  );
+  // What waits elsewhere is not named beside what waits here.
+  expect(words([waits('time', 1), away('reports')]).message).toStartWith(
+    'Auf diesem Gerät warten noch Zeiten, die',
+  );
+});
+
+test('the sign-in names every kind that waits, and promises a send only while the server answers this version of the app', () => {
+  expect(unsentWorkNotice(['time'], false)).toBe(
+    'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.',
+  );
+  expect(unsentWorkNotice(['time', 'reports', 'photos'], false)).toContain(
+    'noch nicht gesendete Zeiten, Arbeitsnachweise und Fotos.',
+  );
+  expect(unsentWorkNotice(['time'], true)).toBe(
+    'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
+  );
+});
+
+test('a new store costs every kind of work', () => {
+  expect(NEW_STORE_QUESTION.message).toStartWith(
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise und Fotos gehen verloren,',
+  );
+});
+
+test('a stopped clock here never hides reports waiting in another organization', () => {
+  const question = words([waits('time', 1, 0), away('reports')]);
+  expect(question.message).toContain('Arbeitsnachweise');
+  expect(question.message).toContain('Uhr');
+  expect(question.propose).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { newReportForm } from '../reports/report-form';
 import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from 'bun:test';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
 import { deletionScope } from '@werkflow/domain/time-outbox';
@@ -6,6 +7,7 @@ import { createSessionStore } from '../session/session-store';
 import { DAMAGES, failureOf } from '../store/fixtures';
 import {
   accepted,
+  anna,
   annaElsewhere,
   app,
   ben,
@@ -221,11 +223,11 @@ describe('the sign-out', () => {
   });
 
   test('a store that never answers holds nobody: the question opens after three seconds', async () => {
-    const { session, store, client, clock, ask, questions, signedIn } = await leavingPhone('leave');
+    const { session, store, work, client, clock, ask, questions, signedIn } = await leavingPhone('leave');
     const silent = { ...store, count: () => new Promise<never>(() => undefined) };
     const { checkAccess } = client;
     const send = async () => undefined;
-    const leaving = createLeaving({ session, store: silent, checkAccess, send, clock });
+    const leaving = createLeaving({ session, work, store: silent, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -242,10 +244,13 @@ describe('the sign-out', () => {
   });
 
   test('„Jetzt senden“ into a dead network asks again after fifteen seconds, and „Abbrechen“ still works', async () => {
-    const { session, store, client, clock, ask, questions, signedIn } = await leavingPhone('send', 'stay');
+    const { session, store, work, client, clock, ask, questions, signedIn } = await leavingPhone(
+      'send',
+      'stay',
+    );
     const { checkAccess } = client;
     const send = () => new Promise<never>(() => undefined);
-    const leaving = createLeaving({ session, store, checkAccess, send, clock });
+    const leaving = createLeaving({ session, work, store, checkAccess, send, clock });
     jest.useFakeTimers();
     try {
       const left = leaving({ scope: 'person', ask, askUnsaved, askRunning, leave: session.signOutHere });
@@ -324,12 +329,14 @@ describe('the sign-out', () => {
   test.each(['ben', 'anna'] as const)(
     'a sign-in by %s during „Jetzt senden“ is not the one that was to end',
     async (next) => {
-      const { session, store, server, client, clock, ask, signIn, signedIn } = await leavingPhone('send');
+      const { session, store, work, server, client, clock, ask, signIn, signedIn } =
+        await leavingPhone('send');
       const sent = Promise.withResolvers<void>();
       let sends = 0;
       const leaving = createLeaving({
         session,
         store,
+        work,
         checkAccess: client.checkAccess,
         send: () => ((sends += 1), sent.promise),
         clock,
@@ -1505,4 +1512,39 @@ describe('a damaged store, in which unsent time may lie', () => {
     expect(questions).toEqual([question, question]);
     await expectKept();
   });
+});
+
+const REPORT = 'f0000000-0000-4000-8000-000000000001';
+test('an Arbeitsnachweis is asked about without any time, and stays on the phone for its person', async () => {
+  const { signIn, reportStore, leaving, session } = app();
+  await signIn('anna');
+  const form = { ...newReportForm(REPORT, 'Auftrag 1', new Date(0), null), texts: { title: 'Pumpe' } };
+  await reportStore.write(anna, { reportId: REPORT, jobId: REPORT, form });
+  await reportStore.write(annaElsewhere, { reportId: ORGANIZATION, jobId: REPORT, form });
+  const questions: LeavingQuestion[] = [];
+  const ask = async (question: LeavingQuestion): Promise<LeavingChoice> => {
+    questions.push(question);
+    return 'leave';
+  };
+  const from = { ask, askUnsaved, leave: () => undefined };
+  expect(await leaving({ scope: 'organization', to: OTHER_ORGANIZATION, ...from })).toBe(true);
+  await reportStore.release(anna, REPORT);
+  expect(await leaving({ scope: 'person', askRunning, ...from, leave: session.signOutHere })).toBe(true);
+  expect(questions).toEqual([
+    {
+      counts: here(0),
+      stopped: false,
+      work: [{ kind: 'reports', here: 1, elsewhere: 0, sendable: 0 }],
+      outdated: false,
+      tried: false,
+    },
+    {
+      counts: here(0),
+      stopped: false,
+      work: [{ kind: 'reports', here: 1, elsewhere: 1, sendable: 1 }],
+      outdated: false,
+      tried: false,
+    },
+  ]);
+  expect(await reportStore.read(anna)).toHaveLength(1);
 });

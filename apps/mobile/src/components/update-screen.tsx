@@ -15,7 +15,7 @@ import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import {
   RECORD_ON_WEB,
   tapNotSaved,
-  TIME_KEPT,
+  unsentWorkNotice,
   UPDATE_APP,
   UPDATE_HELP,
   UPDATE_REASON,
@@ -28,15 +28,16 @@ import {
   signOutHere,
   useClock,
   useUnsentTime,
-  useUnsentTimeWaits,
+  useHeldWork,
 } from '@/session/phone-session';
 import { APP_VARIANTS } from '@/variant';
 
 const STORE_PAGE = APP_VARIANTS[EMBEDDED_VARIANT].storePages[RUNNING_APP.platform];
 
 /** Where the screen shows no time of the person's own: the phone may hold somebody's all the same. */
-function TimeKept() {
-  return useUnsentTimeWaits() && <Banner tone="info" message={TIME_KEPT} />;
+function WorkKept({ showTime }: { showTime: boolean }) {
+  const held = useHeldWork().filter((kind) => showTime || kind !== 'time');
+  return held.length > 0 ? <Banner tone="info" message={unsentWorkNotice(held, true)} /> : null;
 }
 
 /** All that is left of an app the server no longer answers: the way to the update, what the phone keeps, and the sign-out. */
@@ -67,7 +68,7 @@ export function UpdateScreen() {
         )}
         <UnsentTimePanel outdated />
         {failed && <RetryBanner tone="error" message={STORAGE_FAILED} retry={retryClock} />}
-        {!view && !failed && <TimeKept />}
+        <WorkKept showTime={!view && !failed} />
         {nothingWaits && (
           <View style={styles.meanwhile}>
             <Text tone="quiet">{RECORD_ON_WEB}</Text>
