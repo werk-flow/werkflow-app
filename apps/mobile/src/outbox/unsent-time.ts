@@ -5,7 +5,8 @@ import {
   withUnreadable,
   type ClockDeviceView,
 } from '@werkflow/domain/time-outbox';
-import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
+import { todayHolderKey } from '@werkflow/domain/time-outbox-record';
+import { inTime, SEND_WAIT_MS, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { createOutbox, SeenClock } from '@/outbox/outbox';
 import type { OutboxStore } from '@/outbox/outbox-store';
 import type { AppSession } from '@/session/session';
@@ -126,17 +127,40 @@ export function createUnsentTime({
   session.subscribe(follow);
   store.subscribe(() => void refresh());
 
-  /** Changes the person's events, then sends what may go now. Answers whether the phone's store did it. */
-  async function settle(work: (held: NonNullable<ReturnType<typeof holder>>) => Promise<void>) {
+  // Only the wait expires. The transaction keeps its place between sends and notifies the view when it commits.
+  const changing = new Set<string>();
+  async function settle(operationIds: readonly string[] | null): Promise<boolean | 'pending'> {
     const held = holder();
     if (!held) return false;
+    const { binding, owner } = held;
+    const key = todayHolderKey(owner);
+    if (changing.has(key)) return 'pending';
+    changing.add(key);
+
+    const { turn, done } = operationIds
+      ? betweenSends(async () => {
+          // The wait may outlast the session, and `confirmed` is then another person's clock.
+          if (!session.isLive(binding)) throw new Error('The session ended first.');
+          await store.remove(owner, operationIds, confirmed());
+        })
+      : { turn: null, done: store.change(owner, outboxWithRetry, true).then(() => void send()) };
+    let late = false;
+    const result = done
+      .then(
+        () => true,
+        () => {
+          if (late && session.isLive(binding)) set({ ...state, failed: true });
+          return false;
+        },
+      )
+      .finally(() => changing.delete(key));
     try {
-      await work(held);
+      if (turn) await inTime(turn, SEND_WAIT_MS);
+      return await inTime(result, STORE_WAIT_MS);
     } catch {
-      return false;
+      late = true;
+      return 'pending';
     }
-    void send();
-    return true;
   }
 
   return {
@@ -148,16 +172,8 @@ export function createUnsentTime({
     refresh,
     settled,
     /** „Erneut senden“: the refused first event goes again, unchanged. */
-    resend: (): Promise<boolean> => settle(({ owner }) => store.change(owner, outboxWithRetry, true)),
+    resend: () => settle(null),
     /** „Löschen“: exactly the events the question showed. One tapped meanwhile stays, and a note's stays a note. */
-    remove: (events: ClockDeviceView['events']): Promise<boolean> =>
-      settle(({ binding, owner }) =>
-        betweenSends(async () => {
-          // The wait may outlast the session, and `confirmed` is then another person's clock.
-          if (!session.isLive(binding)) throw new Error('The session ended first.');
-          const operationIds = events.map(({ operationId }) => operationId);
-          await store.remove(owner, operationIds, confirmed());
-        }),
-      ),
+    remove: (events: ClockDeviceView['events']) => settle(events.map(({ operationId }) => operationId)),
   };
 }

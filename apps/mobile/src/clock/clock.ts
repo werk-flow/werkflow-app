@@ -166,7 +166,8 @@ export function createClock({
       online,
       scope: holder?.scope ?? null,
     });
-    const shown = asOfNow(memory.shown);
+    // A saved tap may be missing from the last view. Keep the memory for recovery, but hide its clock.
+    const shown = storeFailed ? { ...memory.shown, state: null } : asOfNow(memory.shown);
     const onDevice = view?.status === 'pending';
     const failed =
       holder !== null &&

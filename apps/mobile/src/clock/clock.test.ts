@@ -355,7 +355,10 @@ describe('a phone that cannot store', () => {
       stored ||= sql === 'COMMIT';
     };
     expect(await phone.clock.act(BREAK)).toBe(true);
-    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true });
+    expect(phone.clock.state()).toMatchObject({ ready: false, failed: true, shown: { state: null } });
+    phone.phone.database.phone.meddle = () => undefined;
+    await phone.unsent.refresh();
+    expect(phone.clock.state()).toMatchObject({ failed: false, shown: { state: { isOnBreak: true } } });
   });
 
   test('does not wait for a save without an end, and a late one still counts', async () => {

@@ -8,7 +8,7 @@ import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
 /** An event this app version cannot read. It stops what was tapped after it (decision 0010, invariant 8). */
-type UnreadableEvent = { operationId: string; capturedAt: string };
+type UnreadableEvent = { operationId: string; capturedAt: string; first: boolean };
 
 /** What the phone holds of one person's unsent time in one organization. */
 export type KeptTime = {
@@ -64,7 +64,7 @@ export function createOutboxStore(device: DeviceStore) {
     for (const { operation_id: operationId, captured_at: capturedAt, record } of rows) {
       const event = readRecord(storedTimeEventSchema, record);
       if (event) events.push(event);
-      else unreadable.push({ operationId, capturedAt });
+      else unreadable.push({ operationId, capturedAt, first: rows[0]?.operation_id === operationId });
     }
     const kept = clock && readRecord(storedHolderClockSchema, clock.record);
     const readable = unreadable.length === 0 && (clock === null || kept !== null);
@@ -143,6 +143,7 @@ export function createOutboxStore(device: DeviceStore) {
       for (const { operationId } of unreadable)
         if (operationIds.includes(operationId))
           await database.run(DELETE_EVENT, [operationId, owner.userId, owner.organizationId]);
+      const head = unreadable[0];
       const held = await readRows(database, owner);
       const readAt = resume?.readAt ?? null;
       const next = outboxWithoutEvents(
@@ -152,6 +153,10 @@ export function createOutboxStore(device: DeviceStore) {
         resume?.state ?? null,
         'deleted',
         readAt,
+        head?.first &&
+          operationIds.includes(head.operationId) &&
+          !held.unreadable[0]?.first &&
+          held.outbox.events.length > 0,
       );
       if (next) await write(database, owner, held, next, true);
     });

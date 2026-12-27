@@ -1,5 +1,5 @@
 import type { createClock } from '@/clock/clock';
-import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
+import { inTime, SEND_WAIT_MS, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
 import type { AppSession } from '@/session/session';
@@ -29,9 +29,6 @@ export type LeavingQuestions = {
 /** `person` ends the session, in each of their organizations. `organization` only leaves the one they are in, for `to`. */
 type Leaving = ({ scope: 'person' } | { scope: 'organization'; to: string }) &
   LeavingQuestions & { leave: () => void };
-
-/** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
-const SEND_WAIT_MS = 15_000;
 
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
