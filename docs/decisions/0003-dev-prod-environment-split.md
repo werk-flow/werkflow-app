@@ -81,3 +81,7 @@ The generated types moved to `packages/database-types/database.types.ts` (werk-f
 ## Amendment 2026-12-25: the generated types come from the committed migrations, never from DEV
 
 `bun run types:generate -- --local` writes the types ([the migration rule](../technical/environments.md#the-migration-rule)). Without `--local` it refuses: DEV's generator calls every view column nullable, and the code relies on the exact columns. `bun run types:check` still compares DEV with the committed file, except for that. Never generate the types from PROD.
+
+## Amendment 2026-12-26: staging
+
+"Dev" in this decision means [staging](../technical/environments.md). Renaming "WerkFlow App Dev" to "WerkFlow App Staging" changed only the display name. The project ref, data and access rules stayed the same.

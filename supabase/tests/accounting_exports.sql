@@ -753,6 +753,12 @@ end $$;
 
 -- A batch looks each document, tax case, account and fact up by its key and never compares every pair. Counted with
 -- the transaction's own row counters, for 40 entries of each kind and then for 160.
+-- The statistics are taken before the rows, so the planner does not know them: the worst case, and the same in every
+-- run, because the lock of analyze keeps autovacuum out until the rollback.
+analyze public.invoices, public.invoice_lines, public.invoice_payments, public.supplier_invoices,
+  public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_events,
+  public.clients, public.inventory_suppliers, public.accounting_partner_accounts, public.accounting_exports,
+  public.accounting_export_facts, public.accounting_export_items, public.accounting_export_partners, public.accounting_export_events;
 set local session_replication_role = replica;
 create function pg_temp.pile_up(first integer, last integer) returns void language sql as $$
   -- What an earlier batch took is taken back, so the next one mirrors it.
@@ -769,6 +775,8 @@ create function pg_temp.pile_up(first integer, last integer) returns void langua
     tax_category, tax_rate_basis_points, net_cents)
   select '10670000-0000-4000-8000-000000000012', md5('invoice' || n)::uuid, 1, 'Rohr', 1, 'piece', 10000, 'S', 1900, 10000
   from generate_series(first, last) n;
+  insert into public.clients (id, organization_id, name)
+  select md5('client' || n)::uuid, '10670000-0000-4000-8000-000000000012', 'Kunde ' || n from generate_series(first, last) n;
   insert into public.accounting_partner_accounts (organization_id, client_id, account_number, holder_kind, name, updated_by)
   select '10670000-0000-4000-8000-000000000012', md5('client' || n)::uuid, (10000 + n)::text, 'company', 'Kunde ' || n,
     '10670000-0000-4000-8000-000000000001' from generate_series(first, last) n;
@@ -796,19 +804,19 @@ $$;
 create function pg_temp.reads() returns table (name text, tuples bigint) language sql as $$
   select read.oid::regclass::text, pg_stat_get_xact_tuples_returned(read.oid)
   from unnest(array['invoices', 'invoice_lines', 'invoice_payments', 'supplier_invoices', 'supplier_invoice_revisions',
-    'supplier_invoice_taxes', 'supplier_invoice_events', 'accounting_partner_accounts', 'accounting_export_facts',
-    'accounting_export_items', 'accounting_export_partners']) relation
+    'supplier_invoice_taxes', 'supplier_invoice_events', 'clients', 'inventory_suppliers', 'accounting_partner_accounts',
+    'accounting_export_facts', 'accounting_export_items', 'accounting_export_partners']) relation
   cross join lateral (
     select ('public.' || relation)::regclass::oid as oid
     union all select i.indexrelid from pg_index i where i.indrelid = ('public.' || relation)::regclass
   ) read;
 $$;
--- The rows the next batch touches, which must hold `bookings`.
+-- The rows the next batch and its preview touch. The batch must hold `bookings`.
 create function pg_temp.cost(bookings integer, replaces uuid default null) returns bigint language plpgsql as $$
 declare
+  earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   shown constant jsonb := app_private.preview_accounting_export('10670000-0000-4000-8000-000000000001',
     '10670000-0000-4000-8000-000000000012', '2037-01-01', '2037-01-31', replaces);
-  earlier constant bigint := (select sum(tuples) from pg_temp.reads());
   batch uuid;
 begin
   batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
@@ -824,6 +832,7 @@ declare
   few bigint;
   many bigint;
   again bigint;
+  knows_rows boolean;
   rejected record;
 begin
   perform set_config('enable_seqscan', 'off', true);
@@ -834,6 +843,8 @@ begin
     (select jsonb_agg(jsonb_build_object('purpose', purpose, 'tax_category', 'S', 'tax_rate_basis_points', 1900,
       'account_number', '4400')) from unnest(array['revenue', 'expense', 'customer_skonto', 'supplier_skonto']) purpose)
       || '[{"purpose":"revenue","tax_category":"S","tax_rate_basis_points":700,"account_number":"4300"}]');
+  insert into public.inventory_suppliers (id, organization_id, name)
+  values (md5('supplier')::uuid, '10670000-0000-4000-8000-000000000012', 'Rohrhandel');
   insert into public.accounting_partner_accounts (organization_id, supplier_id, account_number, holder_kind, name, updated_by)
   values ('10670000-0000-4000-8000-000000000012', md5('supplier')::uuid, '70001', 'company', 'Rohrhandel',
     '10670000-0000-4000-8000-000000000001');
@@ -847,17 +858,30 @@ begin
     raise exception 'five times the entries must cost about five times the rows, not twenty-five: % after %. %', many, few,
       (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
   end if;
-  -- A replacement reads no more: of the second batch, then of the first, whose Skonto the second took back.
-  for rejected in select e.id, case e.number when 1 then 5 * 40 else 5 * 160 + 3 * 40 end as bookings
-    from public.accounting_exports e where e.organization_id = '10670000-0000-4000-8000-000000000012' order by e.number desc
-  loop
-    perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
-      '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
-    again := pg_temp.cost(rejected.bookings, rejected.id);
-    if again > many * 3 then
-      raise exception 'a replacement must cost about what a batch costs: % after %. %', again, many,
-        (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
+  -- A replacement reads no more: of the second batch, then of the first, whose Skonto the second took back. Then of
+  -- both again, with statistics that know the rows.
+  foreach knows_rows in array array[false, true] loop
+    if knows_rows then
+      analyze public.invoices, public.invoice_lines, public.invoice_payments, public.supplier_invoices,
+        public.supplier_invoice_revisions, public.supplier_invoice_taxes, public.supplier_invoice_events,
+        public.clients, public.inventory_suppliers, public.accounting_partner_accounts, public.accounting_exports,
+        public.accounting_export_facts, public.accounting_export_items, public.accounting_export_partners, public.accounting_export_events;
     end if;
+    for rejected in select e.id, count(*)::integer as bookings
+      from public.accounting_exports e join public.accounting_export_items i on i.export_id = e.id
+      where e.organization_id = '10670000-0000-4000-8000-000000000012'
+        and not exists (select 1 from public.accounting_exports later where later.replaces_export_id = e.id)
+      group by e.id order by bookings desc
+    loop
+      perform app_private.record_accounting_export_state('10670000-0000-4000-8000-000000000001',
+        '10670000-0000-4000-8000-000000000012', rejected.id, gen_random_uuid(), 'rejected', 'Konto falsch');
+      again := pg_temp.cost(rejected.bookings, rejected.id);
+      if again > many * 3 then
+        raise exception 'a replacement must cost about what a batch costs: % after %, statistics that know the rows: %. %',
+          again, many, knows_rows,
+          (select string_agg(name || ' ' || tuples, ', ' order by tuples desc) from pg_temp.reads() where tuples > 1000);
+      end if;
+    end loop;
   end loop;
 
   -- An invoice whose VAT per rate, 29 and -4 cents, is not the VAT it states stops the batch.
