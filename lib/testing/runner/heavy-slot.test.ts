@@ -14,7 +14,6 @@ import {
   startedTogether,
   tryFlock,
   tryHeavySlot,
-  type HeavySlot,
 } from './heavy-slot';
 import {
   heavyStarts,
@@ -26,37 +25,21 @@ import {
 import { HEAVY_SLOT_VARIABLE } from './unit-run-weight';
 import { temporaryDirectory } from '../temporary-directory';
 import { wholeCommands } from './heavy-command-fixture';
+import {
+  endAll,
+  exited,
+  held,
+  owner,
+  printed,
+  processes,
+  slotDirectory,
+  slotScript,
+  slots,
+} from '../fixtures/heavy-slot-processes';
 
 const GIB = 1024 ** 3;
 
-const processes: ChildProcess[] = [];
-const slots: HeavySlot[] = [];
-afterEach(() => {
-  for (const slot of slots.splice(0)) slot.release();
-  for (const child of processes.splice(0)) child.kill('SIGKILL');
-});
-
-function slotDirectory(): string {
-  return temporaryDirectory('werkflow-heavy-slot-');
-}
-
-/** A process that runs until it is killed: a slot's owner in a test. */
-function owner(): { pid: number; child: ChildProcess } {
-  const child = spawn('cat', [], { stdio: ['pipe', 'ignore', 'ignore'] });
-  processes.push(child);
-  if (child.pid === undefined) throw new Error('cat did not start.');
-  return { pid: child.pid, child };
-}
-
-async function held(directory: string, slot: number, ownerPid: number): Promise<HeavySlot> {
-  const taken = await tryHeavySlot(directory, slot, ownerPid);
-  if (!taken) throw new Error(`Heavy slot ${slot} was taken.`);
-  slots.push(taken);
-  return taken;
-}
-
-const exited = (child: ChildProcess): Promise<number | null> =>
-  new Promise((resolveExit) => child.once('exit', resolveExit));
+afterEach(endAll);
 
 test('CI and a command already inside a slot take no slot; a machine without flock is told apart', () => {
   const available = () => true;
@@ -438,39 +421,6 @@ if (hasFlock()) {
     expect((await held(directory, 1, process.pid)).slot).toBe(1);
   });
 
-  /** Runs `body` in a fresh process with `acquireHeavySlot` in scope and the slots under `directory`. */
-  const slotScript = (directory: string, body: string): ChildProcess => {
-    const slotModule = JSON.stringify(resolve(import.meta.dir, 'heavy-slot.ts'));
-    const child = spawn(
-      process.execPath,
-      ['-e', `const { acquireHeavySlot } = await import(${slotModule});\n${body}`],
-      {
-        // No load watch, whatever machine the test runs on: the count from total memory is the limit.
-        env: {
-          ...process.env,
-          CI: '',
-          [HEAVY_SLOT_VARIABLE]: '',
-          WERKFLOW_HEAVY_SLOT_DIR: directory,
-          WERKFLOW_LOAD_WATCH: join(directory, 'no-watch.py'),
-        },
-        stdio: ['pipe', 'pipe', 'inherit'],
-      },
-    );
-    processes.push(child);
-    return child;
-  };
-
-  /** Resolves with the output so far once `child` has printed `text`. */
-  const printed = (child: ChildProcess, text: string): Promise<string> => {
-    let output = '';
-    return new Promise((resolvePrinted) =>
-      child.stdout?.on('data', (chunk: Buffer) => {
-        output += chunk.toString();
-        if (output.includes(text)) resolvePrinted(output);
-      }),
-    );
-  };
-
   // A heavy script keeps its own exit code and signal handlers: the slot never reruns or wraps it.
   test('a script in a slot keeps its exit code, also 197, and runs its own SIGTERM cleanup', async () => {
     const directory = slotDirectory();
@@ -560,6 +510,43 @@ if (hasFlock()) {
       `process.env.PATH = ${JSON.stringify(bin)} + ':' + process.env.PATH; await acquireHeavySlot('uncounted');`,
     );
     expect(await printed(uncounted, 'uncounted waits: ps')).not.toContain('took');
+  });
+
+  // werk-flow/werkflow-app#1681: on the PC one type check takes the memory its agents have left.
+  test('a type check of the whole repository is refused at once where the agents can never hold it', async () => {
+    const directory = slotDirectory();
+    // A command that is not refused waits for this slot instead of starting a type check.
+    await held(directory, 0, owner().pid);
+    const watch = join(directory, 'watch.py');
+    const room = {
+      available: 5 * GIB,
+      floor: 0.96 * GIB,
+      agentLimit: 9.6 * GIB,
+      blocked: null,
+      alerted: false,
+    };
+    const answer = JSON.stringify(JSON.stringify({ ...room, watching: true }));
+    writeFileSync(watch, `CLEAR_LOAD_PER_CORE = 1000000\nprint(${answer})\n`);
+    const tsc = ['scripts/heavy.ts', '--', 'node', 'node_modules/typescript7/bin/tsc', '--noEmit'];
+    for (const script of [tsc, ['scripts/check-changed.ts']]) {
+      const check = spawn(process.execPath, script, {
+        cwd: resolve(import.meta.dir, '../../..'),
+        env: {
+          ...process.env,
+          CI: '',
+          [HEAVY_SLOT_VARIABLE]: '',
+          WERKFLOW_HEAVY_SLOT_DIR: directory,
+          WERKFLOW_LOAD_WATCH: watch,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      processes.push(check);
+      let refusal = '';
+      check.stderr.on('data', (chunk: Buffer) => (refusal += chunk.toString()));
+      const closed = new Promise((resolveClosed) => check.once('close', resolveClosed));
+      expect(await Promise.race([closed, printed(check, '[heavy-slot] ')])).toBe(1);
+      expect(refusal).toContain('its `Check` runs it');
+    }
   });
 
   // werk-flow/werkflow-app#1473: two lints of a few files ran beside a Next build and stalled the PC.

@@ -59,10 +59,7 @@ Kunden
 Kundenverwaltung und Defaults
 Datenexport
 Alle Daten herunterladen
-Einstellungen
 Organisation
-Organisationweite Grundeinstellungen und Standardwerte.
-Gilt für Haustechnik Krämer GmbH
 Organisationsdetails
 Die wichtigsten Stammdaten deiner aktiven Organisation auf einen Blick.
 Deine Rolle
@@ -85,4 +82,7 @@ Dieser Code muss organisationsweit eindeutig sein, damit neue Nutzer gezielt bei
 Organisation speichern
 WerkFlow KI
 Der KI-Assistent arbeitet nur mit den Rechten der Person, die ihn nutzt. Chats sind privat: Niemand sonst kann sie lesen, auch kein Admin. Nach 12 Monaten werden sie gelöscht.
+WerkFlow KI ist für deine Organisation noch nicht freigeschaltet.
+Gefahrenzone
+Löscht die Organisation dauerhaft inklusive Mitgliedschaften und Einladungen.
 Nicht eingestempelt

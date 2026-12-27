@@ -1,5 +1,5 @@
 import { PATIENCE_MS, type createClock } from '@/clock/clock';
-import { inTime, STORE_WAIT_MS } from '@/outbox/in-time';
+import { inTime, SEND_WAIT_MS, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
 import type { AppSession, Binding } from '@/session/session';
@@ -40,9 +40,6 @@ type Leaving = { leave: () => void } & (
   | ({ scope: 'person' } & LeavingQuestions)
   | ({ scope: 'organization'; to: string } & Omit<LeavingQuestions, 'askRunning'>)
 );
-
-/** How long „Jetzt senden“ keeps the person waiting. The send goes on behind the next question. */
-const SEND_WAIT_MS = 15_000;
 
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
@@ -147,9 +144,10 @@ export function createLeaving({
       const isRead = now.status === 'signedIn' && now.check === 'confirmed' && !clock.state().failed;
       if (isHere()) await waitFor(isRead ? clock.settled() : clock.retry(), binding);
       // An end that did not reach the phone's store waits in the clock with its time. A tap they gave up stays out.
-      const saved = isHere() && holdsTap() && (await clock.saveAgain());
+      const unsaved = isHere() && holdsTap() ? clock.state().unsaved : null;
+      const savedEnd = unsaved && (await clock.saveAgain()) && unsaved.action === 'end';
       if (!isHere()) return false;
-      failed = clock.running() !== null && !(await clock.act(null)) && !saved;
+      failed = !savedEnd && clock.running() !== null && !(await clock.act(null));
       // With signal the end is then with the server, and the next question need not name it.
       if (!failed) await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
       // The server refused it. The read behind that knows whether another device has ended the clock.

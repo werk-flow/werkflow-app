@@ -68,7 +68,7 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-revision-start.tsx#StartOfferRevisionButton|{`Revision ${next} bearbeiten?`}': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-revision' }],
   },
-  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|Annahme von Revision {opened.revision.revision} erfassen':
+  'components/angebote/offer-acceptance-dialog.tsx#AcceptOfferDialog|{`Annahme von Revision ${opened.revision.revision} erfassen`}':
     {
       audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-acceptance' }],
     },
@@ -608,9 +608,10 @@ export const DIALOG_INVENTORY = {
   'components/zeiterfassung/sickness-section-report-dialog.tsx#OwnSicknessReportDialog|Krank melden': {
     audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-report' }],
   },
-  'components/zeiterfassung/sickness-section.tsx#SicknessCancelDialog|Krankmeldung stornieren': {
-    audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
-  },
+  'components/zeiterfassung/sickness-section-cancel-dialog.tsx#OwnSicknessCancelDialog|Krankmeldung stornieren':
+    {
+      audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
+    },
   'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
     {
       audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],

@@ -1,0 +1,111 @@
+import { expect, mock, spyOn, test } from 'bun:test';
+import { WORKING } from '@werkflow/domain/fixtures/clock-state';
+import { keptClockAt } from '@werkflow/domain/kept-clock';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NEEDS_REVIEW, OPEN_ON_WEB, WEB_OPEN_FAILED, WITHOUT_JOB } from './clock-messages';
+import { settled } from './session/fixtures';
+
+// Render the sheet's words without a native view hierarchy.
+const content = ({ children }: { children: React.ReactNode }) => children;
+const openURL = mock(async () => true);
+const presses = new Map<string, () => void>();
+mock.module('expo-application', () => ({ nativeApplicationVersion: '1.2.3', nativeBuildVersion: '47' }));
+mock.module('./components/standalone-screen', () => ({ StandaloneScreen: content }));
+mock.module('react-native', () => ({
+  View: content,
+  BackHandler: {},
+  Alert: {},
+  ScrollView: content,
+  Pressable: ({
+    accessibilityLabel,
+    onPress,
+    children,
+  }: React.PropsWithChildren<{ accessibilityLabel: string; onPress: () => void }>) => {
+    presses.set(accessibilityLabel, onPress);
+    return children;
+  },
+  Text: content,
+  StyleSheet: { create: Object },
+  Platform: { OS: 'android' },
+  useWindowDimensions: () => ({ fontScale: 1 }),
+  Linking: { openURL },
+}));
+mock.module('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+mock.module('expo-router', () => ({ useNavigation: () => ({}) }));
+mock.module('./embedded-variant', () => ({ EMBEDDED_VARIANT: 'test' }));
+mock.module('./role-color', () => ({ useRoleColor: () => 'black' }));
+let clock = WORKING;
+mock.module('./session/phone-session', () => ({
+  actOnClock: mock(),
+  refreshClock: mock(),
+  retryClock: mock(),
+  saveTapAgain: mock(),
+  watchClock: mock(),
+  deleteUnsentTime: mock(),
+  resendUnsentTime: mock(),
+  sendUnsentTime: mock(),
+  useClock: () => ({ shown: { state: clock }, ready: true, nothingWaits: true }),
+  useUnsentTimeWaits: () => false,
+  signOutHere: mock(),
+  useDay: () => ({ day: null }),
+  useUnsentTime: () => ({ view: null }),
+}));
+const { default: ClockSheet } = await import('./app/uhr');
+const { UpdateScreen } = await import('./components/update-screen');
+const { RUNNING_APP } = await import('./running-app');
+const { openTimeOnWeb } = await import('./components/web-pages');
+
+test('an open job picker gives way to review when the session passes 24 hours', () => {
+  const state = spyOn(React, 'useState');
+  function sheet(at: string) {
+    clock = keptClockAt(WORKING, new Date(at));
+    state.mockReturnValueOnce(['switch', () => undefined]);
+    return renderToStaticMarkup(React.createElement(ClockSheet));
+  }
+  try {
+    expect(sheet('2026-11-12T05:59:00Z')).toContain(WITHOUT_JOB);
+    const later = sheet('2026-11-12T06:01:00Z');
+    expect(later).toContain(NEEDS_REVIEW);
+    expect(later).not.toContain(WITHOUT_JOB);
+  } finally {
+    state.mockRestore();
+  }
+});
+
+test('a rejected browser launch gives the clock an error that a successful retry clears', async () => {
+  const refused = Promise.reject(new Error('No browser'));
+  // Observe the rejection even if the caller drops the promise.
+  void refused.catch(() => undefined);
+  openURL.mockReturnValueOnce(refused);
+  expect(await openTimeOnWeb()).toBe(
+    'Du kannst die Zeiterfassung gerade nicht im Browser öffnen. Versuche es erneut.',
+  );
+  expect(await openTimeOnWeb()).toBeNull();
+  expect(openURL).toHaveBeenCalledTimes(2);
+});
+
+test('the update notice and requests name the installed app', () => {
+  expect(RUNNING_APP).toEqual({ platform: 'android', version: '1.2.3', build: '47' });
+  expect(renderToStaticMarkup(React.createElement(UpdateScreen))).toContain('1.2.3');
+});
+
+test('the update screen shows a rejected browser launch beside the way to try again', async () => {
+  const state = spyOn(React, 'useState');
+  const setError = mock();
+  try {
+    presses.clear();
+    state.mockReturnValueOnce([null, setError]);
+    renderToStaticMarkup(React.createElement(UpdateScreen));
+    openURL.mockRejectedValueOnce(new Error('No browser'));
+    presses.get(OPEN_ON_WEB)?.();
+    await settled();
+    expect(setError).toHaveBeenCalledWith(WEB_OPEN_FAILED);
+    state.mockReturnValueOnce([WEB_OPEN_FAILED, setError]);
+    const retry = renderToStaticMarkup(React.createElement(UpdateScreen));
+    expect(retry).toContain(WEB_OPEN_FAILED);
+    expect(retry).toContain(OPEN_ON_WEB);
+  } finally {
+    state.mockRestore();
+  }
+});

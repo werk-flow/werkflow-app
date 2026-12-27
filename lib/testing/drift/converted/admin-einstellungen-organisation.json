@@ -1,0 +1,22 @@
+{
+  "screens": ["admin-einstellungen-organisation"],
+  "files": [
+    "app/(app)/einstellungen/organisation/(page)/page.tsx",
+    "app/(app)/einstellungen/organisation/(page)/loading.tsx",
+    "components/loading-states/organization-settings-skeleton.tsx",
+    "components/settings/organization-settings-form.tsx",
+    "components/settings/ai-settings-card.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": { "fields": ["form-group-actions", "checkbox", "input"] }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": { "fields": ["form-group-actions", "checkbox", "input"] }
+    }
+  },
+  "note": "Each form saves on its own, so its button stands in fields, below its own form."
+}

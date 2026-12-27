@@ -792,6 +792,41 @@ begin
 end;
 $$;
 
+-- The uploader's access ends between the server's check and the write: nothing is deleted.
+do $$
+begin
+  perform public.reserve_work_artifact_signature_upload('26140000-0000-0000-0000-000000000002',
+    '26140000-0000-0000-0000-000000000010', '26140000-0000-0000-0000-000000000072',
+    '26140000-0000-0000-0000-0000000000a4');
+  perform public.finalize_document_upload('26140000-0000-0000-0000-000000000002',
+    '26140000-0000-0000-0000-000000000010', '26140000-0000-0000-0000-0000000000a4', null,
+    '26140000-0000-0000-0000-000000000010/a4/unterschrift.png', 'unterschrift.png', 'unterschrift (2).png',
+    'photo', 'image/png', 20, 'job', '26140000-0000-0000-0000-000000000022');
+end;
+$$;
+reset role;
+insert into public.personnel_access_lifecycles (organization_id, employee_record_id, state, state_effective_at)
+select record.organization_id, record.id, 'suspended', now() from public.employee_records record
+where record.organization_id = '26140000-0000-0000-0000-000000000010'
+  and record.user_id = '26140000-0000-0000-0000-000000000002'
+on conflict (employee_record_id) do update set state = 'suspended', state_effective_at = now();
+set local role service_role;
+do $$
+begin
+  perform pg_temp.expect_refusal('discard by a suspended uploader', $sql$
+    select public.discard_work_artifact_signature_upload('26140000-0000-0000-0000-000000000002',
+      '26140000-0000-0000-0000-000000000010', '26140000-0000-0000-0000-0000000000a4')
+  $sql$, 'work_artifact_signature_not_discardable');
+  if not exists (select 1 from public.documents where id = '26140000-0000-0000-0000-0000000000a4')
+  then raise exception 'a suspended uploader deleted their signature'; end if;
+end;
+$$;
+reset role;
+update public.personnel_access_lifecycles set state = 'active' where employee_record_id = (
+  select id from public.employee_records where organization_id = '26140000-0000-0000-0000-000000000010'
+    and user_id = '26140000-0000-0000-0000-000000000002');
+set local role service_role;
+
 -- Only the service role executes the write functions; their helpers nobody.
 do $$
 declare

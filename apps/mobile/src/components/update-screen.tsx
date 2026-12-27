@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { OPEN_ON_WEB, STORAGE_FAILED } from '@/clock-messages';
 import { Facts } from '@/components/facts';
@@ -41,6 +42,7 @@ function TimeKept() {
 
 /** All that is left of an app the server no longer answers: the way to the update, what the phone keeps, and the sign-out. */
 export function UpdateScreen() {
+  const [webError, setWebError] = useState<string | null>(null);
   const { view, failed } = useUnsentTime();
   const { unsaved, nothingWaits, wrongClock } = useClock();
   const { busy, run } = useSignOut(() => signOutHere(questionsBefore('signOut')));
@@ -71,7 +73,12 @@ export function UpdateScreen() {
         {nothingWaits && (
           <View style={styles.meanwhile}>
             <Text tone="quiet">{RECORD_ON_WEB}</Text>
-            <Button variant="outline" label={OPEN_ON_WEB} onPress={openTimeOnWeb} />
+            {webError && <Banner tone="error" message={webError} />}
+            <Button
+              variant="outline"
+              label={OPEN_ON_WEB}
+              onPress={() => void openTimeOnWeb().then(setWebError)}
+            />
           </View>
         )}
         <Button variant="danger" label="Abmelden" busy={busy} onPress={() => void run()} />
