@@ -194,3 +194,7 @@ The owner expects the queue's order to follow what helps most, without a questio
 - It blocks a release or many other finished PRs.
 
 Being wanted sooner is no reason, because a jump restarts every running entry. The CI lead or the lead of werk-flow/werkflow-planning#1274 moves it, best right after a batch landed, and `scripts/ci/queue-text.ts --reason` posts the reason on the PR. Only the order changes: `Check`, the reviews and the queue's own tests stay the same.
+
+## Amendment 2026-12-27: One command queues every PR
+
+Rule 18 now uses `bun scripts/ci/queue-pr.ts <n>` at the [merge gate](../technical/coderabbit.md#the-merge-gate). Authors missed the separate command for text-only PRs, so the command puts those PRs first automatically. The previous amendment still governs jumps with `--reason "<why>"`.
