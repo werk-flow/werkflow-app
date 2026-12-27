@@ -254,3 +254,23 @@ export function calculateBreakSessions(entries: TimeEntry[]): BreakSession[] {
 
   return sessions;
 }
+
+/**
+ * Since when the work or break that runs has gone on without a gap. `startedAt` is its own start, for
+ * a read in the instant of a switch: what runs has no length yet, and `entries` leave it out.
+ */
+export function runsWithoutGapSince(entries: TimeEntry[], startedAt: string): string {
+  const intervals = [
+    ...calculateWorkSessions(entries).map(({ clockIn, clockOut }) => ({ start: clockIn, end: clockOut })),
+    ...calculateBreakSessions(entries).map(({ breakStart, breakEnd }) => ({
+      start: breakStart,
+      end: breakEnd,
+    })),
+  ]
+    .flatMap(({ start, end }) => (start ? [{ from: start.timestamp, until: end?.timestamp ?? null }] : []))
+    .sort((left, right) => Date.parse(right.from) - Date.parse(left.from));
+  return intervals.reduce(
+    (since, { from, until }) => (until && Date.parse(until) === Date.parse(since) ? from : since),
+    intervals.find(({ until }) => until === null)?.from ?? startedAt,
+  );
+}

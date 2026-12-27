@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { contactCustomerLine } from '@/components/auftraege/work-pack/contact-customer-line';
+import { contactCustomerLine } from './contact-customer-line';
 
 describe('the work pack contact names a person once', () => {
   test('a private customer who is their own contact gets no second name line', () => {
