@@ -6,6 +6,8 @@ import { useSettingsNavigation } from '@/components/settings/use-settings-header
 import { getSettingsHref, getSettingsRoute } from '@/lib/settings/sections';
 import { SettingsNote } from '@/components/settings/settings-note';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
+import type { FormGroupProps } from '@/components/shared/form-body';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -21,7 +23,7 @@ import {
 
 // Einstellungen → Mitarbeiter: what the page and its loading screen share.
 
-export const TEMPLATE_CREATE = 'Vorlage';
+const TEMPLATE_CREATE = 'Vorlage';
 export const TEMPLATES_GROUP = {
   title: 'Onboardingvorlagen',
   note: 'Wiederverwendbare Ausgangspunkte. Es gibt keine automatisch angelegte Standardvorlage.',
@@ -118,7 +120,7 @@ export function PersonnelRow({
 }: {
   title: string;
   status?: ReactElement | undefined;
-  lines: readonly string[];
+  lines: readonly (string | { id: string; text: string })[];
   action?: ReactElement | null;
   loading?: boolean;
 }) {
@@ -134,8 +136,8 @@ export function PersonnelRow({
         {lines.length > 0 && (
           <div className="mt-0.5 grid min-w-0 gap-0.5 text-xs text-muted-foreground">
             {lines.map((line) => (
-              <p key={line} className={loading ? 'flex' : undefined}>
-                <Words loading={loading}>{line}</Words>
+              <p key={typeof line === 'string' ? line : line.id} className={loading ? 'flex' : undefined}>
+                <Words loading={loading}>{typeof line === 'string' ? line : line.text}</Words>
               </p>
             ))}
           </div>
@@ -148,6 +150,21 @@ export function PersonnelRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** Dialogs open outside the page's stale region. Keep the retry inside the dialog too. */
+export function ResponsibilityFields({
+  stale,
+  children,
+}: {
+  stale: NonNullable<FormGroupProps['stale']>;
+  children: ReactNode;
+}) {
+  return (
+    <StaleRegion {...stale} className="grid min-w-0 grid-cols-1 gap-4 md:gap-4.5">
+      {children}
+    </StaleRegion>
   );
 }
 

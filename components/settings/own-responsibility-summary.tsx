@@ -55,7 +55,10 @@ function OwnResponsibility({
         delegation.substituteEmployeeRecordId === ownRecordId
           ? `Vertretung für ${personName(data.people, delegation.delegatorEmployeeRecordId)}`
           : `Vertreten durch ${personName(data.people, delegation.substituteEmployeeRecordId)}`;
-      return `${other} vom ${formatGermanDate(delegation.validFrom)} bis ${formatGermanDate(delegation.validUntil)}`;
+      return {
+        id: delegation.id,
+        text: `${other} vom ${formatGermanDate(delegation.validFrom)} bis ${formatGermanDate(delegation.validUntil)}`,
+      };
     });
   return (
     <PersonnelRow

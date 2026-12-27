@@ -19,6 +19,7 @@ import { ConfigurationDialog } from '@/components/settings/responsibility-config
 import { lazyDelegationDialog } from '@/components/settings/responsibility-delegation-lazy-dialog';
 import { DelegationList } from '@/components/settings/responsibility-delegation-list';
 import { holderSourceLabel, personName } from '@/components/settings/responsibility-display';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { Button } from '@/components/ui/button';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { EffectiveResponsibilityHolder } from '@/lib/responsibilities/resolution';
@@ -30,7 +31,15 @@ import {
   type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
 
-export function ResponsibilitySettings({ data }: { data: ResponsibilitySettingsData }) {
+type ResponsibilityRead = { data: ResponsibilitySettingsData; stale: NonNullable<FormGroupProps['stale']> };
+
+export type ResponsibilityDialogProps = ResponsibilityRead & {
+  responsibility: OrganizationResponsibility;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+export function ResponsibilitySettings({ data, stale }: ResponsibilityRead) {
   useRealtimeRouterRefresh({
     tables: [
       'organization_responsibility_configurations',
@@ -65,7 +74,7 @@ export function ResponsibilitySettings({ data }: { data: ResponsibilitySettingsD
         ...ORGANIZATION_RESPONSIBILITIES.map((responsibility) => ({
           id: responsibility,
           testId: `responsibility-${responsibility}`,
-          content: <ResponsibilityRule data={data} responsibility={responsibility} />,
+          content: <ResponsibilityRule data={data} stale={stale} responsibility={responsibility} />,
         })),
       ]}
     />
@@ -100,9 +109,9 @@ function CurrentHolders({
 
 function ResponsibilityRule({
   data,
+  stale,
   responsibility,
-}: {
-  data: ResponsibilitySettingsData;
+}: ResponsibilityRead & {
   responsibility: OrganizationResponsibility;
 }) {
   const effective = data.effective[responsibility];
@@ -151,6 +160,7 @@ function ResponsibilityRule({
       />
       {configurationOpen === undefined ? null : (
         <ConfigurationDialog
+          stale={stale}
           data={data}
           responsibility={responsibility}
           open={configurationOpen}
@@ -158,6 +168,7 @@ function ResponsibilityRule({
         />
       )}
       <lazyDelegationDialog.Dialog
+        stale={stale}
         data={data}
         responsibility={responsibility}
         open={delegationOpen}
