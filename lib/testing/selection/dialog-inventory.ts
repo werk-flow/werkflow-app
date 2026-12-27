@@ -1,3 +1,4 @@
+import { TIME_ACCOUNT_DIALOG_INVENTORY } from './time-account-dialog-inventory';
 import { CUSTOMER_DIALOG_INVENTORY } from './customer-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
@@ -566,14 +567,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
     },
-  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
-    },
-  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
-    },
+  ...TIME_ACCOUNT_DIALOG_INVENTORY,
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },

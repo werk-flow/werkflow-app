@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ActionFailure } from '@/lib/action-result';
+import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import { logError } from '@/lib/logging';
 import type { AdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@werkflow/database-types';
@@ -30,13 +30,32 @@ type VisitWithCrew = Pick<
 const CREW =
   'assignments:planning_occurrence_assignments!planning_occurrence_assignments_occurrence_id_fkey(employee_record_id, team_source_id)';
 
-export type LineageOccurrence = VisitWithCrew & Pick<OccurrenceRow, 'is_exception'>;
+export type LineageOccurrence = VisitWithCrew & Pick<OccurrenceRow, 'is_exception' | 'status'>;
 export type SeriesExtensionSource = {
   series: SeriesRow;
   generatedThroughLocal: string;
   sourceOccurrence: VisitWithCrew;
   remainingCount: number | null;
 };
+
+async function loadPlanningSeries(
+  admin: AdminClient,
+  orgId: string,
+  seriesId: string,
+): Promise<ActionResult<{ series: SeriesRow }, 'load_failed' | 'series_not_found'>> {
+  const { data: series, error } = await admin
+    .from('planning_series')
+    .select('*')
+    .eq('organization_id', orgId)
+    .eq('id', seriesId)
+    .maybeSingle();
+  if (error) {
+    logError('Failed to load planning series', error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!series) return { success: false, error: 'series_not_found' };
+  return { success: true, series };
+}
 
 /** The series a horizon extension continues, and its latest regular occurrence, whose assignments it copies. */
 export async function loadSeriesExtensionSource(
@@ -47,15 +66,9 @@ export async function loadSeriesExtensionSource(
   | ({ success: true } & SeriesExtensionSource)
   | ActionFailure<'series_not_found' | 'series_not_materialized' | 'load_failed'>
 > {
-  const { data: series, error: seriesError } = await admin
-    .from('planning_series')
-    .select('*')
-    .eq('organization_id', orgId)
-    .eq('id', seriesId)
-    .single();
-  if (seriesError || !series) {
-    return { success: false, error: 'series_not_found' };
-  }
+  const result = await loadPlanningSeries(admin, orgId, seriesId);
+  if (!result.success) return result;
+  const { series } = result;
   if (!series.generated_through_local) {
     return { success: false, error: 'series_not_materialized' };
   }
@@ -120,7 +133,10 @@ export async function loadRescheduleVisit(
   admin: AdminClient,
   orgId: string,
   occurrenceId: string,
-): Promise<({ success: true } & RescheduleVisit) | ActionFailure<'series_not_found' | 'invalid_occurrence'>> {
+): Promise<
+  | ({ success: true } & RescheduleVisit)
+  | ActionFailure<'series_not_found' | 'invalid_occurrence' | 'load_failed'>
+> {
   const { data: selected, error: selectedError } = await admin
     .from('planning_occurrences')
     .select(
@@ -128,13 +144,12 @@ export async function loadRescheduleVisit(
     )
     .eq('organization_id', orgId)
     .eq('id', occurrenceId)
-    .single();
-  if (
-    selectedError ||
-    !selected?.series_id ||
-    !selected.series_lineage_id ||
-    !selected.original_start_local
-  ) {
+    .maybeSingle();
+  if (selectedError) {
+    logError('Failed to load selected series visit', selectedError);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!selected?.series_id || !selected.series_lineage_id || !selected.original_start_local) {
     return { success: false as const, error: 'series_not_found' };
   }
   if (!selected.start_at && !selected.start_date) {
@@ -158,29 +173,26 @@ export async function loadRescheduleSeries(
   | { success: true; series: SeriesRow; lineageOccurrences: LineageOccurrence[] }
   | ActionFailure<'series_not_found' | 'load_failed'>
 > {
-  const [{ data: series, error: seriesError }, { data: lineageOccurrences, error: lineageError }] =
-    await Promise.all([
-      admin.from('planning_series').select('*').eq('organization_id', orgId).eq('id', seriesId).single(),
-      readCompleteRows(
-        (from, to) =>
-          admin
-            .from('planning_occurrences')
-            .select(`id, version, original_start_local, start_at, start_date, is_exception, ${CREW}`)
-            .eq('organization_id', orgId)
-            .eq('series_lineage_id', seriesLineageId)
-            .not('original_start_local', 'is', null)
-            .order('original_start_local', { ascending: true })
-            .order('id')
-            .range(from, to),
-        LIST_ROW_CAP,
-      ),
-    ]);
-  if (seriesError || !series) {
-    return { success: false as const, error: 'series_not_found' };
-  }
+  const [result, { data: lineageOccurrences, error: lineageError }] = await Promise.all([
+    loadPlanningSeries(admin, orgId, seriesId),
+    readCompleteRows(
+      (from, to) =>
+        admin
+          .from('planning_occurrences')
+          .select(`id, version, original_start_local, start_at, start_date, is_exception, status, ${CREW}`)
+          .eq('organization_id', orgId)
+          .eq('series_lineage_id', seriesLineageId)
+          .not('original_start_local', 'is', null)
+          .order('original_start_local', { ascending: true })
+          .order('id')
+          .range(from, to),
+      LIST_ROW_CAP,
+    ),
+  ]);
   if (lineageError) {
     logError('Failed to load the series lineage', lineageError);
     return { success: false as const, error: 'load_failed' };
   }
-  return { success: true as const, series, lineageOccurrences: lineageOccurrences ?? [] };
+  if (!result.success) return result;
+  return { ...result, lineageOccurrences };
 }

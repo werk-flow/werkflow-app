@@ -2,6 +2,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
 import type { FeedbackFixtureName } from './feedback-boundaries';
+import type { RecordExample } from './invoice-record-boundaries';
 import type { CheckoutFixtureName } from './organization-checkout-boundaries';
 
 type LifecycleActions = typeof import('@/lib/work-lifecycle/actions');
@@ -133,6 +134,8 @@ declare global {
       | 'offer-work-link'
       | 'customer'
       | 'customer-create'
+      | 'customer-work'
+      | 'employee-work'
       | 'customer-menu-edit'
       | 'customer-communication'
       | 'request-capture'
@@ -183,6 +186,7 @@ declare global {
       | 'invoice-settings'
       | 'invoice-list'
       | 'invoice-release'
+      | `invoice-record-${RecordExample}`
       | 'invoice-deliveries-issued'
       | 'invoice-deliveries-cancelled'
       | 'invoice-deliveries-retry'

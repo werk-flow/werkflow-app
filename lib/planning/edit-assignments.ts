@@ -26,49 +26,27 @@ export async function resolveSelectedPlanningAssignments(
   orgId: string,
   request: ParsedPlanningCalendarInput,
 ): Promise<ActionResult<{ selected: PlanningSelection | null }>> {
-  if (request.selectedEmployeeRecordIds) {
-    const recordIds = [...new Set(request.selectedEmployeeRecordIds)];
-    const { data: records, error: recordsError } = await readInBatches(recordIds, (batch) =>
-      admin
-        .from('employee_records')
-        .select(ASSESSED_RECORD_SELECT)
-        .eq('organization_id', orgId)
-        .in('id', [...batch]),
-    );
-    if (recordsError) logError('Failed to load selected employee records', recordsError);
-    if (recordsError || records.length !== recordIds.length) {
-      return { success: false as const, error: 'employee_not_found' };
-    }
-    return {
-      success: true as const,
-      selected: {
-        assignments: recordIds.map((employeeRecordId) => ({ employeeRecordId, teamSourceId: null })),
-        records,
-      },
-    };
+  const byRecord = request.selectedEmployeeRecordIds;
+  const selectedIds = byRecord ?? request.selectedUserIds;
+  if (!selectedIds) return { success: true, selected: null };
+  const ids = [...new Set(selectedIds)];
+  const { data: records, error } = await readInBatches(ids, (batch) =>
+    admin
+      .from('employee_records')
+      .select(ASSESSED_RECORD_SELECT)
+      .eq('organization_id', orgId)
+      .in(byRecord ? 'id' : 'user_id', [...batch]),
+  );
+  if (error) {
+    logError('Failed to load selected employee records', error);
+    return { success: false, error: 'load_failed' };
   }
-  if (request.selectedUserIds) {
-    const userIds = [...new Set(request.selectedUserIds)];
-    const { data: records, error: recordsError } = await readInBatches(userIds, (batch) =>
-      admin
-        .from('employee_records')
-        .select(ASSESSED_RECORD_SELECT)
-        .eq('organization_id', orgId)
-        .in('user_id', [...batch]),
-    );
-    if (recordsError) logError('Failed to load selected member records', recordsError);
-    if (recordsError || records.length !== userIds.length) {
-      return { success: false as const, error: 'member_not_found' };
-    }
-    return {
-      success: true as const,
-      selected: {
-        assignments: records.map((record) => ({ employeeRecordId: record.id, teamSourceId: null })),
-        records,
-      },
-    };
+  if (records.length !== ids.length) {
+    return { success: false, error: byRecord ? 'employee_not_found' : 'member_not_found' };
   }
-  return { success: true as const, selected: null };
+  const recordIds = byRecord ? ids : records.map((record) => record.id);
+  const assignments = recordIds.map((employeeRecordId) => ({ employeeRecordId, teamSourceId: null }));
+  return { success: true, selected: { assignments, records } };
 }
 
 export function visitAssignments(rows: SourceAssignmentRow[]): PlanningAssignmentDraft[] {
