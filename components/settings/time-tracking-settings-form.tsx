@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   BREAK_FIELDS,
   BREAK_GROUP,
@@ -44,7 +46,7 @@ const FIELD_IDS = {
 
 /** The first problem of each field by its control, in the order the fields stand. */
 type Errors = Readonly<Record<string, string | undefined>>;
-type Values = { form: TimeTrackingSettingsValues; errors: Errors; failure: string | null };
+type Values = { form: TimeTrackingSettingsValues; errors: Errors };
 
 function errorsOf(form: TimeTrackingSettingsValues): Errors {
   const issues = timeTrackingSettingsSchema.safeParse(form).error?.issues ?? [];
@@ -168,15 +170,14 @@ export function useBreakRuleGroup({
 }): FormGroupProps<typeof BREAK_GROUP.id> {
   const { showBanner } = useBanner();
   const saved = JSON.stringify(settings);
-  const { values, change } = useSavedValues<Values>(saved, () => ({
-    form: settings,
-    errors: {},
-    failure: null,
-  }));
-  const { form, errors, failure } = values;
+  const { values, change } = useSavedValues<Values>(saved, () => ({ form: settings, errors: {} }));
+  const { form, errors } = values;
+  // A refresh replaces the draft, but the pending save still owes the admin an answer.
+  const [failure, setFailure] = useState<string | null>(null);
   const { run, isPending } = useServerAction(updateTimeTrackingSettings);
 
   const submit = async () => {
+    setFailure(null);
     const found = errorsOf(form);
     change({ errors: found });
     if (focusFirstInvalidField(found)) return;
@@ -184,7 +185,6 @@ export function useBreakRuleGroup({
       showBanner(NOTHING_TO_SAVE);
       return;
     }
-    change({ failure: null });
     const result = await run(form).catch(() => null);
     if (result?.success) {
       // The action's response renders the route with the saved rules.
@@ -198,7 +198,7 @@ export function useBreakRuleGroup({
       ERROR_MESSAGES.update_failed,
     );
     if (answer.variant === 'info') showBanner(answer);
-    else change({ failure: answer.message });
+    else setFailure(answer.message);
   };
 
   const fields = (

@@ -8,6 +8,7 @@ import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fi
 const ORGANIZATION_ID = '00000000-0000-4000-8000-0000000000a1';
 const FUTURE_DAY = '00000000-0000-4000-8000-0000000000c2';
 const NOTHING_TO_SAVE = 'Es gibt keine Änderungen zu speichern.';
+const BREAK_SAVE_FAILED = 'Die Zeiterfassungsregeln konnten nicht gespeichert werden.';
 
 type Change = Parameters<NonNullable<Window['uiContractTimeSettings']>>[0];
 const show = (page: Page, change: Change) =>
@@ -70,7 +71,7 @@ test('the break rule marks what cannot be, sends every value of the rule and kee
   };
   expect(await inputs(page)).toEqual([sent]);
   await answerHeldWrite(page, 'update_failed');
-  await expect(visibleText(page, 'Die Zeiterfassungsregeln konnten nicht gespeichert werden.')).toBeVisible();
+  await expect(visibleText(page, BREAK_SAVE_FAILED)).toBeVisible();
   await expect(rule.duration).toHaveValue('20');
 
   await rule.save.click();
@@ -113,16 +114,38 @@ test('the second step is checked only while it is on, and its switch works in ma
   ]);
 });
 
-test('a refresh keeps the draft of the break rule until its saved values change', async ({ page }) => {
+test('a refresh keeps the break draft until saved values change and a late refusal stays visible', async ({
+  page,
+}) => {
   await openContractFixture(page, 'time-settings');
   const rule = breakRule(page);
   await choose(page, 'Art der Pausenbuchung', 'Pause automatisch abziehen');
   await rule.duration.fill('35');
   await show(page, { breakRule: { ...SAVED_RULE } });
   await expect(rule.duration).toHaveValue('35');
+  await rule.save.click();
+  await expectHeldWrite(page, 'updateTimeTrackingSettings');
   await show(page, { breakRule: { ...SAVED_RULE, autoBreakDurationMinutes: 25 } });
   await expect(rule.duration).toHaveValue('25');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(visibleText(page, BREAK_SAVE_FAILED)).toBeVisible();
+  await expect(rule.duration).toHaveValue('25');
   await expect(rule.mode).toContainText('Pause manuell stempeln');
+});
+
+test('saving the original break rule clears the previous refusal without another write', async ({ page }) => {
+  await openContractFixture(page, 'time-settings');
+  const rule = breakRule(page);
+  await rule.secondStep.click();
+  await rule.save.click();
+  await expectHeldWrite(page, 'updateTimeTrackingSettings');
+  await answerHeldWrite(page, 'update_failed');
+  await expect(visibleText(page, BREAK_SAVE_FAILED)).toBeVisible();
+  await rule.secondStep.click();
+  await rule.save.click();
+  await expect(visibleText(page, NOTHING_TO_SAVE)).toBeVisible();
+  await expect(textInDom(page, BREAK_SAVE_FAILED)).toHaveCount(0);
+  expect(await inputs(page)).toHaveLength(1);
 });
 
 test('the allowance sends cents, unit, date and the history it read, and keeps a refused draft', async ({
@@ -282,11 +305,12 @@ test('an untouched region follows another admin, and a chosen one stays', async 
   await expectHeldWrite(page, 'setHolidayRegion');
   expect(await inputs(page)).toEqual([{ region: 'HE' }]);
   await answerHeldWrite(page, null);
-  await show(page, { holidayRegion: 'HE' });
-  await expect(region).toContainText('Hessen');
-  // Saved, so the field is untouched again.
-  await show(page, { holidayRegion: 'BY' });
-  await expect(region).toContainText('Bayern');
+  await expect(visibleText(page, 'Der Feiertagskalender wurde gespeichert.')).toBeVisible();
+  // Another save overtook ours before the first refreshed read.
+  await show(page, { holidayRegion: 'HH' });
+  await expect(region).toContainText('Hamburg');
+  await save.click();
+  expect(await inputs(page)).toEqual([{ region: 'HE' }]);
 });
 
 for (const role of ['admin', 'buero'] as const)

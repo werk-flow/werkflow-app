@@ -92,7 +92,8 @@ export function useHolidayRegionGroup({
         setFailure(describeFailure(result.error, REGION_ERROR_MESSAGES, REGION_ERROR_MESSAGES.update_failed));
         return;
       }
-      // The action's response renders the route with the saved region.
+      // The next read may already show a newer save from another session.
+      setChoice(null);
       showBanner({ message: 'Der Feiertagskalender wurde gespeichert.', variant: 'success' });
     } catch {
       setFailure(REGION_ERROR_MESSAGES.update_failed);
