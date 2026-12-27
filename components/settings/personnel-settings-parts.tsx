@@ -5,6 +5,7 @@ import { SettingsNav } from '@/components/settings/settings-nav';
 import { useSettingsNavigation } from '@/components/settings/use-settings-header';
 import { getSettingsHref, getSettingsRoute } from '@/lib/settings/sections';
 import { SettingsNote } from '@/components/settings/settings-note';
+import { Unseen } from '@/components/settings/settings-unseen';
 import { ListPage, ListPageContent } from '@/components/shared/list-page';
 import { SectionTitle } from '@/components/shared/section-title';
 import { Badge } from '@/components/ui/badge';
@@ -135,7 +136,7 @@ export function PersonnelRow({
           <div className="mt-0.5 grid min-w-0 gap-0.5 text-xs text-muted-foreground">
             {lines.map((line) => (
               <p key={line} className={loading ? 'flex' : undefined}>
-                <Words loading={loading}>{line}</Words>
+                <Unseen loading={loading}>{line}</Unseen>
               </p>
             ))}
           </div>
@@ -148,25 +149,6 @@ export function PersonnelRow({
         </div>
       )}
     </li>
-  );
-}
-
-/** A pill that keeps its place. */
-function Unseen({ children }: { children: ReactElement }) {
-  return (
-    <Skeleton>
-      <span className="invisible flex">{children}</span>
-    </Skeleton>
-  );
-}
-
-/** Words that keep their place without being said. */
-function Words({ loading, children }: { loading: boolean; children: string }) {
-  if (!loading) return children;
-  return (
-    <Skeleton className="min-w-0">
-      <span className="invisible">{children}</span>
-    </Skeleton>
   );
 }
 

@@ -10,7 +10,6 @@ import {
   AdminAccountDeletionNote,
 } from '@/components/settings/account-deletion-parts';
 import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
-import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
 import {
   DisplayNameBody,
   PROFILE_AVATAR_CLASS,
@@ -216,19 +215,6 @@ function NoWholesalersSkeleton(): ReactElement {
         <span className="invisible">{`${NO_WHOLESALERS.reason} ${NO_WHOLESALERS.nextStep}`}</span>
       </Skeleton>
     </div>
-  );
-}
-
-export function OrganizationExportSkeleton(): ReactElement {
-  return (
-    <>
-      <StartExportFrame>
-        <ButtonSkeleton>Export starten</ButtonSkeleton>
-      </StartExportFrame>
-      <EmptyRegionSkeleton>
-        <NoExportsYet />
-      </EmptyRegionSkeleton>
-    </>
   );
 }
 

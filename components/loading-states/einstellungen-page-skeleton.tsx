@@ -13,6 +13,7 @@ import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
 import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
+import { OrganizationExportSkeleton } from './organization-export-skeleton';
 import { PersonnelSettingsSkeleton } from './personnel-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
@@ -20,7 +21,6 @@ import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
-  OrganizationExportSkeleton,
   WholesalerSettingsSkeleton,
   ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
