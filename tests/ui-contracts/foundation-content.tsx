@@ -456,7 +456,7 @@ export function PageBlock() {
       <ChatBlock />
       <FoundationRecord />
       <Group title="Einsatz">
-        <div data-field-worker="" className="h-dvh [--shell-actions:0px]">
+        <div className="h-dvh [--shell-actions:0px]">
           <FieldRecordFixture />
         </div>
       </Group>
