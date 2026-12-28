@@ -5,7 +5,12 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { readProductSources } from '../../ui/dialog-discovery';
 import { DIALOG_INVENTORY, type DialogInventoryEntry } from './dialog-inventory';
-import { DYNAMIC_PHONE_ROUTES, EMPLOYEE_PHONE_ROUTES, MANAGER_PHONE_ROUTES } from './mobile-route-inventory';
+import {
+  DYNAMIC_PHONE_ROUTES,
+  EMPLOYEE_PHONE_ROUTES,
+  EMPLOYEE_WORK_PACKS,
+  MANAGER_PHONE_ROUTES,
+} from './mobile-route-inventory';
 import { PAGE_TAB_SETS, STANDALONE_TAB_SETS, type PageTabSet } from './page-tab-inventory';
 
 function tabValues(array: ts.ArrayLiteralExpression) {
@@ -64,6 +69,13 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       }
       return undefined;
     }
+    /** Views with an address are links in the strip: no tab opens in the page. */
+    function areLinks(node: ts.Expression): boolean {
+      return ts.isConditionalExpression(node)
+        ? areLinks(node.whenTrue) && areLinks(node.whenFalse)
+        : ts.isObjectLiteralExpression(node) &&
+            node.properties.some((part) => part.name?.getText() === 'links');
+    }
     /** Count every possible tab, including those a filter leaves out for one role or read. */
     function unmapped(node: ts.Expression | undefined): ts.Expression | undefined {
       return node &&
@@ -85,6 +97,7 @@ function scanTabTriggers(files: ReadonlyMap<string, string>): {
       const initializer = attr?.initializer;
       const expression =
         initializer && ts.isJsxExpression(initializer) ? unmapped(initializer.expression) : undefined;
+      if (list && expression && areLinks(expression)) return;
       const items =
         list && expression && ts.isObjectLiteralExpression(expression)
           ? unmapped(
@@ -186,7 +199,7 @@ test('every in-page tab set is inventoried with each of its values', () => {
 
 test('every page tab set sits on an inventoried page of its role', () => {
   const admin = new Set<string>([...MANAGER_PHONE_ROUTES, ...DYNAMIC_PHONE_ROUTES]);
-  const employee = new Set<string>(EMPLOYEE_PHONE_ROUTES);
+  const employee = new Set<string>([...EMPLOYEE_PHONE_ROUTES, ...EMPLOYEE_WORK_PACKS]);
   for (const set of PAGE_TAB_SETS)
     expect((set.role === 'admin' ? admin : employee).has(set.route)).toBe(true);
 });
@@ -237,7 +250,7 @@ test('page tabs expose every item to the same inventory, including an unknown so
       new Map([
         [
           file,
-          `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:${items}}}/><PageTabs items={computed()}/></>;`,
+          `const T = [{value:"aktiv"}, {value:"alle"}]; const view = <><ListPageContent tabs={{items:${items}}}/><ListPageContent tabs={{links:views()}}/><PageTabs items={computed()}/></>;`,
         ],
       ]),
     );

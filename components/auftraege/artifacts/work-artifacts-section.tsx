@@ -1,11 +1,11 @@
 'use client';
 
-import { JobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
+import { jobSectionHeading } from '@/components/auftraege/shared/job-section-heading';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
 import { PlainButton } from '@/components/ui/plain-button';
-import { useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+import { memo, useCallback, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronRight, FileText, Plus } from 'lucide-react';
 
@@ -99,14 +99,14 @@ export function WorkArtifactsSection({
         onCreate={open.create}
         onSelect={open.select}
       />
-      <SectionDeviceDrafts
-        code={code}
-        failure={failure}
-        currentUserId={currentUserId}
-        jobId={targetType === 'job' ? targetId : null}
-        onOpen={open.restore}
-        onDevice={open.setDraftDevice}
-      />
+      {sectionDeviceDrafts({
+        code,
+        failure,
+        currentUserId,
+        jobId: targetType === 'job' ? targetId : null,
+        onOpen: open.restore,
+        onDevice: open.setDraftDevice,
+      })}
       {code && (
         <code.WorkArtifactDialogHost
           open={editing}
@@ -140,7 +140,7 @@ export function WorkArtifactsSection({
 }
 
 /** The drafts this device keeps, once the dialog's code is loaded; code that cannot load shows its retry. */
-function SectionDeviceDrafts({
+function sectionDeviceDrafts({
   code,
   failure,
   ...drafts
@@ -177,7 +177,7 @@ function useOpenArtifact(initialArtifacts: WorkArtifactSummary[]) {
     draftDevice,
     setDraftDevice,
     select: setSelectedId,
-    create: () => setCreating(true),
+    create: useCallback(() => setCreating(true), []),
     restore: (draft: RestoredDraft) => {
       setRestoredDraft(draft);
       setCreating(true);
@@ -230,8 +230,8 @@ function useWorkArtifactsLiveView(
   });
 }
 
-/** The saved proofs under their heading; a stale list keeps „Neu“ usable. */
-function WorkArtifactList({
+/** Loading the draft and dialog code in the background does not change the saved proofs. */
+const WorkArtifactList = memo(function WorkArtifactList({
   artifacts,
   readOnly,
   isStale,
@@ -291,15 +291,15 @@ function WorkArtifactList({
     );
   return (
     <section aria-label="Arbeitsnachweise">
-      <JobSectionHeading
-        title="Arbeitsnachweise"
-        count={artifacts.length}
-        refreshing={isRefreshing && 'Arbeitsnachweise werden aktualisiert'}
-        action={readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate }}
-      />
+      {jobSectionHeading({
+        title: 'Arbeitsnachweise',
+        count: artifacts.length,
+        refreshing: isRefreshing && 'Arbeitsnachweise werden aktualisiert',
+        action: readOnly ? undefined : { label: 'Neu', icon: Plus, disabled: !hydrated, onClick: onCreate },
+      })}
       <StaleRegion stale={isStale} onRetry={onRetry}>
         {list}
       </StaleRegion>
     </section>
   );
-}
+});
