@@ -1,3 +1,4 @@
+import { KnowledgeFixture } from './knowledge-fixture';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountSecuritySettings } from '@/components/settings/account-security-settings';
 import { AccountSecuritySkeleton } from '@/components/loading-states/account-security-skeleton';
@@ -313,12 +314,13 @@ function AccountRoute() {
 
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
-  const { section, ownsFrame } = getSettingsRoute(path);
+  const { section, ownsFrame, knowledge } = getSettingsRoute(path);
   if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (ownsFrame && section.slug === 'konto-sicherheit')
     return loading ? <AccountSecuritySkeleton /> : <AccountRoute />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
+  if (knowledge) return <KnowledgeFixture organizationId={ORGANIZATION} loading={loading} />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
   if (ownsFrame && section.slug === 'profil')

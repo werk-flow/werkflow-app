@@ -4,9 +4,12 @@ import { useState } from 'react';
 
 import { MEMORY_FORM } from '@/components/ki/memory-form';
 import type { RealtimeTable } from '@/components/realtime/realtime-provider';
+import { KNOWLEDGE } from '@/components/settings/ki-organization-memory-copy';
 import { LiveRouteRefresh } from '@/components/shared/live-route-refresh';
 import { FormLayout } from '@/components/shared/form-layout';
-import { SectionTitle } from '@/components/shared/section-title';
+import { AreaFormGroup, AreaReadGroup } from '@/components/shared/area-form';
+import { AreaTextRow } from '@/components/shared/area-text-row';
+import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorText } from '@/components/ui/error-text';
@@ -63,7 +66,7 @@ const PERSON_NOTE: NoteCopy = {
 const saveFailures = (noun: string) => ({
   memory_changed: `${noun} wurde inzwischen anders gespeichert. Lade die gespeicherte Fassung und ändere sie dann.`,
   memory_version_gone: 'Diese Fassung gibt es nicht mehr.',
-  memory_too_large: `${noun} ist zu lang. Kürze sie.`,
+  memory_too_large: `${noun} ist zu lang. Kürze ${noun === PERSON_NOTE.noun ? 'sie' : 'ihn'}.`,
   update_failed: `${noun} konnte nicht gespeichert werden. Versuch es noch einmal.`,
 });
 
@@ -87,7 +90,7 @@ type NoteProps = { note: Note; onSave: NoteSave; copy: NoteCopy };
  * saw. A note saved elsewhere replaces a draft nobody touched; a draft being
  * edited stays, says that the note changed, and its save is refused as stale.
  */
-function useNoteEditor({ note, onSave, copy }: NoteProps) {
+function useNoteEditor({ note, onSave, copy }: NoteProps, settings?: { saved: () => void }) {
   const settle = useSettleOnChange(note.version);
   const failures = saveFailures(copy.noun);
   const save = useServerAction(async (input: { expectedVersion: number; content: string }) => {
@@ -96,7 +99,7 @@ function useNoteEditor({ note, onSave, copy }: NoteProps) {
     const result = await onSave(input).catch(
       (): SaveMemoryResult => ({ success: false, error: 'update_failed' }),
     );
-    if (result.success) await settle(since);
+    if (result.success && (await settle.confirmChange(since))) settings?.saved();
     return result;
   });
   const [base, setBase] = useState({ content: note.content, version: note.version });
@@ -127,22 +130,33 @@ function useNoteEditor({ note, onSave, copy }: NoteProps) {
     setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
   }
 
-  const field = (
+  const description = `Eine Sache pro Zeile. Zu ${used} % voll.`;
+  const input = (
+    <Textarea
+      id={copy.id}
+      value={draft}
+      rows={8}
+      className={settings ? 'field-sizing-fixed' : ''}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        setEdited(true);
+      }}
+    />
+  );
+  const field = settings ? (
     <Field
+      density="form"
+      hideLabel
       htmlFor={copy.id}
       label={copy.label}
-      description={`Eine Sache pro Zeile. Zu ${used} % voll.`}
+      description={description}
       error={tooLong}
     >
-      <Textarea
-        id={copy.id}
-        value={draft}
-        rows={8}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setEdited(true);
-        }}
-      />
+      {input}
+    </Field>
+  ) : (
+    <Field htmlFor={copy.id} label={copy.label} description={description} error={tooLong}>
+      {input}
     </Field>
   );
   const feedback = newer && !save.isPending && (
@@ -160,18 +174,22 @@ function useNoteEditor({ note, onSave, copy }: NoteProps) {
 
 /** The settings form keeps its own frame around the shared note editor. */
 export function NoteEditor(props: NoteProps): React.JSX.Element {
-  const editor = useNoteEditor(props);
+  const { showBanner } = useBanner();
+  const editor = useNoteEditor(props, {
+    saved: () => showBanner({ variant: 'success', message: 'Der Text wurde gespeichert.' }),
+  });
   return (
-    <form className="space-y-3" onSubmit={(event) => void editor.submit(event)}>
-      {editor.field}
-      {editor.feedback}
-      <div className="flex justify-end">
-        <Button type="submit" pending={editor.pending}>
-          Speichern
-        </Button>
-      </div>
-      <ErrorText>{editor.failure}</ErrorText>
-    </form>
+    <AreaFormGroup
+      title={props.copy.label}
+      state={{
+        kind: 'ready',
+        sections: [{ fields: editor.field }],
+        onSubmit: (event) => void editor.submit(event),
+        submit: { label: KNOWLEDGE.submit, pending: editor.pending },
+        feedback: editor.feedback,
+        error: editor.failure,
+      }}
+    />
   );
 }
 
@@ -190,12 +208,9 @@ function ChangedElsewhere({ noun, onLoad }: { noun: string; onLoad: () => void }
 /** The settings section carries its own heading. On the personal page FormLayout provides it. */
 export function NoteVersions(props: NoteProps): React.JSX.Element {
   return (
-    <section aria-labelledby={`${props.copy.id}-versions`} className="space-y-3">
-      <SectionTitle as="h2" id={`${props.copy.id}-versions`}>
-        {MEMORY_FORM.versions}
-      </SectionTitle>
+    <AreaReadGroup title={KNOWLEDGE.versions}>
       <VersionList {...props} />
-    </section>
+    </AreaReadGroup>
   );
 }
 
@@ -204,6 +219,7 @@ function VersionList({ note, onSave, copy, personal }: NoteProps & { personal?: 
   const settle = useSettleOnChange(note.version);
   const failures = saveFailures(copy.noun);
   const busy = useBusyIds<string>();
+  const { showBanner } = useBanner();
   const [failure, setFailure] = useState<string | null>(null);
 
   async function restore(version: number): Promise<void> {
@@ -212,7 +228,8 @@ function VersionList({ note, onSave, copy, personal }: NoteProps & { personal?: 
       const saved = await onSave({ expectedVersion: note.version, restoreVersion: version }).catch(
         (): SaveMemoryResult => ({ success: false, error: 'update_failed' }),
       );
-      if (saved.success) await settle(since);
+      if (saved.success && (await settle.confirmChange(since)) && !personal)
+        showBanner({ variant: 'success', message: 'Die Fassung wurde zurückgeholt.' });
       return saved;
     });
     setFailure(result.success ? null : describeFailure(result.error, failures, failures.update_failed));
@@ -220,36 +237,39 @@ function VersionList({ note, onSave, copy, personal }: NoteProps & { personal?: 
 
   return (
     <>
-      <ol className="space-y-3">
+      <ol className={personal ? 'space-y-3' : 'divide-y'}>
         {note.versions.map((kept) => {
-          const details = (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-muted-foreground">
-                  {formatBerlinDateTime(kept.createdAt)} · {copy.sources[kept.source]}
-                </p>
-                {kept.version === note.version ? (
-                  <p className="text-sm text-muted-foreground">Aktuell</p>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    pending={busy.isBusy(String(kept.version))}
-                    onClick={() => void restore(kept.version)}
-                  >
-                    Zurückholen
-                  </Button>
-                )}
-              </div>
-              <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
-            </>
-          );
-          // The personal page sets its versions on a tint; the settings section keeps bordered cards.
+          const meta = `${formatBerlinDateTime(kept.createdAt)} · ${copy.sources[kept.source]}`;
+          const action =
+            kept.version === note.version ? (
+              <p className="text-sm text-muted-foreground">Aktuell</p>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                pending={busy.isBusy(String(kept.version))}
+                onClick={() => void restore(kept.version)}
+              >
+                Zurückholen
+              </Button>
+            );
+          if (!personal)
+            return (
+              <AreaTextRow key={kept.version} meta={meta} status={action}>
+                {kept.content || '(leer)'}
+              </AreaTextRow>
+            );
           return (
-            <ListRow key={kept.version} variant={personal ? 'panel' : 'card'} asChild>
+            <ListRow key={kept.version} variant="panel" asChild>
               <li>
-                <div className="min-w-0 flex-1 space-y-2">{details}</div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-muted-foreground">{meta}</p>
+                    {action}
+                  </div>
+                  <p className="text-sm break-words whitespace-pre-wrap">{kept.content || '(leer)'}</p>
+                </div>
               </li>
             </ListRow>
           );

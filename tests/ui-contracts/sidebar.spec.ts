@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { Constants } from '@werkflow/database-types';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
+import { ORGANIZATION_MEMORY_LINK } from '@/components/settings/settings-card-texts';
 import { ROLE_LABELS, type OrgRole } from '@/lib/roles';
 import { navItemsFor } from '@/components/sidebar/sidebar-nav-items';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
@@ -979,7 +980,14 @@ test('the settings loading screen of an organization switch shows its navigation
 test('the organization stays current on its knowledge page and Büro can edit notes and closure days', async ({
   page,
 }) => {
-  await openSettings(page, 'buero', 1280, '/einstellungen/organisation/ki-wissen');
+  await openSettings(
+    page,
+    'buero',
+    1280,
+    '/einstellungen/organisation/ki-wissen',
+    'section',
+    ORGANIZATION_MEMORY_LINK,
+  );
   const column = page.getByRole('complementary', { name: 'Einstellungsbereiche' });
   const org = column.getByRole('link', { name: 'Organisation', exact: true });
   await expect(org).toHaveAttribute('aria-current', 'page');
@@ -987,8 +995,9 @@ test('the organization stays current on its knowledge page and Büro can edit no
     .getByRole('main')
     .getByText('Du kannst diesen Bereich einsehen, aber nur Admins können ihn bearbeiten.');
   await expect(notice).toHaveCount(0);
-  // The organization's page draws its own frame; its knowledge page below keeps the shared one.
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(
+    ORGANIZATION_MEMORY_LINK,
+  );
   await org.click();
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Organisation');
   await column.getByRole('link', { name: 'Großhändler' }).click();
