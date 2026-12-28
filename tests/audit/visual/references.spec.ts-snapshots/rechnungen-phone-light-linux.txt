@@ -1,6 +1,7 @@
 Rechnungen
 1 Rechnung
 Ausgang
+Eingang
 Offene Posten
 Alle
 Entwurf

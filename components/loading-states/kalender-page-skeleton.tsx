@@ -7,9 +7,11 @@ import { KalenderContentSkeleton } from '@/components/loading-states/kalender-co
 import { useOrganization } from '@/components/organization/organization-context';
 import { CalendarPage, CalendarColumn, CalendarPageHeader } from '@/components/shared/calendar-page';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ScrollRegion } from '@/components/ui/scroll-region';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/hooks/use-hydrated';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { boardColumns } from '@/lib/calendar/board-layout';
 import { calendarActionLabel, formatDateDisplay } from '@/lib/calendar/header-labels';
 import { calendarAnchorDate, firstCalendarView } from '@/lib/calendar/navigation';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -19,13 +21,20 @@ export function KalenderPageSkeleton({ embedded = false }: { embedded?: boolean 
   const { activeOrg } = useOrganization();
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
   const view = firstCalendarView(office);
+  const hydrated = useHydrated();
+  const todayIso = hydrated ? getBusinessTodayIso() : null;
+  const columns =
+    todayIso === null
+      ? undefined
+      : boardColumns({ anchorIso: todayIso, horizonWeeks: 1, hideWeekends: false, todayIso });
   return (
     <CalendarPage embedded={embedded}>
       <CalendarHeaderSkeleton office={office} />
       <CalendarColumn>
-        <div className="flex-1 overflow-hidden">
-          <KalenderContentSkeleton view={view} isAdminOrManager={office} />
-        </div>
+        {/* The live calendar's own region, so a week wider than the column stays inside it. */}
+        <ScrollRegion name="calendar" className="flex-1 overflow-hidden">
+          <KalenderContentSkeleton view={view} isAdminOrManager={office} columns={columns} />
+        </ScrollRegion>
       </CalendarColumn>
     </CalendarPage>
   );

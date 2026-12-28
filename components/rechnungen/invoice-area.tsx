@@ -7,13 +7,14 @@ export const INVOICE_AREA_NAV = (
     items={[
       // Exact: the other pages and an open invoice stand below its address.
       { href: '/rechnungen', label: 'Ausgang', exact: true },
+      { href: '/rechnungen/eingang', label: 'Eingang' },
       { href: '/rechnungen/offene-posten', label: 'Offene Posten' },
       { href: '/rechnungen/buchhaltung', label: 'Buchhaltung' },
     ]}
   />
 );
 
-/** The head of „Offene Posten“, which the page and its loading view share. */
+/** Shared heading for the two lists with a phone filter. */
 export const OPEN_ITEMS_HEAD = {
   title: 'Rechnungen',
   nav: INVOICE_AREA_NAV,
@@ -22,3 +23,5 @@ export const OPEN_ITEMS_HEAD = {
 };
 
 export const ACCOUNTING_MONTHS_HEAD = { title: 'Rechnungen', nav: INVOICE_AREA_NAV };
+
+export const INCOMING_HEAD = { ...OPEN_ITEMS_HEAD, primary: { label: 'Rechnung hochladen', docked: true } };

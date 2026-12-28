@@ -24,6 +24,7 @@ export const MANAGER_PHONE_ROUTES = [
   '/rechnungen',
   '/rechnungen/freigabe',
   '/rechnungen/buchhaltung',
+  '/rechnungen/eingang',
   '/rechnungen/offene-posten',
   '/service/faelle',
   '/service/anlagen',

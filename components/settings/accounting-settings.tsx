@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
-import type { Header } from '@/components/shared/form-body';
+import { useCustomerNumbers } from './customer-numbers';
+import type { Header, FormGroupProps } from '@/components/shared/form-body';
 import { FormGroupsLayout } from '@/components/shared/form-layout';
 import { focusFirstVisibleInvalid } from '@/components/shared/field-table';
 import { useBanner } from '@/components/ui/banner';
@@ -29,33 +30,39 @@ export function AccountingSettings({
   const header = useSettingsHeader('buchhaltung');
   const { activeOrg } = useOrganization();
   const [first, setFirst] = useState(mapping);
-  if (activeOrg?.orgId !== organizationId || !canDoOfficeWork(activeOrg.role)) return null;
+  const allowed = activeOrg?.orgId === organizationId && canDoOfficeWork(activeOrg.role);
+  const numbers = useCustomerNumbers(organizationId, mapping ? Number(mapping.draft.length) : null, allowed);
+  if (!allowed) return null;
   // The page is keyed by organization. Once opened, keep this editor through a failed refresh.
   if (!first && mapping) setFirst(mapping);
   return first ? (
-    <Editor header={header} organizationId={organizationId} initial={first} mapping={mapping} />
+    <Editor
+      numbers={numbers}
+      header={header}
+      organizationId={organizationId}
+      initial={first}
+      mapping={mapping}
+    />
   ) : (
-    <ReadFailure header={header} />
+    <FormGroupsLayout header={header} groups={[failedMapping, numbers]} />
   );
 }
 
-function ReadFailure({ header }: { header: Header }) {
-  return (
-    <FormGroupsLayout
-      header={header}
-      groups={[{ ...group, state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' } }]}
-    />
-  );
-}
+// Keep the same layout and keyed customer group through a failed mapping refresh.
+const failedMapping: FormGroupProps = {
+  ...group,
+  state: { kind: 'failed', message: 'Die Angaben konnten nicht geladen werden' },
+};
 
 type EditorProps = {
+  numbers: FormGroupProps;
   header: Header;
   organizationId: string;
   initial: AccountingForm;
   mapping: AccountingForm | null;
 };
 
-function Editor({ header, organizationId, initial, mapping }: EditorProps) {
+function Editor({ numbers, header, organizationId, initial, mapping }: EditorProps) {
   const { showBanner } = useBanner();
   const { run, isPending } = useServerAction(saveAccounting);
   const attempt = usePayloadAttemptKey();
@@ -66,7 +73,7 @@ function Editor({ header, organizationId, initial, mapping }: EditorProps) {
   const [error, setError] = useState<string | null>(null);
   const [disclosureKey, setDisclosureKey] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  if (!mapping) return <ReadFailure header={header} />;
+  if (!mapping) return <FormGroupsLayout header={header} groups={[failedMapping, numbers]} />;
   // A refresh never advances the base of an unsaved draft. An accepted write alone can
   // advance that base while the person is already typing the next change.
   if (mapping !== last) {
@@ -128,6 +135,7 @@ function Editor({ header, organizationId, initial, mapping }: EditorProps) {
             submit: { ...submit, pending: isPending, pendingLabel: 'Speichert…' },
           },
         },
+        numbers,
       ]}
     />
   );

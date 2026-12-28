@@ -4,6 +4,7 @@ import type { SurfaceTest } from '../../../lib/testing/selection/surface-groups'
 import { dismissDialog, pressKey, settled } from '../../golden/support/steps/interaction';
 import { inPageTab } from '../../golden/support/steps/shared';
 import { NARROW_ONLY_HIDDEN_FROM, narrowOnlyTab } from './narrow-only-tab';
+import { phoneTaskView, expectPhoneTaskView } from './geometry-tab';
 import { expectNoAxeViolations } from './axe';
 import type { DialogOpener } from './dialog-opener';
 import {
@@ -104,12 +105,18 @@ async function auditPageTab(context: SurfaceContext, value: string): Promise<voi
     await softly(at, () =>
       viewport.width === PHONE.width ? expectPhoneMeasures(page, at) : expectNoSidewaysOverflow(page, at),
     );
-    if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
+    if (phoneTaskView(route, viewport.width, value)) {
+      await expect(trigger).toBeHidden();
+      await expectPhoneTaskView(page, value);
+    } else if (narrowOnly && viewport.width >= NARROW_ONLY_HIDDEN_FROM)
       await softly(`${at}: the pane switch gives way to both panes`, () => expect(trigger).toBeHidden());
     else
-      await softly(`${at}: the active tab stays in its strip's view`, () =>
-        expect(trigger).toBeInViewport({ ratio: 0.95 }),
-      );
+      await softly(`${at}: the active tab stays in its strip's view`, async () => {
+        // A new width moves a strip far down the page off the screen. Scrolling the strip, not the
+        // tab, brings it back and leaves the strip's own sideways position as the page set it.
+        await trigger.locator('xpath=ancestor::*[@data-slot="tabs-list"]').scrollIntoViewIfNeeded();
+        await expect(trigger).toBeInViewport({ ratio: 0.95 });
+      });
     if (viewport.width === PHONE.width || viewport.width === DESKTOP.width)
       await axeBothThemes(page, at, { fieldWorker: role === 'employee' });
     if (viewport.width === PHONE.width && role === 'employee')
@@ -150,6 +157,7 @@ async function auditDialog(
   const { page, role } = context;
   const label = `${role} ${target.route} dialog ${target.opener}`;
   const closeParents = async (): Promise<void> => {
+    await opener.discardParent?.(page);
     for (const parent of opener.parents?.(page) ?? []) await dismissDialog(parent);
   };
   // The keyboard path at the trigger's own width: first focus, the Tab cycle,

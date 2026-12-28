@@ -54,7 +54,7 @@ test('a migration older than a main migration that changes the same object fails
   const root = repository();
   addMigration(root, '20261022120000_job_due.sql', 'alter table public.jobs add column due date;\n', false);
   expect(problems(root)).toEqual([
-    'supabase/migrations/20261022120000_job_due.sql changes what a migration with a higher version on main also changes: 20261025100000_job_note.sql (public.jobs). DEV and PROD applied that one first and a fresh database applies it after, so their schemas could differ. Rename it to supabase/migrations/20261025100001_job_due.sql (docs/technical/environments.md, "The migration rule").',
+    'supabase/migrations/20261022120000_job_due.sql changes what a migration with a higher version on main also changes: 20261025100000_job_note.sql (public.jobs). Staging and production can apply these in the opposite order from a fresh database, producing different schemas. Rename it to supabase/migrations/20261025100001_job_due.sql (docs/technical/environments.md, "The migration rule").',
   ]);
 });
 
@@ -63,7 +63,7 @@ test('an opaque statement conflicts with every newer main migration', () => {
   addMigration(root, '20261025120000_backfill.sql', 'do $$ begin perform 1; end $$;\n', false);
   expect(problems(root)).toEqual([
     expect.stringContaining(
-      '20261026100000_close_period.sql (a statement it cannot read ("do $$ begin perform 1; end $$")). DEV and PROD',
+      '20261026100000_close_period.sql (a statement it cannot read ("do $$ begin perform 1; end $$")). Staging and production',
     ),
   ]);
   expect(problems(root)[0]).toContain('Rename it to supabase/migrations/20261026100001_backfill.sql');

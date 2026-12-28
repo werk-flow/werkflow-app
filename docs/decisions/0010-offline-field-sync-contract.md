@@ -701,3 +701,35 @@ Decided for werk-flow/werkflow-planning#1254. It replaces "`clockInTime` stays t
 - **Meaning.** On a `canonical` clock, `clockInTime` says since when the time has run without a gap, with the approved corrections, as „Eingestempelt seit“ on the web does. A shift that began before the previous Berlin day keeps its recorded start.
 - **Use.** The field is for display. No client counts minutes from it: those come from the counted minutes and `statusStartedAt`, as before.
 - **Shape.** No field, version or status changes. A corrected start gives the answer a new content version, as before.
+
+## Amendment 2026-12-25: the clock a phone keeps
+
+Decided for werk-flow/werkflow-planning#700. The native app keeps the server's last clock, so a person can clock in or out at a start without signal. This adds one item to [device data](#device-data) and replaces the "Device" point of [reading the caller's own clock](#amendment-2026-12-24-reading-the-callers-own-clock). The web keeps its own rules.
+
+- **One clock.** Without unsent time the phone keeps one clock: that of the live session's person in their organization. Each read of the outbox deletes every other clock that no unsent time stands on. So a deletion that failed at a sign-out is repeated at the next sign-in, and a change of organization leaves none behind. A clock with unsent time stays for its person.
+- **Not deleted at midnight.** Somebody who clocked out yesterday must be able to clock in at seven in a cellar without signal, and a shift over midnight goes on. What ends with the Berlin day are its minutes: on a later day than the clock was confirmed, its closed minutes and its timeline count as zero, and the running activity counts from midnight.
+- **A session that ran too long.** 24 hours after its start the server demands the recovery of a running session. From then on the kept clock says so too (`unusually_long`), and no tap goes on from it.
+- **Content.** The clock holds no job, customer or project name, only the job's id.
+- **Shared.** `keptClockAt` in `@werkflow/domain/kept-clock` owns the day and the 24 hours.
+
+## Amendment 2026-12-26: a correction request names the opened live entry by its time
+
+Decided for werk-flow/werkflow-planning#1134. It adds to [a correction request names the source version it was built on](#amendment-2026-12-10-a-correction-request-names-the-source-version-it-was-built-on).
+
+- **The payload.** The payload's `source` may carry `originalTimestamp`: the recorded time of the live entry that an `edit` opened. A live source has no `factId`, and over midnight it holds several entries of one type. A phone takes the time from the entry's `timestamp` in the own-time read, whose shape does not change.
+- **An entry without that time.** When the source holds no entry of the proposed type at `originalTimestamp`, or the request proposes more than one fact, the request answers `conflict` with `version_conflict` and files nothing.
+- **Without the field.** A payload without it files as before, with one exception. When the source already has an entry of that type at the proposed time and the server would change another one, the request does not say which it means. It answers `conflict` with `version_conflict`. A phone that lets a person correct an entry at 00:00 therefore sends the field.
+
+## Amendment 2026-12-27: recovery follows the recorded start
+
+Even without signal, the phone asks for recovery at the same moment as the server. Recovery is due only after the open session has run for more than 24 hours. Legacy time and a stopped clock have no session to recover.
+
+An approved correction can move `clockInTime` in either direction. Only then do the web clock, `GET /api/field-sync/v1/clock` and the clock the phone keeps carry the recorded start as `recoveryMeasuredFrom`. When the field is absent, the phone counts from `clockInTime`.
+
+## Amendment 2026-12-26: the own-time read names the employee record and the jobs
+
+Decided for werk-flow/werkflow-planning#1243. It adds two fields to [reading the caller's own time](#amendment-2026-12-04-reading-the-callers-own-time), so the phone can file a Zeitkorrektur and say which job an entry was for.
+
+- **`employeeRecordId`** is the caller's own employee record in the organization, or `null` for a member without one. The server still decides whose time a correction request may name.
+- **`jobs`** follows the rule of the employee's Verlauf, through the same function (`readSelectedJobs` in `lib/jobs/option-server.ts`). An open job of the organization is named. For an employee, a finished job is named only when their own recorded time names it, so a job that only an approved correction names stays unnamed. It carries no description, for no role.
+- **Freshness.** Both fields count for the content version, so a renamed job is new content. When the jobs cannot be read, the request answers `retry`, never entries with missing names.

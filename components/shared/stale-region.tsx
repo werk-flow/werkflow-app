@@ -32,7 +32,8 @@ export function StaleRegion({
   onRetry: () => Promise<unknown>;
   /** The caller's own read is running. A route refresh needs it: `onRetry` cannot await one. */
   retryPending?: boolean;
-  notice?: string;
+  /** Null where the region before this one already shows the notice and the retry for both. */
+  notice?: string | null;
   /** Layout of the content block, such as `space-y-3` when it holds several siblings. */
   className?: string;
   children: ReactNode;
@@ -43,7 +44,7 @@ export function StaleRegion({
   const pending = retry.isPending || retryPending;
   return (
     <div data-stale={stale || undefined}>
-      {stale && (
+      {stale && notice !== null && (
         <div
           role="status"
           className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-panel px-3 py-2 text-sm text-muted-foreground"

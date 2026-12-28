@@ -1,19 +1,15 @@
 import 'server-only';
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
-import { type CanonicalSegment, projectedTransitionEntries } from '@/lib/time-tracking/canonical-entries';
-import { personDayKey } from '@/lib/time-tracking/closed-period-dates';
 import {
-  readOnceStarted,
-  splitSegmentAtLocalDayBoundaries,
-  toTimeActivitySelection,
-} from '@/lib/time-tracking/segments';
+  type CanonicalSegment,
+  projectedTransitionEntries,
+  withSegmentActivity,
+} from '@/lib/time-tracking/canonical-entries';
+import { readOnceStarted, splitSegmentAtLocalDayBoundaries } from '@/lib/time-tracking/segments';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import { correctedEntriesInWindow } from './projection';
 import { correctionDayOwner } from './timeline-validation';
 import type { TimeCorrectionApplicationProjection } from './types';
-
-/** An entry of recorded time; `isHandOver` marks one the clock wrote to end older time (`handOvers`). */
-export type RecordedEntry = TimeEntry & { readonly isHandOver?: boolean };
 
 const dayOfPerson = (employeeRecordId: string, instant: Date | string): string =>
   `${employeeRecordId}:${formatBerlinLocalDate(instant)}`;
@@ -29,7 +25,6 @@ function daysOfPerson({ segment }: CanonicalSegment, now: Date): string[] {
 type SessionsInput<Segment extends CanonicalSegment> = {
   segments: readonly Segment[];
   olderEntries: readonly TimeEntry[];
-  handOvers: readonly TimeEntry[];
   applications: readonly TimeCorrectionApplicationProjection[];
   organizationId: string;
   userByEmployee: ReadonlyMap<string, string>;
@@ -39,28 +34,18 @@ type SessionsInput<Segment extends CanonicalSegment> = {
 /**
  * The segments as the entries the week shows, with the older entries and the corrections, in one
  * time order. Every kept entry names its segment (`canonicalSegmentId`) and carries the segment's
- * activity with its details. `handOvers` count on the days of the segments only (see
- * `readCorrectedSessions`).
+ * activity with its details.
  */
-export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): RecordedEntry[] {
+export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): TimeEntry[] {
   const { segments, applications, window } = input;
-  const activityBySegment = new Map(
-    segments.map(({ segment }) => [segment.id, toTimeActivitySelection(segment)]),
+  const live = withSegmentActivity(
+    projectedTransitionEntries(segments, input.userByEmployee, window),
+    segments,
   );
-  const live = projectedTransitionEntries(segments, input.userByEmployee, window).map((entry) => ({
-    ...entry,
-    activitySelection: activityBySegment.get(entry.canonicalSegmentId ?? ''),
-  }));
-  const liveDays = new Set(live.map(personDayKey));
-  const handOvers = input.handOvers.flatMap((entry) =>
-    liveDays.has(personDayKey(entry)) ? [{ ...entry, isHandOver: true }] : [],
-  );
-  return correctedEntriesInWindow(
-    [...input.olderEntries, ...handOvers, ...live],
-    applications,
-    input.organizationId,
-    { fromMs: window.from.getTime() - 1, toMs: window.to.getTime() - 1 },
-  );
+  return correctedEntriesInWindow([...input.olderEntries, ...live], applications, input.organizationId, {
+    fromMs: window.from.getTime() - 1,
+    toMs: window.to.getTime() - 1,
+  });
 }
 
 /**
@@ -73,17 +58,13 @@ export function readSessionsWhole(input: SessionsInput<CanonicalSegment>): Recor
  * clock-in, and an added break names no segment.
  *
  * `entries` holds these sessions, the older entries and the correction facts in one time order. An
- * end at the window's first midnight is among them, since a break end there starts work; other times
- * at the window's end are not. `uncorrected` holds the segments of all other sessions, unchanged.
- * `handOvers` are the entries the clock wrote to end older time that was still open when the person
- * went on or ended with live capture; an edit may have changed their type since. They count as
- * recorded on the days the sessions read whole touch, marked for the pairing, and are left out on
- * every other day.
+ * end at the window's first midnight is among them and belongs to the preceding day. A start at
+ * the window's last midnight lies outside it. `uncorrected` holds the segments of all other sessions, unchanged.
  * `segments` must reach over whole days of the window: a part left out leaves its session open.
  */
 export function readCorrectedSessions<Segment extends CanonicalSegment>(
   input: SessionsInput<Segment>,
-): { entries: RecordedEntry[]; uncorrected: Segment[] } {
+): { entries: TimeEntry[]; uncorrected: Segment[] } {
   const { segments } = input;
   // A fact keeps the login it was filed for; the person may have lost it since. The record still names them.
   const applications = input.applications.map((application) => ({

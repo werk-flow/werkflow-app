@@ -245,9 +245,14 @@ export const DEFAULT_SETTINGS_SECTION_SLUG: SettingsSectionSlug = PROFILE.slug;
 
 // Add a path when its page and loading state both supply their own title and body.
 const PAGE_FRAMES = new Set<string>([
+  '/einstellungen', // The redirect already renders the profile loading view.
+  '/einstellungen/profil',
   '/einstellungen/auftraege-projekte',
   '/einstellungen/organisation',
+  '/einstellungen/dokumente',
   '/einstellungen/buchhaltung',
+  '/einstellungen/rechnungen',
+  '/einstellungen/zeiterfassung',
 ]);
 
 export function getSettingsRoute(pathname: string): {

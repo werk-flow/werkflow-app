@@ -3,11 +3,8 @@ import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// Tier 2 for the CI supply chain. A tag such as `@v6` can move to new code
-// without a change here, and the workflows hold deploy keys and DEV and PROD
-// credentials. Every action outside this repository is pinned to a full
-// commit SHA, with its release as a comment so an update shows what it moves
-// to. A local action (`./.github/actions/...`) is reviewed with this repository.
+// Tier 2. A moving tag could expose staging and production credentials. Pin external actions
+// to a full commit SHA and note the release. Local actions get reviewed with this repository.
 
 const repositoryRoot = resolve(import.meta.dir, '../..');
 const USES = /^\s*(?:-\s+)?uses:\s*['"]?([^\s'"#]+)['"]?\s*(#.*)?$/;

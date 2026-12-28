@@ -243,6 +243,11 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
       ),
   ],
   [
+    '/rechnungen/eingang',
+    titled('Rechnungen'),
+    () => import('@/components/rechnungen/incoming-page-skeleton').then((m) => page(m.IncomingPageSkeleton)),
+  ],
+  [
     '/rechnungen/offene-posten',
     titled('Rechnungen'),
     () =>

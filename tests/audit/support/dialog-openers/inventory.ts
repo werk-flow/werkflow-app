@@ -1,3 +1,5 @@
+import { pressKey } from '../../../golden/support/steps/interaction';
+import { offerDuplicate, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { DialogOpenerId } from '../../../../lib/testing/selection/dialog-inventory';
 import { randomUUID } from 'node:crypto';
@@ -42,6 +44,8 @@ import type { DialogOpener } from '../dialog-opener';
 import { surfaceFixture, type SurfaceContext } from '../surface-fixtures';
 import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixtures';
 import { offerDeliverySeed, parseOfferDeliverySeed } from '../offer-delivery-fixtures';
+import { prepareLayoutDetails } from '../layout-fixtures';
+import { invoiceCancelReturn, invoiceCancelTrigger } from '../invoice-steps';
 import { invoiceChainSeed, invoiceReleaseSeed, parseInvoiceChain } from '../invoice-chain-fixtures';
 import { setInvoiceReleaseRequiredDirectly } from '../../../golden/support/db/invoices';
 import { seedRevisedOffer } from '../../../golden/support/db/offer-revisions';
@@ -78,12 +82,21 @@ function offerDeliveryLayer(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Angebot versenden', exact: true });
 }
 
-/** The world's issued invoice, opened unless it is the page already, and its header action. */
-async function issuedInvoiceButton(page: Page, world: TestWorld, name: 'Stornieren' | 'Korrigieren') {
+/** The world's draft, opened unless it is the page already, and one of its buttons. */
+async function draftInvoiceButton(
+  { page, world }: SurfaceContext,
+  name: 'Ausstellen' | 'Entwurf löschen',
+): Promise<Locator> {
+  const { invoiceId } = await prepareLayoutDetails(world);
+  if (!page.url().endsWith(`/rechnungen/${invoiceId}`)) await page.goto(`/rechnungen/${invoiceId}`);
+  return page.getByRole('main').getByRole('button', { name, exact: true });
+}
+
+/** The world's issued invoice, opened unless it is the page already. */
+async function openIssuedInvoice(page: Page, world: TestWorld): Promise<void> {
   const seed = invoiceChainSeed(world, 'issued');
   const { originalId } = parseInvoiceChain(await surfaceFixture(world, seed.name, seed.create));
   if (!page.url().endsWith(`/rechnungen/${originalId}`)) await page.goto(`/rechnungen/${originalId}`);
-  return page.getByRole('main').getByRole('button', { name, exact: true });
 }
 
 /**
@@ -549,14 +562,23 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
+  'commercial.incoming-duplicate': {
+    trigger: ({ page }) => offerDuplicate(page),
+    layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),
+    discardParent: async (page) => {
+      const upload = uploadLayer(page);
+      await pressKey(upload, 'Escape');
+      await upload.getByRole('button', { name: 'Trotzdem schließen' }).click();
+      await expect(upload).toBeHidden();
+    },
+  },
   'commercial.invoice': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Rechnung erstellen', exact: true }),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung erstellen', exact: true }),
   },
   'commercial.invoice-delete': {
-    trigger: async ({ page }) =>
-      page.getByRole('main').getByRole('button', { name: 'Entwurf löschen', exact: true }),
+    trigger: async (context) => draftInvoiceButton(context, 'Entwurf löschen'),
     layer: (page) => page.getByRole('alertdialog', { name: /^Entwurf für „.+“ löschen\?$/ }),
   },
   'commercial.invoice-send': {
@@ -579,16 +601,23 @@ export const COMMERCIAL_OPENERS = {
     layer: (page) => page.getByRole('dialog', { name: 'Als manuell versendet markieren', exact: true }),
   },
   'commercial.invoice-cancel': {
-    trigger: async ({ page, world }) => issuedInvoiceButton(page, world, 'Stornieren'),
+    trigger: async ({ page, world }) => {
+      await openIssuedInvoice(page, world);
+      return invoiceCancelTrigger(page, 'cancel');
+    },
+    returnFocus: ({ page }) => invoiceCancelReturn(page, 'cancel'),
     layer: (page) => page.getByRole('dialog', { name: /^Rechnung .+ stornieren\?$/ }),
   },
   'commercial.invoice-correct': {
-    trigger: async ({ page, world }) => issuedInvoiceButton(page, world, 'Korrigieren'),
+    trigger: async ({ page, world }) => {
+      await openIssuedInvoice(page, world);
+      return invoiceCancelTrigger(page, 'correct');
+    },
+    returnFocus: ({ page }) => invoiceCancelReturn(page, 'correct'),
     layer: (page) => page.getByRole('dialog', { name: /^Rechnung .+ korrigieren\?$/ }),
   },
   'commercial.invoice-issue': {
-    trigger: async ({ page }) =>
-      page.getByRole('main').getByRole('button', { name: 'Ausstellen', exact: true }),
+    trigger: async (context) => draftInvoiceButton(context, 'Ausstellen'),
     layer: (page) => page.getByRole('alertdialog', { name: 'Rechnung ausstellen?', exact: true }),
   },
   'commercial.invoice-release': {

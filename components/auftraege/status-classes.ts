@@ -9,6 +9,7 @@ import type { ArticlePriceState } from '@/lib/inventory/article-terms-format';
 import type { PurchaseOrderState } from '@/lib/inventory/order-schemas';
 import type { InventoryStockStatus, JobMaterialStatus } from '@/lib/inventory/types';
 import type { InvoiceStatus } from '@/lib/invoices/types';
+import type { IncomingState } from '@/lib/incoming-invoices/list';
 import type { OfferStatus } from '@/lib/offers/types';
 import type { ShiftPhase } from '@/lib/on-call/rules';
 import type { PartState } from '@/lib/org-export/view';
@@ -112,6 +113,7 @@ export type StatusStates = {
   workTemplate: 'draft' | 'published' | 'archived';
   accountingHandover: AccountingMonth['state'];
   invoice: InvoiceStatus | 'submitted';
+  incomingInvoice: IncomingState;
   invoiceSource: 'archived';
   invoiceSeries: 'inactive';
   delivery: DeliveryState;
@@ -263,6 +265,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
     replaced: 'quiet',
   },
   invoice: { entwurf: 'open', submitted: 'waiting', ausgestellt: 'done', storniert: 'problem' },
+  incomingInvoice: { to_check: 'waiting', approved: 'done', disputed: 'problem', rejected: 'problem' },
   invoiceSource: { archived: 'quiet' },
   invoiceSeries: { inactive: 'quiet' },
   delivery: { sending: 'running', sent: 'done', failed: 'problem' },
@@ -462,6 +465,8 @@ type MarkStates = {
   clock: 'clocked_in' | 'clocked_out';
   /** The day's sentence above the Arbeitszeit. */
   clockActivitySentence: ClockActivityTone;
+  readiness: ReadinessDimension['state'];
+  currentVisit: 'running';
   upload: 'queued' | 'uploading' | 'done' | 'error';
 };
 
@@ -486,6 +491,8 @@ const STATUS_MARKS: { readonly [D in keyof MarkStates]: Readonly<Record<MarkStat
     break: 'text-warning-text',
     idle: 'text-muted-foreground',
   },
+  readiness: { ok: 'text-success-text', warning: 'text-warning-text', unknown: 'text-muted-foreground' },
+  currentVisit: { running: 'bg-ongoing-soft' },
   upload: { queued: '', uploading: '', done: '', error: 'text-destructive' },
 };
 

@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
-import { InvoiceDeliveries } from '@/components/rechnungen/invoice-delivery';
+import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
+import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
+import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceRows } from '@/components/rechnungen/invoices-list';
-import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
-import type { InvoiceNumbering } from '@/lib/invoices/settings';
+import type { InvoiceNumbering, InvoiceSettings } from '@/lib/invoices/settings';
 import type { InvoiceDetail, InvoiceListEntry } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 
@@ -27,10 +29,23 @@ declare global {
     uiContractInvoiceSettingsNewYear: (() => void) | null;
     /** Renders the settings page again as after the Admin added an active series, „Kundendienst <n>“. */
     uiContractInvoiceSeriesAdded: (() => void) | null;
+    /** Renders the settings page again as read with these series or kinds. */
+    uiContractInvoiceNumbering: ((change: Partial<InvoiceNumbering>) => void) | null;
+    /** Renders the settings page again as read with these terms, version or release. */
+    uiContractInvoiceSettings: ((change: Partial<InvoiceSettings>) => void) | null;
+    /** Renders it again after a refresh whose read failed, or worked again; `from` opens the page anew. */
+    uiContractInvoiceReadFails: ((failed: boolean, from?: string) => void) | null;
+    /** Renders the settings page for Büro, who reads it. */
+    uiContractInvoiceSettingsAsOffice: (() => void) | null;
     /** Puts the page's loading view in its place, as the route shows it before the page. */
     uiContractInvoiceSettingsLoading: (() => void) | null;
-    /** Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. */
-    uiContractDeliveryRefresh: (() => void) | null;
+    /**
+     * Renders „Versand“ again as read after the retry: one more attempt, refused by the provider. On a
+     * record, as read after its first send, after a read that failed, or after another session's cancel.
+     */
+    uiContractDeliveryRefresh: ((read?: 'failed' | 'cancelled') => void) | null;
+    /** Hydrates the server-rendered draft, as its script does once it has loaded. */
+    uiContractHydrateEditor: (() => void) | null;
     /** What React reported while it hydrated the server-rendered „Versand“, such as a mismatch. */
     uiContractHydrationErrors: string[];
   }
@@ -114,6 +129,14 @@ const NUMBERING: InvoiceNumbering = {
   numberYear: 2037,
 };
 
+const TERMS: InvoiceSettings = {
+  version: 3,
+  paymentDueDays: 14,
+  discountDays: null,
+  discountBasisPoints: null,
+  releaseRequired: false,
+};
+
 export function InvoiceEditorContractFixture(): React.JSX.Element {
   const [invoice, setInvoice] = useState(DRAFT);
   useEffect(() => {
@@ -132,11 +155,33 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
         <main>
           <h1>Komponentenverträge</h1>
           <CreateInvoiceButton preset={{ client: DRAFT.client, work: { kind: 'job', id: 'job-1' } }} />
-          <InvoiceEditor invoice={invoice} />
+          {invoice.status === 'entwurf' ? (
+            <InvoiceEditor invoice={invoice} />
+          ) : (
+            <InvoiceRecord
+              invoice={invoice}
+              title="Rechnung RE-2037-001"
+              cancelModes={[]}
+              deliveries={null}
+            />
+          )}
         </main>
       </BannerProvider>
     </CalendarOrganizationContext.Provider>
   );
+}
+
+/** Server-renders the draft's editor and leaves it without its script until the spec hydrates it. */
+export function mountInvoiceEditorHydration(root: HTMLElement): void {
+  const page = (
+    <BannerProvider>
+      <main>
+        <InvoiceEditor invoice={DRAFT} />
+      </main>
+    </BannerProvider>
+  );
+  root.innerHTML = renderToString(page);
+  window.uiContractHydrateEditor = () => hydrateRoot(root, page);
 }
 
 const LISTED: InvoiceListEntry = {
@@ -183,7 +228,18 @@ export function InvoiceListContractFixture(): React.JSX.Element {
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
   const [loading, setLoading] = useState(false);
+  const [settings, setSettings] = useState(TERMS);
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState('');
+  const [canEdit, setCanEdit] = useState(true);
   useEffect(() => {
+    window.uiContractInvoiceNumbering = (change) => setNumbering((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceSettings = (change) => setSettings((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceReadFails = (next, from = '') => {
+      setFailed(next);
+      setOpened(from);
+    };
+    window.uiContractInvoiceSettingsAsOffice = () => setCanEdit(false);
     window.uiContractInvoiceSettingsLoading = () => setLoading(true);
     window.uiContractInvoiceSettingsNewYear = () =>
       setNumbering({
@@ -211,7 +267,6 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
   }, []);
   return (
     <BannerProvider>
-      {/* The kind card's placeholder asks for the caller's role while its part loads. */}
       <OrganizationProvider
         initialMemberships={[
           {
@@ -228,9 +283,14 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
         <main>
           <h1>Komponentenverträge</h1>
           {loading ? (
-            <InvoiceSettingsSkeleton canEdit />
+            <InvoiceSettingsSkeleton />
           ) : (
-            <InvoiceNumberSeriesSettings organizationId={ORGANIZATION_ID} numbering={numbering} canEdit />
+            <InvoiceSettingsPage
+              key={opened}
+              organizationId={ORGANIZATION_ID}
+              read={failed ? null : { ...settings, numbering }}
+              canEdit={canEdit}
+            />
           )}
         </main>
       </OrganizationProvider>
@@ -244,7 +304,7 @@ const HOUR = 60 * 60 * 1000;
  * One sent email, one failed email whose retry window is open, and one whose
  * first attempt went unanswered before a retry failed and the window closed.
  */
-const DELIVERIES: DeliveryList = {
+export const DELIVERIES: DeliveryList = {
   total: 3,
   entries: [
     {
@@ -298,6 +358,11 @@ const DELIVERIES: DeliveryList = {
   ],
 };
 
+/** The page's delivery read once it has answered. React reads such a promise without waiting, on the server too. */
+export function answeredDeliveries(state: InvoiceDeliveryState): Promise<InvoiceDeliveryState> {
+  return Object.assign(Promise.resolve(state), { status: 'fulfilled', value: state });
+}
+
 /** „Versand“ as the invoice page renders it: only an issued invoice can send. */
 export function InvoiceDeliveriesContractFixture({
   cancelled,
@@ -306,15 +371,21 @@ export function InvoiceDeliveriesContractFixture({
   cancelled: boolean;
   list?: DeliveryList;
 }): React.JSX.Element {
+  const invoiceId = '96000000-0000-4000-8000-000000000001';
+  const send = useInvoiceSend(invoiceId);
+  const deliveries = useMemo(
+    () => answeredDeliveries({ list, sendMode: cancelled ? null : 'email' }),
+    [list, cancelled],
+  );
   return (
     <BannerProvider>
       <main>
         <h1>Komponentenverträge</h1>
-        <InvoiceDeliveries
-          invoiceId="96000000-0000-4000-8000-000000000001"
+        <InvoiceDeliverySection
+          invoiceId={invoiceId}
           invoiceNumber="RE-2037-001"
-          list={list}
-          sendMode={cancelled ? null : 'email'}
+          deliveries={deliveries}
+          send={send}
         />
       </main>
     </BannerProvider>
