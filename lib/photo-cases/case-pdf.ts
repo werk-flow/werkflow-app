@@ -1,7 +1,8 @@
 import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { BusinessDocument, DocumentBlock } from '@/lib/document-rendering/model';
 import { formatGermanDate } from '@/lib/utils';
-import { GONE_WORDS, PHOTO_CHECK_NOTE, type CasePhoto, type SentPhotoCase } from './case-page';
+import { GONE_WORDS, type CasePhoto, type SentPhotoCase } from './case-page';
+import { PHOTO_CHECK_NOTE } from './messages';
 
 const PHOTO_BUDGET = 48 * 1024 * 1024;
 export type CaseOriginal = { size: number; read: () => Promise<Uint8Array> };

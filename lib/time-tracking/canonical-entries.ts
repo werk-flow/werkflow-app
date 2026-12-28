@@ -316,6 +316,7 @@ function jobSliceEntries(
         id: `${segment.id}:${sliceIndex}:start`,
         entryType: startType,
         timestamp: slice.startedAt,
+        ...(segment.endedAt === null && slice.endedAt === null ? { isRunning: true } : {}),
       });
       if (slice.endedAt) {
         entries.push({

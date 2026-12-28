@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { OfferContentEditor } from '@/components/angebote/editor/offer-content-editor';
-import { AcceptOfferButton } from '@/components/angebote/offer-acceptance-dialog';
+import { AcceptOfferButton, type AcceptanceRevision } from '@/components/angebote/offer-acceptance-dialog';
 import { OfferAiDraftLabel } from '@/components/angebote/offer-ai-draft-label';
 import { ConvertOfferButton } from '@/components/angebote/offer-conversion-dialog';
 import { OfferDecision } from '@/components/angebote/offer-decision';
@@ -27,7 +27,6 @@ import { readLatestAiDraftVersion } from '@/lib/ai/drafts';
 import { isAiReleasedFor } from '@/lib/ai/release-gate';
 import { logError } from '@/lib/logging';
 import { getManagerAssigneeOptions } from '@/lib/members/profile-name';
-import type { SentRevision } from '@/lib/offers/accepted-scope';
 import { offerAiDraftNote, type OfferAiDraftNote } from '@/lib/offers/ai-draft';
 import { readSentRevision } from '@/lib/offers/decision-reads';
 import { readOfferWithRevisions } from '@/lib/offers/reads';
@@ -142,7 +141,7 @@ export default async function OfferPage({ params }: { params: Promise<{ offerId:
           offer={offer}
           owners={owners}
           revisions={revisions}
-          sent={awaited === 'failed' ? null : awaited}
+          sent={awaited && awaited !== 'failed' ? { ...awaited, organizationId: membership.orgId } : null}
           work={work}
           extra={extra}
           kiButton={offerKiButton(membership.orgId, user.id, membership.role, offer)}
@@ -220,7 +219,7 @@ function OfferPageHeader({
   owners: Awaited<ReturnType<typeof getManagerAssigneeOptions>> | null;
   revisions: OfferRevision[];
   /** The newest sent revision while the customer's decision is open; null while it cannot be read. */
-  sent: SentRevision | null;
+  sent: AcceptanceRevision | null;
   /** The work an accepted offer became; `failed` while that cannot be read, so neither step is offered. */
   work: OfferWork | 'failed' | null;
   /** The Nachtrag a Nachtragsangebot prices; `failed` while that cannot be read, so neither step is offered. */

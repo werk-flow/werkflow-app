@@ -4,7 +4,7 @@ The calendar (`Kalender`) is the shared planning view of the office. It connects
 
 ## Current Product Baseline
 
-`/kalender` is the planning view for Admin and Büro. They schedule one-off and recurring job visits and internal entries, see capacity and qualification warnings, dispatch work, keep parked work in the `Parkplatz`, and record customer commitments separately from internal plans. Employees see only their assigned occurrences and confirm or challenge a dispatch. Actual working time appears in the calendar but stays separate from planned work.
+`/kalender` is the planning view for Admin and Büro. They schedule one-off and recurring job visits and internal entries, see capacity and qualification warnings, dispatch work, keep parked jobs in the `Parkplatz` unless cancelled, and record customer commitments separately from internal plans. Employees see only their assigned occurrences and confirm or challenge a dispatch. Actual working time appears in the calendar but stays separate from planned work.
 
 ### Views
 

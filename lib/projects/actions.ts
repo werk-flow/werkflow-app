@@ -17,10 +17,8 @@ import {
   toProject,
   toClient,
   toJob,
-  calculateProjectProgress,
-  calculateTrafficLight,
+  deriveProjectStatus,
   countProjectJobs,
-  projectStatusByJobs,
 } from '@/lib/jobs/types';
 import {
   hasMaterialHistory,
@@ -277,11 +275,7 @@ async function readProjectDetails(input: {
   const allJobs = jobsResult.data.map(toJob);
 
   const project = toProject(projectData);
-  const derivedStatus: DerivedProjectStatus = {
-    statusByJobs: projectStatusByJobs(countProjectJobs(allJobs)),
-    progress: calculateProjectProgress(allJobs),
-    trafficLight: calculateTrafficLight(project, allJobs),
-  };
+  const derivedStatus = deriveProjectStatus(project, countProjectJobs(allJobs));
 
   const client = clientResult.data ? toClient(clientResult.data) : null;
   if (!assignedJobIds) {

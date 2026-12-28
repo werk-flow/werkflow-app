@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createActivitySelection } from '@werkflow/domain/activity-selection';
 import { CLOCKED_OUT, WORKING } from '@werkflow/domain/fixtures/clock-state';
-import { activityLine, asOf, dateLine, endQuestion, greetingLine, jobLine } from './heute-messages';
+import { activityLine, asOf, packAge, dateLine, endQuestion, greetingLine, jobLine } from './heute-messages';
 
 const NOW = new Date('2026-11-11T07:12:00.000Z');
 
@@ -46,4 +46,14 @@ test('the age of a kept day stands in Berlin time, and only „offline“ says s
   expect(asOf({ ...kept, noAnswer: null, loading: true })).toBe('Stand 08:12');
   expect(asOf({ ...kept, noAnswer: null })).toBeNull();
   expect(asOf({ confirmedAt: null, loading: true, noAnswer: null })).toBeNull();
+});
+
+test('the age of what is shown stands in Berlin time, names an earlier day, and only „offline“ says so', () => {
+  const confirmedAt = NOW.toISOString();
+  expect(packAge('offline', confirmedAt, NOW)).toBe('Offline · Stand 08:12');
+  expect(packAge('failed', confirmedAt, NOW)).toBe('Stand 08:12');
+  expect(packAge(null, confirmedAt, NOW)).toBe('Stand 08:12');
+  // The day before in Berlin, and 00:30 of the same day.
+  expect(packAge('offline', '2026-11-10T22:30:00.000Z', NOW)).toBe('Offline · Stand gestern, 23:30');
+  expect(packAge('offline', '2026-11-10T23:30:00.000Z', NOW)).toBe('Offline · Stand 00:30');
 });

@@ -18,7 +18,7 @@ import {
   keepsOtherWork,
   keptEntries,
   newBreakEntries,
-  otherTimeRefusal,
+  checkOtherTime,
   removesOnlyWholeBreaks,
   type BlockEdit,
 } from './entry-block-rules';
@@ -159,13 +159,7 @@ export async function refuseBlockEdit(
     canAdminister(callerRole),
   );
   if (rule) return { success: false, ...rule };
-  // A removed break can stop the work that starts at its end. The sentences of a refused clock are
-  // about a deletion, so a save says only that it cannot be.
   const shown = stampedDays.map((day) => timeOnDay(edit, day, recorded));
-  if (edit.removedIds.length > 0) {
-    const ownIds = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
-    if (brokenClock(ownIds, { recorded, kept: saved, shown })) return blockRefusal('invalid_input');
-  }
 
   for (const jobId of new Set(edit.changes.flatMap((entry) => entry.jobId ?? []))) {
     const jobRefusal = await refuseForeignJob(admin, organizationId, jobId);
@@ -173,8 +167,13 @@ export async function refuseBlockEdit(
   }
   const before = { week: shown, period: days.period(recorded) };
   const after = { week: stampedDays.map((day) => timeOnDay(edit, day, saved)), period: days.period(saved) };
-  const refusal = otherTimeRefusal(edit, before, after, newBreaks);
-  return refusal && { success: false, ...refusal };
+  const result = checkOtherTime(edit, before, after, newBreaks);
+  if ('error' in result) return { success: false, ...result };
+  // Moving a block away can restart earlier work even when no entry was removed.
+  const named = new Set([...edit.entries, ...newBreaks.flat()].map(({ id }) => id));
+  const ownIds = result.ownIds.intersection(named);
+  const clock = brokenClock(ownIds, { recorded, kept: saved, shown, entered });
+  return clock ? blockRefusal('invalid_input') : null;
 }
 
 /** The start of the block that the calendar shows with exactly the named entries now, if it still shows one. */
@@ -225,7 +224,7 @@ export async function planBlockDeletion(
   if (!keepsOtherWork(deletion, startId, { recorded: counted, kept: entered.counted(kept) }))
     return blockRefusal('stale_version');
   const shown = stampedDays.map((day) => timeOnDay(named, day, recorded));
-  const clock = brokenClock(namedIds, { recorded, kept, shown });
+  const clock = brokenClock(namedIds, { recorded, kept, shown, entered });
   if (clock) return { success: false, ...clock };
 
   const writtenIds = new Set([...deletion.changes.map(({ id }) => id), ...deletion.removedIds]);

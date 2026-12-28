@@ -17,58 +17,58 @@ export type DocumentFolderCreation = ReturnType<typeof useDocumentFolderCreation
  * dialog creates folders where the user is browsing).
  */
 export function useDocumentFolderCreation({
+  organizationId,
   currentFolderId,
   isTrashView,
 }: {
+  organizationId: string;
   currentFolderId: string | null;
   isTrashView: boolean;
 }) {
   const createFolder = useServerAction(createDocumentFolder);
-  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [target, setTarget] = useState<{
+    parentFolderId: string | null;
+    expectedOrganizationId: string;
+  } | null>(null);
   const [folderName, setFolderName] = useState('');
   const [folderError, setFolderError] = useState<string | null>(null);
-  const [folderDialogParentFolderId, setFolderDialogParentFolderId] = useState<string | null | undefined>(
-    undefined,
-  );
 
   function handleCreateFolder() {
-    if (isTrashView) return;
+    if (isTrashView || !target) return;
     const name = folderName.trim();
     if (!name) {
       setFolderError(FOLDER_NAME_REQUIRED_MESSAGE);
       focusFirstInvalidField({ [FOLDER_NAME_INPUT_ID]: FOLDER_NAME_REQUIRED_MESSAGE });
       return;
     }
-    const parentFolderId =
-      folderDialogParentFolderId === undefined ? currentFolderId : folderDialogParentFolderId;
-
     const folderFailure = 'Der Ordner konnte nicht erstellt werden.';
     setFolderError(null);
     void createFolder
-      .run({ name, parentFolderId })
+      .run({ name, ...target })
       .then((result) => {
         if (!result.success) {
-          setFolderError(folderFailure);
+          setFolderError(
+            result.error === 'organization_changed'
+              ? 'Inzwischen ist eine andere Organisation aktiv. Lade die Seite neu.'
+              : folderFailure,
+          );
           return;
         }
         setFolderName('');
-        setFolderDialogOpen(false);
-        setFolderDialogParentFolderId(undefined);
+        setTarget(null);
       })
       .catch(() => setFolderError(folderFailure));
   }
 
   function openCreateFolderDialog(parentFolderId: string | null = currentFolderId) {
-    setFolderDialogParentFolderId(parentFolderId);
+    setTarget({ parentFolderId, expectedOrganizationId: organizationId });
     setFolderName('');
     setFolderError(null);
-    setFolderDialogOpen(true);
   }
 
   function handleFolderDialogOpenChange(open: boolean) {
-    setFolderDialogOpen(open);
     if (open) return;
-    setFolderDialogParentFolderId(undefined);
+    setTarget(null);
     setFolderName('');
     setFolderError(null);
   }
@@ -78,7 +78,7 @@ export function useDocumentFolderCreation({
   }
 
   return {
-    folderDialogOpen,
+    folderDialogOpen: target !== null,
     folderName,
     setFolderName,
     folderError,
