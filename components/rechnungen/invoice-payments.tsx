@@ -4,7 +4,7 @@ import { Euro, Undo2 } from 'lucide-react';
 import { use, useState } from 'react';
 import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { ReversePaymentDialog, entryTitles } from './reverse-payment-dialog';
-import { ListResultRow } from '@/components/shared/list-rows';
+import { PaymentRow } from './invoice-payment-row';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { Section } from '@/components/shared/section';
@@ -142,18 +142,19 @@ type Entry = InvoicePayments['entries'][number];
 function author(name: string | null) {
   return name ? ' von ' + name : '';
 }
-function PaymentRow({ entry, reverse }: { entry: Entry; reverse: (() => void) | null }) {
+function renderPayment(entry: Entry, reverse: (() => void) | null) {
   const undo = entry.reversal;
   return (
-    <ListResultRow
+    <PaymentRow
+      key={entry.id}
       title={entryTitles[entry.kind]}
-      actions={
+      menu={
         !undo &&
         reverse && (
           <RowActionsMenu actions={[{ label: 'Zurücknehmen', icon: <Undo2 />, onSelect: reverse }]} />
         )
       }
-      status={
+      amount={
         <span className={undo ? 'text-muted-foreground' : 'font-semibold'}>{money(entry.amountCents)}</span>
       }
       meta={
@@ -204,12 +205,8 @@ export function PaymentSection(props: Props & { deliveries: Promise<InvoiceDeliv
               ? {
                   kind: 'ready',
                   content: (
-                    <ul>
-                      {entries.map((entry) => (
-                        <li key={entry.id}>
-                          <PaymentRow entry={entry} reverse={data ? () => select(entry) : null} />
-                        </li>
-                      ))}
+                    <ul className="divide-y">
+                      {entries.map((entry) => renderPayment(entry, data ? () => select(entry) : null))}
                     </ul>
                   ),
                 }

@@ -2,7 +2,7 @@
 
 import { Euro, Phone, FileCheck2, FilePenLine, Mail, Stamp } from 'lucide-react';
 
-import { ListResultFrame } from '@/components/shared/list-result-frame';
+import { PaymentRow } from './invoice-payment-row';
 import { DeliveryRowSkeleton } from '@/components/delivery/delivery-row-skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
@@ -41,10 +41,8 @@ export function PaymentSectionSkeleton() {
       state={{
         kind: 'loading',
         skeleton: (
-          <ul>
-            <li>
-              <ListResultFrame title="" loading meta="Datum" actions />
-            </li>
+          <ul className="divide-y">
+            <PaymentRow loading />
           </ul>
         ),
       }}

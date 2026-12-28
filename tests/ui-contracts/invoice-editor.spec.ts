@@ -1041,6 +1041,9 @@ for (const width of [375, 768, 1280]) {
     await expect(row).toContainText('Zurückgenommen am 26.11.2037 von Nina Muster: Falsche Rechnung');
     await expect(trigger).toHaveCount(0);
     await expect(section.getByRole('button', { name: 'Aktionen öffnen' })).toHaveCount(2);
+    const right = (amount: string) =>
+      section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
+    expect(await right('100,00 €')).toBe(await right('7,00 €'));
   });
   test(
     'the issued payment and reversal dialogs keep keyboard focus and axe at ' + width,
