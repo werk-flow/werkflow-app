@@ -51,7 +51,10 @@ github_list() {
       # Filtered searches can be truncated. Count actual rows, even on short pages.
       if ! items="$(jq -cs --arg key "$key" '
         [.[][$key][]] as $rows
-        | if all(.[]; .total_count == ($rows | length)) then $rows[] else error("incomplete") end
+        | if all(.[]; .total_count == ($rows | length))
+            and all($rows[]; .id | type == "number" and . > 0 and floor == .)
+            and ($rows | unique_by(.id) | length) == ($rows | length)
+          then $rows[] else error("incomplete or duplicate rows") end
       ' "$work/pages")"; then
         echo "::error::GitHub returned an incomplete ${key} list for ${path}." >&2
         rm -rf "$work"
@@ -81,7 +84,7 @@ full_runs() {
   github_list "$1" workflow_runs | jq -rs '
     .[] | if (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
       and (.path | type == "string") and (.event | type == "string")
-      and (.head_branch | type == "string") and (.id | type == "number" and . > 0 and floor == .)
+      and (.head_branch | type == "string")
     then select(.head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch")
       and (.path == ".github/workflows/nightly.yml" or .path == ".github/workflows/release.yml"
         or .path == ".github/workflows/main-full-run.yml"))

@@ -63,6 +63,7 @@ function actionsChecks(
       total_count,
       jobs: jobs.map((job, attempt) => ({
         name: 'Full run / Check',
+        id: attempt + 1,
         run_attempt: attempt + 1,
         status: 'completed',
         head_sha,
@@ -173,6 +174,7 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
       total_count: 2,
       jobs: [
         {
+          id: 2,
           run_attempt: 2,
           name: 'Full run / Check',
           head_sha: '@commit',
@@ -345,7 +347,7 @@ test('an incomplete list stops the gate even after a short intermediate page', (
     join(stub, 'jobs.2.json'),
     JSON.stringify({
       total_count: 101,
-      jobs: [{ name: 'Alert', run_attempt: 1, head_sha: '@commit' }],
+      jobs: [{ id: 2, name: 'Alert', run_attempt: 1, head_sha: '@commit' }],
     }),
   );
   expectStopped(decide(), 'incomplete jobs list');
@@ -358,7 +360,7 @@ test('a valid final workflow row cannot mask an earlier decoding error', () => {
     path,
     readFileSync(path, 'utf8').replace(
       '"total_count":1,"workflow_runs":[',
-      '"total_count":2,"workflow_runs":[{},',
+      '"total_count":2,"workflow_runs":[{"id":2},',
     ),
   );
   expectStopped(decide(), 'malformed workflow run');
@@ -380,4 +382,18 @@ test('a cancelled attempt without Check blocks an older pass but yields to a lat
   expect(decide().outputs).toContain('red_run=1');
   actionsChecks([cancelled, { conclusion: 'success', completed_at: '2026-11-21T10:00:00Z' }]);
   expect(decide().outputs).toContain('verified=true');
+});
+
+test('a repeated page cannot supply a missing job or workflow even with the declared count', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
+  for (const [file, key] of [
+    ['jobs', 'jobs'],
+    ['runs', 'workflow_runs'],
+  ] as const) {
+    const path = join(stub, `${file}.json`);
+    const page = readFileSync(path, 'utf8').replace('"total_count":1', '"total_count":2');
+    writeFileSync(path, page);
+    writeFileSync(join(stub, `${file}.2.json`), page);
+    expectStopped(decide(), `incomplete ${key} list`);
+  }
 });

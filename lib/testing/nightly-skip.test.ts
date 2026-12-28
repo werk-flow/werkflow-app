@@ -50,6 +50,7 @@ function actionsRun(run: ActionsRun, completed_at: string, failureAt?: string) {
   );
   const job = {
     name: 'Full run / Check',
+    id: 1,
     run_attempt: 1,
     status: 'completed',
     head_sha: run.job_sha ?? head_sha,
@@ -58,7 +59,7 @@ function actionsRun(run: ActionsRun, completed_at: string, failureAt?: string) {
     html_url: 'https://github.test/1',
   };
   const jobs = [job];
-  if (failureAt) jobs.push({ ...job, run_attempt: 2, conclusion: 'failure', completed_at: failureAt });
+  if (failureAt) jobs.push({ ...job, id: 2, run_attempt: 2, conclusion: 'failure', completed_at: failureAt });
   writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ total_count: jobs.length, jobs }));
 }
 

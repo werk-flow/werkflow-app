@@ -47,6 +47,7 @@ function indexRuns(...runs: [string, string][]) {
     const id = i + 1;
     const job = {
       name: 'Full run / Check',
+      id,
       run_attempt: 1,
       head_sha,
       html_url: `https://github.test/${id}`,
@@ -197,13 +198,21 @@ test('only selection can rescue a failed suite, and all later jobs use the selec
 test('rollback reads the selected migration attempt even when the run started on a newer commit', () => {
   git('remote', 'add', 'origin', stub);
   git('tag', '-f', 'prod-migrations-attempt', later);
+  const output = join(stub, 'output');
   const applied = () =>
     spawnSync('bash', [resolve(import.meta.dir, '../../.github/scripts/prod-migrations-commit.sh')], {
       cwd: stub,
       encoding: 'utf8',
-      env: { NODE_ENV: 'test', PATH: `${stub}:${process.env.PATH}`, GH_REPO: 'owner/repo' },
+      env: {
+        NODE_ENV: 'test',
+        PATH: `${stub}:${process.env.PATH}`,
+        GITHUB_OUTPUT: output,
+        GH_REPO: 'owner/repo',
+      },
     });
-  expect(applied().stdout).toContain(`applied=${later}`);
+  const result = applied();
+  expect(result.status, result.stderr).toBe(0);
+  expect(readFileSync(output, 'utf8').trim()).toBe(`applied=${later}`);
   git('tag', '-d', 'prod-migrations-attempt');
   writeFileSync(join(stub, 'gh'), '#!/usr/bin/env bash\nexit 0\n');
   chmodSync(join(stub, 'gh'), 0o755);

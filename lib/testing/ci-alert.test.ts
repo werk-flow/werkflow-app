@@ -534,6 +534,7 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: ob
   writeJobs([
     {
       name: 'Full run / Check',
+      id: 11,
       run_attempt: 1,
       head_sha: '@commit',
       status: 'completed',
