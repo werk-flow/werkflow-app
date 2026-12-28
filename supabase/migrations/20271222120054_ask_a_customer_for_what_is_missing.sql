@@ -583,14 +583,20 @@ begin
   where file.organization_id = p_organization_id and file.case_id = v_case.id and file.id = unsent.id;
   update public.photo_case_rounds round set answered_at = now(), answer = p_answer
   where round.organization_id = p_organization_id and round.id = p_round_id;
-  delete from public.photo_case_files file
-  where file.organization_id = p_organization_id and file.case_id = v_case.id
-    and file.document_id is null and file.round_id is null
-    and not exists (
-      select 1 from public.photo_case_rounds round
-      where round.organization_id = p_organization_id and round.case_id = v_case.id
-        and round.ended_at is null and round.answered_at is null
-    );
+  -- A retry through an older link must not put a discarded photo back in a later request.
+  with discarded as (
+    delete from public.photo_case_files file
+    where file.organization_id = p_organization_id and file.case_id = v_case.id
+      and file.document_id is null and file.round_id is null
+      and not exists (
+        select 1 from public.photo_case_rounds round
+        where round.organization_id = p_organization_id and round.case_id = v_case.id
+          and round.ended_at is null and round.answered_at is null
+      )
+    returning file.case_id, file.organization_id, file.id
+  )
+  insert into app_private.photo_case_removals (case_id, organization_id, file_id)
+  select discarded.case_id, discarded.organization_id, discarded.id from discarded;
   perform app_private.file_photo_case_photos(v_case, 'nachgereicht', v_request.id, v_request.request_number);
 
   select entry.* into v_entry from public.work_request_entries entry

@@ -161,8 +161,6 @@ const READS: Readonly<Record<string, PhotoCaseDetail | null>> = {
     },
   },
   asked,
-  'asked-one-photo': { ...asked, stage: 'fotos', unsentPhotos: 1 },
-  'asked-photos': { ...asked, stage: 'fotos', unsentPhotos: 2 },
   'asked-due': { ...asked, stage: 'gesendet', reminderDue: true },
   'asked-by-another': {
     ...asked,
