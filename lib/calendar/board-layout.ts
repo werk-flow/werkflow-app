@@ -16,7 +16,7 @@ export type BoardColumn = {
   isToday: boolean;
 };
 
-export const DEFAULT_BOARD_DENSITY = 'comfortable';
+export const DEFAULT_BOARD_DENSITY = 'compact';
 
 export const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 

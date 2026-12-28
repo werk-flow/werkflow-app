@@ -2,7 +2,7 @@ import 'server-only';
 
 // The first reads of the Aufgaben derivation, answered in one call
 // (read_attention_first_sets, migration
-// 20271222120010_read_the_first_sets_of_aufgaben_in_one_call.sql): what waits
+// 20271222120102_read_open_attention_work.sql): what waits
 // for the caller, and whether anything waits where only an owning domain's
 // loader may say what. `./actions` reads it once per derivation and hands it
 // to every derivation, so a derivation sends a request of its own only while
@@ -12,6 +12,7 @@ import { logReadFailure } from '@/lib/data/read-request-cache';
 import type { ActionContext } from '@/lib/org/action-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { isJsonRecord } from '@/lib/supabase/json';
 import { LIST_ROW_CAP } from '@/lib/supabase/query-batches';
 import { openAbsencesSchema, readOpenAbsences } from '@/lib/vacation/server';
 import { uuidSchema } from '@/lib/validation/uuid';
@@ -27,7 +28,7 @@ import { refusedPhoneSetSchema } from './refused-phone-tasks';
 import { visitReportSetSchema } from './visit-report-tasks';
 
 const enums = Constants.public.Enums;
-/** Each set holds at most LIST_ROW_CAP + 1 rows; one more than the cap is an overflow and fails the read. */
+/** Each set holds at most LIST_ROW_CAP + 1 rows; one more than the cap is an overflow and fails that set. */
 const setOf = <Row extends z.ZodType>(row: Row) => z.array(row).max(LIST_ROW_CAP);
 
 const approvalsSchema = z.object({
@@ -206,12 +207,50 @@ export type OpenProposalRow = OfficeFirstSets['access_proposals'][number];
 export type AttentionFirstSets = z.infer<typeof personSetsSchema> & {
   /** What only the office works on; null for everyone else. */
   office: OfficeFirstSets | null;
+  missingSets: string[];
 };
 
 /** How far ahead an open follow-up already is a task. */
 const FOLLOW_UP_WINDOW_DAYS = 90;
 
-/** The caller's first sets on the Berlin day `today`, or null when the read failed, a part is malformed or a set overflows. */
+// Identity and the presence of the approval branch gate access. Never guess them.
+// Drop a broken set in full, including the rows that happened to parse, and
+// validate the remaining answer. Keep dependent work out when its rule is missing.
+function parseFirstSets(data: unknown, isOffice: boolean): AttentionFirstSets | null {
+  const person = personSetsSchema.safeParse(data);
+  const office = isOffice ? officeSetsSchema.safeParse(data) : null;
+  if (person.success && !office?.error)
+    return { ...person.data, office: office?.data ?? null, missingSets: [] };
+  logReadFailure('Incomplete attention sets', person.error ?? office?.error);
+  if (!isJsonRecord(data)) return null;
+  const remaining = { ...data };
+  const approvals = isJsonRecord(data.approvals) ? { ...data.approvals } : null;
+  const missing = new Set<string>();
+  for (const {
+    path: [key, nested],
+  } of [...(person.error?.issues ?? []), ...(office?.error?.issues ?? [])]) {
+    const field = key === 'approvals' ? nested : key;
+    if (typeof field !== 'string' || field === 'own_record_id') return null;
+    const target = key === 'approvals' ? approvals : remaining;
+    if (!target) return null;
+    missing.add(field);
+    if (field === 'manager_user_ids') remaining.follow_ups = [];
+    if (field === 'maintenance_lookahead_days') {
+      remaining.configured_due_maintenance = [];
+      remaining.maintenance_lookahead_days = 14;
+    } else if (field === 'open_absences') {
+      remaining.open_absences = { vacations: [], leaverWindows: [] };
+    } else {
+      target[field] = field.endsWith('_wait') ? false : [];
+    }
+  }
+  if (approvals) remaining.approvals = approvals;
+  const partial = personSetsSchema.safeParse(remaining);
+  const partialOffice = isOffice ? officeSetsSchema.safeParse(remaining) : null;
+  if (!partial.success || partialOffice?.error) return null;
+  return { ...partial.data, office: partialOffice?.data ?? null, missingSets: [...missing] };
+}
+
 export async function readAttentionFirstSets(
   context: ActionContext,
   today: string,
@@ -228,15 +267,13 @@ export async function readAttentionFirstSets(
     p_follow_ups_until: followUpsUntil.toISOString(),
     p_limit: LIST_ROW_CAP,
   });
-  const person = personSetsSchema.safeParse(data);
-  const office = isOffice ? officeSetsSchema.safeParse(data) : null;
-  const failure = error ?? person.error ?? office?.error;
-  if (failure || !person.success) {
-    logReadFailure('Failed to load the first sets of the attention derivation', failure);
+  if (error) {
+    logReadFailure('Failed to load the first sets of the attention derivation', error);
     return null;
   }
-  // The vacation queue asks for the same open absences while a request waits.
-  if (office?.data)
-    readOpenAbsences.provide({ data: office.data.open_absences, error: null }, context.orgId, today);
-  return { ...person.data, office: office?.data ?? null };
+  const first = parseFirstSets(data, isOffice);
+  // Only a complete absence list may answer the vacation queue's read.
+  if (first?.office && !first.missingSets.includes('open_absences'))
+    readOpenAbsences.provide({ data: first.office.open_absences, error: null }, context.orgId, today);
+  return first;
 }

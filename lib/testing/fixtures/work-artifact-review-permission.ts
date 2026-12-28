@@ -36,6 +36,7 @@ const plannedExit = '2099-12-31';
 
 /** The action's own refusal, or `database` where only the database function refuses. */
 type Refusal =
+  | 'work_artifact_not_found'
   | 'not_responsible'
   | 'self_approval_not_allowed'
   | 'work_artifact_author_not_active'
@@ -223,13 +224,12 @@ const cases: ReviewCase[] = [
     refusal: null,
   },
   {
-    // The database lets a holder review only work they can open themselves.
     name: 'named holder who only leads the work, Arbeitsbericht',
     caller: 'employee',
     author: 'employee',
     namedHolder: 'caller',
     leadsWork: true,
-    refusal: 'database',
+    refusal: 'not_responsible',
   },
   // A planned exit takes the approval from nobody before its date (supabase/tests/work_artifact_approver_exit.sql).
   {
@@ -566,6 +566,46 @@ const review = (
 const recordCalls = () => world.rpcCalls.filter((call) => call.name === 'record_work_artifact_action').length;
 const missing = { success: false, error: 'work_artifact_not_found' };
 
+// Without access to the work, every review step stops before the revision or its author matters.
+const other = artifactRows({
+  artifact: crypto.randomUUID(),
+  revision: crypto.randomUUID(),
+  job: jobId,
+  organization: ORGANIZATION_A,
+})(authorId, 'work_report', 'submitted');
+seed({
+  name: 'unassigned holder',
+  caller: 'employee',
+  namedHolder: 'caller',
+  author: 'buero',
+  refusal: 'work_artifact_not_found',
+});
+world.tables.work_artifacts?.push(other.artifact);
+world.tables.work_artifact_revisions?.push(other.revision);
+for (const step of REVIEW_STEPS) {
+  for (const id of [revisionId, crypto.randomUUID(), foreignRevisionId, other.revision.id])
+    assert.deepEqual(await review({ artifactId, revisionId: id }, step), missing, step);
+}
+world.failingTables.add('work_artifact_revisions');
+assert.deepEqual(await review({ artifactId, revisionId }, 'internal_approved'), missing);
+world.failingTables.delete('work_artifact_revisions');
+assert.equal(recordCalls(), 0, 'a review without work access reached the write');
+
+// Even a reviewer who can open both records must name the revision of the requested one.
+world.tables.job_assignments = [{ organization_id: ORGANIZATION_A, job_id: jobId, user_id: CALLER_ID }];
+embedWorkAccess(world);
+assert.deepEqual(await review({ artifactId, revisionId: other.revision.id }, 'internal_approved'), missing);
+assert.equal(recordCalls(), 0, 'a mismatched review reached the write');
+
+// An assignment still leaves a coworker's internal draft private.
+other.artifact.status = 'draft';
+other.revision.visibility = 'internal_only';
+assert.deepEqual(
+  await review({ artifactId: other.artifact.id, revisionId: other.revision.id }, 'internal_approved'),
+  missing,
+);
+assert.equal(recordCalls(), 0, 'a hidden draft reached the write');
+
 for (const reviewCase of cases) {
   const { name, refusal } = reviewCase;
   seed(reviewCase);
@@ -611,6 +651,16 @@ for (const reviewCase of cases) {
 
 // A permission that cannot be read is a failed read, never „may not review“.
 seed({ name: 'failed permission read', caller: 'buero', author: 'employee', refusal: null });
+for (const table of ['work_artifacts', 'work_artifact_revisions']) {
+  world.failingTables.add(table);
+  assert.deepEqual(
+    await review({ artifactId, revisionId }, 'internal_approved'),
+    { success: false, error: 'load_failed' },
+    table,
+  );
+  world.failingTables.delete(table);
+}
+assert.equal(recordCalls(), 0, 'a failed read reached the write');
 for (const table of ['organization_members', 'organization_responsibility_configurations']) {
   world.failingTables.add(table);
   assert.deepEqual(

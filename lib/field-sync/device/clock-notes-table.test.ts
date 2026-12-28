@@ -220,7 +220,7 @@ async function isolatedTests(): Promise<void> {
                 const remove = async (shown: ClockDeviceView['events'], reason: 'filed' | 'deleted') => {
                   const named = shown.map(({ operationId }) => operationId);
                   if (reason === 'deleted' || chain === 'ordinary') for (const id of named) settled.add(id);
-                  await removeShownTimeEvents(WORKER, named, CLOCKED_OUT, reason);
+                  await removeShownTimeEvents(WORKER, named, CLOCKED_OUT, reason, null);
                 };
                 const nothingLost = async (): Promise<void> => {
                   const phone = await held();
@@ -236,7 +236,7 @@ async function isolatedTests(): Promise<void> {
                   expect(covered.filter(({ status }) => status === 'unreadable')).toEqual([]);
                   await remove(covered, 'filed');
                   // The storage keeps the record even from a request that names it.
-                  if (record) await removeShownTimeEvents(WORKER, [record], CLOCKED_OUT, 'filed');
+                  if (record) await removeShownTimeEvents(WORKER, [record], CLOCKED_OUT, 'filed', null);
                 } else if (step === 'deleted') {
                   await remove(deletionScope(asked), 'deleted');
                   // A record is settled first, also by a question that named it with the notes.
@@ -317,7 +317,7 @@ async function isolatedTests(): Promise<void> {
           const named = shown.events.map(({ operationId }) => operationId);
           // With Web Locks the open call keeps its tap, and the notes with it.
           expect(named).toHaveLength(locks === 'Web Locks' ? 1 : 2);
-          if (note === 'is deleted') await removeShownTimeEvents(WORKER, named, CLOCKED_OUT, 'deleted');
+          if (note === 'is deleted') await removeShownTimeEvents(WORKER, named, CLOCKED_OUT, 'deleted', null);
 
           fail();
           expect(await calling).toMatchObject({ kept: true });

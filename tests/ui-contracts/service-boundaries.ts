@@ -44,6 +44,12 @@ export function initializeServiceBoundaries(): void {
   };
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      if (
+        window.uiContractFixture === 'incoming-invoices' &&
+        input === '/api/eingangsrechnungen' &&
+        init?.method === 'POST'
+      )
+        return browserFetch(input, init);
       // Billing contracts answer the real background reader at the HTTP boundary.
       if (
         window.uiContractFixture.startsWith('maintenance-billing') &&
@@ -276,5 +282,7 @@ export function usePathname(): string {
 }
 
 export function useSearchParams(): URLSearchParams {
-  return new URLSearchParams();
+  return new URLSearchParams(
+    typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
+  );
 }

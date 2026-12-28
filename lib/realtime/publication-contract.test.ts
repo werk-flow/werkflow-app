@@ -19,7 +19,7 @@ const tables: PublishedTableState[] = REALTIME_PUBLISHED_TABLES.map((tablename) 
   deletion_trigger_valid:
     tablename !== REALTIME_DELETION_TABLE &&
     !OWN_USER_REALTIME_TABLES.some((table) => String(table) === tablename),
-  organization_id_selectable: tablename !== 'profiles',
+  organization_id_selectable: true,
   transaction_stamp_valid: true,
 }));
 test('requires every business table trigger and the dedicated transport table', () => {
@@ -61,14 +61,14 @@ test('a table listed as transaction-stamped needs its updated_at default and tri
   expect(validateRealtimePublication(unlisted, [flags])).toEqual([]);
 });
 
-test('only the released app still subscribes to profiles', () => {
+test('profiles stays published for older tabs but no view listens to it', () => {
   expect(REALTIME_PUBLISHED_TABLES).toContain('profiles');
   expect(REALTIME_TABLES).not.toContain('profiles');
   expect(REALTIME_TABLES).toContain('profile_signals');
 });
 
 test('every subscription needs an organization_id that authenticated can select', () => {
-  for (const name of ['jobs', REALTIME_DELETION_TABLE]) {
+  for (const name of REALTIME_PUBLISHED_TABLES) {
     const unreadable = tables.map((table) =>
       table.tablename === name ? { ...table, organization_id_selectable: false } : table,
     );

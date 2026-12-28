@@ -16,10 +16,8 @@ import type { WorkArtifactSummary } from '@/lib/work-artifacts/types';
 import { useRealtimeEvent } from '@/components/realtime/realtime-provider';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import {
-  calculateProjectProgress,
-  calculateTrafficLight,
+  deriveProjectStatus,
   countProjectJobs,
-  projectStatusByJobs,
   type Project,
   type Client,
   type Job,
@@ -185,12 +183,9 @@ function useProjectDetailState({
   const { artifactEvidenceRequirements, artifactInstructionOptions, artifactTimeEntryOptions } =
     useProjectArtifactOptions(instructionItems, projectTimeEntries);
 
-  const completedCount = liveJobs.filter((j) => j.status === 'fertig').length;
-  const inProgressCount = liveJobs.filter((j) => j.status === 'in_bearbeitung').length;
-  const parkedCount = liveJobs.filter((j) => j.status === 'geparkt').length;
-
-  const serverStatus = isAdminOrManager ? null : derivedStatus;
-  const liveDerivedStatus = useLiveDerivedStatus(liveProject, liveJobs, serverStatus);
+  const counts = useMemo(() => countProjectJobs(liveJobs), [liveJobs]);
+  // An employee holds only their own jobs. Keep the server's project-wide status.
+  const liveDerivedStatus = isAdminOrManager ? deriveProjectStatus(liveProject, counts) : derivedStatus;
 
   return {
     liveProject,
@@ -206,34 +201,12 @@ function useProjectDetailState({
     artifactEvidenceRequirements,
     artifactInstructionOptions,
     artifactTimeEntryOptions,
-    completedCount,
-    inProgressCount,
-    parkedCount,
-    progressJobCounts: isAdminOrManager
-      ? { completed: completedCount, inProgress: inProgressCount, total: liveJobs.length }
-      : null,
+    completedCount: counts.completedJobCount,
+    inProgressCount: counts.inProgressJobCount,
+    parkedCount: counts.parkedJobCount,
+    progressJobCounts: isAdminOrManager && counts.jobCount > 0 ? counts : null,
     liveDerivedStatus,
   };
-}
-
-/**
- * A manager's status follows the live project and jobs. An employee's job list
- * holds only their own jobs, so the server's status, which covers every job, stays.
- */
-function useLiveDerivedStatus(
-  liveProject: Project,
-  liveJobs: Job[],
-  serverStatus: DerivedProjectStatus | null,
-): DerivedProjectStatus {
-  return useMemo(
-    () =>
-      serverStatus ?? {
-        statusByJobs: projectStatusByJobs(countProjectJobs(liveJobs)),
-        progress: calculateProjectProgress(liveJobs),
-        trafficLight: calculateTrafficLight(liveProject, liveJobs),
-      },
-    [liveJobs, liveProject, serverStatus],
-  );
 }
 
 type ProjectDetailState = ReturnType<typeof useProjectDetailState>;

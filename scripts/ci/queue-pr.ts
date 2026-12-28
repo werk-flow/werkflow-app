@@ -49,6 +49,7 @@ async function readQueue() {
           }),
           mergeQueue: z.object({
             entries: z.object({
+              totalCount: z.number(),
               nodes: z.array(
                 z.object({
                   headCommit: z
@@ -74,7 +75,7 @@ async function readQueue() {
               id state isDraft baseRefName stack { size } headRefOid changedFiles mergeQueueEntry { position }
             }
             mergeQueue(branch: "main") {
-              entries(first: 1) { nodes { headCommit { checkSuites(first: 1) { nodes { createdAt } } } } }
+              entries(first: 1) { totalCount nodes { headCommit { checkSuites(first: 1) { nodes { createdAt } } } } }
             }
           }
         }`,
@@ -87,13 +88,18 @@ async function readQueue() {
     .parse(read('api', '--paginate', '--slurp', `repos/${REPOSITORY}/pulls/${number}/files?per_page=100`))
     .flat();
   const queuePosition = pull.mergeQueueEntry?.position;
+  const entriesAhead = queuePosition === undefined ? mergeQueue.entries.totalCount : queuePosition - 1;
   const stacked = pull.stack !== null;
   return {
     pull,
     headRefOid: pull.headRefOid,
     queuePosition,
     stacked,
-    decision: queueDecision({ ...pull, stacked, files, queuePosition }, await readScan(), values.reason),
+    decision: queueDecision(
+      { ...pull, stacked, files, queuePosition, entriesAhead },
+      await readScan(),
+      values.reason,
+    ),
     // GitHub creates the check suites of a queue entry when its build starts.
     frontBuildStartedAt: mergeQueue.entries.nodes[0]?.headCommit?.checkSuites.nodes[0]?.createdAt,
   };
@@ -147,7 +153,7 @@ if (decision.kind === 'refuse') {
       '-R',
       REPOSITORY,
     );
-  console.info(`#${number} ${stacked ? 'is stacked' : 'diff may affect the build'}, ordinary place.`);
+  console.info(`#${number} takes its ordinary place.`);
 } else {
   // The reason goes first, so a jump never lacks one, whatever fails after it.
   if (decision.reason)

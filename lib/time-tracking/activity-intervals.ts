@@ -108,6 +108,7 @@ export function jobTimePairs(
     const at = (role: string, timestamp: string): TimeEntry => ({
       ...start,
       id: `job-${role}:${start.id}`,
+      isRunning: undefined,
       timestamp,
     });
     if (interval.state === 'closed') {
@@ -124,6 +125,8 @@ export function jobTimePairs(
       const { canonicalSegmentId } = isCutOnly ? end : own;
       return [start, { ...own, canonicalSegmentId, status, entryType: 'clock_out' }];
     }
+    // A correction of running work keeps its segment id but loses the running marker.
+    if (runningIds.has(start.canonicalSegmentId ?? '')) start.isRunning = true;
     const next = interval.state === 'unclosed' ? interval.supersededBy : null;
     if (!next || next.jobId === jobId) return [start];
     const marker = { ...at('superseded', next.timestamp), jobId: null };

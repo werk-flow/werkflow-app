@@ -92,7 +92,20 @@ test('only the report may write issues and read runs, and it holds no secret', (
   expect(JSON.stringify(staging.at('jobs', 'alert'))).not.toContain('secrets.');
   for (const job of ['migrate', 'deploy', 'security'])
     expect(staging.at('jobs', job, 'permissions'), job).toBeUndefined();
-  expect(Object.keys(Object(staging.at('jobs')))).toEqual(['migrate', 'deploy', 'security', 'alert']);
+  expect(Object.keys(Object(staging.at('jobs')))).toEqual([
+    'migrate',
+    'deploy',
+    'phone',
+    'security',
+    'alert',
+  ]);
+  const phone = readWorkflow('phone-update.yml');
+  expect(staging.at('jobs', 'phone', 'uses')).toBe('./.github/workflows/phone-update.yml');
+  expect(staging.at('jobs', 'phone', 'permissions')).toEqual(staging.at('jobs', 'alert', 'permissions'));
+  expect(phone.at('jobs', 'alert', 'permissions')).toEqual(staging.at('jobs', 'alert', 'permissions'));
+  expect(JSON.stringify(phone.at('jobs', 'alert'))).not.toContain('secrets.');
+  for (const job of ['export', 'publish'])
+    expect(phone.at('jobs', job, 'permissions')).toEqual({ contents: 'read' });
 });
 
 // The check itself, run as the job runs it: a copy of its sparse checkout, no dependency installed.
