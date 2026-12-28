@@ -10,13 +10,13 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
-export function AufgabenListSkeleton() {
+export function AufgabenListSkeleton({ fieldWorker }: { fieldWorker: boolean }) {
   const desktop = useMediaQuery('(min-width: 80rem)');
   return (
     <ListPageSplit
       tabs={<TaskTabs desktop={desktop} loading />}
-      filters={<AreaTabs loading />}
-      phoneFilter={<ButtonSkeleton variant="outline">Bereich: Alle</ButtonSkeleton>}
+      filters={!fieldWorker && <AreaTabs loading />}
+      phoneFilter={!fieldWorker && <ButtonSkeleton variant="outline">Bereich: Alle</ButtonSkeleton>}
       results={{
         kind: 'loading',
         skeleton: (
@@ -33,10 +33,10 @@ export function AufgabenListSkeleton() {
             loading
             heading={null}
             title=""
-            meta={<ButtonSkeleton size="sm">Zur Prüfung</ButtonSkeleton>}
+            meta={!fieldWorker && <ButtonSkeleton size="sm">Zur Prüfung</ButtonSkeleton>}
             facts={<SkeletonList count={1} variant="record" />}
           >
-            <ButtonSkeleton>Zur Zeiterfassung</ButtonSkeleton>
+            <ButtonSkeleton>{fieldWorker ? 'Öffnen' : 'Zur Zeiterfassung'}</ButtonSkeleton>
           </ListPreview>
         )
       }
@@ -44,28 +44,25 @@ export function AufgabenListSkeleton() {
     />
   );
 }
-export function useHideTaskSummary(count?: number) {
-  const { switchTarget } = useOrganization();
+export function useTaskLayout(count?: number) {
+  const { activeOrg, switchTarget } = useOrganization();
   const { approvalsCount } = useAttentionCounts();
   const wide = useMediaQuery('(min-width: 48rem)');
   // During a switch the badge still belongs to the organization being left.
   const pendingCount = switchTarget ? 0 : approvalsCount;
-  return !wide && (count ?? pendingCount) === 0;
-}
-
-export function PhoneSummarySkeleton() {
-  return <ButtonSkeleton size="nav">Zur Prüfung</ButtonSkeleton>;
+  const fieldWorker = (switchTarget ?? activeOrg)?.role === 'employee';
+  const hide = !fieldWorker && !wide && (count ?? pendingCount) === 0;
+  const phonePlaceholder = hide ? undefined : fieldWorker ? null : (
+    <ButtonSkeleton size="nav">Zur Prüfung</ButtonSkeleton>
+  );
+  return { fieldWorker, hide, phonePlaceholder };
 }
 
 export function AufgabenPageSkeleton() {
-  const hide = useHideTaskSummary();
+  const { fieldWorker, hide, phonePlaceholder } = useTaskLayout();
   return (
-    <ListPageSkeleton
-      title="Aufgaben"
-      summary={hide ? undefined : null}
-      phoneSummary={hide ? undefined : <PhoneSummarySkeleton />}
-    >
-      <AufgabenListSkeleton />
+    <ListPageSkeleton title="Aufgaben" summary={hide ? undefined : null} phoneSummary={phonePlaceholder}>
+      <AufgabenListSkeleton fieldWorker={fieldWorker} />
     </ListPageSkeleton>
   );
 }
