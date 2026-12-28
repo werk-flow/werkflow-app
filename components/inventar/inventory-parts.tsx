@@ -3,7 +3,7 @@ import { Children, type ComponentProps, type ReactElement, type ReactNode } from
 
 import { Section, type RegionState } from '@/components/shared/section';
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListContentFrame } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
 import type { InventoryPageQuery } from '@/lib/inventory/list-page';
 import type { InventoryOverview } from '@/lib/inventory/types';
@@ -242,4 +242,19 @@ export function StockRow({
       {action}
     </ListRow>
   );
+}
+
+/** A named phone list matches the scroll region of the table on larger screens. */
+export function InventoryPhoneList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ListPageRows composed>
+      <ul className="divide-y" aria-label={label}>
+        {children}
+      </ul>
+    </ListPageRows>
+  );
+}
+
+export function InventoryRowDetails({ children }: { children: ReactNode }) {
+  return <div className="min-w-0 space-y-0.5 wrap-anywhere">{children}</div>;
 }
