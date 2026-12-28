@@ -103,12 +103,18 @@ export function OtherListToolbars() {
           search={search}
           results={results}
         />
-        <PageActionProvider>
-          <OffersContent
-            page={{ entries: [], total: 0, hasAnyOffer: false }}
-            query={parseOfferListQuery({})}
-          />
-        </PageActionProvider>
+        <OrganizationProvider
+          initialMemberships={[]}
+          initialActiveOrgId={null}
+          initialActiveOrgCookieNeedsSync={false}
+        >
+          <PageActionProvider>
+            <OffersContent
+              page={{ entries: [], total: 0, hasAnyOffer: false }}
+              query={parseOfferListQuery({})}
+            />
+          </PageActionProvider>
+        </OrganizationProvider>
       </main>
     </BannerProvider>
   );
