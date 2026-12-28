@@ -14,6 +14,12 @@ const text = (page: Page) => page.getByRole('textbox', { name: 'Möchten Sie etw
 const lastWrite = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.at(-1)?.input);
 const draftOf = (page: Page) => page.evaluate((key) => window.sessionStorage.getItem(key), DRAFT_KEY);
 
+/** How far „Absenden“ stands below the text field: the notice between them must not move it. */
+const sendOffset = (page: Page) =>
+  Promise.all([button(page, 'Absenden').boundingBox(), text(page).boundingBox()]).then(
+    ([send, field]) => (send?.y ?? NaN) - (field?.y ?? NaN),
+  );
+
 async function openLink(page: Page, answer: string, draft?: object): Promise<void> {
   await page.setViewportSize({ width: 375, height: 800 });
   await openContractFixture(page, 'customer-photos', {
@@ -66,8 +72,11 @@ test('„Absenden“ waits for a photo on its way, and a failed sending keeps ph
   expect(first).toMatchObject({ token: 'further', requestId: 'request', text: 'Es klebt unten.' });
   await answerHeldWrite(page, 'unavailable');
   await expect(page.getByRole('alert')).toContainText('sind aber noch da.');
+  const failedOffset = await sendOffset(page);
   await button(page, 'Absenden').click();
   await expectHeldWrite(page, 'open', 'storePhoto', 'answer', 'answer');
+  await expect(visibleText(page, 'Ihre Angaben werden gesendet.')).toBeVisible();
+  expect(await sendOffset(page)).toBe(failedOffset);
   expect(await lastWrite(page)).toEqual(first);
   await answerHeldWrite(page, null);
   await expect(heading(page, 'Alles ist angekommen')).toBeVisible();

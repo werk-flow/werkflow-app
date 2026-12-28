@@ -255,12 +255,12 @@ function SendNotice({
   return (
     <RoomFor texts={<p>{describeSendFailure('unavailable')}</p>}>
       {isPending ? (
-        <p>
+        <p className="col-start-1 row-start-1">
           {uploading ? 'Sobald die Fotos da sind, wird alles abgesendet.' : 'Ihre Angaben werden gesendet.'}{' '}
           {KEEP_OPEN}
         </p>
       ) : (
-        <ErrorText>{error}</ErrorText>
+        <ErrorText className="col-start-1 row-start-1">{error}</ErrorText>
       )}
     </RoomFor>
   );
