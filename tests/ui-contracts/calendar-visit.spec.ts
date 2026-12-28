@@ -10,7 +10,7 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   const first = card(page, 'Heizung im Dachgeschoss');
   const second = card(page, 'Zähler tauschen');
   const cell = boardCell(page, 'r1', '2026-09-08');
-  await expect(cell).toContainText('Überschneidung 10:00–11:00');
+  await expect(cell).toHaveAccessibleName(/Überschneidung 10:00–11:00/);
   await expect(first).toHaveAttribute('data-visit-family', 'problem');
   await expect(second).toHaveAttribute('data-visit-family', 'problem');
   await expect(card(page, 'Wartung')).toHaveAttribute('data-visit-family', 'waiting');
@@ -33,7 +33,10 @@ test('a time collision marks both visits, never their adjacent neighbour, and ke
   await expect(first.getByText(/Wohnungsbaugesellschaft/)).toBeVisible();
   const title = first.getByText('Heizung im Dachgeschoss kontrollieren', { exact: true });
   await expect(title).toHaveCSS('text-overflow', 'ellipsis');
-  const warning = await cell.getByText('Überschneidung 10:00–11:00').boundingBox();
+  await expect(cell.getByText('Über\u00adschnei\u00addung')).toBeVisible();
+  const interval = cell.getByText('10:00–11:00', { exact: true });
+  await expect(interval).toHaveCSS('white-space', 'nowrap');
+  const warning = await interval.boundingBox();
   const bounds = await first.boundingBox();
   if (!warning || !bounds) throw new Error('Missing collision or card');
   expect(warning.y + warning.height).toBeLessThanOrEqual(bounds.y);

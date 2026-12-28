@@ -793,8 +793,8 @@ export function CalendarDayContractFixture(): React.JSX.Element {
 const monthAnchor = new Date(2026, 5, 15, 12);
 const monthJobs = [
   visit('Monatsauftrag', 'm1', '2026-06-15', '09:00', ['r1'], ['worker']),
-  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) =>
-    visit(
+  ...['Erster', 'Zweiter', 'Dritter', 'Vierter'].map((name, index) => ({
+    ...visit(
       `${name} Termin`,
       `m-${index}`,
       '2026-06-17',
@@ -802,7 +802,10 @@ const monthJobs = [
       ['r1'],
       ['worker'],
     ),
-  ),
+    startAt: `2026-06-17T0${6 + index}:00:00Z`,
+    endAt: `2026-06-17T${String(8 + index).padStart(2, '0')}:00:00Z`,
+    estimatedDurationMinutes: 120,
+  })),
 ];
 
 export function CalendarMonthContractFixture(): React.JSX.Element {
@@ -921,6 +924,8 @@ export function CalendarMonthContractFixture(): React.JSX.Element {
                 return (
                   <MonthView
                     {...shared}
+                    boardRows={board.rows}
+                    memberUserIds={null}
                     date={date}
                     vacation={[]}
                     sickness={[]}
