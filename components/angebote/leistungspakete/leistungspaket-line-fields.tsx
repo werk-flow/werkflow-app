@@ -1,11 +1,13 @@
 'use client';
 
-import { OrderButtons } from '@/components/angebote/editor/offer-section-fields';
+import { OrderButtons } from '@/components/angebote/order-buttons';
+import { FormPair } from '@/components/shared/form-layout';
 import { Badge } from '@/components/ui/badge';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useJobEntityOptions } from '@/hooks/use-job-entity-options';
 import { formatTaxRate } from '@/lib/document-rendering/format';
 import { INVOICE_TAX_RATES } from '@/lib/invoices/types';
@@ -42,7 +44,7 @@ export function PackageLineFields({
 }) {
   const label = `Zeile ${String(props.index + 1)}`;
   return (
-    <li aria-label={label} className="space-y-3 p-3 sm:p-4">
+    <li aria-label={label} className="grid gap-4 py-4 first:pt-0">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
           {props.index + 1}
@@ -69,7 +71,7 @@ export function PackageLineFields({
 function QuantityField({ index, line, onChange, errors, disabled }: LineProps) {
   const id = packageLineFieldId(index, 'quantity');
   return (
-    <Field label="Menge" htmlFor={id} required error={errors[id]}>
+    <Field density="form" label="Menge" htmlFor={id} required error={errors[id]}>
       <Input
         inputMode="decimal"
         autoComplete="off"
@@ -93,8 +95,8 @@ function CatalogLineFields(props: LineProps & { known: JobEntityOption[] }) {
     known.filter((option) => option.value === line.entryId),
   );
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
-      <Field label={article ? 'Artikel' : 'Leistung'} htmlFor={id} required error={errors[id]}>
+    <FormPair>
+      <Field density="form" label={article ? 'Artikel' : 'Leistung'} htmlFor={id} required error={errors[id]}>
         <SearchableSelect
           id={id}
           value={line.entryId}
@@ -111,39 +113,49 @@ function CatalogLineFields(props: LineProps & { known: JobEntityOption[] }) {
         />
       </Field>
       <QuantityField {...props} />
-    </div>
+    </FormPair>
   );
 }
 
 /** A free line's own Bezeichnung, Beschreibung, quantity, unit, net price and VAT rate. */
 function FreeLineFields(props: LineProps) {
   const { index, line, onChange, errors, disabled } = props;
-  const fieldId = (field: 'name' | 'unit' | 'price') => packageLineFieldId(index, field);
+  const fieldId = (field: 'name' | 'unit') => packageLineFieldId(index, field);
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Bezeichnung" htmlFor={fieldId('name')} required error={errors[fieldId('name')]}>
-          <Input
-            value={line.name}
-            onChange={(event) => onChange({ ...line, name: event.target.value })}
-            maxLength={200}
-            autoComplete="off"
-            disabled={disabled}
-          />
-        </Field>
-        <Field label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
-          <Input
-            value={line.description}
-            onChange={(event) => onChange({ ...line, description: event.target.value })}
-            maxLength={2000}
-            autoComplete="off"
-            disabled={disabled}
-          />
-        </Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <Field
+        density="form"
+        label="Bezeichnung"
+        htmlFor={fieldId('name')}
+        required
+        error={errors[fieldId('name')]}
+      >
+        <Input
+          value={line.name}
+          onChange={(event) => onChange({ ...line, name: event.target.value })}
+          maxLength={200}
+          autoComplete="off"
+          disabled={disabled}
+        />
+      </Field>
+      <Field density="form" label="Beschreibung" htmlFor={`${fieldId('name')}-description`}>
+        <Textarea
+          value={line.description}
+          onChange={(event) => onChange({ ...line, description: event.target.value })}
+          maxLength={2000}
+          rows={2}
+          disabled={disabled}
+        />
+      </Field>
+      <FormPair>
         <QuantityField {...props} />
-        <Field label="Einheit" htmlFor={fieldId('unit')} required error={errors[fieldId('unit')]}>
+        <Field
+          density="form"
+          label="Einheit"
+          htmlFor={fieldId('unit')}
+          required
+          error={errors[fieldId('unit')]}
+        >
           <SearchableSelect
             id={fieldId('unit')}
             options={UNIT_OPTIONS}
@@ -155,37 +167,47 @@ function FreeLineFields(props: LineProps) {
             disabled={disabled}
           />
         </Field>
-        <Field label="Einzelpreis netto" htmlFor={fieldId('price')} required error={errors[fieldId('price')]}>
-          <Input
-            kind={AMOUNT_KIND}
-            value={line.price}
-            onChange={(event) => onChange({ ...line, price: event.target.value })}
-            placeholder="0,00"
-            disabled={disabled}
-          />
-        </Field>
-        <Field label="MwSt." htmlFor={`${fieldId('price')}-tax`} required>
-          <Select
-            value={String(line.taxRateBasisPoints)}
-            onValueChange={(value) => {
-              const rate = INVOICE_TAX_RATES.find((candidate) => String(candidate) === value);
-              if (rate !== undefined) onChange({ ...line, taxRateBasisPoints: rate });
-            }}
-            disabled={disabled}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {INVOICE_TAX_RATES.map((rate) => (
-                <SelectItem key={rate} value={String(rate)}>
-                  {formatTaxRate(rate)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </div>
+      </FormPair>
+      <FreeLinePrice {...props} />
     </>
+  );
+}
+
+/** A free line's own net price and VAT rate. */
+function FreeLinePrice({ index, line, onChange, errors, disabled }: LineProps) {
+  const id = packageLineFieldId(index, 'price');
+  return (
+    <FormPair>
+      <Field density="form" label="Einzelpreis netto" htmlFor={id} required error={errors[id]}>
+        <Input
+          kind={AMOUNT_KIND}
+          value={line.price}
+          onChange={(event) => onChange({ ...line, price: event.target.value })}
+          placeholder="0,00"
+          disabled={disabled}
+        />
+      </Field>
+      <Field density="form" label="MwSt." htmlFor={`${id}-tax`} required>
+        <Select
+          value={String(line.taxRateBasisPoints)}
+          onValueChange={(value) => {
+            const rate = INVOICE_TAX_RATES.find((candidate) => String(candidate) === value);
+            if (rate !== undefined) onChange({ ...line, taxRateBasisPoints: rate });
+          }}
+          disabled={disabled}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {INVOICE_TAX_RATES.map((rate) => (
+              <SelectItem key={rate} value={String(rate)}>
+                {formatTaxRate(rate)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </FormPair>
   );
 }

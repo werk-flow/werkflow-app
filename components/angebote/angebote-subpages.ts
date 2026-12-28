@@ -1,5 +1,3 @@
-import type { ListSubpageCopy } from '@/components/shared/list-subpage';
-
 /** The offer list's words. The page and its skeleton read the same entry. */
 export const OFFER_LIST = {
   title: 'Angebote',
@@ -35,20 +33,31 @@ export const ANGEBOTE_CATALOGS = {
     },
     views: { aktiv: 'Aktive Leistungen', archiviert: 'Archivierte' },
   },
-} satisfies Record<string, CatalogCopy>;
-
-// The title rows of the catalogs that still render content only.
-export const ANGEBOTE_SUBPAGES = {
   packages: {
     title: 'Leistungspakete',
     description:
       'Leistungen, Artikel und freie Positionen mit Mengen, die du mit einem Klick in einen Titel eines Angebots übernimmst.',
-    action: 'Leistungspaket anlegen',
+    primary: { label: 'Leistungspaket anlegen', docked: true },
+    search: {
+      label: 'Leistungspakete durchsuchen',
+      refresh: 'Liste aktualisieren',
+      placeholder: 'Name…',
+    },
+    views: { aktiv: 'Aktive Pakete', archiviert: 'Archivierte' },
   },
   textBlocks: {
     title: 'Textbausteine',
     description:
       'Wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen, die du in ein Angebot übernimmst.',
-    action: 'Textbaustein anlegen',
+    primary: { label: 'Textbaustein anlegen', docked: true },
+    search: {
+      label: 'Textbausteine durchsuchen',
+      refresh: 'Liste aktualisieren',
+      placeholder: 'Name oder Text…',
+    },
+    views: { aktiv: 'Aktive Bausteine', archiviert: 'Archivierte' },
   },
-} satisfies Record<string, ListSubpageCopy>;
+} satisfies Record<string, CatalogCopy>;
+
+/** A filter that narrows nothing. */
+export const UNFILTERED = 'Alle';

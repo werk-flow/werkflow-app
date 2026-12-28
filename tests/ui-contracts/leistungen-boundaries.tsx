@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { LeistungenPageSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
 import { LeistungenContent } from '@/components/angebote/leistungen/leistungen-content';
@@ -98,7 +98,7 @@ function LeistungenList(): React.JSX.Element {
   );
 }
 
-export function LeistungenContractFixture(): React.JSX.Element {
+export function CatalogContext({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <BannerProvider>
       <OrganizationProvider
@@ -114,10 +114,16 @@ export function LeistungenContractFixture(): React.JSX.Element {
         initialActiveOrgId={ORGANIZATION_ID}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <main className="h-dvh">
-          <LeistungenList />
-        </main>
+        <main className="h-dvh">{children}</main>
       </OrganizationProvider>
     </BannerProvider>
+  );
+}
+
+export function LeistungenContractFixture() {
+  return (
+    <CatalogContext>
+      <LeistungenList />
+    </CatalogContext>
   );
 }
