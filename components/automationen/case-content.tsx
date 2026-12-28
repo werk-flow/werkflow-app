@@ -196,7 +196,7 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
   };
 }
 
-function caseSections(
+function photoCaseSections(
   data: PhotoCaseDetail,
   request: ReturnType<typeof useOpenRequest>,
   disabled: boolean,
@@ -434,7 +434,7 @@ function LoadedCase({
               ]
             : [],
           ...(next && { next }),
-          ...caseSections(data, request, disabled, () => void link.issueFurther(data)),
+          ...photoCaseSections(data, request, disabled, () => void link.issueFurther(data)),
         }}
       />
       <CaseDialogs
