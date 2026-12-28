@@ -5,16 +5,14 @@ import { openContractFixture } from './open-fixture';
 // A forgotten day's timeline starts from the planned visits of its person and
 // day. While the visits of a newly chosen person load, the rows of the
 // previous person never stand for the new one: nothing a save would send.
-test.beforeEach(async ({ page }) => {
-  await openContractFixture(page, 'correction-timeline');
-});
 
+/** Answer the newest read first so an abandoned day can still answer late. */
 async function answerPlannedVisits(page: Page, answer: PlannedVisitsAnswer): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => window.uiContractPlannedVisits.answers.length))
     .toBeGreaterThan(0);
   await page.evaluate((value) => {
-    const resolve = window.uiContractPlannedVisits.answers.shift();
+    const resolve = window.uiContractPlannedVisits.answers.pop();
     if (!resolve) throw new Error('No planned-visit read is held open.');
     resolve(value);
   }, answer);
@@ -34,6 +32,7 @@ const visitOfPersonA: PlannedVisitsAnswer = {
 test('the planned visit prefills the timeline, and another person never inherits it while their visits load', async ({
   page,
 }) => {
+  await openContractFixture(page, 'correction-timeline');
   const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
   const check = page.getByRole('button', { name: 'Prüfen', exact: true });
   const result = page.getByRole('status', { name: 'Prüfergebnis' });
@@ -94,6 +93,7 @@ test('the planned visit prefills the timeline, and another person never inherits
 test("an edited timeline keeps its edits for another person but drops the previous person's untouched visits", async ({
   page,
 }) => {
+  await openContractFixture(page, 'correction-timeline');
   const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
   await answerPlannedVisits(page, {
     success: true,
@@ -126,4 +126,35 @@ test("an edited timeline keeps its edits for another person but drops the previo
   await expect(timeline.getByText('Tätigkeit 4')).toHaveCount(0);
   await expect(timeline).not.toContainText('000000000154');
   await expect(timeline).toContainText('000000000153');
+});
+
+test('returning to a day waits for its new visits and keeps the settled time field mounted', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-10-27T11:00:00Z'));
+  await openContractFixture(page, 'manual-entry', { stylesheet: true });
+  await page.getByRole('button', { name: 'Zeit nachtragen', exact: true }).click();
+  const day = page.getByRole('group', { name: 'Datum' });
+  const timeline = page.getByRole('region', { name: 'Ablauf des Tages' });
+  const from = timeline.getByRole('group', { name: 'Von' });
+  await day.press('ArrowDown');
+  await answerPlannedVisits(page, visitOfPersonA);
+  await expect(timeline).toHaveAttribute('aria-busy', 'false');
+
+  await day.press('ArrowDown');
+  await expect(timeline).toHaveAttribute('aria-busy', 'true');
+  await day.press('ArrowUp');
+  await expect
+    .poll(() => page.evaluate(() => window.uiContractPlannedVisits.calls))
+    .toMatchObject([{ localDate: '2026-10-26' }, { localDate: '2026-10-25' }, { localDate: '2026-10-26' }]);
+  expect(await timeline.getAttribute('aria-busy')).toBe('true');
+
+  await answerPlannedVisits(page, visitOfPersonA);
+  await expect(timeline).toHaveAttribute('aria-busy', 'false');
+  const settled = await from.elementHandle();
+  await from.focus();
+  await answerPlannedVisits(page, { success: true, visits: [] });
+  await expect(from).toHaveText('07:00');
+  await expect(from).toBeFocused();
+  expect(await from.evaluate((field, original) => field === original, settled)).toBe(true);
 });
