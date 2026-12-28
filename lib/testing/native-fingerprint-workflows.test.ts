@@ -129,3 +129,7 @@ test('a rollback cannot send a take without releasing the material bookings it h
     contents: '1',
   });
 });
+
+test('a rollback cannot take over a queue with visit outcomes', async () => {
+  expect(await extraSources()).toContainEqual({ type: 'contents', id: 'visitOutcomeStore', contents: '1' });
+});

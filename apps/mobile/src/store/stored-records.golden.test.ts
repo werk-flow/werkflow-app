@@ -398,7 +398,9 @@ function schema(sqlite: Database) {
 
 function column(field: string, value: string | number | null): unknown {
   if (
-    ['snapshot', 'record', 'pack', 'payload', 'answer', 'form', 'booking', 'articles'].includes(field) &&
+    ['snapshot', 'record', 'pack', 'payload', 'answer', 'form', 'booking', 'articles', 'gates'].includes(
+      field,
+    ) &&
     typeof value === 'string'
   )
     return JSON.parse(value);
@@ -424,6 +426,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     '3b712cf5bafa0d56c8f5c63dcd3a00dfe43b7f9dfe6eb195519ade028bcb3b10',
     '0afbabc17a92bad58b8d1e095b8e6e58eac9e3cd6b53a7777db50c42efad7117',
     '62f4025999c9164b8da8fbeff7682b454641993610e89348e5e6bed94bd88459',
+    '873fb2386b43c37fef98bfcc37fb685388683a2a089ce123af11c01ce15d89a8',
   ]);
   expect(golden.records.map(digest)).toEqual([
     'dff799047b77f4dc60c2cb12ca31e3330dcae26e56508b541e65839343411ab6',
@@ -439,6 +442,7 @@ test('earlier phone records and schemas are immutable: append new samples and th
     '0fcee46d44975dbeef8ac2a78c0ef390ef98a60e010fdb365bb5235a9149e6db',
     '0e02c145b7cb3a955a9e1894448fe930bea5af8312ed1132c6b92c298a5674cc',
     '221814c1e92a8f7f35d9d42bd5d0a3008e5046f57fc67b6e4ec9391fe349905c',
+    'c6f33e178081ca0d64f4d09530f65032d308fb91c40f402a94b0a8d482bf3700',
   ]);
   expect([...golden.sessions.legacy, ...golden.sessions.current].map(digest)).toEqual([
     '4a4d669d2242fdbfb920a84adfd12f24a6921bbe0896236d97fb36db7253154f',

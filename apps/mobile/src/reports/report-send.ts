@@ -16,6 +16,10 @@ export function readForm(form: string): ReportForm | null {
   }
 }
 
+export function canSendReport({ since, form }: { since: string; form: string }): boolean {
+  return !isPastUnsentLimit({ updatedAt: since }) && readForm(form) !== null;
+}
+
 const parent = z.object({ state: z.string(), since: z.string(), form: z.string() });
 const photoParent = z.object({ report_id: z.string().nullable() });
 const draft = z.object({ artifactId: z.string() });
@@ -33,11 +37,7 @@ async function eligible(
       [id, userId, organizationId],
     ),
   ).data;
-  return (
-    report?.state === state &&
-    !isPastUnsentLimit({ updatedAt: report.since }) &&
-    readForm(report.form) !== null
-  );
+  return report?.state === state && canSendReport(report);
 }
 
 export async function maySendPhoto(database: Database, owner: Owner, id: string): Promise<boolean> {

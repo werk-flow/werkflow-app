@@ -29,7 +29,6 @@ const PHONES_OWN = [
   'Seit über 7 Tagen fehlt die Antwort.',
   'Der Entwurf und noch nicht übertragene Fotos gehen beim Löschen verloren.',
   'Die Standortdaten konnten nicht entfernt werden. Wähle ein anderes Foto.',
-  'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.',
   'Wähle nach der nächsten Anmeldung wieder diese Organisation aus',
   'wenn du dich hier wieder anmeldest und diese Organisation auswählst',
   'Für eine Organisation, auf die du keinen Zugriff mehr hast',

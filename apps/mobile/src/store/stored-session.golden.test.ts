@@ -180,6 +180,18 @@ test('lost access that the database could not take yet waits under its golden na
   const refusal = { userId, organizationId, bookingId: 'booking', code: 'office_changed' };
   await expect(device.rememberRefusal(refusal)).rejects.toThrow('full');
   expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal]));
+
+  // Since the visit's outcome a refused one stands there too, with what the server named.
+  const outcome = {
+    userId,
+    organizationId,
+    outcomeId: 'outcome',
+    code: 'completion_blocked',
+    gates: ['running_clock'],
+    since,
+  };
+  await expect(device.rememberRefusal(outcome)).rejects.toThrow('full');
+  expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal, outcome]));
 });
 
 // A separate adapter would escape both the SQLite table check and the calls to the two adapters above.

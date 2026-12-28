@@ -222,6 +222,4 @@ export function deletionQuestion(
   };
 }
 
-export const WORK_MAY_BE_LOST =
-  'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.';
 export const UNAVAILABLE_INSTRUCTION = 'Zugehöriger Arbeitsschritt nicht verfügbar';
