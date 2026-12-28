@@ -210,6 +210,7 @@ world.rpc = ({ name, args }) => {
       ? { data: null, error: { message: 'account_number_taken', details: '["10007","10008"]' } }
       : { data: [{ client_id: clientId, account_number: number.number, version: 1 }], error: null };
   if (name === 'preview_accounting_export') {
+    if (answer === null) return { data: null, error: { message: 'connection failure' } };
     if (commitDuringPreview) {
       world.tables.accounting_exports = [committed];
       return { data: null, error: { message: 'accounting_export_empty' } };
@@ -254,9 +255,6 @@ for (const role of ['admin', 'buero'] as const) {
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'accounting_export_blocked' });
   assert.deepEqual(world.revalidations, [monthPath]);
   world.revalidations.length = 0;
-  closeError = { message: 'connection failure' };
-  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'update_failed' });
-  assert.deepEqual(world.revalidations, []);
   closeError = { message: 'constraint violation', code: '23514' };
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'close_failed' });
   closeError = null;
@@ -274,6 +272,15 @@ for (const role of ['admin', 'buero'] as const) {
     },
   });
   assert.ok(world.revalidations.includes('/rechnungen/buchhaltung'));
+  // A failed preview on retry cannot settle the first close. Its commit may still arrive.
+  world.revalidations.length = 0;
+  closeError = { message: 'connection failure' };
+  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'update_failed' });
+  answer = null;
+  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'update_failed' });
+  assert.deepEqual(world.revalidations, []);
+  closeError = null;
+  answer = ready;
   // A lost-response retry can see the first close commit between its two reads.
   commitDuringPreview = true;
   world.rpcCalls.length = 0;

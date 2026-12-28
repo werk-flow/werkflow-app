@@ -169,9 +169,11 @@ export async function closeAccountingMonth(
       const { data, error } = await previewForPeriod(actor, period);
       // The first request may have committed between the lookup and this preview.
       if ((!data || data.closeBlocker || data.fingerprint !== fingerprint) && !(await committed())) {
-        revalidatePath(monthPath);
-        if (!data) return refusal(error, 'load_failed', 'closeAccountingMonth: preview failed');
-        return { success: false, error: data.closeBlocker ?? 'accounting_export_changed' };
+        const failure: ActionFailure = data
+          ? { success: false, error: data.closeBlocker ?? 'accounting_export_changed' }
+          : refusal(error, 'update_failed', 'closeAccountingMonth: preview failed');
+        if (failure.error !== 'update_failed') revalidatePath(monthPath);
+        return failure;
       }
     }
     const { data, error } = await db.rpc('close_accounting_export', {
