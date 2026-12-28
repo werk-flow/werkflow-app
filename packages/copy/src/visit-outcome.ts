@@ -9,7 +9,7 @@ export const VISIT_OUTCOME_LABELS: Record<JobVisitOutcomePayload['outcome'], str
   not_possible: 'Nicht möglich',
 };
 
-const VISIT_NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
+export const VISIT_NOT_POSSIBLE_LABELS: Record<JobVisitNotPossibleReason, string> = {
   customer_absent: 'Kunde nicht angetroffen',
   no_access: 'Kein Zutritt',
   customer_declined: 'Kunde lehnt ab',
@@ -21,3 +21,7 @@ export function visitNotPossibleLine(reason: JobVisitNotPossibleReason, note: st
   const label = VISIT_NOT_POSSIBLE_LABELS[reason];
   return note ? `${label}: ${note}` : label;
 }
+
+/** The phone’s button names exactly what the office will read. */
+export const reportButton = (outcome: JobVisitOutcomePayload['outcome']): string =>
+  `${VISIT_OUTCOME_LABELS[outcome]} melden`;

@@ -28,7 +28,7 @@ const familyOf = (families: Families, state: string) =>
 export const executionFamily = (state: string) => familyOf(EXECUTION_FAMILIES, state);
 export const evidenceFamily = (status: string) => familyOf(EVIDENCE_FAMILIES, status);
 
-/** @internal The states in which the web's work pack still takes time and new Arbeitsnachweise. */
+/** @internal The states in which the web's work pack still takes time, new Arbeitsnachweise and the end of a visit. */
 export const WORK_STATES: readonly string[] = ['not_started', 'in_progress', 'interrupted'];
-/** Whether the Einsatz offers the clock and a new Arbeitsnachweis. A state this app version does not know offers neither. */
+/** Whether the Einsatz offers the clock, a new Arbeitsnachweis and „Einsatz abschließen“. A state this app version does not know offers none. */
 export const takesWork = (state: string): boolean => WORK_STATES.includes(state);
