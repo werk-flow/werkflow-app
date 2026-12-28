@@ -95,6 +95,9 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   const save = page.getByRole('button', { name: 'Werte speichern' });
   await save.click();
   await expectHeldWrite(page, 'review');
+  await page.getByRole('link', { name: 'Eingangsrechnungen' }).click();
+  await expect(page.getByRole('button', { name: 'Verwerfen', exact: true })).toBeDisabled();
+  await page.getByRole('alertdialog').getByText('Abbrechen').click();
   const competing = /Freigeben|Weitere Aktionen|Skonto bis bearbeiten/;
   await expect(page.getByRole('button', { name: competing })).toHaveCount(0);
   await expect(save).toHaveAttribute('aria-busy', 'true');
@@ -132,12 +135,8 @@ test('assignment names every duplicate and needs a reason before sending all ids
   await dialog.getByLabel('Grund').fill('Zweite Lieferung');
   await accept.click();
   await expectHeldWrite(page, 'review', 'review');
-  expect((await writes(page))[1]).toMatchObject({
-    duplicateOf: {
-      invoiceIds: ['40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002'],
-      reason: 'Zweite Lieferung',
-    },
-  });
+  const invoiceIds = ['40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002'];
+  expect((await writes(page))[1]).toMatchObject({ duplicateOf: { invoiceIds, reason: 'Zweite Lieferung' } });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
 });

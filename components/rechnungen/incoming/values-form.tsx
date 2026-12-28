@@ -19,7 +19,7 @@ import { InvoiceSupplierDialog } from './supplier-dialog';
 import { IncomingValues } from './values';
 import { invoiceFields, changedInvoiceFields, InvoiceFields, type ReviewErrors } from './values-form-fields';
 
-function useReviewExit(dirty: boolean, close: () => void, finish: () => void) {
+function useReviewExit(dirty: boolean, pending: boolean, close: () => void, finish: () => void) {
   const [leave, setLeave] = useState<{ href?: string; latest?: boolean } | null>(null);
   const router = useRouter();
   useLeavePageWarning(dirty);
@@ -48,7 +48,8 @@ function useReviewExit(dirty: boolean, close: () => void, finish: () => void) {
         }
         confirmLabel={leave?.latest ? 'Verwerfen und öffnen' : 'Verwerfen'}
         closesAtOnce
-        open={!!leave}
+        confirmDisabled={pending}
+        open={!!leave && dirty}
         onOpenChange={(open) => !open && setLeave(null)}
         onConfirm={() => {
           if (!leave?.href) return finish();
@@ -87,7 +88,7 @@ function useReviewForm(props: {
   const [matches, setMatches] = useState<ReviewMatches>([]);
   const [current, setCurrent] = useState<InvoiceRecord | null>(null);
   const finish = () => (current ? setTargetVersion(current.version) : close());
-  const { cancel, question } = useReviewExit(edited && !targetVersion, close, finish);
+  const { cancel, question } = useReviewExit(edited && !targetVersion, isPending, close, finish);
   const override = matches.length > 0;
   function change(patch: Partial<typeof draft>) {
     edit(patch);
