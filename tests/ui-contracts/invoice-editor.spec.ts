@@ -405,18 +405,27 @@ test('an invoice asks for its first send before payment', async ({ page }) => {
   await expect(
     nextStepPanel(page).getByText('Die Versandvorschläge konnten nicht geladen werden'),
   ).toBeVisible();
-  // A channel the page could not read claims no e-mail.
-  for (const name of ['unsent-post', 'unsent-unknown'] as const) {
+});
+
+// A channel the page could not read claims no e-mail.
+for (const name of ['unsent-post', 'unsent-unknown'] as const)
+  test(`the first send of ${name} claims no e-mail`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
-    await expect(steps).toHaveText(['Versand vorbereiten', 'Als manuell versendet markieren']);
-  }
-  for (const name of ['plain', 'sends-unread'] as const) {
+    await expect(nextStepPanel(page).getByRole('button')).toHaveText([
+      'Versand vorbereiten',
+      'Als manuell versendet markieren',
+    ]);
+  });
+
+for (const name of ['plain', 'sends-unread'] as const)
+  test(`the send history of ${name} leaves the first send behind`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${name}`, { heading: 'RE-2037' });
     await expect(page.getByRole('heading', { name: 'Versand', exact: true })).toBeVisible();
-    await expect(steps).toHaveCount(name === 'plain' ? 1 : 0);
-  }
-  await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toBeVisible();
-});
+    await expect(nextStepPanel(page).getByRole('button')).toHaveCount(name === 'plain' ? 1 : 0);
+    await expect(visibleText(page, 'Der Versand konnte nicht geladen werden')).toHaveCount(
+      name === 'plain' ? 0 : 1,
+    );
+  });
 
 // The next step goes with the first send, and with it the button that opened the dialog.
 test('after the first send the keyboard stands on the button that sends again', async ({ page }) => {
@@ -885,18 +894,17 @@ for (const width of [1280, 1920]) {
 
 const paymentButton = (page: Page) =>
   page.getByRole('main').getByRole('button', { name: 'Zahlung erfassen', exact: true });
-test('only a successful delivery promotes payment, including post and a send outside the newest fifty', async ({
-  page,
-}) => {
-  for (const example of [
-    'manual',
-    'failed',
-    'earlier-sent',
-    'failed-only',
-    'sending',
-    'sends-unread',
-    'correction',
-  ] as const) {
+// A post delivery counts, and so does a send outside the newest fifty.
+for (const example of [
+  'manual',
+  'failed',
+  'earlier-sent',
+  'failed-only',
+  'sending',
+  'sends-unread',
+  'correction',
+] as const)
+  test(`only a successful delivery promotes payment: ${example}`, async ({ page }) => {
     await openContractFixture(page, `invoice-record-${example}`, { heading: 'RE-2037' });
     const delivered = ['manual', 'failed', 'earlier-sent'].includes(example);
     await expect(paymentButton(page)).toHaveCount(1);
@@ -908,7 +916,9 @@ test('only a successful delivery promotes payment, including post and a send out
       await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
       await expect(nextStepPanel(page)).toContainText('Frag am besten beim Kunden nach');
     }
-  }
+  });
+
+test('a paid invoice that was never sent asks for its send, not for a payment', async ({ page }) => {
   await openContractFixture(page, 'invoice-record-paid-unsent', { heading: 'RE-2037' });
   await expect(paymentButton(page)).toHaveCount(0);
   await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
@@ -1058,9 +1068,8 @@ for (const width of [375, 768, 1280]) {
       section.getByText(amount, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
     expect(await right('100,00 €')).toBe(await right('7,00 €'));
   });
-  test(
-    'the issued payment and reversal dialogs keep keyboard focus and axe at ' + width,
-    async ({ page }) => {
+  for (const entry of ['payment', 'reversal'] as const)
+    test(`the issued ${entry} dialog keeps keyboard focus and axe at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openContractFixture(page, 'invoice-record-partial', {
         heading: 'RE-2037',
@@ -1070,22 +1079,20 @@ for (const width of [375, 768, 1280]) {
       const menu = page
         .getByRole('region', { name: 'Zahlungen', exact: true })
         .getByRole('button', { name: 'Aktionen öffnen' });
-      for (const opener of [paymentButton(page), menu]) {
-        await opener.press('Enter');
-        if (opener === menu) await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
-        const dialog = page.getByRole('dialog');
-        await expect(dialog).toBeVisible();
-        for (const scheme of ['light', 'dark'] as const) {
-          await switchScheme(page, scheme);
-          await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
-          await page.keyboard.press('Tab');
-          await expect(dialog.locator(':focus')).toHaveCount(1);
-        }
-        await page.keyboard.press('Escape');
-        await expect(opener).toBeFocused();
+      const opener = entry === 'payment' ? paymentButton(page) : menu;
+      await opener.press('Enter');
+      if (entry === 'reversal') await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      for (const scheme of ['light', 'dark'] as const) {
+        await switchScheme(page, scheme);
+        await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
+        await page.keyboard.press('Tab');
+        await expect(dialog.locator(':focus')).toHaveCount(1);
       }
-    },
-  );
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+    });
 }
 
 test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({
