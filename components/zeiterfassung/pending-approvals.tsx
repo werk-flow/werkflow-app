@@ -2,6 +2,10 @@
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useState } from 'react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SectionError } from '@/components/ui/section-error';
+import { RefreshButton } from '@/components/ui/refresh-button';
+import { PendingApprovalsSkeleton } from './pending-approvals-layout';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -21,6 +25,7 @@ import { PendingApprovalsHeader, type ConfirmedSessions } from './pending-approv
 import { combinePendingApprovalItems, PendingApprovalsList } from './pending-approvals-list';
 
 interface PendingApprovalsProps {
+  otherQueuesEmpty?: boolean;
   organizationId: string;
   isAdmin: boolean;
   currentUserRole: OrgRole;
@@ -201,17 +206,24 @@ function pendingApprovalReviews({
 /** An approve or reject failure above the list, while items exist. */
 function PendingApprovalsActionError({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   return (
-    <div className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive flex items-center justify-between">
+    <div className="flex items-center justify-between gap-2">
       <ErrorText>{message}</ErrorText>
-      <Button
-        variant="ghost"
-        size="icon"
-        label="Fehlermeldung ausblenden"
-        onClick={onDismiss}
-        className="size-auto p-1 text-destructive hover:text-destructive"
-      >
+      <Button variant="ghost" size="icon" label="Fehlermeldung ausblenden" onClick={onDismiss}>
         <X className="h-4 w-4" />
       </Button>
+    </div>
+  );
+}
+
+function EmptyApprovals({ onRefresh }: { onRefresh: () => Promise<void> }) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <EmptyState
+        title="Keine ausstehenden Anträge"
+        reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
+        done
+      />
+      <RefreshButton onRefresh={onRefresh} label="Anträge aktualisieren" />
     </div>
   );
 }
@@ -221,6 +233,7 @@ export function PendingApprovals({
   isAdmin,
   currentUserRole,
   currentUserId,
+  otherQueuesEmpty = true,
 }: PendingApprovalsProps) {
   // Errors from approve/reject actions; read errors come from view.error.
   const [actionError, setActionError] = useState<string | null>(null);
@@ -249,9 +262,6 @@ export function PendingApprovals({
   });
   const sessions = sessionList.items.map((row) => row.item);
   const changeRequests = changeRequestList.items.map((row) => row.item);
-  const isInitialLoading = view.isLoading;
-  const error = actionError ?? view.error;
-  const listError = view.isStale ? actionError : error;
 
   const { reviewPendingSession, approveAllSessions, reviewPendingChangeRequest } = pendingApprovalReviews({
     view,
@@ -264,43 +274,45 @@ export function PendingApprovals({
 
   const allItems = combinePendingApprovalItems(sessions, changeRequests);
 
+  // A row disappears on the click. Only the read after the decision can confirm that the queue is empty.
+  const empty =
+    otherQueuesEmpty &&
+    !actionError &&
+    !view.isStale &&
+    view.data?.sessions.length === 0 &&
+    view.data.changeRequests.length === 0;
+  const hidden = view.data && !view.isStale && !actionError && !allItems.length && !empty;
+
   return (
-    <div
-      className="space-y-3"
-      data-testid="pending-approvals-panel"
-      data-loaded={isInitialLoading ? 'false' : 'true'}
-    >
-      <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
-        <PendingApprovalsHeader
-          isInitialLoading={isInitialLoading}
-          loadFailed={Boolean(error) && allItems.length === 0}
-          itemCount={allItems.length}
-          sessions={sessions}
-          approveAllSessions={approveAllSessions}
-          onRefresh={view.replace}
-        />
-
-        {/* Inline error message for operation failures (when items exist); a
-          failed refresh shows as the stale notice instead. */}
-        {listError && allItems.length > 0 && (
-          <PendingApprovalsActionError message={listError} onDismiss={() => setActionError(null)} />
-        )}
-
-        <PendingApprovalsList
-          isInitialLoading={isInitialLoading}
-          error={error}
-          allItems={allItems}
-          onRetry={() => {
-            setActionError(null);
-            void view.replace();
-          }}
-          onRefresh={() => void view.refresh()}
-          reviewPendingSession={reviewPendingSession}
-          reviewPendingChangeRequest={reviewPendingChangeRequest}
-          currentUserRole={currentUserRole}
-          currentUserId={currentUserId}
-        />
-      </StaleRegion>
+    <div data-testid="pending-approvals-panel" data-loaded={!view.isLoading} hidden={hidden}>
+      {view.isLoading ? (
+        <PendingApprovalsSkeleton />
+      ) : (
+        <StaleRegion stale={view.isStale} onRetry={view.replace} className="space-y-3">
+          <PendingApprovalsHeader
+            itemCount={view.data ? allItems.length : null}
+            sessions={sessions}
+            approveAllSessions={approveAllSessions}
+            onRefresh={view.replace}
+          />
+          {actionError && (
+            <PendingApprovalsActionError message={actionError} onDismiss={() => setActionError(null)} />
+          )}
+          {!view.data ? (
+            <SectionError title={view.error ?? READ_FAILURE} onRetry={view.replace} />
+          ) : (
+            <PendingApprovalsList
+              allItems={allItems}
+              onRefresh={() => void view.refresh()}
+              reviewPendingSession={reviewPendingSession}
+              reviewPendingChangeRequest={reviewPendingChangeRequest}
+              currentUserRole={currentUserRole}
+              currentUserId={currentUserId}
+            />
+          )}
+          {empty && <EmptyApprovals onRefresh={view.replace} />}
+        </StaleRegion>
+      )}
     </div>
   );
 }
