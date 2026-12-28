@@ -9,15 +9,20 @@ import { PHOTO_CHECK_NOTE } from '@/lib/photo-cases/case-page';
 import { ASK_CUSTOMER, caseBack, CASE_PDF, CLOSE_CASE, CONVERT_CASE } from './case-frame';
 import { CasePhotosSkeleton } from './case-photos';
 
-/** The topic above what the customer wrote. */
+/** The topic, the customer's own words and, after an empty line, an answer: how most cases are sent. */
 function ConcernSkeleton() {
   return (
     <div className="grid gap-1">
       <div className="flex h-5 items-center">
         <Skeleton className="h-3.5 w-24" />
       </div>
-      <div className="flex h-5 items-center">
-        <Skeleton className="h-3.5 w-3/4" />
+      <div className="grid gap-5">
+        <div className="flex h-5 items-center">
+          <Skeleton className="h-3.5 w-3/4" />
+        </div>
+        <div className="flex h-5 items-center">
+          <Skeleton className="h-3.5 w-1/2" />
+        </div>
       </div>
     </div>
   );
@@ -41,6 +46,7 @@ export function CasePageSkeleton() {
       fallback="Kunde"
       state={{
         kind: 'loading',
+        shortTitle: true,
         badges: true,
         customer: true,
         address: true,

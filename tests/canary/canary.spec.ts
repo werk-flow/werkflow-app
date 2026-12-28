@@ -22,7 +22,7 @@ import { createSignedDownloadUrl } from '../../lib/storage/r2';
 import { goldenTestEmail } from '../golden/support/seed';
 import { artifactsDirectory } from '../golden/support/world';
 import { expectLiveWithin } from '../golden/support/live';
-import { getDevMigrationHistoryProblems } from '../../lib/testing/local-stack/dev-migration-history';
+import { stagingMigrationProblems } from '../../lib/testing/local-stack/staging-migrations';
 import { waitForDatabaseSubscription } from './support/realtime-readiness';
 import { LEAKED_PASSWORD_MESSAGE } from './support/signup';
 
@@ -203,6 +203,6 @@ test.describe('Cloud-Canary @CANARY', () => {
   });
 
   test('C9: Die Migrationsversionen auf Staging stimmen mit dem Repository überein', async () => {
-    expect(await getDevMigrationHistoryProblems()).toEqual([]);
+    expect(await stagingMigrationProblems()).toEqual([]);
   });
 });

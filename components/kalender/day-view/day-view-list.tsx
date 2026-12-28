@@ -1,5 +1,7 @@
 'use client';
 
+import { SectionTitle } from '@/components/shared/section-title';
+import { dayBlockPending } from '@/lib/calendar/day-block-pending';
 import { PlainButton } from '@/components/ui/plain-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -32,40 +34,54 @@ function dayListBlock(
   changeRequestMap: EntryChangeRequestMap,
   onOpen: () => void,
 ): React.JSX.Element {
+  const { block, segments } = item;
+  const pending = dayBlockPending(block, changeRequestMap);
+  const details =
+    segments.length > 1
+      ? segments
+          .map(
+            (segment) =>
+              `${segment.type === 'break' ? 'Pause' : 'Arbeitszeit'} ${formatMinutesOfDay(segment.startMinutes)}–${formatMinutesOfDay(segment.endMinutes)}`,
+          )
+          .join(' · ')
+      : null;
   return (
-    <ListRow key={item.key} interactive asChild className="block">
+    <ListRow
+      key={item.key}
+      variant="record"
+      interactive
+      asChild
+      className="block rounded-sm border-y border-calendar-grid px-2 py-1"
+    >
       <PlainButton
         type="button"
-        data-focus-key={timeBlockFocusKey(item.block)}
+        data-focus-key={timeBlockFocusKey(block)}
         className="min-h-11 w-full text-left"
         onClick={onOpen}
       >
-        <span className="block text-sm font-medium">
-          {TIME_ACTIVITY_LABELS[shownActivityKind(item.block, item.segments)]}
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium">
+            {TIME_ACTIVITY_LABELS[shownActivityKind(block, segments)]}
+          </span>
+          <span className={figureClass('row', 'text-muted-foreground')}>
+            {formatMinutesOfDay(item.startMinutes)}–
+            {block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}
+          </span>
         </span>
-        <span className={figureClass('row', 'block text-muted-foreground')}>
-          {formatMinutesOfDay(item.startMinutes)}–
-          {item.block.isOpen ? 'jetzt' : formatMinutesOfDay(item.endMinutes)}
-        </span>
-        {item.segments.length > 1 &&
-          item.segments.map((segment) => (
-            <span key={segment.id} className="block text-xs tabular-nums text-muted-foreground">
-              {segment.type === 'break' ? 'Pause' : 'Arbeitszeit'} {formatMinutesOfDay(segment.startMinutes)}–
-              {formatMinutesOfDay(segment.endMinutes)}
-            </span>
-          ))}
-        {item.block.isPending && <span className="block text-xs text-warning-text">Freigabe ausstehend</span>}
-        {item.block.sourceEntries.some((entry) => changeRequestMap[entry.id]) && (
-          <span className="block text-xs text-warning-text">Korrektur ausstehend</span>
+        {(pending || details) && (
+          <span className="flex gap-2 text-xs">
+            {pending && <span className="shrink-0 text-warning-text">{pending.label}</span>}
+            {details && (
+              <span className="truncate tabular-nums text-muted-foreground" title={details}>
+                {details}
+              </span>
+            )}
+          </span>
         )}
       </PlainButton>
     </ListRow>
   );
 }
-
-const NO_ENTRIES = (
-  <EmptyState size="compact" title="Keine Einträge für diesen Tag." reason="Der Tag ist frei." done />
-);
 
 function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   return (
@@ -78,9 +94,12 @@ function NoPeople({ onReset }: { onReset: () => void }): React.JSX.Element {
   );
 }
 
-function dayNote(day: DayRow['boardDay'], personalDate: string | null, header: string | null) {
-  const status = dayRowLabel(day);
-  const label = personalDate ? employeeDayLabel(personalDate, header, status) : status;
+function dayNote(status: string | null, personalDate: string | null, header: string | null) {
+  const label = personalDate
+    ? employeeDayLabel(personalDate, header, status)
+    : status === header
+      ? null
+      : status;
   return label && <p className="text-sm text-muted-foreground">{label}</p>;
 }
 
@@ -109,57 +128,58 @@ export function DayViewList({
   const clock = useClock();
   const { people } = useBoardAbsences();
   const personalDate = !actions.isManager && rows.length === 1 ? dateIso : null;
-  const warningProps = (job: CalendarJob) => {
-    const warnings = unavailableAssigneeWarnings(job, people);
-    return { chips: warnings.chips, alert: warnings.alert };
-  };
+  const visit = (job: CalendarJob, model: DayRow['model']) => (
+    <CalendarCard
+      key={job.id}
+      job={job}
+      size="board"
+      {...unavailableAssigneeWarnings(job, people)}
+      locked={isStartedOccurrence(job, nowTick)}
+      className="min-h-11 w-full"
+      onOpen={(element) => actions.onOpenCard(job, element, model.row)}
+    />
+  );
   return (
-    <div
-      data-day-view={dateIso}
-      data-layout="list"
-      aria-label="Tageskalender"
-      className="space-y-5 px-4 py-3"
-    >
-      {!personalDate && headerLabel && <p className="text-sm text-muted-foreground">{headerLabel}</p>}
-      {rows.map(({ model, boardDay, items, untimed }) => (
-        <section key={model.key} aria-label={model.name} className="space-y-2">
-          {actions.isManager && <h2 className="break-words text-sm font-medium">{model.name}</h2>}
-          {dayNote(boardDay, personalDate, headerLabel)}
-          {untimed.map((job) => (
-            <CalendarCard
-              key={job.id}
-              job={job}
-              size="board"
-              {...warningProps(job)}
-              locked={isStartedOccurrence(job, nowTick)}
-              className="min-h-11 w-full"
-              onOpen={(element) => actions.onOpenCard(job, element, model.row)}
-            />
-          ))}
-          {[...items]
-            .sort((left, right) => left.startMinutes - right.startMinutes)
-            .map((item) =>
-              item.kind === 'job' ? (
-                <CalendarCard
-                  key={item.key}
-                  job={item.job}
-                  size="board"
-                  {...warningProps(item.job)}
-                  locked={isStartedOccurrence(item.job, nowTick)}
-                  className="min-h-11 w-full"
-                  onOpen={(element) => actions.onOpenCard(item.job, element, model.row)}
-                />
-              ) : (
-                dayListBlock(item, changeRequestMap, () =>
-                  onSessionClick(
-                    createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings),
-                  ),
-                )
-              ),
+    <div data-day-view={dateIso} data-layout="list" aria-label="Tageskalender" className="px-4">
+      {!personalDate && headerLabel && <p className="py-2 text-sm text-muted-foreground">{headerLabel}</p>}
+      {rows.map(({ model, boardDay, items, untimed }) => {
+        const status = dayRowLabel(boardDay);
+        return (
+          <section
+            key={model.key}
+            aria-label={model.name}
+            className="space-y-2 border-b border-calendar-grid py-3 last:border-b-0"
+          >
+            {actions.isManager && (
+              <SectionTitle as="h2" className="wrap-anywhere text-foreground">
+                {model.name}
+              </SectionTitle>
             )}
-          {items.length === 0 && untimed.length === 0 && NO_ENTRIES}
-        </section>
-      ))}
+            {dayNote(status, personalDate, headerLabel)}
+            {untimed.map((job) => visit(job, model))}
+            {[...items]
+              .sort((left, right) => left.startMinutes - right.startMinutes)
+              .map((item) =>
+                item.kind === 'job'
+                  ? visit(item.job, model)
+                  : dayListBlock(item, changeRequestMap, () =>
+                      onSessionClick(
+                        createSessionFromCalendarBlock(item.block, new Date(clock()), organizationSettings),
+                      ),
+                    ),
+              )}
+            {items.length === 0 && untimed.length === 0 && (
+              <EmptyState
+                size="compact"
+                className="min-h-11"
+                title="Keine Einträge für diesen Tag."
+                reason={headerLabel || status ? '' : 'Der Tag ist frei.'}
+                done
+              />
+            )}
+          </section>
+        );
+      })}
       {rows.length === 0 && <NoPeople onReset={onResetFilters} />}
     </div>
   );

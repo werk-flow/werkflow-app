@@ -520,13 +520,24 @@ for (const [name, action] of Object.entries({ move, create, reschedule, cancel }
 const strangers = { selectedUserIds: [strangerUser] };
 const noStart = withChanged('planning_occurrences', { start_at: null }, ({ id }) => id === visit);
 await refused('a foreign visit', () => move(strangers, foreignVisit), 'not_found');
-await refused('an unreadable visit', () => move(strangers), 'not_found', failing('planning_occurrences'));
-await refused(
-  'a visit with unreadable people',
-  () => move(strangers),
-  'load_failed',
-  failing('planning_occurrence_assignments'),
+const unreadable = async (name: string, action: Parameters<typeof refused>[1], ...tables: string[]) => {
+  await refused(name, action, 'load_failed', failing(...tables));
+  assert.equal(new Set(logged.mock.calls.map(([label]) => label)).size, tables.length, name);
+};
+const moveStranger = () => move(strangers);
+const moveSeries = () => reschedule(strangers);
+await unreadable('visit to move', moveStranger, 'planning_occurrences');
+await unreadable('visit to cancel', cancel, 'planning_occurrences');
+await unreadable('visit to reschedule', moveSeries, 'planning_occurrences');
+await unreadable('series to reschedule', moveSeries, 'planning_series');
+await unreadable('series to extend', extend, 'planning_series');
+await unreadable('selected member', moveStranger, 'employee_records');
+await unreadable(
+  'selected record',
+  () => reschedule({ selectedEmployeeRecordIds: [erik] }),
+  'employee_records',
 );
+await unreadable('current crew', moveStranger, 'planning_occurrence_assignments');
 await refused('a person of another organization', () => move(strangers), 'member_not_found', noStart);
 await refused(
   'a record of another organization',
@@ -551,25 +562,12 @@ const foreignSeries = await refused(
   'series_not_found',
 );
 assert.ok(!foreignSeries.requests.includes('planning_series'), 'a foreign visit leads to no series');
-await refused(
-  'an unreadable series',
-  () => reschedule(strangers),
-  'series_not_found',
-  failing('planning_series'),
-);
+await refused('a missing series', moveSeries, 'series_not_found', () => {
+  world.tables.planning_series = [];
+});
 // The visit is read first; the second read of its table is the series' other visits.
-await refused(
-  'a series whose other visits are unreadable',
-  () => reschedule(strangers),
-  'load_failed',
-  failing('planning_occurrences#2'),
-);
-await refused(
-  'a series unreadable with its other visits',
-  () => reschedule(strangers),
-  'series_not_found',
-  failing('planning_series', 'planning_occurrences#2'),
-);
+await unreadable('other visits', moveSeries, 'planning_occurrences#2');
+await unreadable('series and other visits', moveSeries, 'planning_series', 'planning_occurrences#2');
 await refused(
   'a started selection cannot put a removed person back on the later visit',
   () => reschedule({ selectedEmployeeRecordIds: [erik, mehmet], shown }),
@@ -593,8 +591,8 @@ await refused(
   'no_mutable_occurrences',
   withChanged('planning_occurrences', { is_exception: true }, (row) => row.series_id === series),
 );
-await refused('an unreadable extension crew', extend, 'load_failed', failing('planning_occurrences'));
-await refused('an unreadable series count', extend, 'load_failed', failing('planning_occurrences#2'));
+await unreadable('extension crew', extend, 'planning_occurrences');
+await unreadable('series count', extend, 'planning_occurrences#2');
 await refused('a series for a stranger', () => reschedule(strangers), 'member_not_found');
 await refused(
   'a new visit with an unreadable team',
