@@ -85,6 +85,9 @@ export const DIALOG_INVENTORY = {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
   },
   ...INVOICE_DIALOG_INVENTORY,
+  'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
+    audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],
+  },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
@@ -509,8 +512,7 @@ export const DIALOG_INVENTORY = {
       ],
     },
   'components/shared/list-filters.tsx#ListFilterSheet|Filter': {
-    skip: 'outside-inventoried-pages',
-    note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
+    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.filter-sheet' }],
   },
   'components/shared/metadata-discard-question.tsx#DiscardQuestion|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
@@ -643,8 +645,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-transition' }],
     },
+  // The lists inside a customer's and an employee's page.
   'components/auftraege/list/filter-bar.tsx#FilterBar|Filter': {
-    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.filter-sheet' }],
+    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.work-filter-sheet' }],
   },
   'components/auftraege/list/job-actions-menu.tsx#JobActionsMenu|Auftrag löschen?': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.list-delete-job' }],

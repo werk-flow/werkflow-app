@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
@@ -175,13 +175,12 @@ export function OpenItemRowsSkeleton({ side }: { side: OpenItemSide }): ReactEle
 export function OpenItemsListSkeleton(): ReactElement {
   const query = parseOpenItemListQuery(Object.fromEntries(useSearchParams()));
   const buttons = Object.values(openItemFilterButtons(query));
-  const filters = buttons.map((button) => ({ ...button, fields: () => null }));
   const active = buttons.filter((button) => button.active);
   return (
     <OpenItemsFrame
       query={query}
-      phoneFilter={<ListFilterSheet loading filters={filters} />}
-      filters={<ListFilters loading filters={filters} />}
+      phoneFilter={<ListFilterSheetSkeleton count={active.length} />}
+      filters={<ListFiltersSkeleton filters={buttons} />}
       chips={
         active.length > 0 && (
           <div className="mt-3 mb-3 flex flex-wrap items-center gap-2">

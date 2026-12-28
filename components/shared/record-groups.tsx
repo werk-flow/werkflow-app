@@ -1,5 +1,6 @@
 import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import type { ComparisonFacts } from './comparison-facts';
 import { SectionTitle } from './section-title';
 import { Section, type RegionState } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -26,17 +27,28 @@ type Group = readonly ({ id: string } & (
   | { image: { src: string; alt: string }; region?: never }
   | (Region & { image?: never })
 ))[];
+type ComparisonMode = { original: Group; pane: typeof ComparisonFacts };
 export type RecordGroups = {
-  facts?: Group;
   main?: Group;
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-} & ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
+} & (
+  | { facts?: Group; compareFacts?: never }
+  | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
+  | {
+      facts: Group;
+      compareFacts: ComparisonMode & { mode: 'form' };
+      /** The embedded form owns the filled action. */
+      next?: (RecordStep & { action?: never }) | (LoadingStep & { action?: never }) | Region;
+    }
+) &
+  ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = {
   action?: RecordLabel;
-  detail?: boolean;
+  /** The words themselves where they are fixed: unseen, they hold the lines they will take. */
+  detail?: boolean | string;
   content?: ReactElement;
   secondary?: readonly RecordLabel[];
 };
@@ -82,6 +94,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <Skeleton className="mt-0.5 w-fit text-action">
+                <span className="invisible">{step.detail}</span>
+              </Skeleton>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />
@@ -128,7 +144,7 @@ function groupState(state: RegionState, stacked?: true): RegionState {
     : shown;
 }
 
-function sections(group?: Group, fact = false) {
+function sections(group?: Group, density?: 'fact' | 'form') {
   return group?.map(({ id, ...item }) => {
     if (item.region) return <Fragment key={id}>{item.region}</Fragment>;
     if (item.image)
@@ -140,7 +156,7 @@ function sections(group?: Group, fact = false) {
     const { stacked, ...section } = item;
     return (
       <div key={id} id={id} tabIndex={-1} className="min-w-0">
-        <Section {...(fact && { density: 'fact' })} {...section} state={groupState(section.state, stacked)} />
+        <Section {...(density && { density })} {...section} state={groupState(section.state, stacked)} />
       </div>
     );
   });
@@ -216,19 +232,60 @@ export function RecordStacks({
   );
 }
 
+function Comparison({
+  groups,
+  work,
+}: {
+  groups: Extract<RecordGroups, { compareFacts: object }>;
+  work: ReactNode;
+}) {
+  const { compareFacts, facts, side, continuation, history } = groups;
+  const values = (
+    <compareFacts.pane>{sections(facts, compareFacts.mode === 'form' ? 'form' : 'fact')}</compareFacts.pane>
+  );
+  return (
+    <>
+      {work && (
+        <div data-pattern-region="main" className="record-stack">
+          {work}
+        </div>
+      )}
+      {compareFacts.mode === 'read' && values}
+      <div data-pattern-region="original" className="record-stack">
+        {sections(compareFacts.original)}
+      </div>
+      {compareFacts.mode === 'form' && values}
+      {side?.afterMain?.length || side?.afterFacts?.length ? (
+        <aside data-pattern-region="side" className="record-fold record-only record-stack">
+          {sections(side.afterMain)}
+          {sections(side.afterFacts)}
+        </aside>
+      ) : null}
+      {continuation?.length || history?.length ? (
+        <div data-pattern-region="history" className="record-stack">
+          {sections(continuation)}
+          {sections(history)}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function RecordContent({ groups }: { groups: RecordGroups }) {
   const next =
     groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
   const { facts, main, side, continuation, history } = groups;
+  const work = (
+    <>
+      {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
+      {sections(main)}
+    </>
+  );
+  if (groups.compareFacts) return <Comparison groups={groups} work={next || main?.length ? work : null} />;
   return (
     <RecordStacks
-      main={
-        <>
-          {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
-          {sections(main)}
-        </>
-      }
-      facts={facts?.length ? sections(facts, true) : null}
+      main={work}
+      facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}
       tail={

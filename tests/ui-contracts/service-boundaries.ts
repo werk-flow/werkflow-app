@@ -44,12 +44,26 @@ export function initializeServiceBoundaries(): void {
   };
   window.fetch = Object.assign(
     async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+      if (
+        window.uiContractFixture === 'incoming-invoices' &&
+        input === '/api/eingangsrechnungen' &&
+        init?.method === 'POST'
+      )
+        return browserFetch(input, init);
       // Billing contracts answer the real background reader at the HTTP boundary.
       if (
         window.uiContractFixture.startsWith('maintenance-billing') &&
         typeof input === 'string' &&
         input.startsWith('/api/background-read?') &&
         (init?.method ?? 'GET') === 'GET'
+      ) {
+        return browserFetch(input, init);
+      }
+      // The letterhead contract takes an uploaded file's bytes at Playwright's network boundary.
+      if (
+        window.uiContractFixture === 'company-letterhead' &&
+        input === 'http://localhost/upload' &&
+        init?.method === 'PUT'
       ) {
         return browserFetch(input, init);
       }

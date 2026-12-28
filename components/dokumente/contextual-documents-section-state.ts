@@ -58,6 +58,7 @@ type ContextualDocumentsSectionStateInput = {
   documentTarget: DocumentContextTarget;
   canUpload: boolean;
   canManage: boolean;
+  stale?: boolean;
   keepUploadedDocumentsVisible: boolean;
 };
 
@@ -67,6 +68,7 @@ export function useContextualDocumentsSectionState({
   documentTarget,
   canUpload,
   canManage,
+  stale = false,
   keepUploadedDocumentsVisible,
 }: ContextualDocumentsSectionStateInput) {
   const context = getContextualDocumentLinkContext(documentTarget);
@@ -115,7 +117,7 @@ export function useContextualDocumentsSectionState({
   }
 
   const rowProps: SharedDocumentRowProps = {
-    canManage,
+    canManage: canManage && !stale,
     context,
     onOpen: setViewerDocument,
     onManageLinks: setLinkDialogDocument,

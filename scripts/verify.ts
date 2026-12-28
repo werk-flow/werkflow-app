@@ -1,3 +1,4 @@
+import { BOAT_MACHINE_JOBS } from '../lib/testing/boat/boat-arguments';
 import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
@@ -103,7 +104,7 @@ import {
   type BackendHealth,
 } from '../lib/testing/runner/backend-health';
 import { acquireHeavySlot, typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
-import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
+import { heldBackNotice, unavailableNotice } from '../lib/testing/boat/boat-unavailable';
 import { heldBackHere, TYPE_CHECK_GROUP } from '../lib/testing/boat/boat-plan';
 import { verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import {
@@ -113,21 +114,6 @@ import {
 } from '../lib/testing/local-stack/migration-drift';
 import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync';
 
-// A run goes to a Boat machine when this workstation has a Boat key (lib/testing/boat/verify-on-boat.ts).
-// When Boat is unavailable, only the cheap groups run here and the heavy ones are recorded blocked.
-// A local run holds one of the machine's heavy slots until it exits
-// (lib/testing/runner/heavy-slot.ts); a plan takes neither.
-let boatUnavailable: string | undefined;
-let typeCheckRefused: string | undefined;
-if (process.argv[2] === 'run') {
-  const boat = await verifyOnBoat(process.argv.slice(3), resolve(import.meta.dir, '..'));
-  if (typeof boat === 'number') process.exit(boat);
-  boatUnavailable = boat?.unavailable;
-  // Asked before the slot, inside which every command passes.
-  typeCheckRefused = typeCheckRefusedHere();
-  await acquireHeavySlot('test:verify');
-}
-
 const repository = resolve(import.meta.dir, '..');
 const archive = resolve(repository, '.agent-logs/verification');
 /** What the plan reads of the archive, cached beside it (lib/testing/evidence/report-history.ts). */
@@ -135,8 +121,6 @@ const historyCache = resolve(repository, '.agent-logs/verification-history.json'
 const BROWSER_KINDS: ReadonlySet<TestGroup['kind']> = new Set(['golden', 'audit', 'canary']);
 /** Browser workers share one application server and one local stack; beyond eight the server, not the groups, is the bottleneck. */
 const MAX_JOBS = 8;
-/** A Boat machine's 8 cores and 16 GB ran four groups at once as reliably as one, in under half the time. */
-const BOAT_MACHINE_JOBS = '4';
 /** A warm local Realtime tenant confirms a database subscription well under this; a slower answer gets one restart. */
 const REALTIME_HEALTHY_MS = 5_000;
 const reportSchema = z.object({
@@ -174,9 +158,22 @@ function parseArguments(): {
   groupIds?: string[];
 } {
   const args = process.argv.slice(2);
-  const execute = args[0] === 'run';
-  if (!['run', 'plan'].includes(args.shift() ?? ''))
+  const command = args.shift();
+  const execute = command === 'run';
+  if (!execute && command !== 'plan' && (command !== '--help' || args.length > 0))
     throw new Error('Use bun run test:plan or bun run test:verify.');
+  if (command === '--help' || (args.length === 1 && args[0] === '--help')) {
+    console.log(`Usage: bun run test:plan | bun run test:verify [options]
+  --mode change|release
+  --target local|cloud
+  --group id[,id...]   Select groups in change mode
+  --jobs 1..${MAX_JOBS}
+  --fresh              Run selected groups without reusing results (requires --group)
+  --untimed            Record timings without enforcing deadlines (change mode only)
+  --stop-at-failure    Stop starting groups after a failure
+  --help               Show these options`);
+    process.exit(0);
+  }
   const values: Record<string, string> = {};
   let fresh = false;
   let untimed = false;
@@ -204,6 +201,8 @@ function parseArguments(): {
     values[name] = value;
   }
   if (fresh && !values['--group']) throw new Error('--fresh applies to an explicit --group selection only.');
+  if (values['--mode'] === 'release' && values['--group'])
+    throw new Error('Release verification cannot omit groups. Use change mode for focused work.');
   if (untimed && values['--mode'] === 'release')
     throw new Error('Release verification judges every deadline; --untimed applies to change mode only.');
   return {
@@ -219,7 +218,7 @@ function parseArguments(): {
       .parse(
         values['--jobs'] ??
           process.env.WERKFLOW_VERIFY_JOBS ??
-          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : '1'),
+          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : 1),
       ),
     mode: z.enum(['change', 'release']).parse(values['--mode'] ?? 'change'),
     target: z.enum(['local', 'cloud']).parse(values['--target'] ?? 'local'),
@@ -298,6 +297,18 @@ function probeBrowserBackend(): Promise<BackendHealth> {
 
 async function main(): Promise<void> {
   const options = parseArguments();
+  // Only a run asks Boat or waits for a local slot. A plan needs neither.
+  let boatUnavailable: string | undefined;
+  let typeCheckRefused: string | undefined;
+  if (options.execute) {
+    const boat = await verifyOnBoat(process.argv.slice(3), repository);
+    if (typeof boat === 'number') process.exit(boat);
+    boatUnavailable = boat?.unavailable;
+    if (boatUnavailable !== undefined) console.log(`[verify] ${unavailableNotice(boatUnavailable)}`);
+    // Asked before the slot, inside which every command passes.
+    typeCheckRefused = typeCheckRefusedHere();
+    await acquireHeavySlot('test:verify');
+  }
   loadEnvLocal();
   const planningStarted = performance.now();
   const planningTime = new Date();
@@ -331,8 +342,6 @@ async function main(): Promise<void> {
     throw new Error(
       'Requested group is unknown or incompatible with the target/mode. Use test:plan to list available groups.',
     );
-  if (options.mode === 'release' && groupIds)
-    throw new Error('Release verification cannot omit groups. Use change mode for focused work.');
   const selected = groupIds ? candidates.filter((group) => groupIds.includes(group.id)) : candidates;
   const qualified = selected
     .map((group) => ({
@@ -510,9 +519,7 @@ async function main(): Promise<void> {
       console.log(
         `[verify] Wall-clock group for this change, not selected: ${measured.id} (first file ${measured.changedFiles[0]}). CI's full runs run only its steps, untimed (docs/technical/performance.md); before a release, on a quiet machine run: bun run test:verify --group ${measured.id}`,
       );
-  if (boatUnavailable !== undefined)
-    for (const line of unavailableNotice(boatUnavailable, [...heldBack], process.argv.slice(3)))
-      console.log(`[verify] ${line}`);
+  for (const line of heldBackNotice([...heldBack], process.argv.slice(3))) console.log(`[verify] ${line}`);
   if (typeCheckRefused && planning.some(({ group, reusable }) => group.id === TYPE_CHECK_GROUP && !reusable))
     console.log(`[verify] ${TYPE_CHECK_GROUP} is recorded as blocked. ${typeCheckRefused}`);
   // The breaker and the archive guard refuse in run mode and only warn in plan mode, so the plan still lists what a focused run must prove.
@@ -737,7 +744,9 @@ async function main(): Promise<void> {
                       recoveredAttemptKeys,
                     }));
             const recordBlocked = (reason: string, backendHealth?: BackendHealth): void => {
-              console.log(`[verify] ${entry.group.id}: blocked; ${reason}`);
+              console.log(
+                `[verify] ${entry.group.id}: blocked; ${heldBack.has(entry.group.id) ? 'Boat was unavailable' : reason}`,
+              );
               const blockedAt = new Date().toISOString();
               report.results.push({
                 groupId: entry.group.id,
@@ -988,7 +997,7 @@ async function main(): Promise<void> {
   // The run's last line, after the summary and the archive pruning.
   if (heldBack.size)
     console.log(
-      `[verify] NOT A PASS: ${heldBack.size} groups did not run because Boat was unavailable (${boatUnavailable ?? ''}). See the block after the plan.`,
+      `[verify] NOT A PASS: ${heldBack.size} groups did not run because Boat was unavailable. See the block after the plan.`,
     );
 }
 

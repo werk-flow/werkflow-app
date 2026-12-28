@@ -132,7 +132,7 @@ create function pg_temp.batch() returns jsonb language sql as $$
     (date_trunc('month', pg_temp.today()) + interval '1 month - 1 day')::date) -> 'documents';
 $$;
 create function pg_temp.page(state text default 'credit_expected', search text default '') returns jsonb language sql as $$
-  select app_private.list_supplier_invoice_page('13334000-0000-4000-8000-000000000002',
+  select public.list_supplier_invoice_page('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', state, search);
 $$;
 grant usage on sequence pg_temp.next_document to service_role;
@@ -323,11 +323,11 @@ begin
   perform pg_temp.refused('a foreign expected credit', format(
     'select app_private.get_credit_notes_for_expected_credit(%L, %L, %L)', foreign_admin, foreign_org, credit),
     'expected_credit_not_found');
-  perform pg_temp.refused('an employee''s list', format('select app_private.list_supplier_invoice_page(%L, %L, ''credit_expected'')',
+  perform pg_temp.refused('an employee''s list', format('select public.list_supplier_invoice_page(%L, %L, ''credit_expected'')',
     '13334000-0000-4000-8000-000000000003', org), 'not_authorized');
-  perform pg_temp.refused('a foreign member''s list', format('select app_private.list_supplier_invoice_page(%L, %L,
+  perform pg_temp.refused('a foreign member''s list', format('select public.list_supplier_invoice_page(%L, %L,
     ''credit_expected'')', foreign_admin, org), 'not_authorized');
-  if app_private.list_supplier_invoice_page(foreign_admin, foreign_org, 'credit_expected') -> 'credit_expected_count'
+  if public.list_supplier_invoice_page(foreign_admin, foreign_org, 'credit_expected') -> 'credit_expected_count'
     is distinct from '0'::jsonb then
     raise exception 'another organization''s expected credits must not be counted';
   end if;

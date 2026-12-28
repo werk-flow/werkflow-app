@@ -1,9 +1,19 @@
+import { getEffectiveTimeEntries } from '@werkflow/domain/time-entries';
+import { deriveCurrentClockState, hasOpenSession } from '@/lib/time-tracking/helpers';
 import type { TimeEntry } from '@/lib/time-tracking/types';
 import type { StampedDay } from './added-overlap-read';
 import { applyCorrectionFacts, correctedBreaksAsTheyCount, replacedSegmentIds } from './projection';
 
+export type EnteredClock = {
+  legacyOpen: boolean;
+  entries: TimeEntry[];
+  currentState: ReturnType<typeof deriveCurrentClockState>;
+  running: TimeEntry | undefined;
+};
+
 /** A person's entered time with its approved corrections. */
 type EnteredTime = {
+  clock: (recorded: TimeEntry[], now: Date) => EnteredClock;
   /** Whether an approved correction replaced the recorded entry, so that only a new correction changes its time. */
   isReplaced: (entryId: string) => boolean;
   /** The recorded entries with the approved corrections applied. A break that one made work is still stored as a break. */
@@ -19,9 +29,9 @@ type EnteredTime = {
  * correction of clocked time counts with the clocked time (`addsWorkOnStampedTime`), so its facts
  * are left out here.
  */
-export function enteredTimeThatCounts(
+export function enteredTimeThatCounts<Day extends Pick<StampedDay, 'applications'>>(
   { organizationId, userId }: { organizationId: string; userId: string },
-  days: readonly StampedDay[],
+  days: readonly Day[],
 ): EnteredTime {
   const byId = new Map(
     days.flatMap(({ applications }) =>
@@ -40,6 +50,21 @@ export function enteredTimeThatCounts(
       (entry) => entry.userId === userId && !ofClockedTime.has(entry.correctionApplicationId ?? ''),
     );
   return {
+    // A correction can end or change a recorded clock. It cannot open one on its own.
+    clock: (recorded, now) => {
+      const legacyOpen = hasOpenSession(recorded, now);
+      const entries = legacyOpen
+        ? getEffectiveTimeEntries(correctedBreaksAsTheyCount(counted(recorded)), {
+            referenceDate: now,
+            sameLocalDayOnly: true,
+          })
+        : [];
+      const currentState = deriveCurrentClockState(entries, now);
+      const running = entries.findLast(
+        ({ entryType, timestamp }) => entryType !== 'clock_out' && timestamp === currentState.statusStartedAt,
+      );
+      return { legacyOpen, entries, currentState, running };
+    },
     isReplaced: (entryId) => replaced.has(entryId),
     counted,
     sharedWithCorrectedBreak: (recorded) =>

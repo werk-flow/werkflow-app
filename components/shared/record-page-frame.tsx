@@ -35,10 +35,12 @@ type StandardState =
   | (RecordGroups &
       LoadingTools & {
         kind: 'loading';
-        badges?: boolean;
+        /** `small`: the page shows its state in the small pill. */
+        badges?: boolean | 'small';
         /** `own-line`: on a phone the name takes a line of its own, as a company's usually does. */
         customer?: boolean | 'own-line';
         address?: boolean;
+        feedback?: ReactElement;
         quick?: readonly RecordLabel[];
       })
   | Extract<RegionState, { kind: 'empty' | 'failed' }>;
@@ -60,7 +62,12 @@ function Summary({ state }: { state: StandardState }) {
   if (!badges && !customer && !address) return null;
   return (
     <div className="record-meta mt-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-action wrap-anywhere text-muted-foreground">
-      {badges && (state.kind === 'ready' ? badges : <Skeleton className="h-5 w-20 rounded-full" />)}
+      {badges &&
+        (state.kind === 'ready' ? (
+          badges
+        ) : (
+          <Skeleton className={cn('w-20 rounded-sm', state.badges === 'small' ? 'h-5' : 'h-5.5')} />
+        ))}
       {customer &&
         (state.kind === 'ready' ? (
           <span>{customer}</span>
@@ -102,11 +109,12 @@ function QuickActions({ state }: { state: StandardState }) {
  */
 export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: ReactElement | null }) {
   const { back, crumbs = [], eyebrow, number, refresh, state } = props;
+  const compare = (state.kind === 'ready' || state.kind === 'loading') && !!state.compareFacts;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
   return (
     <PageShell pattern="record-page">
-      <PageBody className="p-0 sm:p-0">
+      <PageBody className={compare ? 'p-0 sm:p-0 record-check' : 'p-0 sm:p-0'}>
         <div className="record-body mx-auto px-4 sm:px-6 md:px-8 md:pt-7 2xl:px-10 2xl:pt-8">
           <StandardRecordHeader
             breadcrumbs={[back, ...crumbs, ...(number ? [{ label: number }] : [])]}
@@ -130,7 +138,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
             </RecordHeading>
             <Summary state={state} />
             {state.kind === 'ready' && state.utility}
-            {state.kind === 'ready' && state.feedback}
+            {(state.kind === 'ready' || state.kind === 'loading') && state.feedback}
             <QuickActions state={state} />
           </div>
           {state.kind === 'ready' || state.kind === 'loading' ? (

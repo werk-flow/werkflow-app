@@ -150,6 +150,8 @@ export type ServiceCaseDocument = {
 export type ServiceCaseDetail = ServiceCaseListItem & {
   contactId: string | null;
   contactName: string | null;
+  contactPhone: string | null;
+  routeAddress: string | null;
   originalStatement: string;
   originalDetails: string | null;
   accessInstructions: string | null;

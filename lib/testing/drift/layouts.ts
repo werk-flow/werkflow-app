@@ -4,6 +4,7 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { comparisonProblem } from './comparison-layout';
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
@@ -26,7 +27,7 @@ const PATTERN_REGIONS = {
     'pagination',
     'primary',
   ],
-  'record-page': ['header', 'quick', 'next', 'facts', 'main', 'side'],
+  'record-page': ['header', 'quick', 'next', 'facts', 'main', 'side', 'original', 'history'],
   form: ['header', 'fields', 'feedback', 'actions'],
   'chat-page': ['header', 'chats', 'conversation', 'composer'],
   'chat-panel': ['header', 'conversation', 'composer'],
@@ -402,7 +403,14 @@ export function layoutProblems(layout: Layout, screen?: string): string[] {
   return layoutWidths(field ?? layout).flatMap((width) => {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
-    const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
+    const comparison = layout.pattern === 'record-page' && flat(arrangement.rows).includes('original');
+    const own = comparison
+      ? [firstInside('main', 'next'), comparisonProblem]
+      : width === 375
+        ? rules.phone
+        : width === 1920
+          ? (rules.wide ?? rules.desktop)
+          : rules.desktop;
     const parts = nestedParts(arrangement);
     const nested = parts.flatMap((part) =>
       (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>

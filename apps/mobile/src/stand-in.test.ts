@@ -1,8 +1,11 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
+import { sendCorrection } from './own-time/correction';
+import { correctionPayload } from './own-time/correction-payload';
+import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
@@ -102,6 +105,127 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe(0);
   await network(false);
   expect(await jobs()).toBe('offline');
+});
+
+test('the closed month never overlaps the last three shifts at the turn of a month', async () => {
+  await network(true);
+  try {
+    for (const date of ['2027-01-01', '2027-01-02', '2027-01-03']) {
+      setSystemTime(new Date(`${date}T12:00:00Z`));
+      const { session, client } = await phoneOf('zeiten');
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      const answer = await readOwnTime(client.request, binding, ownTimeRange(date));
+      if (answer.kind !== 'ok') throw new Error(answer.kind);
+      const days = answer.value.days;
+      expect(
+        days.map(({ intervals }) => intervals.map(({ state }) => state)),
+        date,
+      ).toEqual([['closed', 'closed', 'closed', 'closed'], ['closed', 'closed'], ['unclosed'], ['closed']]);
+    }
+  } finally {
+    setSystemTime();
+  }
+});
+
+test('own time has each state a screen tells apart, and is empty for everybody else', async () => {
+  await network(true);
+  const read = async (name: string) => {
+    const { session, client } = await phoneOf(name);
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const { days, account } = await read('zeiten');
+  const activities = days.flatMap(({ intervals }) => intervals);
+  expect(new Set(activities.map(({ status }) => status))).toEqual(
+    new Set(['approved', 'pending', 'rejected']),
+  );
+  expect(new Set(activities.map((activity) => reviewOf(activity)))).toEqual(
+    new Set([null, 'in_review', 'month_closed']),
+  );
+  expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
+  expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);
+  const nothing = await read('monteur');
+  expect([nothing.days, nothing.account.account, nothing.account.periods]).toEqual([[], null, []]);
+});
+
+test('a correction is filed once, shows as open from then on, and is refused while the flow says so', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('zeiten');
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const read = async () => {
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const endOf = async (jobTitle: string) => {
+    const { days, jobs, employeeRecordId } = await read();
+    const job = jobs.find(({ title }) => title === jobTitle);
+    const activity = days.flatMap(({ intervals }) => intervals).find(({ jobId }) => jobId === job?.id);
+    if (!activity?.end || !employeeRecordId) throw new Error(`No time on ${jobTitle}.`);
+    return { entry: activity.end, employeeRecordId, review: reviewOf(activity) };
+  };
+  const { entry, employeeRecordId, review } = await endOf('Heizung warten');
+  const send = (operationId: string, reason: string) =>
+    sendCorrection(
+      client,
+      binding,
+      operationId,
+      correctionPayload(entry, employeeRecordId, {
+        factId: `end-${operationId}`,
+        timestamp: entry.timestamp,
+        reason,
+      }),
+    );
+  const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+  expect(review).toBeNull();
+  await network(true, '&refuses=true');
+  expect(await send(first, 'Früher los.')).toBe('closed_period');
+  await network(false);
+  expect(await send(first, 'Früher los.')).toBe('offline');
+  // The first of these the server refuses, and the second one never leaves the phone.
+  await network(true, '&outdated=true');
+  expect(await send(first, 'Früher los.')).toBe('failed');
+  await network(true);
+  expect(session.isOutdated()).toBe(true);
+  expect(await send(first, 'Früher los.')).toBe('failed');
+  await client.checkAccess();
+  expect((await endOf('Heizung warten')).review).toBeNull();
+  expect(await send(first, 'Früher los.')).toBe('filed');
+  expect(await send(first, 'Früher los.')).toBe('filed');
+  expect(await send(first, 'Später los.')).toBe('earlier_stands');
+  expect(await send(second, 'Früher los.')).toBe('changed');
+  expect((await endOf('Heizung warten')).review).toBe('in_review');
+});
+
+test('an office edit refuses the old travel time and the next read shows the new start', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('zeiten');
+  const binding = session.binding();
+  if (!binding) throw new Error('Nobody is signed in.');
+  const travel = async () => {
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    const { days, employeeRecordId } = answer.value;
+    const entry = days
+      .flatMap(({ intervals }) => intervals)
+      .find(({ start }) => start?.activityKind === 'travel')?.start;
+    if (!entry || !employeeRecordId) throw new Error('Missing travel time.');
+    return { entry, employeeRecordId };
+  };
+  const { entry, employeeRecordId } = await travel();
+  const payload = correctionPayload(entry, employeeRecordId, {
+    factId: crypto.randomUUID(),
+    timestamp: new Date(Date.parse(entry.timestamp) - 15 * 60000).toISOString(),
+    reason: 'Früher los.',
+  });
+  await network(true, '&changeTravel=true');
+  expect(await sendCorrection(client, binding, crypto.randomUUID(), payload)).toBe('changed');
+  expect(Date.parse((await travel()).entry.timestamp) - Date.parse(entry.timestamp)).toBe(10 * 60000);
 });
 
 async function clockPhone(name: string) {
