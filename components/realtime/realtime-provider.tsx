@@ -8,10 +8,11 @@ import { useOrganization } from '@/components/organization/organization-context'
 import { startRealtimeSubscription } from '@/lib/realtime/channel-subscription';
 import {
   REALTIME_FOCUS_CATCH_UP_MIN_ABSENCE_MS,
+  isRealtimeTable,
   normalizeRealtimeDeletion,
   type RealtimeChangeEvent,
 } from '@/lib/realtime/events';
-import { REALTIME_TABLES, REALTIME_DELETION_TABLE, type RealtimeTable } from '@/lib/realtime/tables';
+import { REALTIME_DELETION_TABLE, type RealtimeTable } from '@/lib/realtime/tables';
 import {
   createListenerRegistry,
   type ListenerRegistry,
@@ -33,49 +34,26 @@ type ChannelBinder = (options: {
   dispatch: (event: RealtimeChangeEvent) => void;
 }) => void;
 
-/**
- * One binding per table, generated from the single source of truth:
- * a table cannot join Realtime without its organization filter. All bindings ride one channel
- * join. Raw DELETE/TRUNCATE are disabled in the database publication;
- * tenant-authorized INSERT invalidations below replace DELETE delivery.
- */
+// Realtime inserts all matching subscriptions in one statement per binding.
 function bindOrganizationChannel({
   channel,
   organizationId,
   dispatch,
 }: Parameters<ChannelBinder>[0] & { organizationId: string }): void {
-  for (const table of REALTIME_TABLES) {
-    channel.on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table,
-        filter: `organization_id=eq.${organizationId}`,
-      },
-      (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
-        if (payload.eventType === 'DELETE') return;
-        dispatch({
-          table,
-          eventType: payload.eventType,
-          new: payload.new,
-          old: payload.old,
-          commitTimestamp: payload.commit_timestamp,
-        });
-      },
-    );
-  }
   channel.on(
     'postgres_changes',
-    {
-      event: 'INSERT',
-      schema: 'public',
-      table: REALTIME_DELETION_TABLE,
-      filter: `organization_id=eq.${organizationId}`,
-    },
+    { event: '*', schema: 'public', table: '*', filter: `organization_id=eq.${organizationId}` },
     (payload: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
-      const event = normalizeRealtimeDeletion(payload.new, organizationId);
-      if (event) dispatch({ ...event, commitTimestamp: payload.commit_timestamp });
+      const { table, eventType, commit_timestamp: commitTimestamp } = payload;
+      if (eventType === 'DELETE') return;
+      if (table === REALTIME_DELETION_TABLE) {
+        if (eventType !== 'INSERT') return;
+        const deletion = normalizeRealtimeDeletion(payload.new, organizationId);
+        if (deletion) dispatch({ ...deletion, commitTimestamp });
+        return;
+      }
+      if (!isRealtimeTable(table) || payload.new.organization_id !== organizationId) return;
+      dispatch({ table, eventType, new: payload.new, old: payload.old, commitTimestamp });
     },
   );
 }
