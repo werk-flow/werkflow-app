@@ -44,9 +44,15 @@ function CorrectionForm({ activity, edge, entry, leave }: CorrectionTarget & { l
           <Text>{recordedTime(edge, entry.timestamp)}</Text>
         </View>
         <Text tone="quiet">{`${CORRECTION_NOTE} ${CORRECTION_NEEDS_SIGNAL}`}</Text>
-        <DayField label={CORRECTION_DAY} value={formatBerlin(day, 'longWeekdayDate')} onStep={stepDay} />
-        <TextField label={CORRECTION_TIME} kind="time" initial={recorded.time} {...time} />
-        <TextField label={CORRECTION_REASON} kind="reason" {...reason} />
+        {/* The form closes once the request is filed, so an edit made meanwhile would be lost. */}
+        <DayField
+          label={CORRECTION_DAY}
+          value={formatBerlin(day, 'longWeekdayDate')}
+          busy={busy}
+          onStep={stepDay}
+        />
+        <TextField label={CORRECTION_TIME} kind="time" initial={recorded.time} editable={!busy} {...time} />
+        <TextField label={CORRECTION_REASON} kind="reason" editable={!busy} {...reason} />
         {failure && <Text tone="danger">{CORRECTION_FAILURES[failure]}</Text>}
         {failure === 'changed' && <Button variant="outline" label={CORRECTION_RELOAD} onPress={leave} />}
         <Button label={CORRECTION_SEND} busy={busy} onPress={() => void submit()} />

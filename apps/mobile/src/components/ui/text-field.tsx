@@ -50,6 +50,7 @@ export function TextField({
   label,
   kind,
   initial,
+  editable = true,
   onChange,
   error,
   submit,
@@ -60,6 +61,8 @@ export function TextField({
   kind: keyof typeof KINDS;
   /** What stands in the field when it opens. It is never written again. */
   initial?: string;
+  /** False while what stands in the field is being saved. */
+  editable?: boolean;
   onChange: (value: string) => void;
   error?: string | undefined;
   /** What the keyboard's own button does, if it has one: go to the `next` field, or `go`, which sends the form. */
@@ -86,6 +89,7 @@ export function TextField({
       </View>
       <View className={`rounded-md bg-background ${border}`} style={[styles.box, focused && styles.focused]}>
         <TextInput
+          editable={editable}
           {...KINDS[kind]}
           {...(submit && { returnKeyType: submit, submitBehavior: SUBMIT_BEHAVIORS[submit] })}
           ref={input}

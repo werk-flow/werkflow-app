@@ -108,12 +108,13 @@ export const TIME_PROBLEMS = {
 export const REASON_PROBLEMS = { missing: 'Bitte gib einen Grund an.' };
 /**
  * Why a correction was not filed, and what to do next. The server's answer to the phone names fewer
- * causes than its answer to the web, so three sentences are new and cover each cause it may have.
+ * causes than its answer to the web, so four sentences are new and cover each cause it may have.
  */
 export const CORRECTION_FAILURES: Record<CorrectionFailure, string> = {
   offline:
     'Gerade kein Netz. Deine Angaben bleiben hier stehen. Reiche sie ein, sobald du wieder Empfang hast.',
-  failed: 'Die Korrektur konnte nicht gespeichert werden.',
+  failed:
+    'Das Einreichen hat nicht geklappt, aber deine Angaben bleiben hier stehen. Tippe noch einmal auf „Zur Prüfung einreichen“.',
   changed:
     'Der Eintrag hat sich geändert, oder die neue Zeit passt nicht zu deinen anderen Zeiten. Prüfe deine Zeiteinträge und korrigiere dann erneut.',
   closed_period: SHARED_FAILURE_MESSAGES.period_closed,

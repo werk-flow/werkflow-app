@@ -35,6 +35,7 @@ const PHONES_OWN = [
   'Eingaben verwerfen und Zeiten neu laden',
   'Diese Zeit ist schon so erfasst. Gib die richtige Zeit an.',
   'Gerade kein Netz. Deine Angaben bleiben hier stehen. Reiche sie ein, sobald du wieder Empfang hast.',
+  'Das Einreichen hat nicht geklappt, aber deine Angaben bleiben hier stehen. Tippe noch einmal auf „Zur Prüfung einreichen“.',
   'Der Eintrag hat sich geändert, oder die neue Zeit passt nicht zu deinen anderen Zeiten. Prüfe deine Zeiteinträge und korrigiere dann erneut.',
   'Mit dieser Zeit geht die Korrektur nicht. Das Ende muss nach dem Beginn liegen, und keine Zeit darf in der Zukunft liegen.',
   'Diesen Eintrag kannst du nicht korrigieren. Wende dich an dein Büro.',
