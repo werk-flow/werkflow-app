@@ -1,4 +1,3 @@
-import { submitPeriodMonth } from '../../golden/support/steps/time-periods';
 import { expect, type Page } from '@playwright/test';
 import type { InventoriedRoute } from '../../../lib/testing/selection/mobile-route-inventory';
 import type { StandaloneRoute } from '../../../lib/testing/selection/standalone-route-inventory';
@@ -17,6 +16,7 @@ import { DOCUMENT_LIBRARY_TITLE } from '../../golden/support/steps/documents';
 import { SERVICE_AREA_HEADER } from '../../golden/support/steps/service-area';
 import {
   periodPreparationButton,
+  submitPeriodMonth,
   periodOpenLinks,
   TIME_AREA_HEADER,
 } from '../../golden/support/steps/time-area';

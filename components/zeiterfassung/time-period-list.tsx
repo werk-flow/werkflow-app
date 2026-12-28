@@ -84,6 +84,7 @@ export function TimePeriodList({ periods }: { periods: TimePeriodListItem[] | nu
               <ListResultRow
                 key={i}
                 loading
+                link={{ href: '#' }}
                 title={null}
                 status={<span className="text-sm">Vorbereitet</span>}
                 subtitle="01.11.2026 – 30.11.2026"

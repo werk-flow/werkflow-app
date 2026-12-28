@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * The parts of the time area that every audit group reads (docs/technical/testing.md,
@@ -28,6 +28,18 @@ export function periodPreparationButton(page: Page): Locator {
 }
 export function periodPreparationDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: PERIOD_COPY.dialog, exact: true });
+}
+
+/** The picker accepts ISO month input and commits the German form on blur. */
+export async function submitPeriodMonth(page: Page, month: string): Promise<void> {
+  await periodPreparationButton(page).click();
+  const dialog = periodPreparationDialog(page);
+  const field = dialog.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
+  await expect(field).toHaveValue(/^\d{2}\.\d{4}$/);
+  await field.fill(month);
+  await field.blur();
+  await expect(field).toHaveValue(`${month.slice(5)}.${month.slice(0, 4)}`);
+  await dialog.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
 }
 
 /** The links that open one period of the list. */

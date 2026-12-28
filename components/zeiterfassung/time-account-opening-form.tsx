@@ -364,14 +364,12 @@ export function MissingTimeAccountsCard({
             onError={setError}
           />
         )}
-        {settings.accounts.length > 0 || settings.openAccountCount === 0 ? (
-          <TimeAccountList
-            accounts={settings.accounts}
-            today={today}
-            suggestedStartDate={settings.suggestedStartDate}
-            isAdmin
-          />
-        ) : null}
+        <TimeAccountList
+          accounts={settings.accounts}
+          today={today}
+          suggestedStartDate={settings.suggestedStartDate}
+          isAdmin
+        />
       </div>
     </AreaReadGroup>
   );

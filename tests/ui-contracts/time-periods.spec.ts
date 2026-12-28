@@ -16,6 +16,17 @@ for (const width of [320, 375, 768, 1280, 1920]) {
       extraCss: 'main{height:700px}',
     });
     const before = await action.boundingBox();
+    const placeholders = page.getByRole('main').locator('[data-slot="list-row"]:visible');
+    const loadingRows =
+      width < 768
+        ? await placeholders.evaluateAll((rows) =>
+            rows.map((row) => ({
+              classes: row.getAttribute('class'),
+              hidden: row.getAttribute('aria-hidden'),
+              linked: row.hasAttribute('href'),
+            })),
+          )
+        : [];
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     const target = periodPreparationButton(page);
     await expect(target).toBeEnabled();
@@ -29,7 +40,12 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     const box = await link.boundingBox();
     if (!box) throw new Error('Missing period link');
     expect(after.y > box.y).toBe(width < 768);
-    if (width < 768) expect(after.y + after.height).toBeGreaterThanOrEqual(700);
+    if (width < 768) {
+      expect(after.y + after.height).toBeGreaterThanOrEqual(700);
+      expect(loadingRows).toEqual(
+        Array(5).fill({ classes: await link.getAttribute('class'), hidden: 'true', linked: false }),
+      );
+    }
     await link.focus();
     await expect(link).toBeFocused();
     if (width >= 768) {

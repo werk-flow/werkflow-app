@@ -1,10 +1,14 @@
-import { submitPeriodMonth } from '../../golden/support/steps/time-periods';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
   InventoriedRoute,
 } from '../../../lib/testing/selection/mobile-route-inventory';
-import { periodPreparationButton, periodOpenLinks, PERIOD_COPY } from '../../golden/support/steps/time-area';
+import {
+  periodPreparationButton,
+  submitPeriodMonth,
+  periodOpenLinks,
+  PERIOD_COPY,
+} from '../../golden/support/steps/time-area';
 import type { TestWorld } from '../../golden/support/world';
 import { prepareMaintenanceContract } from './maintenance-contract-fixture';
 import { layoutNames, prepareLayoutDetails } from './layout-fixtures';

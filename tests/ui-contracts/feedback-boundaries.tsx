@@ -100,6 +100,7 @@ const FEEDBACK_FIXTURES = [
   'time-account-list',
   'time-account-list-buero',
   'time-account-bulk-opening',
+  'time-account-no-employees',
   'time-account-approvals',
   'time-account-individual-rule',
   'time-rules-admin',
@@ -275,15 +276,31 @@ const readOpeningSettings = () => ({
   suggestedStartDate: window.uiContractSuggestedStart,
 });
 
-function TimeAccountBulkOpeningHost(): React.JSX.Element {
-  const { missingAccounts, suggestedStartDate } = useRouteProps(readOpeningSettings);
+function TimeAccountBulkOpeningHost({ empty }: { empty: boolean }): React.JSX.Element {
+  const { missingAccounts: pending, suggestedStartDate } = useRouteProps(readOpeningSettings);
+  const missingAccounts = empty ? [] : pending;
+  const [employees] = useState(missingAccounts);
+  const accounts = employees
+    .filter(
+      (employee) => !missingAccounts.some((item) => item.employeeRecordId === employee.employeeRecordId),
+    )
+    .map(({ employeeRecordId, employeeName }) => ({
+      id: employeeRecordId,
+      employeeRecordId,
+      employeeName,
+      currentBalanceMinutes: 0,
+      version: 1,
+      openedOn: suggestedStartDate,
+      canCorrectOpenedOn: true,
+      openingCorrections: [],
+    }));
   return (
     <MissingTimeAccountsCard
       settings={{
-        openAccountCount: 2 - missingAccounts.length,
-        employeeCount: 2,
+        openAccountCount: accounts.length,
+        employeeCount: employees.length,
         missingAccounts,
-        accounts: [],
+        accounts,
         suggestedStartDate,
       }}
       today="2026-11-02"
@@ -749,7 +766,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'time-account-list-buero':
       return <TimeAccountListHost isAdmin={false} />;
     case 'time-account-bulk-opening':
-      return <TimeAccountBulkOpeningHost />;
+    case 'time-account-no-employees':
+      return <TimeAccountBulkOpeningHost empty={name === 'time-account-no-employees'} />;
     case 'time-account-approvals':
       return <TimeAccountApprovalsHost />;
     case 'time-rules-loading':
