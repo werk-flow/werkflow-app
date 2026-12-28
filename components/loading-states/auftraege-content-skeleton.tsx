@@ -6,7 +6,6 @@ import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 import { WorkListFigures } from '@/components/auftraege/work-list-figures';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
-import { IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 
@@ -23,13 +22,12 @@ export function AuftraegeContentSkeleton({
 }) {
   const { activeOrg } = useOrganization();
   const office = activeOrg !== null && canDoOfficeWork(activeOrg.role);
-  const assigned = activeOrg && !office;
+
   return (
     <ActiveJobListFrame
-      figures={assigned ? <WorkListFigures figures={null} /> : undefined}
-      jump={assigned && <ParkedJump count={0} />}
-      detail={assigned ? <ListPreviewSkeleton /> : undefined}
-      refresh={<IconButtonSkeleton />}
+      figures={<WorkListFigures figures={null} office={office} />}
+      jump={<ParkedJump count={0} />}
+      detail={<ListPreviewSkeleton />}
       // A one-digit count gives each tab its width.
       counts={{ alle: 0, not_started: 0, in_progress: 0, interrupted: 0 }}
       tabs={{ loading: true }}
@@ -39,12 +37,7 @@ export function AuftraegeContentSkeleton({
       results={{
         kind: 'loading',
         skeleton: (
-          <AuftraegeTableSkeleton
-            standalone
-            count={assigned ? 9 : 5}
-            showActions={office}
-            visibleColumns={visibleColumns}
-          />
+          <AuftraegeTableSkeleton standalone count={9} showActions={office} visibleColumns={visibleColumns} />
         ),
       }}
     />
