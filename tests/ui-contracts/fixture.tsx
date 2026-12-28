@@ -110,6 +110,7 @@ import {
 } from './problem-report-boundaries';
 import { SupportFilingContractFixture } from './support-filing-boundaries';
 import { SupportQueueContractFixture } from './support-queue-boundaries';
+import { IncomingRecordFixture } from './incoming-record-boundaries';
 import { IncomingFixture } from './incoming-boundaries';
 import { OpenItemsContractFixture } from './open-items-boundaries';
 import { SupportTriageContractFixture } from './support-triage-boundaries';
@@ -822,6 +823,8 @@ createRoot(root).render(
     <SupportTriageContractFixture />
   ) : window.uiContractFixture === 'support-queue' ? (
     <SupportQueueContractFixture />
+  ) : window.uiContractFixture === 'incoming-record' ? (
+    <IncomingRecordFixture />
   ) : window.uiContractFixture === 'incoming-invoices' ? (
     <IncomingFixture />
   ) : window.uiContractFixture === 'open-items' ? (

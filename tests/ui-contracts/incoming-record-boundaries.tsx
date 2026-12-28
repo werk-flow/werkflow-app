@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { IncomingRecord } from '@/components/rechnungen/incoming/record';
+import { IncomingRecordSkeleton } from '@/components/rechnungen/incoming/record-skeleton';
+import { BannerProvider } from '@/components/ui/banner';
+import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
+import { ContractPathname } from './service-boundaries';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+
+declare global {
+  interface Window {
+    recordMode:
+      | 'filled'
+      | 'scan'
+      | 'failed'
+      | 'loading'
+      | 'missing'
+      | 'expired'
+      | 'unsupported'
+      | 'clean'
+      | 'xml'
+      | 'xml-failed';
+  }
+}
+const id = '40000000-0000-4000-8000-000000000001';
+const other = '40000000-0000-4000-8000-000000000002';
+const registered_at = '2026-12-18T10:00:00Z';
+const event = {
+  event_type: 'registered',
+  state: 'to_check',
+  version: 1,
+  reason: null,
+  duplicate_of_ids: [],
+  created_at: registered_at,
+  actor_name: 'Kim Meyer',
+  value_source: 'structured',
+  supplier_proposed: false,
+  changed: null,
+} satisfies InvoiceRecord['history'][number];
+const record: InvoiceRecord = {
+  id,
+  state: 'to_check',
+  version: 2,
+  registered_at,
+  document: { id: other, name: 'NL-204518.pdf', mime_type: 'application/pdf' },
+  values: {
+    kind: 'invoice',
+    seller_name: 'Handel Nord',
+    supplier_name: 'Handel Nord',
+    supplier_id: id,
+    supplier_proposed: false,
+    value_source: 'structured',
+    seller_vat_id: 'DE999000637',
+    seller_tax_number: null,
+    invoice_number: 'NL-204518',
+    issue_date: '2026-12-18',
+    due_date: '2027-01-17',
+    skonto_until: '2027-01-01',
+    service_start: null,
+    service_end: null,
+    order_number: 'B-77',
+    net_cents: 125000,
+    tax_cents: 23750,
+    gross_cents: 148750,
+    prepaid_cents: null,
+    taxes: [{ tax_category: 'S', tax_rate_basis_points: 1900, net_cents: 125000, tax_cents: 23750 }],
+    lines: [
+      {
+        position: 1,
+        article_number: '4711',
+        name: 'Kupferrohr',
+        description: null,
+        order_number: null,
+        quantity: '100',
+        unit: 'MTR',
+        unit_price_cents: '1250',
+        price_quantity: '1',
+        net_cents: 125000,
+        tax_category: 'S',
+        tax_rate_basis_points: 1900,
+      },
+    ],
+  },
+  reading: { rule_check: 'passed', findings: [] },
+  duplicates: [],
+  approval_refusal: null,
+  history: [
+    event,
+    {
+      ...event,
+      version: 2,
+      event_type: 'reviewed',
+      created_at: '2026-12-19T10:00:00Z',
+      changed: { skonto_until: '2027-01-01' },
+    },
+  ],
+  next_to_check_id: null,
+  other_to_check_count: 0,
+};
+export async function readInBackground() {
+  if (window.recordMode === 'expired') {
+    window.recordMode = 'clean';
+    return { success: false, error: 'load_failed' };
+  }
+  return { success: true, signedUrl: 'http://localhost/contract.pdf' };
+}
+export async function getDocumentSignedUrl() {
+  return readInBackground();
+}
+export async function getDocumentViewSignedUrl() {
+  return readInBackground();
+}
+export function IncomingRecordFixture() {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const read = () => refresh((n) => n + 1);
+    window.addEventListener(ROUTE_REFRESH_EVENT, read);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, read);
+  }, []);
+  const mode = window.recordMode;
+  const invoice = { ...record };
+  if (mode === 'filled')
+    invoice.duplicates = [
+      {
+        id: other,
+        state: 'approved',
+        registered_at,
+        supplier_name: 'Handel Nord',
+        invoice_number: 'GA-5498',
+        gross_cents: 148750,
+        same_file: false,
+        same_number: false,
+        same_amount: true,
+      },
+    ];
+  const original = mode === 'xml-failed' ? 'failed' : mode === 'xml' ? record.values : null;
+  if (mode === 'unsupported' || mode === 'xml' || mode === 'xml-failed')
+    invoice.document = { id, name: 'Beleg.xml', mime_type: 'application/xml' };
+  if (mode === 'scan') {
+    invoice.values = null;
+    invoice.reading = { rule_check: 'no_data', findings: [{ kind: 'format', code: 'syntax_not_accepted' }] };
+    invoice.document = { id, name: 'Wareneingang-451.xml', mime_type: 'application/xml' };
+    invoice.history = [{ ...event, value_source: null }];
+  }
+  return (
+    <BannerProvider>
+      <ContractPathname value={'/rechnungen/eingang/' + id}>
+        <main className="h-dvh overflow-hidden bg-background">
+          {mode === 'loading' ? (
+            <IncomingRecordSkeleton />
+          ) : (
+            <IncomingRecord
+              invoiceId={id}
+              organizationId="contract-organization"
+              read={mode === 'failed' ? null : mode === 'missing' ? 'missing' : { record: invoice, original }}
+            />
+          )}
+        </main>
+      </ContractPathname>
+    </BannerProvider>
+  );
+}

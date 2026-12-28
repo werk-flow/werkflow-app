@@ -66,6 +66,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^@\/(components\/organization\/organization-context|lib\/documents\/actions|lib\/data\/background-read-client)$/,
               },
               (args) => {
+                if (args.importer.endsWith('/incoming/original.tsx'))
+                  return { path: join(import.meta.dir, 'incoming-record-boundaries.tsx') };
                 if (args.importer.endsWith('document-viewer-dialog.tsx'))
                   return { path: join(import.meta.dir, 'document-viewer-boundaries.tsx') };
               },
@@ -518,7 +520,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:open-items|incoming)-[^/]+\.tsx$/.test(args.importer)) return;
+                if (!/\/(?:(?:open-items|incoming)-[^/]+|incoming\/record)\.tsx$/.test(args.importer)) return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {

@@ -1,0 +1,106 @@
+import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
+import {
+  startSkeletonGeometry,
+  readSkeletonGeometry,
+  stopSkeletonGeometry,
+} from '@/lib/testing/skeleton-geometry/recorder';
+import { expect, test, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { openContractFixture } from './open-fixture';
+
+async function displayRecord(page: Page, mode: Window['recordMode']) {
+  await page.evaluate((value) => {
+    window.recordMode = value;
+    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+  }, mode);
+}
+async function mountRecord(page: Page, width: number, mode: Window['recordMode'] = 'filled') {
+  await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+  await page.addInitScript((value) => {
+    window.recordMode = value;
+  }, mode);
+  await openContractFixture(page, 'incoming-record', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: mode !== 'failed' ? 'Handel Nord' : 'Eingangsrechnung',
+  });
+}
+for (const width of [375, 1280, 1920]) {
+  test('read-only invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
+    await mountRecord(page, width);
+    await expect(page.getByRole('main').getByText('1.487,50 €', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Freigeben|Ablehnen|Zahlung erfassen|Werte/ })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
+    await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
+    await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
+    const regions = page.getByRole('main').locator('[data-pattern-region]').filter({ visible: true });
+    const order = await regions.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute('data-pattern-region')),
+    );
+    expect(
+      order.filter((region) => ['main', 'facts', 'original', 'side', 'history'].includes(region ?? '')),
+    ).toEqual(['main', 'facts', 'original', 'side', 'history']);
+    await displayRecord(page, 'failed');
+    const facts = page.getByRole('main').locator('[data-pattern-region="facts"]');
+    await expect(facts).toContainText('1.487,50 €');
+    const retry = facts.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await page.evaluate(() => {
+      window.recordMode = 'filled';
+    });
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await displayRecord(page, 'scan');
+    await expect(page.getByRole('main').getByText('Werte fehlen')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Kupferrohr')).toHaveCount(0);
+    await displayRecord(page, 'missing');
+    await expect(page.getByRole('main').getByText('Die Rechnung wurde nicht gefunden.')).toBeVisible();
+    await expect(facts).toHaveCount(0);
+  });
+}
+test('a failed preview gets a new signature without losing the checks', async ({ page }) => {
+  await mountRecord(page, 1280, 'expired');
+  const original = page.getByRole('main').locator('[data-pattern-region="original"]');
+  await expect(page.getByRole('main').getByText(/keine doppelte Rechnung/)).toBeVisible();
+  await original.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(original.locator('iframe')).toHaveAttribute('src', /contract.pdf/);
+  await displayRecord(page, 'unsupported');
+  await expect(original.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
+  await expect(original.locator('iframe')).toHaveCount(0);
+  await displayRecord(page, 'xml');
+  await expect(original).toContainText('NL-204518');
+  await displayRecord(page, 'xml-failed');
+  await expect(original.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(original).toContainText('NL-204518');
+});
+test('a first failure retries the page', async ({ page }) => {
+  await mountRecord(page, 1280, 'failed');
+  await expect(
+    page.getByRole('main').getByText('Eingangsrechnung konnte nicht geladen werden'),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    window.recordMode = 'filled';
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
+});
+
+for (const width of [375, 1280])
+  test('the incoming loading frame holds a scan at ' + width, async ({ page }) => {
+    await mountRecord(page, width);
+    await displayRecord(page, 'scan');
+    await expect(page.getByRole('main').getByText('Werte fehlen')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await startSkeletonGeometry(page);
+    const ready = await readSkeletonGeometry(page);
+    await displayRecord(page, 'loading');
+    await expect(page.getByRole('main').locator('[data-slot="skeleton"]')).not.toHaveCount(0);
+    const loading = await readSkeletonGeometry(page);
+    await stopSkeletonGeometry(page);
+    expect(
+      frameBreaches(loading, ready),
+      JSON.stringify({ loading: loading.parts, ready: ready.parts }),
+    ).toEqual([]);
+  });

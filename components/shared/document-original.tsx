@@ -51,7 +51,13 @@ type DocumentPreviewPaneProps = {
 };
 
 /** The preview of one document: its error, a loading skeleton, the image or PDF, or a hint. */
-export function DocumentPreviewPane({ document, error, signedUrl, onRetry, onClose }: DocumentPreviewPaneProps) {
+export function DocumentPreviewPane({
+  document,
+  error,
+  signedUrl,
+  onRetry,
+  onClose,
+}: DocumentPreviewPaneProps) {
   if (error) return <DocumentPreviewError error={error} onRetry={onRetry} />;
   if (!signedUrl) {
     return (
