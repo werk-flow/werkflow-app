@@ -145,7 +145,7 @@ import {
   initializeInventoryMovementsBoundary,
   InventoryMovementsContractFixture,
 } from './inventory-movements-boundaries';
-import { initializeLeistungenBoundary, LeistungenContractFixture } from './leistungen-boundaries';
+import { LeistungenContractFixture } from './leistungen-boundaries';
 import {
   CustomerConditionsContractFixture,
   CustomerConditionsSectionContractFixture,
@@ -251,7 +251,6 @@ initializeOmdBoundary();
 initializeIdsShopBoundary();
 initializeSupplierCatalogBoundary();
 initializeInventoryMovementsBoundary();
-initializeLeistungenBoundary();
 initializeFoundationPage();
 const personnelInitialData = initializePersonnelBoundary();
 

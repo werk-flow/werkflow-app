@@ -1,11 +1,8 @@
 import { redirect } from 'next/navigation';
 
-import { ANGEBOTE_SUBPAGES } from '@/components/angebote/angebote-subpages';
+import { Suspense } from 'react';
 import { LeistungenContent } from '@/components/angebote/leistungen/leistungen-content';
-import { LeistungenListSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
-import { ListSubpage } from '@/components/shared/list-subpage';
-import { PageActionUnavailable } from '@/components/shared/page-action';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { LeistungenPageSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
 import { getBusinessTodayIso } from '@werkflow/domain/berlin';
 import { logError } from '@/lib/logging';
 import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';
@@ -29,16 +26,7 @@ async function LeistungenData({
       return null;
     },
   );
-  if (!page) {
-    // The create dialog lives in LeistungenContent, so „Leistung anlegen“ hides with it.
-    return (
-      <>
-        <PageActionUnavailable />
-        <RegionLoadError title="Leistungen konnten nicht geladen werden" />
-      </>
-    );
-  }
-  return <LeistungenContent {...page} query={query} />;
+  return <LeistungenContent key={organizationId} page={page} query={query} />;
 }
 
 export default async function LeistungenPage({
@@ -51,8 +39,8 @@ export default async function LeistungenPage({
   if (!membership || !canDoOfficeWork(membership.role)) redirect('/dashboard');
 
   return (
-    <ListSubpage copy={ANGEBOTE_SUBPAGES.leistungen} skeleton={<LeistungenListSkeleton />}>
+    <Suspense fallback={<LeistungenPageSkeleton />}>
       <LeistungenData organizationId={membership.orgId} searchParams={searchParams} />
-    </ListSubpage>
+    </Suspense>
   );
 }

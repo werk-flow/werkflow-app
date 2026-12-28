@@ -226,8 +226,10 @@ const ORG_SWITCH_SKELETONS: ReadonlyArray<
     '/angebote/leistungen',
     angebote(),
     () =>
-      import('@/components/angebote/leistungen/leistungen-skeleton').then((m) =>
-        angebote(m.LeistungenPageSkeleton),
+      import('@/components/angebote/leistungen/leistungen-skeleton').then(({ LeistungenPageSkeleton }) =>
+        page(function LeistungenSwitchSkeleton() {
+          return <LeistungenPageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />;
+        }),
       ),
   ],
   [
