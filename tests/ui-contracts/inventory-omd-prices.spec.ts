@@ -172,10 +172,10 @@ test('a double tap cannot accept a repriced article', async ({ page }) => {
   await expectSeparatePriceConfirmation(fetch.getByRole('button', { name: 'Übernehmen', exact: true }));
 });
 
-for (const held of [false, true]) {
-  test(`a ${held ? 'held press' : 'double tap'} cannot accept a repriced batch`, async ({ page }) => {
+for (const gesture of ['double tap', 'held press', 'overlapping press'] as const) {
+  test(`${gesture} cannot accept a repriced batch`, async ({ page }) => {
     const { accept } = await openBulkPreview(page, 'prices_changed');
-    await expectSeparatePriceConfirmation(accept, held);
+    await expectSeparatePriceConfirmation(accept, gesture);
   });
 }
 

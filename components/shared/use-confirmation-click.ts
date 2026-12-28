@@ -7,12 +7,17 @@ import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
  * WebKit reports each touch as a single click. Keyboard activation stays independent. */
 export function useConfirmationClick({ replacesButton = false } = {}) {
   const tap = useRef({ last: -Infinity, repeat: false });
-  const pressedValue = useRef<string | undefined>(undefined);
+  const press = useRef<{ pointerId: number; value: string | undefined } | null>(null);
+  const releasedValue = useRef<string | undefined>(undefined);
   return (requiresSeparateClick: boolean, value?: string) => ({
-    onPointerDown() {
-      pressedValue.current = value;
+    onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+      press.current = { pointerId: event.pointerId, value };
+      releasedValue.current = undefined;
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+      // A held finger cannot borrow the value of a later mouse press.
+      releasedValue.current = press.current?.pointerId === event.pointerId ? press.current.value : undefined;
+      press.current = null;
       // A remounted button can reset the browser's mouse click count too.
       const track = replacesButton || event.pointerType === 'touch' || event.pointerType === 'pen';
       tap.current.repeat = track && event.timeStamp - tap.current.last < DOUBLE_TAP_MS;
@@ -21,8 +26,8 @@ export function useConfirmationClick({ replacesButton = false } = {}) {
     onClickCapture(event: Pick<MouseEvent, 'detail' | 'preventDefault' | 'stopPropagation'>) {
       const repeat = event.detail > 1 || (event.detail === 1 && tap.current.repeat);
       // A press begun before a refreshed preview arrived cannot confirm its new value.
-      const stale = event.detail !== 0 && value !== undefined && pressedValue.current !== value;
-      pressedValue.current = undefined;
+      const stale = event.detail !== 0 && value !== undefined && releasedValue.current !== value;
+      releasedValue.current = undefined;
       tap.current.repeat = false;
       if (requiresSeparateClick && (repeat || stale)) {
         // Stop both a native submit and an action's own click handler.
