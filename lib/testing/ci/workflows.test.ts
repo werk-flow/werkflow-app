@@ -178,24 +178,52 @@ test('every workflow that calls the CI asks for the full tier', () => {
 });
 
 // GitHub now and then leaves a fetch of the whole history unanswered until the job's limit, which
-// failed main and threw pull requests out of the merge queue (#1791).
-test('a CI checkout of the whole history has a time limit and one fresh try', () => {
-  const jobsSchema = z.record(z.string(), z.object({ steps: z.array(recordSchema) }));
-  const historySchema = z.object({ with: z.object({ 'fetch-depth': z.literal(0) }) });
-  const whole = Object.entries(jobsSchema.parse(readWorkflow('ci.yml').at('jobs'))).flatMap(
-    ([job, { steps }]) => {
-      const checkouts = steps.filter((step) => historySchema.safeParse(step).success);
-      return checkouts.length > 0 ? [{ job, steps, checkouts }] : [];
-    },
+// failed main, threw pull requests out of the merge queue (#1791) and failed the look-ahead (#1471).
+test('every checkout of the whole history has a time limit and one fresh try', () => {
+  const jobSchema = z.object({ 'timeout-minutes': z.number().optional(), steps: z.array(recordSchema) });
+  const historySchema = z.object({
+    uses: z.string(),
+    with: z.looseObject({ 'fetch-depth': z.literal(0) }),
+  });
+  const whole = Object.keys(WORKFLOWS).flatMap((file) =>
+    Object.entries(recordSchema.parse(readWorkflow(file).at('jobs'))).flatMap(([job, value]) => {
+      // A job that calls another workflow has no steps.
+      if (!('steps' in recordSchema.parse(value))) return [];
+      const { steps, 'timeout-minutes': limit } = jobSchema.parse(value);
+      const first = steps.findIndex((step) => historySchema.safeParse(step).success);
+      return first === -1 ? [] : [{ name: `${file}#${job}`, limit, steps, first }];
+    }),
   );
-  expect(whole.map(({ job }) => job)).toEqual(['plan', 'fast', 'check']);
-  for (const { job, steps, checkouts } of whole) {
-    const checkout = { uses: checkouts[0]?.uses, with: { 'fetch-depth': 0 } };
-    expect(checkouts, job).toEqual([
-      { id: 'checkout', ...checkout, 'timeout-minutes': 2, 'continue-on-error': true },
-      { if: "steps.checkout.outcome != 'success'", ...checkout, 'timeout-minutes': 4 },
+  expect(whole.map(({ name }) => name)).toEqual([
+    'ci.yml#plan',
+    'ci.yml#fast',
+    'ci.yml#check',
+    'date-lookahead.yml#build',
+    'date-lookahead.yml#leg',
+    'main-full-run.yml#decide',
+    'phone-store.yml#build',
+    'phone-update.yml#export',
+    'release.yml#candidate',
+    'release.yml#select',
+    'release.yml#release',
+    'rollback.yml#plan',
+    'rollback.yml#rollback',
+  ]);
+  for (const { name, limit, steps, first } of whole) {
+    const { uses, with: inputs } = historySchema.parse(steps[first]);
+    // Both tries fit into the job's own limit.
+    if (limit === undefined) throw new Error(`${name} has no time limit`);
+    const fresh = limit > 6 ? 4 : 2;
+    expect(2 + fresh, name).toBeLessThan(limit);
+    expect(
+      steps.filter((step) => historySchema.safeParse(step).success),
+      name,
+    ).toEqual([
+      { id: 'checkout', uses, with: inputs, 'timeout-minutes': 2, 'continue-on-error': true },
+      { if: "steps.checkout.outcome != 'success'", uses, with: inputs, 'timeout-minutes': fresh },
     ]);
-    expect(steps.slice(0, 2), job).toEqual(checkouts);
+    // Nothing runs between them on a checkout that may be missing.
+    expect(steps[first + 1]?.if, name).toBe("steps.checkout.outcome != 'success'");
   }
 });
 
