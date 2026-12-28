@@ -1,0 +1,117 @@
+import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isUuid } from '@werkflow/contracts/uuid';
+import { androidUpdate, multipartUpdate } from '../e2e/updates/protocol';
+import { clockEvidence } from '../e2e/updates/taps';
+
+const at = '2026-12-23T09:00:00.000Z';
+
+function exportedUpdate() {
+  const folder = mkdtempSync(join(tmpdir(), 'phone-update-'));
+  try {
+    const android = { bundle: 'entry.hbc', assets: [{ path: 'image', ext: 'png' }] };
+    writeFileSync(join(folder, 'metadata.json'), JSON.stringify({ fileMetadata: { android } }));
+    writeFileSync(join(folder, 'entry.hbc'), 'abc');
+    writeFileSync(join(folder, 'image'), '123');
+    return androidUpdate(folder, 'apk-fingerprint', at);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+test('Expo v1 names the APK runtime and the unpadded base64url SHA-256 of every served file', () => {
+  const { manifest, files } = exportedUpdate();
+  expect(isUuid(manifest.id)).toBe(true);
+  expect(manifest).toMatchObject({
+    runtimeVersion: 'apk-fingerprint',
+    createdAt: at,
+    metadata: {},
+    launchAsset: { hash: 'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0' },
+    assets: [
+      {
+        fileExtension: '.png',
+        contentType: 'image/png',
+        hash: 'pmWkWSBCL51Bfkhn79xPuKBKHz__H6B-mY6G9_eieuM',
+      },
+    ],
+  });
+  const served = [manifest.launchAsset, ...manifest.assets].map(({ url, key }) => {
+    expect(url).toBe(`http://localhost:4698/assets/${key}`);
+    return files.get(new URL(url).pathname)?.bytes.toString();
+  });
+  expect(served).toEqual(['abc', '123']);
+});
+
+test('the unsigned multipart response carries a manifest or a timed rollback directive', () => {
+  const { manifest } = exportedUpdate();
+  for (const [part, name, value] of [
+    [{ manifest }, 'manifest', manifest],
+    [{ rollbackAt: at }, 'directive', { type: 'rollBackToEmbedded', parameters: { commitTime: at } }],
+  ] as const) {
+    const { headers, body } = multipartUpdate(part);
+    const { 'content-type': type, ...common } = headers;
+    expect(type).toMatch(/^multipart\/mixed; boundary=.+/);
+    expect(common).toEqual({
+      'expo-protocol-version': '1',
+      'expo-sfv-version': '0',
+      'cache-control': 'private, max-age=0',
+    });
+    const boundary = type.split('boundary=')[1];
+    expect(body.split('\r\n')).toEqual([
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="${name}"`,
+      'Content-Type: application/json',
+      '',
+      JSON.stringify(value),
+      `--${boundary}--`,
+      '',
+    ]);
+  }
+});
+
+test('a missing tap, a replay and reordered sends fail even if the recorded count looks right', () => {
+  const taps = ['travel', 'work', 'break'].map((activity, index) => ({
+    operationId: crypto.randomUUID(),
+    action: index === 0 ? 'start' : 'switch',
+    activity,
+    capturedAt: at,
+  }));
+  const report = { build: '1', bundle: 'embedded', embedded: true, emergency: false, next: 'none', taps };
+  const operations = taps.map(({ operationId, action, activity }) => ({
+    operationId,
+    kind: 'time.transition',
+    capturedAt: at,
+    sentAt: at,
+    organizationId: crypto.randomUUID(),
+    payload: {
+      action,
+      expectedSessionId: null,
+      expectedVersion: null,
+      acknowledgeLong: false,
+      selection:
+        activity === 'break'
+          ? { kind: activity, allocationKind: 'none' }
+          : {
+              kind: activity,
+              allocationKind: 'unallocated',
+              jobId: null,
+              ...(activity === 'travel' ? { travelRoute: 'unspecified', travelRole: 'unspecified' } : {}),
+            },
+    },
+  }));
+  const clock = clockEvidence();
+  clock.observe(report);
+  expect(() => clock.observe({ ...report, build: '2', taps: [] })).toThrow('lost or changed unsent taps');
+  clock.reconnect();
+  clock.receive({ operations });
+  clock.verify(3);
+  clock.receive({ operations: operations.slice(0, 1) });
+  expect(() => clock.verify(3)).toThrow('once each in order');
+  const reversed = clockEvidence();
+  reversed.observe(report);
+  reversed.reconnect();
+  reversed.receive({ operations: operations.toReversed() });
+  expect(() => reversed.verify(3)).toThrow('once each in order');
+});

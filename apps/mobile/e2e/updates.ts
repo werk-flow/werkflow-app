@@ -1,0 +1,56 @@
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { APP_VARIANTS } from '../src/variant';
+import { adb, androidDevice, output, setButtonBar } from './devices';
+import { STAND_IN_PORT } from './stand-in';
+import { MAESTRO } from './tools';
+import { updateServer } from './updates/server';
+
+const app = resolve(import.meta.dir, '..');
+const logs = resolve(app, '../../.agent-logs/mobile/updates');
+const { applicationId } = APP_VARIANTS.test;
+const newer = join(app, 'android/app/build/outputs/apk/release/app-release.apk');
+const runtime = output('unzip', ['-p', newer, 'assets/fingerprint']);
+if (!runtime) throw new Error('The APK contains no runtime fingerprint.');
+
+mkdirSync(logs, { recursive: true });
+const device = await androidDevice(logs);
+if (!device.own) throw new Error('The update proof needs a fresh emulator.');
+const { id } = device;
+async function flow(name: string) {
+  const maestro = Bun.spawn(
+    [
+      MAESTRO,
+      '--device',
+      id,
+      'test',
+      '--test-output-dir',
+      join(logs, name),
+      '-e',
+      `APP_ID=${applicationId}`,
+      join(import.meta.dir, 'updates', `${name}.yaml`),
+    ],
+    { stdout: 'inherit', stderr: 'inherit' },
+  );
+  if ((await maestro.exited) !== 0) throw new Error(`Maestro failed in ${name}.`);
+}
+
+try {
+  const server = await updateServer(join(app, 'dist'), runtime);
+  try {
+    await setButtonBar(id, 'three-buttons');
+    const port = `tcp:${STAND_IN_PORT}`;
+    adb('-s', id, 'reverse', port, port);
+    device.checkOffline?.();
+    adb('-s', id, 'install', join(app, 'first.apk'));
+    await flow('record');
+    adb('-s', id, 'install', '-r', newer);
+    server.upgrade();
+    await flow('upgrade');
+    await server.verify();
+  } finally {
+    server.close();
+  }
+} finally {
+  device.stop();
+}

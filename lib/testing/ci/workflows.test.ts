@@ -73,9 +73,10 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'nightly.yml': {
     on: { workflow_dispatch: ANY },
-    jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
+    jobs: ['decide', 'full', 'quarantine', 'mobile', 'updates', 'dependencies', 'staging', 'proof', 'alert'],
   },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
+  'phone-update-proof.yml': { on: { workflow_call: ANY, workflow_dispatch: ANY }, jobs: ['updates'] },
   'phone-update.yml': {
     on: { workflow_call: ANY, workflow_dispatch: ANY },
     jobs: ['export', 'publish', 'alert'],
