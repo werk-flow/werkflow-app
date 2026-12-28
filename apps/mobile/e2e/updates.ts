@@ -42,11 +42,12 @@ async function flow(name: string) {
 try {
   const server = await updateServer(join(app, 'dist'), runtime);
   try {
+    // As in the normal phone run, let Android finish going offline during installation.
+    adb('-s', id, 'install', join(app, 'first.apk'));
     await setButtonBar(id, 'three-buttons');
     const port = `tcp:${STAND_IN_PORT}`;
     adb('-s', id, 'reverse', port, port);
     device.checkOffline?.();
-    adb('-s', id, 'install', join(app, 'first.apk'));
     await flow('record');
     adb('-s', id, 'install', '-r', newer);
     server.upgrade();
