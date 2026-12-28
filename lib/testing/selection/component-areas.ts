@@ -147,6 +147,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'photo-viewer',
       'receiver-navigation',
       'route-refresh',
+      'next-queue',
       'live-read-cause',
       'sidebar',
       'streamed-content',
