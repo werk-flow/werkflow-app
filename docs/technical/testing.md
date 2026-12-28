@@ -134,9 +134,9 @@ bun run test:audit:focused --grep "@ACCEPT <set>"                # acceptance ca
 
 Failed static gates, changed-spec tiers or merge-queue groups, input drift, or interruption block later groups.
 
-One worker keeps plan order. Multiple workers start each tier's longest groups first. SQL and measurements run alone afterward. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
+One worker keeps plan order. Multiple workers start each tier's longest groups first. Component contracts fill the first browser tier. SQL and measurements run alone. Freshness, readiness, scenarios, and lab steps lock the stack. Groups sharing the KI organization or support queue never overlap.
 
-Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). To preserve business dates, browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its GitHub-hosted runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
+Browsers use the recorded production build on the checkout's [port](environments.md#work-in-a-worktree). Browser starts wait from 23:40 to 00:10 Berlin. A CI shard that could reach 23:40 moves its runner's clock to midday (`lib/testing/ci/midnight-clock.ts`). Rerun a group blocked by `midnight start window` (harness).
 
 ## Specs
 
