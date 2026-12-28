@@ -1,3 +1,6 @@
+import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
+import { dismissDialog } from '../../golden/support/steps/interaction';
+import { surfaceFixture } from './surface-fixtures';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
@@ -17,6 +20,7 @@ const DYNAMIC_ROUTES: ReadonlySet<string> = new Set<DynamicPhoneRoute>([
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',
+  '/rechnungen/eingang/[supplierInvoiceId]',
   '/rechnungen/[invoiceId]',
   '/auftraege/[jobNumber]',
   '/mitarbeiter/[userId]',
@@ -59,6 +63,21 @@ export async function detailDestination(
   world: TestWorld,
   businessDate: string,
 ): Promise<{ route: string; heading: string }> {
+  if (pattern === '/rechnungen/eingang/[supplierInvoiceId]') {
+    const heading = 'Wareneingang-451.xml';
+    const id = await surfaceFixture(world, 'company.incoming', async () => {
+      await openSurface(page, { route: '/rechnungen/eingang' });
+      const [saved] = await Promise.all([
+        nextSupplierRegistration(page, world.orgId),
+        uploadInvoices(page, [heading]),
+      ]);
+      const layer = uploadLayer(page);
+      await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+      await dismissDialog(layer);
+      return saved.supplier_invoice_id;
+    });
+    return { route: '/rechnungen/eingang/' + id, heading };
+  }
   if (pattern === '/service/wartung/vertraege/[coverageNumber]') {
     const { coverageNumber: number } = await prepareMaintenanceContract(world);
     return { route: `/service/wartung/vertraege/${number}`, heading: `Wartungsvertrag ${number}` };

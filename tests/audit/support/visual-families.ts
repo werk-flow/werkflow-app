@@ -266,7 +266,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
   {
     id: 'rechnung',
     role: 'admin',
-    covers: ['/rechnungen/[invoiceId]'],
+    covers: ['/rechnungen/[invoiceId]', '/rechnungen/eingang/[supplierInvoiceId]'],
     route: (details) => `/rechnungen/${details.invoiceId}`,
     heading: 'Rechnungsentwurf',
   },

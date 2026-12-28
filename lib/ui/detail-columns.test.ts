@@ -75,6 +75,11 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
   },
   {
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    pages: ['components/rechnungen/incoming/record.tsx'],
+    skeleton: 'components/rechnungen/incoming/record-skeleton.tsx',
+  },
+  {
     // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's
     // form is one column (invoice-draft.tsx).
     route: '/rechnungen/[invoiceId]',

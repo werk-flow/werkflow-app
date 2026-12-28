@@ -1,5 +1,3 @@
-import { uploadInvoices, uploadLayer } from '../invoice-steps';
-import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
@@ -17,7 +15,7 @@ import { shellSettlePlan } from '../acceptance-settle-plan';
 import type { DialogOpener } from '../dialog-opener';
 import { openLayerAt } from '../open-layer';
 import { settleShell } from '../settle-shell';
-import { openSurface } from '../surface-routes';
+import { detailDestination, openSurface } from '../surface-routes';
 import { surfaceFixture } from '../surface-fixtures';
 import { startRunningAnswer } from './assistant';
 import { seedCompany } from './company';
@@ -64,13 +62,14 @@ async function checkKiStart(page: Page): Promise<void> {
 
 const incomingFile = 'Wareneingang-451.xml';
 async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> {
-  await surfaceFixture(world, 'company.incoming', async () => {
-    await uploadInvoices(page, [incomingFile]);
-    const layer = uploadLayer(page);
-    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
-    await dismissDialog(layer);
-    return incomingFile;
-  });
+  await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, '');
+}
+
+async function withIncomingRecord(page: Page, world: TestWorld) {
+  await openSurface(
+    page,
+    await detailDestination('/rechnungen/eingang/[supplierInvoiceId]', page, world, ''),
+  );
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -290,6 +289,22 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/eingang',
     prepare: withIncomingInvoice,
     shows: [incomingFile],
+  },
+  {
+    id: 'admin-eingangsrechnung',
+    role: 'admin',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: [incomingFile, 'Verlauf'],
+  },
+  {
+    id: 'buero-eingangsrechnung',
+    role: 'buero',
+    route: '/rechnungen/eingang/[supplierInvoiceId]',
+    at: () => '/rechnungen/eingang',
+    prepare: withIncomingRecord,
+    shows: [incomingFile, 'Verlauf'],
   },
   {
     id: 'admin-offene-posten',
