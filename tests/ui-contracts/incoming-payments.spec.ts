@@ -62,11 +62,14 @@ for (const width of [375, 1280]) {
       await expect(nextStepPanel(page).filter({ visible: true })).toContainText(
         'Bei diesem Lieferanten sind 2 Rechnungen offen.',
       );
+      await expect(history).toContainText('Noch nichts verrechnet oder erstattet');
+      await expect(history).toContainText('Hier steht, wofür ihr die Gutschrift genutzt habt.');
       await expect(button(page, offset)).toBeEnabled();
       await expect(button(page, refund)).toBeEnabled();
       await refresh(page, 'refund');
       await expect(button(page, offset)).toHaveCount(0);
       await button(page, refund).click();
+      await expect(page.getByRole('dialog').getByLabel('Eingegangen am')).toBeVisible();
       await page.getByRole('dialog').getByRole('button', { name: refund }).click();
       await expectHeldWrite(page, 'payment');
       expect((await calls(page))[0]?.input).toMatchObject({
@@ -78,6 +81,56 @@ for (const width of [375, 1280]) {
     },
   );
 }
+
+for (const [mode, label, operation, next] of [
+  ['open', pay, 'payment', 'paid'],
+  ['credit', offset, 'offset', 'offset'],
+] as const) {
+  test(label + ' locks the record until the replacement balance includes the entry', async ({ page }) => {
+    const history = await mount(page, mode);
+    await button(page, label).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: label, exact: true }).click();
+    await expectHeldWrite(page, operation);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+    const menu = button(page, 'Weitere Aktionen');
+    await expect(menu).toHaveCount(0);
+    await expect(button(page, label)).toHaveCount(0);
+    await refresh(page, 'loading');
+    await expect(history.locator('[data-slot="skeleton"]')).not.toHaveCount(0);
+    await expect(menu).toHaveCount(0);
+    await refresh(page, next);
+    if (next === 'paid') {
+      await expect(history).toContainText('1.487,50 €');
+      await expect(menu).toBeVisible();
+    } else {
+      await expect(history.getByRole('link')).toBeVisible();
+      await expect(menu).toHaveCount(0);
+    }
+  });
+}
+
+test('the set-off read failure focuses retry and a later answer respects moved focus', async ({ page }) => {
+  await mount(page, 'credit');
+  await page.evaluate(() => {
+    window.offsetCount = -1;
+  });
+  await button(page, offset).press('Enter');
+  const dialog = page.getByRole('dialog');
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeFocused();
+  await page.evaluate(() => {
+    window.holdChoices = true;
+    window.offsetCount = 2;
+  });
+  await retry.press('Enter');
+  const close = dialog.getByRole('button', { name: 'Schließen' });
+  await close.focus();
+  await page.evaluate(() => window.dispatchEvent(new Event('choices-ready')));
+  await expect(dialog.getByRole('radio', { checked: true })).toBeVisible();
+  await expect(close).toBeFocused();
+});
 
 test('only taking back the last set-off allows the office to reopen the invoice', async ({ page }) => {
   const history = await mount(page, 'paid');
@@ -167,6 +220,9 @@ for (const count of [1, 5, 6]) {
     await expect(dialog.getByRole('radio')).toHaveCount(count > 5 ? 0 : count);
     const amount = dialog.getByLabel('Betrag');
     await expect(amount).toHaveValue('214,20');
+    await expect(
+      count > 5 ? dialog.getByRole('combobox') : dialog.getByRole('radio', { checked: true }),
+    ).toBeFocused();
     await expect(dialog).toContainText('Danach sind noch 469,80 € auf der Rechnung offen.');
     if (count > 5) {
       await dialog.getByRole('combobox').click();

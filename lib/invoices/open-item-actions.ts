@@ -50,7 +50,7 @@ function saved(
   side: 'supplier' | 'customer',
   ids: string[],
   { data, error }: { data: string | null; error: { message: string } | null },
-): ActionResult {
+): ActionResult<{ entryId?: string }> {
   const saved = !error && uuidSchema.safeParse(data).success;
   if (
     saved ||
@@ -67,10 +67,13 @@ function saved(
     revalidatePath('/rechnungen/offene-posten');
     for (const id of ids) revalidatePath(side === 'customer' ? '/rechnungen/' + id : incomingRecordHref(id));
   }
-  return saved ? { success: true } : refused(error, 'save_failed', 'Open item write failed');
+  if (!saved || !data) return refused(error, 'save_failed', 'Open item write failed');
+  return side === 'supplier' ? { success: true, entryId: data } : { success: true };
 }
 
-export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): Promise<ActionResult> {
+export async function recordOpenItemPayment(
+  rawInput: z.input<typeof payment>,
+): Promise<ActionResult<{ entryId?: string }>> {
   const parsed = payment.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {
@@ -126,7 +129,9 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
   }
 }
 
-export async function setOffCredit(rawInput: z.input<typeof offset>): Promise<ActionResult> {
+export async function setOffCredit(
+  rawInput: z.input<typeof offset>,
+): Promise<ActionResult<{ entryId?: string }>> {
   const parsed = offset.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {

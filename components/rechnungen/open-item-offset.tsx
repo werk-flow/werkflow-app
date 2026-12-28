@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFocusAfterRetry } from '@/components/service/maintenance-dialog-focus';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import type { OpenItem } from '@/lib/invoices/open-items';
 import {
@@ -32,10 +33,13 @@ import {
 import type { SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
 
 type Choices = Awaited<ReturnType<typeof listSetOffInvoices>>;
-type Opened = { item: OpenItem; choices?: Choices | null; openingKey: string };
-export function useOpenItemDialog() {
+type Opened = { item: OpenItem; choices: Choices | null | undefined; openingKey: string };
+export function useOpenItemDialog(saved?: (entryId: string) => void) {
   const [opened, setOpened] = useState<Opened | null>(null);
-  const onClose = () => setOpened(null);
+  const onClose = (entryId?: string) => {
+    if (entryId) saved?.(entryId);
+    setOpened(null);
+  };
   function open(
     item: OpenItem,
     offset = item.setOffInvoiceCount > 0,
@@ -163,6 +167,12 @@ function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: Offs
 
 function OffsetDialog(props: OffsetProps) {
   const form = useOffsetForm(props);
+  const description = useRef<HTMLSpanElement>(null);
+  useFocusAfterRetry(props.choices === null, () => {
+    const dialog = description.current?.closest('[role="dialog"]');
+    if (!dialog || dialog !== document.activeElement) return null;
+    return dialog.querySelector<HTMLElement>('#invoice, [data-slot="section-error"] button');
+  });
   const credit = formatEuroCents(props.item.creditCents);
   return (
     <DialogLayout
@@ -170,7 +180,11 @@ function OffsetDialog(props: OffsetProps) {
       onOpenChange={(open) => !open && props.onClose()}
       showDescriptionOnPhone
       title="Gutschrift verrechnen"
-      description={`${documentLabel(props.item)}, ${credit} Guthaben. Auf der Rechnung ist danach weniger offen, Geld fließt dabei nicht.`}
+      description={
+        <span
+          ref={description}
+        >{`${documentLabel(props.item)}, ${credit} Guthaben. Auf der Rechnung ist danach weniger offen, Geld fließt dabei nicht.`}</span>
+      }
       state={{
         kind: 'form',
         form,

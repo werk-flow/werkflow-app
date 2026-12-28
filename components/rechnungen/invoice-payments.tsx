@@ -211,12 +211,14 @@ export function PaymentHistory({
   action,
   select,
   offsets,
+  creditNote,
 }: {
   shown: InvoicePayments | null;
   stale: ReturnType<typeof useGroupRead>['stale'];
   action?: ReturnType<typeof paymentAction>;
   select: ((entry: Entry) => void) | null;
   offsets?: ReactElement[];
+  creditNote?: boolean;
 }) {
   if (!shown)
     return (
@@ -247,10 +249,12 @@ export function PaymentHistory({
             : {
                 kind: 'empty',
                 empty: {
-                  title: 'Noch keine Zahlung',
-                  reason: offsets
-                    ? 'Hier steht, was ihr an den Lieferanten gezahlt habt.'
-                    : 'Hier steht, was der Kunde gezahlt hat.',
+                  title: creditNote ? 'Noch nichts verrechnet oder erstattet' : 'Noch keine Zahlung',
+                  reason: creditNote
+                    ? 'Hier steht, wofür ihr die Gutschrift genutzt habt.'
+                    : offsets
+                      ? 'Hier steht, was ihr an den Lieferanten gezahlt habt.'
+                      : 'Hier steht, was der Kunde gezahlt hat.',
                   done: true,
                 },
               }

@@ -20,7 +20,9 @@ const reversal = z.object({
 });
 const refused = writeRefusalFor(new Set(['not_authorized', 'invalid_input', 'payment_not_reversible']));
 
-export async function reverseInvoicePayment(rawInput: z.input<typeof reversal>): Promise<ActionResult> {
+export async function reverseInvoicePayment(
+  rawInput: z.input<typeof reversal>,
+): Promise<ActionResult<{ entryId?: string }>> {
   const parsed = reversal.safeParse(rawInput);
   if (!parsed.success) return { success: false, error: 'invalid_input' };
   try {
@@ -60,7 +62,8 @@ export async function reverseInvoicePayment(rawInput: z.input<typeof reversal>):
       revalidatePath('/rechnungen/offene-posten');
       revalidatePath(supplier ? incomingRecordHref(invoiceId) : '/rechnungen/' + invoiceId);
     }
-    return saved ? { success: true } : refused(error, 'unexpected_error', 'Reverse invoice payment failed');
+    if (!saved) return refused(error, 'unexpected_error', 'Reverse invoice payment failed');
+    return supplier ? { success: true, entryId: paymentId } : { success: true };
   } catch (error) {
     logError('reverseInvoicePayment failed', error);
     return { success: false, error: 'unexpected_error' };

@@ -36,7 +36,10 @@ function offsetRows(entries: SupplierPayments['offsets']) {
           key={row.id}
           title={
             <TextLink href={incomingRecordHref(row.other_document_id)}>
-              Verrechnet mit {kind} {row.other_document_number ?? 'ohne Nummer'}
+              Verrechnet mit {kind}{' '}
+              <span className="inline-block underline underline-offset-2">
+                {row.other_document_number ?? 'ohne Nummer'}
+              </span>
             </TextLink>
           }
           amount={
@@ -46,7 +49,7 @@ function offsetRows(entries: SupplierPayments['offsets']) {
           }
           menu={null}
           meta={
-            <>
+            <div className="wrap-anywhere">
               {formatBerlin(row.recorded_at, 'date')}
               {row.recorded_by_name && ' · erfasst von ' + row.recorded_by_name}
               {undo && (
@@ -55,7 +58,7 @@ function offsetRows(entries: SupplierPayments['offsets']) {
                   {undo.recorded_by_name && ' von ' + undo.recorded_by_name}: {undo.reason}
                 </p>
               )}
-            </>
+            </div>
           }
         />
       );
@@ -70,34 +73,59 @@ function SupplierEntries({ record, read, reverse }: Props) {
     <PaymentHistory
       shown={shown}
       stale={stale}
+      creditNote={record.values?.kind === 'credit_note'}
       offsets={offsetRows(shown?.offsets ?? [])}
       select={data && reverse ? (entry) => reverse({ entry, balance: data, invoice }) : null}
     />
   );
 }
 
-export function useSupplierPayments(record: InvoiceRecord, read: Props['read']) {
-  // The page menu is outside the payment section's Suspense boundary.
-  const [clearVersion, setClearVersion] = useState<number | null>(null);
+type SavedEntry = { id: string; reversed?: true };
+function includesEntry(balance: SupplierPayments, entry: SavedEntry) {
+  return (
+    balance.entries.some((row) => row.id === entry.id && (!entry.reversed || row.reversal)) ||
+    balance.offsets.some((row) => row.id === entry.id)
+  );
+}
+
+export function useSupplierPayments(record: InvoiceRecord, source: Props['read']) {
+  // Money changes the history without changing the invoice version. Only a read containing the
+  // committed entry can release the page lock, even if another refresh arrives first.
+  const [saved, setSaved] = useState<SavedEntry | null>(null);
+  const [settled, setSettled] = useState<{ source: Props['read']; balance: SupplierPayments | null } | null>(
+    null,
+  );
   useEffect(() => {
     let current = true;
-    void read?.then((balance) => {
-      if (current) setClearVersion(balance?.setOffCents === 0 ? record.version : null);
+    void source?.then((balance) => {
+      if (current) setSettled({ source, balance });
     });
     return () => {
       current = false;
     };
-  }, [read, record.version]);
-  const payment = useOpenItemDialog();
+  }, [source]);
+  const balance = settled?.source === source ? settled.balance : null;
+  if (saved && balance && includesEntry(balance, saved)) setSaved(null);
+  const waiting = !!saved && !!source;
+  const read = waiting && balance ? null : source;
+  const payment = useOpenItemDialog((id) => setSaved({ id }));
   const [undo, setUndo] = useState<Reversal | null>(null);
   const dialog = undo ? (
-    <ReversePaymentDialog supplier {...undo} onClose={() => setUndo(null)} />
+    <ReversePaymentDialog
+      supplier
+      {...undo}
+      onClose={(id) => {
+        if (id) setSaved({ id, reversed: true });
+        setUndo(null);
+      }}
+    />
   ) : (
     payment.dialog
   );
   return {
     dialog,
-    canReopen: record.state !== 'approved' || (!!read && clearVersion === record.version),
+    locked: !!dialog || waiting,
+    canReopen: record.state !== 'approved' || balance?.setOffCents === 0,
     step: (enabled: boolean) =>
       read && <SupplierPaymentStep record={record} read={read} open={enabled ? payment.open : null} />,
     groups: (enabled: boolean) =>

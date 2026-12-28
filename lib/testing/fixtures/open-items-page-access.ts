@@ -172,7 +172,10 @@ assert.equal(refreshed.length, 0);
 world.rpc = () => ({ data: ROW.id, error: null });
 for (const [operation, write] of writes) {
   refreshed.length = 0;
-  assert.deepEqual(await write(), { success: true });
+  assert.deepEqual(
+    await write(),
+    operation === 'record_supplier_invoice_payment' ? { success: true, entryId: ROW.id } : { success: true },
+  );
   assert.deepEqual(refreshed, [
     '/rechnungen/offene-posten',
     (operation === 'record_supplier_invoice_payment' ? '/rechnungen/eingang/' : '/rechnungen/') + ROW.id,
@@ -327,14 +330,17 @@ for (const role of ['admin', 'buero'] as const) {
     error: 'supplier_mismatch',
   });
   refreshed.length = 0;
-  assert.deepEqual(await setOffCredit(offset), { success: true });
+  assert.deepEqual(await setOffCredit(offset), { success: true, entryId: ROW.id });
   assert.deepEqual(refreshed, [
     '/rechnungen/offene-posten',
     supplierPath,
     '/rechnungen/eingang/' + offset.creditNoteId,
   ]);
   refreshed.length = 0;
-  assert.deepEqual(await reverseInvoicePayment(supplierUndo), { success: true });
+  assert.deepEqual(await reverseInvoicePayment(supplierUndo), {
+    success: true,
+    entryId: supplierUndo.paymentId,
+  });
   assert.deepEqual(refreshed, ['/rechnungen/offene-posten', supplierPath]);
   world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
   for (const write of [

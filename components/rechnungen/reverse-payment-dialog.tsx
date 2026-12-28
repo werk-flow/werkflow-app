@@ -38,7 +38,7 @@ type Props = {
   supplier?: boolean;
   entry: Entry;
   balance: InvoicePayments;
-  onClose: () => void;
+  onClose: (entryId?: string) => void;
 };
 const amountAndDay = (entry: Entry) => money(entry.amountCents) + ' vom ' + formatGermanDate(entry.day);
 

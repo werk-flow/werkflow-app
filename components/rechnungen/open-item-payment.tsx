@@ -54,7 +54,7 @@ export const failures = {
     'Prüfe deine Eingaben. Du kannst höchstens den Rechnungsbetrag als Skonto oder Nachlass abziehen.',
 };
 
-export type PaymentProps = { item: OpenItem; openingKey?: string; onClose: () => void };
+export type PaymentProps = { item: OpenItem; openingKey?: string; onClose: (entryId?: string) => void };
 export function paymentTitle(item: OpenItem) {
   return item.creditCents > 0 ? 'Erstattung erfassen' : 'Zahlung erfassen';
 }
@@ -71,7 +71,7 @@ export function parsePaymentAmount(text: string) {
 export const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
 
 export function usePaymentSave(
-  onClose: () => void,
+  onClose: (entryId?: string) => void,
   messages: Readonly<Record<string, string>> = failures,
   openingKey?: string,
 ) {
@@ -81,7 +81,7 @@ export function usePaymentSave(
   // One key per opening. A refusal rolls the claim back. After an uncertain answer even a changed
   // amount must not cause a second payment if the first press already succeeded.
   const [attemptKey] = useState(() => openingKey ?? crypto.randomUUID());
-  function save(write: () => Promise<ActionResult>, message: string) {
+  function save(write: () => Promise<ActionResult<{ entryId?: string }>>, message: string) {
     void run(async () => {
       setError(null);
       const result = await write().catch(() => null);
@@ -94,7 +94,7 @@ export function usePaymentSave(
         return;
       }
       showBanner({ variant: 'success', message });
-      onClose();
+      onClose(result.entryId);
     });
   }
   return { save, attemptKey, error, pending: isPending };
@@ -126,6 +126,7 @@ function usePayment(props: PaymentProps) {
   const { item, onClose } = props;
   const title = paymentTitle(item);
   const refund = item.creditCents > 0;
+  const dateLabel = refund && 'supplierName' in item ? 'Eingegangen am' : 'Gezahlt am';
   const balance = refund ? item.creditCents : item.openCents;
   const description =
     documentLabel(item) +
@@ -174,6 +175,7 @@ function usePayment(props: PaymentProps) {
   };
   return {
     title,
+    dateLabel,
     description,
     draft,
     edit,
@@ -202,10 +204,10 @@ function OpenItemPaymentFields({ payment }: { payment: ReturnType<typeof usePaym
           onChange={(event) => edit({ amount: event.target.value })}
         />
       </Field>
-      <Field density="form" label="Gezahlt am" required htmlFor="day" error={attempted && errors.day}>
+      <Field density="form" label={payment.dateLabel} required htmlFor="day" error={attempted && errors.day}>
         <DatePicker
           id="day"
-          ariaLabel="Gezahlt am"
+          ariaLabel={payment.dateLabel}
           value={parseIsoLocalDate(draft.day)}
           disabled={pending}
           onChange={(value) => edit({ day: value ? toLocalDateString(value) : '' })}

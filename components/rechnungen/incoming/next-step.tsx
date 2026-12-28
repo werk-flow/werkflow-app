@@ -206,7 +206,7 @@ export function useInvoiceDecision(
     unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay || linking || !!payments.dialog);
+  } = useInvoiceWrite(record, organizationId, savingDay || linking || payments.locked);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   function command(decision: InvoiceReason): RecordAction {
