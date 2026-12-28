@@ -70,7 +70,8 @@ create function pg_temp.document(n integer) returns text language sql as $$
     '13333000-0000-4000-8000-000000000' || n);
 $$;
 create function pg_temp.step(name text, arguments text, key uuid default gen_random_uuid()) returns text language sql as $$
-  select format('select app_private.%I(%L, %L, %L, %s)::text', name, '13333000-0000-4000-8000-000000000001',
+  select format('select %I.%I(%L, %L, %L, %s)::text',
+    case when name = 'record_payment_with_rest' then 'public' else 'app_private' end, name, '13333000-0000-4000-8000-000000000001',
     '13333000-0000-4000-8000-000000000010', key, arguments);
 $$;
 create function pg_temp.set_off(credit integer, invoice integer, key uuid default gen_random_uuid()) returns text language sql as $$

@@ -4,10 +4,9 @@ import { ASSIGNMENT_DESCRIPTION, POLICY_DATE } from '@/components/zeiterfassung/
 import { useState, type FormEvent } from 'react';
 import { AreaActionRow, AreaReadGroup, AreaRowActions } from '@/components/shared/area-form';
 import { Section } from '@/components/shared/section';
-import { ADJUSTMENT_KIND_LABELS } from '@/components/zeiterfassung/time-account-settings-forms';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
 import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
-import { formatMinutes } from '@/lib/time-accounts/presentation';
+import { ADJUSTMENT_KIND_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import { formatGermanDate } from '@/lib/utils';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { Button } from '@/components/ui/button';

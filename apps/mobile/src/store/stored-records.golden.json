@@ -38,6 +38,32 @@
           "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
         }
       ]
+    },
+    {
+      "user_version": 4,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        }
+      ]
     }
   ],
   "records": [
@@ -1962,6 +1988,230 @@
       "time_events": [],
       "time_clocks": [],
       "work_packs": []
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 2,
+          "operation_id": "f0000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "document.register",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "documentId": "f0000000-0000-4000-8000-000000000006",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "uploaderId": "a0000000-0000-4000-8000-000000000001",
+            "fileName": "IMG_6.jpg"
+          },
+          "state": "waiting",
+          "answer": {
+            "outcome": "retry",
+            "code": "unavailable"
+          }
+        },
+        {
+          "position": 3,
+          "operation_id": "f0000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "document.register",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "documentId": "f0000000-0000-4000-8000-000000000007",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "uploaderId": "a0000000-0000-4000-8000-000000000001",
+            "fileName": "IMG_7.jpg"
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [
+        {
+          "source": "file:///cache/2.heic"
+        },
+        {
+          "source": "file:///cache/3.heic"
+        },
+        {
+          "source": "file:///cache/4.heic"
+        },
+        {
+          "source": "file:///cache/5.heic"
+        },
+        {
+          "source": "file:///cache/6.heic"
+        },
+        {
+          "source": "file:///cache/7.heic"
+        },
+        {
+          "source": "file:///cache/8.heic"
+        }
+      ],
+      "photos": [
+        {
+          "position": 1,
+          "document_id": "f0000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_1.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000001,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null
+        },
+        {
+          "position": 2,
+          "document_id": "f0000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_2.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000002,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploading",
+          "reason": null
+        },
+        {
+          "position": 3,
+          "document_id": "f0000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_3.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000003,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "registered",
+          "reason": null
+        },
+        {
+          "position": 4,
+          "document_id": "f0000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_4.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000004,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "file_missing"
+        },
+        {
+          "position": 5,
+          "document_id": "f0000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_5.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000005,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "stopped",
+          "reason": "forbidden"
+        },
+        {
+          "position": 6,
+          "document_id": "f0000000-0000-4000-8000-000000000006",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_6.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000006,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploaded",
+          "reason": null
+        },
+        {
+          "position": 7,
+          "document_id": "f0000000-0000-4000-8000-000000000007",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_7.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000007,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "uploaded",
+          "reason": null
+        },
+        {
+          "position": 8,
+          "document_id": "f0000000-0000-4000-8000-000000000008",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "job_id": "c0000000-0000-4000-8000-000000000001",
+          "file_name": "IMG_8.jpg",
+          "content_type": "image/jpeg",
+          "size_bytes": 2000008,
+          "taken_at": "2026-12-23T11:05:00.000Z",
+          "state": "saved",
+          "reason": null
+        }
+      ]
     }
   ],
   "sessions": {

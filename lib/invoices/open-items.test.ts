@@ -28,18 +28,18 @@ test('the summary names the side and leaves out what is not overdue', () => {
   );
 });
 
-test('a figure rounds to the nearest euro', () => {
+test('a figure rounds to the nearest euro and keeps the sign with the number', () => {
   expect([1286509, 591950, 483735, 49, -49, -50].map(formatWholeEuros)).toEqual([
-    '12.865 €',
-    '5.920 €',
-    '4.837 €',
-    '0 €',
-    '0 €',
-    '-1 €',
+    '12.865\u00a0€',
+    '5.920\u00a0€',
+    '4.837\u00a0€',
+    '0\u00a0€',
+    '0\u00a0€',
+    '-1\u00a0€',
   ]);
 });
 
-test('the page is for Admin and Büro of the organization, and each of its reads fails alone', async () => {
+test('only the office reads or pays its own items, reads fail independently and a successful write refreshes the page', async () => {
   const child = Bun.spawn(
     [process.execPath, resolve(import.meta.dir, '../testing/fixtures/open-items-page-access.ts')],
     { cwd: resolve(import.meta.dir, '../..'), stdout: 'pipe', stderr: 'pipe' },

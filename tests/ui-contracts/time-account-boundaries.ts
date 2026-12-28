@@ -174,3 +174,15 @@ export async function createStarterTimePolicy(
   const refusal = await holdWrite('create-policy', Object.fromEntries(data));
   return refusal === null ? { success: true } : { success: false, error: 'policy_save_failed' };
 }
+
+export function useRouter() {
+  return { push: (path: string) => window.history.pushState(null, '', path) };
+}
+export async function prepareTimePeriod(
+  data: FormData,
+): Promise<TimeAccountActionResult<'prepare', { periodId: string }>> {
+  const refusal = await holdWrite('prepare-period', Object.fromEntries(data));
+  return refusal === null
+    ? { success: true, periodId: 'prepared' }
+    : { success: false, error: 'prepare_failed' };
+}
