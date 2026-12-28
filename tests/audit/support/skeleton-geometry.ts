@@ -1,3 +1,4 @@
+import { withAssignedInvoice } from './surface-routes';
 import { skeletonGeometryExcluded } from '../../../lib/testing/skeleton-geometry/exclusions';
 import { SKELETON_EVIDENCE_DIRECTORY } from '../../../lib/testing/skeleton-geometry/comparison';
 import { resolve } from 'node:path';
@@ -115,6 +116,8 @@ export async function captureSkeletonGeometry(
   // Keep the inventoried case registered, but collect no geometry for an excluded route.
   if (skeletonGeometryExcluded(capture.route)) return;
   if (capture.route === '/auftraege/abrechnung/[targetType]/[targetId]') await giveOrdinaryJobNumber(context);
+  if (capture.route === '/rechnungen/eingang/[supplierInvoiceId]')
+    context = await withAssignedInvoice(context);
   if (capture.route === '/anfragen/[requestId]') await giveRequestItsFirstEntry(context);
   if (capture.route === '/einstellungen/buchhaltung') await giveAccountingItsFirstSave(context);
   const accepted: readonly string[] = baseline;
