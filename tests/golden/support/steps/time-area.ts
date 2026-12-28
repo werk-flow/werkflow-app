@@ -16,21 +16,23 @@ export const TIME_AREA_HEADER = {
 
 /** Copy of the period list and of the monthly results. */
 export const PERIOD_COPY = {
-  heading: 'Abrechnungsperioden',
-  open: 'Öffnen',
+  dialog: 'Monat vorbereiten oder neu berechnen',
   month: 'Monat',
   preparePeriod: 'Periode vorbereiten',
   monthlyResults: 'Monatswerte',
 } as const;
 
-/** The heading of the period list. */
-export function periodListHeading(content: Locator): Locator {
-  return content.getByRole('heading', { name: PERIOD_COPY.heading, exact: true });
+/** On a phone the action sits below the scroll area. */
+export function periodPreparationButton(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true });
+}
+export function periodPreparationDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: PERIOD_COPY.dialog, exact: true });
 }
 
 /** The links that open one period of the list. */
 export function periodOpenLinks(content: Locator): Locator {
-  return content.getByRole('link', { name: PERIOD_COPY.open, exact: true });
+  return content.getByRole('link', { name: /^[A-ZÄÖÜ][a-zäöü]+ \d{4}$/u });
 }
 
 /** The time area's navigation links that depend on responsibility and role. */

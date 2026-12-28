@@ -1,3 +1,4 @@
+import { periodOpenLinks } from '../../../golden/support/steps/time-area';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
@@ -369,7 +370,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: () => '/zeiterfassung/perioden',
     prepare: async (page, world) => {
       await withMonth(page, world);
-      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await periodOpenLinks(page.getByRole('main')).click();
       await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     },
     shows: ['Aleksandra Wojciechowska'],

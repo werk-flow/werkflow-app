@@ -54,3 +54,5 @@ export const ADJUSTMENT_KIND_LABELS = {
   Database['public']['Tables']['time_account_adjustment_requests']['Row']['adjustment_kind'],
   string
 >;
+
+export const PREPARE_PERIOD = 'Periode vorbereiten';

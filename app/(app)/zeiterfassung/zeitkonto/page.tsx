@@ -23,25 +23,30 @@ export default async function TimeAccountPage() {
       />
       <TimeListRead
         key={`${context.orgId}:${context.userId}:${context.role}`}
-        failure="Dein Zeitkonto konnte nicht geladen werden"
-      >
-        {overview.success ? (
-          <TimeAccountOverviewContent
-            overview={overview.data}
-            isAdmin={canAdminister(context.role)}
-            olderMonths={
-              overview.data.hasMorePeriods
-                ? `Hier stehen die letzten ${OVERVIEW_PERIOD_LIMIT} Monate. Ältere Monate sind im Saldo enthalten.`
-                : ''
-            }
-            olderEvents={
-              overview.data.hasMoreEvents
-                ? `Hier stehen die letzten ${OVERVIEW_EVENT_LIMIT} Kontobewegungen. Ältere Bewegungen sind im Saldo enthalten.`
-                : ''
-            }
-          />
-        ) : null}
-      </TimeListRead>
+        state={
+          overview.success
+            ? {
+                kind: 'ready',
+                content: (
+                  <TimeAccountOverviewContent
+                    overview={overview.data}
+                    isAdmin={canAdminister(context.role)}
+                    olderMonths={
+                      overview.data.hasMorePeriods
+                        ? `Hier stehen die letzten ${OVERVIEW_PERIOD_LIMIT} Monate. Ältere Monate sind im Saldo enthalten.`
+                        : ''
+                    }
+                    olderEvents={
+                      overview.data.hasMoreEvents
+                        ? `Hier stehen die letzten ${OVERVIEW_EVENT_LIMIT} Kontobewegungen. Ältere Bewegungen sind im Saldo enthalten.`
+                        : ''
+                    }
+                  />
+                ),
+              }
+            : { kind: 'failed', message: 'Dein Zeitkonto konnte nicht geladen werden' }
+        }
+      />
     </>
   );
 }

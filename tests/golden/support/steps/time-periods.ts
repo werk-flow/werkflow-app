@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { PAYROLL_EXPORT_STATE_LABELS } from '../../../../lib/time-accounts/presentation';
 import { confirmed } from './shared';
-import { PERIOD_COPY } from './time-area';
+import { PERIOD_COPY, periodPreparationButton, periodPreparationDialog } from './time-area';
 
 /** Periods, their findings and close, the payroll mapping and the export (P1-23). */
 
@@ -41,8 +41,19 @@ export function confirmDefaultMappingButton(settings: Locator): Locator {
 /** Prepares (or recalculates) the period of one month from the period list. */
 export async function preparePeriodMonth(page: Page, month: string): Promise<void> {
   await page.goto('/zeiterfassung/perioden');
-  await page.getByLabel(PERIOD_COPY.month).fill(month);
-  await page.getByRole('button', { name: PERIOD_COPY.preparePeriod }).click();
+  await submitPeriodMonth(page, month);
+}
+
+/** The picker accepts ISO month input and commits the German form on blur. */
+export async function submitPeriodMonth(page: Page, month: string): Promise<void> {
+  await periodPreparationButton(page).click();
+  const dialog = periodPreparationDialog(page);
+  const field = dialog.getByRole('textbox', { name: PERIOD_COPY.month, exact: true });
+  await expect(field).toHaveValue(/^\d{2}\.\d{4}$/);
+  await field.fill(month);
+  await field.blur();
+  await expect(field).toHaveValue(`${month.slice(5)}.${month.slice(0, 4)}`);
+  await dialog.getByRole('button', { name: PERIOD_COPY.preparePeriod, exact: true }).click();
 }
 
 /** The findings heading of a period detail. */

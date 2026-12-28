@@ -1,3 +1,8 @@
+import { useEffect, useState } from 'react';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { TimePeriodAction } from '@/components/zeiterfassung/time-period-action';
+import { TimePeriodList, TimePeriodsSkeleton } from '@/components/zeiterfassung/time-period-list';
+import { TimeListFrame } from '@/components/zeiterfassung/time-list-frame';
 import {
   TimeAccountOverviewContent,
   TimeAccountSkeleton,
@@ -33,10 +38,41 @@ const ACCOUNT: TimeAccountOverview = {
   ],
 };
 
-export function TimeOverviewFixture({ loading }: { loading: boolean }) {
-  return loading ? (
+/** Finish the read in place so the contract measures the same mounted page. */
+function useLoading(initial: boolean) {
+  const [loading, setLoading] = useState(initial);
+  useEffect(() => {
+    const finish = () => setLoading(false);
+    window.addEventListener(ROUTE_REFRESH_EVENT, finish);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, finish);
+  }, []);
+  return loading;
+}
+
+export function TimeOverviewFixture() {
+  return useLoading(true) ? (
     <TimeAccountSkeleton />
   ) : (
     <TimeAccountOverviewContent overview={ACCOUNT} isAdmin={false} />
+  );
+}
+
+export function TimePeriodsFixture({ loading }: { loading: boolean }) {
+  return useLoading(loading) ? (
+    <TimePeriodsSkeleton />
+  ) : (
+    <TimeListFrame>
+      <TimePeriodAction initialMonth="2026-11" unavailable={false} />
+      <TimePeriodList
+        periods={ACCOUNT.periods.map((period) => ({
+          ...period,
+          employeeCount: 8,
+          findingCount: 15,
+          blockingCount: 1,
+          calculationVersion: 1,
+          closeVersion: null,
+        }))}
+      />
+    </TimeListFrame>
   );
 }

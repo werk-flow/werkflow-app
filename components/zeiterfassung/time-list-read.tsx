@@ -1,18 +1,17 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { RegionLoadError } from '@/components/shared/region-load-error';
+import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
 
 /** A failed first read has no list. A later one leaves the last server-rendered list in place. */
-export function TimeListRead({ failure, children }: { failure: string; children: ReactNode }) {
-  const { shown, stale } = useGroupRead(children);
+export function TimeListRead({ state }: { state: Extract<RegionState, { kind: 'failed' | 'ready' }> }) {
+  const { shown, stale } = useGroupRead(state.kind === 'ready' ? state : null);
   return shown === null ? (
-    <RegionLoadError title={failure} />
+    <RegionContent state={state} />
   ) : (
     <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-      {shown}
+      {shown.content}
     </StaleRegion>
   );
 }

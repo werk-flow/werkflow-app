@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 export { TimeAccountSkeleton } from '@/components/zeiterfassung/time-account-overview-lists';
-import { TimePeriodListSkeleton } from '@/components/zeiterfassung/time-period-list';
+export { TimePeriodsSkeleton } from '@/components/zeiterfassung/time-period-list';
 import { TimePeriodResultsSkeleton } from '@/components/zeiterfassung/time-period-results';
 
 function SubpageTitle() {
@@ -14,16 +14,6 @@ function SubpageTitle() {
 
 function SectionTitleSkeleton() {
   return <Skeleton className="h-6 w-40" />;
-}
-
-export function TimePeriodsSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      <SubpageTitle />
-      <Skeleton className="h-32 w-full rounded-lg" />
-      <TimePeriodListSkeleton />
-    </div>
-  );
 }
 
 export function TimePeriodDetailSkeleton() {

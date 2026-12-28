@@ -9,9 +9,10 @@ for (const width of [320, 375, 768, 1280, 1920]) {
         .getByRole('main')
         .getByRole('heading', { level: 2 })
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
-    await openContractFixture(page, 'own-account-loading', { stylesheet: true });
-    const loading = await positions();
     await openContractFixture(page, 'own-account', { stylesheet: true });
+    const loading = await positions();
+    await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+    await expect(page.getByRole('heading', { name: 'Monatswerte', exact: true })).toBeVisible();
     const ready = await positions();
     expect(loading).toHaveLength(2);
     expect(ready).toHaveLength(2);
@@ -20,7 +21,9 @@ for (const width of [320, 375, 768, 1280, 1920]) {
         Math.abs(top - (loading[i] ?? Infinity)),
         JSON.stringify({ loading, ready }),
       ).toBeLessThanOrEqual(8);
-    const months = page.getByRole('region', { name: 'Monatswerte', exact: true }).first();
+    const months = page
+      .getByRole('region', { name: 'Monatswerte', exact: true })
+      .filter({ has: page.getByRole('heading', { name: 'Monatswerte', exact: true }) });
     await expect(months.getByText('Vorbereitet', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(months).not.toContainText('+160:00');
     await expect(months).toContainText('+1:00 Std.');
