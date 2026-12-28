@@ -68,7 +68,8 @@ test('office lines and project totals show each thousandth of a metre', () => {
     <InheritedJobMaterialGroups groups={groups} locations={[]} isAdminOrManager />,
   );
   const totals = renderToStaticMarkup(<ProjectMaterialTotals totals={[pipe]} isAdminOrManager />);
-  expect(inherited).toContain('Bedarf 0,003 m');
+  expect(inherited).toContain('>0,003 m<');
+  expect(inherited).toContain('Bedarf 0,003 Meter · 0,003 Meter entnommen');
   expect(totals).toContain('Bedarf 0,003 Meter');
   for (const section of [inherited, totals]) {
     expect(section).toContain(

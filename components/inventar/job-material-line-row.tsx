@@ -91,16 +91,19 @@ function materialSupply(line: JobMaterialLine) {
 }
 
 function officeQuantity(line: JobMaterialLine) {
-  const amount = formatInventoryQuantity(
+  return formatInventoryQuantity(
     line.plannedQuantity || line.takenQuantity,
     unitShortLabelOrStored(line.unit),
     3,
   );
-  return line.plannedQuantity > 0 && line.takenQuantity > 0 ? 'Bedarf ' + amount : amount;
 }
 
 function officeMaterialDetails(line: JobMaterialLine, locations: InventoryLocation[], showMovement: boolean) {
-  const details = officeBookedQuantities(line);
+  const plan =
+    line.plannedQuantity > 0 &&
+    line.takenQuantity > 0 &&
+    'Bedarf ' + formatInventoryQuantity(line.plannedQuantity, line.unit, 3);
+  const details = [plan, officeBookedQuantities(line)].filter(Boolean).join(' · ');
   return (
     <div className="text-xs text-muted-foreground">
       {(line.isUnplanned || line.reservationShortened) && (

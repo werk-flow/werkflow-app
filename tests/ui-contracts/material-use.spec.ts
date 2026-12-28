@@ -121,9 +121,18 @@ test('a take after a use on an article off the loaded page still offers its Lage
 test('the office can put back an open take and edit its plan from the row menu', async ({ page }) => {
   await openContractFixture(page, 'material-use', { stylesheet: true });
   const line = page.getByTestId('job-material-line');
+  const amount = line.getByText('2 Stk', { exact: true });
+  await expect(line).toContainText('Bedarf 2 Stück · 2 Stück entnommen');
+  await expect(amount).toBeVisible();
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await line.evaluate((row) => row.scrollWidth <= row.clientWidth), String(width)).toBe(true);
+    const lines = await amount.evaluate((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return range.getClientRects().length;
+    });
+    expect(lines, `quantity at ${width}px`).toBe(1);
   }
   await page.setViewportSize({ width: 375, height: 844 });
   const menu = line.getByRole('button', { name: 'Aktionen für Kupferrohr 15 mm', exact: true });
