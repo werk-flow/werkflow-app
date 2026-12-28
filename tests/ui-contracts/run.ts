@@ -45,7 +45,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
   const directory = await mkdtemp(join(tmpdir(), 'werkflow-ui-contracts-'));
   try {
     const build = await Bun.build({
-      entrypoints: [join(import.meta.dir, 'fixture.tsx')],
+      entrypoints: [join(import.meta.dir, 'fixture.tsx'), join(import.meta.dir, 'next-queue.tsx')],
       outdir: directory,
       target: 'browser',
       format: 'iife',
@@ -60,6 +60,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
+            // Next aliases its Flight client to the Turbopack build.
+            builder.onResolve({ filter: /^react-server-dom-webpack\/client$/ }, () => ({
+              path: Bun.resolveSync(
+                'next/dist/compiled/react-server-dom-turbopack/client.browser',
+                import.meta.dir,
+              ),
+            }));
             builder.onResolve(
               {
                 filter:
@@ -1130,7 +1137,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
       ],
     });
     if (!build.success) throw new AggregateError(build.logs, 'UI contract fixture compilation failed.');
-    const bundle = build.outputs.find((output) => output.path.endsWith('.js'));
+    const bundle = build.outputs.find((output) => output.path.endsWith('/fixture.js'));
     if (!bundle) throw new Error('UI contract fixture bundle is missing.');
     // Refuse an empty bundle before Playwright launches a browser.
     const bundleSource = await readFile(bundle.path, 'utf8');
