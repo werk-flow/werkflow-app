@@ -156,7 +156,7 @@ export function JobDispatchCards({
 
   const challenge = useJobDispatchChallenge({
     readOnly,
-    cards: isStale ? null : cards,
+    cards: isStale ? null : (cards ?? null),
     refresh,
     runChallenge,
   });

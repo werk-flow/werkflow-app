@@ -367,7 +367,9 @@ export function contractDispatchCards(): JobDispatchDetails[] {
     myState: 'ausstehend',
     myOpenChallengeReason: null,
   };
-  switch (window.uiContractFieldTabs) {
+  const state = window.uiContractFieldTabs;
+  if (!state) return [];
+  switch (state) {
     case 'pending':
       return [visit];
     case 'changed':
@@ -377,7 +379,6 @@ export function contractDispatchCards(): JobDispatchDetails[] {
     case 'dispatch-error':
     case 'empty':
     case true:
-    case undefined:
       return [];
   }
 }
