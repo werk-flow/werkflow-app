@@ -1,6 +1,5 @@
 'use client';
 
-import { useInvoiceReview } from './review-step';
 import type { ReactNode } from 'react';
 import { IncomingRecordFacts } from './record-skeleton';
 import type { StandardRecord } from '@/components/shared/record-page-frame';
@@ -14,6 +13,8 @@ import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { incomingLabels } from '@/lib/incoming-invoices/list';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
+import { useInvoiceDecision } from './next-step';
+import { useSkontoDay } from './skonto-field';
 import { InvoiceChecks } from './checks';
 import { InvoiceHistory } from './history';
 import { IncomingOriginal } from './original';
@@ -40,33 +41,31 @@ export function IncomingRecord({ invoiceId, organizationId, read }: Props) {
     ],
   });
   const { shown, stale } = useGroupRead(read, organizationId + invoiceId);
-  const review = useInvoiceReview(shown, organizationId, stale.stale);
-  const back = { label: 'Eingangsrechnungen', href: '/rechnungen/eingang' };
-  const number = shown && shown !== 'missing' ? shown.record.values?.invoice_number : null;
+  if (!shown || shown === 'missing') return <IncomingFrame state={unavailableInvoice(shown)} />;
   return (
-    <>
-      <RecordPage
-        back={back}
-        fallback="Eingangsrechnung"
-        number={number ?? ''}
-        variant="standard"
-        state={invoiceRecordState(shown, stale, organizationId, review)}
-      />
-      {review.dialog}
-    </>
+    <ReadyInvoice
+      key={organizationId + invoiceId}
+      shown={shown}
+      stale={stale}
+      organizationId={organizationId}
+    />
+  );
+}
+function IncomingFrame({ state, number = '' }: { state: StandardRecord['state']; number?: string }) {
+  return (
+    <RecordPage
+      back={{ label: 'Eingangsrechnungen', href: '/rechnungen/eingang' }}
+      fallback="Eingangsrechnung"
+      number={number}
+      variant="standard"
+      state={state}
+    />
   );
 }
 
-function invoiceRecordState(
-  shown: Props['read'],
-  stale: ReturnType<typeof useGroupRead>['stale'],
-  organizationId: string,
-  review: ReturnType<typeof useInvoiceReview>,
-): StandardRecord['state'] {
-  if (!shown || shown === 'missing') return unavailableInvoice(shown);
-  const { record } = shown;
-  const { values, history, state } = record;
-  const group = (id: string, title: string, children: ReactNode) => ({
+type StaleInvoice = ReturnType<typeof useGroupRead>['stale'];
+function incomingGroup(stale: StaleInvoice) {
+  return (id: string, title: string, children: ReactNode) => ({
     id,
     title,
     state: {
@@ -78,57 +77,100 @@ function invoiceRecordState(
       ),
     } as const,
   });
-  const page = {
-    kind: 'ready' as const,
-    title: values?.supplier_name ?? values?.seller_name ?? record.document.name,
-    customer: values?.supplier_proposed
-      ? 'Lieferant vorgeschlagen'
-      : !values && 'Hochgeladen am ' + formatBerlinDateTime(record.registered_at) + ' Uhr',
-    badges: (
-      <StatusPill domain="incomingInvoice" state={state}>
-        {incomingLabels[state]}
-      </StatusPill>
-    ),
-    ...(review.next && { next: review.next }),
-    ...(review.action && { action: review.action }),
-    main:
-      !values && review.form && !record.duplicates.length
-        ? []
-        : [group('pruefung', 'Prüfung', <InvoiceChecks record={record} />)],
-    facts: [
-      group('daten', '', review.form || (values ? <IncomingValues values={values} /> : 'Werte fehlen')),
-    ],
-    compareFacts: {
-      mode: 'read' as const,
-      pane: IncomingRecordFacts,
-      original: [
-        {
-          id: 'original',
-          region: (
-            <IncomingOriginal
-              stale={stale}
-              key={record.document.id}
-              snapshot={shown}
-              organizationId={organizationId}
-            />
+}
+
+function ReadyInvoice({
+  shown,
+  stale,
+  organizationId,
+}: {
+  shown: IncomingSnapshot;
+  stale: ReturnType<typeof useGroupRead>['stale'];
+  organizationId: string;
+}) {
+  const skonto = useSkontoDay(shown.record, organizationId);
+  const record =
+    shown.record.values && skonto.saving
+      ? { ...shown.record, values: { ...shown.record.values, skonto_until: skonto.day } }
+      : shown.record;
+  const { tools, dialog, form, canEditDay } = useInvoiceDecision(
+    { ...shown, record },
+    organizationId,
+    stale,
+    skonto.saving,
+  );
+  const { values, history, state } = record;
+  const group = incomingGroup(stale);
+  const facts = values ? (
+    canEditDay && skonto.facts ? (
+      <IncomingValues values={values} skontoField={skonto.facts} />
+    ) : (
+      <IncomingValues values={values} />
+    )
+  ) : (
+    'Werte fehlen'
+  );
+  return (
+    <>
+      <IncomingFrame
+        number={values?.invoice_number ?? ''}
+        state={{
+          ...tools,
+          kind: 'ready',
+          title: values?.supplier_name ?? values?.seller_name ?? record.document.name,
+          customer: values?.supplier_proposed
+            ? 'Lieferant vorgeschlagen'
+            : !values && 'Hochgeladen am ' + formatBerlinDateTime(record.registered_at) + ' Uhr',
+          badges: (
+            <StatusPill domain="incomingInvoice" state={state}>
+              {incomingLabels[state]}
+            </StatusPill>
           ),
-        },
-      ],
-    },
-    // Hidden while empty: a scan carries no line items.
-    ...(values?.lines.length && {
-      side: {
-        afterMain: [
-          {
-            ...group('positionen', 'Positionen', <IncomingLines lines={values.lines} />),
-            count: values.lines.length,
+          main:
+            !values && form && !record.duplicates.length
+              ? []
+              : [
+                  group(
+                    'pruefung',
+                    'Prüfung',
+                    <InvoiceChecks record={record} skonto={canEditDay ? skonto.field : null} />,
+                  ),
+                ],
+          facts: [group('daten', '', form || facts)],
+          compareFacts: {
+            mode: form ? 'form' : 'read',
+            pane: IncomingRecordFacts,
+            original: [
+              {
+                id: 'original',
+                region: (
+                  <IncomingOriginal
+                    stale={stale}
+                    key={record.document.id}
+                    snapshot={shown}
+                    organizationId={organizationId}
+                  />
+                ),
+              },
+            ],
           },
-        ],
-      },
-    }),
-    history: [group('verlauf', 'Verlauf', <InvoiceHistory history={history} />)],
-  };
-  return review.form ? { ...page, compareFacts: { ...page.compareFacts, mode: 'form' } } : page;
+          // Hidden while empty: a scan carries no line items.
+          ...(values?.lines.length && {
+            side: {
+              afterMain: [
+                {
+                  ...group('positionen', 'Positionen', <IncomingLines lines={values.lines} />),
+                  count: values.lines.length,
+                },
+              ],
+            },
+          }),
+          history: [group('verlauf', 'Verlauf', <InvoiceHistory history={history} />)],
+        }}
+      />
+      {dialog}
+    </>
+  );
 }
 
 function unavailableInvoice(shown: 'missing' | null): StandardRecord['state'] {

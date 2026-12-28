@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLeavePageWarning } from '@/components/dokumente/document-upload-rows';
 import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
@@ -56,9 +56,10 @@ function useReviewExit(dirty: boolean, close: () => void) {
   };
 }
 
-function useReviewForm(props: {
+export function InvoiceValuesForm(props: {
   snapshot: IncomingSnapshot;
   shownVersion: number;
+  setBusy: (busy: boolean) => void;
   organizationId: string;
   assign: boolean;
   close: () => void;
@@ -75,6 +76,11 @@ function useReviewForm(props: {
   useEffect(() => {
     if (targetVersion && shownVersion >= targetVersion) close();
   }, [targetVersion, shownVersion, close]);
+  const { setBusy } = props;
+  useLayoutEffect(() => {
+    setBusy(edited || isPending);
+    return () => setBusy(false);
+  }, [edited, isPending, setBusy]);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -120,13 +126,6 @@ function useReviewForm(props: {
     if (result && 'current' in result) setCurrent(result.current);
     setError(result && 'knownInvoices' in result ? null : invoiceRefusalText(result?.error ?? 'save_failed'));
   }
-  return { draft, change, save, cancel, question, override, errors, error, isPending, current, matches };
-}
-
-export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
-  const { snapshot, assign } = props;
-  const { draft, change, save, cancel, question, override, errors, error, isPending, current, matches } =
-    useReviewForm(props);
   const form: EmbeddedFormState = {
     kind: 'ready',
     onSubmit: () => void save(),
@@ -171,7 +170,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       {assign ? (
         <InvoiceSupplierDialog values={snapshot.record.values} close={cancel} form={form} />
       ) : (
-        <FormLayout state={form} {...(snapshot.record.values && { cancel: () => cancel() })} />
+        <FormLayout state={form} {...((snapshot.record.values || edited) && { cancel: () => cancel() })} />
       )}
       {question}
     </>

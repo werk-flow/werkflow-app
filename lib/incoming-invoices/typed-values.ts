@@ -37,7 +37,7 @@ type Supplier =
   | { supplier_name: string; supplier_proposed: false }
   | { supplier_id?: never; supplier_name?: never };
 type Revision = SupplierInvoiceValues & { skonto_until: string | null } & Supplier;
-type Result = { ok: true; values: Revision } | { ok: false; errors: Errors };
+type InvoiceRevisionResult = { ok: true; values: Revision } | { ok: false; errors: Errors };
 
 function supplierOf(saved: Saved, choice: InvoiceEdits['supplier'], errors: Errors): Supplier {
   if (!choice && saved) return { supplier_id: saved.supplier_id, supplier_proposed: saved.supplier_proposed };
@@ -158,7 +158,7 @@ function editedText(text: string | undefined, previous: string | null | undefine
 }
 
 /** Build review_supplier_invoice's p_values from the authorized snapshot and parsed edits only. */
-export function buildInvoiceRevision(saved: Saved, edits: InvoiceEdits): Result {
+export function buildInvoiceRevision(saved: Saved, edits: InvoiceEdits): InvoiceRevisionResult {
   const errors: Errors = {};
   const supplier = supplierOf(saved, edits.supplier, errors);
   const kind = edits.kind ?? saved?.kind ?? 'invoice';

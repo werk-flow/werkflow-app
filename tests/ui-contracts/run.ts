@@ -60,7 +60,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
         {
           name: 'isolated-service-boundaries',
           setup(builder) {
-            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/review-actions$/ }, () => ({
+            builder.onResolve({ filter: /^@\/lib\/incoming-invoices\/(review|decision)-actions$/ }, () => ({
               path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
             }));
             builder.onResolve(
@@ -532,7 +532,12 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:(?:open-items|incoming)-[^/]+|incoming\/record)\.tsx$/.test(args.importer)) return;
+                if (
+                  !/\/(?:(?:open-items|incoming)-[^/]+|incoming\/(?:record|next-step))\.tsx$/.test(
+                    args.importer,
+                  )
+                )
+                  return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {

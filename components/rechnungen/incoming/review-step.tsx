@@ -1,7 +1,7 @@
 import { SquarePen, Truck } from 'lucide-react';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { RecordAction } from '@/components/shared/record-actions';
-import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
+import type { RecordStep } from '@/components/shared/record-groups';
 import { invoiceReadingTexts } from '@/lib/incoming-invoices/finding-text';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -37,37 +37,44 @@ function invoiceReviewStep(
   return null;
 }
 
-export function useInvoiceReview(
-  shown: IncomingSnapshot | 'missing' | null,
-  organizationId: string,
-  stale: boolean,
-): { form?: ReactNode; dialog?: ReactNode; action?: RecordAction; next?: { region: ReactElement } } {
+export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string, locked: boolean) {
+  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<{ snapshot: IncomingSnapshot; assign: boolean } | null>(null);
-  if (!shown || shown === 'missing') return {};
   const { record } = shown;
   const allowed = record.state === 'to_check' || record.state === 'disputed';
-  if (!open && allowed && !record.values) setOpen({ snapshot: shown, assign: false });
+  useLayoutEffect(() => {
+    if (!open && allowed && !record.values) setOpen({ snapshot: shown, assign: false });
+    if (
+      open &&
+      !busy &&
+      (!allowed || (!open.snapshot.record.values && record.version !== open.snapshot.record.version))
+    )
+      setOpen(null);
+  }, [open, allowed, record, shown, busy]);
   const correct = {
     id: 'correct',
     label: 'Werte korrigieren',
     icon: SquarePen,
-    disabled: stale,
+    disabled: locked,
     onClick: () => setOpen({ snapshot: shown, assign: false }),
   };
   const editing = !!open && !open.assign;
   const step = allowed
     ? invoiceReviewStep(record, editing, correct, () => setOpen({ snapshot: shown, assign: true }))
     : null;
-  const close = () => setOpen(null);
   const editor = open && (
-    <InvoiceValuesForm {...open} {...{ organizationId, close }} shownVersion={record.version} />
+    <InvoiceValuesForm
+      {...open}
+      organizationId={organizationId}
+      setBusy={setBusy}
+      close={() => setOpen(null)}
+      shownVersion={record.version}
+    />
   );
   return {
-    ...(step && { next: { region: <RecordNextStep step={step} /> } }),
-    ...(allowed &&
-      !editing &&
-      record.values &&
-      record.approval_refusal !== 'amounts_do_not_add_up' && { action: correct }),
+    busy,
+    step,
+    action: allowed && !open && record.values && step?.action !== correct ? correct : null,
     form: editing && editor,
     dialog: open?.assign && editor,
   };

@@ -20,6 +20,7 @@ const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls
 async function refreshInvoice(page: Page) {
   await page.evaluate(() => {
     window.recordMode = 'clean';
+    window.invoiceRevision = 3;
     window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
   });
 }
@@ -56,6 +57,7 @@ for (const result of [null, 'stale_version'] as const)
       await form.getByText('Neue Fassung öffnen').click();
       await page.getByRole('alertdialog').getByText('Verwerfen und öffnen').click();
     } else await expect(page.getByRole('alert').getByText('Werte gespeichert.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ablehnen' })).toHaveCount(0);
     await expect(number).toBeDisabled();
     await expect(number).toHaveValue('E-1');
     await refreshInvoice(page);
@@ -76,6 +78,9 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   const save = page.getByRole('button', { name: 'Werte speichern' });
   await save.click();
   await expectHeldWrite(page, 'review');
+  await expect(
+    page.getByRole('button', { name: /Freigeben|Weitere Aktionen|Skonto bis bearbeiten/ }),
+  ).toHaveCount(0);
   await expect(save).toHaveAttribute('aria-busy', 'true');
   await answerHeldWrite(page, 'save_failed');
   for (const width of [375, 1280]) {
@@ -122,4 +127,19 @@ test('assignment names every duplicate and needs a reason before sending all ids
   });
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
+});
+
+test('a discarded scan can be rejected without a values write', async ({ page }) => {
+  await mount(page, 'pdf-scan');
+  await page.getByLabel('Rechnungsnummer').fill('E-1');
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await page.getByRole('alertdialog').getByText('Verwerfen', { exact: true }).click();
+  await expect(page.getByLabel('Rechnungsnummer')).toHaveValue('');
+  await page.getByRole('button', { name: 'Ablehnen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Nie bestellt');
+  await dialog.getByRole('button', { name: 'Ablehnen' }).click();
+  await expectHeldWrite(page, 'reject');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('button', { name: 'Werte speichern' })).toHaveCount(0);
 });

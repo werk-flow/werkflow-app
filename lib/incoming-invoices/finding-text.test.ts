@@ -22,6 +22,7 @@ test('all 32 fixed codes parse and give distinct German guidance, only passed co
     expect(text).toMatch(/\w+.*\. .+\./);
     expect(text).not.toContain(finding.code);
     if (finding.code === 'no_structured_data') expect(text).toContain('Übertrage sie vom Original.');
+    if (finding.code === 'skonto_terms') expect(text).toContain('Trage den letzten Tag ein');
     texts.add(text ?? '');
   }
   for (const rule_check of checks) {

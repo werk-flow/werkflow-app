@@ -58,7 +58,7 @@ begin
     if document > 115 then
       continue;
     elsif document between 106 and 110 then
-      perform app_private.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
+      perform public.decide_supplier_invoice(actor, org, invoice, 1, gen_random_uuid(), 'approve');
     else
       perform app_private.expect_supplier_credit(actor, org, gen_random_uuid(), invoice, 1, 100, 'Preis', true);
     end if;
@@ -146,7 +146,7 @@ create function pg_temp.assign(note integer, credit integer, key uuid default ge
     pg_temp.credit(credit));
 $$;
 create function pg_temp.reopen(n integer) returns text language sql as $$
-  select format('select app_private.decide_supplier_invoice(%L, %L, %s, 2, gen_random_uuid(), ''reopen'', ''Grund'')::text',
+  select format('select public.decide_supplier_invoice(%L, %L, %s, 2, gen_random_uuid(), ''reopen'', ''Grund'')::text',
     '10662000-0000-4000-8000-000000000001', '10662000-0000-4000-8000-000000000010', pg_temp.document(n));
 $$;
 
