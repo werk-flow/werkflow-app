@@ -11,10 +11,19 @@
     "pattern": "record-page",
     "375": {
       "rows": ["header", "quick", "main", "facts"],
-      "components": { "quick": ["button"], "main": ["button"] }
+      "components": { "quick": ["button"], "main": ["button"] },
+      "inside": { "main": ["next"] }
     },
-    "1280": { "rows": ["header", ["facts", "main"]], "components": { "main": ["button"] } },
-    "1920": { "rows": ["header", ["facts", "main", "side"]], "components": { "main": ["button"] } }
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "components": { "main": ["button"] },
+      "inside": { "main": ["next"] }
+    },
+    "1920": {
+      "rows": ["header", ["facts", "main", "side"]],
+      "components": { "main": ["button"] },
+      "inside": { "main": ["next"] }
+    }
   },
   "note": "The next step in main follows the confirmed delivery and the outstanding balance."
 }

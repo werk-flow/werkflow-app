@@ -73,9 +73,16 @@ async function readWithFailedDefaults(): Promise<void> {
     customer,
     recipient,
   ];
-  assert.equal(await readInvoicePhone(ORGANIZATION_A, parties), '456');
-  recipient.phone = '  ';
-  assert.equal(await readInvoicePhone(ORGANIZATION_A, parties), '123');
+  const phone = () => readInvoicePhone(ORGANIZATION_A, parties);
+  assert.deepEqual(await phone(), { phone: '456', href: 'tel:456' });
+  for (const value of ['  ', '030 12345678 oder 030 87654321']) {
+    recipient.phone = value;
+    assert.deepEqual(await phone(), { phone: '123', href: 'tel:123' });
+  }
+  customer.phone = '';
+  assert.equal(await phone(), null);
+  world.failingTables.add('clients');
+  assert.equal(await phone(), 'failed');
   assert.equal(state.sendMode, 'unknown', 'the office can still send, and no channel is claimed');
 }
 

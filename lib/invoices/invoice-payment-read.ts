@@ -1,6 +1,8 @@
 import 'server-only';
 
+import { contactTelHref } from '@/lib/clients/contact-phone';
 import { logError } from '@/lib/logging';
+import { readInBatches } from '@/lib/supabase/query-batches';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { invoicePaymentsOf, type InvoicePayments } from './invoice-payment-history';
 import type { InvoiceDetail } from './types';
@@ -24,22 +26,31 @@ export async function readInvoicePayments(
   }
 }
 
+export type InvoicePhone = { phone: string; href: string } | null | 'failed';
+
 /** Only the two parties of the authorized invoice. A missing number never blocks the invoice. */
 export async function readInvoicePhone(
   orgId: string,
   { client, recipient }: InvoiceDetail,
-): Promise<string | null> {
+): Promise<InvoicePhone> {
   try {
-    const { data, error } = await createSupabaseAdminClient()
-      .from('clients')
-      .select('id, phone')
-      .eq('organization_id', orgId)
-      .in('id', [recipient.id, client.id]);
+    const parties = [recipient.id, client.id];
+    const { data, error } = await readInBatches(parties, (batch) =>
+      createSupabaseAdminClient()
+        .from('clients')
+        .select('id, phone')
+        .eq('organization_id', orgId)
+        .in('id', batch),
+    );
     if (error) throw error;
-    const phone = (id: string) => data.find((row) => row.id === id)?.phone?.trim();
-    return phone(recipient.id) || phone(client.id) || null;
+    for (const id of parties) {
+      const phone = data.find((row) => row.id === id)?.phone?.trim();
+      const href = phone && contactTelHref(phone);
+      if (phone && href) return { phone, href };
+    }
+    return null;
   } catch (error) {
     logError('rechnung.phone_read_failed', error);
-    return null;
+    return 'failed';
   }
 }

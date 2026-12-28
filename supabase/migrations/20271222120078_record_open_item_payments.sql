@@ -65,13 +65,13 @@ create function app_private.open_items_with_reducible_amount(p_organization_id u
 returns table (
   side text, id uuid, number text, kind text, status text, client_id uuid, recipient_client_id uuid, supplier_id uuid,
   due_date date, deadline date, days_overdue integer, owed_cents bigint, open_cents numeric, credit_cents numeric,
-  skonto_until date, skonto_basis_points integer, reducible_cents numeric
+  skonto_until date, skonto_basis_points integer, reducible_cents numeric, skonto_cents numeric
 )
 language sql stable security invoker set search_path = '' as $$
   select 'customer', b.invoice_id, b.invoice_number, i.kind, i.status, i.client_id, b.recipient_client_id, null::uuid,
     b.due_date, case when b.owed_cents > 0 and b.open_cents > 0 then b.due_date end, b.days_overdue, b.owed_cents,
     b.open_cents, b.credit_cents, i.issue_date + i.discount_days, i.discount_basis_points,
-    greatest(b.owed_cents - b.skonto_cents - b.reduction_cents, 0)
+    greatest(b.owed_cents - b.skonto_cents - b.reduction_cents, 0), b.skonto_cents
   from app_private.invoice_balances(p_organization_id, null, p_today, false, null, null, null) b
   join public.invoices i on i.id = b.invoice_id and i.organization_id = p_organization_id
   where p_side is distinct from 'supplier'
@@ -80,7 +80,7 @@ language sql stable security invoker set search_path = '' as $$
     case when b.owed_cents > 0 and b.open_cents > 0 then
       case when b.skonto_until >= p_today then b.skonto_until else b.due_date end end,
     b.days_overdue, b.owed_cents, b.open_cents, b.credit_cents, b.skonto_until, null,
-    greatest(b.owed_cents - b.skonto_cents - b.reduction_cents, 0)
+    greatest(b.owed_cents - b.skonto_cents - b.reduction_cents, 0), b.skonto_cents
   from app_private.supplier_invoice_balances(p_organization_id, null, p_today) b
   where p_side is distinct from 'customer' and b.open_cents + b.credit_cents > 0;
 $$;
@@ -141,7 +141,7 @@ begin
           'customer_name', page.customer_name, 'recipient_name', page.recipient_name, 'supplier_name', page.supplier_name,
           'phone', page.phone, 'due_date', page.due_date, 'deadline', page.deadline, 'days_overdue', page.days_overdue,
           'owed_cents', page.owed_cents, 'open_cents', page.open_cents, 'credit_cents', page.credit_cents,
-          'reducible_cents', page.reducible_cents,
+          'reducible_cents', page.reducible_cents, 'skonto_cents', page.skonto_cents,
           'agreed_skonto', app_private.agreed_skonto(page.owed_cents, page.skonto_until, page.skonto_basis_points),
           'expected_credit_cents', (select coalesce(sum(expected.open_cents), 0)
             from app_private.expected_supplier_credit_balances(p_organization_id, page.id) expected),

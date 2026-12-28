@@ -159,7 +159,7 @@ begin
     'id', pg_temp.id(101), 'number', (select invoice_number from public.invoices where id = pg_temp.id(101)),
     'kind', 'rechnung', 'status', 'ausgestellt', 'customer_name', 'Hausverwaltung Eiche', 'recipient_name', 'WEG Buche',
     'supplier_name', null, 'phone', '0555 01 20 31', 'due_date', pg_temp.today() + 10, 'deadline', pg_temp.today() + 10,
-    'days_overdue', 0, 'owed_cents', 11925, 'reducible_cents', 11925, 'open_cents', 11925, 'credit_cents', 0,
+    'days_overdue', 0, 'owed_cents', 11925, 'reducible_cents', 11925, 'skonto_cents', 0, 'open_cents', 11925, 'credit_cents', 0,
     'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 5, 'basis_points', 200, 'amount_cents', 239),
     'expected_credit_cents', 0, 'set_off_invoice_count', 0));
   if pg_temp.item(customers, pg_temp.id(102)) @> '{"recipient_name":null,"days_overdue":2,"agreed_skonto":null}' is not true
@@ -171,7 +171,7 @@ begin
   perform pg_temp.expect('a supplier''s invoice', pg_temp.item(suppliers, pg_temp.bill(201)), jsonb_build_object(
     'id', pg_temp.bill(201), 'number', 'L-201', 'kind', 'invoice', 'status', 'approved', 'customer_name', null,
     'recipient_name', null, 'supplier_name', 'Rohrhandel Muster', 'phone', '0555 02 11 00',
-    'due_date', pg_temp.today() + 20, 'deadline', pg_temp.today() + 7, 'days_overdue', 0, 'owed_cents', 11900, 'reducible_cents', 11900,
+    'due_date', pg_temp.today() + 20, 'deadline', pg_temp.today() + 7, 'days_overdue', 0, 'owed_cents', 11900, 'reducible_cents', 11900, 'skonto_cents', 0,
     'open_cents', 11900, 'credit_cents', 0,
     -- The supplier's percentage is unknown, not zero.
     'agreed_skonto', jsonb_build_object('until', pg_temp.today() + 7, 'basis_points', null, 'amount_cents', null),
@@ -292,6 +292,8 @@ begin
     @> '{"paid_cents":0,"skonto_cents":476,"open_cents":23324}' is not true then
     raise exception 'taking back a receipt must leave the Skonto';
   end if;
+  perform pg_temp.expect('the list keeps the Skonto after reversing the payment',
+    pg_temp.item(pg_temp.page('customer', 0), invoice) -> 'skonto_cents', '476');
   perform public.reverse_invoice_payment(office, org, (detail #>> '{facts,1,id}')::uuid,
     gen_random_uuid(), pg_temp.today(), 'Skonto entfällt');
   if public.get_invoice_payments(office, org, invoice)

@@ -903,7 +903,11 @@ test('only a successful delivery promotes payment, including post and a send out
     await expect(nextStepPanel(page).getByRole('button', { name: 'Zahlung erfassen' })).toHaveCount(
       delivered ? 1 : 0,
     );
-    if (example === 'failed-only') await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
+    if (example === 'sending') await expect(nextStepPanel(page)).toHaveCount(0);
+    if (example === 'failed-only') {
+      await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
+      await expect(nextStepPanel(page)).toContainText('Frag am besten beim Kunden nach');
+    }
   }
   await openContractFixture(page, 'invoice-record-paid-unsent', { heading: 'RE-2037' });
   await expect(paymentButton(page)).toHaveCount(0);
@@ -1067,3 +1071,54 @@ for (const width of [375, 768, 1280]) {
     },
   );
 }
+
+test('after reversal only unused Skonto is proposed, and a larger deduction stays explicit', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2037-11-27T12:00:00Z'));
+  await openContractFixture(page, 'invoice-record-reversed', { heading: 'RE-2037' });
+  await paymentButton(page).click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByLabel('Betrag');
+  const skonto = dialog.getByRole('radio', { name: 'Skonto' });
+  await amount.fill('384,13');
+  await expect(skonto).toBeChecked();
+  await amount.fill('384,12');
+  await expect(dialog.getByRole('radio', { name: 'Bleibt offen' })).toBeChecked();
+  await skonto.check();
+  await expect(dialog).toContainText('Vereinbart waren 2 %');
+});
+
+test('after provider rejection the office can correct the first send or mark it manually', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-unsent', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  const email = step.getByRole('button', { name: 'Per E-Mail senden' });
+  await email.click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, null);
+  await page.getByRole('dialog').getByRole('button', { name: 'Senden', exact: true }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults', 'sendInvoiceEmail');
+  await answerHeldWrite(page, 'email_provider_422');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(email).toBeEnabled();
+  await expect(step.getByRole('button', { name: 'Als manuell versendet markieren' })).toBeEnabled();
+});
+
+test('after an unanswered send expires the office can send anew with a warning', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2037-11-22T12:00:00Z'));
+  await openContractFixture(page, 'invoice-record-sending', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  await expect(step).toContainText('Frag am besten beim Kunden nach');
+  await expect(step.getByRole('button', { name: 'Per E-Mail senden' })).toBeEnabled();
+  await expect(step.getByRole('button', { name: 'Als manuell versendet markieren' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Erneut senden' })).toHaveCount(0);
+});
+
+test('a failed phone read offers retry without blocking the invoice', async ({ page }) => {
+  await openContractFixture(page, 'invoice-record-phone-error', { heading: 'RE-2037' });
+  await expect(paymentButton(page)).toBeEnabled();
+  const phone = page.getByRole('region', { name: 'Telefon', exact: true });
+  await expect(phone.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+});

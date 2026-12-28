@@ -268,6 +268,7 @@ const EXAMPLES = {
   discounts: PLAIN_PAGE,
   reversed: PLAIN_PAGE,
   'payment-error': PLAIN_PAGE,
+  'phone-error': PLAIN_PAGE,
   'paid-unsent': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
   'failed-only': { ...PLAIN_PAGE, sends: { list: FAILED, sendMode: 'email' } },
   'earlier-sent': {
@@ -282,6 +283,8 @@ const EXAMPLES = {
         entries: SENT.entries.map((entry) => ({
           ...entry,
           state: 'sending',
+          retryFrom: '2037-11-20T09:10:00Z',
+          retryUntil: '2037-11-21T08:00:00Z',
           sentAt: null,
           channel: 'email',
         })),
@@ -452,7 +455,13 @@ export function InvoiceRecordContractFixture() {
         {page ? (
           <InvoiceRecord
             {...page}
-            phone={example === 'orphan' ? null : '030 12345678'}
+            phone={
+              example === 'phone-error'
+                ? 'failed'
+                : example === 'orphan'
+                  ? null
+                  : { phone: '030 12345678', href: 'tel:03012345678' }
+            }
             payments={payments}
             cancelModes={cancelled ? [] : page.cancelModes}
             deliveries={deliveries ?? null}

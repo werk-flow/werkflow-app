@@ -93,7 +93,10 @@ function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null
   const rest = item.openCents - amount;
   const terms = item.agreedSkonto;
   const within =
-    terms && day && day <= terms.until && (terms.amountCents === null || rest <= terms.amountCents);
+    terms &&
+    day &&
+    day <= terms.until &&
+    (terms.amountCents === null ? item.skontoCents === 0 : rest <= terms.amountCents - item.skontoCents);
   const kind = choice ?? (within ? 'skonto' : 'payment');
   let description;
   if (terms && kind === 'skonto') {

@@ -38,6 +38,7 @@ function paymentAction({ invoice, onPayment }: Props, data: InvoicePayments | nu
     agreedSkonto,
     owedCents,
     reducibleCents,
+    skontoCents: data.skontoCents,
     openCents,
     creditCents,
     deadline: owedCents > 0 && openCents > 0 ? dueDate : null,

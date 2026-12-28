@@ -633,3 +633,24 @@ test('a lost answer asks for a retry in the same dialog with the same attempt ke
   await answerHeldWrite(page, null);
   await expect(dialog).toHaveCount(0);
 });
+
+test('a Skonto left after reversal is never suggested twice from the row', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'));
+  await open(page);
+  await change(page, {
+    customers: await page.evaluate(() =>
+      window.uiContractOpenItems.customers
+        .filter((row) => row.number === 'RE-2026-0147')
+        .map((row) => ({ ...row, skontoCents: 11900, reducibleCents: 583100, openCents: 583100 })),
+    ),
+  });
+  const row = rowOf(page, 'RE-2026-0147');
+  await expect(row.getByText('5.831,00 €')).toBeVisible();
+  await row.getByRole('button').click();
+  const amount = page.getByRole('dialog').getByRole('textbox', { name: 'Betrag' });
+  await amount.fill('5712');
+  await amount.press('Enter');
+  await expectHeldWrite(page, 'payment');
+  expect((await calls(page))[0]).toMatchObject({ kind: 'payment', amountCents: 571200 });
+  await answerHeldWrite(page, null);
+});

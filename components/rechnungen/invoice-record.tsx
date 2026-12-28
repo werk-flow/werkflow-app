@@ -4,7 +4,7 @@ import { FileCheck2, Phone } from 'lucide-react';
 import { type ReactNode, Suspense, useState } from 'react';
 
 import { TextLink } from '@/components/ui/text-link';
-import { contactTelHref } from '@/lib/clients/contact-phone';
+import type { InvoicePhone } from '@/lib/invoices/invoice-payment-read';
 import type { InvoicePayments } from '@/lib/invoices/invoice-payment-history';
 import type { CustomerOpenItem } from '@/lib/invoices/open-items';
 import { RecordPage } from '@/components/shared/record-page';
@@ -32,7 +32,7 @@ function section(id: string, title: string, content: ReactNode) {
 
 function issuedInvoiceFacts(
   invoice: InvoiceDetail,
-  call: { href: string; phone: string } | null,
+  call: InvoicePhone,
   payments: Promise<InvoicePayments | null>,
 ) {
   const { client, recipient, work } = invoice;
@@ -60,7 +60,17 @@ function issuedInvoiceFacts(
       ),
     ),
 
-    ...(call ? [section('telefon', 'Telefon', <TextLink href={call.href}>{call.phone}</TextLink>)] : []),
+    ...(call === 'failed'
+      ? [
+          {
+            id: 'telefon',
+            title: 'Telefon',
+            state: { kind: 'failed', message: 'Die Telefonnummer konnte nicht geladen werden' } as const,
+          },
+        ]
+      : call
+        ? [section('telefon', 'Telefon', <TextLink href={call.href}>{call.phone}</TextLink>)]
+        : []),
     {
       id: 'zahlung',
       region: (
@@ -169,7 +179,7 @@ type RecordProps = {
   title: string;
   cancelModes: readonly CancelMode[];
   payments: Promise<InvoicePayments | null>;
-  phone: string | null;
+  phone: InvoicePhone;
   deliveries: Promise<InvoiceDeliveryState> | null;
 };
 
@@ -197,7 +207,7 @@ export function InvoiceRecord({ invoice, title, cancelModes, payments, phone, de
     deliveries,
     <PaymentStep invoice={invoice} payments={payments} onPayment={onPayment} />,
   );
-  const tel = phone && contactTelHref(phone);
+  const tel = phone && phone !== 'failed' && phone.href;
   const original = invoice.original?.filed ? `/dokumente?document=${invoice.original.documentId}` : null;
   const step = original ? next : originalStep;
   return (
@@ -237,7 +247,7 @@ export function InvoiceRecord({ invoice, title, cancelModes, payments, phone, de
             ...issuedPositions(invoice),
           ],
           side: issuedSide(invoice, original),
-          facts: issuedInvoiceFacts(invoice, tel && phone ? { href: tel, phone } : null, payments),
+          facts: issuedInvoiceFacts(invoice, phone, payments),
           ...(invoice.chain.length > 1 && {
             history: [section('verlauf', 'Storno und Korrektur', <InvoiceChainRows invoice={invoice} />)],
           }),

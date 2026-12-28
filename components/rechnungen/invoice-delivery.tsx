@@ -14,6 +14,8 @@ import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
 import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
+import { retryWindowEnd } from '@/lib/delivery/retry-window';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
 import { retryInvoiceDelivery } from '@/lib/invoices/delivery-actions';
 import type { InvoiceDeliveryState, SendMode } from '@/lib/invoices/delivery-defaults';
@@ -89,14 +91,20 @@ export function sentInvoice(list: InvoiceDeliveryState['list']) {
 }
 export function InvoiceSendStep({ deliveries, send, children }: InvoiceSends & { children?: ReactNode }) {
   const { list, sendMode } = use(deliveries);
+  // While a retry can still finish the same send, do not suggest a second email.
+  const sending = list?.entries.filter((entry) => entry.state === 'sending') ?? [];
+  const until = Math.max(0, ...sending.map((entry) => retryWindowEnd(entry) ?? 0));
+  const now = useMountedWallClockTick(60_000, until > 0, until);
   if (sentInvoice(list)) return children;
-  if (!sendMode || !list || list.entries.some((entry) => entry.state === 'sending')) return null;
+  if (!sendMode || !list || (sending.length && (now === null || !until || now < until))) return null;
+  const uncertain = priorEmailAdvice(list.entries);
   const { preferred, manual } = sendActions(send, sendMode);
   return (
     <RecordNextStep
       step={{
-        title: 'Noch kein Versand.',
+        title: uncertain ? 'Versand unklar.' : 'Noch kein Versand.',
         detail:
+          uncertain ??
           'Die Rechnung ging noch nicht raus. Sende sie per E-Mail oder vermerke, dass sie per Post rausging.',
         action: { ...preferred, pending: preferred.pending || send.sent },
         secondary: [{ ...manual, pending: manual.pending || send.sent }],
