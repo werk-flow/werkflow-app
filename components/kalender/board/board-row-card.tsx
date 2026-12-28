@@ -2,17 +2,11 @@
 
 import { memo } from 'react';
 import { CalendarLane, type CalendarLanePlacement } from '@/components/shared/calendar-grid';
-import { isNoteEntry, type CalendarBoardRow, type CalendarDispatchState } from '@/lib/calendar/board';
+import { type CalendarBoardRow, type CalendarDispatchState } from '@/lib/calendar/board';
 import type { CalendarJob } from '@/lib/jobs/types';
 import { useBoardAbsences } from '../board-absences-context';
 import type { DragSession } from '../drag-engine/drag-engine';
-import {
-  CalendarCard,
-  dispatchChip,
-  readinessChips,
-  unavailableAssigneeWarnings,
-  type CalendarCardChip,
-} from '../surface/calendar-card';
+import { CalendarCard, visitDetails, unavailableAssigneeWarnings } from '../surface/calendar-card';
 import type { CalendarSurfaceActions } from './types';
 
 type BoardRowCardProps = CalendarLanePlacement & {
@@ -24,6 +18,8 @@ type BoardRowCardProps = CalendarLanePlacement & {
   /** The job has open material demand. */
   materialDemand: boolean;
   compact: boolean;
+  conflict: boolean;
+  running: boolean;
   /** A started or past occurrence is history (P1-11): no drag source, no edge handles. */
   locked: boolean;
   actions: CalendarSurfaceActions;
@@ -32,29 +28,6 @@ type BoardRowCardProps = CalendarLanePlacement & {
   hovered: boolean;
   onHoverLink: (occurrenceId: string | null) => void;
 };
-
-/**
- * The chips of a board card: a warning for each person who cannot work the
- * visit by its date, then a job visit's dispatch state and readiness.
- */
-export function boardCardChips(
-  job: CalendarJob,
-  {
-    unavailable,
-    dispatchState,
-    materialDemand,
-  }: {
-    unavailable: CalendarCardChip[];
-    dispatchState: CalendarDispatchState;
-    materialDemand: boolean;
-  },
-): CalendarCardChip[] {
-  const jobChips =
-    isNoteEntry(job) || job.entryKind === 'internal'
-      ? []
-      : [dispatchChip(dispatchState), ...readinessChips(materialDemand)];
-  return [...unavailable, ...jobChips];
-}
 
 /** The drag of a card: the ghost takes the card's size, at most 240 px wide. */
 function occurrenceDragSession(
@@ -125,7 +98,7 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
   const { hovered, onHoverLink } = props;
   const { people } = useBoardAbsences();
   const warnings = unavailableAssigneeWarnings(job, people);
-  const chips = boardCardChips(job, { unavailable: warnings.chips, dispatchState, materialDemand });
+  const details = visitDetails(job, dispatchState, materialDemand);
   const linked = hovered && (job.assignedEmployeeRecordIds?.length ?? 0) > 1;
   const draggable = actions.isManager && !locked;
   const allDay = !job.plannedTime;
@@ -135,7 +108,10 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
         job={job}
         size="board"
         compact={compact}
-        chips={chips}
+        chips={warnings.chips}
+        details={details}
+        conflict={props.conflict}
+        running={props.running}
         linked={linked}
         draggable={draggable}
         locked={locked}
@@ -143,7 +119,7 @@ export const BoardRowCard = memo(function BoardRowCard(props: BoardRowCardProps)
         className="h-full w-full"
         {...(row ? { 'data-employee-record-id': row.employeeRecordId } : {})}
         onHoverLink={onHoverLink}
-        onOpen={(element) => actions.onOpenCard(job, element, row)}
+        onOpen={(element) => actions.onOpenCard(job, element, row, details)}
         onPointerDown={(event) => startDrag(event, occurrenceDragSession(event, props))}
       >
         {draggable && allDay && job.occurrenceId && (

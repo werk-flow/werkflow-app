@@ -69,6 +69,9 @@ export async function createDocumentFolder(rawInput: CreateFolderInput): Promise
   const auth = await getAuthorizedDocumentContext();
   if (!auth.success) return auth;
 
+  if (input.expectedOrganizationId !== auth.context.orgId)
+    return { success: false, error: 'organization_changed' };
+
   const manager = requireManager(auth.context);
   if (!manager.success) return manager;
 

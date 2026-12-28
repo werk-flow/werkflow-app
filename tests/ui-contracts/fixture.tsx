@@ -131,6 +131,7 @@ import {
   InventoryRefreshContractFixture,
   InventoryUnitContractFixture,
 } from './inventory-unit-boundaries';
+import { InventoryRecordLoading } from './inventory-record-loading';
 import { InventoryStockCountContractFixture } from './inventory-stock-count-fixture';
 import { GoodsReceiptContractFixture } from './inventory-goods-receipt-fixture';
 import { ArticleTermsContractFixture, initializeArticleTermsBoundary } from './article-terms-boundaries';
@@ -155,6 +156,7 @@ import { CustomerPhotosContractFixture } from './customer-photos-boundaries';
 import { BillingReviewContractFixture } from './billing-review-boundaries';
 import { WorkInvoiceFromRemainingContractFixture } from './work-invoice-from-remaining-boundaries';
 import { OffersContractFixture } from './offers-boundaries';
+import { OfferListContractFixture } from './offer-list-boundaries';
 import { OfferWorkLinkContractFixture } from './offer-work-link-boundaries';
 import {
   InvoiceDeliveriesContractFixture,
@@ -799,7 +801,8 @@ else if (hydrationRoot)
   mountHydrationFixture(
     hydrationRoot,
     hydrationRoot.dataset.fixture === 'instruction-hydration' ||
-      hydrationRoot.dataset.fixture === 'request-list-hydration'
+      hydrationRoot.dataset.fixture === 'request-list-hydration' ||
+      hydrationRoot.dataset.fixture === 'offer-list-hydration'
       ? hydrationRoot.dataset.fixture
       : 'auftraege-hydration',
   );
@@ -829,6 +832,8 @@ createRoot(root).render(
     <OpenItemsContractFixture />
   ) : window.uiContractFixture === 'support-filing' ? (
     <SupportFilingContractFixture />
+  ) : window.uiContractFixture === 'inventory-record-loading' ? (
+    <InventoryRecordLoading />
   ) : window.uiContractFixture === 'inventory-stock-count' ? (
     <InventoryStockCountContractFixture />
   ) : window.uiContractFixture === 'inventory-employee-stock' ? (
@@ -977,6 +982,8 @@ createRoot(root).render(
     <BillingPartiesContractFixture />
   ) : window.uiContractFixture === 'offers' ? (
     <OffersContractFixture />
+  ) : window.uiContractFixture === 'offer-list' ? (
+    <OfferListContractFixture />
   ) : window.uiContractFixture === 'offer-work-link' ? (
     <OfferWorkLinkContractFixture />
   ) : window.uiContractFixture === 'invoice-editor' ? (

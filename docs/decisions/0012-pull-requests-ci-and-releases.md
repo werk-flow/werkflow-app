@@ -210,3 +210,7 @@ Rule 15 asked for CodeRabbit only once `Check` was green. The wait was serial an
 ## Amendment 2026-12-28: Release the newest verified commit
 
 Rules 11, 21 and 22 now let a [scheduled release](../technical/environments.md#release-and-rollback) ship an earlier green commit when the starting commit fails. A broken change on `main` should leave earlier verified work available to field workers. A manual release must include the fix that ends a rollback, so it never falls back.
+
+## Amendment 2026-12-28: Text jumps only a long queue
+
+`bun scripts/ci/queue-pr.ts <n>` puts a text-only PR first only when 6 or more entries are ahead. With fewer, its build starts at once in its ordinary place. A jump there restarted a front build that was 14 minutes old on average, to land the text 1 minute sooner at the median and 6 on average (queue of 27 and 28 December, werk-flow/werkflow-planning#1274). Jumps with `--reason "<why>"` stay as they are. The number follows the queue's "Maximum entries to build": change both together.

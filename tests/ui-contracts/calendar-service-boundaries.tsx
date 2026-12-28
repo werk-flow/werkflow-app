@@ -57,6 +57,7 @@ declare global {
         table?: RealtimeTable | typeof REALTIME_DELETION_TABLE,
         row?: Record<string, unknown>,
         commitTimestamp?: string,
+        eventType?: 'INSERT' | 'UPDATE',
       ) => void;
       /** Once set, every read answers at once with this plan instead of waiting for `resolveRead`. */
       plan?: { jobs: CalendarJob[]; board: CalendarBoardContext };
@@ -146,13 +147,18 @@ window.calendarContract = {
           });
     };
   },
-  emit(table = 'jobs', row = { id: 'changed' }, commitTimestamp = new Date().toISOString()) {
+  emit(
+    table = 'jobs',
+    row = { id: 'changed' },
+    commitTimestamp = new Date().toISOString(),
+    eventType = 'UPDATE',
+  ) {
     for (const channel of channels)
       for (const listener of channel.listeners) {
         if (listener.binding.table === '*' || listener.binding.table === table)
           listener.callback({
             table,
-            eventType: table === 'realtime_deletions' ? 'INSERT' : 'UPDATE',
+            eventType: table === 'realtime_deletions' ? 'INSERT' : eventType,
             new: { organization_id: 'org-a', ...row },
             old: {},
             commit_timestamp: commitTimestamp,

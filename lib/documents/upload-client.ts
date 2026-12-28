@@ -221,9 +221,9 @@ export async function uploadDocumentDirect({
  */
 export async function stageDocumentUpload(
   file: File,
+  expectedOrganizationId: string,
   onProgress?: UploadProgressHandler,
   signal?: AbortSignal,
-  expectedOrganizationId?: string,
 ): Promise<ActionResult<{ documentId: string }, UploadFailureReason>> {
   try {
     const ticket = await createDocumentUploadTicket({

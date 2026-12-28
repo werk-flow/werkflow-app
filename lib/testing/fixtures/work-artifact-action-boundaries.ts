@@ -25,6 +25,7 @@ import {
 import { embedWorkAccess } from './work-artifact-embeds';
 
 const ownJobId = '8b000000-0000-4000-8000-000000000001';
+const assignedJobId = '8b000000-0000-4000-8000-00000000000d';
 const foreignJobId = '8b000000-0000-4000-8000-000000000002';
 const foreignArtifactId = '8b000000-0000-4000-8000-000000000003';
 const foreignRevisionId = '8b000000-0000-4000-8000-000000000004';
@@ -40,8 +41,10 @@ const coworkerId = '8b000000-0000-4000-8000-00000000000c';
 const world = installActionWorld({
   jobs: [
     { id: ownJobId, organization_id: ORGANIZATION_A },
+    { id: assignedJobId, organization_id: ORGANIZATION_A },
     { id: foreignJobId, organization_id: ORGANIZATION_B },
   ],
+  job_assignments: [{ organization_id: ORGANIZATION_A, job_id: assignedJobId, user_id: CALLER_ID }],
   work_artifacts: [{ id: foreignArtifactId, organization_id: ORGANIZATION_B, job_id: foreignJobId }],
   work_artifact_revisions: [
     {
@@ -70,7 +73,7 @@ const world = installActionWorld({
 world.tables.work_artifacts?.push({
   id: ownArtifactId,
   organization_id: ORGANIZATION_A,
-  job_id: ownJobId,
+  job_id: assignedJobId,
   project_id: null,
   kind: 'work_report',
 });
