@@ -20,7 +20,7 @@ const MOVEMENT_QUANTITY_CELL = <Skeleton className="ml-auto h-4 w-8" />;
 
 // Shared by the history and its loading screen, so the loading screen keeps the
 // layout of the data. Rows do nothing on click and do not hover.
-export const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
+const INVENTORY_MOVEMENT_COLUMNS: readonly SkeletonColumn[] = [
   { id: 'createdAt', header: 'Zeitpunkt', skeleton: <Skeleton className="h-4 w-16" /> },
   {
     id: 'item',
