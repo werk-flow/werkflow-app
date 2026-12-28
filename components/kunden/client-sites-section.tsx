@@ -1,6 +1,6 @@
 'use client';
 
-import { ArchiveRestore, Hash, KeyRound, MapPin, Plus, UserRound, UsersRound, Wrench } from 'lucide-react';
+import { ArchiveRestore, KeyRound, MapPin, Plus, UserRound, Users, Wrench } from 'lucide-react';
 
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { FactLine } from '@/components/shared/fact-line';
@@ -82,7 +82,7 @@ function ClientSiteRoleSummary({
         </p>
       ))}
       <Button variant="ghost" size="sm" className="-ml-3 text-foreground" onClick={() => onOpenRoles(site)}>
-        <UsersRound aria-hidden />
+        <Users aria-hidden />
         Rollen verwalten
       </Button>
     </div>
@@ -161,7 +161,7 @@ function ClientSiteRow({
           isCheckingContact={isCheckingContact}
         />
       ))}
-      {site.sourceNumber && <FactLine icon={Hash}>Objektnr. {site.sourceNumber}</FactLine>}
+      {site.sourceNumber && <FactWords words={[`Objektnr. ${site.sourceNumber}`]} />}
       {equipment.map((item) => (
         <FactLine key={item.id} icon={Wrench} name="Anlage">
           <TextLink href={`/service/anlagen/${encodeURIComponent(item.equipmentNumber)}`}>

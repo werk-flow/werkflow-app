@@ -19,6 +19,9 @@ import { useCustomerRelationshipSections } from '@/components/kunden/customer-re
 import { useClientRemoval } from '@/components/kunden/use-client-deletion';
 import { useCommunicationContactGuard } from '@/components/kunden/use-communication-contact-guard';
 import { MetadataSection } from '@/components/shared/metadata-section';
+import { RecordNextStep } from '@/components/shared/record-groups';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
 import { RecordPage } from '@/components/shared/record-page';
 import { Section } from '@/components/shared/section';
 import { StatusPill } from '@/components/ui/badge';
@@ -71,14 +74,61 @@ interface KundenDetailContentProps {
   requests: OpenClientRequest[] | null;
 }
 
-/** One group of the record; its section brings its own heading, state and action. */
-const recordGroup = (id: string, content: ReactNode) => ({ id, state: { kind: 'ready', content } as const });
+/** Each read settles separately. Keep the last value only within this customer's page. */
+function useCustomerReads(props: KundenDetailContentProps) {
+  const key = props.client.id;
+  const roles = useGroupRead(props.siteRoles, key);
+  const equipment = useGroupRead(props.equipmentLoadFailed ? null : props.equipment, key);
+  const relationship = useGroupRead(props.relationshipBundle, key);
+  const offers = useGroupRead(props.offers, key);
+  const requests = useGroupRead(props.requests, key);
+  const conditions = useGroupRead(props.conditions, key);
+  const terms = useGroupRead(props.paymentTerms, key);
+  const documents = useGroupRead(props.documents, key);
+  return {
+    ...props,
+    siteRoles: roles.shown,
+    equipment: equipment.shown ?? [],
+    equipmentLoadFailed: !equipment.shown,
+    relationshipBundle: relationship.shown,
+    requests: requests.shown,
+    offers: offers.shown,
+    conditions: conditions.shown,
+    paymentTerms: terms.shown,
+    documents: documents.shown,
+    stale: {
+      roles: roles.stale,
+      sites: { ...roles.stale, stale: roles.stale.stale || equipment.stale.stale },
+      relationship: relationship.stale,
+      requests: requests.stale,
+      offers: offers.stale,
+      conditions: conditions.stale,
+      terms: terms.stale,
+      documents: documents.stale,
+    },
+  };
+}
+
+type ShownCustomer = ReturnType<typeof useCustomerReads>;
+
+/** Keep the wrapper mounted across a failed refresh so a section never loses an open editor. */
+function recordGroup(id: string, section: ReactNode, read?: ReturnType<typeof useGroupRead>['stale']) {
+  const content = read ? (
+    <StaleRegion stale={read.stale} onRetry={read.onRetry}>
+      {section}
+    </StaleRegion>
+  ) : (
+    section
+  );
+  return { id, state: { kind: 'ready', content } as const };
+}
 const failedGroup = (id: string, title: string, message: string) =>
   recordGroup(id, <Section title={title} state={{ kind: 'failed', message }} />);
 
 /** The customer as one record, for Admin and Büro: who it is, what runs, what comes next. */
-export function KundenDetailContent(props: KundenDetailContentProps) {
-  const { client, archivedAt, siteRoles, relationshipBundle, conditions } = props;
+export function KundenDetailContent(read: KundenDetailContentProps) {
+  const props = useCustomerReads(read);
+  const { client, archivedAt, siteRoles, relationshipBundle, conditions, stale } = props;
   const archived = archivedAt !== null;
   const removal = useClientRemoval(client);
   const guard = useCommunicationContactGuard({ clientId: client.id });
@@ -128,13 +178,16 @@ export function KundenDetailContent(props: KundenDetailContentProps) {
               onRestore={removal.restore}
             />
           ),
-          quick: clientQuickActions(client, relation.shown, guard),
+          quick:
+            !props.relations && relation.lastRead ? [] : clientQuickActions(client, relation.shown, guard),
           ...tools,
-          ...relationship.nextStep,
+          ...nextGroup(relationship.nextStep, stale.relationship),
           facts: factGroups(props, relation, relationship, guard),
           main: workGroups(props, relationship),
           side: sideGroups(props),
-          history: relationshipBundle ? [recordGroup('kundenhistorie', relationship.timeline)] : [],
+          history: relationshipBundle
+            ? [recordGroup('kundenhistorie', relationship.timeline, stale.relationship)]
+            : [],
         }}
       />
       {relation.dialogs}
@@ -152,9 +205,25 @@ export function KundenDetailContent(props: KundenDetailContentProps) {
   );
 }
 
+function nextGroup(
+  { next }: ReturnType<typeof useCustomerRelationshipSections>['nextStep'],
+  read: ShownCustomer['stale']['relationship'],
+) {
+  if (!next) return {};
+  return {
+    next: {
+      region: (
+        <StaleRegion stale={read.stale} onRetry={read.onRetry}>
+          <RecordNextStep step={next} />
+        </StaleRegion>
+      ),
+    },
+  };
+}
+
 /** Who to talk to, where, under which rules, and the master data. */
 function factGroups(
-  { client, sourceNumber, siteRoles, relationshipBundle }: KundenDetailContentProps,
+  { client, sourceNumber, siteRoles, relationshipBundle, stale }: ShownCustomer,
   relation: ReturnType<typeof useClientRelationSections>,
   relationship: ReturnType<typeof useCustomerRelationshipSections>,
   guard: ReturnType<typeof useCommunicationContactGuard>,
@@ -162,7 +231,10 @@ function factGroups(
   const held = siteRoles && heldSiteRoles(client.id, siteRoles);
   return [
     ...(relation.lastRead
-      ? [recordGroup('ansprechpartner', relation.contacts), recordGroup('einsatzorte', relation.sites)]
+      ? [
+          recordGroup('ansprechpartner', relation.contacts),
+          recordGroup('einsatzorte', relation.sites, stale.sites),
+        ]
       : [
           failedGroup(
             'ansprechpartner',
@@ -170,7 +242,9 @@ function factGroups(
             'Ansprechpartner und Einsatzorte konnten nicht geladen werden',
           ),
         ]),
-    ...(relationshipBundle ? [recordGroup('kontaktvorgaben', relationship.preferences)] : []),
+    ...(relationshipBundle
+      ? [recordGroup('kontaktvorgaben', relationship.preferences, stale.relationship)]
+      : []),
     recordGroup(
       'kundendetails',
       <Section
@@ -195,7 +269,7 @@ function factGroups(
       ? []
       : [
           held
-            ? recordGroup('rollen', <ClientHeldRolesSection held={held} />)
+            ? recordGroup('rollen', <ClientHeldRolesSection held={held} />, stale.roles)
             : failedGroup(
                 'rollen',
                 'Rollen an Einsatzorten',
@@ -206,10 +280,7 @@ function factGroups(
 }
 
 /** What runs, what the customer asked for, what is to follow up, what was offered. */
-function workGroups(
-  props: KundenDetailContentProps,
-  relationship: ReturnType<typeof useCustomerRelationshipSections>,
-) {
+function workGroups(props: ShownCustomer, relationship: ReturnType<typeof useCustomerRelationshipSections>) {
   const { client, linkedWork, members, visibleColumns, requests, offers } = props;
   return [
     recordGroup(
@@ -224,25 +295,33 @@ function workGroups(
     // Hidden while empty: most customers have no open Anfrage, and the history keeps the finished ones.
     ...(requests?.length === 0
       ? []
-      : [recordGroup('anfragen', <ClientRequestsSection requests={requests} />)]),
+      : [recordGroup('anfragen', <ClientRequestsSection requests={requests} />, props.stale.requests)]),
     props.relationshipBundle
-      ? recordGroup('nachfassaktionen', relationship.followUps)
+      ? recordGroup('nachfassaktionen', relationship.followUps, props.stale.relationship)
       : failedGroup(
           'nachfassaktionen',
           'Nachfassaktionen',
           'Kundenhistorie, Nachfassaktionen und Kontaktvorgaben konnten nicht geladen werden',
         ),
-    recordGroup('angebote', <ClientOffersSection clientId={client.id} offers={offers} />),
+    recordGroup('angebote', <ClientOffersSection clientId={client.id} offers={offers} />, props.stale.offers),
   ];
 }
 
 /** Prices and payment share the work's column until a third one fits; the documents close the facts. */
-function sideGroups({ client, archivedAt, conditions, paymentTerms, documents }: KundenDetailContentProps) {
-  const terms = { clientId: client.id, archived: archivedAt !== null };
+function sideGroups({ client, archivedAt, conditions, paymentTerms, documents, stale }: ShownCustomer) {
+  const archived = archivedAt !== null;
   return {
     afterMain: [
-      recordGroup('konditionen', <ClientConditionsSection {...terms} conditions={conditions} />),
-      recordGroup('zahlungsbedingungen', <ClientPaymentTermsSection {...terms} terms={paymentTerms} />),
+      recordGroup(
+        'konditionen',
+        <ClientConditionsSection clientId={client.id} archived={archived} conditions={conditions} />,
+        stale.conditions,
+      ),
+      recordGroup(
+        'zahlungsbedingungen',
+        <ClientPaymentTermsSection clientId={client.id} archived={archived} terms={paymentTerms} />,
+        stale.terms,
+      ),
     ],
     afterFacts: [
       documents
@@ -257,7 +336,15 @@ function sideGroups({ client, archivedAt, conditions, paymentTerms, documents }:
               canUpload
               canManage
               emphasizeUpload={false}
+              retryStale={
+                stale.documents.stale
+                  ? async () => {
+                      await stale.documents.onRetry();
+                    }
+                  : undefined
+              }
             />,
+            stale.documents,
           )
         : failedGroup('dokumente', 'Dokumente', 'Die Kundendokumente konnten nicht geladen werden'),
     ],

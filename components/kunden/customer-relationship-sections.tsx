@@ -2,7 +2,7 @@
 
 import { Check, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import type { RecordGroups } from '@/components/shared/record-groups';
+import type { RecordStep } from '@/components/shared/record-groups';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { usePendingTask } from '@/hooks/use-server-action';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -28,7 +28,7 @@ const EMPTY_BUNDLE: CustomerRelationshipBundle = {
   communicationPreferences: [],
 };
 
-type RecordNextStep = Pick<Extract<RecordGroups, { kind: 'ready' }>, 'next'>;
+type RecordNextStep = { next?: RecordStep };
 
 /** The earliest open follow-up as the page's next step; without one the page has none. */
 function followUpNextStep(

@@ -1,22 +1,17 @@
 'use client';
 
-import { Pencil, Phone, Plus, Navigation, ReceiptText, UsersRound, type LucideIcon } from 'lucide-react';
+import { Check, Pencil, Phone, Plus, Navigation, ReceiptText, type LucideIcon } from 'lucide-react';
 import type { ReactElement } from 'react';
 
-import { WorkListSkeleton } from '@/components/auftraege/list/work-list-skeleton';
+import { WorkStatusTabs } from '@/components/auftraege/list/work-status-tabs';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { TIMELINE_FILTERS } from '@/components/kunden/customer-timeline-section';
-import { MetadataSection } from '@/components/shared/metadata-section';
-import { RecordPage } from '@/components/shared/record-page';
+import { MetadataFacts } from '@/components/shared/metadata-value-row';
+import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
-import { ButtonSkeleton } from '@/components/ui/button-skeleton';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TabStripSkeleton } from '@/components/ui/tab-strip-skeleton';
-import {
-  DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS,
-  resolveVisibleAuftraegeColumns,
-} from '@/lib/jobs/auftraege-table-columns';
-
 const ADD = { label: 'Hinzufügen', icon: Plus, loading: true } as const;
 const CHANGE = { label: 'Ändern', icon: Pencil, loading: true } as const;
 
@@ -48,7 +43,7 @@ const SITE = (
   <div className="grid gap-2">
     {FACT_LINES}
     <ButtonSkeleton size="sm" variant="ghost">
-      <UsersRound aria-hidden />
+      <svg />
       Rollen verwalten
     </ButtonSkeleton>
   </div>
@@ -56,21 +51,41 @@ const SITE = (
 
 const loadingFacts = (labels: readonly string[]) => (
   <div className="hyphens-auto">
-    <MetadataSection
-      variant="compact"
-      loading
-      isEditable={false}
-      fields={labels.map((label) => ({ label, value: null }))}
-    />
+    <MetadataFacts loading fields={labels.map((label) => ({ label, value: '' }))} />
   </div>
 );
 
-// The customer's own list leaves the customer out.
-const WORK_COLUMNS = resolveVisibleAuftraegeColumns(DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS, {
-  hideClientColumn: true,
-});
-
-const WORK = <WorkListSkeleton rows={3} visibleColumns={WORK_COLUMNS} />;
+/** The active list reserves the search, filter and sort, then one menu beside each link. */
+const WORK = (
+  <div className="min-w-0 space-y-4">
+    <WorkStatusTabs loading />
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-11 min-w-0 flex-1 md:h-9" />
+        <ButtonSkeleton variant="outline">
+          <svg />
+          <span className="hidden sm:inline">Filter</span>
+        </ButtonSkeleton>
+        <IconButtonSkeleton />
+      </div>
+      <div className="divide-y border-y">
+        {[0, 1, 2].map((row) => (
+          <RecordRow
+            key={row}
+            loading
+            kind="dated"
+            date=""
+            time="08:00"
+            title=""
+            meta="Auftrag"
+            status={<span className="h-[22px] w-20" />}
+            actions={<IconButtonSkeleton />}
+          />
+        ))}
+      </div>
+    </div>
+  </div>
+);
 
 // Requests only appear when open, so leave their heading unnamed until the read settles.
 const REQUESTS = (
@@ -135,13 +150,21 @@ const DOCUMENTS = (
 /** The customer page while it loads: the record's own frame, its sections as bars. */
 export function KundenDetailPageSkeleton() {
   return (
-    <RecordPage
+    <RecordPageFrame
       variant="standard"
       back={{ label: 'Kunden', href: '/kunden' }}
       fallback="Kunde"
       state={{
         kind: 'loading',
         customer: true,
+        address: true,
+        next: {
+          title: 'Nächster Schritt: Freigabe für die Arbeiten einholen',
+          detail:
+            'Zuständige Person · fällig am nächsten Arbeitstag · Bitte vor Beginn noch einmal telefonisch melden.',
+          action: { label: 'Erledigen', icon: Check },
+          secondary: [{ label: 'Bearbeiten', icon: Pencil }],
+        },
         action: { label: 'Rechnung erstellen', icon: ReceiptText },
         menu: true,
         quick: [
@@ -181,7 +204,6 @@ export function KundenDetailPageSkeleton() {
         ],
         main: [
           loadingGroup('arbeit', 'Aufträge & Projekte', WORK, {
-            count: null,
             action: { ...ADD, label: 'Erstellen' },
           }),
           { id: 'anfragen', state: { kind: 'loading', skeleton: REQUESTS } },

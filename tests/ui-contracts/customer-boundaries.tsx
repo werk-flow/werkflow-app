@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import KundenDetailLoading from '@/app/(app)/kunden/[clientId]/loading';
 import MitarbeiterDetailLoading from '@/app/(app)/mitarbeiter/[userId]/loading';
 import { KundenActions, KundenContent } from '@/components/kunden/kunden-content';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -294,17 +295,22 @@ const LINKED_WORK = {
 
 /** The customer's work on its page: two jobs and a project with one job. */
 export function CustomerWorkContractFixture(): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
   return (
     <BannerProvider>
       <RealtimeProvider>
         <main>
           <h1>Komponentenverträge</h1>
-          <ClientLinkedWorkSection
-            client={customerContractRow('Sanitär Kaya')}
-            linkedWork={LINKED_WORK}
-            members={[]}
-            visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
-          />
+          <Button onClick={() => setFailed(!failed)}>Arbeitsdaten umschalten</Button>
+          <KundenDetailLoading />
+          <div role="group" aria-label="Geladene Arbeit" className="px-4 sm:px-6 md:px-8 2xl:px-10">
+            <ClientLinkedWorkSection
+              client={customerContractRow('Sanitär Kaya')}
+              linkedWork={failed ? null : LINKED_WORK}
+              members={[]}
+              visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
+            />
+          </div>
         </main>
       </RealtimeProvider>
     </BannerProvider>

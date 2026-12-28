@@ -55,9 +55,30 @@ test('the work of a customer filters by its state, and no filter asks for the cu
   page,
 }) => {
   await openContractFixture(page, 'customer-work', { stylesheet: true });
-  const work = page.getByRole('region', { name: 'Aufträge & Projekte' });
-  const unfinished = work.getByRole('row').filter({ has: page.getByRole('link') });
+  const work = page
+    .getByRole('group', { name: 'Geladene Arbeit' })
+    .getByRole('region', { name: 'Aufträge & Projekte' });
+  const unfinished = work.getByRole('link');
   await expect(unfinished).toHaveText([/Pumpe tauschen/, /Badsanierung/, /Ventil dichten/]);
+  const pump = unfinished.filter({ hasText: 'Pumpe tauschen' });
+  await expect(pump).toContainText('Nächster Einsatz');
+  await expect(pump).toContainText('Do., 10.12.');
+  await expect(pump).toContainText('07:30–15:15');
+  await expect(pump).not.toContainText('01.12.2026');
+  await expect(unfinished.getByRole('button')).toHaveCount(0);
+  await work.getByRole('listitem').filter({ hasText: 'Pumpe tauschen' }).getByRole('button').click();
+  await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await work.getByRole('button', { name: /Sortieren: Datum/ }).click();
+  await expect(page.getByRole('menuitem', { name: 'Kunde', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Datum' }).click();
+  await expect(unfinished).toHaveText([/Ventil dichten/, /Badsanierung/, /Pumpe tauschen/]);
+  await work.getByRole('button', { name: /Sortieren: Datum/ }).click();
+  await page.getByRole('menuitem', { name: 'Titel / Beschreibung' }).click();
+  await expect(unfinished).toHaveText([/Badsanierung/, /Pumpe tauschen/, /Ventil dichten/]);
+  await work.getByRole('button', { name: /1 Auftrag im Projekt/ }).click();
+  await expect(work.getByRole('link', { name: /Wanne setzen/ })).toContainText('—');
 
   await work.getByRole('tab', { name: 'In Ausführung 1' }).click();
   await expect(unfinished).toHaveText([/Ventil dichten/]);
@@ -74,6 +95,58 @@ test('the work of a customer filters by its state, and no filter asks for the cu
 
   await work.getByRole('button', { name: 'Erstellen', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+test("the customer's work keeps its heading, tabs, tools and first row in place", async ({ page }) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const regions = page.getByRole('region', { name: 'Aufträge & Projekte' });
+  await expect(regions).toHaveCount(2);
+  for (const width of [320, 375, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [loading, ready] = await regions.evaluateAll((all) =>
+      all.map((region) => {
+        const start = region.getBoundingClientRect().top;
+        return [
+          '[data-pattern-region="heading"]',
+          '[data-pattern-region="strip"]',
+          '[data-slot="list-row"]',
+        ].map((selector) => {
+          const part = region.querySelector(selector);
+          if (!part) throw new Error(selector);
+          return part.getBoundingClientRect().top - start;
+        });
+      }),
+    );
+    if (!loading || !ready) throw new Error('Missing customer work section');
+    for (const [index, top] of ready.entries())
+      expect(Math.abs(top - (loading[index] ?? NaN)), `${width} px`).toBeLessThanOrEqual(8);
+  }
+});
+
+test('a failed customer work refresh keeps the list, the filter and an open creation dialog', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'customer-work', { stylesheet: true });
+  const work = page
+    .getByRole('group', { name: 'Geladene Arbeit' })
+    .getByRole('region', { name: 'Aufträge & Projekte' });
+  await work.getByRole('tab', { name: 'In Ausführung 1' }).click();
+  const toggle = page.getByRole('button', { name: 'Arbeitsdaten umschalten' });
+  await toggle.click();
+  const stale = page.getByRole('main', { includeHidden: true }).locator('[data-slot="stale-content"]');
+  await expect(stale).toHaveAttribute('inert', '');
+  await expect(stale).toContainText('Ventil dichten');
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeEnabled();
+  await toggle.click();
+  await expect(work.getByRole('link')).toHaveText([/Ventil dichten/]);
+  await work.getByRole('button', { name: 'Erstellen', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Arbeitsdaten umschalten', includeHidden: true })
+    .dispatchEvent('click');
+  await expect(stale).toHaveAttribute('inert', '');
+  await expect(dialog).toBeVisible();
 });
 
 test("the heading over a person's work is as high while it loads as with its count", async ({ page }) => {
