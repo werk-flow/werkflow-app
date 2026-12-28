@@ -238,6 +238,28 @@ describe('A split of recorded time without a break', () => {
     expect(await split('canonical_segment', night, firstDay)).toEqual(KEEPS_BOUNDS);
   });
 
+  test('of an approved shift over three days, around the 23 hours of the spring clock change, splits the middle day', async () => {
+    // From 23:59 on 28 March to one second into 30 March (Berlin).
+    const [start, end] = [Date.parse('2026-03-28T22:59:00Z'), Date.parse('2026-03-29T22:00:01Z')];
+    const recorded = splitCorrectionFactsAtMidnight(approvedFacts(start, end, work));
+    const middle = {
+      start: Date.parse('2026-03-28T23:00:00Z'),
+      firstEnd: Date.parse('2026-03-29T10:00:00Z'),
+      secondStart: Date.parse('2026-03-29T10:00:00Z'),
+      end: Date.parse('2026-03-29T22:00:00Z'),
+    };
+    expect(times(await split('correction_application', recorded, middle, work, recorded[2]))).toEqual([
+      ['clock_in', '03-28T22:59:00'],
+      ['clock_out', '03-28T23:00:00'],
+      ['clock_in', '03-28T23:00:00'],
+      ['clock_out', '03-29T10:00:00'],
+      ['clock_in', '03-29T10:00:00'],
+      ['clock_out', '03-29T22:00:00'],
+      ['clock_in', '03-29T22:00:00'],
+      ['clock_out', '03-29T22:00:01'],
+    ]);
+  });
+
   test('is refused for time that still runs, which has no end to keep, and for time another correction replaced', async () => {
     const running = liveFacts(at('05:00'), null, work);
     const startedAt = new Date(at('05:00')).toISOString();
@@ -352,18 +374,20 @@ const minuteOf = (instant: number) => Math.floor(instant / MINUTE_MS) * MINUTE_M
 
 /**
  * Approved time as it is stored, one interval per day, and the interval of one day to split: the
- * second when `later` is drawn and it exists, and the longer one when that has no minute inside.
+ * first with a minute inside, or the last when `later` is drawn. A shift under 24 hours can touch
+ * three days, because the day of the spring clock change has 23 hours.
  */
 function approvedDay(start: number, end: number, activity: TimeActivitySelection, later: boolean) {
   const recorded = splitCorrectionFactsAtMidnight(approvedFacts(start, end, activity));
-  const days = [recorded.slice(0, 2), recorded.slice(-2)].map(([opening, closing]) => {
-    if (!opening || !closing) throw new Error('approved time has a start and an end per day');
-    return { opening, from: Date.parse(opening.timestamp), to: Date.parse(closing.timestamp) };
+  const days = recorded.flatMap((opening, index) => {
+    const closing = recorded[index + 1];
+    if (opening.entryType !== 'clock_in' || !closing) return [];
+    const [from, to] = [Date.parse(opening.timestamp), Date.parse(closing.timestamp)];
+    return minuteOf(to) - minuteOf(from) >= 2 * MINUTE_MS ? [{ opening, from, to }] : [];
   });
-  const [first, second] = later ? days.toReversed() : days;
-  if (!first || !second) throw new Error('unreachable');
-  const hasMinuteInside = minuteOf(first.to) - minuteOf(first.from) >= 2 * MINUTE_MS;
-  return { recorded, ...(hasMinuteInside ? first : second) };
+  const day = days.at(later ? -1 : 0);
+  if (!day) throw new Error('five minutes over at most three days leave a minute inside one of them');
+  return { recorded, ...day };
 }
 
 /**
