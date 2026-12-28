@@ -74,17 +74,22 @@ export function workLifecycleStatusHeader({
   );
 }
 
-export function workStatusBadges({
-  snapshot,
-  canStart,
-  parking,
-  blockingCount,
-}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>) {
+export function workStatusBadges(
+  {
+    snapshot,
+    canStart,
+    parking,
+    blockingCount,
+  }: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>,
+  stateInHeader = false,
+) {
   return (
     <div className="flex flex-wrap gap-2">
-      <StatusPill domain="work" state={snapshot.executionState}>
-        {WORK_EXECUTION_LABELS[snapshot.executionState]}
-      </StatusPill>
+      {!stateInHeader && (
+        <StatusPill domain="work" state={snapshot.executionState}>
+          {WORK_EXECUTION_LABELS[snapshot.executionState]}
+        </StatusPill>
+      )}
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>

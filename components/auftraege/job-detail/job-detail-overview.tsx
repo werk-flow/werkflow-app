@@ -5,7 +5,7 @@ import { formatGermanDate } from '@/lib/utils';
 import { jobFormEditsSchedule } from '@/lib/jobs/visit-schedule';
 import { lazyEditJobDialog } from './job-detail-content-dialogs';
 import { getSessionPersonName } from './job-detail-person';
-import type { JobSteps } from '../lifecycle/work-lifecycle-office';
+import type { JobSteps, OfficeRecord } from '../lifecycle/work-lifecycle-office';
 import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -17,6 +17,7 @@ import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-requ
 import { WorkRequestEntriesSection } from '../shared/work-request-entries-section';
 
 type JobDetailOverviewProps = {
+  record?: JobSteps['record'];
   liveJob: JobWithDetails;
   parentProject: Pick<Project, 'id' | 'name' | 'projectNumber'> | undefined;
   displayTitle: string;
@@ -107,37 +108,32 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
   } = props;
   const steps = useJobSteps(props);
   const office = isAdminOrManager && lifecycleSnapshot?.targetType === 'job';
-  return (
-    <>
-      {isAdminOrManager ? <OriginRequestLine originRequest={originRequest} /> : null}
-      <div className="mb-6">
-        {lifecycleSnapshot ? (
-          <WorkLifecycleCard
-            initialSnapshot={lifecycleSnapshot}
-            jobSteps={office ? steps : undefined}
-            targetLabel={displayTitle}
-            isManager={isAdminOrManager}
-          />
-        ) : (
-          <WorkLifecycleLoadError />
+  const layout = (work: OfficeRecord) => {
+    const overview = (
+      <>
+        {isAdminOrManager && <OriginRequestLine originRequest={originRequest} />}
+        {work.overview}
+        {handoverWorkspace === null && <RegionLoadError title="Die Übergabe konnte nicht geladen werden" />}
+        {!office && steps.handover?.summary(false)}
+        {isAdminOrManager && (
+          <WorkRequestEntriesSection kind="job" id={liveJob.id} initialEntries={requestEntries} />
         )}
-        {handoverWorkspace === null && (
-          <RegionLoadError title="Die Übergabe konnte nicht geladen werden" className="mt-4" />
-        )}
-        {!office && steps.handover && handoverWorkspace && handoverWorkspace !== 'not_reviewer' && (
-          <div className="mt-4">
-            <WorkHandoverSummary workspace={handoverWorkspace} href={steps.handover.href} />
-          </div>
-        )}
-      </div>
-      {isAdminOrManager ? (
-        <WorkRequestEntriesSection
-          kind="job"
-          id={liveJob.id}
-          initialEntries={requestEntries}
-          className="mb-6"
-        />
-      ) : null}
-    </>
+      </>
+    );
+    return props.record ? (
+      props.record({ ...work, overview })
+    ) : (
+      <div className="mb-6 space-y-4">{overview}</div>
+    );
+  };
+  if (!lifecycleSnapshot) return layout({ overview: <WorkLifecycleLoadError /> });
+  const card = (
+    <WorkLifecycleCard
+      initialSnapshot={lifecycleSnapshot}
+      jobSteps={office ? { ...steps, ...(props.record && { record: layout }) } : undefined}
+      targetLabel={displayTitle}
+      isManager={isAdminOrManager}
+    />
   );
+  return office && props.record ? card : layout({ overview: card });
 }

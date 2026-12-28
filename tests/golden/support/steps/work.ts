@@ -33,6 +33,7 @@ import {
   expectGone,
   listPager,
   metadataField,
+  pageHeader,
   pendingRow,
   confirmPlanningWarning,
   planningWarningDialog,
@@ -194,7 +195,8 @@ function lifecycleHeader(page: Page): Locator {
 
 /** The execution state as the card header names it. */
 export function lifecycleState(page: Page, state: WorkExecutionState): Locator {
-  return lifecycleHeader(page).getByText(WORK_EXECUTION_LABELS[state], { exact: true });
+  const record = confirmed(page.getByRole('main').locator('[data-job-state]'));
+  return lifecycleHeader(page).or(record).getByText(WORK_EXECUTION_LABELS[state], { exact: true });
 }
 
 export function lifecycleBadge(page: Page, badge: LifecycleBadge): Locator {
@@ -657,9 +659,21 @@ export function plannedDateRemovalConfirmation(page: Page): Locator {
   return page.getByRole('alertdialog', { name: JOB_DETAIL_COPY.plannedDate.removalTitle, exact: true });
 }
 
-/** An item of the detail header's actions menu. */
-export function jobDetailMenuItem(page: Page, item: keyof typeof JOB_DETAIL_COPY.menu): Locator {
-  return page.getByRole('menuitem', { name: JOB_DETAIL_COPY.menu[item] });
+function directJobEdit(page: Page) {
+  return (page.viewportSize()?.width ?? 0) >= 768;
+}
+
+/** The trigger that takes focus when the job dialog closes. */
+export function jobDetailTrigger(page: Page, item: keyof typeof JOB_DETAIL_COPY.menu) {
+  const name = item === 'edit' && directJobEdit(page) ? JOB_DETAIL_COPY.menu.edit : 'Weitere Aktionen';
+  return pageHeader(page).getByRole('button', { name, exact: true });
+}
+
+export async function jobDetailAction(page: Page, item: keyof typeof JOB_DETAIL_COPY.menu): Promise<Locator> {
+  const trigger = jobDetailTrigger(page, item);
+  if (item === 'edit' && directJobEdit(page)) return trigger;
+  await trigger.click();
+  return page.getByRole('menuitem', { name: JOB_DETAIL_COPY.menu[item], exact: true });
 }
 
 /** The job edit dialog, named by its heading. */
@@ -687,10 +701,9 @@ export function jobEditDialogTitle(scope: Page | Locator): Locator {
   return scope.getByRole('heading', { name: JOB_DETAIL_COPY.editDialog });
 }
 
-/** Opens the job's edit dialog through the detail header's actions menu. */
 export async function openJobEditDialog(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: SHARED_COPY.action.openActions, exact: true }).click();
-  await page.getByRole('menuitem', { name: SHARED_COPY.action.edit, exact: true }).click();
+  const edit = await jobDetailAction(page, 'edit');
+  await edit.click();
   return jobEditDialog(page);
 }
 
@@ -753,7 +766,12 @@ export function createSiteDialog(page: Page): Locator {
 
 /** One field row of the job's „Details“ card, named by its label. */
 export function jobDetailField(page: Page, field: keyof typeof JOB_DETAIL_COPY.field): Locator {
-  return metadataField(detailsRegion(page.getByRole('main')), JOB_DETAIL_COPY.field[field]);
+  const region = detailsRegion(page.getByRole('main'));
+  const label = JOB_DETAIL_COPY.field[field];
+  const fact = confirmed(region.locator('dl > div')).filter({
+    has: page.getByRole('term').filter({ hasText: new RegExp(`${label}$`) }),
+  });
+  return metadataField(region, label).or(fact);
 }
 
 /** Removes the planned date through the Details editor and confirms the removal. */

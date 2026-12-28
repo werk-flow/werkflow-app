@@ -1,5 +1,3 @@
-'use client';
-
 import { RecordRow } from '@/components/shared/record-rows';
 import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -71,15 +69,8 @@ function completionChecks({ gates }: WorkLifecycleSnapshot, office: boolean, blo
   };
 }
 
-export function workLifecycleGatesAndHistory({
-  snapshot,
-  office,
-}: {
-  snapshot: WorkLifecycleSnapshot;
-  office: boolean;
-}) {
-  const checks = completionChecks(snapshot, office, office && snapshot.executionState === 'in_progress');
-  const history = (
+function historyRows(snapshot: WorkLifecycleSnapshot, office: boolean) {
+  return (
     <div className={office ? 'divide-y' : 'space-y-2'}>
       {snapshot.history.length === 0 ? (
         <EmptyState
@@ -114,12 +105,35 @@ export function workLifecycleGatesAndHistory({
       )}
     </div>
   );
+}
+
+export function officeHistory(snapshot: WorkLifecycleSnapshot) {
+  return (
+    <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
+      <SectionTitle as="h2" className="text-foreground">
+        Verlauf
+      </SectionTitle>
+      {historyRows(snapshot, true)}
+    </section>
+  );
+}
+
+export function workLifecycleGatesAndHistory({
+  snapshot,
+  office,
+  separateHistory,
+}: {
+  snapshot: WorkLifecycleSnapshot;
+  office: boolean;
+  separateHistory: boolean;
+}) {
+  const checks = completionChecks(snapshot, office, office && snapshot.executionState === 'in_progress');
   if (!office)
     return (
       <FormDisclosure label="Abschlussprüfungen und Verlauf">
         <div className="grid gap-4 pt-3 md:grid-cols-2">
           {checks.rest}
-          {history}
+          {historyRows(snapshot, false)}
         </div>
       </FormDisclosure>
     );
@@ -136,12 +150,7 @@ export function workLifecycleGatesAndHistory({
         </section>
       )}
       <FormDisclosure label="Abschlussprüfungen">{checks.rest}</FormDisclosure>
-      <section id="arbeitsverlauf" tabIndex={-1} className="scroll-mt-28 space-y-2">
-        <SectionTitle as="h2" className="text-foreground">
-          Verlauf
-        </SectionTitle>
-        {history}
-      </section>
+      {!separateHistory && officeHistory(snapshot)}
     </>
   );
 }

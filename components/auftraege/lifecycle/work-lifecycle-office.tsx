@@ -13,7 +13,14 @@ import type { WorkLifecycleDialogOpener } from './work-lifecycle-dialog-state';
 import { failingCompletionGates } from './work-lifecycle-completion-gates';
 import { workStatusBadges } from './work-lifecycle-status';
 
+export type OfficeRecord = {
+  overview: ReactElement;
+  status?: ReactElement;
+  history?: ReactElement;
+};
+
 export type JobSteps = {
+  record?: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;
   handover?: RecordAction & { href: string; summary: (promoted: boolean) => ReactElement };
@@ -124,7 +131,7 @@ function recommendation({
   }
 }
 
-export function officeWorkStep(props: OfficeControls) {
+export function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
   const {
     office: { jobSteps, blockingCount },
     snapshot,
@@ -140,7 +147,8 @@ export function officeWorkStep(props: OfficeControls) {
       />
       {unpark && <InlinePending active={props.rowBusy.isBusy(unpark)} label="Blocker wird aktualisiert" />}
       {pendingState && <InlinePending active label="Arbeitsstand wird gespeichert" />}
-      {workStatusBadges({ snapshot, canStart, parking, blockingCount })}
+      {jobSteps?.record && <div className="pt-4">{readiness}</div>}
+      {workStatusBadges({ snapshot, canStart, parking, blockingCount }, !!jobSteps?.record)}
     </div>
   );
   return { panel, promoted, unpark, handoverPromoted: action?.id === 'handover' };

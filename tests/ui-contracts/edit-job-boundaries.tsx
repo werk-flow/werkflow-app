@@ -1,5 +1,9 @@
 import { useState } from 'react';
 
+import { JobRecord } from '@/components/auftraege/job-detail/job-record';
+import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
+import { JobProjectFact, JobRelations } from '@/components/auftraege/job-detail/job-record-facts';
+import { useJobDetailDialogVisibility } from '@/components/auftraege/job-detail/job-detail-content-dialogs';
 import { EditJobDialog } from '@/components/auftraege/forms/edit-job-dialog';
 import { JobDetailOverview } from '@/components/auftraege/job-detail/job-detail-overview';
 import { OrganizationProvider } from '@/components/organization/organization-context';
@@ -10,6 +14,7 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 
 declare global {
   interface Window {
+    uiContractJobRecord?: 'loading' | 'ready';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
     uiContractRelationsFailure?: boolean;
@@ -49,6 +54,23 @@ export const job: JobWithDetails = {
 /** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
 export function EditJobContractFixture(): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
+  if (window.uiContractJobRecord)
+    return (
+      <BannerProvider>
+        <main>
+          <h1>Komponentenverträge</h1>
+          <OrganizationProvider
+            initialMemberships={[]}
+            initialActiveOrgId={null}
+            initialActiveOrgCookieNeedsSync={false}
+          >
+            <RealtimeProvider>
+              {window.uiContractJobRecord === 'loading' ? <JobRecordLoading /> : <OfficeRecordFixture />}
+            </RealtimeProvider>
+          </OrganizationProvider>
+        </main>
+      </BannerProvider>
+    );
   const shownJob = window.uiContractSavedRelations
     ? {
         ...job,
@@ -104,5 +126,88 @@ export function EditJobContractFixture(): React.JSX.Element {
         />
       </main>
     </BannerProvider>
+  );
+}
+
+function OfficeRecordFixture() {
+  const dialogs = useJobDetailDialogVisibility();
+  const client: NonNullable<JobWithDetails['client']> = {
+    id: 'contract-client',
+    organizationId: job.organizationId,
+    name: 'Familie Beispiel',
+    phone: '030 000000',
+    clientType: 'privat',
+    customerNumber: null,
+    invoiceEmail: null,
+    invoiceDelivery: 'post',
+    email: null,
+    address: null,
+    notes: null,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+  };
+  const work = {
+    ...job,
+    client,
+    clientId: client.id,
+    location: 'Musterweg 1, 10115 Berlin',
+    plannedDate: '2027-01-15',
+    plannedTime: '08:30',
+    scheduledVisitCount: 1,
+    assignments: [
+      {
+        id: 'one',
+        jobId: job.id,
+        userId: job.createdBy,
+        assignedBy: job.createdBy,
+        assignedAt: job.createdAt,
+        firstName: 'Team',
+        lastName: 'Nord',
+        email: null,
+        avatarPath: null,
+      },
+    ],
+  };
+  const empty = <></>;
+  return (
+    <JobDetailOverview
+      liveJob={work}
+      displayTitle={job.title}
+      parentProject={undefined}
+      editing={dialogs.showEditDialog}
+      openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
+      isAdminOrManager
+      lifecycleSnapshot={window.uiContractLifecycle.snapshot}
+      handoverWorkspace="not_reviewer"
+      originRequest={undefined}
+      requestEntries={[]}
+      record={(live) => (
+        <JobRecord
+          {...live}
+          job={work}
+          title={work.title}
+          active={false}
+          dialogs={dialogs}
+          kiPanel={null}
+          parts={{
+            client: <JobRelations job={work} onClient={() => dialogs.setShowClientDialog(true)} />,
+            project: <JobProjectFact project={null} onProject={() => dialogs.setShowProjectDialog(true)} />,
+            details: empty,
+            lead: null,
+            billing: empty,
+            stock: empty,
+            files: empty,
+            dispatch: empty,
+            team: empty,
+            qualification: false,
+            steps: empty,
+            evidence: empty,
+            time: empty,
+            orders: null,
+            template: false,
+          }}
+        />
+      )}
+    />
   );
 }

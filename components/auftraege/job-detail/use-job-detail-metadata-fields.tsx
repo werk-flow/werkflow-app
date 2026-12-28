@@ -28,6 +28,7 @@ type JobDetailFieldContext = {
   liveJob: JobWithDetails;
   displayTitle: string;
   isAdminOrManager: boolean;
+  record?: boolean;
   /** False on a job with several visits: its schedule is planned on the Plantafel. */
   scheduleEditable: boolean;
   applyLiveJobPatch: (updatedJob: Partial<JobWithDetails>) => void;
@@ -39,12 +40,14 @@ function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
   return [
     {
       label: 'Auftragsnummer',
+      shortLabel: 'Auftragsnr.',
       value: <span className="tabular-nums text-xs">{liveJob.jobNumber}</span>,
     },
     ...(liveJob.sourceNumber
       ? [
           {
             label: 'Nummer im Altsystem',
+            shortLabel: 'Alte Nr.',
             value: <span className="tabular-nums text-xs">{liveJob.sourceNumber}</span>,
           },
         ]
@@ -53,6 +56,7 @@ function buildJobDetailNumberFields(liveJob: JobWithDetails): MetadataField[] {
 }
 
 function buildJobDetailIdentityFields({
+  record,
   liveJob,
   isAdminOrManager,
   applyLiveJobPatch,
@@ -94,10 +98,7 @@ function buildJobDetailIdentityFields({
           }
         : undefined,
     },
-    {
-      label: 'Status',
-      value: <StatusPill {...jobStatusPill(liveJob)} />,
-    },
+    ...(record ? [] : [{ label: 'Status', value: <StatusPill {...jobStatusPill(liveJob)} /> }]),
     {
       label: 'Priorität',
       value: jobPriorityMark(liveJob.priority),
@@ -272,6 +273,7 @@ function buildJobDetailEffortFields({
     },
     {
       label: 'Geplanter Arbeitsaufwand',
+      shortLabel: 'Aufwand',
       value: formatDurationOrDash(liveJob.plannedWorkingMinutes),
       editableConfig: isAdminOrManager
         ? {
@@ -318,9 +320,13 @@ function buildJobDetailPlanningFields(context: JobDetailFieldContext): MetadataF
 }
 
 // Site and contact come from the server-loaded job: an inline save returns the job row without them.
-function buildJobDetailSiteFields(job: JobWithDetails, liveJob: JobWithDetails): MetadataField[] {
+function buildJobDetailSiteFields(
+  job: JobWithDetails,
+  liveJob: JobWithDetails,
+  record = false,
+): MetadataField[] {
   return [
-    ...(job.site
+    ...(!record && job.site
       ? [
           {
             label: 'Einsatzort',
@@ -338,7 +344,7 @@ function buildJobDetailSiteFields(job: JobWithDetails, liveJob: JobWithDetails):
           },
         ]
       : []),
-    ...(job.contact
+    ...(!record && job.contact
       ? [
           {
             label: 'Ansprechpartner',
@@ -365,6 +371,7 @@ function buildJobDetailSiteFields(job: JobWithDetails, liveJob: JobWithDetails):
       ? [
           {
             label: 'Abschlussdatum',
+            shortLabel: 'Abschluss',
             value: formatGermanDate(liveJob.actualCompletionDate, { empty: '—' }),
           },
         ]
@@ -385,6 +392,7 @@ type JobDetailMetadataFieldsInput = Omit<
 
 /** The inline-editable "Details" fields of a job and the qualification and planning warnings their saves can raise. */
 export function useJobDetailMetadataFields({
+  record = false,
   job,
   liveJob,
   displayTitle,
@@ -427,6 +435,7 @@ export function useJobDetailMetadataFields({
   );
 
   const fieldContext: JobDetailFieldContext = {
+    record,
     liveJob,
     displayTitle,
     isAdminOrManager,
@@ -438,7 +447,7 @@ export function useJobDetailMetadataFields({
     ...buildJobDetailNumberFields(liveJob),
     ...buildJobDetailIdentityFields(fieldContext),
     ...buildJobDetailPlanningFields(fieldContext),
-    ...buildJobDetailSiteFields(job, liveJob),
+    ...buildJobDetailSiteFields(job, liveJob, record),
   ];
 
   return { metadataFields, inlineEditWarningDialog };

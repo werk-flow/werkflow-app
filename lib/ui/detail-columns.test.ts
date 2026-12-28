@@ -33,6 +33,11 @@ type DetailPage = {
 const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/auftraege/[jobNumber]',
+    pages: ['components/auftraege/job-detail/job-record.tsx'],
+    skeleton: 'components/auftraege/job-detail/job-record-loading.tsx',
+  },
+  {
+    route: '/auftraege/projekt/[projectNumber]/[jobNumber]',
     pages: ['components/auftraege/job-detail/job-detail-content.tsx'],
     skeleton: 'app/(app)/auftraege/[jobNumber]/loading.tsx',
   },
@@ -129,7 +134,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
   '/auftraege/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',
-  '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',

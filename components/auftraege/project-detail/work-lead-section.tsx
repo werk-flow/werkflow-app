@@ -68,7 +68,7 @@ export function WorkLeadSection({
       className="space-y-3 wrap-anywhere"
       data-testid="work-lead-section"
     >
-      <SectionTitle id="work-lead-title" as="h2" fact>
+      <SectionTitle id="work-lead-title" as="h2" fact={targetType !== 'job'}>
         Projektleitung
       </SectionTitle>
       {panel ? (

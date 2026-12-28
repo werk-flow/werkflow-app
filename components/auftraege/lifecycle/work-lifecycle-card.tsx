@@ -15,6 +15,7 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
+  WORK_EXECUTION_LABELS,
   getAllowedWorkTransitions,
   workNextStep,
   type WorkExecutionState,
@@ -29,6 +30,9 @@ import {
   type WorkTransitionInput,
 } from './work-lifecycle-dialog-state';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
+import { officeHistory } from './work-lifecycle-gates-history';
+import { StatusPill } from '@/components/ui/badge';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { workLifecycleStatusHeader } from './work-lifecycle-status';
 
 // Every dialog of the card saves through the server, and the field worker's job list prefetches
@@ -336,7 +340,7 @@ export function WorkLifecycleCard({
   const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
   const { openDialog, dialogOpen } = useCardDialogsDownload(dialog, setDialog);
 
-  return (
+  const overview = (
     <section
       {...(fieldMode || officeJob ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
       id="arbeitsstand"
@@ -389,4 +393,27 @@ export function WorkLifecycleCard({
       />
     </section>
   );
+  return jobSteps?.record ? jobSteps.record(recordParts(overview, state)) : overview;
+}
+
+/** One live read owns the record's header, next action and history, including on the server. */
+function recordParts(
+  overview: ReactElement,
+  { snapshot, pendingState, view }: ReturnType<typeof useWorkLifecycleCardState>,
+) {
+  return {
+    overview,
+    status: (
+      <span data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
+        <StatusPill domain="work" state={snapshot.executionState}>
+          {WORK_EXECUTION_LABELS[snapshot.executionState]}
+        </StatusPill>
+      </span>
+    ),
+    history: (
+      <StaleRegion stale={view.isStale} onRetry={view.replace}>
+        {officeHistory(snapshot)}
+      </StaleRegion>
+    ),
+  };
 }

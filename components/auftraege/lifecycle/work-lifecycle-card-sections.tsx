@@ -116,17 +116,18 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     openDialog,
   } = props;
   const tab = useFieldTab();
-  const next = props.office && officeWorkStep({ ...props, office: props.office });
+  const readiness = (
+    <WorkLifecycleReadinessSection office={!!props.office} snapshot={snapshot} onRetry={view.replace} />
+  );
+  const record = !!props.office?.jobSteps?.record;
+  const next = props.office && officeWorkStep({ ...props, office: props.office }, readiness);
   const handover = props.office?.jobSteps?.handover;
   const actions = transitionActions(
     next?.promoted
       ? { ...props, transitions: props.transitions.filter((state) => state !== next.promoted) }
       : props,
   );
-  const history = workLifecycleGatesAndHistory({ snapshot, office: !!next });
-  const readiness = (
-    <WorkLifecycleReadinessSection office={!!next} snapshot={snapshot} onRetry={view.replace} />
-  );
+  const history = workLifecycleGatesAndHistory({ snapshot, office: !!next, separateHistory: record });
   const lifecycle = (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
       {next?.panel}
@@ -140,7 +141,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
       {tab ? (
         <div hidden={tab !== 'details' && !(tab === 'work' && snapshot.readinessLoadFailed)}>{readiness}</div>
       ) : (
-        readiness
+        !record && readiness
       )}
       <div
         data-field-tab="work"
@@ -150,6 +151,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
         className="grid scroll-mt-28 gap-6 lg:grid-cols-2"
       >
         {workLifecycleBlockersSection({
+          record,
           snapshot,
           isManager,
           readOnly,
@@ -159,7 +161,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
           rowBusy,
           openDialog,
         })}
-        {workLifecycleDependenciesSection({ snapshot, isManager, rowBusy, openDialog })}
+        {workLifecycleDependenciesSection({ record, snapshot, isManager, rowBusy, openDialog })}
       </div>
       {isManager && snapshot.resolvedBlockers.length > 0 && (
         <WorkLifecycleResolvedBlockers snapshot={snapshot} openDialog={openDialog} />

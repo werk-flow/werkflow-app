@@ -6,6 +6,7 @@ import {
   CheckCheck,
   BookCheck,
   CircleDashed,
+  CircleCheck,
   ClipboardCheck,
   Clock,
   CreditCard,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   FileCheck,
   FileCheck2,
+  Hammer,
   House,
   KeyRound,
   Link as LinkIcon,
@@ -22,9 +24,11 @@ import {
   Palmtree,
   ParkingSquare,
   PhoneCall,
+  Play,
   Receipt,
   Send,
   Shield,
+  ShoppingCart,
   Smartphone,
   TriangleAlert,
   Truck,
@@ -89,6 +93,10 @@ const TASKS: readonly (readonly [LucideIcon, string])[] = [
   [Euro, 'Nachtrag'],
   [KeyRound, 'Zugang prüfen'],
   [CheckCheck, 'Alle gelesen'],
+  [Play, 'Ausführung starten'],
+  [ShoppingCart, 'Im Shop bestellen'],
+  [CircleCheck, 'Entnahme buchen'],
+  [Hammer, 'Verbraucht'],
 ];
 
 /** The signs beside a link from one record to another. */
