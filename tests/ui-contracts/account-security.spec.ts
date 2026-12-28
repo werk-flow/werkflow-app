@@ -205,35 +205,50 @@ test('a fresh read keeps the typed address until the saved pending address chang
   ).toBeVisible();
 });
 
-test('a matching read after a local restart keeps the new address draft', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
-  await page.addInitScript(() => {
-    window.allowEmailRestart = true;
+for (const end of ['cancellation', 'too many wrong codes'] as const) {
+  test(`a new change starts blank and keeps its draft after ${end}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+    await page.addInitScript(() => {
+      window.allowEmailRestart = true;
+    });
+    await openAccount(page, 'verify_new');
+    const code = page.getByRole('textbox', { name: 'Bestätigungscode', exact: true });
+    const start = page.getByRole('button', { name: 'E-Mail-Adresse ändern', exact: true });
+    const cancelled = end === 'cancellation';
+    const first = cancelled ? 'cancel' : 'verify_new';
+    if (cancelled) {
+      await page.getByRole('button', { name: 'E-Mail-Änderung abbrechen', exact: true }).click();
+    } else {
+      await code.fill('123456');
+      await code.press('Enter');
+    }
+    await expectHeldWrite(page, first);
+    await answerHeldWrite(page, cancelled ? null : 'attempts');
+    await expect(start).toBeEnabled();
+    // In the cancellation case the page read catches up only after the next verification.
+    if (!cancelled) await page.evaluate(() => window.readAccountMail?.({ step: 'idle' }));
+    await start.click();
+    await expectHeldWrite(page, first, 'start');
+    await answerHeldWrite(page, null);
+    await code.fill('123456');
+    await code.press('Enter');
+    await expectHeldWrite(page, first, 'start', 'verify_current');
+    await answerHeldWrite(page, null);
+    const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
+    await expect(email).toHaveValue('');
+    await email.fill('entwurf@example.test');
+    await page.evaluate(() =>
+      window.readAccountMail?.({
+        step: 'enter_new',
+        newEmail: null,
+        currentOtpExpiresAt: null,
+        currentOtpResendAvailableAt: null,
+        newEmailOtpExpiresAt: null,
+        newEmailResendAvailableAt: null,
+        currentEmailVerifiedExpiresAt: '2026-04-15T10:09:00Z',
+      }),
+    );
+    await expect(page.getByRole('main').getByText('09:00', { exact: true })).toBeVisible();
+    await expect(email).toHaveValue('entwurf@example.test');
   });
-  await openAccount(page, 'verify_new');
-  await page.getByRole('button', { name: 'E-Mail-Änderung abbrechen', exact: true }).click();
-  await expectHeldWrite(page, 'cancel');
-  await answerHeldWrite(page, null);
-  await page.getByRole('button', { name: 'E-Mail-Adresse ändern', exact: true }).click();
-  await expectHeldWrite(page, 'cancel', 'start');
-  await answerHeldWrite(page, null);
-  await page.getByRole('textbox', { name: 'Bestätigungscode', exact: true }).fill('123456');
-  await page.getByRole('button', { name: 'Code bestätigen', exact: true }).click();
-  await expectHeldWrite(page, 'cancel', 'start', 'verify_current');
-  await answerHeldWrite(page, null);
-  const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
-  await email.fill('entwurf@example.test');
-  await page.evaluate(() =>
-    window.readAccountMail?.({
-      step: 'enter_new',
-      newEmail: null,
-      currentOtpExpiresAt: null,
-      currentOtpResendAvailableAt: null,
-      newEmailOtpExpiresAt: null,
-      newEmailResendAvailableAt: null,
-      currentEmailVerifiedExpiresAt: '2026-04-15T10:09:00Z',
-    }),
-  );
-  await expect(page.getByRole('main').getByText('09:00', { exact: true })).toBeVisible();
-  await expect(email).toHaveValue('entwurf@example.test');
-});
+}

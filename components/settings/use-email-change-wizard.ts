@@ -88,11 +88,17 @@ function useEmailChangeTasks() {
   };
 }
 
-/** EmailChangeCard remounts this wizard for a different verification. A matching read keeps the draft. */
+/** A local action can change the pending address before the next page read catches up. */
 function useNewEmailForm(
   initialState: EmailChangeWizardState,
+  pendingEmail: string | null,
   setWizardState: (state: EmailChangeWizardState) => void,
 ): UseFormReturn<NewEmailValues> {
+  const emailForm = useForm<NewEmailValues>({
+    resolver: zodResolver(newEmailSchema),
+    values: { email: pendingEmail ?? '' },
+  });
+
   // Adopted during render, never in an effect (realtime-and-caching checklist).
   const [adoptedState, setAdoptedState] = useState(initialState);
   if (initialState !== adoptedState) {
@@ -100,10 +106,7 @@ function useNewEmailForm(
     setWizardState(initialState);
   }
 
-  return useForm<NewEmailValues>({
-    resolver: zodResolver(newEmailSchema),
-    defaultValues: { email: initialState.newEmail ?? '' },
-  });
+  return emailForm;
 }
 
 /**
@@ -124,7 +127,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
   );
   const tasks = useEmailChangeTasks();
   const now = useWallClockTick(1000, true, countdownEnd(wizardState));
-  const emailForm = useNewEmailForm(initialState, (serverState) => {
+  const emailForm = useNewEmailForm(initialState, wizardState.newEmail, (serverState) => {
     setWizardState(serverState);
     // What went wrong in a step the server has left since no longer holds.
     if (serverState.step !== wizardState.step) setFormError(null);
