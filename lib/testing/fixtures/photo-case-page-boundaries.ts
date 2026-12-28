@@ -103,7 +103,7 @@ const world = installActionWorld({
       answer: null,
       photo_case_files: [],
     },
-  ].map((round) => ({ ...round, organization_id: ORGANIZATION_A, case_id: SENT_CASE })),
+  ].map((round) => ({ ...round, ended_at: null, organization_id: ORGANIZATION_A, case_id: SENT_CASE })),
   photo_case_files: [
     file(OPEN_CASE, 'geraet', 'Ganzes Gerät', 'lesbar', id('41')),
     file(SENT_CASE, 'typenschild', 'Typenschild', 'nicht_zu_sehen', id('32')),
@@ -259,6 +259,14 @@ progress.open_round_id = ANSWERED;
 const answeredMeanwhile = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
 assert.deepEqual([answeredMeanwhile?.sent?.missing, answeredMeanwhile?.sent?.answers], [null, [answer]]);
 progress.open_round_id = WAITING;
+// The progress read still names a request that has since been replaced or withdrawn.
+const round = world.tables.photo_case_rounds?.find((row) => row.id === WAITING);
+assert.ok(round);
+for (const withdrawn_at of [null, ANSWERED_AT]) {
+  Object.assign(round, { ended_at: ANSWERED_AT, withdrawn_at });
+  assert.equal((await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent?.missing, null);
+}
+Object.assign(round, { ended_at: null, withdrawn_at: null });
 
 // Its link goes to the number the customer left when the office gave none, unless nobody can be reached at it.
 for (const [office, left, shown] of [

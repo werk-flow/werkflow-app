@@ -139,14 +139,17 @@ export function CasePhotos({
   missing?: readonly string[];
   empty?: string;
 }) {
-  if (photos.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>;
   return (
     <>
-      <ul className={GRID_CLASS}>
-        {photos.map((photo) => (
-          <CasePhotoTile key={photo.documentId} organizationId={organizationId} photo={photo} />
-        ))}
-      </ul>
+      {photos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className={GRID_CLASS}>
+          {photos.map((photo) => (
+            <CasePhotoTile key={photo.documentId} organizationId={organizationId} photo={photo} />
+          ))}
+        </ul>
+      )}
       {missing.length > 0 && (
         <p className="mt-4 text-action text-muted-foreground">Ohne Foto: {missing.join(', ')}.</p>
       )}
