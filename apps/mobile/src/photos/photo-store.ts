@@ -1,6 +1,10 @@
+import { NO_ACCESS, refusePhoto } from '@/store/refusals';
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
+import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
 import { addOperation, type AnswerRule } from '@/operations/operation-store';
+import { WORK_ARTIFACT_DRAFT_PHOTO_LIMIT } from '@werkflow/contracts/work-artifact-types';
+import { maySendPhoto } from '@/reports/report-send';
 import type { Owner } from '@/store/day-store';
 import { inTransaction, type Database, type DeviceStore } from '@/store/device-store';
 
@@ -16,13 +20,21 @@ type PhotoState = 'saved' | 'uploading' | 'uploaded' | 'registered' | 'stopped';
 
 export type NewPhoto = {
   documentId: string;
+  /** The report it belongs to (src/reports), and the id under which the report names it. */
+  reportId: string | null;
+  linkId: string;
   jobId: string;
   fileName: string;
   contentType: string;
   sizeBytes: number;
   takenAt: string;
 };
-export type StoredPhoto = NewPhoto & { state: string; reason: string | null };
+export type StoredPhoto = Omit<NewPhoto, 'reportId' | 'linkId'> & {
+  state: string;
+  reason: string | null;
+  /** Its report does not go now: it is still being written, or waited too long. So the photo stays on the phone. */
+  held: boolean;
+};
 
 const rowsSchema = z.array(
   z
@@ -35,6 +47,8 @@ const rowsSchema = z.array(
       taken_at: z.string(),
       state: z.string(),
       reason: z.string().nullable(),
+      report_state: z.string().nullable(),
+      report_since: z.string().nullable(),
     })
     .transform((row) => ({
       documentId: row.document_id,
@@ -45,24 +59,32 @@ const rowsSchema = z.array(
       takenAt: row.taken_at,
       state: row.state,
       reason: row.reason,
+      held:
+        row.report_state !== null &&
+        (row.report_state !== 'ready' || isPastUnsentLimit({ updatedAt: row.report_since ?? '' })),
     })),
 );
 const sources = z.array(z.object({ source: z.string() }));
-const schedule = (database: Database, source: string): Promise<void> =>
+export const schedulePhotoCleanup = (database: Database, source: string): Promise<void> =>
   database.run('INSERT OR IGNORE INTO photo_cleanup (source) VALUES (?)', [source]);
 const namesSchema = z.array(z.object({ document_id: z.string(), state: z.string() }));
 
-const move = (
+const move = async (
   database: Database,
   { userId, organizationId }: Owner,
   documentId: string,
   state: PhotoState,
   reason = '',
-): Promise<void> =>
-  database.run(
+): Promise<void> => {
+  if (reason === NO_ACCESS)
+    return refusePhoto(database, userId, organizationId, documentId, new Date().toISOString());
+  await database.run(
     "UPDATE photos SET state = ?, reason = NULLIF(?, '') WHERE document_id = ? AND user_id = ? AND organization_id = ?",
     [state, reason, documentId, userId, organizationId],
   );
+};
+const editable = `document_id = ? AND user_id = ? AND organization_id = ?
+            AND (report_id IS NULL OR EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id AND state <> 'sent' AND reason IS NOT ?))`;
 
 /**
  * What the answer to a photo's registration changes. A refusal goes to the photo and not to the box: the
@@ -79,7 +101,7 @@ export const registrationAnswered: AnswerRule = async (database, owner, { operat
 /** The photos on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
 export function createPhotoStore(device: DeviceStore) {
   const change = (owner: Owner, documentId: string, state: PhotoState, reason?: string): Promise<void> =>
-    device.use((database) => move(database, owner, documentId, state, reason));
+    device.use((database) => inTransaction(database, () => move(database, owner, documentId, state, reason)));
 
   return {
     /** The camera's cache file may outlive registration if a deletion fails or the app stops. */
@@ -87,21 +109,42 @@ export function createPhotoStore(device: DeviceStore) {
       device.use(async (database) =>
         sources.parse(await database.all('SELECT source FROM photo_cleanup', [])),
       ),
-    discard: (source: string) => device.use((database) => schedule(database, source)),
+    discard: (source: string) => device.use((database) => schedulePhotoCleanup(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
+    maySend: (owner: Owner, id: string) =>
+      device.useAfterRefusals((database) => maySendPhoto(database, owner, id)),
     /** Remember the original in the same transaction that takes responsibility for the clean copy. */
-    add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<void> =>
-      device.use((database) =>
-        inTransaction(database, async () => {
-          await schedule(database, source);
+    add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<boolean> =>
+      device.use(async (database) => {
+        let added = false;
+        await inTransaction(database, async () => {
+          if (
+            photo.reportId !== null &&
+            !(await database.first(
+              "SELECT 1 FROM reports WHERE report_id = ? AND user_id = ? AND organization_id = ? AND job_id = ? AND state = 'draft'",
+              [photo.reportId, userId, organizationId, photo.jobId],
+            ))
+          )
+            throw new Error('Photo no longer belongs to an open report');
+          await schedulePhotoCleanup(database, source);
+          if (
+            photo.reportId &&
+            (await database.first('SELECT 1 FROM photos WHERE report_id = ? LIMIT 1 OFFSET ?', [
+              photo.reportId,
+              WORK_ARTIFACT_DRAFT_PHOTO_LIMIT - 1,
+            ]))
+          )
+            return;
           await database.run(
-            `INSERT INTO photos (document_id, user_id, organization_id, job_id, file_name, content_type, size_bytes, taken_at, state)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'saved')`,
+            `INSERT INTO photos (document_id, user_id, organization_id, report_id, link_id, job_id, file_name, content_type, size_bytes, taken_at, state)
+           VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, 'saved')`,
             [
               photo.documentId,
               userId,
               organizationId,
+              photo.reportId ?? '',
+              photo.linkId,
               photo.jobId,
               photo.fileName,
               photo.contentType,
@@ -109,15 +152,19 @@ export function createPhotoStore(device: DeviceStore) {
               photo.takenAt,
             ],
           );
-        }),
-      ),
+          added = true;
+        });
+        return added;
+      }),
     /** The photos of `owner`, in the order they were taken. */
     read: ({ userId, organizationId }: Owner): Promise<StoredPhoto[]> =>
       device.use(async (database) =>
         rowsSchema.parse(
           await database.all(
-            `SELECT document_id, job_id, file_name, content_type, size_bytes, taken_at, state, reason
-             FROM photos WHERE user_id = ? AND organization_id = ? ORDER BY position`,
+            `SELECT document_id, photos.job_id, file_name, content_type, size_bytes, taken_at, photos.state,
+               photos.reason, reports.state AS report_state, reports.since AS report_since
+             FROM photos LEFT JOIN reports ON reports.report_id = photos.report_id
+             WHERE photos.user_id = ? AND photos.organization_id = ? ORDER BY photos.position`,
             [userId, organizationId],
           ),
         ),
@@ -125,7 +172,9 @@ export function createPhotoStore(device: DeviceStore) {
     uploading: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'uploading'),
     registered: (owner: Owner, documentId: string): Promise<void> => change(owner, documentId, 'registered'),
     stop: (owner: Owner, documentId: string, reason: string): Promise<void> =>
-      change(owner, documentId, 'stopped', reason),
+      reason === NO_ACCESS
+        ? device.revokeReports(owner, documentId)
+        : change(owner, documentId, 'stopped', reason),
     /**
      * Storage holds the bytes: the registration goes into the box in the same step. Its id is the photo's,
      * so a photo has one registration, and a later yes settles an earlier refusal on the server.
@@ -133,6 +182,8 @@ export function createPhotoStore(device: DeviceStore) {
     uploaded: (owner: Owner, { documentId, jobId, fileName, takenAt }: StoredPhoto): Promise<void> =>
       device.use((database) =>
         inTransaction(database, async () => {
+          // Its person took it out during the transfer. Then nothing registers it.
+          if (!(await database.first('SELECT 1 FROM photos WHERE document_id = ?', [documentId]))) return;
           await move(database, owner, documentId, 'uploaded');
           await addOperation(database, owner, {
             operationId: documentId,
@@ -152,11 +203,39 @@ export function createPhotoStore(device: DeviceStore) {
               .map(({ document_id: documentId, state }) => [documentId, state]),
           ),
       ),
-    /** Forgets a photo the server has. Any other one stays, whoever asks. */
+    /** Forgets a photo the server has, unless a report still has to name it. Any other one stays, whoever asks. */
     forget: (documentId: string): Promise<void> =>
       device.use((database) =>
-        database.run("DELETE FROM photos WHERE document_id = ? AND state = 'registered'", [documentId]),
+        database.run(
+          `DELETE FROM photos WHERE document_id = ? AND state = 'registered'
+           AND NOT EXISTS (SELECT 1 FROM reports WHERE report_id = photos.report_id)`,
+          [documentId],
+        ),
       ),
+    /** Takes a photo out of its report, with its registration, unless the report lies in the box. */
+    remove: (owner: Owner, documentId: string): Promise<void> =>
+      device.useAfterRefusals((database) =>
+        inTransaction(database, async () => {
+          const mine = [documentId, owner.userId, owner.organizationId, NO_ACCESS];
+          await database.run(
+            `DELETE FROM operations WHERE operation_id IN (SELECT document_id FROM photos WHERE ${editable})`,
+            mine,
+          );
+          await database.run(`DELETE FROM photos WHERE ${editable}`, mine);
+          if (!(await database.first('SELECT 1 WHERE changes()=1')))
+            throw new Error('Photo cannot be removed');
+        }),
+      ),
+    /** Lets a photo that stopped go again. It asks the server first where it stands. */
+    retry: (owner: Owner, documentId: string): Promise<void> =>
+      device.useAfterRefusals(async (database) => {
+        if (!(await maySendPhoto(database, owner, documentId))) throw new Error('Photo held by report');
+        await database.run(
+          `UPDATE photos SET state='uploading',reason=NULL WHERE ${editable} AND state='stopped' AND reason IS NOT 'file_missing'`,
+          [documentId, owner.userId, owner.organizationId, NO_ACCESS],
+        );
+        if (!(await database.first('SELECT 1 WHERE changes()=1'))) throw new Error('Photo cannot be retried');
+      }),
   };
 }
 

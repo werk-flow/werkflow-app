@@ -8,11 +8,16 @@ type Allowed = Readonly<Record<string, string>>;
 export const ALLOWED_ANDROID_PERMISSIONS: Allowed = {
   'android.permission.ACCESS_NETWORK_STATE':
     'expo-network says when a connection is back, so that unsent time goes out at once.',
+  'android.permission.CAMERA':
+    'The person takes photos for an Arbeitsnachweis. The app asks with the first one.',
   'android.permission.INTERNET': 'The app talks to the WerkFlow server.',
 };
 
 // A development build asks for the local network to find Metro; Expo strips that from a Release build.
-export const ALLOWED_IOS_USAGE_DESCRIPTIONS: Allowed = {};
+export const ALLOWED_IOS_USAGE_DESCRIPTIONS: Allowed = {
+  NSCameraUsageDescription:
+    'The person takes photos for an Arbeitsnachweis. The app asks with the first one.',
+};
 
 /**
  * The permissions `aapt2 dump permissions` says an APK asks for, less the ones the app itself

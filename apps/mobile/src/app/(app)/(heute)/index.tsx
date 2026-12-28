@@ -1,13 +1,18 @@
+import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { AgeLine } from '@/components/age-line';
 import { confirmDeletion } from '@/components/questions';
 import { RetryBanner } from '@/components/retry-banner';
 import { TimeCard } from '@/components/time-card';
+import { CardLink } from '@/components/ui/card-link';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Screen } from '@/components/ui/screen';
 import { Heading, Text } from '@/components/ui/text';
 import { useNow } from '@/components/use-now';
 import { VisitCard, VisitPlaceholder } from '@/components/visit-card';
+import { ReportRow } from '@/components/visit-reports';
+import { VisitList, VisitSection } from '@/components/visit-section';
+import { draftsElsewhere } from '@/heute/drafts-elsewhere';
 import { asOf, dateLine, FREE_DAY, greetingLine, NO_DAY_STEP, NO_DAY_TITLE } from '@/heute-messages';
 import {
   DAY_LOADING,
@@ -19,13 +24,16 @@ import {
   START_NEW_STORE,
   STORE_UNREADABLE,
 } from '@/messages';
+import { LIST_FAILED, OPEN_DRAFTS, reportView, titleOf } from '@/report-messages';
 import {
+  refreshReports,
   refreshToday,
   reloadDay,
   startNewStore,
   useClock,
   useDay,
   useMe,
+  useReports,
   useSessionState,
 } from '@/session/phone-session';
 
@@ -99,6 +107,36 @@ function Visits() {
   );
 }
 
+/** The drafts of jobs that are none of today's, which no visit above leads to. */
+function Drafts() {
+  const router = useRouter();
+  const { reports, sending, failed } = useReports();
+  const drafts = draftsElsewhere(reports, useDay());
+  const failure = failed && <RetryBanner tone="error" message={LIST_FAILED} retry={refreshReports} />;
+  if (drafts.length === 0) return failure;
+  return (
+    <VisitSection title={OPEN_DRAFTS}>
+      {failure}
+      <VisitList
+        list={{ items: drafts.map((report) => ({ ...report, id: report.reportId })), overflow: false }}
+        row={(report) => {
+          const { state, label } = reportView(report, sending);
+          const title = titleOf(report.form?.texts.title);
+          const about = report.form?.jobLabel ?? null;
+          return (
+            <CardLink
+              spoken={[title, about, label].join(', ')}
+              onPress={() => router.navigate(`/einsatz/arbeitsnachweis/${report.jobId}`)}
+            >
+              <ReportRow title={title} about={about} state={state} status={label} />
+            </CardLink>
+          );
+        }}
+      />
+    </VisitSection>
+  );
+}
+
 /** The start of a field worker's day: their time, and today's visits, with signal and without. */
 export default function HeuteScreen() {
   return (
@@ -111,6 +149,7 @@ export default function HeuteScreen() {
           <Heading size="section">{DAY_TITLE}</Heading>
           <Visits />
         </View>
+        <Drafts />
       </View>
     </Screen>
   );

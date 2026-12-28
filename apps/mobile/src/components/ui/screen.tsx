@@ -43,6 +43,8 @@ export function Screen({
       testID={testID}
       refreshControl={usePull(refresh)}
       automaticallyAdjustKeyboardInsets
+      // A number pad on an iPhone has no key that closes it.
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.content}
     >

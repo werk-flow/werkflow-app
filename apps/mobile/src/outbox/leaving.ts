@@ -2,11 +2,13 @@ import { PATIENCE_MS, type createClock } from '@/clock/clock';
 import { inTime, SEND_WAIT_MS, STORE_WAIT_MS } from '@/outbox/in-time';
 import type { ClockTap } from '@/outbox/outbox';
 import type { OutboxStore, UnsentCounts } from '@/outbox/outbox-store';
+import type { UnsentCount, UnsentWork } from '@/outbox/unsent-work';
 import type { AppSession, Binding } from '@/session/session';
 import { StoreRefusedError } from '@/store/device-store';
 
 /** What the question names: how much waits here and in the person's other organizations; `unreadable` when nobody can read the store any more, null when it did not answer. */
 export type LeavingQuestion = {
+  work?: UnsentCount[];
   counts: UnsentCounts | 'unreadable' | null;
   /** Whether a send can still help. The server has refused an event that is stopped. */
   stopped: boolean;
@@ -43,6 +45,17 @@ type Leaving =
       'askRunning'
     >);
 
+type PendingWork = Awaited<ReturnType<UnsentWork['count']>>;
+
+/** New work can replace something sent behind the question without changing the count. */
+const addsWork = (agreed: PendingWork, now: PendingWork): boolean =>
+  now.some(({ kind, here, ids, sendable }) => {
+    const before = agreed.find((row) => row.kind === kind);
+    if (!before || here - sendable > before.here - before.sendable) return true;
+    const known = new Set(before.ids);
+    return ids.some((id) => !known.has(id));
+  });
+
 /**
  * Asks before a person leaves unsent time behind (decision 0010, invariant 5; decision 0013, „A shared
  * phone“). It opens before it sends, so a send that hangs never hides „Abbrechen“.
@@ -50,12 +63,14 @@ type Leaving =
 export function createLeaving({
   session,
   store,
+  work,
   checkAccess,
   send,
   clock,
 }: {
   session: AppSession;
   store: OutboxStore;
+  work: UnsentWork;
   checkAccess: () => Promise<void>;
   send: () => Promise<void>;
   clock: Pick<
@@ -170,6 +185,7 @@ export function createLeaving({
     let agreed: {
       latest: number | 'unreadable' | null;
       save: Promise<boolean> | null;
+      work: PendingWork;
       stopped: boolean;
       outdated: boolean;
     } | null = null;
@@ -181,7 +197,7 @@ export function createLeaving({
     }
     return check(false);
 
-    /** After /me, ask only about a new tap or a changed answer about when the time will go out. */
+    /** After consent or /me, ask again only about new work or a change to when it will go out. */
     async function check(rechecking: boolean): Promise<boolean> {
       let tried = false;
       for (;;) {
@@ -215,12 +231,17 @@ export function createLeaving({
         if (isThere()) return leave(rechecking);
         const owner = { userId, organizationId: organizationId ?? '' };
         let counts: LeavingQuestion['counts'] = null;
+        let pending: PendingWork = [];
         let stopped = false;
         let latest: number | 'unreadable' | null = null;
         try {
           const ids = memberships?.map((member) => member.organizationId);
-          const [waiting, isStopped] = await inTime(
-            Promise.all([store.count(owner, ids), store.isStopped(userId, organizationId)]),
+          const [waiting, isStopped, unsent] = await inTime(
+            Promise.all([
+              store.count(owner, ids),
+              store.isStopped(userId, organizationId),
+              work.count(owner, scope),
+            ]),
             STORE_WAIT_MS,
           );
           const { latest: position, ...totals } = waiting;
@@ -230,6 +251,7 @@ export function createLeaving({
           if (organizationId === null) counts = { here: here + elsewhere + (lostAccess ?? 0), elsewhere: 0 };
           else counts = scope === 'person' ? totals : { here, elsewhere: 0 };
           stopped = isStopped;
+          pending = unsent;
         } catch (error) {
           // Unsent time may lie in a store nobody can read.
           if (error instanceof StoreRefusedError && error.reason === 'unreadable') {
@@ -239,14 +261,26 @@ export function createLeaving({
         }
         if (!isWanted()) return false;
         if (mustAskFirst()) continue;
-        if (counts && counts !== 'unreadable' && counts.here + counts.elsewhere === 0 && !counts.lostAccess)
+        const other = pending
+          .filter(({ kind }) => kind !== 'time')
+          .map(({ kind, here, elsewhere, sendable }) => ({ kind, here, elsewhere, sendable }));
+        if (
+          !other.length &&
+          counts &&
+          counts !== 'unreadable' &&
+          counts.here + counts.elsewhere === 0 &&
+          !counts.lostAccess
+        )
           return leave(rechecking);
         const outdated = session.isOutdated();
-        // When the store gives no position, only the clock can tell whether a tap came after the question.
+        // Sending time can lower the last position. Only a higher one means a new tap.
+        // When the store gives no position, only the clock can tell.
         if (
           agreed &&
-          agreed.latest === latest &&
-          (typeof latest === 'number' || agreed.save === save) &&
+          (typeof latest === 'number' && typeof agreed.latest === 'number'
+            ? latest <= agreed.latest
+            : agreed.latest === latest && agreed.save === save) &&
+          !addsWork(agreed.work, pending) &&
           agreed.stopped === stopped &&
           agreed.outdated === outdated
         )
@@ -261,21 +295,18 @@ export function createLeaving({
         }
         void sendNow();
         const multipleOrganizations = (memberships?.length ?? 0) > 1;
-        const choice = await ask({ counts, stopped, outdated, tried }, multipleOrganizations);
+        const choice = await ask(
+          { counts, ...(other.length && { work: other }), stopped, outdated, tried },
+          multipleOrganizations,
+        );
         if (choice === 'stay' || !isWanted()) return false;
         if (choice === 'leave') {
-          // They agreed to when the rest goes out, which the server can change behind the question: it no longer
-          // answers this version, or it refused what was on its way. A store that does not say so leaves it open.
-          const isStopped =
-            stopped ||
-            (counts !== null &&
-              counts !== 'unreadable' &&
-              (await inTime(store.isStopped(userId, organizationId), STORE_WAIT_MS).catch(() => null)));
-          if (!isWanted()) return false;
-          if (mustAskFirst() || session.isOutdated() !== outdated || isStopped !== stopped) continue;
-          agreed = { latest, save, stopped, outdated };
-          if (rechecking) continue;
-          return leave(rechecking);
+          if (mustAskFirst() || session.isOutdated() !== outdated) continue;
+          agreed = { latest, save, work: pending, stopped, outdated };
+          // A photo may have finished saving behind the question. Count again unless the person
+          // already agreed to leave without a count and would have to wait for the store again.
+          if (!rechecking && (counts === null || counts === 'unreadable')) return leave(false);
+          continue;
         }
         await inTime(sendNow(), SEND_WAIT_MS).catch(() => undefined);
         tried = true;

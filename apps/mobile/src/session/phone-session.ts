@@ -1,14 +1,21 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
+import {
+  DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking } from 'react-native';
 import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
+import { createRecentStore } from '@/material/articles';
+import { createBookingStore } from '@/material/booking-store';
+import { createMaterial, type MaterialState } from '@/material/material';
 import { createOperationStore } from '@/operations/operation-store';
 import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
@@ -16,9 +23,12 @@ import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
 import { createUnsentTime, type UnsentTimeState } from '@/outbox/unsent-time';
 import { createOwnTime, type OwnTimeState } from '@/own-time/own-time-store';
+import { createUnsentWork, type WorkKind } from '@/outbox/unsent-work';
 import { phonePhotoFiles } from '@/photos/phone-photo-files';
 import { createPhotoStore, registrationAnswered } from '@/photos/photo-store';
 import { createPhotos } from '@/photos/photos';
+import { createReportStore } from '@/reports/report-store';
+import { createReports, type ReportsState } from '@/reports/reports';
 import { RUNNING_APP } from '@/running-app';
 import { createAuth } from '@/session/auth';
 import { onNetworkReturn } from '@/session/network-return';
@@ -81,15 +91,8 @@ const clock = createClock({
 const packs = createPacks({
   session,
   request: client.request,
-  store: createPackStore(device),
+  store: createPackStore(device, (ids) => material.counted(ids)),
   day,
-  clock,
-});
-const leaving = createLeaving({
-  session,
-  store: outboxStore,
-  checkAccess: client.checkAccess,
-  send: outbox.send,
   clock,
 });
 
@@ -98,19 +101,66 @@ const operations = createOperations({
   session,
   client,
   store: createOperationStore(device),
-  rules: { [DOCUMENT_REGISTER_KIND]: registrationAnswered },
-  onDone: () => void photos.tidy(),
+  rules: {
+    [DOCUMENT_REGISTER_KIND]: registrationAnswered,
+    [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+    [MATERIAL_BOOKING_KIND]: (...answer) => material.answered(...answer),
+  },
+  onSettled: (operation, answer) => {
+    if (operation.kind === MATERIAL_BOOKING_KIND) material.settled();
+    if (answer.means !== 'done') return;
+    void photos.tidy();
+    void reports.refresh();
+  },
 });
 const photos = createPhotos({
   session,
   client,
   store: createPhotoStore(device),
   files: phonePhotoFiles,
+  sendOperations: () => {
+    void reports.refresh();
+    return operations.send();
+  },
+  createId: randomUUID,
+});
+
+// The Arbeitsnachweise, which hold back their photos until they are saved.
+const reports = createReports({
+  session,
+  client,
+  store: createReportStore(device),
+  photos,
+  sendOperations: operations.send,
+  createId: randomUUID,
+  // The Einsatz lists it, also without signal.
+  onArrived: (jobId) => void packs.renew(jobId),
+});
+
+const material = createMaterial({
+  session,
+  request: client.request,
+  store: createBookingStore(device),
+  recents: createRecentStore(device),
+  packs,
   sendOperations: operations.send,
   createId: randomUUID,
 });
 
-/** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
+/** Sends everything that waits on this phone. The unsent time goes first. */
+const sendWork = async (): Promise<void> =>
+  void (await Promise.all([outbox.send(), photos.send(), operations.send(), reports.send()]));
+const unsentWork = createUnsentWork(device, outboxStore);
+const leaving = createLeaving({
+  session,
+  store: outboxStore,
+  checkAccess: client.checkAccess,
+  work: unsentWork,
+  send: sendWork,
+  clock,
+});
+
+/** Signs this phone out, after the questions about the running clock and about work that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'person', ...questions, leave: session.signOutHere });
 /** Ask before the request, then check for taps made while the server answered. */
@@ -120,7 +170,7 @@ export const chooseOrganization = (
 ): Promise<ChoiceResult> =>
   client.chooseOrganization(to, (leave) => leaving({ scope: 'organization', to, ask, askUnsaved, leave }));
 
-export const { wipe, isOutdated } = session;
+export const { wipe, isOutdated, bindQuestion } = session;
 export const { checkAccess } = client;
 export const { reload: reloadDay } = day;
 /** Asks the server for the person, the day and the clock again. Ends once the day's answer is there. */
@@ -132,10 +182,32 @@ export const {
   isCurrent: isCurrentCorrection,
   correct: correctOwnTime,
 } = ownTime;
-/** Deletes a store nobody can read. The day and the unsent time then read the new one. */
-export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
+/** Deletes a store nobody can read, and the photos only it named. The rest then reads the new one. */
+export const startNewStore = async (): Promise<void> => {
+  await day.startNewStore();
+  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh(), material.refresh()]);
+};
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
+export const {
+  start: startReport,
+  opening: openingReport,
+  write: writeReport,
+  canRecover: canRecoverPictures,
+  left: leftReport,
+  finish: finishReport,
+  open: openReport,
+  resend: resendReport,
+  remove: deleteReport,
+  send: sendReports,
+  refresh: refreshReports,
+  importOf: reportImport,
+  discardPhotos: discardReportPhotos,
+  addPhotos: addReportPhotos,
+  savePhotos: saveReportPhotos,
+  removePhoto: removeReportPhoto,
+  retryPhoto: retryReportPhoto,
+} = reports;
 export const {
   act: actOnClock,
   saveAgain: saveTapAgain,
@@ -187,15 +259,59 @@ export function usePack(jobId: string): PackState {
   );
 }
 
+export const {
+  begin: beginBooking,
+  save: saveBooking,
+  remove: deleteBooking,
+  search: searchArticles,
+  retryRecent,
+  article: articleWithStock,
+} = material;
+export const refreshMaterial = () => material.refresh().catch(() => undefined);
+/** The person's bookings of material that no pack counts yet, and their recent articles. */
+export const useMaterial = (): MaterialState => useSyncExternalStore(material.subscribe, material.state);
+
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>
   useSyncExternalStore(unsentTime.subscribe, unsentTime.state);
 
-/** Whether this phone holds time that no server has yet, of anybody. It names nobody: the phone may be shared. */
-export function useUnsentTimeWaits(): boolean {
-  const [waits, setWaits] = useState(false);
-  useEffect(() => outboxStore.watchAny(setWaits), []);
-  return waits;
+/** The signed-in person's Arbeitsnachweise on this phone. */
+export const useReports = (): ReportsState => useSyncExternalStore(reports.subscribe, reports.state);
+
+/** The kinds of work this phone holds that no server has yet, of anybody. It names nobody: the phone may be shared. */
+export function useHeldWork() {
+  const [held, setHeld] = useState<readonly WorkKind[]>([]);
+  const [failed, setFailed] = useState(false);
+  const retry = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    const notice = unsentWork.watch(
+      (look) => {
+        const stopReports = reports.subscribe(look);
+        const stopMaterial = material.subscribe(look);
+        return () => {
+          stopReports();
+          stopMaterial();
+        };
+      },
+      (kinds) => {
+        setFailed(!kinds);
+        if (kinds) setHeld(kinds);
+      },
+    );
+    retry.current = notice.retry;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void notice.retry();
+    });
+    return () => {
+      notice.end();
+      subscription.remove();
+    };
+  }, []);
+  return {
+    held,
+    failed,
+    retry: () => retry.current(),
+  };
 }
 
 /** Who is signed in, as the server last said; null before its first answer. */
@@ -213,14 +329,12 @@ export function useSessionLifecycle(): void {
       session.setForeground(foreground);
       if (returned) void checkAccess();
     });
-    // The app listens to the phone's network here and nowhere else. The unsent time goes first; the
-    // confirmed check then brings the day and the clock.
+    // The app listens to the phone's network here and nowhere else. The confirmed check brings the day
+    // and the clock.
     const network = addNetworkStateListener(
       onNetworkReturn(() => {
-        void outbox.send();
+        void sendWork();
         void client.networkReturned();
-        void photos.send();
-        void operations.send();
       }),
     );
     return () => {

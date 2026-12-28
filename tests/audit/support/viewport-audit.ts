@@ -279,9 +279,12 @@ export async function expectAreaHeader(page: Page, route: string): Promise<void>
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   const navigation = areaNavigation(header, area);
   await expect(navigation).toBeVisible();
-  expect(
-    await navigation.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(destinations);
+  // The tabs that depend on the person's access arrive behind the first ones.
+  await expect
+    .poll(() =>
+      navigation.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    )
+    .toEqual(destinations);
   await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', route);
 

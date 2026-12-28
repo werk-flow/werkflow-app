@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
 
 test('a basket line whose article does not fit its unit blocks the takeover, proposals go out with their article, and a database refusal marks its line', async ({
@@ -66,6 +67,18 @@ test('a basket line whose article does not fit its unit blocks the takeover, pro
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(submit).toHaveCount(1);
   await expect(body.getByRole('button', { name: 'Bestellung übernehmen', exact: true })).toHaveCount(1);
+});
+
+test('a double tap cannot accept repriced catalog items from the basket', async ({ page }) => {
+  await openContractFixture(page, 'ids-basket-omd', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractOmd.answers = true;
+  });
+  const lookup = page.getByRole('region', { name: 'Unbekannte Artikelnummern' });
+  await lookup.getByRole('button', { name: 'Beim Großhandel nachschlagen', exact: true }).click();
+  await expectSeparatePriceConfirmation(
+    lookup.getByRole('button', { name: 'In den Katalog übernehmen', exact: true }),
+  );
 });
 
 test('a basket line nothing matches is looked up at the wholesaler: a refusal is retried, the takeover never waits, and after the confirm the line proposes the catalog article while the office’s other decision stays', async ({

@@ -146,10 +146,10 @@ test.describe('Performance profile @AUDIT-PERFORMANCE', () => {
               'The Plantafel needs a person row beside the measured visit for the reassign scenario.',
             );
           await expect(boardCellOf(page, targetRow, LIVE_DATE)).toBeVisible();
-          // The press sits on the card's last line: from its middle, the way across the tall row does not fit the board.
+          // The press sits on the card's time, low on the card: from its middle, the way across the tall row does not fit the board.
           const releaseThere = await holdPointerDrag(
             page,
-            card.getByText('nicht gesendet', { exact: true }),
+            card.getByText(/^\d{2}:\d{2}–\d{2}:\d{2}$/),
             boardCellOf(page, targetRow, LIVE_DATE),
           );
           await expectUsableWithin('calendar.board.reassign.visible', {

@@ -57,6 +57,7 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
    * (decision 0013).
    */
   let refusal: symbol | null = null;
+  let lastBlock: symbol | null = null;
   /** How often the app was opened or came back. */
   let visits = 1;
   const listeners = new Set<() => void>();
@@ -198,7 +199,10 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     if (!current) return;
     const answer = typeof said !== 'string' && refusedSince(asked) ? 'failed' : said;
     if (typeof answer !== 'string') refusal = null;
-    else if (answer === 'outdated') refusal = Symbol('update_required');
+    else if (answer === 'outdated') {
+      refusal = Symbol('update_required');
+      lastBlock = refusal;
+    }
     if (typeof answer !== 'string' && JSON.stringify(answer) !== JSON.stringify(current.me)) {
       current.binding = { ...current.binding, organizationId: answer.organizationId };
       current.me = answer;
@@ -254,6 +258,12 @@ export function createSession({ store, auth }: { store: SessionStore; auth: Auth
     /** What the server last said about the signed-in person; null before its first answer. */
     me: (): FieldSyncMe | null => live?.me ?? null,
     binding: (): Binding | null => live?.binding ?? null,
+    /** An answer belongs to the sign-in and organization that asked, even if the same person returns. */
+    bindQuestion(): () => boolean {
+      const asked = refusal === null ? live?.binding : null;
+      const before = lastBlock;
+      return () => !!asked && !!liveFor(asked) && before === lastBlock;
+    },
     isLive: (binding: Binding): boolean => liveFor(binding) !== null,
     /** While this holds, the app takes no new work and sends nothing. What the phone holds stays. */
     isOutdated: (): boolean => refusal !== null,

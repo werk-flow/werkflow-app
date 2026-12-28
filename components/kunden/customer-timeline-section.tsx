@@ -1,7 +1,8 @@
 'use client';
 
+import { CustomerList, TimelineRows, ActivityDetails, ActivityLinks } from './customer-section-parts';
 import { EmptyState } from '@/components/ui/empty-state';
-import { RecordRow } from '@/components/shared/record-rows';
+import { RecordBody, RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { TextLink } from '@/components/ui/text-link';
@@ -106,19 +107,17 @@ export function CustomerTimelineSection(props: CustomerTimelineSectionProps) {
             panel={{
               kind: 'ready',
               content: (
-                <div className="grid justify-items-start gap-3">
+                <CustomerList>
                   {entries.length === 0 ? (
                     <CustomerTimelineEmpty
                       filtered={timelineFilter !== 'all'}
                       onReset={() => onTimelineFilterChange('all')}
                     />
                   ) : (
-                    <ol className="w-full divide-y border-b" data-testid="customer-timeline">
-                      {entries}
-                    </ol>
+                    <TimelineRows>{entries}</TimelineRows>
                   )}
                   {loadOlder}
-                </div>
+                </CustomerList>
               ),
             }}
           />
@@ -141,7 +140,7 @@ function renderTimeline({
       <CustomerTimelineEntry key={item.stableKey} item={item} onFollowUp={onFollowUp} />
     )),
     loadOlder: olderTimelineCursor && (
-      <div className="space-y-2">
+      <RecordBody>
         {timelineFilter !== 'all' && (
           <p className="text-action text-muted-foreground">
             Der Filter gilt für die bisher geladenen Einträge. Lade ältere Einträge, um weiter zurückzusuchen.
@@ -156,7 +155,7 @@ function renderTimeline({
         >
           Ältere Einträge laden
         </Button>
-      </div>
+      </RecordBody>
     ),
   };
 }
@@ -181,13 +180,13 @@ function CustomerTimelineEntry({
         <p>
           <span className="font-semibold">{TIMELINE_LABELS[item.kind]}</span> · <span>{item.reference}</span>
         </p>
-        <div className="mt-0.5 grid gap-0.5 text-muted-foreground">
+        <ActivityDetails>
           {item.detail && <p>{item.detail}</p>}
           <p>
             {item.actorName ?? 'Nicht erfasst'}
             {item.currentStateOnly ? ' · aktueller Quelldatensatz' : ''}
           </p>
-          <div className="flex flex-wrap gap-x-4">
+          <ActivityLinks>
             {item.sourceHref && item.sourceAvailable ? (
               <TextLink href={item.sourceHref}>Quelle öffnen</TextLink>
             ) : (
@@ -202,8 +201,8 @@ function CustomerTimelineEntry({
                 Hierzu nachfassen
               </PlainButton>
             )}
-          </div>
-        </div>
+          </ActivityLinks>
+        </ActivityDetails>
       </RecordRow>
     </li>
   );
