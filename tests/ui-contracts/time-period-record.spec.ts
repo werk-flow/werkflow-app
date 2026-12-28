@@ -6,9 +6,7 @@ const settings = { stylesheet: true, extraCss: 'main{height:850px}' };
 test('preparing the open month again shows only the new server calculation', async ({ page }) => {
   await openContractFixture(page, 'period-record', settings);
   const main = page.getByRole('main');
-  const results = main
-    .getByRole('region', { name: 'Monatswerte', exact: true })
-    .filter({ has: page.getByRole('heading', { name: 'Monatswerte', exact: true }) });
+  const results = main.getByRole('region', { name: 'Monatswerte', exact: true });
   const button = main.getByRole('button', { name: 'Periode vorbereiten', exact: true });
   await expect(results).toContainText('161:00 Std.');
   await button.click();
