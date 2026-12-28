@@ -24,16 +24,19 @@ export type KeptTime = {
 };
 
 /** How many events of a person wait, by the organization they belong to. */
-export type UnsentCounts = { here: number; elsewhere: number };
+export type UnsentCounts = { here: number; elsewhere: number; lostAccess?: number };
 
 const eventRows = z.array(
   z.object({ operation_id: z.string(), captured_at: z.string(), record: z.string() }),
 );
+const organizationRows = z.array(z.object({ organization_id: z.string() }));
 const DELETE_EVENT = 'DELETE FROM time_events WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
 const DELETE_OTHER_CLOCKS = `DELETE FROM time_clocks WHERE (user_id, organization_id) <> (?, ?)
   AND (user_id, organization_id) NOT IN (SELECT user_id, organization_id FROM time_events)`;
 const clockRow = z.object({ record: z.string() }).nullable();
-const countRow = z.object({ here: z.number(), elsewhere: z.number() });
+const countsByOrganization = z.array(
+  z.object({ organization_id: z.string(), waiting: z.number(), latest: z.number() }),
+);
 
 /** The stored text as `schema` reads it, or null: a newer app version may have written it. */
 function readRecord<T>(schema: z.ZodType<T>, text: string): T | null {
@@ -161,6 +164,13 @@ export function createOutboxStore(device: DeviceStore) {
       if (next) await write(database, owner, held, next, true);
     });
 
+  const subscribe = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+  const holdsAny = (): Promise<boolean> =>
+    device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null);
+
   return {
     /**
      * What the phone holds of `owner`. Each read deletes every other clock no unsent time stands on: the phone
@@ -174,24 +184,80 @@ export function createOutboxStore(device: DeviceStore) {
     change,
     remove,
     /** Calls `listener` after each change of any person's events. Answers the call that ends it. */
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    count: ({ userId, organizationId }: Owner): Promise<UnsentCounts> =>
-      device.use(async (database) =>
-        countRow.parse(
-          await database.first(
-            `SELECT COUNT(*) FILTER (WHERE organization_id = ?) AS here,
-                    COUNT(*) FILTER (WHERE organization_id <> ?) AS elsewhere
-             FROM time_events WHERE user_id = ?`,
-            [organizationId, organizationId, userId],
+    subscribe,
+    /** The last position distinguishes a new tap from one sent while the server checked a switch. */
+    count: (
+      { userId, organizationId }: Owner,
+      memberships?: readonly string[],
+    ): Promise<UnsentCounts & { latest: number }> =>
+      device.use(async (database) => {
+        const rows = countsByOrganization.parse(
+          await database.all(
+            `SELECT organization_id, COUNT(*) AS waiting, MAX(position) AS latest
+             FROM time_events WHERE user_id = ? GROUP BY organization_id`,
+            [userId],
           ),
-        ),
+        );
+        let here = 0;
+        let latest = 0;
+        let elsewhere = 0;
+        let lostAccess = 0;
+        for (const row of rows) {
+          if (row.organization_id === organizationId) {
+            here = row.waiting;
+            latest = row.latest;
+          } else if (memberships && !memberships.includes(row.organization_id)) lostAccess += row.waiting;
+          else elsewhere += row.waiting;
+        }
+        return { here, latest, elsewhere, ...(lostAccess ? { lostAccess } : {}) };
+      }),
+    /** Whether events of `owner`'s person wait for another of their organizations. */
+    waitsElsewhere: ({ userId, organizationId }: Owner): Promise<boolean> =>
+      device.use(
+        async (database) =>
+          (await database.first(
+            'SELECT 1 FROM time_events WHERE user_id = ? AND organization_id <> ? LIMIT 1',
+            [userId, organizationId],
+          )) !== null,
       ),
+    /**
+     * Whether a send cannot help the person's events: the server refused the first one, or this version cannot
+     * read them. Asked for one organization, or with null for all of theirs.
+     */
+    isStopped: (userId: string, organizationId: string | null): Promise<boolean> =>
+      device.use(async (database) => {
+        const waiting = organizationRows.parse(
+          await database.all('SELECT DISTINCT organization_id FROM time_events WHERE user_id = ?', [userId]),
+        );
+        for (const { organization_id: id } of waiting) {
+          if (id !== (organizationId ?? id)) continue;
+          const { next } = await readRows(database, { userId, organizationId: id });
+          if (!next || next.verdict !== null) return true;
+        }
+        return false;
+      }),
     /** Whether anybody's events wait on this phone. */
-    holdsAny: (): Promise<boolean> =>
-      device.use(async (database) => (await database.first('SELECT 1 FROM time_events LIMIT 1')) !== null),
+    holdsAny,
+    /**
+     * Tells `show` that now and after each change. A store that does not answer says nothing. Answers the call
+     * that ends it.
+     */
+    watchAny(show: (waits: boolean) => void): () => void {
+      let latest = 0;
+      const look = (): void => {
+        const turn = (latest += 1);
+        holdsAny().then(
+          (waits) => turn === latest && show(waits),
+          () => undefined,
+        );
+      };
+      const end = subscribe(look);
+      look();
+      return () => {
+        latest = -1;
+        end();
+      };
+    },
   };
 }
 

@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { RequestedOrganizationScope } from '@/components/organization/organization-context';
 import { AttentionCountProvider } from '@/components/realtime/attention-count-provider';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
 
@@ -124,6 +124,13 @@ function isPropLessComponent(value: unknown): value is () => ReactElement {
   return typeof value === 'function';
 }
 
+/** Blocks inside a paragraph: the parser closes the paragraph before them, so the page hydrates another tree. */
+function blocksInParagraphs(markup: string): string[] {
+  return [...markup.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].flatMap(
+    ([, content = '']) => content.match(/<(?:div|p|ul|ol|dl|section|h[1-6]|table|form)\b[^>]*>/g) ?? [],
+  );
+}
+
 async function renderDefault(path: string): Promise<string> {
   const loaded: unknown = await import(path);
   const component =
@@ -143,12 +150,13 @@ async function renderDefault(path: string): Promise<string> {
   );
 }
 
-test('every loading file renders registry skeletons only', async () => {
+test('every loading file renders registry skeletons only, and no block in a paragraph', async () => {
   const findings: string[] = [];
   for (const name of routeFiles('loading.tsx')) {
     const markup = await renderDefault(resolve(appRoot, name));
     if (!markup.includes(SKELETON_SLOT)) findings.push(`${name}: no Skeleton`);
     for (const pulse of rawPulses(markup)) findings.push(`${name}: ${pulse}`);
+    for (const block of blocksInParagraphs(markup)) findings.push(`${name}: in a paragraph, ${block}`);
   }
   expect(findings).toEqual([]);
 });
@@ -171,6 +179,12 @@ test('the placeholder check catches a raw pulse and passes the same shape throug
   expect(rawPulses(raw)).toHaveLength(1);
   expect(rawPulses(registry)).toEqual([]);
   expect(registry).toContain(SKELETON_SLOT);
+});
+
+test('the paragraph check catches a Skeleton in a paragraph and passes a span', () => {
+  const paragraph = (child: ReactElement) => renderToStaticMarkup(createElement('p', null, child));
+  expect(blocksInParagraphs(paragraph(createElement(Skeleton)))).toHaveLength(1);
+  expect(blocksInParagraphs(paragraph(createElement('span', skeletonProps())))).toEqual([]);
 });
 
 test('the running-action primitives carry the busy signals', () => {

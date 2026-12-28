@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createDayStore } from '../store/day-store';
 import { createDeviceStore, type DatabaseParts } from '../store/device-store';
-import { failureOf, todayOf } from '../store/fixtures';
+import { failureOf, keptOf } from '../store/fixtures';
 import { ANNA } from '../session/fixtures';
 import { accepted, anna, annaElsewhere, app, ben, BREAK, clock, newPhone, quiet } from './fixtures';
 import { createOutboxStore } from './outbox-store';
@@ -15,7 +15,7 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 /** A phone as part 1 of the store left it: the day alone, schema version 1. */
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
   sqliteOf(phone).run('DROP TABLE time_events; DROP TABLE time_clocks; PRAGMA user_version = 1');
   return phone;
 }
@@ -113,7 +113,7 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   const { phone, server, session, signIn, press, outbox, store, operationsOf } = app();
   server.reply = () => 'cut';
   await signIn('anna');
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
   await outbox.save(press('end'));
   await quiet();
   const kept = await operationsOf();
@@ -122,6 +122,41 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   expect(dayCount(phone)).toEqual({ count: 0 });
   expect(await operationsOf()).toEqual(kept);
   expect(await store.holdsAny()).toBe(true);
+});
+
+test('whoever watches the phone hears that time waits, that it no longer does, and nothing after the end', async () => {
+  const { server, signIn, press, outbox, store } = app();
+  server.reply = () => 'cut';
+  await signIn('anna');
+  const heard: boolean[] = [];
+  const end = store.watchAny((waits) => heard.push(waits));
+  await quiet();
+  expect(heard.at(-1)).toBe(false);
+  await outbox.save(press('end'));
+  await quiet();
+  expect(heard.at(-1)).toBe(true);
+  server.reply = () => accepted(4);
+  await outbox.send();
+  await quiet();
+  expect(heard.at(-1)).toBe(false);
+  const until = heard.length;
+  end();
+  server.reply = () => 'cut';
+  await outbox.save(press('switch', BREAK));
+  await quiet();
+  expect(await store.holdsAny()).toBe(true);
+  expect(heard).toHaveLength(until);
+});
+
+test('a store that cannot answer tells whoever watches it nothing', async () => {
+  const phone = newPhone();
+  phone.database.phone.meddle = () => {
+    throw new Error('database is locked');
+  };
+  const heard: boolean[] = [];
+  createOutboxStore(createDeviceStore(phone.database.parts)).watchAny((waits) => heard.push(waits));
+  await quiet();
+  expect(heard).toEqual([]);
 });
 
 test('a read gets the rows of its person in its organization, and nobody else’s', async () => {

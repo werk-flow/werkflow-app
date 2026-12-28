@@ -1,31 +1,25 @@
 Aufgaben
-Offene Aufgaben
-Offene Anfragen
-ANF-2026-0301 ·
+Zu erledigen
+3
+Mitteilungen
+0
+Bereich:
+Alle
+Anfrage
+heute eingegangen
 Heizung im Dachgeschoss bleibt kalt
-Offen
-· Hoch
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0302 ·
+ANF-2026-0301 · Offen · Hoch · Nicht zugewiesen
+Anfrage
+heute eingegangen
 Angebot für ein barrierefreies Bad
-Offen
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
-ANF-2026-0303 ·
+ANF-2026-0302 · Offen · Normal · Nicht zugewiesen
+Anfrage
+heute eingegangen
 Wasserfleck an der Decke im Flur
-In Klärung
-· Normal
-· heute eingegangen
-· Nicht zugewiesen
-Benachrichtigungen
-Keine Benachrichtigungen.
-Es gibt nichts Neues für dich; neue Benachrichtigungen erscheinen hier sofort.
-Meine Anträge
+ANF-2026-0303 · In Klärung · Normal · Nicht zugewiesen
+Keine Urlaubsanträge von dir
+Urlaub beantragst du in der Zeiterfassung. Hier siehst du dann, ob er genehmigt ist.
 Zur Zeiterfassung
-Keine eigenen Urlaubsanträge.
-Du hast noch keinen Urlaub beantragt. Das machst du in der Zeiterfassung.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

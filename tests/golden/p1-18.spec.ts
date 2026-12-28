@@ -16,7 +16,7 @@ import { uploadIntoDocumentsSection } from './support/steps/documents';
 import {
   EQUIPMENT_WARRANTY_PROVIDER_LABEL,
   createInstalledEquipment,
-  customerEquipmentSectionTitle,
+  customerEquipmentFact,
   equipmentEvent,
   equipmentListSearch,
   equipmentRelation,
@@ -109,7 +109,7 @@ test.describe('P1-18 installed equipment vertical slice @P1-18', () => {
       await equipmentListSearch(adminPage).fill(names.serialNumber);
       await expect(adminPage.getByRole('link').filter({ hasText: names.equipment })).toBeVisible();
       await openSeededCustomerDetail(adminPage, clientId);
-      await expect(customerEquipmentSectionTitle(adminPage)).toBeVisible();
+      await expect(customerEquipmentFact(adminPage)).toBeVisible();
       await expect(adminPage.getByRole('link').filter({ hasText: names.equipment })).toBeVisible();
 
       const state = await getInstalledEquipmentState(world.orgId, registeredNumber);

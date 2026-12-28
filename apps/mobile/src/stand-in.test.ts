@@ -1,11 +1,12 @@
 // The stand-in server of the device flows gives the app's own session and client every answer the flows show.
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import { FIELD_SYNC_TODAY_PATH } from '@werkflow/contracts/today';
 import { readOwnClock } from './clock/own-clock';
+import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
 import { createAuth } from './session/auth';
-import { memoryVault, signedOut } from './session/fixtures';
+import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
 import { createOutbox, type ClockTap } from './outbox/outbox';
 import { createOutboxStore } from './outbox/outbox-store';
 import { createSession, type SessionState } from './session/session';
@@ -21,8 +22,8 @@ beforeAll(async () => {
 });
 afterAll(() => standIn.close());
 
-const network = (connected: boolean) =>
-  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}`);
+const network = (connected: boolean, more = '') =>
+  fetch(`${supabaseOf('test').url}/stand-in/network?connected=${connected}${more}`);
 beforeEach(() => network(false));
 
 /** The app of a person who just signed in with the right password. */
@@ -33,7 +34,7 @@ async function phoneOf(name: string) {
     auth: createAuth(backend),
   });
   await session.restore();
-  const client = createFieldSyncClient({ session, backendUrl: backend.url });
+  const client = createFieldSyncClient({ session, app: THIS_APP, backendUrl: backend.url });
   const result = await session.signIn(`${name}@example.com`, PASSWORD);
   await client.checkAccess();
   return { session, client, result };
@@ -104,6 +105,49 @@ test('the day belongs to the chosen organization and breaks off with the connect
   expect(await jobs()).toBe('offline');
 });
 
+test('the closed month never overlaps the last three shifts at the turn of a month', async () => {
+  await network(true);
+  try {
+    for (const date of ['2027-01-01', '2027-01-02', '2027-01-03']) {
+      setSystemTime(new Date(`${date}T12:00:00Z`));
+      const { session, client } = await phoneOf('zeiten');
+      const binding = session.binding();
+      if (!binding) throw new Error('Nobody is signed in.');
+      const answer = await readOwnTime(client.request, binding, ownTimeRange(date));
+      if (answer.kind !== 'ok') throw new Error(answer.kind);
+      const days = answer.value.days;
+      expect(
+        days.map(({ intervals }) => intervals.map(({ state }) => state)),
+        date,
+      ).toEqual([['closed', 'closed', 'closed', 'closed'], ['closed', 'closed'], ['unclosed'], ['closed']]);
+    }
+  } finally {
+    setSystemTime();
+  }
+});
+
+test('own time has each state a screen tells apart, and is empty for everybody else', async () => {
+  await network(true);
+  const read = async (name: string) => {
+    const { session, client } = await phoneOf(name);
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const answer = await readOwnTime(client.request, binding, ownTimeRange('2026-12-23'));
+    if (answer.kind !== 'ok') throw new Error(answer.kind);
+    return answer.value;
+  };
+  const { days, account } = await read('zeiten');
+  const activities = days.flatMap(({ intervals }) => intervals);
+  expect(new Set(activities.map(({ status }) => status))).toEqual(
+    new Set(['approved', 'pending', 'rejected']),
+  );
+  expect(new Set(activities.map(reviewOf))).toEqual(new Set([null, 'in_review', 'month_closed']));
+  expect(new Set(activities.map(({ state }) => state))).toEqual(new Set(['closed', 'unclosed']));
+  expect(account.periods.map(({ state }) => state)).toEqual(['closed', 'reopened', 'prepared']);
+  const nothing = await read('monteur');
+  expect([nothing.days, nothing.account.account, nothing.account.periods]).toEqual([[], null, []]);
+});
+
 async function clockPhone(name: string) {
   await network(true);
   const { session, client } = await phoneOf(name);
@@ -153,7 +197,7 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   expect((await clock()).state.resumeJobInfo?.title).toBe('Heizung warten');
   expect(await press('end', null)).toEqual(['clocked_out', undefined]);
   expect(await recorded()).toEqual({ recorded: 3 });
-  await fetch(`${supabaseOf('test').url}/stand-in/network?connected=true&refuses=true`);
+  await network(true, '&refuses=true');
   expect(await press('start', { kind: 'work', allocationKind: 'unallocated', jobId: null })).toEqual([
     'clocked_out',
     undefined,
@@ -171,6 +215,17 @@ test('the clock starts clocked out, records each tap once, and refuses while the
   await later.save(tap);
   await later.send();
   expect(await recorded()).toEqual({ recorded: 1 });
+});
+
+test('the server stops answering an app that is too old until the flow ends that', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  await network(true, '&outdated=true');
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'outdated' });
+  await network(true);
+  await client.checkAccess();
+  expect(session.state()).toEqual({ status: 'signedIn', check: 'confirmed' });
 });
 
 test('a wrong password and a sign-in without network stay signed out', async () => {

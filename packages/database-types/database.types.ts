@@ -10686,6 +10686,33 @@ export type Database = {
           },
         ];
       };
+      open_item_signals: {
+        Row: {
+          id: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "open_item_signals_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       order_change_lines: {
         Row: {
           acceptance_id: string;
@@ -13472,11 +13499,16 @@ export type Database = {
       };
       photo_case_files: {
         Row: {
+          built_year: number | null;
           case_id: string;
           created_at: string;
           document_id: string | null;
+          error_code: string | null;
           id: string;
+          manufacturer: string | null;
+          model: string | null;
           organization_id: string;
+          readability: string | null;
           size_bytes: number;
           slot: string;
           storage_path: string | null;
@@ -13485,11 +13517,16 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          built_year?: number | null;
           case_id: string;
           created_at?: string;
           document_id?: string | null;
+          error_code?: string | null;
           id: string;
+          manufacturer?: string | null;
+          model?: string | null;
           organization_id: string;
+          readability?: string | null;
           size_bytes: number;
           slot: string;
           storage_path?: string | null;
@@ -13497,11 +13534,16 @@ export type Database = {
           topic: string;
         };
         Update: {
+          built_year?: number | null;
           case_id?: string;
           created_at?: string;
           document_id?: string | null;
+          error_code?: string | null;
           id?: string;
+          manufacturer?: string | null;
+          model?: string | null;
           organization_id?: string;
+          readability?: string | null;
           size_bytes?: number;
           slot?: string;
           storage_path?: string | null;
@@ -13588,6 +13630,7 @@ export type Database = {
       photo_cases: {
         Row: {
           answers: Json | null;
+          asked_again: string[];
           attempt_key: string;
           checked_at: string | null;
           created_at: string;
@@ -13607,6 +13650,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           answers?: Json | null;
+          asked_again?: string[];
           attempt_key: string;
           checked_at?: string | null;
           created_at?: string;
@@ -13625,6 +13669,7 @@ export type Database = {
         };
         Update: {
           answers?: Json | null;
+          asked_again?: string[];
           attempt_key?: string;
           checked_at?: string | null;
           created_at?: string;
@@ -25465,6 +25510,14 @@ export type Database = {
         Args: { p_offer_id: string; p_organization_id: string };
         Returns: Json;
       };
+      get_open_item_figures: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_order_extra_rate_inputs: {
         Args: { p_extra_id: string; p_organization_id: string };
         Returns: Json;
@@ -26292,6 +26345,19 @@ export type Database = {
           p_page_size?: number;
           p_search?: string;
           p_view?: string;
+        };
+        Returns: Json;
+      };
+      list_open_item_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_overdue_only?: boolean;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_side: string;
+          p_today?: string;
         };
         Returns: Json;
       };
@@ -28415,6 +28481,27 @@ export type Database = {
         };
         Returns: number;
       };
+      save_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_numbers: Json;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
+      save_accounting_partner_account: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_id: string;
+          p_values: Json;
+        };
+        Returns: number;
+      };
       save_ai_offer_draft: {
         Args: {
           p_actor_id: string;
@@ -28703,6 +28790,19 @@ export type Database = {
         };
         Returns: string;
       };
+      save_photo_check: {
+        Args: {
+          p_built_year: number;
+          p_error_code: string;
+          p_file_id: string;
+          p_link_hash: string;
+          p_manufacturer: string;
+          p_model: string;
+          p_organization_id: string;
+          p_readability: string;
+        };
+        Returns: string;
+      };
       save_standby_allowance_rule: {
         Args: {
           p_actor_id: string;
@@ -28813,6 +28913,15 @@ export type Database = {
           p_qualification_snapshot: Json;
         };
         Returns: string;
+      };
+      search_accounting_customers: {
+        Args: {
+          p_actor_id: string;
+          p_limit?: number;
+          p_organization_id: string;
+          p_search?: string;
+        };
+        Returns: Json;
       };
       search_clock_job_options: {
         Args: {
@@ -29743,6 +29852,21 @@ export type Database = {
           p_organization_id: string;
         };
         Returns: string;
+      };
+      start_photo_check: {
+        Args: {
+          p_file_id: string;
+          p_link_hash: string;
+          p_organization_id: string;
+          p_reserve_micro_usd: number;
+        };
+        Returns: {
+          run_id: string;
+          slot: string;
+          storage_path: string;
+          topic: string;
+          verdict: string;
+        }[];
       };
       store_photo_case_file: {
         Args: {

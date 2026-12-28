@@ -8,11 +8,13 @@ import type { SurfaceGroup } from '../selection/surface-groups';
  * (time: 4 parts of 4 cases, field-time: 1).
  */
 export const SKELETON_ROUND_PARTS: Readonly<Partial<Record<SurfaceGroup, number>>> = {
-  work: 2,
+  work: 3,
   requests: 2,
+  customers: 2,
   time: 0,
   people: 2,
-  settings: 6,
+  personnel: 2,
+  settings: 8,
   inventory: 3,
   commercial: 4,
   service: 3,

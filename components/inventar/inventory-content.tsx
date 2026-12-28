@@ -4,13 +4,14 @@ import { FileUp, PackageSearch, RefreshCw } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPageContent, ListPagePager } from '@/components/shared/list-page';
 import { ListRange } from '@/components/shared/list-pagination';
-import { RecordToolsMenu, type RecordTools } from '@/components/shared/record-actions';
+import type { RecordTools } from '@/components/shared/record-actions';
+import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import type { RegionState } from '@/components/shared/section';
+import { Button } from '@/components/ui/button';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { RealtimeTable } from '@/lib/realtime/tables';
@@ -454,16 +455,7 @@ function InventoryTabFrame({
     <InventoryResults
       {...frame}
       {...controls}
-      chips={
-        <ListFilterChips
-          filters={tools}
-          reset={
-            <Button variant="link" onClick={reset}>
-              Alle zurücksetzen
-            </Button>
-          }
-        />
-      }
+      chips={<ListFilterChips filters={tools} onReset={reset} />}
       results={results(
         hasOwnFilters(tab) ? (
           <>{children}</>

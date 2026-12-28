@@ -48,6 +48,7 @@ describe('what the clock shows', () => {
       failed: false,
       change: null,
       answeredAt: null,
+      elsewhere: false,
       kept: null,
       recordedAt: null,
     });

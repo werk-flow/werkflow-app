@@ -1,3 +1,4 @@
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { FieldRow, FieldTable } from '@/components/shared/field-table';
 import { FormPair } from '@/components/shared/form-layout';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -13,6 +14,41 @@ import { parseIsoLocalDate, toLocalDateString } from '@/lib/utils';
 export const group = { id: 'steuerberatung', title: 'Angaben der Steuerberatung' };
 export const prompt = 'Frag sie nach diesen Angaben.';
 export const submit = { label: 'Speichern' };
+
+/** The part of a group's description that only the read knows, at the description's place: two lines on the phone. */
+function DescriptionSkeleton() {
+  return (
+    <div className="-mt-2.5 space-y-1 pb-3.5">
+      <Skeleton className="h-4 w-full md:hidden" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
+  );
+}
+
+export const customerNumberGroup = { id: 'debitorennummern', title: 'Debitorennummern' };
+
+/**
+ * Here, not in customer-numbers.tsx: the app shell loads every settings skeleton, and that
+ * group's dialog and live view would split the shell's scripts on every cold start.
+ */
+export const customerNumberSkeleton: FormGroupProps = {
+  ...customerNumberGroup,
+  state: {
+    kind: 'loading',
+    sections: [
+      {
+        fields: (
+          // The gap between title and description: here no part of the description stands above the placeholder.
+          <div className="pt-1">
+            <DescriptionSkeleton />
+            <Skeleton className="h-9" />
+          </div>
+        ),
+      },
+    ],
+  },
+};
+
 type Editor = {
   draft: AccountingDraft;
   edit: (change: Partial<AccountingDraft>) => void;
@@ -115,12 +151,7 @@ function settings(editor: Editor | null) {
   return (
     <>
       <div>
-        {!editor && (
-          <div className="-mt-2.5 space-y-1 pb-3.5">
-            <Skeleton className="h-4 w-full md:hidden" />
-            <Skeleton className="h-4 w-2/3" />
-          </div>
-        )}
+        {!editor && <DescriptionSkeleton />}
         <FormPair>
           {field('adviser')}
           {field('client')}

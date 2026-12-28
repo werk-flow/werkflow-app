@@ -19,7 +19,8 @@ import { DYNAMIC_PHONE_ROUTES } from '@/lib/testing/selection/mobile-route-inven
 const root = resolve(import.meta.dir, '../..');
 const HOME = 'components/shared/detail-columns.tsx';
 
-const RECORD = 'components/shared/record-page.tsx';
+const RECORDS = ['components/shared/record-page.tsx', 'components/shared/record-page-frame.tsx'];
+const RECORD_TAGS = ['RecordPage', 'RecordPageFrame'];
 
 type DetailPage = {
   route: (typeof DYNAMIC_PHONE_ROUTES)[number];
@@ -48,7 +49,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/kunden/[clientId]',
     pages: ['components/kunden/kunden-detail-content.tsx'],
-    skeleton: 'app/(app)/kunden/[clientId]/loading.tsx',
+    skeleton: 'components/loading-states/kunden-detail-page-skeleton.tsx',
   },
   {
     // A member with a login opens the member detail; a record without one the
@@ -72,6 +73,13 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     route: '/service/anlagen/[equipmentNumber]',
     pages: ['components/service/equipment-detail-content.tsx'],
     skeleton: 'components/loading-states/equipment-page-skeleton.tsx',
+  },
+  {
+    // The status is known only once the invoice is read, so the skeleton mirrors an issued one. A draft's
+    // form is one column (invoice-draft.tsx).
+    route: '/rechnungen/[invoiceId]',
+    pages: ['components/rechnungen/invoice-record.tsx'],
+    skeleton: 'components/rechnungen/invoices-skeleton.tsx',
   },
 ];
 
@@ -106,7 +114,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/service/wartung/vertraege/[coverageNumber]':
     'contract facts precede one full-width, paged list grouped by Einsatzort',
   '/angebote/[offerId]': 'the offer header is one card of facts until its positions come',
-  '/rechnungen/[invoiceId]': 'the draft editor is one form, its lines need the full width',
   '/auftraege/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/projekt/[projectNumber]/[jobNumber]': 'the job detail page of /auftraege/[jobNumber]',
@@ -121,13 +128,13 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
 /** The `DetailColumns` layouts a source renders, in order. */
 function layoutsOf(source: string): string[] {
   if (source.includes('<RecordPage')) {
-    const available = layoutsOf(read(RECORD));
+    const available = RECORDS.flatMap((file) => columnsOf(read(file)));
     const layouts: string[] = [];
     const tree = ts.createSourceFile('record.tsx', source, ts.ScriptTarget.Latest, true);
     function visit(node: ts.Node) {
       if (
         (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-        node.tagName.getText() === 'RecordPage'
+        RECORD_TAGS.includes(node.tagName.getText())
       ) {
         let layout: string | undefined = 'record';
         for (const prop of node.attributes.properties) {
@@ -147,6 +154,10 @@ function layoutsOf(source: string): string[] {
     visit(tree);
     return layouts;
   }
+  return columnsOf(source);
+}
+
+function columnsOf(source: string): string[] {
   if (source.includes('detailGridClass(') && !source.includes('className={DETAIL_CONTAINER}'))
     throw new Error('The grid needs the detail size container.');
   return [...source.matchAll(/<DetailColumns\s+layout="([a-z-]+)"|detailGridClass\('([a-z-]+)'\)/g)].map(
@@ -185,7 +196,7 @@ test('a detail page and its skeleton name the same column layouts', () => {
 test('every file that renders DetailColumns is a paired page, its skeleton or a named variant', () => {
   const known = new Set([
     HOME,
-    RECORD,
+    ...RECORDS,
     ...ALL_DETAIL_PAGES.flatMap((entry) => [...entry.pages, entry.skeleton]),
     ...Object.keys(VARIANT_PAGES),
   ]);
@@ -219,6 +230,7 @@ test('probe: a skeleton with another layout or none is told apart', () => {
 
 test('a loading boundary cannot silently fall back to the original record columns', () => {
   expect(layoutsOf('<RecordPage variant="standard" />')).toEqual(['standard']);
+  expect(layoutsOf('<RecordPageFrame variant="standard" />')).toEqual(['standard']);
   expect(layoutsOf('<RecordPage />')).toEqual(['record']);
   expect(() => layoutsOf('<RecordPage {...standard} />')).toThrow('Declare the RecordPage variant');
   expect(layoutsOf('<RecordPage {...props} variant="standard" />')).toEqual(['standard']);

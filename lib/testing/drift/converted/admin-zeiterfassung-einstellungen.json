@@ -1,0 +1,46 @@
+{
+  "screens": ["admin-zeiterfassung-einstellungen"],
+  "files": [
+    "app/(app)/zeiterfassung/einstellungen/page.tsx",
+    "app/(app)/zeiterfassung/einstellungen/loading.tsx",
+    "components/zeiterfassung/time-account-settings.tsx",
+    "components/loading-states/time-account-settings-skeleton.tsx",
+    "components/zeiterfassung/time-account-policy-card.tsx",
+    "components/zeiterfassung/time-account-settings-sections.tsx",
+    "components/zeiterfassung/time-account-settings-forms.tsx",
+    "components/zeiterfassung/time-account-payroll-mapping.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "input", "button"] }
+        }
+      }
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "input", "button"] }
+        }
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "nested": {
+        "results": {
+          "pattern": "form",
+          "rows": ["fields"],
+          "components": { "fields": ["form-group-actions", "input", "button"] }
+        }
+      }
+    }
+  }
+}

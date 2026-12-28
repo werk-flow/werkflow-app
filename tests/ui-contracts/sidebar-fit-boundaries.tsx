@@ -1,24 +1,32 @@
+import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
 import { Activity, useEffect, useReducer, useState, type ReactElement } from 'react';
+import { TimeSettings } from '@/components/settings/time-settings';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
+import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
 import { SettingsLoadError } from '@/components/settings/settings-load-error';
-import { SettingsNav, SettingsNavColumn } from '@/components/settings/settings-nav';
-import { FormGroupsLayout, FormPair } from '@/components/shared/form-layout';
-import { PageShell } from '@/components/shared/page-shell';
-import { Field } from '@/components/ui/field';
 import { FileInput } from '@/components/ui/file-input';
 import { Input } from '@/components/ui/input';
 import { UserProfileProvider } from '@/components/user/user-profile-context';
-import { getSettingsNavigation, getSettingsRoute } from '@/lib/settings/sections';
+import { getSettingsRoute } from '@/lib/settings/sections';
 import { OrganizationProvider, useOrganization } from '@/components/organization/organization-context';
 import { AuftraegePageSkeleton } from '@/components/loading-states/auftraege-page-skeleton';
-import { EinstellungenPageSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import {
+  EinstellungenContentSkeleton,
+  EinstellungenPageSkeleton,
+} from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
 import { automationsNavEntry } from '@/components/sidebar/automations-nav-entry';
 import { AppShell } from '@/components/sidebar/app-shell';
@@ -26,6 +34,7 @@ import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 import { ContractPathname, usePathname } from './service-boundaries';
@@ -37,7 +46,7 @@ declare global {
     refreshAccounting: (result?: 'failed') => void;
     accountingState?: 'saved' | 'failed' | 'empty' | 'loading';
     sidebarTasksOpen?: boolean;
-    sidebarSettings?: 'section' | 'form' | 'loading';
+    sidebarSettings?: 'section' | 'loading';
     /** After a navigation, a page with its own frame shows its loading file until the spec calls this. */
     sidebarSettingsLoaded?: () => void;
     /** The membership read of the settings failed. */
@@ -112,58 +121,22 @@ function SettingsFixture() {
         <EinstellungenPageSkeleton />
       </UserProfileProvider>
     );
-  if (window.sidebarSettings === 'section')
-    return (
-      <UserProfileProvider initialProfile={PROFILE}>
-        <ContractPathname value={visit.current}>
-          <Activity mode={inSettings ? 'visible' : 'hidden'}>
-            <SettingsFrame>
-              {visit.pages.map((path, index) => (
-                <Activity key={path} mode={index === 0 ? 'visible' : 'hidden'}>
-                  <SettingsRoute path={path} loading={index === 0 && visit.loading} />
-                </Activity>
-              ))}
-            </SettingsFrame>
-            <RenderedPath />
-          </Activity>
-          {!inSettings && <h1>Aufträge</h1>}
-        </ContractPathname>
-      </UserProfileProvider>
-    );
-
-  const nav = getSettingsNavigation(window.sidebarFitRole);
   return (
-    <PageShell rail={<SettingsNavColumn {...nav} />}>
-      <FormGroupsLayout
-        header={{ title: 'Profil', description: 'Persönliche Einstellungen', nav: <SettingsNav {...nav} /> }}
-        primary="name"
-        groups={[
-          {
-            id: 'name',
-            title: 'Persönliche Angaben',
-            state: {
-              kind: 'ready',
-              sections: [
-                {
-                  fields: (
-                    <FormPair>
-                      <Field label="Vorname" density="form">
-                        <Input defaultValue="Mara" />
-                      </Field>
-                      <Field label="Nachname" density="form">
-                        <Input defaultValue="Muster" />
-                      </Field>
-                    </FormPair>
-                  ),
-                },
-              ],
-              submit: { label: 'Speichern', pending: false },
-              onSubmit: () => undefined,
-            },
-          },
-        ]}
-      />
-    </PageShell>
+    <UserProfileProvider initialProfile={PROFILE}>
+      <ContractPathname value={visit.current}>
+        <Activity mode={inSettings ? 'visible' : 'hidden'}>
+          <SettingsFrame>
+            {visit.pages.map((path, index) => (
+              <Activity key={path} mode={index === 0 ? 'visible' : 'hidden'}>
+                <SettingsRoute path={path} loading={index === 0 && visit.loading} />
+              </Activity>
+            ))}
+          </SettingsFrame>
+          <RenderedPath />
+        </Activity>
+        {!inSettings && <h1>Aufträge</h1>}
+      </ContractPathname>
+    </UserProfileProvider>
   );
 }
 
@@ -204,10 +177,12 @@ function AccountingFixture() {
     invoice_cases: empty ? [] : [invoiceCases[4]],
   });
   return (
-    <AccountingSettings
-      organizationId={ORGANIZATION}
-      mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
-    />
+    <RealtimeProvider>
+      <AccountingSettings
+        organizationId={ORGANIZATION}
+        mapping={(read ?? window.accountingState) === 'failed' ? null : mapping}
+      />
+    </RealtimeProvider>
   );
 }
 
@@ -250,13 +225,71 @@ function OrganizationRoute(): ReactElement {
   );
 }
 
+const INVOICES = (
+  <InvoiceSettingsPage
+    organizationId={ORGANIZATION}
+    canEdit
+    read={{
+      version: 0,
+      paymentDueDays: 14,
+      discountDays: null,
+      discountBasisPoints: null,
+      releaseRequired: false,
+      numbering: {
+        numberYear: 2037,
+        series: [],
+        kinds: { rechnung: '', anzahlungsrechnung: '', abschlagsrechnung: '', schlussrechnung: '' },
+      },
+    }}
+  />
+);
+
+function TimeRoute(): ReactElement {
+  return (
+    <TimeSettings
+      organizationId={ORGANIZATION}
+      role={window.sidebarFitRole}
+      breakRule={{
+        breakMode: 'manual',
+        autoBreakThresholdMinutes: 360,
+        autoBreakDurationMinutes: 30,
+        secondStepEnabled: false,
+        secondStepThresholdMinutes: 540,
+        secondStepDurationMinutes: 45,
+      }}
+      standbyRule={null}
+      standbyAllowance={null}
+      holidayRegion="NW"
+      closureDays={[]}
+    />
+  );
+}
+const DOCUMENTS = (
+  <DocumentSettings
+    organizationId={ORGANIZATION}
+    profile={{
+      version: 0,
+      updatedAt: null,
+      details: EMPTY_COMPANY_PROFILE_DETAILS,
+      files: { logo: null, stationery_first: null, stationery_following: null },
+    }}
+  />
+);
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
+  if (path === '/einstellungen') return <EinstellungenContentSkeleton />;
   if (window.sidebarSettingsFailed) return <SettingsLoadError />;
   if (section.slug === 'buchhaltung') return loading ? <AccountingSettingsSkeleton /> : <AccountingFixture />;
   if (ownsFrame && section.slug === 'organisation')
     return loading ? <OrganizationSettingsSkeleton /> : <OrganizationRoute />;
+  if (ownsFrame && section.slug === 'profil')
+    return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
+  if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
+  if (ownsFrame && section.slug === 'zeiterfassung')
+    return loading ? <TimeSettingsSkeleton /> : <TimeRoute />;
+  if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (

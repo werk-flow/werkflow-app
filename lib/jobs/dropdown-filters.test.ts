@@ -108,6 +108,12 @@ describe('applyDropdownFilters', () => {
     const filters = { ...EMPTY_FILTER_STATE, dateFrom: '2026-03-15', dateTo: '2026-12-31' };
     expect(filteredEntryIds(applyDropdownFilters(entries, filters, {}))).toEqual(['project-1']);
   });
+
+  test('„Ohne Termin“ keeps a project without a planned start, whatever its jobs plan', () => {
+    expect(
+      filteredEntryIds(applyDropdownFilters(entries, { ...EMPTY_FILTER_STATE, undated: true }, {})),
+    ).toEqual(['project-1']);
+  });
 });
 
 describe('a list whose rows show the next visit', () => {

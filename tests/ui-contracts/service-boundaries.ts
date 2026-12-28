@@ -53,6 +53,14 @@ export function initializeServiceBoundaries(): void {
       ) {
         return browserFetch(input, init);
       }
+      // The letterhead contract takes an uploaded file's bytes at Playwright's network boundary.
+      if (
+        window.uiContractFixture === 'company-letterhead' &&
+        input === 'http://localhost/upload' &&
+        init?.method === 'PUT'
+      ) {
+        return browserFetch(input, init);
+      }
       // The clock contract intercepts this GET at Playwright's network boundary.
       if (
         window.uiContractFixture === 'customer' &&
@@ -183,6 +191,7 @@ export async function createInventoryLocation(input: {
 
 export function createSupabaseBrowserClient() {
   return {
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null }) }) }) }),
     auth: {
       // The browser's session, as the time outbox reads it before a send or a sign-out question.
       getSession: async () => ({
