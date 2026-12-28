@@ -75,6 +75,9 @@ jobs:
       sha: ${{ github.sha }}
       platform: ${{ matrix.platform }}
       rollout: 100
+    # Without this line the token of phone-staging arrives empty in the called workflow.
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
 
   # After migration on main, C10 checks staging grants, publication and deletion triggers.
   # Failure marks the run red without blocking deploy (docs/technical/security.md).

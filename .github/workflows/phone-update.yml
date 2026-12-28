@@ -15,6 +15,10 @@ on:
       rollout:
         type: number
         required: true
+    # The caller names the token; its value comes from the publish job's environment.
+    secrets:
+      EXPO_TOKEN:
+        required: true
   # The only direct operation is to undo a specific staging update.
   workflow_dispatch:
     inputs:
@@ -128,6 +132,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: 'CI alert: staging phone (${{ inputs.platform }})'
-          RESULTS: ${{ needs.publish.outputs.complete == 'true' && 'success' || 'failure' }}
+          RESULTS: ${{ (needs.export.outputs.status == 'none' || needs.publish.outputs.complete == 'true') && 'success' || 'failure' }}
           ALERT_DETAIL: ${{ needs.export.outputs.status == 'missing' && 'Store build needed for this runtime. See the export summary.' || 'Check the phone export and publish steps.' }}
         run: bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS"

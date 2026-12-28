@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  buildStatus,
   checkExpoDestination,
   checkStagingConfig,
   matchesStoreBuild,
@@ -75,6 +76,17 @@ test('a runtime qualifies only on a numbered staging tag for that platform with 
     annotation.replace('variant=staging', 'variant=production'),
   ])
     expect(matchesStoreBuild('android', runtime, name, message)).toBe(false);
+});
+
+test('only a store build of another runtime counts as missing, never the time before the first one', () => {
+  const tag = (value: string) =>
+    `phone/ios/staging/7\0commit\0variant=staging\nchannel=staging\nruntime=${value}\n\0\n`;
+  expect(buildStatus('ios', runtime, '')).toBe('none');
+  expect(buildStatus('ios', runtime, tag(input.sha))).toBe('missing');
+  expect(buildStatus('ios', runtime, tag(input.sha) + tag(runtime))).toBe('ready');
+  expect(readWorkflow('phone-update.yml').text('jobs', 'alert', 'steps', 1, 'env', 'RESULTS')).toContain(
+    "needs.export.outputs.status == 'none'",
+  );
 });
 
 function channel(name: string) {
@@ -203,8 +215,10 @@ test('only a staging dispatch after deploy can send its commit to the protected 
     if: "github.event_name == 'workflow_dispatch'",
     strategy: { 'fail-fast': false, matrix: { platform: ['android', 'ios'] } },
     with: { variant: 'staging', sha: '${{ github.sha }}', rollout: 100, platform: '${{ matrix.platform }}' },
+    secrets: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' },
   });
   const update = readWorkflow('phone-update.yml');
+  expect(update.at('on', 'workflow_call', 'secrets', 'EXPO_TOKEN', 'required')).toBe(true);
   for (const job of ['export', 'publish']) {
     expect(update.at('jobs', job, 'continue-on-error')).toBe("${{ github.workflow == 'Staging' }}");
     expect(update.at('jobs', job, 'runs-on')).toBe(

@@ -63,8 +63,8 @@ export function matchesStoreBuild(platform: Platform, runtime: string, tag: stri
   return field('variant', 'staging') && field('channel', 'staging') && field('runtime', runtime);
 }
 
-function hasBuild(platform: Platform, runtime: string) {
-  const records = execFileSync(
+function storeTags(platform: Platform) {
+  return execFileSync(
     'git',
     [
       'for-each-ref',
@@ -72,15 +72,21 @@ function hasBuild(platform: Platform, runtime: string) {
       `refs/tags/phone/${platform}/staging/`,
     ],
     { encoding: 'utf8' },
-  ).split('\0');
+  );
+}
+
+/** @internal Before the first store build no phone can miss an update, so `none` raises no alert. */
+export function buildStatus(platform: Platform, runtime: string, tags: string) {
+  if (tags === '') return 'none';
+  const records = tags.split('\0');
   for (let i = 0; i < records.length; i += 3) {
     if (
       records[i + 1] === 'commit' &&
       matchesStoreBuild(platform, runtime, records[i]?.trim() ?? '', records[i + 2] ?? '')
     )
-      return true;
+      return 'ready';
   }
-  return false;
+  return 'missing';
 }
 
 /** @internal A channel can be redirected or split across branches on Expo independently of Git. */
@@ -265,10 +271,11 @@ function exportUpdate({ platform, sha, rollback }: Request) {
       `Full download before compression: ${bundle.bytes} bytes × 100 phones × 30 updates/month = ${monthly.toFixed(2)} GiB of 100 GiB/month.`,
     );
   }
-  if (!hasBuild(platform, runtime)) {
+  const status = buildStatus(platform, runtime, storeTags(platform));
+  if (status !== 'ready') {
     if (rollback) throw new Error('No matching staging store build for rollback.');
     summary('nothing to publish: no store build has this runtime');
-    output('status=missing');
+    output(`status=${status}`);
     return;
   }
   output(`status=ready\nruntime=${runtime}\ndigest=${digest}`);
