@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SectionTitle } from '@/components/shared/section-title';
 import { cn, formatBerlin } from '@/lib/utils';
 import { formatDuration } from '@/lib/time-tracking/helpers';
@@ -146,6 +147,16 @@ function WeekChartHeading({
         <span>{weekLabel.kw}</span>
       </span>
     </div>
+  );
+}
+
+export function EmbeddedWeekChartSkeleton() {
+  return (
+    <>
+      <Skeleton className="mb-6 h-4 w-full" />
+      <Skeleton style={{ height: BAR_HEIGHT + LABEL_AREA }} />
+      <Skeleton className="mt-3 h-4 w-64 max-w-full" />
+    </>
   );
 }
 
