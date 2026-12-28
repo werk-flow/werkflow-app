@@ -181,6 +181,7 @@ declare global {
       | 'leistungen'
       | 'leistungen-packages'
       | 'textbausteine'
+      | 'automation-case'
       | 'automations'
       | 'customer-photos'
       | 'customer-conditions'

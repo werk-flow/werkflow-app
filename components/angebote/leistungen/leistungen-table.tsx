@@ -2,29 +2,25 @@
 
 import { Archive, ArchiveRestore, Euro, Pencil } from 'lucide-react';
 
-import type { useRowPreview } from '@/components/shared/list-preview';
-import { ListPageRows } from '@/components/shared/list-page';
-import { ListEndControl } from '@/components/shared/list-result-frame';
+import {
+  CatalogPhoneRow,
+  CatalogRows,
+  PreviewOpener,
+  type RowPreview,
+} from '@/components/angebote/catalog-rows';
+import { ArchivedPill, RowNameButton, type ArchivableRowActions } from '@/components/shared/archivable-row';
 import { Button } from '@/components/ui/button';
 import { InlinePending } from '@/components/ui/inline-pending';
-import { ListRow } from '@/components/ui/list-row';
-import { PlainButton } from '@/components/ui/plain-button';
 import { TableActionsCell } from '@/components/ui/row-actions';
 import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { formatTaxRate } from '@/lib/document-rendering/format';
 import { LEISTUNG_KIND_LABELS, type LeistungListEntry } from '@/lib/price-catalog/types';
-import { ArchivedPill, costRateLabel, NextPrice, SalePrice, salePriceLabel } from './leistung-prices';
-import { ListTableFrame } from '@/components/ui/skeleton-table';
+import { costRateLabel, NextPrice, SalePrice, salePriceLabel } from './leistung-prices';
 import { LEISTUNG_COLUMNS } from './leistungen-columns';
 
-type Preview = ReturnType<typeof useRowPreview<LeistungListEntry>>;
-
-export type LeistungRowActions = {
+export type LeistungRowActions = ArchivableRowActions<LeistungListEntry> & {
   onOpenPrices: (entry: LeistungListEntry) => void;
-  onEdit: (entry: LeistungListEntry) => void;
-  onSetArchived: (entry: LeistungListEntry, archived: boolean) => void;
-  isBusy: (id: string) => boolean;
 };
 
 type RowProps = { entry: LeistungListEntry; actions: LeistungRowActions };
@@ -51,55 +47,34 @@ function rowMenu({ entry, actions }: RowProps, editable: boolean): RowActionMenu
   ];
 }
 
-function NameButton({ entry, actions }: RowProps) {
-  return (
-    <PlainButton
-      title={entry.name}
-      className="press-link min-w-0 truncate rounded-sm text-left font-semibold hover:underline"
-      onClick={(event) => {
-        event.stopPropagation();
-        actions.onOpenPrices(entry);
-      }}
-    >
-      {entry.name}
-    </PlainButton>
-  );
-}
-
-function LeistungTableRow({ entry, actions, preview }: RowProps & { preview: Preview }) {
-  const { preview: show } = preview;
-  const open = preview.current === entry;
+function LeistungTableRow({
+  entry,
+  actions,
+  preview,
+}: RowProps & { preview: RowPreview<LeistungListEntry> }) {
   const busy = actions.isBusy(entry.id);
   return (
     <TableRow
       rowId={entry.id}
       interactive
-      open={open}
+      open={preview.current === entry}
       className="text-action"
-      onClick={() => show?.(entry.id) || actions.onOpenPrices(entry)}
+      onClick={() => preview.preview?.(entry.id) || actions.onOpenPrices(entry)}
     >
       <TableCell identity className="max-w-0">
         <div className="flex items-center gap-2 text-sm">
-          <NameButton entry={entry} actions={actions} />
+          <RowNameButton name={entry.name} onOpen={() => actions.onOpenPrices(entry)} />
           {entry.archived && <ArchivedPill />}
         </div>
         <div className="truncate text-xs text-muted-foreground" title={entry.description || undefined}>
-          {show ? (
-            <PlainButton
-              ref={open ? preview.opener : null}
-              aria-label={`Vorschau: ${entry.leistungNumber} ${entry.name}`}
-              aria-pressed={open}
-              className="tabular-nums"
-              onClick={(event) => {
-                event.stopPropagation();
-                show(entry.id);
-              }}
-            >
-              {entry.leistungNumber}
-            </PlainButton>
-          ) : (
-            <span className="tabular-nums">{entry.leistungNumber}</span>
-          )}
+          <PreviewOpener
+            entry={entry}
+            preview={preview}
+            label={`${entry.leistungNumber} ${entry.name}`}
+            className="tabular-nums"
+          >
+            {entry.leistungNumber}
+          </PreviewOpener>
           {entry.description && (
             <>
               {' · '}
@@ -137,50 +112,36 @@ function LeistungTableRow({ entry, actions, preview }: RowProps & { preview: Pre
   );
 }
 
-/** The whole row opens the prices; its menu has a target of its own. */
+/** The whole row opens the prices. */
 function LeistungPhoneRow({ entry, actions }: RowProps) {
   return (
-    <div role="group" aria-label={entry.name} className="flex min-w-0 items-center gap-3">
-      <ListRow
-        variant="result"
-        rowId={entry.id}
-        interactive
-        className="min-w-0 flex-1"
-        onClick={() => actions.onOpenPrices(entry)}
-      >
-        <div className="flex">
-          <NameButton entry={entry} actions={actions} />
+    <CatalogPhoneRow
+      entry={entry}
+      busy={actions.isBusy(entry.id)}
+      onOpen={() => actions.onOpenPrices(entry)}
+      menu={<RowActionsMenu actions={rowMenu({ entry, actions }, true)} />}
+    >
+      <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground wrap-anywhere">
+        {entry.description && <p className="line-clamp-2">{entry.description}</p>}
+        <p className="tabular-nums">
+          {entry.leistungNumber} · {LEISTUNG_KIND_LABELS[entry.kind]} · MwSt.{' '}
+          {formatTaxRate(entry.taxRateBasisPoints)}
+        </p>
+      </div>
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
+        <p>{salePriceLabel(entry)}</p>
+        <p className="text-xs text-muted-foreground">Kostensatz {costRateLabel(entry)}</p>
+      </div>
+      <NextPrice entry={entry} />
+      {entry.archived && (
+        <div className="mt-1 flex">
+          <ArchivedPill />
         </div>
-        <div className="mt-0.5 space-y-0.5 text-xs text-muted-foreground wrap-anywhere">
-          {entry.description && <p className="line-clamp-2">{entry.description}</p>}
-          <p className="tabular-nums">
-            {entry.leistungNumber} · {LEISTUNG_KIND_LABELS[entry.kind]} · MwSt.{' '}
-            {formatTaxRate(entry.taxRateBasisPoints)}
-          </p>
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm tabular-nums">
-          <p>{salePriceLabel(entry)}</p>
-          <p className="text-xs text-muted-foreground">Kostensatz {costRateLabel(entry)}</p>
-        </div>
-        <NextPrice entry={entry} />
-        {entry.archived && (
-          <div className="mt-1 flex">
-            <ArchivedPill />
-          </div>
-        )}
-      </ListRow>
-      <ListEndControl>
-        {actions.isBusy(entry.id) ? (
-          <InlinePending active />
-        ) : (
-          <RowActionsMenu actions={rowMenu({ entry, actions }, true)} />
-        )}
-      </ListEndControl>
-    </div>
+      )}
+    </CatalogPhoneRow>
   );
 }
 
-/** The page's services: flat rows on a phone, a table from the tablet width on. */
 export function LeistungRows({
   entries,
   actions,
@@ -188,20 +149,14 @@ export function LeistungRows({
 }: {
   entries: readonly LeistungListEntry[];
   actions: LeistungRowActions;
-  preview: Preview;
+  preview: RowPreview<LeistungListEntry>;
 }) {
   return (
-    <>
-      <ListPageRows composed>
-        {entries.map((entry) => (
-          <LeistungPhoneRow key={entry.id} entry={entry} actions={actions} />
-        ))}
-      </ListPageRows>
-      <ListTableFrame columns={LEISTUNG_COLUMNS}>
-        {entries.map((entry) => (
-          <LeistungTableRow key={entry.id} entry={entry} actions={actions} preview={preview} />
-        ))}
-      </ListTableFrame>
-    </>
+    <CatalogRows
+      entries={entries}
+      columns={LEISTUNG_COLUMNS}
+      phoneRow={(entry) => <LeistungPhoneRow entry={entry} actions={actions} />}
+      tableRow={(entry) => <LeistungTableRow entry={entry} actions={actions} preview={preview} />}
+    />
   );
 }

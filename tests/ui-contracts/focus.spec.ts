@@ -7,6 +7,18 @@ test.beforeEach(async ({ page }) => {
   await openContractFixture(page, 'focus', { stylesheet: true });
 });
 
+test('Tab reaches the first enabled radio when the selection is missing or disabled', async ({ page }) => {
+  const form = page.getByRole('region', { name: 'Formularteile' });
+  const empty = form.getByRole('radiogroup', { name: 'Ohne Auswahl' });
+  const locked = form.getByRole('radiogroup', { name: 'Gesperrte Auswahl' });
+  await expect(empty.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(locked.getByRole('radio', { checked: true })).toBeDisabled();
+  await form.getByRole('textbox', { name: 'Hinweis' }).press('Tab');
+  await expect(empty.getByRole('radio', { name: 'Mittel' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(locked.getByRole('radio', { name: 'Mittel' })).toBeFocused();
+});
+
 function focusPaint(element: HTMLElement | SVGElement) {
   const style = getComputedStyle(element);
   const color = (token: string) => {

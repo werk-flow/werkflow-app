@@ -45,6 +45,14 @@ export type RecordGroups = {
 ) &
   ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
+/** A section of a record whose content is there. */
+export const section = (
+  id: string,
+  title: string,
+  content: ReactNode,
+  more: { count?: number; note?: string } = {},
+) => ({ id, title, ...more, state: { kind: 'ready', content } }) satisfies Group[number];
+
 type LoadingStep = {
   /** Keep the action below the scroll area on a phone. */
   docked?: boolean;
@@ -100,8 +108,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               {step.title}
             </SectionTitle>
           ) : step.title ? (
-            <Skeleton className="w-fit text-base leading-5 font-semibold">
-              <span className="invisible">{step.title}</span>
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className="invisible">
+                {step.title}
+              </SectionTitle>
             </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />

@@ -11,6 +11,7 @@ import { ForgivingFieldContractFixture } from './forgiving-field-boundaries';
 import { PhotoViewerContractFixture } from './photo-viewer-boundaries';
 import { TableColumnsContractFixture } from './table-columns-boundaries';
 import { PackagesContractFixture } from './leistungen-packages-boundaries';
+import { AutomationCaseContractFixture } from './automation-case-boundaries';
 import { AutomationsContractFixture } from './automations-boundaries';
 import { TextBlocksContractFixture } from './textbausteine-boundaries';
 import { PlanningOptionContractFixture } from './planning-option-boundaries';
@@ -902,19 +903,19 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
   ) : window.uiContractFixture === 'leistungen-packages' ? (
-    <BannerProvider>
-      <PackagesContractFixture />
-    </BannerProvider>
+    <PackagesContractFixture />
   ) : window.uiContractFixture === 'customer-photos' ? (
     <CustomerPhotosContractFixture />
+  ) : window.uiContractFixture === 'automation-case' ? (
+    <BannerProvider>
+      <AutomationCaseContractFixture />
+    </BannerProvider>
   ) : window.uiContractFixture === 'automations' ? (
     <BannerProvider>
       <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
-    <BannerProvider>
-      <TextBlocksContractFixture />
-    </BannerProvider>
+    <TextBlocksContractFixture />
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (

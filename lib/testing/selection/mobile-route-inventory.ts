@@ -52,6 +52,7 @@ export const MANAGER_PHONE_ROUTES = [
 ] as const;
 
 export const DYNAMIC_PHONE_ROUTES = [
+  '/automationen/[caseId]',
   '/kunden/[clientId]',
   '/anfragen/[requestId]',
   '/angebote/[offerId]',

@@ -35,6 +35,7 @@ import { refusedPhoneWorkEntry } from '../../../golden/support/steps/attention';
 import {
   newPhotoLinkButton,
   newPhotoLinkDialog,
+  openPhotoCaseDeletion,
   photoCaseDeletion,
   photoCaseMenuButton,
   photoCaseReminderButton,
@@ -158,6 +159,11 @@ export const SETTINGS_OPENERS = {
     },
     layer: (page) => photoCaseDeletion(page, REMINDED_CUSTOMER),
     returnFocus: ({ page }) => photoCaseMenuButton(page, REMINDED_CUSTOMER),
+  },
+  'settings.photo-case-page-delete': {
+    trigger: ({ page }) => openPhotoCaseDeletion(page),
+    layer: (page) => page.getByRole('alertdialog', { name: /^(Anfrage von|Link für) „.+“ löschen\?$/ }),
+    returnFocus: ({ page }) => page.getByRole('button', { name: 'Weitere Aktionen', exact: true }),
   },
   'settings.delegation': {
     trigger: async ({ page }) => addDelegationButton(responsibilityCard(page, RESPONSIBILITY)),
