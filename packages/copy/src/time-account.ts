@@ -2,8 +2,8 @@ import { formatBerlin } from './berlin-labels';
 
 // The Zeitkonto's figures and states in German, in a package so that the phone app can name them alike.
 
-export function formatMinutes(minutes: number): string {
-  const sign = minutes < 0 ? '−' : minutes > 0 ? '+' : '';
+export function formatMinutes(minutes: number, { showPlus = true } = {}): string {
+  const sign = minutes < 0 ? '−' : showPlus && minutes > 0 ? '+' : '';
   const absolute = Math.abs(minutes);
   const hours = Math.floor(absolute / 60);
   const remainder = absolute % 60;

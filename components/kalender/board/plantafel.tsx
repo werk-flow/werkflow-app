@@ -24,12 +24,14 @@ import { useBoardHeaderLabels } from './board-header';
 import { useBoardAbsences } from '../board-absences-context';
 import { BoardRow, type BoardRowProps } from './board-row';
 import { BoardTeamHeader } from './board-team-header';
+import type { PhoneSelection } from './phone-week-parts';
 import { PhoneBoard } from './phone-board';
 import type { CalendarSurfaceActions } from './types';
 import { useBoardSurface } from './use-board-surface';
 import { usePlantafelModel, type PlantafelModel } from './use-plantafel-model';
 
 export type PlantafelProps = {
+  phoneSelection: PhoneSelection;
   revealToday?: boolean;
   anchorIso: string;
   todayIso: string;
@@ -50,7 +52,7 @@ export type PlantafelProps = {
   onIsolateRow: (employeeRecordId: string) => void;
   /** Clears the member, team, dispatch, conflict and search filters. */
   onResetFilters: () => void;
-  /** Phone width: every visible row renders as one day list (names per card when there is more than one row), never a cropped grid. */
+  /** Phone width: every visible row renders as one group per day, never a cropped grid. */
   phone: boolean;
 };
 
@@ -170,7 +172,14 @@ function usePlantafelView(props: PlantafelProps) {
   const clock = useClock();
   const isolateRow = useStableIsolate(props.onIsolateRow);
 
-  const model = usePlantafelModel({ ...props, nowTick, isManager: actions.isManager, collapsedTeams });
+  const model = usePlantafelModel({
+    ...props,
+    // The phone needs recorded work to rule out free days even when the totals are hidden.
+    showActualTime: props.phone || props.showActualTime,
+    nowTick,
+    isManager: actions.isManager,
+    collapsedTeams,
+  });
   const { columns, days, rowModels } = model;
   const { people } = useBoardAbsences();
 
@@ -251,7 +260,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
   const view = usePlantafelView(props);
   const { rootRef, highlightRef, model, headerLabels, handleKeyDown, collapsedTeams, setCollapsedTeams } =
     view;
-  const { columns, rowModels, jobsByRow } = model;
+  const { columns, rowModels } = model;
 
   const conflicts = model.overlaps.count;
   const conflictLabel = conflicts ? `${conflicts} ${conflicts === 1 ? 'Konflikt' : 'Konflikte'}` : null;
@@ -262,22 +271,7 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
     return (
       <>
         {model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
-        <PhoneBoard
-          overlaps={model.overlaps.rows}
-          running={model.running}
-          nowMs={view.rowView.nowMs}
-          compact={preferences.density === 'compact'}
-          columns={columns}
-          rowModels={rowModels}
-          jobsByRow={jobsByRow}
-          vacation={props.vacation}
-          sickness={props.sickness}
-          school={props.school}
-          dispatch={model.dispatch}
-          materialDemandJobIds={model.materialDemandJobIds}
-          actions={actions}
-          headerLabels={headerLabels}
-        />
+        <PhoneBoard {...props} model={model} headerLabels={headerLabels} nowMs={view.rowView.nowMs} />
       </>
     );
   }

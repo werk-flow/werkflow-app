@@ -2,25 +2,30 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-
+import { DialogLayout } from '@/components/shared/dialog-layout';
 import { useBanner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
-import { InlinePending } from '@/components/ui/inline-pending';
 import { MonthPicker } from '@/components/ui/month-picker';
 import { useServerAction } from '@/hooks/use-server-action';
 import { prepareTimePeriod } from '@/lib/time-accounts/actions';
 import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
+import { PREPARE_PERIOD } from '@/lib/time-accounts/presentation';
+
 const MONTH_FIELD_ID = 'time-period-month';
 
-/**
- * Prepares or recalculates a month and opens its detail. The refusal stays
- * beside the button.
- */
-export function TimePeriodPrepareForm({ initialMonth }: { initialMonth: string }) {
+export function TimePeriodPrepareForm({
+  initialMonth,
+  open,
+  onOpenChange,
+  unavailable,
+}: {
+  unavailable: boolean;
+  initialMonth: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const { showBanner } = useBanner();
   const [month, setMonth] = useState(initialMonth);
@@ -43,6 +48,7 @@ export function TimePeriodPrepareForm({ initialMonth }: { initialMonth: string }
         return;
       }
       showBanner({ variant: 'success', message: 'Die Periode ist vorbereitet.' });
+      onOpenChange(false);
       if (result.periodId) router.push(`/zeiterfassung/perioden/${result.periodId}`);
     } catch {
       setError(getTimeAccountFailureMessage('prepare', 'prepare_failed'));
@@ -50,17 +56,44 @@ export function TimePeriodPrepareForm({ initialMonth }: { initialMonth: string }
   };
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-2">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Monat" htmlFor={MONTH_FIELD_ID} required error={monthError} className="w-40">
-          <MonthPicker id={MONTH_FIELD_ID} value={month} onChange={setMonth} />
-        </Field>
-        <Button type="submit" disabled={isPending} aria-busy={isPending || undefined}>
-          <InlinePending active={isPending} label="Periode wird vorbereitet" />
-          Periode vorbereiten
-        </Button>
-      </div>
-      <ErrorText>{error}</ErrorText>
-    </form>
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      size="md"
+      title="Monat vorbereiten oder neu berechnen"
+      description="Jeder Kalendermonat wird vorbereitet, geprüft und dann für die Lohnabrechnung abgeschlossen."
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          onSubmit: handleSubmit,
+          error,
+          submit: {
+            label: PREPARE_PERIOD,
+            disabled: unavailable,
+            pending: isPending,
+            pendingLabel: 'Periode wird vorbereitet',
+          },
+          sections: [
+            {
+              fields: (
+                <Field density="form" label="Monat" htmlFor={MONTH_FIELD_ID} required error={monthError}>
+                  <MonthPicker
+                    id={MONTH_FIELD_ID}
+                    value={month}
+                    onChange={(value) => {
+                      setMonth(value);
+                      setMonthError(undefined);
+                      setError(null);
+                    }}
+                    disabled={isPending}
+                  />
+                </Field>
+              ),
+            },
+          ],
+        },
+      }}
+    />
   );
 }

@@ -107,3 +107,12 @@ export async function answerHeldWrite(page: Page, refusal: string | null): Promi
     answer(code);
   }, refusal);
 }
+
+/** Holds the download of the field controls, so a test sees the surface before they arrive. */
+export const holdFieldEditor = (page: Page) =>
+  page.evaluate(() => {
+    window.uiContractFieldEditor = { loads: 0, answer: null };
+  });
+export const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
+export const answerFieldEditor = (page: Page, loaded: boolean) =>
+  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);

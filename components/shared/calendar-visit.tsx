@@ -75,7 +75,7 @@ const ICON = 'size-3.5 shrink-0';
 const BOARD = 'px-2 py-1.5 leading-4';
 export function visitFrame(
   family: VisitFamily,
-  layout: 'board' | 'day' | 'line',
+  layout: 'phone' | 'board' | 'day' | 'line',
   note: boolean,
   inactive: boolean,
 ) {
@@ -86,7 +86,13 @@ export function visitFrame(
       : note
         ? 'border-dashed border-calendar-note-border bg-calendar-note text-calendar-note-foreground'
         : VISITS[family].frame,
-    layout === 'line' ? 'h-6 justify-center px-1.5' : layout === 'day' ? 'px-1.5 py-1 leading-tight' : BOARD,
+    layout === 'phone'
+      ? 'min-h-11 w-full justify-center px-3 py-2.5'
+      : layout === 'line'
+        ? 'h-6 justify-center px-1.5'
+        : layout === 'day'
+          ? 'px-1.5 py-1 leading-tight'
+          : BOARD,
   );
 }
 
@@ -176,11 +182,11 @@ export function calendarVisitTitle({
   );
 }
 
-export function calendarVisitTime(family: VisitFamily, value: ReactNode, muted: boolean) {
+export function calendarVisitTime(family: VisitFamily, value: ReactNode, muted: boolean, phone = false) {
   return (
     <span
       className={figureClass(
-        'entry',
+        phone ? 'row' : 'entry',
         cn('shrink-0 truncate', muted ? 'text-muted-foreground' : VISITS[family].ink),
       )}
     >

@@ -77,16 +77,22 @@ export function deliveryFailureAdvice(code: string | null, retryStep = ''): stri
   return [deliveryFailureSentence(code), nextStep(code, retryStep)].filter(Boolean).join(' ');
 }
 
+export type PriorEmail = Pick<DeliveryEntry, 'state' | 'recipient' | 'createdAt' | 'sentAt'>;
+
 /**
  * The newest email that went out or may have (still sending, or any attempt
  * ended without the provider's answer), so the form warns before a second
  * one; a delivery whose every attempt failed before the provider took the
  * mail never left.
  */
-export function priorEmailAdvice(entries: readonly DeliveryEntry[]): string | null {
-  const last = entries.find(
-    (entry) => entry.channel === 'email' && (entry.state !== 'failed' || entry.outcomeUnknown),
-  );
+export function priorEmailAdvice(
+  entries: readonly DeliveryEntry[],
+  earlier?: PriorEmail | null,
+): string | null {
+  const last =
+    entries.find(
+      (entry) => entry.channel === 'email' && (entry.state !== 'failed' || entry.outcomeUnknown),
+    ) ?? earlier;
   if (!last) return null;
   if (last.state !== 'sent') {
     return `Ob die E-Mail vom ${formatBerlinDateTime(last.createdAt)} an ${last.recipient ?? ''} rausging, ist unklar. Frag am besten beim Kunden nach, bevor du sie noch einmal sendest.`;
