@@ -8,7 +8,7 @@ import {
   stopSkeletonGeometry,
 } from '../../lib/testing/skeleton-geometry/recorder';
 
-for (const record of ['Bestellung', 'Zählung'])
+for (const record of ['Bestellung', 'Zählung', 'Warenkorb'])
   for (const width of [320, 375, 768, 1280, 1920])
     test(`${record} keeps its next step and record frame in place at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
@@ -23,7 +23,11 @@ for (const record of ['Bestellung', 'Zählung'])
       await expect(
         next.getByRole('heading', {
           name:
-            record === 'Bestellung' ? 'Nächster Schritt: Ware annehmen' : 'Nächster Schritt: Mengen zählen',
+            record === 'Warenkorb'
+              ? 'Nächster Schritt: Positionen prüfen'
+              : record === 'Bestellung'
+                ? 'Nächster Schritt: Ware annehmen'
+                : 'Nächster Schritt: Mengen zählen',
           exact: true,
         }),
       ).toBeVisible();
