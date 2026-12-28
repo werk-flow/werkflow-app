@@ -47,8 +47,12 @@ function fieldTargets() {
   notice.className = 'mb-4 empty:hidden';
   const history = document.createElement('div');
   history.className = 'mb-6 empty:hidden';
-  // React installs a no-op click handler on portal hosts. Only their children are controls.
-  for (const host of [action, notice, history]) host.role = 'presentation';
+  for (const host of [action, notice, history]) {
+    // React installs a no-op click handler on portal hosts. Only their children are controls.
+    host.role = 'presentation';
+    // React never owns the host itself, so the wait for hydration leaves it out.
+    host.dataset.portalHost = '';
+  }
   function place(element: HTMLElement) {
     return (parent: HTMLDivElement | null) => {
       parent?.append(element);
