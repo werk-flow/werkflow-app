@@ -30,10 +30,15 @@ const BASKETS: Partial<Record<string, typeof BASKET>> = {
   Warenkorb: BASKET,
   'Nicht bestellt': { ...BASKET, returnKind: 'warenkorb' },
   'Ohne Rückmeldung': { ...BASKET, returnKind: 'warenkorb', returnFlagMissing: true },
+  Verworfen: { ...BASKET, state: 'verworfen', returnFlagMissing: true },
 };
 const order = {
   ...ORDER,
   lines: ORDER.lines.map((line) => ({ ...line, supplierArticleNumber: 'NR-101', priceCents: 500 })),
+};
+const ORDERS: Partial<Record<string, typeof order>> = {
+  Bestellung: order,
+  'Offene Bestellung': { ...order, state: 'warenkorb' },
 };
 export function InventoryRecordLoading() {
   const [record, setRecord] = useState('Bestellung');
@@ -43,7 +48,7 @@ export function InventoryRecordLoading() {
     <BannerProvider>
       <h1>Komponentenverträge</h1>
       <Button onClick={() => setRecord('Zählung')}>Zählung</Button>
-      {Object.keys(BASKETS).map((name) => (
+      {['Offene Bestellung', ...Object.keys(BASKETS)].map((name) => (
         <Button key={name} onClick={() => setRecord(name)}>
           {name}
         </Button>
@@ -63,7 +68,7 @@ export function InventoryRecordLoading() {
             <StockCountPageSkeleton />
           )
         ) : ready ? (
-          <PurchaseOrderDetailView order={order} />
+          <PurchaseOrderDetailView order={ORDERS[record] ?? order} />
         ) : (
           <PurchaseOrderPageSkeleton />
         )}

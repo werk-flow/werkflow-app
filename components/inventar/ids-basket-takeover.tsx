@@ -166,7 +166,7 @@ function ClosedBasket({ orderId }: { orderId: string | null }) {
   ) : (
     <EmptyState
       title="Kein Warenkorb mehr offen"
-      reason="Er wurde verworfen, ohne Bestellung. Öffne den Shop erneut, wenn du doch bestellen willst."
+      reason="Er wurde in WerkFlow verworfen. Was du im Shop bestellt hast, bleibt dort bestellt."
       action={
         <Button variant="outline" asChild>
           <Link href={PURCHASE_ORDERS_CRUMB.href}>Zu den Bestellungen</Link>

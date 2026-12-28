@@ -52,3 +52,17 @@ for (const record of ['Bestellung', 'Zählung', ...Object.keys(BASKET_STATES)])
         ),
       ).toEqual([]);
     });
+
+/** After the takeover the order page is the only place left that says whether the shop ordered. */
+for (const [record, words, never] of [
+  ['Offene Bestellung', ['Bestellung nicht bestätigt', 'Frag beim Großhändler nach'], 'Noch nicht bestellt'],
+  ['Verworfen', ['Was du im Shop bestellt hast, bleibt dort bestellt.'], 'ohne Bestellung'],
+] as const)
+  test(`${record} never claims that the shop did not order`, async ({ page }) => {
+    await openContractFixture(page, 'inventory-record-loading', { stylesheet: true });
+    await page.getByRole('button', { name: record, exact: true }).click();
+    await page.getByRole('button', { name: 'Anzeigen', exact: true }).click();
+    const main = page.getByRole('main');
+    for (const text of words) await expect(main.getByText(text)).toBeVisible();
+    await expect(main.getByText(never)).toHaveCount(0);
+  });
