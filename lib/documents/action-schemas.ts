@@ -110,7 +110,9 @@ export const uploadFileSchema = z.object({
   mimeType: z.string().max(255).nullable().optional(),
 });
 
-export const createDocumentUploadTicketInputSchema = documentUploadTargetSchema.and(uploadFileSchema);
+export const createDocumentUploadTicketInputSchema = documentUploadTargetSchema.and(
+  uploadFileSchema.extend({ expectedOrganizationId: uuidSchema.optional() }),
+);
 export type CreateDocumentUploadTicketInput = z.input<typeof createDocumentUploadTicketInputSchema>;
 
 export const finalizeDocumentUploadInputSchema = documentUploadTargetSchema.and(

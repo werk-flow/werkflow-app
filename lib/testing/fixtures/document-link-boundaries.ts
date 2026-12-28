@@ -132,3 +132,9 @@ assert.deepEqual(
   ]),
   [['update_document_links', ORGANIZATION_A, invoiceOriginalId, [ownJobId]]],
 );
+
+world.rpc = () => ({ data: null, error: { message: 'document_is_supplier_invoice' } });
+assert.deepEqual(await updateDocumentLinks({ documentId: ownDocumentId, addJobIds: [ownJobId] }), {
+  success: false,
+  error: 'document_is_supplier_invoice',
+});
