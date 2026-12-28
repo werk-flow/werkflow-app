@@ -64,7 +64,7 @@ function useReviewForm(props: {
   assign: boolean;
   close: () => void;
 }) {
-  const { snapshot, organizationId, assign, close, shownVersion } = props;
+  const { snapshot, organizationId, assign, close, shownVersion, setBusy } = props;
   const { record } = snapshot;
   const [initial] = useState(() => invoiceFields(snapshot, assign));
   const { draft, edited, edit } = useFormDraft(() => initial);
@@ -76,11 +76,7 @@ function useReviewForm(props: {
   useEffect(() => {
     if (targetVersion && shownVersion >= targetVersion) close();
   }, [targetVersion, shownVersion, close]);
-  const { setBusy } = props;
-  useLayoutEffect(() => {
-    setBusy(edited || isPending);
-    return () => setBusy(false);
-  }, [edited, isPending, setBusy]);
+  useLayoutEffect(() => setBusy(edited || isPending), [edited, isPending, setBusy]);
   const [attemptKey] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<ReviewErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +130,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
   const review = useReviewForm(props);
   const { draft, change, save, cancel, errors, error, isPending, current, matches } = review;
   const override = matches.length > 0;
+  const canCancel = snapshot.record.values || review.edited;
   const form: EmbeddedFormState = {
     kind: 'ready',
     onSubmit: () => void save(),
@@ -178,10 +175,7 @@ export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
       {assign ? (
         <InvoiceSupplierDialog values={snapshot.record.values} close={cancel} form={form} />
       ) : (
-        <FormLayout
-          state={form}
-          {...((snapshot.record.values || review.edited) && { cancel: () => cancel() })}
-        />
+        <FormLayout state={form} {...(canCancel && { cancel: () => cancel() })} />
       )}
       {review.question}
     </>

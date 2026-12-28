@@ -47,6 +47,7 @@ export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string
   if (!open && allowed && !record.values) setOpen({ snapshot: shown, assign: false });
   if (open && !busy && (!allowed || (scan && open.snapshot.record.version !== record.version))) setOpen(null);
   function close() {
+    setBusy(false);
     setOpen(null);
     reset();
   }
@@ -61,14 +62,8 @@ export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string
   const step = allowed
     ? invoiceReviewStep(record, editing, correct, () => setOpen({ snapshot: shown, assign: true }))
     : null;
-  const editor = open && (
-    <InvoiceValuesForm
-      key={generation}
-      {...open}
-      {...{ organizationId, setBusy, close }}
-      shownVersion={record.version}
-    />
-  );
+  const props = { organizationId, setBusy, close, shownVersion: record.version };
+  const editor = open && <InvoiceValuesForm key={generation} {...open} {...props} />;
   return {
     busy,
     step,

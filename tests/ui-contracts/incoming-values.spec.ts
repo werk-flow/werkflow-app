@@ -15,18 +15,21 @@ async function mount(page: Page, mode: 'standard' | 'pdf-scan' | 'mismatch', wid
   }[mode];
   await openContractFixture(page, 'incoming-record', { stylesheet: true, extraCss: appFonts(), heading });
 }
+const clearCheck = 'Beträge passen zusammen, keine doppelte Rechnung gefunden.';
 const writes = (page: Page) => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
 
-async function refreshInvoice(page: Page) {
-  await page.evaluate(() => {
+async function refreshInvoice(page: Page, hidden?: boolean) {
+  await page.evaluate((value) => {
+    if (value !== undefined) window.invoiceHidden = value;
     window.recordMode = 'clean';
     window.invoiceRevision = 3;
-    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
-  });
+    if (value !== undefined) window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    else window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+  }, hidden);
 }
 
-for (const result of [null, 'stale_version'] as const)
-  test('a scan waits for refreshed values after ' + (result ? 'discard' : 'save'), async ({ page }) => {
+for (const scenario of ['save', 'discard', 'return to a stale draft'])
+  test('a scan waits for refreshed values after ' + scenario, async ({ page }) => {
     await mount(page, 'pdf-scan', 375);
     const font = (name: string) =>
       page.getByRole('heading', { name, exact: true }).evaluate((el) => getComputedStyle(el).font);
@@ -52,8 +55,18 @@ for (const result of [null, 'stale_version'] as const)
     await page.getByRole('button', { name: 'Übernehmen' }).click();
     await form.getByText('Werte speichern').click();
     await expectHeldWrite(page, 'review');
-    await answerHeldWrite(page, result);
-    if (result) {
+    await answerHeldWrite(page, scenario === 'save' ? null : 'stale_version');
+    if (scenario === 'return to a stale draft') {
+      await expect(form.getByText('Neu-3')).toBeVisible();
+      await refreshInvoice(page);
+      await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
+      await refreshInvoice(page, true);
+      await expect(number).toBeHidden();
+      await refreshInvoice(page, false);
+      await expect(number).toHaveValue('E-1');
+      return;
+    }
+    if (scenario === 'discard') {
       await form.getByText('Neue Fassung öffnen').click();
       await page.getByRole('alertdialog').getByText('Verwerfen und öffnen').click();
     } else await expect(page.getByRole('alert').getByText('Werte gespeichert.')).toBeVisible();
@@ -71,16 +84,13 @@ test('a retry keeps edits, version and key across resizes and shows the new vers
   await expect(number).toHaveValue('NL-204518');
   await number.fill('E-2');
   await refreshInvoice(page);
-  await expect(
-    page.getByRole('main').getByText('Beträge passen zusammen, keine doppelte Rechnung gefunden.'),
-  ).toBeVisible();
+  await expect(page.getByRole('main').getByText(clearCheck)).toBeVisible();
   await expect(number).toHaveValue('E-2');
   const save = page.getByRole('button', { name: 'Werte speichern' });
   await save.click();
   await expectHeldWrite(page, 'review');
-  await expect(
-    page.getByRole('button', { name: /Freigeben|Weitere Aktionen|Skonto bis bearbeiten/ }),
-  ).toHaveCount(0);
+  const competing = /Freigeben|Weitere Aktionen|Skonto bis bearbeiten/;
+  await expect(page.getByRole('button', { name: competing })).toHaveCount(0);
   await expect(save).toHaveAttribute('aria-busy', 'true');
   await answerHeldWrite(page, 'save_failed');
   for (const width of [375, 1280]) {
