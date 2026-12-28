@@ -1722,7 +1722,7 @@ describe('the change of organization', () => {
       for (const outdated of [false, true]) {
         const { message, propose } = leavingWords('signOut', { ...question, outdated });
         expect(message).toContain('keinen Zugriff mehr');
-        expect(message).toContain('Büro dieser Organisation');
+        expect(message).toEndWith('Kläre sie mit dem jeweiligen Büro.');
         expect(message).not.toContain('Wechsle');
         expect(propose).toBeNull();
       }
@@ -1853,6 +1853,29 @@ test('sign-out asks again when a new photo replaces a registered one at the same
   expect(asked).toEqual([work, work]);
   expect(left).toBe(false);
   expect(session.state().status).toBe('signedIn');
+});
+
+test('handover directs time and a report from two former organizations to their respective offices', async () => {
+  const { server, client, reportStore, leaves, questions } = await leavingPhone('stay');
+  const me = meOf(ANNA, OTHER_ORGANIZATION);
+  server.me = () => Response.json({ ...me, memberships: me.memberships.slice(1) });
+  expect(await client.chooseOrganization(OTHER_ORGANIZATION)).toBe('chosen');
+  await reportStore.write(
+    { ...anna, organizationId: crypto.randomUUID() },
+    {
+      reportId: REPORT,
+      jobId: REPORT,
+      form: newReportForm(REPORT, 'Auftrag 1', new Date(0), null),
+    },
+  );
+  expect(await leaves()).toBe(false);
+  const [question] = questions;
+  if (!question) throw new Error('Missing handover question.');
+  expect(leavingWords('handOver', question)).toMatchObject({
+    message:
+      'Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch Zeiten und Arbeitsnachweise. Kläre sie mit dem jeweiligen Büro.',
+    propose: null,
+  });
 });
 
 test('a replacement in a lost organization needs fresh consent even at the same count', async () => {

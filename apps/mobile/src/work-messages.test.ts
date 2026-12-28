@@ -23,7 +23,7 @@ const words = (work: UnsentCount[], state: { outdated?: boolean; tried?: boolean
 };
 const lost = (kind: WorkKind): UnsentCount => ({ ...waits(kind, 0), lostAccess: 1 });
 const office = (what: string) =>
-  `Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch ${what}. Kläre sie mit dem Büro dieser Organisation.`;
+  `Für eine oder mehrere Organisationen, auf die du keinen Zugriff mehr hast, warten noch ${what}. Kläre sie mit dem jeweiligen Büro.`;
 const LATER = 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
 const STAY =
   'Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, solange du abgemeldet bist.';
