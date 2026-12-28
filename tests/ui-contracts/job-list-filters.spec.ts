@@ -317,7 +317,9 @@ test('other list toolbars keep their tabs and search fields usable at 768 px', a
   await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
 
   const invoices = page.getByRole('textbox', { name: 'Rechnungen durchsuchen' });
-  const status = page.getByRole('button', { name: 'Status: Alle', exact: true });
+  const status = page
+    .getByRole('region', { name: 'Rechnungsliste' })
+    .getByRole('button', { name: 'Status: Alle', exact: true });
   await expect(invoices).toBeInViewport({ ratio: 1 });
   await expect(status).toBeInViewport({ ratio: 1 });
   const searchBox = await invoices.boundingBox();
@@ -328,7 +330,9 @@ test('other list toolbars keep their tabs and search fields usable at 768 px', a
   const below = button.y >= searchBox.y + searchBox.height;
   expect(beside || below).toBe(true);
 
-  // The offer list has a status select beside search.
-  await expect(page.getByRole('combobox', { name: 'Status' })).toBeInViewport({ ratio: 1 });
+  // The offer list has its status and customer filters beside search.
+  const offers = page.getByRole('region', { name: 'Angebotsliste' });
+  for (const name of [/^Status/, /^Kunde/])
+    await expect(offers.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

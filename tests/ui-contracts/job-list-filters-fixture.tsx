@@ -99,14 +99,27 @@ export function OtherListToolbars() {
           results={results}
           detail={undefined}
         />
-        <PageActionProvider>
-          <InvoicesContent
-            isAdmin={false}
-            query={parseInvoiceListQuery({})}
-            page={{ entries: [], total: 0, hasAnyInvoice: false, waitingCount: 0 }}
-          />
-          <OffersContent entries={[]} total={0} hasAnyOffer={false} query={parseOfferListQuery({})} />
-        </PageActionProvider>
+        <OrganizationProvider
+          initialMemberships={[]}
+          initialActiveOrgId={null}
+          initialActiveOrgCookieNeedsSync={false}
+        >
+          <PageActionProvider>
+            <section aria-label="Rechnungsliste">
+              <InvoicesContent
+                isAdmin={false}
+                query={parseInvoiceListQuery({})}
+                page={{ entries: [], total: 0, hasAnyInvoice: false, waitingCount: 0 }}
+              />
+            </section>
+            <section aria-label="Angebotsliste">
+              <OffersContent
+                page={{ entries: [], total: 0, hasAnyOffer: false }}
+                query={parseOfferListQuery({})}
+              />
+            </section>
+          </PageActionProvider>
+        </OrganizationProvider>
       </main>
     </BannerProvider>
   );

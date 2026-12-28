@@ -1,5 +1,6 @@
 import { WORK_EXECUTION_LABELS, type WorkExecutionState } from '@/lib/work-lifecycle/types';
 import {
+  effectiveProjectStatus,
   getJobDisplayTitle,
   getProjectDisplayTitle,
   projectStatusByJobs,
@@ -30,6 +31,7 @@ export const UNIFIED_STATUS_LABELS: Record<UnifiedStatus, string> = {
  * Map a Job's status to the abstract unified status used for filtering.
  */
 function getJobUnifiedStatus(job: Pick<Job, 'status' | 'executionState'>): UnifiedStatus {
+  if (job.executionState === 'cancelled') return 'cancelled';
   if (job.status === 'geparkt') return 'parked';
   if (job.executionState) return job.executionState;
   switch (job.status) {
@@ -48,9 +50,10 @@ function getJobUnifiedStatus(job: Pick<Job, 'status' | 'executionState'>): Unifi
  * Map a ProjectWithDetails' effective status to the abstract unified status.
  */
 function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
-  if (project.statusOverride === 'geparkt') return 'parked';
-  if (project.executionStateOverride) return project.executionStateOverride;
-  const effective = project.statusOverride ?? projectStatusByJobs(project);
+  const ownState = project.executionStateOverride;
+  if (ownState === 'cancelled') return ownState;
+  if (ownState) return project.statusOverride === 'geparkt' ? 'parked' : ownState;
+  const effective = effectiveProjectStatus(project.statusOverride, projectStatusByJobs(project));
   switch (effective) {
     case 'nicht_begonnen':
       return 'not_started';
@@ -60,8 +63,9 @@ function getProjectUnifiedStatus(project: ProjectWithDetails): UnifiedStatus {
       return 'execution_complete';
     case 'geparkt':
       return 'parked';
+    case 'interrupted':
     case 'cancelled':
-      return 'cancelled';
+      return effective;
     default:
       throw new Error(`Unexpected project status: ${String(effective)}`);
   }
@@ -243,6 +247,7 @@ const STATUS_SORT_ORDER: Record<string, number> = {
   nicht_bearbeitet: 0,
   nicht_begonnen: 0,
   in_bearbeitung: 1,
+  interrupted: 1,
   fertig: 2,
   abgeschlossen: 2,
   cancelled: 2,

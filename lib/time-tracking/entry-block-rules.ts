@@ -93,22 +93,26 @@ export function removesOnlyWholeBreaks(
   const inOrder = sortTimeEntries(recorded.filter(countsAsTime));
   const removed = new Set(removedIds);
   const closing = new Set(changes.flatMap(({ id, entryType }) => (entryType === 'clock_out' ? [id] : [])));
+  // Moving an existing clock-out is not a conversion. Every other closing
+  // must clear the job and match the end of a break removed below.
+  for (const entry of recorded) if (entry.entryType === 'clock_out') closing.delete(entry.id);
+  if (changes.some(({ id, jobId }) => closing.has(id) && jobId !== null)) return false;
   // The break end that starts the next block never goes, nor becomes the end of the one before. A start
   // still to come hides the block that runs now, so the day counts both as a whole and until now.
   const untilNow = getEffectiveTimeEntries(recorded, { referenceDate: now });
   const blocks = [...splitIntoBlocks(inOrder), ...splitIntoBlocks(untilNow)];
   const blockStarts = new Set(blocks.map(({ startEntry }) => startEntry.id));
-  if (!closing.isDisjointFrom(blockStarts)) return false;
   const inWholeBreaks = inOrder.flatMap((breakStart) => {
     if (breakStart.entryType !== 'break_start' || !removed.has(breakStart.id)) return [];
     const end = nextOnDay(inOrder, breakStart);
     if (!end) return entryBusinessDate(breakStart) === formatBerlinLocalDate(now) ? [breakStart.id] : [];
     if (end.entryType === 'clock_out') return [breakStart.id];
     if (end.entryType !== 'break_end' || blockStarts.has(end.id)) return [];
-    return closing.has(end.id) ? [breakStart.id] : [breakStart.id, end.id];
+    if (!closing.delete(end.id)) return [breakStart.id, end.id];
+    return blocks.some(({ endEntry }) => endEntry?.id === end.id) ? [breakStart.id] : [];
   });
   // Every removed entry belongs to such a break, and every such break goes whole.
-  return removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
+  return closing.size === 0 && removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
 }
 
 /** What deletes one block: the entries that go, and the ones another block needs, with their new type. */
