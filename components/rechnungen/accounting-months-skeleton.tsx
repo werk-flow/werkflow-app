@@ -5,10 +5,8 @@ import { ListResultSkeleton } from '@/components/shared/list-result-frame';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
 import { Table, TableBody } from '@/components/ui/table';
-import { TextLink } from '@/components/ui/text-link';
 import { ACCOUNTING_MONTHS_HEAD } from './invoice-area';
 
-export const ACCOUNTING_SETTINGS = '/einstellungen/buchhaltung';
 export const OPEN_CHANGE_LABEL = 'Änderung offener Posten';
 
 const columns: readonly SkeletonColumn[] = [
@@ -48,10 +46,11 @@ export function AccountingMonthsTable({ children }: { children: ReactNode }) {
   );
 }
 
-export function AccountingSettingsNote() {
+// The loading view names the settings without a link: a change of company can show it to a role that may not open them.
+export function AccountingSettingsNote({ settings }: { settings: ReactNode }) {
   return (
     <p className="mt-6 text-action text-muted-foreground">
-      Konten und Debitorennummern stehen in den <TextLink href={ACCOUNTING_SETTINGS}>Einstellungen</TextLink>.
+      Konten und Debitorennummern stehen in den {settings}.
     </p>
   );
 }
@@ -67,7 +66,7 @@ function AccountingMonthsSkeleton() {
               {Array.from({ length: LOADING_ROWS }, (_, index) => (
                 <ListResultSkeleton
                   key={index}
-                  status={<span className="h-[22px] w-24" />}
+                  status={<span className="h-5.5 w-24" />}
                   meta={
                     <>
                       <span className="h-4 w-full" />
@@ -83,7 +82,7 @@ function AccountingMonthsSkeleton() {
           </div>
         ),
       }}
-      sections={<AccountingSettingsNote />}
+      sections={<AccountingSettingsNote settings="Einstellungen" />}
     />
   );
 }

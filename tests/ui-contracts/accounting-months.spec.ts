@@ -189,6 +189,7 @@ for (const width of [375, 1280]) {
     const loaded = await noteTop();
     await change(page, 'loading');
     await expect(page.getByRole('status', { name: 'Übergaben werden geladen' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Einstellungen' })).toHaveCount(0);
     // The loading-frame rounds allow the same 8 px.
     expect(Math.abs((await noteTop()) - loaded), 'the note moved').toBeLessThanOrEqual(8);
   });
