@@ -62,6 +62,7 @@ async function readWorkArtifactAttentionTargets(
   ];
   // Managers see every target; others need an assignment on the artifacts' jobs or projects only.
   const noAssignments = { data: [], error: null };
+  const failedTarget = (error: unknown) => ({ data: [], error: error ?? new Error('Target read failed') });
   const [jobsResult, projectsResult, jobAssignmentsResult, projectAssignmentsResult] = await Promise.all([
     readInBatches(jobIds, (batch) =>
       admin
@@ -71,14 +72,14 @@ async function readWorkArtifactAttentionTargets(
         )
         .eq('organization_id', context.orgId)
         .in('id', [...batch]),
-    ),
+    ).catch(failedTarget),
     readInBatches(projectIds, (batch) =>
       admin
         .from('projects')
         .select('id, name, description, project_number')
         .eq('organization_id', context.orgId)
         .in('id', [...batch]),
-    ),
+    ).catch(failedTarget),
     isManager
       ? noAssignments
       : readInBatches(jobIds, (batch) =>
@@ -88,7 +89,7 @@ async function readWorkArtifactAttentionTargets(
             .eq('organization_id', context.orgId)
             .eq('user_id', context.userId)
             .in('job_id', [...batch]),
-        ),
+        ).catch(failedTarget),
     isManager
       ? noAssignments
       : readInBatches(projectIds, (batch) =>
@@ -105,16 +106,15 @@ async function readWorkArtifactAttentionTargets(
                 .range(from, to),
             LIST_ROW_CAP,
           ),
-        ),
+        ).catch(failedTarget),
   ]);
-  const failure =
-    jobsResult.error ?? projectsResult.error ?? jobAssignmentsResult.error ?? projectAssignmentsResult.error;
-  if (failure) {
-    logError('Failed to load work artifact attention targets', failure);
-    return null;
-  }
+  const jobError = jobsResult.error ?? jobAssignmentsResult.error;
+  const projectError = projectsResult.error ?? projectAssignmentsResult.error;
+  if (jobError || projectError)
+    logError('Failed to load work artifact attention targets', jobError ?? projectError);
 
   return {
+    unavailable: (row: WorkArtifactAttentionRow) => (row.job_id ? jobError : projectError) !== null,
     jobs: new Map((jobsResult.data ?? []).map((job) => [job.id, job])),
     projects: new Map((projectsResult.data ?? []).map((project) => [project.id, project])),
     assignedJobIds: new Set((jobAssignmentsResult.data ?? []).map((assignment) => assignment.job_id)),
@@ -179,7 +179,7 @@ function toWorkArtifactTasks(
   const tasks: AttentionTask[] = [];
 
   for (const artifact of artifacts) {
-    if (!artifact.current_revision_id) continue;
+    if (!artifact.current_revision_id || targets.unavailable(artifact)) continue;
     const revision = revisions.get(artifact.current_revision_id);
     // A coworker's internal draft yields no task, as its detail readers refuse it.
     if (!revision || isHiddenCoworkerDraft(context, artifact, revision)) continue;
@@ -341,9 +341,12 @@ export async function deriveWorkArtifactTasks(
     first.approvals && artifacts.some((row) => row.status === 'submitted')
       ? loadResponsibilityRuntimeState(context.orgId).catch(failedWorkRead)
       : ('none' as const),
-    readWorkArtifactTaskFacts(admin, context, isManager, artifacts),
+    readWorkArtifactTaskFacts(admin, context, isManager, artifacts).catch(failedWorkRead),
   ]);
-  if (!facts) return { tasks: [], failed: true };
+  const unavailable = facts?.targets.unavailable ?? (() => true);
+  if (waitingArtifacts?.some(unavailable)) missingSets.push('artifacts');
+  if (due?.some(unavailable)) missingSets.push('due_defects');
+  if (!facts) return { tasks: [], failed: true, missingSets };
   const holdersFor = responsibilities && responsibilities !== 'none' ? reviewHolders(responsibilities) : null;
   const holdersByRevision = new Map<string, ReviewHolders>(
     facts.revisions.map(({ id, created_by }) => [id, holdersFor ? holdersFor(created_by) : []]),
@@ -423,7 +426,6 @@ async function readWorkArtifactTaskFacts(
     readWorkArtifactAttentionTargets(admin, context, isManager, artifacts),
     readLeadScopeForReview(context, artifacts),
   ]);
-  if (!targets) return null;
   return { revisions: revisionsResult.data ?? [], targets, leadScope };
 }
 
