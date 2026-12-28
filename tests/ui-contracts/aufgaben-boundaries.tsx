@@ -17,7 +17,7 @@ declare global {
       /** Answers the held overview read; null until the page asked for it. */
       releaseOverview: (() => void) | null;
     };
-    /** What the overview read answers at once. Without it, the read waits for `releaseOverview` and is empty. */
+    /** What the overview read answers at once. Without it, the read waits for `releaseOverview` and uses the answer then, empty by default. */
     uiContractAttentionRead?: {
       rejectRead: boolean;
       tasks: AttentionTask[];
@@ -46,7 +46,7 @@ export async function readAttentionOverviewContract(): Promise<
   await new Promise<void>((resolve) => {
     window.uiContractAufgaben.releaseOverview = resolve;
   });
-  return { success: true, overview: EMPTY_OVERVIEW };
+  return { success: true, overview: { ...EMPTY_OVERVIEW, ...window.uiContractAttentionRead } };
 }
 
 let badge = { approvalsCount: 0 };
