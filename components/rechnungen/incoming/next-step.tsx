@@ -238,7 +238,7 @@ export function useInvoiceDecision(
   const pay =
     record.state === 'approved' && !(saved?.decision === 'approve' && saved.version === record.version);
   const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
-  const menu = record.state === 'to_check' ? [] : [command('reopen')];
+  const menu = record.state !== 'to_check' && payments.canReopen ? [command('reopen')] : [];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {

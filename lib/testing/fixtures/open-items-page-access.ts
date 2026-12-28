@@ -295,6 +295,7 @@ for (const role of ['admin', 'buero'] as const) {
           refunded_cents: 0,
           reduction_cents: 0,
           facts: [],
+          set_off_cents: 0,
           set_offs: [],
         },
         error: null,
@@ -335,6 +336,16 @@ for (const role of ['admin', 'buero'] as const) {
   refreshed.length = 0;
   assert.deepEqual(await reverseInvoicePayment(supplierUndo), { success: true });
   assert.deepEqual(refreshed, ['/rechnungen/offene-posten', supplierPath]);
+  world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'attempt_changed' } });
+  for (const write of [
+    () => recordOpenItemPayment({ ...payment, side: 'supplier' }),
+    () => reverseInvoicePayment(supplierUndo),
+    () => setOffCredit(offset),
+  ]) {
+    refreshed.length = 0;
+    assert.deepEqual(await write(), { success: false, error: 'attempt_changed' });
+    assert.deepEqual(refreshed.slice(0, 2), ['/rechnungen/offene-posten', supplierPath]);
+  }
   for (const error of ['supplier_invoice_not_payable', 'open_amount_changed', 'set_off_exceeds_open']) {
     world.rpc = () => ({ data: null, error: { code: 'P0001', message: error } });
     refreshed.length = 0;

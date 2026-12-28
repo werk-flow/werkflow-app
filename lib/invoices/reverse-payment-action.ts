@@ -52,7 +52,11 @@ export async function reverseInvoicePayment(rawInput: z.input<typeof reversal>):
       p_reason: reason,
     });
     const saved = !error && uuidSchema.safeParse(data).success;
-    if (saved || error?.message === 'payment_not_reversible') {
+    if (
+      saved ||
+      (supplier && error?.message === 'attempt_changed') ||
+      error?.message === 'payment_not_reversible'
+    ) {
       revalidatePath('/rechnungen/offene-posten');
       revalidatePath(supplier ? incomingRecordHref(invoiceId) : '/rechnungen/' + invoiceId);
     }

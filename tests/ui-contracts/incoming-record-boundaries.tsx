@@ -19,17 +19,6 @@ type ComparisonCase = 'unknown' | 'shared' | 'incompatible' | 'reference' | 'man
 declare global {
   interface Window {
     comparisonMode?: ComparisonState | ComparisonCase;
-    offsetCount?: number;
-    paymentMode?:
-      | 'loading'
-      | 'failed'
-      | 'credit'
-      | 'refund'
-      | 'refunded'
-      | 'partial'
-      | 'paid'
-      | 'offset'
-      | 'open';
     invoiceHidden?: boolean;
     invoiceRevision?: number;
     invoiceState?: InvoiceRecord['state'];
@@ -477,8 +466,9 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
             },
           ]
         : [],
+    setOffCents: mode === 'offset' ? 21420 : 0,
     offsets:
-      mode === 'offset'
+      mode === 'offset' || mode === 'offset-undone'
         ? [
             {
               id: other,
@@ -494,5 +484,8 @@ function paymentAnswer(invoice: InvoiceRecord): Promise<SupplierPayments | null>
           ]
         : [],
   };
+  const original = balance.offsets[0];
+  if (mode === 'offset-undone' && original)
+    balance.offsets.unshift({ ...original, id, reverses_id: original.id, reason: 'Falsche Rechnung' });
   return Promise.resolve(balance);
 }

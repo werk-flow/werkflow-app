@@ -32,16 +32,20 @@ import {
 import type { SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
 
 type Choices = Awaited<ReturnType<typeof listSetOffInvoices>>;
-type Opened = { item: OpenItem; choices?: Choices | null };
+type Opened = { item: OpenItem; choices?: Choices | null; openingKey: string };
 export function useOpenItemDialog() {
   const [opened, setOpened] = useState<Opened | null>(null);
   const onClose = () => setOpened(null);
-  function open(item: OpenItem, offset = item.setOffInvoiceCount > 0) {
-    const snapshot: Opened = offset ? { item, choices: null } : { item };
+  function open(
+    item: OpenItem,
+    offset = item.setOffInvoiceCount > 0,
+    openingKey: string = crypto.randomUUID(),
+  ) {
+    const snapshot: Opened = { item, openingKey, choices: offset ? null : undefined };
     setOpened(snapshot);
     if (!offset) return;
     const show = (choices: Choices) =>
-      setOpened((current) => (current === snapshot ? { item, choices } : current));
+      setOpened((current) => (current === snapshot ? { ...snapshot, choices } : current));
     void listSetOffInvoices(item.id).then(show, () => show({ success: false, error: 'load_failed' }));
   }
   return {
@@ -49,14 +53,15 @@ export function useOpenItemDialog() {
     dialog:
       opened &&
       (opened.choices === undefined ? (
-        <PaymentDialog item={opened.item} onClose={onClose} />
+        <PaymentDialog item={opened.item} openingKey={opened.openingKey} onClose={onClose} />
       ) : (
         <OffsetDialog
           item={opened.item}
           choices={opened.choices}
-          retry={() => open(opened.item)}
+          openingKey={opened.openingKey}
+          retry={() => open(opened.item, true, opened.openingKey)}
           onClose={onClose}
-          onRefund={() => open(opened.item, false)}
+          onRefund={() => open(opened.item, false, opened.openingKey)}
         />
       )),
   };
@@ -80,10 +85,10 @@ const offsetFailures = {
   set_off_exceeds_open: failures.set_off_exceeds_open + ' Öffne den Posten erneut und prüfe den Betrag.',
 };
 
-function useOffsetForm({ item, onClose, choices: data, retry }: OffsetProps): EmbeddedFormState {
+function useOffsetForm({ item, onClose, openingKey, choices: data, retry }: OffsetProps): EmbeddedFormState {
   const { draft, edit } = useFormDraft(() => ({ invoiceId: '', amount: '' }));
   const [attempted, attempt] = useState(false);
-  const { save, attemptKey, error, pending } = usePaymentSave(onClose, offsetFailures);
+  const { save, attemptKey, error, pending } = usePaymentSave(onClose, offsetFailures, openingKey);
   if (data && !data.success)
     return {
       kind: 'failed',
@@ -119,10 +124,7 @@ function useOffsetForm({ item, onClose, choices: data, retry }: OffsetProps): Em
         invoiceId: invoice.supplier_invoice_id,
         amountCents: amount,
       };
-      save(
-        () => setOffCredit({ ...payload, attemptKey: attemptKey(payload) }),
-        'Die Gutschrift ist verrechnet.',
-      );
+      save(() => setOffCredit({ ...payload, attemptKey }), 'Die Gutschrift ist verrechnet.');
     },
     sections: [
       {

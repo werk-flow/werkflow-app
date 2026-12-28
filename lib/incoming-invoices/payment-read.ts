@@ -27,9 +27,14 @@ const offset = z.object({
   reverses_id: uuidSchema.nullable(),
   reason: z.string().nullable(),
 });
-const detail = z.object({ state: z.literal('approved'), set_offs: z.array(offset) });
+const detail = z.object({
+  state: z.literal('approved'),
+  set_off_cents: z.number().int().nonnegative(),
+  set_offs: z.array(offset),
+});
 export type SupplierPayments = InvoicePayments & {
   offsets: z.output<typeof offset>[];
+  setOffCents: number;
   setOffInvoiceCount: number;
 };
 
@@ -67,11 +72,16 @@ export async function readSupplierPayments(invoiceId: string): Promise<SupplierP
       p_supplier_invoice_id: id.data,
     });
     if (error) throw error;
-    const { set_offs } = detail.parse(data);
+    const { set_offs, set_off_cents } = detail.parse(data);
     const balance = invoicePaymentsOf(data, id.data, 'supplier');
     const choices =
       balance.creditCents && balance.owedCents < 0 ? await readSetOffChoices(userId, orgId, id.data) : [];
-    return { ...balance, offsets: set_offs.reverse(), setOffInvoiceCount: choices.length };
+    return {
+      ...balance,
+      offsets: set_offs.reverse(),
+      setOffCents: set_off_cents,
+      setOffInvoiceCount: choices.length,
+    };
   } catch (error) {
     logError('supplier payment read failed', error);
     return null;

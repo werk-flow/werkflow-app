@@ -54,7 +54,7 @@ export const failures = {
     'Prüfe deine Eingaben. Du kannst höchstens den Rechnungsbetrag als Skonto oder Nachlass abziehen.',
 };
 
-export type PaymentProps = { item: OpenItem; onClose: () => void };
+export type PaymentProps = { item: OpenItem; openingKey?: string; onClose: () => void };
 export function paymentTitle(item: OpenItem) {
   return item.creditCents > 0 ? 'Erstattung erfassen' : 'Zahlung erfassen';
 }
@@ -70,19 +70,17 @@ export function parsePaymentAmount(text: string) {
 }
 export const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
 
-export function usePaymentSave(onClose: () => void, messages: Readonly<Record<string, string>> = failures) {
+export function usePaymentSave(
+  onClose: () => void,
+  messages: Readonly<Record<string, string>> = failures,
+  openingKey?: string,
+) {
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
-  // Keep each supplier retry with its exact payload, even after an intervening edit.
-  // Customer dialogs keep their single key across all edits.
-  const [attempts] = useState(() => new Map<string, string>());
-  function attemptKey(payload?: object) {
-    const body = JSON.stringify(payload ?? null);
-    const key = attempts.get(body) ?? crypto.randomUUID();
-    attempts.set(body, key);
-    return key;
-  }
+  // One key per opening. A refusal rolls the claim back. After an uncertain answer even a changed
+  // amount must not cause a second payment if the first press already succeeded.
+  const [attemptKey] = useState(() => openingKey ?? crypto.randomUUID());
   function save(write: () => Promise<ActionResult>, message: string) {
     void run(async () => {
       setError(null);
@@ -143,7 +141,7 @@ function usePayment(props: PaymentProps) {
     }),
   );
   const [attempted, attempt] = useState(false);
-  const { save, attemptKey, error, pending } = usePaymentSave(onClose);
+  const { save, attemptKey, error, pending } = usePaymentSave(onClose, failures, props.openingKey);
   const amount = parsePaymentAmount(draft.amount);
   const { kind, description: terms, rest } = restOf(item, amount ?? 0, draft.day, draft.choice);
   const canReduce = Boolean(amount && !refund && rest > 0 && rest <= item.reducibleCents);
@@ -161,18 +159,15 @@ function usePayment(props: PaymentProps) {
       canReduce && kind !== 'payment'
         ? { kind, expectedOpenCents: balance, reason: draft.reason }
         : { kind: refund ? ('refund' as const) : ('payment' as const) };
-    const payload = {
-      invoiceId: item.id,
-      side,
-      amountCents: amount,
-      day: draft.day,
-      ...action,
-    } satisfies Omit<Parameters<typeof recordOpenItemPayment>[0], 'attemptKey'>;
     save(
       () =>
         recordOpenItemPayment({
-          ...payload,
-          attemptKey: attemptKey(side === 'supplier' ? payload : undefined),
+          attemptKey,
+          invoiceId: item.id,
+          side,
+          amountCents: amount,
+          day: draft.day,
+          ...action,
         }),
       refund ? 'Die Erstattung ist erfasst.' : 'Die Zahlung ist erfasst.',
     );

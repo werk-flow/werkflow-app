@@ -47,12 +47,14 @@ const refused = writeRefusalFor(
 );
 
 function saved(
-  paths: string[],
+  side: 'supplier' | 'customer',
+  ids: string[],
   { data, error }: { data: string | null; error: { message: string } | null },
 ): ActionResult {
   const saved = !error && uuidSchema.safeParse(data).success;
   if (
     saved ||
+    (side === 'supplier' && error?.message === 'attempt_changed') ||
     error?.message === 'open_amount_changed' ||
     error?.message === 'supplier_invoice_not_payable' ||
     error?.message === 'credit_note_not_approved' ||
@@ -63,7 +65,7 @@ function saved(
     error?.message === 'refund_exceeds_credit'
   ) {
     revalidatePath('/rechnungen/offene-posten');
-    for (const path of paths) revalidatePath(path);
+    for (const id of ids) revalidatePath(side === 'customer' ? '/rechnungen/' + id : incomingRecordHref(id));
   }
   return saved ? { success: true } : refused(error, 'save_failed', 'Open item write failed');
 }
@@ -86,10 +88,10 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
       p_payment_date: input.day,
     };
     const customer = input.side === 'customer';
-    const path = customer ? '/rechnungen/' + input.invoiceId : incomingRecordHref(input.invoiceId);
     if (input.kind === 'skonto' || input.kind === 'reduction') {
       return saved(
-        [path],
+        input.side,
+        [input.invoiceId],
         await admin.rpc(
           'record_payment_with_rest',
           rpcArgs('record_payment_with_rest', {
@@ -104,7 +106,8 @@ export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): 
       );
     }
     return saved(
-      [path],
+      input.side,
+      [input.invoiceId],
       customer
         ? await admin.rpc('record_invoice_payment', {
             ...args,
@@ -133,7 +136,8 @@ export async function setOffCredit(rawInput: z.input<typeof offset>): Promise<Ac
     const { userId, orgId } = caller.context;
     const input = parsed.data;
     return saved(
-      [incomingRecordHref(input.invoiceId), incomingRecordHref(input.creditNoteId)],
+      'supplier',
+      [input.invoiceId, input.creditNoteId],
       await createSupabaseAdminClient().rpc('set_off_supplier_credit', {
         p_actor_id: userId,
         p_organization_id: orgId,

@@ -84,8 +84,7 @@ export function ReversePaymentDialog(props: Props) {
     const side = props.supplier ? { side: 'supplier' as const } : {};
     const payload = { invoiceId: invoice.id, paymentId: entry.id, reason, day, ...side };
     save(
-      () =>
-        reverseInvoicePayment({ ...payload, attemptKey: attemptKey(props.supplier ? payload : undefined) }),
+      () => reverseInvoicePayment({ ...payload, attemptKey }),
       articles[entry.kind] + ' ist zurückgenommen.',
     );
   }

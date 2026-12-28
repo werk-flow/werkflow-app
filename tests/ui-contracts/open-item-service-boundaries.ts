@@ -1,5 +1,22 @@
 import { holdWrite } from './held-write-boundary';
 
+declare global {
+  interface Window {
+    offsetCount?: number;
+    paymentMode?:
+      | 'loading'
+      | 'failed'
+      | 'credit'
+      | 'refund'
+      | 'refunded'
+      | 'partial'
+      | 'paid'
+      | 'offset'
+      | 'offset-undone'
+      | 'open';
+  }
+}
+
 export async function recordOpenItemPayment(input: unknown) {
   const error = await holdWrite('payment', input);
   if (error === 'answer_lost') throw new Error('Response lost');

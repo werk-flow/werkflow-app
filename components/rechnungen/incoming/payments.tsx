@@ -1,4 +1,4 @@
-import { Suspense, use, useState } from 'react';
+import { Suspense, use, useEffect, useState } from 'react';
 import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { formatScreenEuroCents as money } from '@/lib/document-rendering/format';
@@ -77,6 +77,17 @@ function SupplierEntries({ record, read, reverse }: Props) {
 }
 
 export function useSupplierPayments(record: InvoiceRecord, read: Props['read']) {
+  // The page menu is outside the payment section's Suspense boundary.
+  const [clearVersion, setClearVersion] = useState<number | null>(null);
+  useEffect(() => {
+    let current = true;
+    void read?.then((balance) => {
+      if (current) setClearVersion(balance?.setOffCents === 0 ? record.version : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [read, record.version]);
   const payment = useOpenItemDialog();
   const [undo, setUndo] = useState<Reversal | null>(null);
   const dialog = undo ? (
@@ -86,6 +97,7 @@ export function useSupplierPayments(record: InvoiceRecord, read: Props['read']) 
   );
   return {
     dialog,
+    canReopen: record.state !== 'approved' || (!!read && clearVersion === record.version),
     step: (enabled: boolean) =>
       read && <SupplierPaymentStep record={record} read={read} open={enabled ? payment.open : null} />,
     groups: (enabled: boolean) =>

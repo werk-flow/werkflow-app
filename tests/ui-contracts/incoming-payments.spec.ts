@@ -79,6 +79,19 @@ for (const width of [375, 1280]) {
   );
 }
 
+test('only taking back the last set-off allows the office to reopen the invoice', async ({ page }) => {
+  const history = await mount(page, 'paid');
+  const menu = button(page, 'Weitere Aktionen');
+  await expect(menu).toBeVisible();
+  await refresh(page, 'offset');
+  await expect(history.getByRole('link')).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await refresh(page, 'offset-undone');
+  await expect(history).toContainText('Falsche Rechnung');
+  await menu.click();
+  await expect(page.getByRole('menuitem', { name: 'Wieder öffnen' })).toBeEnabled();
+});
+
 test('the balance fails independently and a failed refresh keeps only the last readable history', async ({
   page,
 }) => {
@@ -173,23 +186,42 @@ for (const [mode, action] of [
   ['open', pay],
   ['refund', refund],
 ] as const) {
-  test(action + ' keeps the exact attempt across a different unanswered amount', async ({ page }) => {
+  test(action + ' keeps one key through a lost answer, edits and a retry until closed', async ({ page }) => {
     await mount(page, mode);
-    await button(page, action).click();
     const dialog = page.getByRole('dialog');
-    for (const amount of ['100', '10', '100']) {
+    const submit = async (name: string, amount: string, response: string | null) => {
       await dialog.getByLabel('Betrag').fill(amount);
-      await dialog.getByRole('button', { name: action, exact: true }).click();
+      await dialog.getByRole('button', { name, exact: true }).click();
       await expect(dialog.getByLabel('Betrag')).toBeDisabled();
-      await answerHeldWrite(page, 'answer_lost');
-      await expect(dialog).toContainText('Die Antwort ist ausgeblieben');
+      await answerHeldWrite(page, response);
+      if (response)
+        await expect(dialog).toContainText(
+          response === 'answer_lost'
+            ? 'Bleib dafür in diesem Fenster.'
+            : 'Ein früherer Versuch hat andere Werte gespeichert.',
+        );
+    };
+    await button(page, action).click();
+    await submit(action, '100', 'answer_lost');
+    await submit(action, '10', 'attempt_changed');
+    await submit(action, '100', 'answer_lost');
+    if (action === offset) {
+      await dialog.getByRole('button', { name: refund }).click();
+      await submit(refund, '10', 'attempt_changed');
     }
-    const [first, other, retry] = await calls(page);
-    expect(first?.input).toMatchObject({ attemptKey: expect.any(String) });
-    if (!first?.input || typeof first.input !== 'object' || !('attemptKey' in first.input))
+    const writes = await calls(page);
+    const first = writes[0]?.input;
+    if (!first || typeof first !== 'object' || !('attemptKey' in first))
       throw new Error('Missing payment attempt key');
-    expect(other?.input).not.toMatchObject({ attemptKey: first.input.attemptKey });
-    expect(retry).toEqual(first);
+    expect(first.attemptKey).toEqual(expect.any(String));
+    for (const write of writes) expect(write.input).toMatchObject({ attemptKey: first.attemptKey });
+    expect(writes[2]).toEqual(writes[0]);
+    await page.keyboard.press('Escape');
+    await button(page, action).click();
+    await submit(action, '10', null);
+    const next = (await calls(page)).at(-1)?.input;
+    expect(next).toMatchObject({ attemptKey: expect.any(String) });
+    expect(next).not.toMatchObject({ attemptKey: first.attemptKey });
   });
 }
 test('a refund from a supplier is incoming and leaves no payment step when settled', async ({ page }) => {
@@ -213,9 +245,17 @@ test('taking back a supplier entry keeps its reason and retry key', async ({ pag
   await expectHeldWrite(page, 'reverse');
   await answerHeldWrite(page, 'answer_lost');
   await expect(dialog).toContainText('Die Antwort ist ausgeblieben');
+  await dialog.getByLabel('Grund').fill('Falscher Beleg');
   await save.click();
   await expectHeldWrite(page, 'reverse', 'reverse');
-  const [first, retry] = await calls(page);
+  await answerHeldWrite(page, 'attempt_changed');
+  await expect(dialog).toContainText('Ein früherer Versuch hat andere Werte gespeichert.');
+  await dialog.getByLabel('Grund').fill('Falscher Betrag');
+  await save.click();
+  await expectHeldWrite(page, 'reverse', 'reverse', 'reverse');
+  const [first, changed, retry] = await calls(page);
+  if (!first?.input || typeof first.input !== 'object') throw new Error('Missing reversal');
+  expect(changed?.input).toEqual({ ...first.input, reason: 'Falscher Beleg' });
   expect(first?.input).toMatchObject({ side: 'supplier', reason: 'Falscher Betrag' });
   expect(retry).toEqual(first);
   await answerHeldWrite(page, null);

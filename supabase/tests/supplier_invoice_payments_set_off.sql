@@ -148,6 +148,11 @@ begin
   end if;
   perform pg_temp.refused('a retry with other cents', format('select pg_temp.set_off(%L, %L, 4759, %L)', credit, invoice, key),
     'attempt_changed');
+  perform pg_temp.refused('a refund after an unanswered set-off', format($q$select public.record_supplier_invoice_payment(
+    %L, %L, %L, %L, 'refund', 1, '2037-01-20')$q$, office, org, credit, key), 'attempt_changed');
+  if jsonb_array_length(pg_temp.detail(credit) -> 'set_offs') is distinct from 1 then
+    raise exception 'a changed retry must leave only the original set-off';
+  end if;
   perform pg_temp.expect('the credit note is used up', pg_temp.detail(credit),
     '{"open_cents":0,"credit_cents":0,"set_off_cents":4760,"facts":[]}');
   perform pg_temp.expect('the invoice owes that much less', pg_temp.detail(invoice),
