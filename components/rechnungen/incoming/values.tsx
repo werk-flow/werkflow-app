@@ -60,7 +60,7 @@ export function IncomingValues({
     },
     { label: 'Bestellnummer', shortLabel: 'Bestell\u00adnummer', value: v.order_number },
     { label: 'USt-IdNr.', value: v.seller_vat_id },
-    { label: 'Steuernummer', value: v.seller_tax_number },
+    { label: 'Steuernummer', shortLabel: 'Steuer\u00adnummer', value: v.seller_tax_number },
   ].filter((field) => field.value !== null);
   return <MetadataSection variant="compact" isEditable={false} fields={fields} />;
 }
