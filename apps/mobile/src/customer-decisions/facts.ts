@@ -2,7 +2,7 @@ import { WORK_ARTIFACT_KIND_LABELS, WORK_ARTIFACT_UNIT_LABELS } from '@werkflow/
 import type { Review } from '@/customer-decisions/decisions';
 import { COMMON_FIELDS, CUSTOMER_FIELDS, KIND_FIELDS } from '@/reports/report-fields';
 import { KIND, LINES, photoName } from '@/report-messages';
-import { ADDED, REMOVED, REPLACED, REQUIRED, NOT_REQUIRED } from '@/comparison-messages';
+import { ADDED, REMOVED, REPLACED, REQUIRED, NOT_REQUIRED, ATTACHMENT_ROLE } from '@/comparison-messages';
 import { shownMoment } from '@/reports/typed-moment';
 
 type Draft = Review['draft'];
@@ -67,17 +67,36 @@ export function differences(before: Draft, after: Extract<Draft, { revisionNumbe
     if (previous !== value) result.push({ label, before: previous, after: value });
   }
   const originals = 'photos' in before ? before.photos : before.attachments;
-  const originalIds = new Set(originals.map((item) => item.documentId));
+  const previous = new Map(originals.map((item) => [item.documentId, item]));
   const present = new Set(after.attachments.map((item) => item.documentId));
   const removed = originals.flatMap((item, index) =>
-    present.has(item.documentId) ? [] : ['name' in item ? item.name : photoName(index + 1)],
+    present.has(item.documentId) ? [] : ['name' in item ? item : { name: photoName(index + 1), photo: true }],
   );
-  const added = after.attachments.filter((item) => !originalIds.has(item.documentId));
-  if (removed.length === 1 && added.length === 1)
-    result.push({ label: REPLACED, before: removed[0], after: added[0]?.name });
+  const added = [];
+  for (const item of after.attachments) {
+    const original = previous.get(item.documentId);
+    if (!original) {
+      added.push(item);
+      continue;
+    }
+    const kind = 'kind' in original ? original.kind : 'supporting_evidence';
+    if (kind !== item.kind)
+      result.push({ label: item.name, before: ATTACHMENT_ROLE[kind], after: ATTACHMENT_ROLE[item.kind] });
+  }
+  const photo = (item: { name: string }) => 'photo' in item || /\.(?:jpe?g|png|heic|webp)$/i.test(item.name);
+  const [from] = removed;
+  const [to] = added;
+  if (from && to && removed.length === 1 && added.length === 1)
+    result.push({
+      label: photo(from) && photo(to) ? REPLACED.photo : REPLACED.file,
+      before: from.name,
+      after: to.name,
+    });
   else {
-    for (const name of removed) result.push({ label: REMOVED, before: name });
-    for (const { name } of added) result.push({ label: ADDED, after: name });
+    for (const item of removed)
+      result.push({ label: photo(item) ? REMOVED.photo : REMOVED.file, before: item.name });
+    for (const item of added)
+      result.push({ label: photo(item) ? ADDED.photo : ADDED.file, after: item.name });
   }
   return result;
 }

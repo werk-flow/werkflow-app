@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { CustomerReview } from '@/components/customer-review';
 import { confirmDeletion } from '@/components/questions';
@@ -51,28 +51,32 @@ function ComparisonPage({ id }: { id: string }) {
     pending?.refusal === 'forbidden' ||
     (!!jobId && noAnswer === 'gone');
   const navigation = useNavigation();
-  useEffect(() => {
+  const missing = failed || (!local && !pending);
+  const blocked = gone || missing || review === 'interrupted';
+  // Revoke the same guard checked before dispatch and under the SQLite write lock.
+  useLayoutEffect(() => {
+    if (blocked) return;
     let live = true;
-    if (review || gone) return;
-    void reportDecisions.compare(id).then((value) => {
-      if (live) setResult(value);
-    });
+    void reportDecisions
+      .compare(id, () => live)
+      .then((value) => {
+        if (live) setResult(value);
+      });
     return () => {
       live = false;
     };
-  }, [id, attempt, gone, review]);
+  }, [id, attempt, blocked]);
   const close = () => {
     if (navigation.isFocused()) navigation.goBack();
   };
-  const missing = failed || (!local && !pending);
   const retry = async () => {
     setResult(null);
-    if (missing) await refreshReports();
+    if (missing) return refreshReports();
     setAttempt((value) => value + 1);
   };
   if (review && result && typeof result !== 'string' && result.preview) {
     // Once access is interrupted, only the worker may start a new review.
-    const unavailable = gone || missing || !result.current() || review === 'interrupted';
+    const unavailable = blocked || !result.current();
     if (unavailable && review === 'open') setReview('interrupted');
     return <CustomerReview preview={result.preview} unavailable={unavailable} close={close} back={close} />;
   }
@@ -81,13 +85,13 @@ function ComparisonPage({ id }: { id: string }) {
       <View style={styles.page}>
         {gone ? (
           <Text tone="danger">{DECISION_LOST}</Text>
+        ) : missing || typeof result === 'string' || (result && !result.current()) ? (
+          <RetryBanner tone="error" message={result === 'offline' ? SIGNAL : COMPARE_FAILED} retry={retry} />
         ) : result === null ? (
           <>
             <SkeletonLine share={0.6} />
             <SkeletonLine share={0.8} />
           </>
-        ) : typeof result === 'string' || !result.current() || missing ? (
-          <RetryBanner tone="error" message={result === 'offline' ? SIGNAL : COMPARE_FAILED} retry={retry} />
         ) : (
           <Changes comparison={result} show={() => setReview('open')} close={close} />
         )}
@@ -113,7 +117,7 @@ function Changes({
     if (state === 'busy') return;
     setState('busy');
     if (!(await confirmDeletion(OFFICE_QUESTION))) return setState('ready');
-    if ((await comparison.office()) && comparison.current()) close();
+    if (await comparison.office()) close();
     else setState('failed');
   };
   return (

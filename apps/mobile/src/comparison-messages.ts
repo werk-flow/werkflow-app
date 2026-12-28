@@ -6,9 +6,10 @@ export const REQUIRED = 'Ja';
 export const NOT_REQUIRED = 'Nein';
 export const OFFICE_FAILED = 'Die Kundenentscheidung konnte nicht gelöscht werden. Bitte versuche es erneut.';
 export const MISSING = 'Keine Angabe';
-export const REPLACED = 'Foto ersetzt';
-export const REMOVED = 'Foto entfernt';
-export const ADDED = 'Foto hinzugefügt';
+export const REPLACED = { photo: 'Foto ersetzt', file: 'Anhang ersetzt' };
+export const REMOVED = { photo: 'Foto entfernt', file: 'Anhang entfernt' };
+export const ADDED = { photo: 'Foto hinzugefügt', file: 'Anhang hinzugefügt' };
+export const ATTACHMENT_ROLE = { supporting_evidence: 'Nachweis', closure_proof: 'Abschlussnachweis' };
 export const ATTACHMENTS = 'Anhänge';
 export const COMPARE_FAILED =
   'Die aktuelle Version konnte nicht geladen werden. Die Kundenentscheidung bleibt auf diesem Gerät.';

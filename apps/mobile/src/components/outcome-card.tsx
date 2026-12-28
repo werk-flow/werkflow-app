@@ -92,7 +92,7 @@ function HeldOutcome({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { sending } = useVisitOutcomes();
-  const { reports, waiting } = useReports();
+  const { reports, waiting, failed: unreadable } = useReports();
   const { operationId, jobId, report } = outcome;
   const { state, label, hint, gates, steps } = view;
 
@@ -119,7 +119,8 @@ function HeldOutcome({
   };
   return (
     <Card report={report} pill={{ state, label }} hint={hint}>
-      {view.stoppedBy === 'reports' &&
+      {!unreadable &&
+        view.stoppedBy === 'reports' &&
         reports
           ?.filter((item) => item.jobId === jobId && draftConflict(item))
           .map((item) => (
@@ -129,7 +130,8 @@ function HeldOutcome({
               title={titleOf(item.form?.texts.title ?? '')}
             />
           ))}
-      {view.stoppedBy === 'decisions' &&
+      {!unreadable &&
+        view.stoppedBy === 'decisions' &&
         waiting
           .filter((item) => item.jobId === jobId && (item.canResend || canCompare(item.refusal)))
           .map((decision) => <WaitingDecision key={decision.reportId} decision={decision} />)}

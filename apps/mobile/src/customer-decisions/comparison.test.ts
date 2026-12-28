@@ -231,9 +231,21 @@ test('a stored second revision compares billing basis, requirements and document
   expect(differences(draft, { ...draft, attachments: [] })).toEqual([
     { label: 'Foto entfernt', before: 'Test.jpg' },
   ]);
-  expect(differences({ ...draft, attachments: [] }, draft)).toEqual([
-    { label: 'Foto hinzugefügt', after: 'Test.jpg' },
+  const empty = { ...draft, attachments: [] };
+  expect(differences(empty, draft)).toEqual([{ label: 'Foto hinzugefügt', after: 'Test.jpg' }]);
+  const proof = {
+    ...draft,
+    attachments: draft.attachments.map((item) => ({ ...item, kind: 'closure_proof' as const })),
+  };
+  expect(differences(draft, proof)).toEqual([
+    { label: 'Test.jpg', before: 'Nachweis', after: 'Abschlussnachweis' },
   ]);
+  const pdf = {
+    ...draft,
+    attachments: draft.attachments.map((item) => ({ ...item, name: 'Prüfprotokoll.pdf' })),
+  };
+  expect(differences(empty, pdf)).toEqual([{ label: 'Anhang hinzugefügt', after: 'Prüfprotokoll.pdf' }]);
+  expect(differences(pdf, empty)).toEqual([{ label: 'Anhang entfernt', before: 'Prüfprotokoll.pdf' }]);
 });
 
 for (const [current, yes] of [

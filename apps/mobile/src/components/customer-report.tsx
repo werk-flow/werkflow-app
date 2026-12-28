@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Heading, Text } from '@/components/ui/text';
 import type { Review } from '@/customer-decisions/decisions';
 import { reportFacts } from '@/customer-decisions/facts';
-import { ATTACHMENTS, versionNumber } from '@/comparison-messages';
+import { ATTACHMENTS, ATTACHMENT_ROLE, versionNumber } from '@/comparison-messages';
 import { ReportAttachment } from '@/components/report-photos';
 import { LINES, PHOTOS } from '@/report-messages';
 
@@ -42,8 +42,10 @@ export function CustomerReport({ draft }: { draft: Review['draft'] }) {
         : draft.attachments.length > 0 && (
             <>
               <Heading size="section">{ATTACHMENTS}</Heading>
-              {draft.attachments.map(({ documentId, name }) => (
-                <Text key={documentId}>{name}</Text>
+              {draft.attachments.map(({ documentId, name, kind }) => (
+                <Text key={documentId}>
+                  {name} · {ATTACHMENT_ROLE[kind]}
+                </Text>
               ))}
             </>
           )}

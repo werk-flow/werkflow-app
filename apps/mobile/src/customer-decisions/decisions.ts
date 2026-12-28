@@ -97,10 +97,11 @@ export function createDecisions(
       },
     } as const;
   }
-  async function compare(id: string) {
+  async function compare(id: string, open: () => boolean) {
     const active = scope();
     if (!active) return 'failed' as const;
-    const { owner, binding, current } = active;
+    const { owner, binding } = active;
+    const current = () => open() && active.current();
     const prior = await store.decisions.conflict(owner, id);
     if (!prior || !current()) return 'failed' as const;
     const guard = {
@@ -125,13 +126,13 @@ export function createDecisions(
         if (prior.documentId && !(await discardUnused(client, binding, guard, prior.documentId)))
           return false;
         await store.decisions.settle(owner, prior, next, current);
-        if (current())
+        if (active.current())
           await refresh({
             reportId: id,
             replacement: next && { title: next.draft.title, jobId: prior.jobId },
           });
-        if (next && current()) void send();
-        return true;
+        if (next && active.current()) void send();
+        return active.current();
       } catch {
         return false;
       } finally {
@@ -161,7 +162,7 @@ export function createDecisions(
     };
   }
   return {
-    compare: (id: string) => compare(id).catch(() => 'failed' as const),
+    compare: (id: string, open = () => true) => compare(id, open).catch(() => 'failed' as const),
     async preview(open: OpenReport, wording: string, blockedPhoto?: (position: number) => void) {
       const active = scope();
       if (

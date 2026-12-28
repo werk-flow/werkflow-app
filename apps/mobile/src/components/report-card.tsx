@@ -35,6 +35,7 @@ import {
   reportDecisions,
   resendReport,
   sendReports,
+  usePack,
   useReports,
 } from '@/session/phone-session';
 
@@ -52,7 +53,10 @@ export function ReportCard({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const { reportId, form, photos, decision } = report;
-  const { state, label, hint, steps } = reportView(report, useReports().sending);
+  const { sending, failed: unreadable } = useReports();
+  const { noAnswer } = usePack(report.jobId, false);
+  const visible = !unreadable && noAnswer !== 'gone' && decision?.edit !== 'forbidden';
+  const { state, label, hint, steps } = reportView(report, sending);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
   const run = async (task: () => Promise<boolean>) => {
@@ -73,7 +77,7 @@ export function ReportCard({
       async () => (await reportDecisions.reopen(reportId, decision.operationId)) && current() && open(),
     );
   };
-  const renew = form && decision?.edit === 'discard_and_renew';
+  const renew = visible && form && decision?.edit === 'discard_and_renew';
   const remove = async () => {
     const current = bindQuestion();
     if ((await confirmDeletion(deletionQuestion(report))) && current())
@@ -100,7 +104,7 @@ export function ReportCard({
       <Text tone="quiet">{hint}</Text>
       {decision && (
         <>
-          {decision.edit !== 'forbidden' && <Text weight="medium">{decisionLine(decision.answer)}</Text>}
+          {visible && <Text weight="medium">{decisionLine(decision.answer)}</Text>}
           {report.state === 'stopped' ? (
             <Text tone="danger">{DECISION_STOPPED}</Text>
           ) : (
@@ -114,7 +118,7 @@ export function ReportCard({
       <ReportPhotos photos={photos} parent={report.state} editable={steps.edit} />
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>
-        {draftConflict(report) && (
+        {visible && draftConflict(report) && (
           <CompareButton reportId={reportId} title={titleOf(form?.texts.title ?? '')} />
         )}
         {renew && <Button variant="outline" label={REOPEN} busy={busy} onPress={() => void reopen()} />}

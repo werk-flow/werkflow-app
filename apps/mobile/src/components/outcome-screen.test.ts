@@ -80,7 +80,10 @@ mock.module('@/session/phone-session', () => ({
     const owner = person;
     return () => person === owner;
   },
-  reportDecisions: { reopen, compare: (id: string) => conflict?.decisions.compare(id) },
+  reportDecisions: {
+    reopen,
+    compare: (id: string, active: () => boolean) => conflict?.decisions.compare(id, active),
+  },
   openingReport: () => null,
   startReport: mock(),
   openReport,
@@ -777,7 +780,7 @@ test('a refused picture requires confirmation for the displayed decision, and a 
 for (const step of ['draft', 'ticket'] as const)
   test(`both the report and waiting visit offer comparison after a ${step} conflict`, async () => {
     const { ReportPage } = await import('./report-page');
-    const { id, wire, reports, report, visitOutcomes } = await waitingDecision();
+    const { id, wire, reports, report, visitOutcomes, phone } = await waitingDecision();
     if (step === 'ticket') wire.changeRevision = true;
     else
       wire.intercept = ({ step, operation }, deliver) => {
@@ -800,6 +803,31 @@ for (const step of ['draft', 'ticket'] as const)
     expect(renderToStaticMarkup(createElement(Visit))).toContain('Versionen vergleichen');
     tap('Versionen vergleichen');
     expect(navigation).toHaveBeenCalledWith('/einsatz/vergleich/' + id);
+    const hidden = () => {
+      for (const screen of [
+        renderToStaticMarkup(createElement(ReportPage, { jobId, reports: reportState?.reports ?? [] })),
+        renderToStaticMarkup(createElement(Visit)),
+      ]) {
+        expect(screen).not.toContain('Mit Vorbehalt bestätigt');
+        expect(screen).not.toContain('Versionen vergleichen');
+      }
+    };
+    packState = 'gone';
+    hidden();
+    packState = 'open';
+    wire.intercept = ({ step }) =>
+      step === 'current'
+        ? Response.json({ outcome: 'rejected', code: 'forbidden' }, { status: 403 })
+        : undefined;
+    phone.database.phone.meddle = (sql) => {
+      if (sql.includes('FROM reports LEFT JOIN')) throw new Error('disk');
+    };
+    expect(await reports.decisions.compare(id)).toBe('failed');
+    phone.database.phone.meddle = () => undefined;
+    reportState = reports.state();
+    expect(reportState.failed).toBe(true);
+    expect(await reports.decisions.status(id)).toMatchObject({ edit: 'forbidden' });
+    hidden();
   });
 
 test('comparison retry restores the local list and an interrupted customer review stays closed', async () => {
@@ -825,8 +853,23 @@ test('comparison retry restores the local list and an interrupted customer revie
     expect(reports.state().failed).toBe(true);
   };
   try {
+    await conflict.report();
     await draw();
     expect(host.text()).toContain('Aktuelle Version vorlegen');
+    const answer = Promise.withResolvers<boolean>();
+    confirm.mockImplementationOnce(() => answer.promise);
+    act(() => tap('Dem Büro überlassen'));
+    packState = 'gone';
+    await draw();
+    expect(host.text()).toContain('Du hast keinen Zugriff mehr');
+    await act(async () => {
+      answer.resolve(true);
+      await quiet();
+    });
+    expect(await reports.decisions.status(conflict.id)).toMatchObject({ progress: 'office_changed' });
+    expect(conflict.reported()).toEqual([]);
+    packState = 'open';
+    await draw();
     await failRead();
     expect(host.text()).toContain(COMPARE_FAILED);
     await act(async () => {
