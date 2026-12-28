@@ -425,6 +425,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
               if (
                 args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-library-breadcrumbs.tsx') ||
                 args.importer.endsWith('members-table.tsx') ||
                 args.importer.endsWith('personnel-records-section.tsx') ||
                 args.importer.endsWith('document-work-context-row-parts.tsx')
@@ -670,10 +671,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/site-access-proposals\/actions$/ }, () => ({
               path: join(import.meta.dir, 'site-access-boundaries.tsx'),
             }));
-            // The job files contract uploads only: every other document action is outside it.
+            // The job files contract uploads and the library's drop contract moves: every other
+            // document action is outside them.
             builder.onResolve({ filter: /^@\/lib\/documents\/(?:library-)?actions$/ }, (args) => {
               if (
-                /\/(?:use-contextual-documents-row-actions|attach-document-dialog)\.tsx$/.test(args.importer)
+                /\/(?:use-contextual-documents-row-actions|attach-document-dialog|use-document-library-(?:mutations|drop-targets))\.tsx?$/.test(
+                  args.importer,
+                )
               )
                 return { path: join(import.meta.dir, 'document-upload-boundaries.tsx') };
             });
