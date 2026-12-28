@@ -134,26 +134,30 @@ assert.deepEqual(
 );
 
 world.tables.time_entries = [];
-const live = {
-  user_id: employeeId,
-  organization_id: ORGANIZATION_B,
-  started_at: '2026-11-04T08:00:00.000Z',
-  ended_at: null,
-  status: 'open',
-};
+const live = { ...elsewhere, started_at: '2026-11-04T08:00:00.000Z', ended_at: null, status: 'open' };
 world.tables.time_sessions = [live];
 const beforeLive = databaseSnapshot(world);
-assert.deepEqual(
-  await openEntryIn(ORGANIZATION_A, now),
-  { success: false, error: 'working_in_other_org' },
-  'a live clock elsewhere refuses a second start without naming the organization to a nonmember',
-);
-world.memberships.push({ orgId: ORGANIZATION_B, role: 'employee' });
-assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), {
-  success: false,
-  error: 'working_in_other_org',
-  otherOrgName: otherOrganizationName,
+const refused = { success: false, error: 'working_in_other_org' };
+assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), refused);
+const later = '2026-11-04T12:00:00.000Z';
+const pairNow = await addManualEntry({
+  organizationId: ORGANIZATION_A,
+  targetUserId: employeeId,
+  entries: [
+    { entryType: 'clock_in', timestamp: now },
+    { entryType: 'clock_out', timestamp: later },
+  ],
 });
+assert.deepEqual(pairNow, refused, 'a pair ending later starts a second clock now');
+assert.equal(databaseSnapshot(world), beforeLive);
+world.tables.time_entries = [{ ...end, timestamp: later }];
+const beforeEnd = databaseSnapshot(world);
+assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), refused, 'a recorded future end is not effective');
+assert.equal(databaseSnapshot(world), beforeEnd);
+world.tables.time_entries = [];
+world.memberships.push({ orgId: ORGANIZATION_B, role: 'employee' });
+const named = { ...refused, otherOrgName: otherOrganizationName };
+assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), named);
 world.failingTables.add('time_sessions');
 assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), { success: false, error: 'fetch_failed' });
 assert.equal(databaseSnapshot(world), beforeLive, 'a running or unknown clock elsewhere allows no write');

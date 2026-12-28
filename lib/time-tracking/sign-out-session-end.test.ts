@@ -68,13 +68,9 @@ async function runFixture(): Promise<void> {
 
   const result = await clockOutBeforeSignOut();
   assert.ok(result.success, JSON.stringify(result));
-  assert.deepEqual(
-    result.clockedOutOrgIds.sort(),
-    Object.values(sessions)
-      .map(({ org }) => org)
-      .sort(),
-  );
-  assert.equal(transitions.length, Object.keys(sessions).length, 'each live session ends exactly once');
+  const expected = Object.values(sessions).map(({ org }) => org);
+  assert.deepEqual(result.clockedOutOrgIds.sort(), expected.sort());
+  assert.equal(transitions.length, expected.length, 'each live session ends exactly once');
 
   assert.equal(
     tables.time_entries?.length,

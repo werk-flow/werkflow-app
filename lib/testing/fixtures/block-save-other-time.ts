@@ -48,22 +48,20 @@ async function refused(
 begin();
 goTo('12:30');
 const firstStart = enter('clock_in', '08:00', jobId);
-const earlier = [enter('break_start', '09:00'), enter('break_end', '09:15', jobId)];
+const pauseStart = enter('break_start', '09:00');
+const pauseEnd = enter('break_end', '09:15', jobId);
+const earlier = [pauseStart, pauseEnd];
 const running = enter('break_start', '12:00');
-await refused(
-  [firstStart, ...earlier, running],
-  [[running, { entryType: 'clock_out', jobId: null }]],
-  'invalid_input',
-  { removedIds: earlier },
-);
+const blockWithBreak = [firstStart, ...earlier, running];
+const close = { entryType: 'clock_out', jobId: null } as const;
+await refused(blockWithBreak, [[running, close]], 'invalid_input', { removedIds: earlier });
+// The earlier break ends inside the block, even when both breaks are removed.
+await refused(blockWithBreak, [[pauseEnd, close]], 'invalid_input', { removedIds: [pauseStart, running] });
 
 // An existing clock-out can still move while the earlier break is removed.
 const finish = enter('clock_out', '12:15');
 const changes = [{ id: finish, entryType: 'clock_out' as const, timestamp: at('12:20') }];
-assert.equal(
-  await save([firstStart, ...earlier, running, finish], { changes, removedIds: earlier }),
-  'saved',
-);
+assert.equal(await save([...blockWithBreak, finish], { changes, removedIds: earlier }), 'saved');
 assert.equal(rowsOf('time_entries').find(({ id }) => id === finish)?.timestamp, at('12:20'));
 
 for (const remove of [true, false]) {

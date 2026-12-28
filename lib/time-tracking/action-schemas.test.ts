@@ -47,13 +47,8 @@ test('manual time takes one start, one end or the form’s ordered pair', () => 
 test('the calendar moves entries, adds and removes breaks, and can request just one clock-out', () => {
   const ids = [1, 2, 3].map((n) => `8b000000-0000-4000-8000-00000000001${n}`);
   const [first, pause, id] = ids;
-  const block = {
-    organizationId,
-    userId,
-    entries: ids.map((id) => ({ id, version: from })),
-    addedBreaks: [],
-    removedIds: [],
-  };
+  const entries = ids.map((id) => ({ id, version: from }));
+  const block = { organizationId, userId, entries, addedBreaks: [], removedIds: [] };
   const close = { id, entryType: 'clock_out', jobId: null };
   const removal = { ...block, removedIds: [pause] };
   for (const edit of [

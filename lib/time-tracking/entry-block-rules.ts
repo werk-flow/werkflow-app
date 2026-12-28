@@ -102,14 +102,14 @@ export function removesOnlyWholeBreaks(
   const untilNow = getEffectiveTimeEntries(recorded, { referenceDate: now });
   const blocks = [...splitIntoBlocks(inOrder), ...splitIntoBlocks(untilNow)];
   const blockStarts = new Set(blocks.map(({ startEntry }) => startEntry.id));
-  if (!closing.isDisjointFrom(blockStarts)) return false;
   const inWholeBreaks = inOrder.flatMap((breakStart) => {
     if (breakStart.entryType !== 'break_start' || !removed.has(breakStart.id)) return [];
     const end = nextOnDay(inOrder, breakStart);
     if (!end) return entryBusinessDate(breakStart) === formatBerlinLocalDate(now) ? [breakStart.id] : [];
     if (end.entryType === 'clock_out') return [breakStart.id];
     if (end.entryType !== 'break_end' || blockStarts.has(end.id)) return [];
-    return closing.delete(end.id) ? [breakStart.id] : [breakStart.id, end.id];
+    if (!closing.delete(end.id)) return [breakStart.id, end.id];
+    return blocks.some(({ endEntry }) => endEntry?.id === end.id) ? [breakStart.id] : [];
   });
   // Every removed entry belongs to such a break, and every such break goes whole.
   return closing.size === 0 && removed.symmetricDifference(new Set(inWholeBreaks)).size === 0;
