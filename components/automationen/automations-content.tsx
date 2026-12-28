@@ -18,7 +18,8 @@ import { NEW_PHOTO_LINK, PhotoCasesFrame } from './automations-frame';
 import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
 import { PhotoCaseRows } from './photo-case-rows';
-import { NewPhotoLinkDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
+import { PhotoLinkDialog } from './case-request-dialogs';
+import { NewPhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
 import { StageChart } from './stage-chart';
 import { useLastGoodData } from './use-last-good-data';
 
@@ -202,7 +203,12 @@ function LoadedAutomations({
         />
       ) : (
         dialog.step && (
-          <PhotoLinkDialog step={dialog.step} onClose={dialog.close} onRetry={dialog.issueFurther} />
+          <PhotoLinkDialog
+            open
+            step={dialog.step}
+            onOpenChange={(next) => !next && dialog.close()}
+            onRetry={dialog.issueFurther}
+          />
         )
       )}
       {deleting && (

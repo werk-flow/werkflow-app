@@ -150,13 +150,13 @@ export const DIALOG_INVENTORY = {
   'components/automationen/photo-link-dialog.tsx#NewPhotoLinkDialog|Neuer Link': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link' }],
   },
-  'components/automationen/photo-link-dialog.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
+  'components/automationen/case-request-dialogs.tsx#PhotoLinkDialog|{`Link für ${name}`}': {
     audits: [{ route: '/automationen', role: 'admin', opener: 'settings.photo-link-reminder' }],
   },
-  'components/automationen/photo-link-dialog.tsx#AskCustomerDialog|Noch etwas anfordern': {
+  'components/automationen/case-request-dialogs.tsx#AskCustomerDialog|Noch etwas anfordern': {
     audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-ask' }],
   },
-  'components/automationen/case-open-request.tsx#OpenRequest|Anforderung zurücknehmen?': {
+  'components/automationen/case-request-dialogs.tsx#WithdrawRequestDialog|Anforderung zurücknehmen?': {
     audits: [{ route: '/automationen/[caseId]', role: 'admin', opener: 'settings.photo-case-withdraw' }],
   },
   "components/automationen/delete-photo-case-dialog.tsx#DeletePhotoCaseDialog|{`${sent ? 'Anfrage von' : 'Link für'} „${photoCase.customerName}“ löschen?`}":

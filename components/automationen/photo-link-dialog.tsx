@@ -3,10 +3,8 @@
 import { useState, type FormEvent } from 'react';
 
 import { DialogLayout } from '@/components/shared/dialog-layout';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { useServerAction } from '@/hooks/use-server-action';
 import {
   createPhotoCase,
@@ -16,13 +14,11 @@ import {
   type PhotoCaseLinkInput,
 } from '@/lib/photo-cases/actions';
 import type { FurtherRequest } from '@/lib/photo-cases/case-page';
-import { WANTED_TEXT_LIMIT } from '@/lib/photo-cases/further-request';
 import type { PhotoCaseListEntry } from '@/lib/photo-cases/list-page';
 import { PHOTO_CASE_REFUSALS, PHOTO_LINK_FAILED } from '@/lib/photo-cases/messages';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 import { PHONE_KIND } from '@/lib/ui/forgiving-input';
 import { describeFailure } from '@werkflow/copy/action-messages';
-import { PhotoLinkShare } from './photo-link-share';
 
 type Issued = { link: IssuedPhotoLink; customerName: string; customerPhone: string | null };
 type IssueAnswer = Awaited<ReturnType<typeof createPhotoCase>>;
@@ -35,7 +31,7 @@ export type PhotoLinkStep =
 
 const NAME_FIELD = 'photo-link-name';
 const PHONE_FIELD = 'photo-link-phone';
-const WANTED_FIELD = 'photo-link-wanted';
+export const WANTED_FIELD = 'photo-link-wanted';
 
 const answered = (request: Promise<IssueAnswer>): Promise<IssueAnswer> =>
   request.catch(() => ({ success: false, error: 'unexpected_error' }) as const);
@@ -197,7 +193,7 @@ function replacedWords(opened: FurtherRequest | null, replaced: FurtherRequest |
 }
 
 /** What is missing in a case, and its save. `missing` is the open request the page shows, which this one replaces. */
-function useMissing(
+export function useMissing(
   organizationId: string,
   caseId: string,
   missing: FurtherRequest | null,
@@ -248,110 +244,4 @@ function useMissing(
       if (ENDED_ATTEMPT.has(answer.error)) setAttemptKey(crypto.randomUUID());
     },
   };
-}
-
-/** „Noch etwas anfordern“: what the customer of a sent case should still send. */
-export function AskCustomerDialog({
-  organizationId,
-  caseId,
-  missing,
-  askable,
-  onClose,
-  onIssued,
-}: {
-  organizationId: string;
-  caseId: string;
-  missing: FurtherRequest | null;
-  /** False once somebody else ended the Anfrage: the typed text stays, and nothing can be asked any more. */
-  askable: boolean;
-  onClose: () => void;
-  onIssued: (link: IssuedPhotoLink) => void;
-}) {
-  const form = useMissing(organizationId, caseId, missing, onIssued);
-  // The refusal alone is enough: the refresh that brings the ended Anfrage may fail.
-  const ended = (!askable || form.refusedAsEnded) && !form.isPending;
-  return (
-    <DialogLayout
-      open
-      onOpenChange={onClose}
-      title="Noch etwas anfordern"
-      description="Der Kunde bekommt einen neuen Link. Dort sieht er deinen Text und kann Fotos und eine Nachricht schicken."
-      state={
-        ended
-          ? {
-              kind: 'ready',
-              content: (
-                <div className="grid gap-4 text-sm">
-                  <ErrorText>{PHOTO_CASE_REFUSALS.photo_case_not_open}</ErrorText>
-                  <p className="whitespace-pre-wrap wrap-anywhere">{form.wanted}</p>
-                </div>
-              ),
-            }
-          : {
-              kind: 'form',
-              form: {
-                kind: 'ready',
-                onSubmit: form.submit,
-                submit: { label: 'Link erstellen', pending: form.isPending },
-                error: form.failure,
-                sections: [
-                  {
-                    fields: (
-                      <Field
-                        density="form"
-                        label="Was fehlt noch?"
-                        htmlFor={WANTED_FIELD}
-                        required
-                        error={form.error}
-                        description={form.replacedWords}
-                      >
-                        <Textarea
-                          value={form.wanted}
-                          maxLength={WANTED_TEXT_LIMIT}
-                          placeholder="Zum Beispiel: ein Foto vom Typenschild der Heizung"
-                          disabled={form.isPending}
-                          onChange={(event) => form.change(event.target.value)}
-                        />
-                      </Field>
-                    ),
-                  },
-                ],
-              },
-            }
-      }
-    />
-  );
-}
-
-/** A further link on its way, its failure, or a link to hand on. */
-export function PhotoLinkDialog({
-  step,
-  onClose,
-  onRetry,
-}: {
-  step: Exclude<PhotoLinkStep, { kind: 'form' }>;
-  onClose: () => void;
-  onRetry: (entry: PhotoCaseListEntry) => void;
-}) {
-  const name = step.kind === 'issued' ? step.customerName : step.entry.customerName;
-  return (
-    <DialogLayout
-      open
-      onOpenChange={onClose}
-      title={`Link für ${name}`}
-      description="WerkFlow verschickt nichts. Du schickst die Nachricht selbst."
-      state={
-        step.kind === 'issued'
-          ? { kind: 'ready', content: <PhotoLinkShare link={step.link} customerPhone={step.customerPhone} /> }
-          : step.kind === 'failed'
-            ? {
-                kind: 'failed',
-                message: 'Der Link konnte nicht erstellt werden',
-                ...(step.error && { detail: step.error }),
-                retry: () => onRetry(step.entry),
-              }
-            : { kind: 'loading' }
-      }
-    />
-  );
 }
