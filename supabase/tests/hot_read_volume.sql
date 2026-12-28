@@ -32,7 +32,8 @@ lock table public.inventory_items, public.job_material_lines, public.inventory_r
   public.time_correction_applications, public.time_correction_application_spans, public.time_correction_requests,
   public.ai_organization_settings, public.ai_thread_items, public.ai_approvals, public.vacation_requests,
   public.sickness_reports, public.work_artifacts, public.work_artifact_defect_details,
-  public.field_sync_refusals, public.job_visit_reports, public.time_sessions, public.time_segments in share row exclusive mode;
+  public.field_sync_refusals, public.job_visit_reports, public.order_extras, public.work_artifact_revisions,
+  app_private.open_defects, app_private.open_visit_reviews, public.time_sessions, public.time_segments in share row exclusive mode;
 create temp table hot_ids as select gen_random_uuid() run, gen_random_uuid() owner,
   gen_random_uuid() large_org, gen_random_uuid() small_org, gen_random_uuid() large_worker, gen_random_uuid() small_worker;
 grant select on hot_ids to service_role;
@@ -67,11 +68,11 @@ create function pg_temp.seed() returns void language sql as $$
     case when p>2 then 'handed_over'::public.work_execution_state end
   from hot_ids, generate_series(1,2) o, generate_series(1,100) p where (o=1 or p<=2);
   -- Jobs 1 to 200 belong to the first 20 projects, ten each; jobs above 1900 are active, the others finished.
-  insert into public.jobs(id,organization_id,title,job_number,created_by,client_id,project_id,status,execution_state,created_at)
+  insert into public.jobs(id,organization_id,title,job_number,created_by,client_id,project_id,status,execution_state,execution_version,created_at)
   select pg_temp.id('job',o,j),pg_temp.org(o),'Auftrag '||j,'HJ'||o||'-'||j,owner,pg_temp.id('client',o,j%100+1),
     case when j<=200 then pg_temp.id('project',o,(j-1)/10+1) end,
     case when j>1900 then 'nicht_bearbeitet'::public.job_status else 'fertig' end,
-    case when j>1900 then 'not_started'::public.work_execution_state else 'handed_over' end,
+    case when j>1900 then 'not_started'::public.work_execution_state when j=1 then 'execution_complete' else 'handed_over' end,2,
     '2025-11-01T08:00:00Z'::timestamptz+j*interval '4 hours'
   from hot_ids, generate_series(1,2) o, generate_series(1,2000) j where (o=1 or j<=20 or j>1900);
   insert into public.job_assignments(organization_id,job_id,user_id,assigned_by)
@@ -254,6 +255,37 @@ create function pg_temp.seed_attention() returns void language sql as $$
     now()-n*interval '1 hour',now(),now()-n*interval '1 hour',case when n>0 then now() end,case when n>0 then 'office' end
   from generate_series(1,2) o, generate_series(0,300) n where (o=1 or n=0);
 $$;
+-- One of each still waits, alongside five years of superseded defects,
+-- priced changes and visit reports settled by a later execution version.
+-- As for the other history, seed without the domain write guards.
+create function pg_temp.seed_reviews() returns void language sql security definer
+  set search_path = '' as $$
+  set local session_replication_role = replica;
+  insert into public.work_artifact_revisions(id,organization_id,artifact_id,revision_number,kind,visibility,captured_at,title,created_by)
+  select pg_temp.id('former',1,n),pg_temp.org(1),pg_temp.id('artifact',1,0),1801-n,'defect','internal_only',
+    now()-n*interval '1 day','Tropft',pg_temp.worker(1)
+  from generate_series(1,1800) n;
+  insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state)
+  select pg_temp.id('former',1,n),pg_temp.org(1),'Tropft','high','Bad',current_date-n,'open'
+  from generate_series(1,1800) n;
+  insert into public.job_visit_reports(organization_id,job_id,operation_id,outcome,not_possible_reason,
+    reported_by,captured_at,created_at,execution_version,maintenance_visit)
+  select pg_temp.org(o),job.id,pg_temp.id('review',o,n),'not_possible','no_access',
+    pg_temp.worker(o),now()-n*interval '1 day',now()-n*interval '1 day',
+    job.execution_version-case when n=0 then 0 else 1 end,false
+  from generate_series(1,2) o, generate_series(0,1800) n, public.jobs job
+  where (o=1 or n=0) and job.id=pg_temp.id('job',o,case when n=0 then 2000 else n+20 end);
+  insert into public.work_artifact_revisions(id,organization_id,artifact_id,revision_number,kind,visibility,captured_at,title,created_by)
+  select pg_temp.id('change',o,n),pg_temp.org(o),pg_temp.id('extra',o,n),1,'change_work','internal_only',
+    now()-n*interval '1 day','Heizung',pg_temp.worker(o)
+  from generate_series(1,2) o, generate_series(0,1800) n where o=1 or n=0;
+  insert into public.order_extras(organization_id,work_artifact_id,job_id,evidence_revision_id,price_status,amount_cents)
+  select pg_temp.org(o),pg_temp.id('extra',o,n),pg_temp.id('job',o,2000),pg_temp.id('change',o,n),
+    case when n=0 then 'unpriced' else 'priced' end::public.order_extra_price_status,case when n>0 then 100 end
+  from generate_series(1,2) o, generate_series(0,1800) n where o=1 or n=0;
+  set local session_replication_role = origin;
+$$;
+
 -- The worker's visits of jobs. Every open job has one that is over and one still to come, in both; the
 -- history's finished jobs had one each. None lies in the measured week.
 create function pg_temp.seed_job_visits() returns void language sql as $$
@@ -321,8 +353,11 @@ select id,company,plan,'defect',case when waits then 'submitted' else 'approved'
 insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state,resolution_summary)
 select id,company,'Tropft','high','Bad',day,case when waits then 'open' else 'resolved' end::public.work_artifact_defect_state,
   case when not waits then 'Abgedichtet' end from young;
--- No measured company has a visit report, but statistics that know one company with thousands of open ones join every job of
--- the organization to them.
+insert into public.order_extras(organization_id,work_artifact_id,job_id,evidence_revision_id,price_status,amount_cents)
+select company,id,plan,id,case when waits then 'unpriced' else 'priced' end::public.order_extra_price_status,
+  case when not waits then 100 end from young;
+insert into public.work_artifact_revisions(id,organization_id,artifact_id,revision_number,kind,visibility,captured_at,title,created_by)
+select id,company,id,1,'change_work','internal_only',at,'Heizung',person from young;
 insert into public.job_visit_reports(id,organization_id,job_id,operation_id,outcome,not_possible_reason,reported_by,captured_at,created_at,
   execution_version,maintenance_visit)
 select id,company,plan,id,case when waits then 'not_possible' else 'done' end,case when waits then 'no_access' end,person,at,at,0,false from young;
@@ -369,6 +404,10 @@ analyze public.sickness_reports;
 analyze public.work_artifacts;
 analyze public.work_artifact_defect_details;
 analyze public.job_visit_reports;
+analyze public.order_extras;
+analyze public.work_artifact_revisions;
+analyze app_private.open_defects;
+analyze app_private.open_visit_reviews;
 analyze public.time_correction_requests;
 analyze public.time_correction_applications;
 analyze public.time_correction_application_spans;
@@ -384,13 +423,14 @@ select pg_temp.seed_attention();
 select pg_temp.seed_job_visits();
 set local session_replication_role = origin;
 
--- Per public table: sequential scans, scans of its indexes, and rows touched so far in this transaction.
-create function pg_temp.table_reads() returns table(rel text, seq_scans bigint, index_scans bigint, touched bigint) language sql as $$
-  select c.relname::text, pg_stat_get_xact_numscans(c.oid),
+-- Per measured table: sequential scans, scans of its indexes, and rows touched so far in this transaction.
+create function pg_temp.table_reads() returns table(relid oid, rel text, seq_scans bigint, index_scans bigint, touched bigint) language sql as $$
+  select c.oid, c.relname::text, pg_stat_get_xact_numscans(c.oid),
     coalesce((select sum(pg_stat_get_xact_numscans(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint,
     pg_stat_get_xact_tuples_returned(c.oid)
       + coalesce((select sum(pg_stat_get_xact_tuples_returned(i.indexrelid)) from pg_index i where i.indrelid = c.oid), 0)::bigint
-  from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+  from pg_class c where c.relkind = 'r' and (c.relnamespace = 'public'::regnamespace
+    or c.oid in ('app_private.open_defects'::regclass, 'app_private.open_visit_reviews'::regclass))
 $$;
 -- Runs one read twice and returns, per table, the sequential scans and rows the second run cost.
 create function pg_temp.measure(p_read text) returns jsonb language plpgsql as $$
@@ -502,6 +542,13 @@ begin
   perform set_config('enable_seqscan', 'on', true);
   execute format(reads->'auftraege-employee'->>1, ids.small_org, ids.owner, ids.small_worker);
   perform pg_temp.seed();
+  perform pg_temp.seed_reviews();
+  read := public.read_attention_first_sets(ids.large_org,ids.owner,true,current_date,now(),now(),10000);
+  foreach label in array array['due_defects','order_extras','visit_reports','handover_jobs'] loop
+    if jsonb_array_length((read || (read->'approvals'))->label) is distinct from 1 then
+      raise exception 'expected one open row in % in the large company', label;
+    end if;
+  end loop;
   select jsonb_object_agg(rel, seq_scans + index_scans) into seeded_scans from pg_temp.table_reads();
   for label, read in select key, value from jsonb_each(reads) loop
     template := read->>1;
@@ -550,8 +597,8 @@ begin
   -- touches none, and leftovers may turn it into a walk.
   select string_agg(rel, ', ') into table_name from pg_temp.table_reads()
   where seq_scans + index_scans > (seeded_scans->>rel)::bigint
-    and pg_stat_get_xact_tuples_inserted(('public.'||rel)::regclass) > 10 * probe_noise
-    and (select count(distinct held.mode) from pg_locks held where held.relation = ('public.'||rel)::regclass
+    and pg_stat_get_xact_tuples_inserted(relid) > 10 * probe_noise
+    and (select count(distinct held.mode) from pg_locks held where held.relation = relid
       and held.pid = pg_backend_pid() and held.mode in ('ShareRowExclusiveLock', 'ShareUpdateExclusiveLock')) < 2;
   if table_name is not null then
     raise exception 'the plans of % follow leftover statistics: lock, fill for the young companies and analyze it above', table_name;
@@ -559,6 +606,19 @@ begin
   raise notice 'hot read costs %', costs;
 end $$;
 reset role;
+-- A failure in a single SQL statement is different from an empty set.
+revoke select on app_private.open_visit_reviews from service_role;
+set local role service_role;
+do $$
+declare
+  answer jsonb := public.read_attention_first_sets(pg_temp.org(1),(select owner from hot_ids),true,current_date,now(),now(),10000);
+begin
+  if answer->'visit_reports' is distinct from 'null'::jsonb or jsonb_array_length(answer->'order_extras') is distinct from 1 then
+    raise exception 'a failed visit read must leave the open Nachtrag and identify the missing reports';
+  end if;
+end $$;
+reset role;
+grant select on app_private.open_visit_reviews to service_role;
 -- Without its two indexes the week is a sequential scan: no other index can serve it, so no statistics lead
 -- the planner to one that walks the company's past. A comparison of costs finds that only by chance.
 drop index public.planning_occurrences_timed_period_idx, public.planning_occurrences_all_day_period_idx;
