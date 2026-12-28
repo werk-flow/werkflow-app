@@ -1,13 +1,6 @@
 'use client';
 
-import { DokumenteTabContentSkeleton } from '@/components/loading-states/dokumente-page-skeleton';
-import { ListPagination } from '@/components/shared/list-pagination';
-import type {
-  DocumentEmployee,
-  DocumentFolder,
-  DocumentLibraryView,
-  OrganizationDocument,
-} from '@/lib/documents/types';
+import type { DocumentEmployee, DocumentFolder, OrganizationDocument } from '@/lib/documents/types';
 import type { Client, Job, ProjectWithDetails } from '@/lib/jobs/types';
 import {
   DocumentLibraryMobileList,
@@ -20,8 +13,6 @@ import type { DocumentLibraryDropTargets } from './use-document-library-drop-tar
 import type { DocumentLibrarySelection } from './use-document-library-selection';
 
 type DocumentLibraryBodyProps = {
-  /** The view a pending navigation leads to; its skeleton replaces the content. */
-  pendingView: DocumentLibraryView | null;
   isWorkView: boolean;
   isTrashView: boolean;
   empty: DocumentLibraryEmpty;
@@ -31,40 +22,20 @@ type DocumentLibraryBodyProps = {
   projects: ProjectWithDetails[];
   clients: Client[];
   employees: DocumentEmployee[];
-  folderPage: number;
-  folderTotal: number;
-  isPaginationBusy: boolean;
+  /** A pager follows the list. */
+  paged: boolean;
   isItemBusy: (itemId: string) => boolean;
   rowActions: DocumentLibraryRowActions;
   selection: DocumentLibrarySelection;
   dropTargets: DocumentLibraryDropTargets;
-  onFolderPageChange: (nextPage: number) => void;
   onBatchMoveSelection: () => void;
   onBatchCopySelection: () => void;
   onBatchDeleteSelection: () => void;
 };
 
-/** The library's content below the toolbar: navigation skeleton, link view, or cards plus table. */
+/** The library's results: the link view, or the phone rows and the table. */
 export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
-  const { pendingView, isWorkView, documents, jobs, projects, clients, employees, isItemBusy, rowActions } =
-    props;
-  const { empty } = props;
-  if (pendingView !== null) {
-    return (
-      <DokumenteTabContentSkeleton
-        view={
-          pendingView === 'work'
-            ? 'work'
-            : pendingView === 'all'
-              ? 'all'
-              : pendingView === 'trash'
-                ? 'trash'
-                : 'folders'
-        }
-      />
-    );
-  }
-
+  const { isWorkView, documents, jobs, projects, clients, employees, isItemBusy, rowActions, empty } = props;
   if (isWorkView) {
     return (
       <DocumentWorkContextView
@@ -85,23 +56,20 @@ export function DocumentLibraryBody(props: DocumentLibraryBodyProps) {
 
 type DocumentLibraryBrowseContentProps = Omit<
   DocumentLibraryBodyProps,
-  'pendingView' | 'isWorkView' | 'jobs' | 'projects' | 'clients' | 'employees'
+  'isWorkView' | 'jobs' | 'projects' | 'clients' | 'employees'
 >;
 
-/** Folder and file browsing: mobile cards, folder pagination and the desktop table. */
+/** Folder and file browsing: the phone rows and the desktop table. */
 function DocumentLibraryBrowseContent({
   isTrashView,
   empty,
   folders,
   documents,
-  folderPage,
-  folderTotal,
-  isPaginationBusy,
+  paged,
   isItemBusy,
   rowActions,
   selection,
   dropTargets,
-  onFolderPageChange,
   onBatchMoveSelection,
   onBatchCopySelection,
   onBatchDeleteSelection,
@@ -120,16 +88,6 @@ function DocumentLibraryBrowseContent({
         onToggleFolderSelection={selection.toggleFolderSelection}
         onToggleDocumentSelection={selection.toggleDocumentSelection}
       />
-
-      {folderTotal > 50 && (
-        <ListPagination
-          label="Ordner"
-          page={folderPage}
-          total={folderTotal}
-          busy={isPaginationBusy}
-          onPageChange={onFolderPageChange}
-        />
-      )}
       <DocumentLibraryTable
         folders={folders}
         documents={documents}
@@ -138,6 +96,7 @@ function DocumentLibraryBrowseContent({
         isTrashView={isTrashView}
         empty={empty}
         isPending={false}
+        paged={paged}
         isItemPending={isItemBusy}
         {...rowActions}
         onToggleFolderSelection={selection.toggleFolderSelection}

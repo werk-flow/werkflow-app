@@ -258,8 +258,10 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (args.importer.endsWith('work-charging-basis-dialog.tsx'))
                 return { path: join(import.meta.dir, 'charging-basis-service-boundaries.ts') };
             });
-            // The conditions section saves through its contract's stand-in.
+            // The conditions section and the Leistungen list save through their contracts' stand-ins.
             builder.onResolve({ filter: /^@\/lib\/price-catalog\/actions$/ }, (args) => {
+              if (args.importer.endsWith('leistungen-content.tsx'))
+                return { path: join(import.meta.dir, 'leistungen-service-boundaries.ts') };
               if (args.importer.endsWith('client-conditions-section.tsx'))
                 return { path: join(import.meta.dir, 'customer-conditions-service-boundaries.ts') };
             });
@@ -423,6 +425,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^(next\/link|next\/navigation)$/ }, (args) => {
               if (
                 args.importer.endsWith('sidebar-link.tsx') ||
+                args.importer.endsWith('document-library-breadcrumbs.tsx') ||
                 args.importer.endsWith('members-table.tsx') ||
                 args.importer.endsWith('personnel-records-section.tsx') ||
                 args.importer.endsWith('document-work-context-row-parts.tsx')
@@ -459,6 +462,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
+                args.importer.endsWith('ids-basket-takeover.tsx') ||
                 args.importer.endsWith('chat-page.tsx') ||
                 args.importer.endsWith('form-body.tsx') ||
                 args.importer.endsWith('area-nav.tsx') ||
@@ -671,10 +675,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve({ filter: /^@\/lib\/site-access-proposals\/actions$/ }, () => ({
               path: join(import.meta.dir, 'site-access-boundaries.tsx'),
             }));
-            // The job files contract uploads only: every other document action is outside it.
+            // The job files contract uploads and the library's drop contract moves: every other
+            // document action is outside them.
             builder.onResolve({ filter: /^@\/lib\/documents\/(?:library-)?actions$/ }, (args) => {
               if (
-                /\/(?:use-contextual-documents-row-actions|attach-document-dialog)\.tsx$/.test(args.importer)
+                /\/(?:use-contextual-documents-row-actions|attach-document-dialog|use-document-library-(?:mutations|drop-targets))\.tsx?$/.test(
+                  args.importer,
+                )
               )
                 return { path: join(import.meta.dir, 'document-upload-boundaries.tsx') };
             });
@@ -696,7 +703,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows)\.tsx$/.test(
+                  /(?:invoice-(?:editor|catalog-line|issue|release|delivery|delivery-dialogs|number-series|kind-series|cancel|chain|deductions|instalments|prepayment-skonto|fact-link|record)|invoice-settings-form|invoice-release-setting|release-queue|release-queue-rows|invoices-content)\.tsx$/.test(
                     args.importer,
                   )
                 )
@@ -1079,7 +1086,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               {
                 filter:
-                  /^(next\/navigation|@\/lib\/(settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
+                  /^(next\/navigation|@\/lib\/(dispatch\/actions|settings\/email-change-actions|time-tracking\/(?:clock-state|entry-block|entry-write|review)-actions|inventory\/(?:material-use-|transfer-|reservation-)?actions|supabase\/client))$/,
               },
               () => ({
                 path: join(import.meta.dir, 'service-boundaries.ts'),

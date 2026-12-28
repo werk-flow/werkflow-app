@@ -155,10 +155,24 @@ export function fieldWorkPackContact(page: Page): Locator {
 
 /** The button that moves the work from one state to the next, named by the product's own label. */
 export function lifecycleAction(page: Page, from: WorkExecutionState, to: WorkExecutionState): Locator {
-  return workLifecycleCard(page).getByRole('button', {
-    name: workTransitionActionLabel(from, to),
-    exact: true,
-  });
+  return transitionControl(page, workTransitionActionLabel(from, to));
+}
+
+function transitionControl(page: Page, name: string) {
+  const primary = page.getByRole('main').getByTestId('field-primary-next-action');
+  return workLifecycleCard(page)
+    .getByRole('button', { name, exact: true })
+    .or(
+      primary.and(
+        page.getByRole('button', {
+          name:
+            name === workTransitionActionLabel('in_progress', 'execution_complete')
+              ? 'Einsatz abschließen'
+              : name,
+          exact: true,
+        }),
+      ),
+    );
 }
 
 /** The button that moves the work into execution, whichever state it comes from. */
@@ -166,7 +180,11 @@ export function lifecycleIntoExecutionAction(page: Page): Locator {
   const names = INTO_EXECUTION_ORIGINS.map((from) =>
     escapeRegExp(workTransitionActionLabel(from, 'in_progress')),
   );
-  return workLifecycleCard(page).getByRole('button', { name: new RegExp(`^(?:${names.join('|')})$`) });
+  const button = page.getByRole('button', { name: new RegExp(`^(?:${names.join('|')})$`) });
+  return workLifecycleCard(page)
+    .getByRole('button')
+    .or(page.getByRole('main').getByTestId('field-primary-next-action'))
+    .and(button);
 }
 
 /** The card header: state badge, planning badges and the next step. */
@@ -302,7 +320,7 @@ export async function expectWorkTransitionSaved(page: Page, label: string): Prom
   const lifecycle = workLifecycleCard(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectGone(lifecycle.getByRole('status', { name: LIFECYCLE_COPY.savingStatus }));
-  await expectGone(lifecycle.getByRole('button', { name: label, exact: true }));
+  await expectGone(transitionControl(page, label));
 }
 
 /**
@@ -1874,7 +1892,7 @@ const FIELD_PACK_COPY = {
     reviewOpenPoints: 'Offene Punkte prüfen',
     inventory: 'Inventar',
   },
-  moreJobDetails: 'Weitere Auftragsangaben',
+  tabs: { order: 'Auftrag', details: 'Details', work: 'Arbeitsnachweis' },
   timeAction: /Arbeitszeit (starten|beenden)/,
 } as const;
 
@@ -1942,8 +1960,8 @@ export async function proposeSiteAccessFromFieldPack(
   await expect(fieldPackSiteAccessButton(pack, 'open')).toBeVisible();
 }
 
-export function fieldPackHeading(pack: Locator, heading: keyof typeof FIELD_PACK_COPY.heading): Locator {
-  return pack.getByRole('heading', { name: FIELD_PACK_COPY.heading[heading] });
+export function fieldPackTab(pack: Locator, tab: keyof typeof FIELD_PACK_COPY.tabs): Locator {
+  return pack.getByRole('tab', { name: FIELD_PACK_COPY.tabs[tab], exact: true });
 }
 
 export function fieldPackButton(pack: Locator, button: keyof typeof FIELD_PACK_COPY.button): Locator {
@@ -1978,11 +1996,6 @@ export const WORK_TIME_TEXT = {
 /** The navigation link for an address that starts with this street. */
 export function fieldPackNavigationLink(pack: Locator, street: string): Locator {
   return pack.getByRole('link', { name: new RegExp(`Navigation zu ${escapeRegExp(street)}`) });
-}
-
-/** The disclosure with the further job details. */
-export function fieldPackMoreJobDetails(pack: Locator): Locator {
-  return pack.getByText(FIELD_PACK_COPY.moreJobDetails);
 }
 
 export async function removeJobAssignment(

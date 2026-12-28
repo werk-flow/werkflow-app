@@ -13,6 +13,7 @@ import { isFieldWorkPackReadOnly } from '@/lib/jobs/field-work-pack';
 import { loadDocument } from '@/lib/navigation/document-load';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { readInBackground } from '@/lib/data/background-read-client';
+import { ownWrites } from '@/lib/realtime/own-writes';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
   getAllowedWorkTransitions,
@@ -29,7 +30,7 @@ import {
   type WorkTransitionInput,
 } from './work-lifecycle-dialog-state';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
-import { WorkLifecycleStatusHeader } from './work-lifecycle-status';
+import { workLifecycleStatusHeader } from './work-lifecycle-status';
 
 // Every dialog of the card saves through the server, and the field worker's job list prefetches
 // the job page's code, so a static import put them into every field cold start
@@ -253,12 +254,17 @@ function useWorkLifecycleCardState({
     view.invalidate();
     setPendingState(input.toState);
     try {
-      const result = await transitionWorkExecution({
+      const save = transitionWorkExecution({
         targetType: confirmedSnapshot.targetType,
         targetId: confirmedSnapshot.targetId,
         expectedVersion: confirmedSnapshot.executionVersion,
         ...input,
-      }).catch(() => null);
+      });
+      const result = await (
+        confirmedSnapshot.targetType === 'job'
+          ? ownWrites.track(save, { table: 'jobs', id: confirmedSnapshot.targetId })
+          : save
+      ).catch(() => null);
       if (!result?.success) {
         // The previous state returns with the reason; a version conflict also
         // loads the state another session wrote.
@@ -341,14 +347,7 @@ export function WorkLifecycleCard({
       {...unconfirmedMarker(pendingState !== null)}
       {...CARD_DIALOG_INTENT}
     >
-      <WorkLifecycleStatusHeader
-        snapshot={snapshot}
-        pendingState={pendingState}
-        nextAction={nextAction}
-        canStart={canStart}
-        parking={parking}
-        blockingCount={blockingCount}
-      />
+      {workLifecycleStatusHeader({ snapshot, pendingState, nextAction, canStart, parking, blockingCount })}
       {state.showRemoteUpdateHint && (
         <WorkLifecycleRemoteUpdateHint
           view={view}

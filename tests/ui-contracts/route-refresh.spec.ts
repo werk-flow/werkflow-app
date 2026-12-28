@@ -1,5 +1,6 @@
 import { REALTIME_DEBOUNCE_MS } from '@/lib/realtime/events';
-import { expect, test } from '@playwright/test';
+import { WORK_EXECUTION_LABELS } from '@/lib/work-lifecycle/types';
+import { expect, test, type Page } from '@playwright/test';
 import { assertWorkspaceTestLock } from '@/lib/testing/runner/workspace-test-lock';
 import { answerHeldWrite, expectHeldWrite, openContractFixture, loadContractBundle } from './open-fixture';
 
@@ -352,4 +353,89 @@ test('a hung tick releases another job at the save bound and the same item at th
   expect(await reads()).toEqual(['refresh', 'refresh']);
   await page.clock.runFor(1_000);
   expect(await reads()).toEqual(['refresh', 'refresh']);
+});
+
+async function startJob(page: Page) {
+  await page.clock.install({ time: new Date('2026-09-08T10:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-09-08T10:00:01Z'));
+  await openContractFixture(page, 'office-job-transition', { heading: 'Auftrag im Büro' });
+  await page.getByRole('button', { name: 'Ausführung starten', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ausführung starten' });
+  await dialog.getByRole('button', { name: 'Änderung speichern' }).click();
+  await expectHeldWrite(page, 'transitionWorkExecution');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status', { name: 'Arbeitsstand wird gespeichert' })).toBeVisible();
+  await page.clock.runFor(850);
+  await page.evaluate(() => {
+    window.calendarContract.emit('jobs', {
+      id: 'contract-job',
+      updated_at: '2026-10-04 10:00:00.123456+02',
+    });
+  });
+  return () =>
+    page.evaluate(() =>
+      window.uiContractServices.navigation.filter((entry) => entry !== 'read-work-lifecycle'),
+    );
+}
+
+test('starting a job reads the page once even when the answer settles before the route commits', async ({
+  page,
+}) => {
+  const renders = await startJob(page);
+  await page.clock.runFor(850);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('alert')).toContainText('Arbeitsstand wurde aktualisiert.');
+  const status = page.getByRole('status', { name: 'Auftragsstatus' });
+  await expect(status).toHaveText(WORK_EXECUTION_LABELS.not_started);
+  await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
+  await expect(status).toHaveText(WORK_EXECUTION_LABELS.in_progress);
+  await page.clock.runFor(1_200);
+  expect(await renders()).toEqual(['action-render']);
+  // Another transaction can start earlier and commit later.
+  await page.evaluate(() =>
+    window.calendarContract.emit('jobs', {
+      id: 'contract-job',
+      updated_at: '2026-10-04T08:00:00.123455Z',
+    }),
+  );
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await renders()).toEqual(['action-render', 'refresh']);
+});
+
+test('a hung status save leaves another job free and releases this job within the live target', async ({
+  page,
+}) => {
+  const renders = await startJob(page);
+  await page.evaluate(() =>
+    window.calendarContract.emit('jobs', {
+      id: 'another-job',
+      updated_at: '2026-10-04T08:00:00.123456Z',
+    }),
+  );
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await renders()).toEqual(['refresh']);
+  await page.clock.runFor(1_000);
+  expect(await renders()).toEqual(['refresh', 'refresh']);
+});
+
+test('a version conflict releases the other session’s job change immediately', async ({ page }) => {
+  const renders = await startJob(page);
+  await page.evaluate(() => {
+    const { snapshot } = window.uiContractLifecycle;
+    window.uiContractLifecycle.snapshot = { ...snapshot, executionState: 'in_progress', executionVersion: 1 };
+  });
+  await answerHeldWrite(page, null);
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await renders()).toEqual(['refresh']);
+  await expect(page.getByRole('status', { name: 'Auftragsstatus' })).toHaveText(
+    WORK_EXECUTION_LABELS.in_progress,
+  );
+});
+
+test('a refused status save still refreshes the job for a concurrent edit', async ({ page }) => {
+  const renders = await startJob(page);
+  await answerHeldWrite(page, 'work_transition_not_authorized');
+  await expect(page.getByRole('alert')).toContainText('keine Berechtigung');
+  await page.clock.runFor(REALTIME_DEBOUNCE_MS);
+  expect(await renders()).toEqual(['refresh']);
 });
