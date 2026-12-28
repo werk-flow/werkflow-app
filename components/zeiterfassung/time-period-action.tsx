@@ -10,19 +10,13 @@ const { Dialog, preload, useWaiting } = lazyDialog(() =>
   import('./time-period-prepare-dialog').then((mod) => mod.TimePeriodPrepareDialog),
 );
 
-export function TimePeriodAction({
-  initialMonth,
-  unavailable,
-}: {
-  initialMonth: string;
-  unavailable: boolean;
-}) {
+export function TimePeriodAction({ initialMonth, isOffice }: { initialMonth: string; isOffice: boolean }) {
   const [open, setOpen] = useState(false);
   const [session, startSession] = useState(0);
   const waiting = useWaiting(open);
   return (
     <>
-      {!unavailable && (
+      {isOffice && (
         <TimeListAction>
           <Button
             size="form-submit"
@@ -46,7 +40,7 @@ export function TimePeriodAction({
           open={open}
           onOpenChange={setOpen}
           initialMonth={initialMonth}
-          unavailable={unavailable}
+          unavailable={!isOffice}
         />
       )}
     </>

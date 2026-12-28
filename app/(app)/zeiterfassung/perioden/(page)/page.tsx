@@ -31,12 +31,15 @@ export default async function TimePeriodsPage() {
         </p>
       ) : (
         <TimeListFrame>
-          <TimePeriodAction key={key} initialMonth={defaultMonth()} unavailable={!access.canManage} />
+          <TimePeriodAction key={key} initialMonth={defaultMonth()} isOffice={access.isOffice} />
           <TimeListRead
             key={`results-${key}`}
             state={
               access.canManage && periods.success
-                ? { kind: 'ready', content: <TimePeriodList periods={periods.data} /> }
+                ? {
+                    kind: 'ready',
+                    content: <TimePeriodList periods={periods.data} isOffice={access.isOffice} />,
+                  }
                 : { kind: 'failed', message: 'Die Perioden konnten nicht geladen werden' }
             }
           />

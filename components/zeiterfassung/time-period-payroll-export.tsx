@@ -74,7 +74,7 @@ export function TimePeriodExportStep({
 }: {
   isOffice: boolean;
   periodId: string;
-  latestId: string | undefined;
+  latestId: string | null;
 }) {
   const { generate, generating, generateError } = useGenerateExport(periodId);
   const { download, downloading, downloadError } = useDownloadExport();

@@ -10,7 +10,8 @@ import { TimePeriodExportStep, TimePeriodExports } from './time-period-payroll-e
 import { TimePeriodResults } from './time-period-results';
 type Access = Awaited<ReturnType<typeof getTimeAccountAccess>>;
 function periodStep(detail: TimePeriodDetail, access: Access, counts: ReturnType<typeof periodCloseState>) {
-  if (detail.period.state !== 'closed')
+  if (detail.period.state !== 'closed') {
+    if (!detail.canClose) return {};
     return {
       next: {
         region: (
@@ -21,12 +22,16 @@ function periodStep(detail: TimePeriodDetail, access: Access, counts: ReturnType
         ),
       },
     };
+  }
   if (!access.canExportPayroll) return {};
-  const latest = detail.exports.find((item) => item.state === 'ready');
   return {
     next: {
       region: (
-        <TimePeriodExportStep isOffice={access.isOffice} periodId={detail.period.id} latestId={latest?.id} />
+        <TimePeriodExportStep
+          isOffice={access.isOffice}
+          periodId={detail.period.id}
+          latestId={detail.readyExportId}
+        />
       ),
     },
   };
@@ -35,7 +40,7 @@ function periodStep(detail: TimePeriodDetail, access: Access, counts: ReturnType
 /** Render findings and result rows on the server. No source fingerprint, document id or raw explanation crosses the read boundary. */
 export function TimePeriodContent({ read, access }: { read: TimePeriodDetail | null; access: Access }) {
   const counts = read && periodCloseState(read);
-  const canPrepare = access.canManage && read?.period.state !== 'closed';
+  const canPrepare = access.isOffice && read?.period.state !== 'closed';
   return (
     <TimePeriodRecord
       read={
@@ -58,18 +63,19 @@ export function TimePeriodContent({ read, access }: { read: TimePeriodDetail | n
               results: <TimePeriodResults results={read.results} canPrepare={canPrepare} />,
               employeeCount: read.results.length,
               facts: <PeriodFacts counts={{ ...counts, employeeCount: read.results.length }} />,
-              payroll: access.canExportPayroll ? (
-                <TimePeriodExports
-                  isOffice={access.isOffice}
-                  files={read.exports.map(({ id, state, version, createdAt }) => ({
-                    id,
-                    state,
-                    version,
-                    createdAt,
-                  }))}
-                  closed={read.period.state === 'closed'}
-                />
-              ) : null,
+              payroll:
+                access.canExportPayroll && (read.period.state !== 'closed' || read.exports.length > 0) ? (
+                  <TimePeriodExports
+                    isOffice={access.isOffice}
+                    files={read.exports.map(({ id, state, version, createdAt }) => ({
+                      id,
+                      state,
+                      version,
+                      createdAt,
+                    }))}
+                    closed={read.period.state === 'closed'}
+                  />
+                ) : null,
             }
           : null
       }

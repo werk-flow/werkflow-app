@@ -75,6 +75,12 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     await expect(
       main.getByRole('button', { name: 'Deterministisches ZIP erzeugen', exact: true }),
     ).toHaveCount(role === 'approver' ? 0 : 1);
+    if (role === 'admin') {
+      await expect(main.getByRole('region', { name: 'Lohnexport', exact: true })).toHaveCount(0);
+      await expect(
+        nextStepPanel(page).getByRole('button', { name: 'Deterministisches ZIP erzeugen', exact: true }),
+      ).toBeVisible();
+    }
     const more = main.getByRole('button', { name: 'Weitere Aktionen', exact: true });
     if (role !== 'admin') {
       await expect(more).toHaveCount(0);
@@ -199,3 +205,34 @@ test('the newest ready payroll file and its version keep their own failures', as
     getTimeAccountFailureMessage('downloadExport', 'download_failed'),
   );
 });
+
+test('a re-closed month offers generation and retains the previous ready ZIP only in history', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'period-record-reclosed', settings);
+  const step = nextStepPanel(page);
+  await expect(
+    step.getByRole('button', { name: 'Deterministisches ZIP erzeugen', exact: true }),
+  ).toBeVisible();
+  await expect(step.getByRole('button', { name: 'ZIP herunterladen', exact: true })).toHaveCount(0);
+  const history = page.getByRole('region', { name: 'Lohnexport', exact: true });
+  await expect(history.getByRole('button', { name: 'ZIP herunterladen', exact: true })).toBeVisible();
+});
+
+for (const role of ['office', 'approver'] as const) {
+  test(`an open month separates office preparation and delegated closing for ${role}`, async ({ page }) => {
+    await openContractFixture(page, `period-record-open-${role}`, settings);
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'November 2026', exact: true })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Periode vorbereiten', exact: true })).toHaveCount(
+      role === 'office' ? 1 : 0,
+    );
+    const close = main.getByRole('button', { name: 'Monat abschließen', exact: true });
+    await expect(close).toHaveCount(role === 'office' ? 0 : 1);
+    if (role === 'approver') {
+      await close.click();
+      await expect(main.getByRole('alert')).toContainText('Ein blockierender Hinweis');
+      expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+    }
+  });
+}

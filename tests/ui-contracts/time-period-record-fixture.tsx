@@ -27,7 +27,10 @@ type RecordCase =
   | 'period-record-admin'
   | 'period-record-ready'
   | 'period-record-office'
-  | 'period-record-approver';
+  | 'period-record-approver'
+  | 'period-record-reclosed'
+  | 'period-record-open-office'
+  | 'period-record-open-approver';
 
 export function PeriodRecordFixture({ name }: { name: RecordCase }) {
   const [version, setVersion] = useState(1);
@@ -37,9 +40,14 @@ export function PeriodRecordFixture({ name }: { name: RecordCase }) {
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, reload);
   }, []);
   const closed =
-    name === 'period-record-office' || name === 'period-record-admin' || name === 'period-record-approver';
-  const isAdmin = name === 'period-record-admin' || !closed;
-  const isOffice = name !== 'period-record-approver';
+    name === 'period-record-office' ||
+    name === 'period-record-admin' ||
+    name === 'period-record-approver' ||
+    name === 'period-record-reclosed';
+  const isOffice = name !== 'period-record-approver' && name !== 'period-record-open-approver';
+  const isAdmin =
+    name === 'period-record-admin' || (!closed && isOffice && name !== 'period-record-open-office');
+  const canClose = !closed && name !== 'period-record-open-office';
   const access = {
     success: true,
     canManage: true,
@@ -50,6 +58,8 @@ export function PeriodRecordFixture({ name }: { name: RecordCase }) {
     canExportPayroll: isOffice,
   } as const;
   const detail: TimePeriodDetail = {
+    canClose,
+    readyExportId: name === 'period-record-office' ? 'payroll' : null,
     period: { id: 'saved', startDate: date, endDate: '2026-11-30', state: closed ? 'closed' : 'prepared' },
     calculation: { id: String(version), version, sourceFingerprint: 'test' },
     results:
@@ -80,7 +90,7 @@ export function PeriodRecordFixture({ name }: { name: RecordCase }) {
               employeeName: 'Jonas Muster',
               kind: 'missing_opening_balance',
               severity: 'close_blocked',
-              canApprove: true,
+              canApprove: canClose,
               decision: null,
               explanation: {},
             },
@@ -90,14 +100,14 @@ export function PeriodRecordFixture({ name }: { name: RecordCase }) {
               employeeName: 'Anna Beispiel',
               kind: 'unallocated_time',
               severity: 'approval_required',
-              canApprove: true,
+              canApprove: canClose,
               decision: null,
               explanation: recorded,
             },
           ],
     openSessions: [],
     exports:
-      closed && isOffice
+      name === 'period-record-office' || name === 'period-record-reclosed'
         ? [
             {
               id: 'payroll',
