@@ -13,7 +13,11 @@ export type OpenItemListQuery = {
   page: number;
 };
 
+export type OpenItem = CustomerOpenItem | SupplierOpenItem;
+
 type OpenItemFacts = {
+  agreedSkonto: { until: string; basisPoints: number | null; amountCents: number | null } | null;
+  setOffInvoiceCount: number;
   id: string;
   number: string | null;
   phone: string | null;
@@ -23,6 +27,9 @@ type OpenItemFacts = {
   daysOverdue: number;
   /** The whole amount of the document. */
   owedCents: number;
+  /** What can still be settled by Skonto or Nachlass after previous reductions. */
+  reducibleCents: number;
+  skontoCents: number;
   openCents: number;
   /** What is owed back. An item has either an open amount or a credit. */
   creditCents: number;

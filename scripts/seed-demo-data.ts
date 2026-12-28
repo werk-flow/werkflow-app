@@ -1,30 +1,13 @@
 /**
- * Demo data for the owner's own organizations on DEV and PROD.
+ * Read connection settings from the target's backup. Leave `.env.local` alone.
+ * Local creates a missing owner. `--target dev` selects staging. Production requires `--confirm-prod`.
  *
- * The owner logs in as tamay@coban.cc and wants that user to own two realistic
- * SHK companies (Berlin and Potsdam) with 10 to 15 employees each and operational
- * data from August to November 2026, on both cloud projects. The data is
- * disposable: nothing here is documented as product behaviour, and the script
- * is meant to grow as features land (add a section, re-run).
+ * Reset deletes the owner's organizations and R2 objects but refuses the beta partner's ID.
+ * It can delete other members' accounts (including real users) and accounts found by demo
+ * domain when neither membership nor ownership shows a positive count. Missing counts default to zero.
+ * Reset runs before seeding unless `--phase` selects just `reset` or `seed`.
  *
- * Usage:
- *   bun scripts/seed-demo-data.ts --target local
- *   bun scripts/seed-demo-data.ts --target dev
- *   bun scripts/seed-demo-data.ts --target prod --confirm-prod
- *   ... --phase reset   (only delete the owner's organizations)
- *   ... --phase seed    (only create; fails if the demo organizations exist)
- *
- * Each run gives the demo members a generated password that nobody learns.
- * For a manual look on DEV, set DEMO_MEMBER_PASSWORD to one you choose; PROD
- * refuses it (lib/security/demo-member-password.ts).
- *
- * Reads the gitignored `.env.local-stack-backup` / `.env.dev-backup` /
- * `.env.live-backup` directly, so `.env.local` stays untouched. A local stack
- * without the owner, such as CI's, gets the owner created with the members'
- * password. The reset deletes only organizations whose
- * `admin_id` is the owner's user, their R2 objects, and member users that are
- * left without any membership. Willert Haustechnik's organization is refused by
- * id as a second guard; the owner is not a member there.
+ * Only local and staging allow DEMO_MEMBER_PASSWORD for manual sign-in.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -2014,16 +1997,16 @@ async function findOwner(
     .select('id, first_name, last_name')
     .eq('email', OWNER_EMAIL)
     .maybeSingle();
-  if (error) fail(`owner ${OWNER_EMAIL} lookup`, error);
+  if (error) fail('owner lookup', error);
   if (data) return { id: data.id, firstName: data.first_name ?? 'Tamay', lastName: data.last_name ?? 'Can' };
-  if (target !== 'local') throw new Error(`owner ${OWNER_EMAIL} lookup: no profile`);
+  if (target !== 'local') throw new Error('Owner lookup found no profile');
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: OWNER_EMAIL,
     password,
     email_confirm: true,
     user_metadata: { first_name: 'Tamay', last_name: 'Can' },
   });
-  if (createError) fail(`create local owner ${OWNER_EMAIL}`, createError);
+  if (createError) fail('create local owner', createError);
   return { id: created.user.id, firstName: 'Tamay', lastName: 'Can' };
 }
 
@@ -3690,7 +3673,8 @@ async function main(): Promise<void> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const owner = await findOwner(admin, target, password);
-  log(`target ${target} (${url}), owner ${OWNER_EMAIL} = ${owner.id}`);
+  const environment = { local: 'local', dev: 'staging', prod: 'production' }[target];
+  log(`target ${environment} (${new URL(url).host})`);
 
   if (phase === 'all' || phase === 'reset') await resetOwnerOrganizations(admin, owner.id);
   if (phase === 'all' || phase === 'seed') {

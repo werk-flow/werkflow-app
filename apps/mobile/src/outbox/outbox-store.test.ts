@@ -16,9 +16,16 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
   await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
-  sqliteOf(phone).run(
-    'DROP TABLE time_events; DROP TABLE time_clocks; DROP TABLE work_packs; PRAGMA user_version = 1',
-  );
+  const sqlite = sqliteOf(phone);
+  // Every table that a later entry brought.
+  for (const name of sqlite
+    .query<{ name: string }, []>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'day_snapshots'",
+    )
+    .all()
+    .map((table) => table.name))
+    sqlite.run(`DROP TABLE ${name}`);
+  sqlite.run('PRAGMA user_version = 1');
   return phone;
 }
 const dayCount = (phone: ReturnType<typeof newPhone>) =>
