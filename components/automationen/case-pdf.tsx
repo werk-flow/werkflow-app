@@ -6,25 +6,40 @@ import { usePdfRead } from '@/components/shared/pdf-frame';
 import { Button, BUTTON_VARIANTS } from '@/components/ui/button';
 import { SectionError } from '@/components/ui/section-error';
 import { cn } from '@/lib/utils';
-import { casePdfName, type PhotoCaseDetail } from '@/lib/photo-cases/case-page';
+import { casePdfName, type CasePhoto, type PhotoCaseDetail } from '@/lib/photo-cases/case-page';
 import { CASE_PDF } from './case-frame';
+
+/** A check can finish after the PDF was prepared. Only the signed URL changes on every refresh. */
+const printedPhoto = ({ documentId, title, gone, note, reading }: CasePhoto) => [
+  documentId,
+  title,
+  gone,
+  note,
+  reading,
+];
 
 /** Prepare the file in place. Opening a new window still takes a direct tap on the finished link on iOS. */
 export function useCasePdf(data: PhotoCaseDetail, disabled: boolean) {
   const [requested, setRequested] = useState<string | null>(null);
   const { sent } = data;
-  // A refresh renews signed URLs even when the case is unchanged. Keep an in-flight read across it.
   const enabled = !!sent && requested === data.id;
   const pdf = usePdfRead({
     path: `/api/automationen/${data.id}/pdf`,
     enabled,
     deps: enabled
       ? [
-          sent.request.updatedAt,
-          sent.siteAddress,
+          data.customerName,
+          sent.siteAddress ?? sent.request.callerAddress,
+          sent.request.callerPhone,
+          sent.request.requestNumber,
+          sent.concern,
           sent.missing?.id ?? null,
-          ...sent.photos.map((photo) => photo.gone),
-          ...sent.answers.flatMap((answer) => [answer.id, ...answer.photos.map((photo) => photo.gone)]),
+          JSON.stringify([
+            sent.checked,
+            sent.missingMotifs,
+            sent.photos.map(printedPhoto),
+            sent.answers.map(({ id, photos }) => [id, photos.map(printedPhoto)]),
+          ]),
         ]
       : [],
     failureMessage:
