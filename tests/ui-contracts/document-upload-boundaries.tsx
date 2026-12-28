@@ -58,8 +58,11 @@ declare global {
     uiContractFailFileContext: () => void;
     uiContractAttached: string[];
     uiContractRenamed: string[];
+    uiContractDeleted: string[];
     /** Another person deletes a file, and the page's next read arrives without it. */
     uiContractLoseFile: (name: string) => void;
+    /** The library saves a file in another folder, and the page's next read arrives without it. */
+    uiContractMoveFile: (documentId: string, folderId: string | null) => void;
     /** The real version upload of the upload client, for the version retry contracts. */
     uiContractUploadVersion: typeof uploadDocumentVersionDirect;
   }
@@ -214,8 +217,16 @@ export const linkDocumentsToTarget: DocumentActions['linkDocumentsToTarget'] = a
   return { success: true, linkedCount: documentIds.length };
 };
 export const deleteDocument: LibraryActions['deleteDocument'] = async (documentId) => {
+  window.uiContractDeleted.push(documentId);
   window.uiContractLoseFile(documentId);
   return { success: true };
+};
+export const moveDocument: LibraryActions['moveDocument'] = async ({ documentId, folderId }) => {
+  window.uiContractMoveFile(documentId, folderId ?? null);
+  return {
+    success: true,
+    document: { ...contractDocument(documentId, documentId), folderId: folderId ?? null },
+  };
 };
 export const renameDocument: LibraryActions['renameDocument'] = async ({ documentId, displayName }) => {
   window.uiContractRenamed.push(displayName);
@@ -232,6 +243,7 @@ export const createDocumentFolder: FolderActions['createDocumentFolder'] = async
     return { success: false, error: 'organization_changed' };
   return unexpectedDocumentAction();
 };
+export const moveDocumentFolder: FolderActions['moveDocumentFolder'] = unexpectedDocumentAction;
 export const createWorkArtifactSignatureUploadTicket: SignatureActions['createWorkArtifactSignatureUploadTicket'] =
   unexpectedDocumentAction;
 export const createPersonnelDocumentUploadTicket: PersonnelActions['createPersonnelDocumentUploadTicket'] =
@@ -357,6 +369,7 @@ export function OfficeFilesContractFixture({ project = false }: { project?: bool
     window.uiContractFailFileContext = () => setStale(true);
     window.uiContractAttached = [];
     window.uiContractRenamed = [];
+    window.uiContractDeleted = [];
   }, []);
   return (
     <BannerProvider>

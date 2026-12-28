@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 
 import { createFlowHandlers } from '@/components/settings/email-change-flow-handlers';
@@ -88,19 +88,14 @@ function useEmailChangeTasks() {
   };
 }
 
-/**
- * The new-address form, and the adoption of a new server wizard state: it
- * replaces the local wizard state and resets the form.
- */
+/** EmailChangeCard starts a new form for a different verification. Matching reads keep the draft. */
 function useNewEmailForm(
   initialState: EmailChangeWizardState,
   setWizardState: (state: EmailChangeWizardState) => void,
 ): UseFormReturn<NewEmailValues> {
   const emailForm = useForm<NewEmailValues>({
     resolver: zodResolver(newEmailSchema),
-    defaultValues: {
-      email: initialState.newEmail ?? '',
-    },
+    defaultValues: { email: initialState.newEmail ?? '' },
   });
 
   // Adopted during render, never in an effect (realtime-and-caching checklist).
@@ -109,12 +104,6 @@ function useNewEmailForm(
     setAdoptedState(initialState);
     setWizardState(initialState);
   }
-
-  useEffect(() => {
-    emailForm.reset({
-      email: initialState.newEmail ?? '',
-    });
-  }, [emailForm, initialState]);
 
   return emailForm;
 }
@@ -153,10 +142,6 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     );
   }
 
-  function dismissCompletion(): void {
-    setCompletionState(null);
-  }
-
   const stepContext = {
     ...tasks,
     emailForm,
@@ -167,7 +152,13 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     supabase,
     refreshProfile,
     showBanner,
-    setWizardState,
+    setWizardState(next: EmailChangeWizardState) {
+      // Even a successful save can return idle if another session cancelled during delivery.
+      if (next.step === 'idle' || next.newEmail !== pendingNewEmail) {
+        emailForm.reset({ email: next.newEmail ?? '' });
+      }
+      setWizardState(next);
+    },
     setFormError,
     refuseCode,
     setCompletionState,
@@ -202,7 +193,7 @@ export function useEmailChangeWizard(initialState: EmailChangeWizardState): Emai
     currentEmail,
     pendingNewEmail,
     timers,
-    dismissCompletion,
+    dismissCompletion: () => setCompletionState(null),
     ...createFlowHandlers(stepContext),
     ...createNewEmailStepHandlers(stepContext),
   };

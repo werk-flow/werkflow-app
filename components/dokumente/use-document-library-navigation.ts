@@ -190,6 +190,8 @@ export function useDocumentLibraryNavigation(options: DocumentLibraryNavigationO
     /** The view a pending navigation leads to; null when none is pending. */
     pendingView: pendingNavigation ? pendingNavigation.view : null,
     visibleView: pendingNavigation?.view ?? view,
+    /** The folder on the screen or on its way; null at the top level. */
+    visibleFolderId: pendingNavigation ? pendingNavigation.folderId : currentFolderId,
     isNavigationPending,
     navigateToDocumentLocation,
     navigateToFolder,
