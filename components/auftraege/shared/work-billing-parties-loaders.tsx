@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { memo } from 'react';
 
 import { downloadWorkBillingPartiesSection } from './work-billing-parties-download';
+import type { WorkBillingPartiesSectionProps } from './work-billing-parties-section';
 import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
 
 // The job, project and Servicefall pages load the office-only section in its
@@ -17,7 +18,12 @@ import { WorkBillingPartiesSkeleton } from './work-billing-parties-skeleton';
 // list downloads the chunk on intent (work-billing-parties-download.ts).
 // The section reads and refreshes its own parties, so a render of the page
 // that hands it the same props leaves it alone (lab.office.job-open). Until
-// the chunk is there, its skeleton holds the place and the busy signal.
+// the chunk is there, its skeleton holds the place and the busy signal: the
+// framed one here, so the section without a card has a loader of its own
+// (work-billing-parties-bare-loader.tsx).
 export const WorkBillingPartiesSection = memo(
-  dynamic(downloadWorkBillingPartiesSection, { ssr: false, loading: () => <WorkBillingPartiesSkeleton /> }),
+  dynamic<Omit<WorkBillingPartiesSectionProps, 'bare'>>(downloadWorkBillingPartiesSection, {
+    ssr: false,
+    loading: () => <WorkBillingPartiesSkeleton />,
+  }),
 );

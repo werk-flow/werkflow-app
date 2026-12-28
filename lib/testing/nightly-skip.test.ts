@@ -36,6 +36,7 @@ function actionsRun(run: ActionsRun, completed_at: string, failureAt?: string) {
   writeFileSync(
     join(stub, 'runs.json'),
     JSON.stringify({
+      total_count: 1,
       workflow_runs: [
         {
           id: 1,
@@ -49,6 +50,8 @@ function actionsRun(run: ActionsRun, completed_at: string, failureAt?: string) {
   );
   const job = {
     name: 'Full run / Check',
+    id: 1,
+    run_attempt: 1,
     status: 'completed',
     head_sha: run.job_sha ?? head_sha,
     conclusion: 'success',
@@ -56,8 +59,8 @@ function actionsRun(run: ActionsRun, completed_at: string, failureAt?: string) {
     html_url: 'https://github.test/1',
   };
   const jobs = [job];
-  if (failureAt) jobs.push({ ...job, conclusion: 'failure', completed_at: failureAt });
-  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ jobs }));
+  if (failureAt) jobs.push({ ...job, id: 2, run_attempt: 2, conclusion: 'failure', completed_at: failureAt });
+  writeFileSync(join(stub, 'jobs.json'), JSON.stringify({ total_count: jobs.length, jobs }));
 }
 
 /** The decide step's answer: its success and its head_has_full_run output. */
@@ -170,4 +173,11 @@ test('a night that skipped the full run closes no alert, but its failed quaranti
   expect(nightly.text('jobs', 'alert', 'steps', 1, 'env', 'SKIPPED_FULL_RUN')).toBe(
     "${{ needs.decide.result == 'success' && needs.decide.outputs.head_has_full_run == 'true' }}",
   );
+});
+
+test('the nightly cannot reuse a pass when the job list has no declared count', () => {
+  actionsRun({ path: '.github/workflows/nightly.yml' }, EARLY);
+  const path = join(stub, 'jobs.json');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('"total_count":1,', ''));
+  expect(decide()).toEqual({ passed: false, output: '' });
 });

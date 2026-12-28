@@ -43,3 +43,7 @@ test('a wholesaler order’s receipts and lines name the order, not a job scope'
     { column: 'order_id', label: 'Auftragsumfang (ID)' },
   ]);
 });
+
+test('the empty Realtime filter column stays out of the membership-based profiles export', () => {
+  expect(exportedColumns('profiles', ['id', 'organization_id'])).toEqual([{ column: 'id', label: 'ID' }]);
+});

@@ -68,7 +68,7 @@ export function ProjectDetailManagerSections({
           inventoryItems={inventoryItems}
           locations={inventoryLocations}
           isAdminOrManager
-          workCancelled={liveProject.executionStateOverride === 'cancelled'}
+          workCancelled={executionState === 'cancelled'}
         />
       ) : (
         <RegionLoadError title="Material und Inventar konnten nicht geladen werden" />

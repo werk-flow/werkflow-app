@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: read # the release runs: one still going, and which migrations reached PROD
+      actions: read # check for a release still running
     outputs:
       sha: ${{ steps.target.outputs.sha }}
       deployment: ${{ steps.target.outputs.deployment }}
@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # the release runs: one still going, and which migrations reached PROD
+      actions: read # check for a release still running
       issues: write # "Rollback in place", opened before the switch
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

@@ -84,6 +84,7 @@ export type UploadFailureReason =
   | 'not_saved'
   | 'version_conflict'
   | 'document_filed'
+  | 'organization_changed'
   /** Another person's session than the one the upload was started for: nothing was registered. */
   | 'uploader_changed';
 
@@ -130,8 +131,9 @@ function refusalReason(error: string): UploadFailureReason {
       return 'version_conflict';
     case 'document_filed':
       return 'document_filed';
+    case 'organization_changed':
     case 'uploader_changed':
-      return 'uploader_changed';
+      return error;
     case 'ticket_failed':
     case 'load_failed':
     case 'upload_failed':
@@ -219,17 +221,21 @@ export async function uploadDocumentDirect({
  */
 export async function stageDocumentUpload(
   file: File,
+  onProgress?: UploadProgressHandler,
+  signal?: AbortSignal,
+  expectedOrganizationId?: string,
 ): Promise<ActionResult<{ documentId: string }, UploadFailureReason>> {
   try {
     const ticket = await createDocumentUploadTicket({
       kind: 'library',
       folderId: null,
+      expectedOrganizationId,
       fileName: file.name,
       fileSizeBytes: file.size,
       mimeType: file.type || null,
     });
     if (!ticket.success) return { success: false, error: refusalReason(ticket.error) };
-    await putFileWithProgress(ticket.ticket.uploadUrl, file);
+    await putFileWithProgress(ticket.ticket.uploadUrl, file, onProgress, signal);
     return { success: true, documentId: ticket.ticket.documentId };
   } catch (error) {
     logError('Staged document upload failed', error);

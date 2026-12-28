@@ -18,8 +18,8 @@ import { transitionTimeActivity, type TimeTransitionInput } from '@/lib/time-tra
 import { createActivitySelection } from '@/lib/time-tracking/segments';
 import type { LiveClockState, TimeActivitySelection, TimeTransitionResult } from '@/lib/time-tracking/types';
 
-/** The clock the server answered, and when the read behind it started (`performance.now()`). */
-type ServerClock = { state: LiveClockState | null; from: number };
+/** The confirmed clock with its read start for the outbox and the monotonic start for the display. */
+type ServerClock = { state: LiveClockState | null; readAt: Date; from: number };
 
 type ClockLiveView = LiveViewState<ServerClock | null>;
 
@@ -36,8 +36,6 @@ type ClockTransitionExecute = (
  */
 function useSettleTransition(
   view: Pick<ClockLiveView, 'invalidate' | 'setData' | 'refresh'>,
-  /** Notes that the clock state now holds the server's answer (useClockServerView). */
-  stamp: () => void,
   keepEcho: (echo: (from: LiveClockState) => LiveClockState) => void,
 ): (result: TimeTransitionResult, selection: TimeActivitySelection | null, at: Date) => Promise<void> {
   const { invalidate, setData, refresh } = view;
@@ -50,18 +48,19 @@ function useSettleTransition(
       }
       if (result.success) {
         invalidate();
+        const readAt = new Date();
         setData(
           (previous) =>
             previous && {
               state: previous.state && applyTransitionEcho(previous.state, selection, result),
+              readAt,
               from: performance.now(),
             },
         );
-        stamp();
       }
       if (result.success || result.error === 'time_transition_stale_version') await refresh();
     },
-    [invalidate, keepEcho, refresh, setData, stamp],
+    [invalidate, keepEcho, refresh, setData],
   );
 }
 
@@ -89,7 +88,7 @@ type ClockExecuteInput = {
   outbox: ClockOutboxState;
   view: Pick<ClockLiveView, 'invalidate' | 'setData' | 'refresh'>;
   /** When `serverState` was read or echoed (time-outbox.ts, TimeEventCapture). */
-  readTimes: ClockConfirmed;
+  readAt: Date | null;
   keepEcho: (echo: (from: LiveClockState) => LiveClockState) => void;
 };
 
@@ -100,12 +99,12 @@ function useClockTransitionExecute({
   serverState,
   outbox,
   view,
-  readTimes,
+  readAt,
   keepEcho,
 }: ClockExecuteInput): ClockTransitionExecute {
   const { activeOrgId, userId } = holder;
   const { keep, holderNow, callKept } = outbox;
-  const settle = useSettleTransition(view, readTimes.stamp, keepEcho);
+  const settle = useSettleTransition(view, keepEcho);
   // Unsent actions go first: one captured after them must never reach the server before them.
   const knownUnsent = outbox.kept || outbox.view?.status === 'pending';
   const { unchecked } = outbox;
@@ -142,7 +141,7 @@ function useClockTransitionExecute({
         organizationId: activeOrgId,
         triedOnline,
         base: serverState,
-        readAt: readTimes.last(),
+        readAt: readAt?.toISOString() ?? null,
         capturedAt,
       };
       if (triedOnline) {
@@ -167,7 +166,7 @@ function useClockTransitionExecute({
       callKept,
       keep,
       knownUnsent,
-      readTimes,
+      readAt,
       run,
       serverState,
       settle,
@@ -222,22 +221,11 @@ function useClockTransitionCommands(
   );
 }
 
-/**
- * When the server last answered: `stamp` notes an online answer, `last` reads the time, `lastStart`
- * when the newest read started (`performance.now()`).
- */
-type ClockConfirmed = {
-  stamp: () => void;
-  last: () => string | null;
-  lastStart: () => number;
-};
-
 /** The clock state as the server answers it, live, and when it was last read. */
 function useClockServerView(activeOrgId: string | null, viewerId: string | null) {
   // The running session's job, for the `jobs` event filter below; a ref so
   // the filter reads the latest value without re-registering.
   const activeJobIdRef = useRef<string | null>(null);
-  const readAtRef = useRef<string | null>(null);
   const readStartRef = useRef(-1);
   // When the newest failed read started: with network it ends the shown clock's wait (shown-clock.ts).
   const [failedFrom, setFailedFrom] = useState(-1);
@@ -258,18 +246,12 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     eventFilter: (event) => isClockStateEventRelevant(event, activeJobIdRef.current, viewerId),
     read: async ({ signal }) => {
       if (!activeOrgId) return { ok: true, data: null };
-      const startedAt = new Date().toISOString();
+      const readAt = new Date();
       const from = performance.now();
       // When the newest read started, also one whose answer is dropped: a later read then follows it.
       readStartRef.current = from;
       const result = await fetchCurrentClockState(activeOrgId, signal);
-      if (result.success) {
-        // Only an answer that shows moves the outbox's expected session version.
-        const onCommit = () => {
-          readAtRef.current = startedAt;
-        };
-        return { ok: true, data: { state: result.state, from }, onCommit };
-      }
+      if (result.success) return { ok: true, data: { state: result.state, readAt, from } };
       // A read that fails without network is no answer: the shown clock keeps waiting (shown-clock-rule.ts).
       // A read a newer one replaced reports nothing: the newer read answers.
       if (!navigator.onLine) return { ok: false, error: result.error };
@@ -277,20 +259,12 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     },
     resetKey: activeOrgId,
   });
-  const serverState = view.data?.state?.organizationId === activeOrgId ? view.data.state : null;
+  const confirmed = view.data?.state?.organizationId === activeOrgId ? view.data : null;
+  const serverState = confirmed?.state ?? null;
   useEffect(() => {
     activeJobIdRef.current = serverState?.activeJobId ?? null;
   }, [serverState?.activeJobId]);
-  const readTimes = useMemo<ClockConfirmed>(
-    () => ({
-      stamp: () => {
-        readAtRef.current = new Date().toISOString();
-      },
-      last: () => readAtRef.current,
-      lastStart: () => readStartRef.current,
-    }),
-    [],
-  );
+  const lastStart = useCallback(() => readStartRef.current, []);
   // The clock owns its failure contract (lib/conventions/live-view-stale.test.ts): a failed read shows statusError.
   const { isLoading, error, refresh, replace, invalidate, setData } = view;
   return {
@@ -303,7 +277,8 @@ function useClockServerView(activeOrgId: string | null, viewerId: string | null)
     replace,
     invalidate,
     setData,
-    readTimes,
+    readAt: confirmed?.readAt ?? null,
+    lastStart,
   };
 }
 
@@ -333,8 +308,8 @@ function useProviderShownClock(
   holder: { userId: string; organizationId: string } | null,
 ): { shown: ShownClock; online: boolean } {
   const online = useOnline();
-  const { readTimes, refresh } = view;
-  const readAgain = useMemo(() => ({ lastStart: readTimes.lastStart, refresh }), [readTimes, refresh]);
+  const { lastStart, refresh } = view;
+  const readAgain = useMemo(() => ({ lastStart, refresh }), [lastStart, refresh]);
   const shown = useShownClock(
     {
       server: view.serverState,
@@ -414,7 +389,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
     [userId, activeOrgId],
   );
   const view = useClockServerView(activeOrgId, userId);
-  const { serverState, readTimes } = view;
+  const { serverState, readAt } = view;
   const { run, isPending } = useServerAction(transitionTimeActivity);
   const { refresh, invalidate, setData } = view;
   const outbox = useClockOutbox(outboxHolder, refresh);
@@ -448,7 +423,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
     serverState,
     outbox,
     view: { invalidate, setData, refresh },
-    readTimes,
+    readAt,
     keepEcho,
   });
   const commands = useClockTransitionCommands(
@@ -464,6 +439,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       unsent: shown.device,
       marker: shown.marker,
       confirmed: serverState,
+      readAt,
       deviceFailed: outbox.deviceFailed,
       isLoading: view.isLoading,
       isReady,
@@ -477,6 +453,7 @@ export function ClockStateProvider({ children }: { children: ReactNode }) {
       commands,
       shown,
       serverState,
+      readAt,
       outbox.deviceFailed,
       isPending,
       statusError,

@@ -279,6 +279,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig)$/,
   },
   {
+    id: 'rechnungen-eingang',
+    role: 'admin',
+    covers: ['/rechnungen/eingang'],
+    route: fixed('/rechnungen/eingang'),
+    heading: 'Rechnungen',
+  },
+  {
     id: 'rechnungen-offene-posten',
     role: 'admin',
     covers: ['/rechnungen/offene-posten'],
@@ -371,8 +378,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/faelle/[caseNumber]'],
     route: (details) => `/service/faelle/${details.caseNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
-    title: VISUAL_NAMES.serviceCase,
+    heading: VISUAL_NAMES.serviceCase,
   },
   {
     id: 'service-anlagen',

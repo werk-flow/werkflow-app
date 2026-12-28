@@ -37,7 +37,7 @@ type PendingRead = { input: CalendarWindowInput; resolve: (result: CalendarWindo
 type Channel = {
   status?: ((status: string) => void) | undefined;
   system?: ((payload: unknown) => void) | undefined;
-  listeners: Array<{ table: string; callback: (payload: unknown) => void }>;
+  listeners: Array<{ binding: { table: string }; callback: (payload: unknown) => void }>;
 };
 const reads: PendingRead[] = [];
 const channels = new Set<Channel>();
@@ -50,6 +50,7 @@ declare global {
       resolveRead: (index: number, label: string, success?: boolean, closureLabel?: string) => void;
       status: (status: string) => void;
       system: (payload: unknown) => void;
+      bindings: () => { table: string }[];
       captureLateDelivery: () => () => void;
       /** One row change; `commitTimestamp` names its transaction (default: now). */
       emit: (
@@ -121,36 +122,38 @@ window.calendarContract = {
   system(payload) {
     for (const channel of channels) channel.system?.(payload);
   },
+  bindings: () => [...channels].flatMap((channel) => channel.listeners.map((listener) => listener.binding)),
   captureLateDelivery() {
     const channel = [...channels].at(-1);
     if (!channel) throw new Error('Missing channel');
-    const callbacks = channel.listeners.filter((listener) =>
-      ['jobs', 'clients', 'realtime_deletions'].includes(listener.table),
-    );
+    const callbacks = channel.listeners.filter((listener) => listener.binding.table === '*');
     const system = channel.system;
     return () => {
       system?.({ extension: 'postgres_changes', status: 'ok' });
       for (const listener of callbacks)
-        listener.callback({
-          eventType: 'INSERT',
-          new: {
-            id: 'late',
-            table_name: 'clients',
-            organization_id: 'org-a',
-            row_id: '11111111-1111-4111-8111-111111111111',
-          },
-          old: {},
-          commit_timestamp: new Date().toISOString(),
-        });
+        for (const table of ['jobs', 'clients', 'realtime_deletions'])
+          listener.callback({
+            table,
+            eventType: 'INSERT',
+            new: {
+              id: 'late',
+              table_name: 'clients',
+              organization_id: 'org-a',
+              row_id: '11111111-1111-4111-8111-111111111111',
+            },
+            old: {},
+            commit_timestamp: new Date().toISOString(),
+          });
     };
   },
   emit(table = 'jobs', row = { id: 'changed' }, commitTimestamp = new Date().toISOString()) {
     for (const channel of channels)
       for (const listener of channel.listeners) {
-        if (listener.table === table)
+        if (listener.binding.table === '*' || listener.binding.table === table)
           listener.callback({
-            eventType: 'UPDATE',
-            new: row,
+            table,
+            eventType: table === 'realtime_deletions' ? 'INSERT' : 'UPDATE',
+            new: { organization_id: 'org-a', ...row },
             old: {},
             commit_timestamp: commitTimestamp,
           });
@@ -237,7 +240,7 @@ export function createSupabaseBrowserClient() {
       const adapter = {
         on(kind: string, filter: { table: string }, callback: (payload: unknown) => void) {
           if (kind === 'system') channel.system = callback;
-          else channel.listeners.push({ table: filter.table, callback });
+          else channel.listeners.push({ binding: filter, callback });
           return adapter;
         },
         subscribe(callback: (status: string) => void) {

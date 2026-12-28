@@ -88,6 +88,9 @@ type ContextualDocumentsSectionProps = {
   canManage: boolean;
   emphasizeUpload?: boolean;
   keepUploadedDocumentsVisible?: boolean;
+  showCount?: boolean;
+  /** A failed parent read temporarily locks changes without revoking file permissions. */
+  retryStale?: (() => Promise<void>) | undefined;
 };
 
 /** An image file: it has a picture to show, whatever category it was filed under. */
@@ -364,12 +367,13 @@ export function DocumentReadDialogs({ section, documentTarget }: DocumentReadDia
 }
 
 type DocumentManageDialogsProps = {
+  retryStale: ContextualDocumentsSectionProps['retryStale'];
   section: ContextualDocumentsSectionState;
   contextLabel: string | undefined;
 };
 
 /** The dialogs of a person who manages the files: links, name, trash and attaching. */
-function DocumentManageDialogs({ section, contextLabel }: DocumentManageDialogsProps) {
+function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentManageDialogsProps) {
   const { attachTarget, rowActions, setLinkDialogDocument, setDeleteDocumentTarget } = section;
   const { cancelRename } = rowActions;
   const closeLinks = useCallback(
@@ -395,12 +399,14 @@ function DocumentManageDialogs({ section, contextLabel }: DocumentManageDialogsP
       <lazyLinkDialog.Dialog
         key={section.linkDialogDocument?.id ?? 'closed-context-link-dialog'}
         document={section.linkDialogDocument}
+        retryStale={retryStale}
         open={!!section.linkDialogDocument}
         onOpenChange={closeLinks}
         onComplete={section.showFeedback}
       />
 
       <lazyRenameDialog.Dialog
+        retryStale={retryStale}
         open={!!rowActions.renameDocument}
         onOpenChange={closeRename}
         value={rowActions.renameValue}
@@ -412,6 +418,7 @@ function DocumentManageDialogs({ section, contextLabel }: DocumentManageDialogsP
 
       <lazyDeleteDialog.Dialog
         target={section.deleteDocumentTarget}
+        retryStale={retryStale}
         open={!!section.deleteDocumentTarget}
         onOpenChange={closeDelete}
         onConfirm={rowActions.handleTrash}
@@ -425,6 +432,7 @@ function DocumentManageDialogs({ section, contextLabel }: DocumentManageDialogsP
           targetId={attachTarget.targetId}
           targetLabel={contextLabel}
           onAttached={section.showFeedback}
+          retryStale={retryStale}
         />
       )}
     </>
@@ -439,24 +447,28 @@ export function ContextualDocumentsSection({
   jobDocumentGroups = [],
   documentTarget,
   contextLabel,
-  canUpload,
+  canUpload: uploadAllowed,
   canManage,
+  retryStale,
   emphasizeUpload = CONTEXTUAL_DOCUMENTS_EMPHASIZE_UPLOAD,
   keepUploadedDocumentsVisible = false,
+  showCount = false,
 }: ContextualDocumentsSectionProps): ReactElement {
+  const canUpload = uploadAllowed && !retryStale;
   const section = useContextualDocumentsSectionState({
     documents,
     jobDocumentGroups,
     documentTarget,
     canUpload,
     canManage,
+    stale: Boolean(retryStale),
     keepUploadedDocumentsVisible,
   });
 
   return (
     <ContextualDocumentsFrame
       data-testid="contextual-documents-section"
-      title={title}
+      title={showCount ? `${title} (${section.totalDocumentCount})` : title}
       description={description}
       bare={bare}
       actions={
@@ -478,7 +490,9 @@ export function ContextualDocumentsSection({
       />
 
       <DocumentReadDialogs section={section} documentTarget={documentTarget} />
-      {canManage && <DocumentManageDialogs section={section} contextLabel={contextLabel} />}
+      {canManage && (
+        <DocumentManageDialogs section={section} contextLabel={contextLabel} retryStale={retryStale} />
+      )}
     </ContextualDocumentsFrame>
   );
 }
