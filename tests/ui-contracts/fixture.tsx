@@ -1077,6 +1077,10 @@ createRoot(root).render(
     <ScheduleParkedPickerContractFixture />
   ) : window.uiContractFixture === 'route-refresh' ? (
     <RouteRefreshFixture />
+  ) : window.uiContractFixture === 'office-job-transition' ? (
+    <OfficeJobRefreshFixture>
+      <LifecycleRouteFixture />
+    </OfficeJobRefreshFixture>
   ) : window.uiContractFixture === 'office-job-refresh' ? (
     <OfficeJobRefreshFixture />
   ) : window.uiContractFixture === 'live-read-cause' ? (
