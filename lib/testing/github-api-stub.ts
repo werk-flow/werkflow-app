@@ -22,7 +22,12 @@ echo "$url" >> "$STUB/curl.log"
 case "$url" in
   *'/check-runs?'*) name=check-runs ;;
   *'/status'*) name=statuses ;;
-  *'/jobs?'*) name=jobs ;;
+  *'/jobs?'*)
+    name=jobs
+    if [[ "$url" =~ /runs/([0-9]+)/jobs ]] && test -f "$STUB/jobs-\${BASH_REMATCH[1]}.json"; then
+      name="jobs-\${BASH_REMATCH[1]}"
+    fi ;;
+  *'/actions/workflows/'*'/runs?'*) name="\${url#*/actions/workflows/}"; name="\${name%%.yml/*}" ;;
   *'/actions/runs?'*) name=runs ;;
   *) printf 000; exit 7 ;;
 esac

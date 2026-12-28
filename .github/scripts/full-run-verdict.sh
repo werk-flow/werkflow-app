@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The newest full run on one main commit, as the release gate and the nightly read it.
 # Sourced (release-candidate.sh): `newest_full_run <sha>` prints
-#   `<completed_at> <conclusion> <url>` of the newest one, or nothing while it has none, and
+#   `<completed_at> <conclusion> <url> <run id>` of the newest one, or nothing while it has none, and
 #   returns 1 after an ::error:: on stderr when a read fails or a row is malformed.
 # Run (nightly.yml): full-run-verdict.sh head writes head_has_full_run=true to $GITHUB_OUTPUT when
 #   the newest full run on GITHUB_SHA, a commit of main, is green, and false otherwise. A failed
@@ -24,7 +24,7 @@ authorization() {
 # one object holding the list fails, prints nothing of that page, and says on stderr whether
 # GitHub's rate limit refused it: a missing page could hold the newest, failed run.
 github_list() {
-  local path="$1" key="$2" page=1 status sent items work
+  local path="$1" key="$2" page=1 status sent items work more
   work="$(mktemp -d)" || return 1
   while :; do
     sent=0
@@ -40,15 +40,21 @@ github_list() {
       rm -rf "$work"
       return 1
     fi
-    if ! items="$(jq -c --slurp --arg key "$key" \
-      'if length == 1 and (.[0][$key] | type) == "array" then .[0][$key][] else error("no list") end' \
+    more=false
+    if tr -d '\r' < "$work/headers" | grep -qi '^link:.*rel="next"'; then more=true; fi
+    # GitHub caps filtered searches. A truncated answer can hide a later failure.
+    if ! items="$(jq -c --slurp --arg key "$key" --argjson page "$page" --argjson more "$more" \
+      'if length == 1 and (.[0][$key] | type) == "array"
+        and ((.[0] | has("total_count") | not) or $more or
+          ((.[0].total_count | type) == "number" and .[0].total_count <= (($page - 1) * 100 + (.[0][$key] | length))))
+        then .[0][$key][] else error("no complete list") end' \
       "$work/body" 2> /dev/null)"; then
       echo "::error::GitHub's answer to ${path} is not one ${key} list; the gate does not decide without it." >&2
       rm -rf "$work"
       return 1
     fi
     test -z "$items" || printf '%s\n' "$items"
-    if ! tr -d '\r' < "$work/headers" | grep -qi '^link:.*rel="next"'; then
+    if test "$more" = false; then
       rm -rf "$work"
       return 0
     fi
@@ -56,37 +62,48 @@ github_list() {
   done
 }
 
-# A `Full run / Check` of the commit as `<completed_at> <conclusion> <url>`, given its `url`, or
-# nothing while GitHub names it waiting or running. A row with any other status, or a completed
-# one without a real end time, a conclusion or a URL, could sort anywhere or hide a failure, so it
-# stops the gate.
+# An unfinished check must hide an earlier pass. Sort it after every real end time.
 readonly full_run_row='if .status == "completed" then
     if (.completed_at | type) == "string"
       and (.completed_at | try (fromdateiso8601 | todateiso8601) catch "") == .completed_at
       and (.conclusion | type) == "string" and (.conclusion | test("\\A[a-z_]+\\z"))
-      and (.url | type) == "string" and (.url | test("\\A\\S+\\z"))
-    then "\(.completed_at) \(.conclusion) \(.url)" else error("malformed") end
+      and (.html_url | type) == "string" and (.html_url | test("\\A\\S+\\z"))
+    then "\(.completed_at) \(.conclusion) \(.html_url) \($run)" else error("malformed") end
   elif .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "requested"
-    or .status == "pending" then empty else error("malformed") end'
+    or .status == "pending" then "pending unfinished https://github.com/werk-flow/werkflow-app/actions/runs/\($run) \($run)"
+  else error("malformed") end'
 
-# A full run is ci.yml called with `full` from a job named `Full run`, so its aggregate
-# job is `Full run / Check` (.github/workflows/nightly.yml). Only a nightly, release or
-# main-full-run run on main counts: their workflow files come from the commit itself, so no
-# other branch can stand in for one, and no pull request starts them. Both the run and its
-# job must name this commit as their head. Every attempt counts, so a rerun still running
-# never hides its failed attempt. The newest completed full run decides. A failure replaces
-# a pass even when they ended in the same second.
-newest_full_run() {
-  local sha="$1" runs run list rows checks=""
-  runs="$(github_list "actions/runs?head_sha=${sha}&branch=main" workflow_runs \
-    | jq -r --arg sha "$sha" 'select(.head_sha == $sha and .head_branch == "main"
+# The workflow must come from main itself. Never trust a check name on another ref or workflow.
+full_runs() {
+  github_list "$1" workflow_runs | jq -r '
+    if (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+      and (.path | type == "string") and (.event | type == "string")
+      and (.head_branch | type == "string") and (.id | type == "number" and . > 0 and floor == .)
+    then select(.head_branch == "main" and (.event == "schedule" or .event == "workflow_dispatch")
       and (.path == ".github/workflows/nightly.yml" or .path == ".github/workflows/release.yml"
-        or .path == ".github/workflows/main-full-run.yml")
-      and (.event == "schedule" or .event == "workflow_dispatch")) | .id')" || return 1
+        or .path == ".github/workflows/main-full-run.yml"))
+      | "\(.head_sha) \(.id)" else error("malformed workflow run") end'
+}
+
+# With a preloaded index the fallback only reads jobs for commits that have runs.
+newest_full_run() {
+  local sha="$1" index runs run list rows checks=""
+  if test "$#" = 2; then
+    index="$2"
+  else
+    index="$(full_runs "actions/runs?head_sha=${sha}&branch=main")" || return 1
+  fi
+  runs="$(awk -v sha="$sha" '$1 == sha { print $2 }' <<< "$index")" || return 1
   for run in $runs; do
     list="$(github_list "actions/runs/${run}/jobs?filter=all" jobs)" || return 1
-    rows="$(jq -r --arg sha "$sha" 'select(.head_sha == $sha and .name == "Full run / Check")
-      | . + {url: .html_url} | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
+    # GitHub may not have created Check yet. Group by attempt so a previous Check
+    # cannot stand in for a cancelled or unfinished rerun.
+    rows="$(jq -rs --arg sha "$sha" --arg run "$run" '
+      map(if (.name | type == "string") and (.head_sha | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+          then select(.head_sha == $sha and (.name | startswith("Full run / ")))
+          else error("malformed job") end)
+      | group_by(.run_attempt)[] | map(select(.name == "Full run / Check"))
+      | if length == 0 then [{status:"pending"}] else . end | .[] | '"${full_run_row}" <<< "$list" 2> /dev/null)" \
       || {
         echo "::error::GitHub lists a full-run job on ${sha} without a valid status, end time, conclusion or URL; the gate does not decide on it." >&2
         return 1

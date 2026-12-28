@@ -320,3 +320,22 @@ test('a scheduled run holds while a rollback is in place, and a release by hand 
   expect(decide('manual', { ROLLBACK_ISSUE: '812' }).outputs).toContain('release=true');
   expect(decide('scheduled', { ROLLBACK_ISSUE: '' }).outputs).toContain('release=true');
 });
+
+test('an unfinished check or a rerun still on Plan displaces an earlier green attempt', () => {
+  for (const name of ['Full run / Check', 'Full run / Plan']) {
+    actionsChecks([
+      { conclusion: 'success', completed_at: T, run_attempt: 1 },
+      { name, conclusion: null, completed_at: null, status: 'in_progress', run_attempt: 2 },
+    ]);
+    const result = decide();
+    expect(result.outputs).toContain('red_run=1');
+    expect(result.outputs).not.toContain('verified=true');
+  }
+});
+
+test('a missing page of checks cannot turn the visible pass into a release', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }]);
+  const path = join(stub, 'jobs.json');
+  writeFileSync(path, readFileSync(path, 'utf8').replace('{"jobs":', '{"total_count":2,"jobs":'));
+  expectStopped(decide(), 'is not one jobs list');
+});
