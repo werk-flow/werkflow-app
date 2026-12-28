@@ -263,9 +263,10 @@ const PLAIN_PAGE = {
 /** What the page hands an issued invoice's record, one for each state it can stand in. */
 const EXAMPLES = {
   plain: PLAIN_PAGE,
-  office: { ...PLAIN_PAGE, cancelModes: [] },
   paid: PLAIN_PAGE,
   partial: PLAIN_PAGE,
+  discounts: PLAIN_PAGE,
+  reversed: PLAIN_PAGE,
   'payment-error': PLAIN_PAGE,
   'paid-unsent': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
   'failed-only': { ...PLAIN_PAGE, sends: { list: FAILED, sendMode: 'email' } },
@@ -361,6 +362,40 @@ function balance(invoice: InvoiceDetail, example: RecordExample | null): Invoice
   const owed = invoice.cancels || invoice.status === 'storniert' ? 0 : invoice.grossCents;
   const paid = example === 'paid' || example === 'paid-unsent' ? owed : example === 'partial' ? 10000 : 0;
   const receipt = { day: '2037-11-25', author: 'Mara Muster', note: null };
+  if (example === 'discounts' || example === 'reversed') {
+    const base = balance(invoice, 'partial');
+    if (!base) throw new Error('Missing receipt');
+    const reversed = example === 'reversed';
+    return {
+      ...base,
+      paidCents: reversed ? 0 : 10000,
+      openCents: reversed ? 38500 : 28500,
+      skontoCents: 700,
+      reductionCents: 172,
+      reducibleCents: 38500,
+      entries: [
+        ...base.entries.map((entry) => ({
+          ...entry,
+          reversal: reversed ? { day: '2037-11-26', author: 'Nina Muster', note: 'Falsche Rechnung' } : null,
+        })),
+        {
+          id: '98000000-0000-4000-8000-000000000102',
+          kind: 'skonto',
+          ...receipt,
+          amountCents: 700,
+          reversal: null,
+        },
+        {
+          id: '98000000-0000-4000-8000-000000000103',
+          kind: 'reduction',
+          ...receipt,
+          amountCents: 172,
+          reversal: null,
+          note: 'Kulanz',
+        },
+      ],
+    };
+  }
   return {
     entries: paid
       ? [
@@ -389,7 +424,7 @@ function balance(invoice: InvoiceDetail, example: RecordExample | null): Invoice
 
 declare global {
   interface Window {
-    uiContractPaymentRefresh: (read: 'payment-error' | 'partial' | 'paid') => void;
+    uiContractPaymentRefresh: (read: 'payment-error' | 'partial' | 'paid' | 'reversed') => void;
   }
 }
 

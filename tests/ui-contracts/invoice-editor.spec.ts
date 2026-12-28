@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
+import { switchScheme } from '../../lib/testing/scheme';
+import { expectNoAxeViolations } from '../audit/support/axe';
 import { appFonts } from './app-fonts';
 import type { RecordExample } from './invoice-record-boundaries';
 import {
@@ -930,6 +932,7 @@ for (const width of [375, 768, 1280]) {
     'issued payment keeps its opening balance across another session’s receipt at ' + width,
     async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
+      await page.clock.setFixedTime(new Date('2037-11-27T12:00:00Z'));
       await openContractFixture(page, 'invoice-record-plain', { heading: 'RE-2037', stylesheet: true });
       await expect(
         page.getByRole('link', { name: width === 375 ? 'Anrufen' : '030 12345678' }),
@@ -985,4 +988,82 @@ for (const width of [375, 1280]) {
       actual.map((height, index) => Math.abs(height - (skeleton[index] ?? 0))).every((diff) => diff <= 8),
     ).toBe(true);
   });
+}
+
+for (const width of [375, 768, 1280]) {
+  test('reversal needs a reason and retries only its own entry at ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'invoice-record-discounts', {
+      heading: 'RE-2037',
+      stylesheet: true,
+      extraCss: appFonts(),
+    });
+    const section = page.getByRole('region', { name: 'Zahlungen', exact: true });
+    const row = section.getByRole('listitem').filter({ hasText: '100,00' });
+    const trigger = row.getByRole('button', { name: 'Aktionen öffnen' });
+    const open = async () => {
+      await trigger.press('Enter');
+      await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+    };
+    await open();
+    const dialog = page.getByRole('dialog', { name: 'Zahlung zurücknehmen' });
+    await expect(dialog).toContainText('Das Skonto über 7,00 € vom 25.11.2037 bleibt bestehen.');
+    await expect(dialog).toContainText('Der Nachlass über 1,72 € vom 25.11.2037 bleibt bestehen.');
+    const reason = dialog.getByRole('textbox', { name: 'Grund' });
+    const save = dialog.getByRole('button', { name: 'Zurücknehmen', exact: true });
+    await save.click();
+    await expect(reason).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await open();
+    await reason.fill('Falsche Rechnung');
+    await save.dblclick();
+    await expectHeldWrite(page, 'reverse');
+    await answerHeldWrite(page, 'answer_lost');
+    await expect(dialog.getByRole('alert')).toContainText('Bleib dafür in diesem Fenster.');
+    await page.evaluate(() => window.uiContractPaymentRefresh('reversed'));
+    await expect(reason).toHaveValue('Falsche Rechnung');
+    await save.press('Enter');
+    await expectHeldWrite(page, 'reverse', 'reverse');
+    const [first, second] = await heldInputs(page, 'reverse');
+    expect(first).toMatchObject({
+      paymentId: '98000000-0000-4000-8000-000000000101',
+      attemptKey: expect.any(String),
+      reason: 'Falsche Rechnung',
+    });
+    expect(second).toEqual(first);
+    await answerHeldWrite(page, null);
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toContainText('Zurückgenommen am 26.11.2037 von Nina Muster: Falsche Rechnung');
+    await expect(trigger).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Aktionen öffnen' })).toHaveCount(2);
+  });
+  test(
+    'the issued payment and reversal dialogs keep keyboard focus and axe at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openContractFixture(page, 'invoice-record-partial', {
+        heading: 'RE-2037',
+        stylesheet: true,
+        extraCss: appFonts(),
+      });
+      const menu = page
+        .getByRole('region', { name: 'Zahlungen', exact: true })
+        .getByRole('button', { name: 'Aktionen öffnen' });
+      for (const opener of [paymentButton(page), menu]) {
+        await opener.press('Enter');
+        if (opener === menu) await page.getByRole('menuitem', { name: 'Zurücknehmen' }).press('Enter');
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        for (const scheme of ['light', 'dark'] as const) {
+          await switchScheme(page, scheme);
+          await expectNoAxeViolations(page, 'invoice entry', { include: '[role="dialog"]' });
+          await page.keyboard.press('Tab');
+          await expect(dialog.locator(':focus')).toHaveCount(1);
+        }
+        await page.keyboard.press('Escape');
+        await expect(opener).toBeFocused();
+      }
+    },
+  );
 }

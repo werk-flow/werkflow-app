@@ -136,7 +136,7 @@ function useDeliveryRegions(
   const send = useInvoiceSend(invoice.id);
   if (!deliveries) return { sends: [] };
   return {
-    // The step shows only once it is known that nobody sent the invoice yet.
+    // Filing comes first. The delivery history chooses between the first send and payment.
     next: {
       region: (
         <Suspense fallback={null}>

@@ -28403,6 +28403,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_payment_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
       reverse_maintenance_billing_decision: {
         Args: {
           p_actor_id: string;

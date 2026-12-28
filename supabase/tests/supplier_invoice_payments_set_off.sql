@@ -170,7 +170,7 @@ begin
     pg_temp.today(), 'Kulanz');
   perform pg_temp.expect('a used up credit note offers no set-off', public.list_open_item_page(office, org, 'supplier',
     false, 'R-103') #> '{rows,0}', '{"open_cents":100,"credit_cents":0,"set_off_invoice_count":0}');
-  perform app_private.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
+  perform public.reverse_invoice_payment(office, org, reduction, gen_random_uuid(), pg_temp.today(), 'Irrtum');
 
   -- Neither document leaves its approval while the set-off stands.
   perform pg_temp.refused('reopening the invoice', format('select pg_temp.decide(%L, ''reopen'')', invoice),
@@ -184,7 +184,7 @@ begin
     pg_temp.today(), 'Kulanz');
   perform pg_temp.expect('two credits and a reduction close the invoice', pg_temp.detail(invoice),
     '{"open_cents":0,"credit_cents":0,"set_off_cents":10710}');
-  perform app_private.reverse_invoice_payment(office, org, (pg_temp.detail(invoice) #>> '{facts,0,id}')::uuid,
+  perform public.reverse_invoice_payment(office, org, (pg_temp.detail(invoice) #>> '{facts,0,id}')::uuid,
     gen_random_uuid(), pg_temp.today(), 'Irrtum');
   if (select count(*) from public.invoice_payments where organization_id = org and kind in ('payment', 'refund'))
     is distinct from paid then

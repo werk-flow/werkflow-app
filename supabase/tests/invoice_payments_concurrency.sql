@@ -59,7 +59,7 @@ begin
   perform dblink_exec('payment_second','set role service_role');
   select pid into strict second_pid from dblink('payment_second','select pg_backend_pid()') as session(pid integer);
   perform * from dblink('payment_first',format(payment,3000)) as first(id uuid);
-  perform dblink_send_query('payment_second',format(payment,4000));
+  perform dblink_send_query('payment_second',format(payment,9000));
   while cardinality(pg_blocking_pids(second_pid)) = 0 loop
     if dblink_is_busy('payment_second') = 0 then
       raise exception 'second payment never waited for the first invoice lock';
@@ -72,7 +72,7 @@ begin
     select public.get_invoice_payments('10621000-0000-4000-8000-000000000001',
       '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
   $read$) as answer(result jsonb);
-  if (detail @> '{"paid_cents":7000,"open_cents":4900}') is distinct from true
+  if (detail @> '{"paid_cents":12000,"open_cents":0,"credit_cents":100}') is distinct from true
     or jsonb_array_length(detail -> 'facts') is distinct from 2 then
     raise exception 'two overlapping payments must both count: %', detail;
   end if;
@@ -90,7 +90,6 @@ declare
   detail jsonb;
 begin
   perform dblink_exec('payment_first','set role service_role');
-  perform * from dblink('payment_first',format(entry,admin_id,'payment',5000)) as paid(id uuid);
   select pid into strict second_pid from dblink('payment_second','select pg_backend_pid()') as session(pid integer);
   perform dblink_exec('payment_first','begin');
   perform * from dblink('payment_first',format(entry,admin_id,'refund',70)) as first(id uuid);
@@ -113,6 +112,39 @@ begin
   $read$) as answer(result jsonb);
   if (detail @> '{"paid_cents":12000,"refunded_cents":70,"credit_cents":30}') is distinct from true then
     raise exception 'one refund must leave a credit of 30: %', detail;
+  end if;
+end $$;
+
+-- Two independent attempts to take back the same refund. Only one can restore the full credit.
+do $$
+declare
+  second_pid integer;
+  undo text := $undo$select public.reverse_invoice_payment(%L,'10621000-0000-4000-8000-000000000010',
+    (select id from public.invoice_payments where invoice_id = '10621000-0000-4000-8000-000000000101'
+      and kind = 'refund' and reverses_payment_id is null),gen_random_uuid(),'2037-01-16','Fehler')$undo$;
+  detail jsonb;
+begin
+  select pid into strict second_pid from dblink('payment_second','select pg_backend_pid()') as session(pid integer);
+  perform dblink_exec('payment_first','begin');
+  perform dblink_exec('payment_first','set local role service_role');
+  perform * from dblink('payment_first',format(undo,'10621000-0000-4000-8000-000000000001')) as first(id uuid);
+  perform dblink_send_query('payment_second',format(undo,'10621000-0000-4000-8000-000000000002'));
+  while cardinality(pg_blocking_pids(second_pid)) = 0 loop
+    if dblink_is_busy('payment_second') = 0 then raise exception 'second undo never waited'; end if;
+  end loop;
+  perform dblink_exec('payment_first','commit');
+  perform * from dblink_get_result('payment_second',false) as second(id uuid);
+  if dblink_error_message('payment_second') !~ 'payment_not_reversible' then
+    raise exception 'second undo must be refused: %', dblink_error_message('payment_second');
+  end if;
+  perform * from dblink_get_result('payment_second',false) as done(id uuid);
+  select result into strict detail from dblink('payment_second',$read$
+    select public.get_invoice_payments('10621000-0000-4000-8000-000000000001',
+      '10621000-0000-4000-8000-000000000010','10621000-0000-4000-8000-000000000101')
+  $read$) as answer(result jsonb);
+  if (detail @> '{"refunded_cents":0,"credit_cents":100}') is distinct from true
+    or jsonb_array_length(detail -> 'facts') is distinct from 4 then
+    raise exception 'the refund must be reversed once: %', detail;
   end if;
 end $$;
 

@@ -176,18 +176,18 @@ begin
   end if;
 
   perform pg_temp.refused('reversal without reason', format(
-    'select app_private.reverse_invoice_payment(%L,%L,%L,%L,%L,null)',admin_id,org,reduction,undo_key,day_paid),
+    'select public.reverse_invoice_payment(%L,%L,%L,%L,%L,null)',admin_id,org,reduction,undo_key,day_paid),
     'invalid_input');
-  undo := app_private.reverse_invoice_payment(admin_id,org,reduction,undo_key,day_paid,'Fehler');
-  if app_private.reverse_invoice_payment(admin_id,org,reduction,undo_key,day_paid,'Fehler') is distinct from undo then
+  undo := public.reverse_invoice_payment(admin_id,org,reduction,undo_key,day_paid,'Fehler');
+  if public.reverse_invoice_payment(admin_id,org,reduction,undo_key,day_paid,'Fehler') is distinct from undo then
     raise exception 'retry returned another reversal';
   end if;
   perform pg_temp.refused('changed reversal reason', format(
-    'select app_private.reverse_invoice_payment(%L,%L,%L,%L,%L,''Anders'')',admin_id,org,reduction,undo_key,day_paid),
+    'select public.reverse_invoice_payment(%L,%L,%L,%L,%L,''Anders'')',admin_id,org,reduction,undo_key,day_paid),
     'attempt_changed');
   foreach target in array array[reduction,undo] loop
     perform pg_temp.refused('second reversal or reversal of reversal', format(
-      'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),%L,''Fehler'')',office,org,target,day_paid),
+      'select public.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),%L,''Fehler'')',office,org,target,day_paid),
       'payment_not_reversible');
   end loop;
   detail := public.get_invoice_payments(office,org,plain);
@@ -228,7 +228,7 @@ begin
       'select public.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,%L)',office,org,target,day_paid),
       case when target = plain then 'payment_exceeds_claim' else 'invoice_not_issued' end);
   end loop;
-  perform app_private.reverse_invoice_payment(office,org,cash,gen_random_uuid(),day_paid,'Falsch zugeordnet');
+  perform public.reverse_invoice_payment(office,org,cash,gen_random_uuid(),day_paid,'Falsch zugeordnet');
   if public.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
     raise exception 'a mistaken receipt must remain reversible after cancellation';
   end if;
@@ -249,7 +249,7 @@ begin
     or exists (select 1 from app_private.list_open_receivables(office,org) where invoice_id = plain) then
     raise exception 'a refund must settle the credit';
   end if;
-  perform app_private.reverse_invoice_payment(office,org,refund,gen_random_uuid(),day_paid,'Nicht überwiesen');
+  perform public.reverse_invoice_payment(office,org,refund,gen_random_uuid(),day_paid,'Nicht überwiesen');
   if public.get_invoice_payments(office,org,plain) ->> 'credit_cents' is distinct from '2801' then
     raise exception 'a reversed refund must bring the credit back';
   end if;
@@ -259,7 +259,7 @@ begin
   perform public.record_invoice_payment(office,org,plain,gen_random_uuid(),'refund',2801,day_paid);
   select id into strict target from public.invoice_payments
   where invoice_id = plain and kind = 'payment' and amount_cents = 2700;
-  perform app_private.reverse_invoice_payment(office,org,target,gen_random_uuid(),day_paid,'Rücklastschrift');
+  perform public.reverse_invoice_payment(office,org,target,gen_random_uuid(),day_paid,'Rücklastschrift');
   detail := public.get_invoice_payments(office,org,plain,day_paid + 36500);
   if (detail @> '{"owed_cents":0,"open_cents":2700,"credit_cents":0,"days_overdue":0}') is distinct from true
     or (select open_cents from app_private.list_open_receivables(office,org) where invoice_id = plain)
@@ -325,7 +325,7 @@ begin
   perform pg_temp.refused('a customer''s invoice paid as a supplier''s', format(
     'select public.record_supplier_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',office,org,issued),
     'supplier_invoice_not_found');
-  perform app_private.reverse_invoice_payment(office,org,paid,gen_random_uuid(),'2037-01-02','Fehler');
+  perform public.reverse_invoice_payment(office,org,paid,gen_random_uuid(),'2037-01-02','Fehler');
   if app_private.get_supplier_invoice_payments(office,org,received) ->> 'open_cents' is distinct from '500'
     or (select jsonb_agg(b) from app_private.list_open_receivables(office,org) b) is distinct from before then
     raise exception 'a reversal must undo its own entry on its own side';
@@ -351,7 +351,7 @@ begin
       'insert into public.invoice_payments (organization_id,invoice_id,kind,amount_cents,payment_date,recorded_by,attempt_key)
        values (%L,%L,''payment'',1,''2037-01-01'',%L,gen_random_uuid())',org,invoice,actor),'not_authorized');
     perform pg_temp.refused('unauthorized reversal', format(
-      'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
+      'select public.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
       actor,org,payment),'not_authorized');
     perform pg_temp.refused('unauthorized detail', format('select public.get_invoice_payments(%L,%L,%L)',
       actor,org,invoice),'not_authorized');
@@ -362,7 +362,7 @@ begin
     'select public.record_invoice_payment(%L,%L,%L,gen_random_uuid(),''payment'',1,''2037-01-01'')',
     other_admin,other_org,invoice),'invoice_not_found');
   perform pg_temp.refused('foreign payment', format(
-    'select app_private.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
+    'select public.reverse_invoice_payment(%L,%L,%L,gen_random_uuid(),''2037-01-01'',''Fehler'')',
     other_admin,other_org,payment),'payment_not_reversible');
   perform pg_temp.refused('foreign detail', format('select public.get_invoice_payments(%L,%L,%L)',
     other_admin,other_org,invoice),'invoice_not_found');

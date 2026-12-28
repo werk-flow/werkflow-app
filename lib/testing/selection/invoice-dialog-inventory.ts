@@ -1,5 +1,8 @@
 import type { DialogInventoryEntry } from './dialog-inventory';
 export const INVOICE_DIALOG_INVENTORY = {
+  'components/rechnungen/reverse-payment-dialog.tsx#ReversePaymentDialog|{title}': {
+    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.reverse-payment' }],
+  },
   'components/rechnungen/open-item-payment.tsx#PaymentDialog|{title}': {
     audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.payment' }],
   },

@@ -153,3 +153,4 @@ end $$;
 
 -- The issued invoice reads one snapshot under the same office guard.
 alter function app_private.get_invoice_payments(uuid, uuid, uuid, date) set schema public;
+alter function app_private.reverse_invoice_payment(uuid, uuid, uuid, uuid, date, text) set schema public;

@@ -46,15 +46,17 @@ function saved(
   invoiceId: string | null,
   { data, error }: { data: string | null; error: { message: string } | null },
 ): ActionResult {
-  const stale =
+  const saved = !error && uuidSchema.safeParse(data).success;
+  if (
+    saved ||
     error?.message === 'open_amount_changed' ||
     error?.message === 'payment_exceeds_claim' ||
-    error?.message === 'refund_exceeds_credit';
-  if (!stale && (error || !uuidSchema.safeParse(data).success))
-    return refused(error, 'save_failed', 'Open item write failed');
-  revalidatePath('/rechnungen/offene-posten');
-  if (invoiceId) revalidatePath('/rechnungen/' + invoiceId);
-  return error ? refused(error, 'save_failed', 'Open item write failed') : { success: true };
+    error?.message === 'refund_exceeds_credit'
+  ) {
+    revalidatePath('/rechnungen/offene-posten');
+    if (invoiceId) revalidatePath('/rechnungen/' + invoiceId);
+  }
+  return saved ? { success: true } : refused(error, 'save_failed', 'Open item write failed');
 }
 
 export async function recordOpenItemPayment(rawInput: z.input<typeof payment>): Promise<ActionResult> {

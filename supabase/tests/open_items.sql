@@ -284,6 +284,21 @@ begin
     raise exception 'payment and Skonto must close the invoice once: %', detail;
   end if;
 
+  perform pg_temp.refused('a blank reversal reason', format(
+    'select public.reverse_invoice_payment(%L, %L, %L, gen_random_uuid(), %L, ''  '')',
+    admin_id, org, payment, pg_temp.today()), 'invalid_input');
+  perform public.reverse_invoice_payment(admin_id, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
+  if public.get_invoice_payments(office, org, invoice)
+    @> '{"paid_cents":0,"skonto_cents":476,"open_cents":23324}' is not true then
+    raise exception 'taking back a receipt must leave the Skonto';
+  end if;
+  perform public.reverse_invoice_payment(office, org, (detail #>> '{facts,1,id}')::uuid,
+    gen_random_uuid(), pg_temp.today(), 'Skonto entfällt');
+  if public.get_invoice_payments(office, org, invoice)
+    @> '{"paid_cents":0,"skonto_cents":0,"open_cents":23800}' is not true then
+    raise exception 'only taking back the Skonto too must reopen the whole invoice';
+  end if;
+
   payment := pg_temp.pay_with_rest(null, pg_temp.bill(202), 23000, 23800, 'reduction', 'Kratzer');
   detail := app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202));
   if detail @> '{"paid_cents":23000,"reduction_cents":800,"open_cents":0,"agreed_skonto":null}' is not true
@@ -300,7 +315,7 @@ begin
     'invoice_not_issued');
 
   -- Both persons have a name: who recorded the payment and who took it back.
-  perform app_private.reverse_invoice_payment(admin_id, org, payment, gen_random_uuid(), pg_temp.today(), 'Falsche Rechnung');
+  perform public.reverse_invoice_payment(admin_id, org, payment, gen_random_uuid(), pg_temp.today(), 'Falsche Rechnung');
   perform pg_temp.expect('the reduction remains after reversing just the payment',
     pg_temp.item(pg_temp.page('supplier', 0), pg_temp.bill(202)) -> 'reducible_cents', '23000');
   if app_private.get_supplier_invoice_payments(office, org, pg_temp.bill(202)) -> 'facts' @> jsonb_build_array(
@@ -313,7 +328,7 @@ begin
   -- The payment of 200.00 bounced after 80.75 of it were refunded, so 200.00 are open on an invoice over 119.25.
   payment := public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'payment', 20000, pg_temp.today());
   perform public.record_invoice_payment(office, org, pg_temp.id(101), gen_random_uuid(), 'refund', 8075, pg_temp.today());
-  perform app_private.reverse_invoice_payment(office, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
+  perform public.reverse_invoice_payment(office, org, payment, gen_random_uuid(), pg_temp.today(), 'Rücklastschrift');
   perform pg_temp.expect('a refund never increases the reducible amount',
     pg_temp.item(pg_temp.page('customer', 0), pg_temp.id(101)) -> 'reducible_cents', '11925');
   perform pg_temp.refused('a rest above the invoice', format('select pg_temp.pay_with_rest(%L, null, 8074, 20000, ''skonto'')',
@@ -388,7 +403,7 @@ begin
         'record_payment_with_rest', 'record_invoice_payment', 'record_supplier_invoice_payment', 'set_off_supplier_credit',
         'reverse_supplier_credit_set_off', 'reverse_invoice_payment', 'get_invoice_payments') and has_function_privilege('service_role', oid, 'EXECUTE'))
     is distinct from array['get_invoice_payments', 'get_open_item_figures', 'list_open_item_page', 'record_invoice_payment',
-      'record_payment_with_rest', 'record_supplier_invoice_payment'] then
+      'record_payment_with_rest', 'record_supplier_invoice_payment', 'reverse_invoice_payment'] then
     raise exception 'the server must reach exactly the functions the page calls';
   end if;
 end $$;

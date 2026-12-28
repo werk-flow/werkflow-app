@@ -83,10 +83,7 @@ function sendActions({ read, setOpen, prepareSend }: InvoiceSend, sendMode: Send
   };
 }
 
-/**
- * The next step of an issued invoice nobody sent yet. Nothing once it went out or while that is unknown.
- * After the first send its buttons wait for the read that takes the step away.
- */
+/** A later failure does not undo a successful delivery, including a manual one. */
 export function sentInvoice(list: InvoiceDeliveryState['list']) {
   return list?.earlierSent || list?.entries.some((entry) => entry.state === 'sent');
 }

@@ -1171,6 +1171,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/reverse-payment-dialog.tsx::reverseInvoicePayment": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/service/equipment-detail-content.tsx::transitionInstalledEquipment": {
     "pending": "dialog",
     "reason": "baseline"

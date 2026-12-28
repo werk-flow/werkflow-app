@@ -61,7 +61,7 @@ create function pg_temp.pay(invoice uuid, kind text, cents bigint) returns uuid 
     '10650000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, '2037-01-20', 'Notiz');
 $$;
 create function pg_temp.undo(payment uuid) returns uuid language sql as $$
-  select app_private.reverse_invoice_payment('10650000-0000-4000-8000-000000000002',
+  select public.reverse_invoice_payment('10650000-0000-4000-8000-000000000002',
     '10650000-0000-4000-8000-000000000010', payment, gen_random_uuid(), '2037-01-21', 'Fehler');
 $$;
 -- The invoice's balance long after its due day, without the entries.
@@ -369,7 +369,7 @@ declare
   direct constant text := 'insert into public.invoice_payments (organization_id, supplier_invoice_id, kind, amount_cents,
     payment_date, recorded_by, attempt_key) values (%L, %L, ''payment'', 1, ''2037-01-01'', %L, gen_random_uuid())';
   record_one constant text := 'select public.record_supplier_invoice_payment(%L, %L, %L, gen_random_uuid(), ''payment'', 1, ''2037-01-01'')';
-  reverse_one constant text := 'select app_private.reverse_invoice_payment(%L, %L, %L, gen_random_uuid(), ''2037-01-01'', ''x'')';
+  reverse_one constant text := 'select public.reverse_invoice_payment(%L, %L, %L, gen_random_uuid(), ''2037-01-01'', ''x'')';
   actor uuid;
 begin
   foreach actor in array array['10650000-0000-4000-8000-000000000003'::uuid, other_admin] loop

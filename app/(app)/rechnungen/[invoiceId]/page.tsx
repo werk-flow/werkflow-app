@@ -72,6 +72,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   const sendable = invoice.status === 'storniert' || invoice.original?.filed;
   return (
     <InvoiceRecord
+      key={invoice.id}
       invoice={invoice}
       title={title}
       payments={readInvoicePayments(user.id, membership.orgId, invoice.id)}

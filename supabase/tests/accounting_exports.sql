@@ -150,7 +150,7 @@ create function pg_temp.pay_supplier(invoice uuid, kind text, cents bigint, day 
     '10670000-0000-4000-8000-000000000010', invoice, gen_random_uuid(), kind, cents, day, 'Notiz');
 $$;
 create function pg_temp.undo(payment uuid) returns uuid language sql as $$
-  select app_private.reverse_invoice_payment('10670000-0000-4000-8000-000000000002',
+  select public.reverse_invoice_payment('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', payment, gen_random_uuid(), pg_temp.today(), 'Fehler');
 $$;
 create function pg_temp.supplier_values(n integer, net bigint, changed jsonb) returns jsonb language sql as $$

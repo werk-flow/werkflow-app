@@ -1,7 +1,9 @@
 'use client';
 
-import { Euro } from 'lucide-react';
-import { use } from 'react';
+import { Euro, Undo2 } from 'lucide-react';
+import { use, useState } from 'react';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { ReversePaymentDialog, entryTitles } from './reverse-payment-dialog';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordNextStep } from '@/components/shared/record-groups';
@@ -135,16 +137,21 @@ function balanceFields(gross: number, data: InvoicePayments) {
   ];
 }
 
-const labels = { payment: 'Zahlung', refund: 'Erstattung', skonto: 'Skonto', reduction: 'Nachlass' };
 type Entry = InvoicePayments['entries'][number];
 function author(name: string | null) {
   return name ? ' von ' + name : '';
 }
-function PaymentRow({ entry }: { entry: Entry }) {
+function PaymentRow({ entry, reverse }: { entry: Entry; reverse: (() => void) | null }) {
   const undo = entry.reversal;
   return (
     <ListResultRow
-      title={labels[entry.kind]}
+      title={entryTitles[entry.kind]}
+      actions={
+        !undo &&
+        reverse && (
+          <RowActionsMenu actions={[{ label: 'Zurücknehmen', icon: <Undo2 />, onSelect: reverse }]} />
+        )
+      }
       status={
         <span className={undo ? 'text-muted-foreground' : 'font-semibold'}>{money(entry.amountCents)}</span>
       }
@@ -170,6 +177,7 @@ function PaymentRow({ entry }: { entry: Entry }) {
 export function PaymentSection(props: Props & { deliveries: Promise<InvoiceDeliveryState> | null }) {
   const data = use(props.payments);
   const delivery = props.deliveries ? use(props.deliveries) : null;
+  const [selected, select] = useState<Entry | null>(null);
   const { shown, stale } = useGroupRead(data, props.invoice.id);
   if (!shown)
     return (
@@ -184,33 +192,45 @@ export function PaymentSection(props: Props & { deliveries: Promise<InvoiceDeliv
       : paymentAction(props, data);
   const entries = shown.entries;
   return (
-    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-      <Section
-        title="Zahlungen"
-        count={entries.length}
-        actions={action ? [{ ...action, outline: true }] : undefined}
-        state={
-          entries.length
-            ? {
-                kind: 'ready',
-                content: (
-                  <ul>
-                    {entries.map((entry) => (
-                      <PaymentRow key={entry.id} entry={entry} />
-                    ))}
-                  </ul>
-                ),
-              }
-            : {
-                kind: 'empty',
-                empty: {
-                  title: 'Noch keine Zahlung',
-                  reason: 'Hier steht, was der Kunde gezahlt hat.',
-                  done: true,
-                },
-              }
-        }
-      />
-    </StaleRegion>
+    <>
+      <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+        <Section
+          title="Zahlungen"
+          count={entries.length}
+          actions={action ? [{ ...action, outline: true }] : undefined}
+          state={
+            entries.length
+              ? {
+                  kind: 'ready',
+                  content: (
+                    <ul>
+                      {entries.map((entry) => (
+                        <li key={entry.id}>
+                          <PaymentRow entry={entry} reverse={data ? () => select(entry) : null} />
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+                }
+              : {
+                  kind: 'empty',
+                  empty: {
+                    title: 'Noch keine Zahlung',
+                    reason: 'Hier steht, was der Kunde gezahlt hat.',
+                    done: true,
+                  },
+                }
+          }
+        />
+      </StaleRegion>
+      {selected && (
+        <ReversePaymentDialog
+          invoice={props.invoice}
+          entry={selected}
+          balance={shown}
+          onClose={() => select(null)}
+        />
+      )}
+    </>
   );
 }

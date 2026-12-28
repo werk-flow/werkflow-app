@@ -176,3 +176,84 @@ for (const [operation, write] of writes) {
     ...(operation === 'record_supplier_invoice_payment' ? [] : ['/rechnungen/' + ROW.id]),
   ]);
 }
+
+// Both sides share the database writer, but this action may reverse only a receipt on its customer invoice.
+const { reverseInvoicePayment } = await import('@/lib/invoices/reverse-payment-action');
+const undo = {
+  invoiceId: ROW.id,
+  paymentId: crypto.randomUUID(),
+  attemptKey: crypto.randomUUID(),
+  reason: 'Falsche Rechnung',
+  day: payment.day,
+};
+const original = {
+  id: undo.paymentId,
+  invoice_id: ROW.id,
+  supplier_invoice_id: null,
+  organization_id: ORGANIZATION_A,
+  reverses_payment_id: null,
+};
+world.tables.invoice_payments = [original];
+world.rpcCalls.length = 0;
+world.adminClientRequests = 0;
+signInAs(world, 'employee');
+assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'not_authorized' });
+world.callerId = null;
+assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'not_authenticated' });
+signInAs(world, 'admin');
+assert.deepEqual(await reverseInvoicePayment({ ...undo, reason: '   ' }), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.adminClientRequests, 0);
+for (const patch of [
+  { organization_id: ORGANIZATION_B },
+  { invoice_id: crypto.randomUUID() },
+  { id: crypto.randomUUID() },
+  { invoice_id: null, supplier_invoice_id: ROW.id },
+  { reverses_payment_id: crypto.randomUUID() },
+]) {
+  world.tables.invoice_payments = [{ ...original, ...patch }];
+  assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'invoice_not_found' });
+}
+assert.equal(world.rpcCalls.length, 0);
+world.tables.invoice_payments = [
+  original,
+  { ...original, id: crypto.randomUUID(), reverses_payment_id: original.id },
+];
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  refreshed.length = 0;
+  assert.deepEqual(await reverseInvoicePayment(undo), { success: true });
+  assert.deepEqual(world.rpcCalls.at(-1), {
+    name: 'reverse_invoice_payment',
+    args: {
+      p_actor_id: CALLER_ID,
+      p_organization_id: ORGANIZATION_A,
+      p_attempt_key: undo.attemptKey,
+      p_payment_id: undo.paymentId,
+      p_payment_date: undo.day,
+      p_reason: undo.reason,
+    },
+  });
+  assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.id]);
+}
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'payment_not_reversible' } });
+refreshed.length = 0;
+assert.deepEqual(await reverseInvoicePayment({ ...undo, attemptKey: crypto.randomUUID() }), {
+  success: false,
+  error: 'payment_not_reversible',
+});
+assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.id]);
+const verified = await import('@/lib/data/cached');
+mock.module('@/lib/data/cached', () => ({
+  ...verified,
+  getUserWithMemberships: async () => {
+    throw new Error('identity_unavailable');
+  },
+}));
+world.adminClientRequests = 0;
+for (const write of [() => reverseInvoicePayment(undo), () => recordOpenItemPayment(payment)]) {
+  assert.deepEqual(await write(), { success: false, error: 'unexpected_error' });
+}
+assert.equal(world.adminClientRequests, 0);

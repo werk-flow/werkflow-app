@@ -42,7 +42,9 @@ export function PaymentSectionSkeleton() {
         kind: 'loading',
         skeleton: (
           <ul>
-            <ListResultFrame title="" loading meta="Datum" />
+            <li>
+              <ListResultFrame title="" loading meta="Datum" actions />
+            </li>
           </ul>
         ),
       }}

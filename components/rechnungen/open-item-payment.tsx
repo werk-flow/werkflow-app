@@ -35,7 +35,6 @@ type Rest = (typeof REST)[number]['value'];
 const missing = INVOICE_FAILURE_MESSAGES.invoice_not_found;
 const retryHere = ANSWER_LOST + ' Bleib dafür in diesem Fenster.';
 const failures = {
-  unexpected_error: retryHere,
   invoice_not_found: missing,
   supplier_invoice_not_found: missing,
   supplier_invoice_not_payable: 'Die Rechnung ist nicht mehr zur Zahlung freigegeben.',
@@ -64,7 +63,7 @@ function parsePaymentAmount(text: string) {
 }
 const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
 
-function usePaymentSave(onClose: () => void) {
+export function usePaymentSave(onClose: () => void, messages: Readonly<Record<string, string>> = failures) {
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +75,11 @@ function usePaymentSave(onClose: () => void) {
       setError(null);
       const result = await write().catch(() => null);
       if (!result?.success) {
-        setError(result ? describeFailure(result.error, failures, retryHere) : retryHere);
+        setError(
+          result
+            ? describeFailure(result.error, { ...messages, unexpected_error: retryHere }, retryHere)
+            : retryHere,
+        );
         return;
       }
       showBanner({ variant: 'success', message });
