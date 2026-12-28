@@ -128,6 +128,13 @@ for (const [allows, error] of [
 }
 limiterAllows = true;
 
+// A failed read of the open request must leave no link behind for a retry to duplicate.
+world.rpcCalls.length = 0;
+world.failingTables.add('photo_case_progress');
+assert.deepEqual(await issuePhotoCaseLink(own), { success: false, error: 'link_failed' });
+assert.equal(storeCalls().length, 0, 'a failed progress read must stop before issuing the link');
+world.failingTables.delete('photo_case_progress');
+
 // Büro gets the link and the code once; the database gets its organization, its actor and hashes only.
 for (const [name, call] of [
   ['create_photo_case', () => createPhotoCase(newCase)],

@@ -255,12 +255,12 @@ function SendNotice({
   return (
     <RoomFor texts={<p>{describeSendFailure('unavailable')}</p>}>
       {isPending ? (
-        <p>
+        <p className="col-start-1 row-start-1">
           {uploading ? 'Sobald die Fotos da sind, wird alles abgesendet.' : 'Ihre Angaben werden gesendet.'}{' '}
           {KEEP_OPEN}
         </p>
       ) : (
-        <ErrorText>{error}</ErrorText>
+        <ErrorText className="col-start-1 row-start-1">{error}</ErrorText>
       )}
     </RoomFor>
   );
@@ -340,7 +340,7 @@ export function FurtherRequest({ token, business, request, stored, actions }: Fu
             <SendNotice
               isPending={isPending}
               uploading={chosen.some(({ state }) => state === 'uploading')}
-              error={error}
+              error={error === NOTHING_ENTERED && (text.trim() || hasFurtherPhoto) ? null : error}
             />
           )}
         </div>
