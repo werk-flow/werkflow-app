@@ -4,7 +4,7 @@ import { STANDARD_RATE_INVOICE } from '../../../lib/invoicing/fixtures/reference
 import { toEn16931 } from '../../../lib/invoicing/to-en16931';
 import { nextSupplierRegistration, uploadInvoices, uploadLayer } from './invoice-steps';
 import { dismissDialog } from '../../golden/support/steps/interaction';
-import { surfaceFixture, type SurfaceContext } from './surface-fixtures';
+import { surfaceFixture } from './surface-fixtures';
 import { expect, type Page } from '@playwright/test';
 import type {
   DynamicPhoneRoute,
@@ -59,19 +59,6 @@ export async function surfaceDestination(
   // visual references keep the sidebar of an organization without it.
   if (route === '/automationen') await ensurePhotoCases(world);
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
-}
-
-// The loading frame represents an approvable invoice. Keep the supplier dialog's invoice unassigned.
-export async function withAssignedInvoice(context: SurfaceContext) {
-  const { page, world, businessDate } = context;
-  const { route } = await detailDestination(
-    '/rechnungen/eingang/[supplierInvoiceId]',
-    page,
-    world,
-    businessDate,
-    true,
-  );
-  return { ...context, route };
 }
 
 export async function detailDestination(
