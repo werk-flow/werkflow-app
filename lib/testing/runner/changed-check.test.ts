@@ -325,6 +325,8 @@ test('a change in a workspace package or a test fixture runs the unit tests that
   expect(plan(['packages/contracts/src/operations.ts'])).toEqual([
     './lib/field-sync/operations-http.test.ts',
     './lib/field-sync/work-artifact-draft-http.test.ts',
+    // Its job-detail-waits.ts fixture renders the office job page, which reaches the contract.
+    './lib/jobs/instruction-items-actions.test.ts',
   ]);
   expect(plan(['packages/contracts/src/today.ts'])).toEqual([
     './lib/field-sync/device/today-store.test.ts',
