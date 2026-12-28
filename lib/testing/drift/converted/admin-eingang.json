@@ -23,7 +23,7 @@
       "rows": ["header", ["tools", "filters"], "results"],
       "components": {
         "tools": ["input", "button"],
-        "filters": ["popover-trigger"],
+        "filters": ["button"],
         "primary": ["button"]
       },
       "inside": {
@@ -34,7 +34,7 @@
       "rows": ["header", ["tools", "filters"], "results"],
       "components": {
         "tools": ["input", "button"],
-        "filters": ["popover-trigger"],
+        "filters": ["button"],
         "primary": ["button"]
       },
       "inside": {

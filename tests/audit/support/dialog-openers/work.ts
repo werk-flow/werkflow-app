@@ -328,7 +328,6 @@ export const WORK_OPENERS = {
     returnFocus: ({ page }) => detailActionsButton(page),
   },
   'work.filter-sheet': {
-    // Below 768 px the section's filter button opens a sheet instead of the panel.
     trigger: async ({ page }) => workListFilterToggle(workListSection(page)),
     layer: workListFilterSheet,
     viewport: { width: 375, height: 812 },

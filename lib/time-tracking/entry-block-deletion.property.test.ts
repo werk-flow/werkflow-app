@@ -237,9 +237,12 @@ describe('Deleting one block', () => {
           const now = Math.min(around + draw(fc.nat, 90), 2 * DAY_MINUTES - 1);
           setSystemTime(new Date(instantOf(now)));
           const live = drawLiveSession(draw, marks);
-          const counted = enteredTimeThatCounts({ organizationId: 'org', userId: 'person' }, [
+          const entered = enteredTimeThatCounts({ organizationId: 'org', userId: 'person' }, [
             { window: { fromMs: 0, toMs: 0 }, stamped: [], applications },
-          ]).counted;
+          ]);
+          const { counted } = entered;
+          const clock = (rows: TimeEntry[]) =>
+            deriveCurrentClockState(deriveCurrentClockState(rows).isClockedIn ? counted(rows) : []);
           const recordedIds = new Set(recorded.map(({ id }) => id));
           const shown = [...counted(recorded), ...live];
 
@@ -259,7 +262,7 @@ describe('Deleting one block', () => {
             const kept = keptEntries(recorded, deletion);
             const work = { recorded: counted(recorded), kept: counted(kept) };
             expect(keepsOtherWork(deletion, startEntry.id, work)).toBe(true);
-            const [before, after] = [deriveCurrentClockState(recorded), deriveCurrentClockState(kept)];
+            const [before, after] = [clock(recorded), clock(kept)];
             const isUnchanged =
               before.status === after.status && before.statusStartedAt === after.statusStartedAt;
             const since = before.statusStartedAt;
@@ -269,8 +272,16 @@ describe('Deleting one block', () => {
               since >= start &&
               (end === null || since < end);
             const endsOwnTime = ranInBlock && !after.isClockedIn;
-            const refusal = brokenClock(namedIds, { recorded, kept, shown: [shown] });
+            const refusal = brokenClock(namedIds, { recorded, kept, entered, shown: [shown] });
             expect(refusal === null).toBe(isUnchanged || endsOwnTime);
+            const exposed = after.lastEntry;
+            if (refusal && exposed?.entryType === 'clock_in' && exposed.correctionApplicationId) {
+              // A correction's start can be named only where the calendar shows it.
+              expect(refusal).toEqual({ error: 'earlier_block_without_end', at: exposed.timestamp });
+              const hidden = brokenClock(namedIds, { recorded, kept, entered, shown: [recorded] });
+              expect(hidden?.error).toBe('hidden_block_without_end');
+              reached.add('hidden_block_without_end');
+            }
             if (refusal) reached.add(refusal.error);
             else if (endsOwnTime) reached.add('its own time ends');
             else reached.add(after.isClockedIn ? 'other time goes on' : 'nothing runs');
