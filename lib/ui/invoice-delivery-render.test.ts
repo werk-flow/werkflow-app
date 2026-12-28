@@ -9,32 +9,30 @@ async function readWithFailedDefaults(): Promise<void> {
   const world = installActionWorld({});
   world.failingTables.add('clients');
   const { readIssuedInvoice } = await import('@/lib/invoices/reads');
-  let truncated = false;
+  let total = 1;
   world.rpc = (call) => {
     if (call.name === 'get_invoice_with_billing_positions')
       return { data: issuedDeliveryInvoice(), error: null };
     return call.name === 'list_document_deliveries'
       ? {
           data: {
-            total: truncated ? 51 : 1,
-            rows: [
-              {
-                id: crypto.randomUUID(),
-                channel: 'manual',
-                state: truncated ? 'failed' : 'sent',
-                recipient: null,
-                subject: null,
-                note: 'Per Post am 20.11.',
-                attempts: 1,
-                failureCode: null,
-                outcomeUnknown: false,
-                createdAt: '2037-11-20T12:00:00Z',
-                sentAt: '2037-11-20T12:00:00Z',
-                createdBy: null,
-                retryFrom: null,
-                retryUntil: null,
-              },
-            ],
+            total,
+            rows: Array.from({ length: Math.min(total, 50) }, () => ({
+              id: crypto.randomUUID(),
+              channel: total > 1 ? 'email' : 'manual',
+              state: total > 1 ? 'failed' : 'sent',
+              recipient: null,
+              subject: null,
+              note: 'Per Post am 20.11.',
+              attempts: 1,
+              failureCode: null,
+              outcomeUnknown: false,
+              createdAt: '2037-11-20T12:00:00Z',
+              sentAt: total > 1 ? null : '2037-11-20T12:00:00Z',
+              createdBy: null,
+              retryFrom: null,
+              retryUntil: null,
+            })),
           },
           error: null,
         }
@@ -45,24 +43,54 @@ async function readWithFailedDefaults(): Promise<void> {
   assert.ok(invoice);
   const state = await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice);
   assert.equal(state.list?.entries[0]?.note, 'Per Post am 20.11.', 'history survives the defaults failure');
-  truncated = true;
+  total = 50;
   const earlier = {
     id: crypto.randomUUID(),
     organization_id: ORGANIZATION_A,
     invoice_id: invoice.id,
     state: 'sent',
+    channel: 'manual',
+  };
+  const unknown = {
+    ...earlier,
+    channel: 'email',
+    state: 'failed',
+    recipient_email: 'post@lindenhof.example',
+    created_at: '2037-11-19T12:00:00Z',
+    dispatched_at: null,
+    outcome_unknown_at: '2037-11-19T12:00:05Z',
   };
   world.tables.document_deliveries = [
     { ...earlier, organization_id: crypto.randomUUID() },
     { ...earlier, invoice_id: crypto.randomUUID() },
-    { ...earlier, state: 'failed' },
+    { ...unknown, organization_id: crypto.randomUUID() },
+    { ...unknown, invoice_id: crypto.randomUUID() },
+    { ...unknown, outcome_unknown_at: null },
   ];
-  const wasSent = async () =>
-    (await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice)).list
-      ?.earlierSent;
-  assert.equal(await wasSent(), false);
+  const history = async () =>
+    (await readInvoiceDeliveryState({ orgId: ORGANIZATION_A, isManagerOrAbove: true }, invoice)).list;
+  world.failingTables.add('document_deliveries');
+  assert.equal((await history())?.entries.length, 50, 'a complete page needs no earlier lookup');
+  total = 51;
+  assert.equal(await history(), null, 'a failed lookup must not claim there was no delivery');
+  world.failingTables.delete('document_deliveries');
+  const rejected = await history();
+  assert.equal(rejected?.earlierSent, false);
+  assert.equal(rejected?.earlierEmail, null);
+  world.tables.document_deliveries.push(unknown);
+  const uncertain = await history();
+  assert.equal(uncertain?.entries.length, 50);
+  assert.equal(uncertain?.earlierSent, false);
+  assert.deepEqual(uncertain?.earlierEmail, {
+    state: 'failed',
+    recipient: unknown.recipient_email,
+    createdAt: unknown.created_at,
+    sentAt: null,
+  });
   world.tables.document_deliveries.push(earlier);
-  assert.equal(await wasSent(), true);
+  const manual = await history();
+  assert.equal(manual?.earlierSent, true);
+  assert.deepEqual(manual?.earlierEmail, uncertain.earlierEmail, 'a manual send cannot settle an email');
   world.failingTables.clear();
   const { readInvoicePhone } = await import('@/lib/invoices/invoice-payment-read');
   const customer = { id: crypto.randomUUID(), organization_id: ORGANIZATION_A, phone: '123' };

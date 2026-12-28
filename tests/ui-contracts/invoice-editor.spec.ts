@@ -1122,3 +1122,16 @@ test('a failed phone read offers retry without blocking the invoice', async ({ p
   const phone = page.getByRole('region', { name: 'Telefon', exact: true });
   await expect(phone.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
 });
+
+test('an unanswered email beyond the newest fifty warns before a new send and in the dialog', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'invoice-record-earlier-uncertain', { heading: 'RE-2037' });
+  const step = nextStepPanel(page);
+  const warning = 'an post@lindenhof.example rausging, ist unklar. Frag am besten beim Kunden nach';
+  await expect(step).toContainText(warning);
+  await step.getByRole('button', { name: 'Per E-Mail senden' }).click();
+  await expectHeldWrite(page, 'getInvoiceDeliveryDefaults');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toContainText(warning);
+});

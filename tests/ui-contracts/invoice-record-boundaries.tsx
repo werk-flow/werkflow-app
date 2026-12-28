@@ -271,6 +271,22 @@ const EXAMPLES = {
   'phone-error': PLAIN_PAGE,
   'paid-unsent': { ...PLAIN_PAGE, sends: { list: UNSENT, sendMode: 'email' } },
   'failed-only': { ...PLAIN_PAGE, sends: { list: FAILED, sendMode: 'email' } },
+  'earlier-uncertain': {
+    ...PLAIN_PAGE,
+    sends: {
+      list: {
+        total: 51,
+        entries: FAILED.entries.slice(1),
+        earlierEmail: {
+          state: 'failed',
+          createdAt: '2037-11-19T12:00:00Z',
+          sentAt: null,
+          recipient: 'post@lindenhof.example',
+        },
+      },
+      sendMode: 'email',
+    },
+  },
   'earlier-sent': {
     ...PLAIN_PAGE,
     sends: { list: { ...FAILED, total: 51, earlierSent: true }, sendMode: 'email' },

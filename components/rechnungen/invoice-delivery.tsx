@@ -13,7 +13,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
-import type { DeliveryList, DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
 import { useMountedWallClockTick } from '@/hooks/use-wall-clock-tick';
 import { retryWindowEnd } from '@/lib/delivery/retry-window';
 import { priorEmailAdvice } from '@/lib/delivery/failure-advice';
@@ -97,7 +97,7 @@ export function InvoiceSendStep({ deliveries, send, children }: InvoiceSends & {
   const now = useMountedWallClockTick(60_000, until > 0, until);
   if (sentInvoice(list)) return children;
   if (!sendMode || !list || (sending.length && (now === null || !until || now < until))) return null;
-  const uncertain = priorEmailAdvice(list.entries);
+  const uncertain = priorEmailAdvice(list.entries, list.earlierEmail);
   const { preferred, manual } = sendActions(send, sendMode);
   return (
     <RecordNextStep
@@ -194,7 +194,7 @@ function InvoiceSendDialogs({
 }: {
   invoiceId: string;
   invoiceNumber: string;
-  list: DeliveryList | null;
+  list: InvoiceDeliveryState['list'];
   send: InvoiceSend;
 }) {
   return (
@@ -204,7 +204,7 @@ function InvoiceSendDialogs({
           invoiceId={invoiceId}
           invoiceNumber={invoiceNumber}
           defaults={proposed}
-          sentBefore={list && priorEmailAdvice(list.entries)}
+          sentBefore={list && priorEmailAdvice(list.entries, list.earlierEmail)}
           onSent={onSent}
           onClose={() => setOpen(null)}
         />
