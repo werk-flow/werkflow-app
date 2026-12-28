@@ -23,6 +23,7 @@ function comparisonExample(mode: Window['comparison']) {
   const card = batch.partners[0];
   if (!doc || !card) throw new Error('Missing document');
   if (mode === 'blocked') doc.partner.name = 'Wohnungsbaugenossenschaft Neuhausen und Umgebung eG';
+  if (mode === 'entries' && doc.bookings[0]) doc.bookings[0].purpose = 'progress';
   const settings = mode === 'settings';
   if (settings) doc.partner.name = 'Hausverwaltung Birke';
   const changes = settings
@@ -41,7 +42,7 @@ function comparisonExample(mode: Window['comparison']) {
             {
               ...doc,
               bookings: [
-                { ...line, before: null },
+                { ...line, purpose: 'progress', before: null },
                 { ...line, after: null },
               ],
             },

@@ -156,22 +156,26 @@ function validChanges({ documents, changes, findings }: Preview) {
     const doc = remaining.get(key);
     remaining.delete(key);
     for (const { after, purpose, tax_category, tax_rate_basis_points } of change.bookings) {
-      if (!after) continue;
+      const line = doc?.bookings.find(
+        (candidate) =>
+          candidate.purpose === purpose &&
+          candidate.tax_category === tax_category &&
+          candidate.tax_rate_basis_points === tax_rate_basis_points,
+      );
+      if (!after) {
+        if (line) return false;
+        continue;
+      }
       if (
         !doc ||
+        !line ||
         doc.document_number !== after.document_number ||
         doc.document_date !== after.document_date ||
         doc.partner.account_number !== after.account_number ||
-        !doc.bookings.some(
-          (line) =>
-            line.purpose === purpose &&
-            line.tax_category === tax_category &&
-            line.tax_rate_basis_points === tax_rate_basis_points &&
-            line.amount_cents === after.amount_cents &&
-            line.side === after.side &&
-            line.tax_key === after.tax_key &&
-            line.contra_account_number === after.contra_account_number,
-        )
+        line.amount_cents !== after.amount_cents ||
+        line.side !== after.side ||
+        line.tax_key !== after.tax_key ||
+        line.contra_account_number !== after.contra_account_number
       )
         return false;
     }

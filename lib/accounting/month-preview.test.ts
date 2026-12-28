@@ -259,14 +259,14 @@ test('only the requested correction can carry changes and an unchanged file cann
 });
 
 test('a comparison must count the actual unchanged documents and match each proposed booking', () => {
-  const after = {
+  const current = {
     ...booking,
     document_number: doc.document_number,
     document_date: doc.document_date,
     account_number: partner.account_number,
   };
-  const before = { ...after, contra_account_number: '8400' };
-  const proposal = (unchanged_count: number, account: string) => ({
+  const before = { ...current, contra_account_number: '8400' };
+  const proposal = (after: typeof current | null, unchanged_count = 0) => ({
     ...preview,
     replaces_export_id: id,
     changes: {
@@ -274,15 +274,14 @@ test('a comparison must count the actual unchanged documents and match each prop
       unchanged_count,
       partners: [],
       settings: {},
-      documents: [
-        {
-          ...doc,
-          bookings: [{ ...booking, before, after: { ...after, contra_account_number: account } }],
-        },
-      ],
+      documents: [{ ...doc, bookings: [{ ...booking, before, after }] }],
     },
   });
-  expect(parseMonthPreview(proposal(0, '8501'), id).closeBlocker).toBeNull();
-  expect(() => parseMonthPreview(proposal(999, '8501'), id)).toThrow('accounting_preview_invalid');
-  expect(() => parseMonthPreview(proposal(0, '9999'), id)).toThrow('accounting_preview_invalid');
+  expect(parseMonthPreview(proposal(current), id).closeBlocker).toBeNull();
+  for (const invalid of [
+    proposal(current, 999),
+    proposal({ ...current, contra_account_number: '9999' }),
+    proposal(null),
+  ])
+    expect(() => parseMonthPreview(invalid, id)).toThrow('accounting_preview_invalid');
 });

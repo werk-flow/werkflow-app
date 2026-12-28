@@ -244,8 +244,8 @@ for (const width of [375, 1280, 1920])
         );
         await expect(button('Abschließen')).toHaveCount(0);
         await compare(page, 'entries');
-        await expect(main.getByText('Neu: 10001 an 1718, 1.190,00 €')).toBeVisible();
-        await expect(main.getByText('Entfällt: 10001 an 8400, 1.190,00 €')).toBeVisible();
+        await expect(main.getByText('Neu: 10001 an 1718, 1.190,00 €, Abschlag')).toBeVisible();
+        await expect(main.getByText('Entfällt: 10001 an 8400, 1.190,00 €, Rechnung')).toBeVisible();
         await capture('entries');
       },
     );

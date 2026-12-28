@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { expectBannerAfter } from '../../golden/support/steps/shared';
 import { expect, test } from '../support/fixtures';
 import {
   expectCorrectionOwners,
@@ -27,8 +28,7 @@ test('Büro replaces a rejected handover once, retaining its original ZIP and ev
   await office.accounts.click();
   await expect(office.account).toHaveValue('8400');
   await office.account.fill('8401');
-  await office.save.click();
-  await expect(page.getByRole('alert').filter({ hasText: office.saved })).toBeVisible();
+  await expectBannerAfter(page, office.saved, () => office.save.click());
   await page.goto(saved);
   await office.review.click();
   await expect(office.main).toContainText(office.difference);
