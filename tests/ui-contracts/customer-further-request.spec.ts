@@ -71,6 +71,7 @@ test('„Absenden“ waits for a photo on its way, and a failed sending keeps ph
   expect(await lastWrite(page)).toEqual(first);
   await answerHeldWrite(page, null);
   await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText('Dann rufen Sie bitte an.');
   expect(await draftOf(page)).toBeNull();
 });
 
@@ -209,4 +210,27 @@ test('a tab that still holds words says so when the answer had been sent elsewhe
   await openLink(page, 'sent', { text: 'Es klebt unten.' });
   await expect(visibleText(page, 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.')).toBeVisible();
   expect(await draftOf(page)).toBeNull();
+});
+
+test('a finished photo alone needs a call after another tab answered, but a removed one does not', async ({
+  page,
+}) => {
+  const warning = 'Haben Sie seitdem etwas geändert? Dann rufen Sie bitte an.';
+  await openLink(page, 'asked');
+  await choosePhoto(page, 200);
+  await expectHeldWrite(page, 'open', 'storePhoto');
+  await answerHeldWrite(page, null);
+  await expect(visibleText(page, 'Foto 1 ist da.')).toBeVisible();
+  await openLink(page, 'sent');
+  await expect(visibleText(page, warning)).toBeVisible();
+  expect(await draftOf(page)).toBeNull();
+
+  await openLink(page, 'asked_photo');
+  await button(page, 'Foto 1 entfernen').click();
+  await expectHeldWrite(page, 'open', 'removePhoto');
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('main')).not.toContainText('Foto 1');
+  await openLink(page, 'sent');
+  await expect(heading(page, 'Alles ist angekommen')).toBeVisible();
+  await expect(page.getByRole('main')).not.toContainText(warning);
 });
