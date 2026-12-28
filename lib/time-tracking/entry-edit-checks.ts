@@ -5,7 +5,7 @@ import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import type { AdminClient } from '@/lib/supabase/admin';
 import { LIST_ROW_CAP, readCompleteRows } from '@/lib/supabase/query-batches';
 import { readStampedDays, type StampedDay } from '@/lib/time-corrections/added-overlap-read';
-import { readCorrectedSessions, type RecordedEntry } from '@/lib/time-corrections/corrected-sessions';
+import { readCorrectedSessions } from '@/lib/time-corrections/corrected-sessions';
 import { enteredTimeThatCounts } from '@/lib/time-corrections/entered-time';
 import { getDayBounds } from './action-access';
 import { entryBusinessDate } from './closed-period-dates';
@@ -55,7 +55,7 @@ type TouchedDays = {
   dates: ReadonlySet<string>;
   recorded: TimeEntry[];
   stampedDays: StampedDay[];
-  period: (entries: readonly TimeEntry[]) => RecordedEntry[][];
+  period: (entries: readonly TimeEntry[]) => TimeEntry[][];
   entered: ReturnType<typeof enteredTimeThatCounts>;
 };
 
@@ -84,7 +84,6 @@ export async function readTouchedDays(
   const { recorded = [], beside = [] } = Object.groupBy(toTimeEntries(rows), (entry) =>
     readDates.has(formatBerlinLocalDate(entry.timestamp)) ? 'recorded' : 'beside',
   );
-  const handOvers = new Set(rows.filter((row) => row.operation_id != null).map((row) => row.id));
   // Never pair across a gap between the old and new dates.
   const ranges: (typeof allDays)[] = [];
   for (const day of allDays) {
@@ -106,8 +105,7 @@ export async function readTouchedDays(
         segments,
         applications,
         organizationId: person.organizationId,
-        olderEntries: entries.filter((entry) => !handOvers.has(entry.id)),
-        handOvers: entries.filter((entry) => handOvers.has(entry.id)),
+        olderEntries: entries,
         userByEmployee,
         window,
       }).entries.filter((entry) => entry.userId === person.userId);

@@ -42,6 +42,12 @@ export const todayOf = (userId: string, organizationId = ORGANIZATION): FieldSyn
   ],
 });
 
+/** `todayOf`, as the phone keeps it. */
+export const keptOf = (userId: string, confirmedAt: string | null = '2026-12-23T07:30:00.000Z') => ({
+  day: todayOf(userId),
+  confirmedAt,
+});
+
 /**
  * What a statement that reads a damaged page behind the first one ends with, measured with the SQLCipher of
  * expo-sqlite and a file with changed bytes. `zeros`: it ends well, and the text holds zeros.

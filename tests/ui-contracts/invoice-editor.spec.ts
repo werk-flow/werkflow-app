@@ -558,7 +558,7 @@ for (const width of [375, 1280]) {
     await openContractFixture(page, 'invoice-settings', { stylesheet: true });
     const card = page
       .getByRole('main')
-      .locator('[data-slot="card"]')
+      .locator('[data-slot="form-group"]')
       .filter({ hasText: 'Jeder Nummernkreis vergibt seine Nummern lückenlos' });
     const height = () => card.evaluate((element) => element.getBoundingClientRect().height);
     await expect(card.getByRole('button', { name: 'Nummernkreis hinzufügen' })).toBeVisible();

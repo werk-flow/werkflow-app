@@ -2,19 +2,17 @@
 
 import { useState } from 'react';
 
-import { useKindSeriesGroup } from '@/components/settings/invoice-kind-series';
 import {
-  GroupCard,
   InvoiceCheckbox,
   NumberSeriesList,
   NumberSeriesRow,
   SERIES_GROUP,
   SERIES_READ_GROUP,
-  SeriesActions,
   SeriesFieldsFrame,
 } from '@/components/settings/invoice-settings-parts';
+import { SettingsFormActions } from '@/components/settings/settings-form-actions';
 import { useSavedValues } from '@/components/settings/use-saved-values';
-import { FormGroupBody, type FormGroupProps } from '@/components/shared/form-body';
+import type { FormGroupProps } from '@/components/shared/form-body';
 import { StatusPill } from '@/components/ui/badge';
 import { useBanner } from '@/components/ui/banner';
 import { ErrorText } from '@/components/ui/error-text';
@@ -124,7 +122,7 @@ type SeriesDisclosureProps = {
   organizationId: string;
   series: InvoiceNumberSeries | null;
   numberYear: number;
-  /** Only for a series that never issued a number and serves no kind. */
+  /** A pending removal still blocks saving if a refresh takes away the remove button. */
   removal?: ReturnType<typeof useSeriesRemoval> | undefined;
 };
 
@@ -135,7 +133,15 @@ type SeriesEditorProps = SeriesDisclosureProps & {
 };
 
 /** The form's text, its errors, and the save of one series, or of a new one (`series` null). */
-function useSeriesSave({ organizationId, series, numberYear, run, isPending, onSaved }: SeriesEditorProps) {
+function useSeriesSave({
+  organizationId,
+  series,
+  numberYear,
+  removal,
+  run,
+  isPending,
+  onSaved,
+}: SeriesEditorProps) {
   const { showBanner } = useBanner();
   const [form, setForm] = useState(() => (series ? seriesFormOf(series) : NEW_SERIES));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -147,7 +153,7 @@ function useSeriesSave({ organizationId, series, numberYear, run, isPending, onS
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isPending) return;
+    if (isPending || removal?.pending || event.currentTarget.closest('[inert]')) return;
     const parsed = parseSeriesForm(form, idOf, numberYear);
     setErrors({});
     if (!parsed.ok) return showErrors(parsed.errors);
@@ -261,7 +267,10 @@ function SeriesDisclosure(props: SeriesDisclosureProps) {
         key={
           series ? `${numberYear}:${series.numbersFixed}:${JSON.stringify(seriesFormOf(series))}` : numberYear
         }
-        {...props}
+        organizationId={props.organizationId}
+        series={series}
+        numberYear={numberYear}
+        removal={props.removal}
         run={run}
         isPending={isPending}
         onSaved={() => setSaved((count) => count + 1)}
@@ -283,7 +292,7 @@ function SeriesEditor(props: SeriesEditorProps) {
         saving={isPending}
         fixed={series?.numbersFixed ?? false}
       />
-      <SeriesActions
+      <SettingsFormActions
         label={series ? 'Nummernkreis speichern' : 'Nummernkreis anlegen'}
         pending={isPending}
         failure={failure}
@@ -314,7 +323,7 @@ function useSeriesRemoval(organizationId: string, series: InvoiceNumberSeries, e
     }
     showBanner({ variant: 'success', message: `Nummernkreis „${series.name}“ entfernt.` });
   };
-  return { pending: isPending, failure: values.failure, onClick: () => void remove() };
+  return { pending: isPending, failure: values.failure, onClick: eligible ? () => void remove() : null };
 }
 
 function SeriesRow({
@@ -351,7 +360,7 @@ function SeriesRow({
             organizationId={organizationId}
             series={series}
             numberYear={numberYear}
-            removal={eligible ? removal : undefined}
+            removal={removal}
           />
           <ErrorText>{removal.failure}</ErrorText>
         </>
@@ -384,23 +393,11 @@ function NumberSeries({ organizationId, numbering, canEdit }: NumberSeriesProps)
   );
 }
 
-/** Another organization mounts new forms. */
-function numberSeriesGroup(props: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
-  const content = <NumberSeries key={props.organizationId} {...props} />;
-  return { ...(props.canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
-}
-
-/** Einstellungen → Rechnungen: the number series, and the series of each kind. Büro reads both. */
-export function InvoiceNumberSeriesSettings(props: NumberSeriesProps) {
-  const kinds = useKindSeriesGroup(props);
-  return (
-    <>
-      <GroupCard>
-        <FormGroupBody {...numberSeriesGroup(props)} primary={false} />
-      </GroupCard>
-      <GroupCard>
-        <FormGroupBody {...kinds} primary={false} />
-      </GroupCard>
-    </>
-  );
+export function numberSeriesGroup({
+  organizationId,
+  numbering,
+  canEdit,
+}: NumberSeriesProps): FormGroupProps<typeof SERIES_GROUP.id> {
+  const content = <NumberSeries organizationId={organizationId} numbering={numbering} canEdit={canEdit} />;
+  return { ...(canEdit ? SERIES_GROUP : SERIES_READ_GROUP), state: { kind: 'read', content } };
 }

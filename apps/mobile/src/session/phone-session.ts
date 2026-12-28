@@ -1,11 +1,13 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
+import type { LiveClockState } from '@werkflow/domain/clock-state';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
-import { createFieldSyncClient } from '@/api/field-sync-client';
+import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-client';
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
+import { endAfterQuestion } from '@/heute/time-card';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
 import { createOutbox } from '@/outbox/outbox';
 import { createOutboxStore } from '@/outbox/outbox-store';
@@ -70,13 +72,18 @@ const leaving = createLeaving({
 /** Signs this phone out, after the questions about the running clock and about time that is not saved or not sent. */
 export const signOutHere = (questions: LeavingQuestions): Promise<boolean> =>
   leaving({ scope: 'person', ...questions, leave: session.signOutHere });
-/** Whether the person may go to the organization `to`: no time of the one they are in waits here, or they go anyway. */
-export const mayChangeOrganization = (to: string, { ask, askUnsaved }: LeavingQuestions): Promise<boolean> =>
-  leaving({ scope: 'organization', to, ask, askUnsaved, leave: () => undefined });
+/** Ask before the request, then check for taps made while the server answered. */
+export const chooseOrganization = (
+  to: string,
+  { ask, askUnsaved }: LeavingQuestions,
+): Promise<ChoiceResult> =>
+  client.chooseOrganization(to, (leave) => leaving({ scope: 'organization', to, ask, askUnsaved, leave }));
 
-export const { wipe } = session;
-export const { checkAccess, chooseOrganization } = client;
+export const { wipe, isOutdated } = session;
+export const { checkAccess } = client;
 export const { reload: reloadDay } = day;
+/** Asks the server for the person, the day and the clock again. Ends once the day's answer is there. */
+export const refreshToday = (): Promise<void> => client.checkAccess().then(day.answered);
 /** Deletes a store nobody can read. The day and the unsent time then read the new one. */
 export const startNewStore = (): Promise<void> => day.startNewStore().then(unsentTime.refresh);
 export const { send: sendUnsentTime } = outbox;
@@ -88,6 +95,12 @@ export const {
   retry: retryClock,
   watch: watchClock,
 } = clock;
+/** A confirmation belongs to the sign-in and organization that opened the question. */
+export function prepareEnd(asked: LiveClockState) {
+  const binding = session.binding();
+  return () =>
+    binding && session.isLive(binding) ? endAfterQuestion(clock, asked) : Promise.resolve('refused' as const);
+}
 
 /** Signs in and asks the server for the person's access. Returns why it failed, or null. */
 export async function signIn(email: string, password: string): Promise<SignInFailure | null> {

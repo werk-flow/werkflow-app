@@ -162,7 +162,15 @@ export async function assignEmployeeTimePolicy(
   return refusal === null ? { success: true } : { success: false, error: 'assignment_failed' };
 }
 
-/** The rules form shares the adjustment module; no contract submits it. */
-export async function createStarterTimePolicy(): Promise<TimeAccountActionResult<'createPolicy'>> {
-  throw new Error('createStarterTimePolicy is outside the time-account contracts');
+export async function savePayrollMapping(
+  input: unknown,
+): Promise<TimeAccountActionResult<'createMapping', { version: number }>> {
+  const refusal = await holdWrite('mapping', input);
+  return refusal === null ? { success: true, version: 1 } : { success: false, error: 'stale_version' };
+}
+export async function createStarterTimePolicy(
+  data: FormData,
+): Promise<TimeAccountActionResult<'createPolicy'>> {
+  const refusal = await holdWrite('create-policy', Object.fromEntries(data));
+  return refusal === null ? { success: true } : { success: false, error: 'policy_save_failed' };
 }
