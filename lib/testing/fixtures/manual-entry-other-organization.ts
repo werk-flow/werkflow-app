@@ -132,3 +132,36 @@ assert.deepEqual(
   { success: false, error: 'working_in_other_org' },
   'an end cannot hide a clock-in at the same midnight',
 );
+
+world.tables.time_entries = [];
+const live = {
+  user_id: employeeId,
+  organization_id: ORGANIZATION_B,
+  started_at: '2026-11-04T08:00:00.000Z',
+  ended_at: null,
+  status: 'open',
+};
+world.tables.time_sessions = [live];
+const beforeLive = databaseSnapshot(world);
+assert.deepEqual(
+  await openEntryIn(ORGANIZATION_A, now),
+  { success: false, error: 'working_in_other_org' },
+  'a live clock elsewhere refuses a second start without naming the organization to a nonmember',
+);
+world.memberships.push({ orgId: ORGANIZATION_B, role: 'employee' });
+assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), {
+  success: false,
+  error: 'working_in_other_org',
+  otherOrgName: otherOrganizationName,
+});
+world.failingTables.add('time_sessions');
+assert.deepEqual(await openEntryIn(ORGANIZATION_A, now), { success: false, error: 'fetch_failed' });
+assert.equal(databaseSnapshot(world), beforeLive, 'a running or unknown clock elsewhere allows no write');
+
+world.failingTables.clear();
+world.tables.time_sessions = [
+  { ...live, organization_id: ORGANIZATION_A },
+  { ...live, user_id: world.callerId },
+  { ...live, ended_at: '2026-11-04T09:00:00.000Z', status: 'closed' },
+];
+assert.ok((await openEntryIn(ORGANIZATION_A, now)).success, 'only this person’s live clock elsewhere blocks');

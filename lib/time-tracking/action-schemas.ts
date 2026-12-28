@@ -40,7 +40,13 @@ export const addManualEntryInputSchema = z.object({
     .array(
       z.object({ entryType: entryTypeSchema.extract(['clock_in', 'clock_out']), timestamp: timestampSchema }),
     )
-    .max(100),
+    .min(1)
+    .max(2)
+    .refine(
+      (entries) =>
+        entries.length === 1 ||
+        (entries[0]?.entryType === 'clock_in' && entries[1]?.entryType === 'clock_out'),
+    ),
   jobId: uuidSchema.optional(),
 });
 
@@ -53,7 +59,7 @@ export const reviewEntriesInputSchema = z.object({
 const BLOCK_LIMIT = 200;
 
 /** A recorded block as the person saw it, and what the save changes in it. */
-export const saveEntryBlockInputSchema = z.object({
+const entryBlockInputSchema = z.object({
   organizationId: uuidSchema,
   userId: uuidSchema,
   entries: z
@@ -74,8 +80,23 @@ export const saveEntryBlockInputSchema = z.object({
   removedIds: z.array(uuidSchema).max(BLOCK_LIMIT),
 });
 
+// Only removing the last break can change a type in the calendar. A deletion
+// computes its own conversions on the server, including starts of adjacent work.
+export const saveEntryBlockInputSchema = entryBlockInputSchema.refine(({ changes, removedIds }) => {
+  const conversions = changes.filter((change) => change.entryType !== undefined);
+  const [end] = conversions;
+  return (
+    !end ||
+    (conversions.length === 1 &&
+      end.entryType === 'clock_out' &&
+      end.jobId === null &&
+      removedIds.length > 0 &&
+      !removedIds.includes(end.id))
+  );
+});
+
 /** The recorded block to delete, as the person saw it. */
-export const deleteEntryBlockInputSchema = saveEntryBlockInputSchema.pick({
+export const deleteEntryBlockInputSchema = entryBlockInputSchema.pick({
   organizationId: true,
   userId: true,
   entries: true,
