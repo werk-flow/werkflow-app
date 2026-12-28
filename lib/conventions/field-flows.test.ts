@@ -103,7 +103,8 @@ const SOURCES = join(repositoryRoot, 'apps/mobile/src');
 const FLOWS = join(repositoryRoot, 'apps/mobile/e2e/flows');
 const transpiler = new Bun.Transpiler({ loader: 'tsx' });
 /** A module's code without its comments and types, where `testID="x"` reads `testID: "x"`. */
-const codeOf = (file: string): string => transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'));
+const codeOf = (file: string): string =>
+  transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'), file.endsWith('.tsx') ? 'tsx' : 'ts');
 
 function readTree(): Tree {
   const routes = [...new Bun.Glob('**/*').scanSync({ cwd: join(SOURCES, 'app') })].map(

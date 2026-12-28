@@ -14971,6 +14971,7 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
+          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -14982,6 +14983,7 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -14992,6 +14994,7 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -27127,6 +27130,35 @@ export type Database = {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
       };
+      read_job_time_correction_applications: {
+        Args: {
+          p_from?: string;
+          p_job_ids: string[];
+          p_organization_id: string;
+          p_to?: string;
+          p_user_ids?: string[];
+        };
+        Returns: {
+          applied_at: string;
+          applied_by: string;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
+          id: string;
+          operation_id: string;
+          organization_id: string;
+          previous_application_id: string | null;
+          request_id: string;
+          responsibility_snapshot: NonNullable<Json>;
+          revision: number;
+          source_fingerprint: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "time_correction_applications";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       read_login_deletion_rule: {
         Args: { p_user_id: string };
         Returns: string;
@@ -29089,6 +29121,7 @@ export type Database = {
       search_project_options: {
         Args: {
           p_client_id?: string;
+          p_exclude_cancelled?: boolean;
           p_offset?: number;
           p_open_only?: boolean;
           p_organization_id: string;

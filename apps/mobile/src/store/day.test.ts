@@ -37,6 +37,31 @@ const failDeletions = (phone: ReturnType<typeof memoryDatabase>['phone']): void 
 };
 
 describe('the stored day', () => {
+  test('a refusal after a locked day read preserves the other visits and earlier refusals', async () => {
+    const first = app();
+    await first.signIn('anna');
+    const kept = keptOf(ANNA);
+    const other = 'c0000000-0000-4000-8000-000000000002';
+    const earlier = 'c0000000-0000-4000-8000-000000000003';
+    const assignments = kept.day.assignments.map((job) => ({ ...job, jobId: other }));
+    await first.store.save(
+      { ...kept, day: { ...kept.day, assignments: [...kept.day.assignments, ...assignments] } },
+      [earlier],
+    );
+    const again = app(first.phone);
+    file(again).meddle = (sql) => {
+      if (sql.startsWith('SELECT snapshot')) throw new Error('database is locked');
+    };
+    await again.session.restore();
+    await again.checked('offline');
+    expect(again.day.state()).toMatchObject({ day: null, storage: 'failed' });
+    file(again).meddle = () => undefined;
+    const refused = 'c0000000-0000-4000-8000-000000000001';
+    await again.day.refuseJob(refused);
+    expect(await again.store.read(anna)).toEqual({ ...kept, day: { ...kept.day, assignments } });
+    expect(await again.store.refusals(anna)).toEqual([earlier, refused]);
+  });
+
   test('only its person reads it, and only in its organization; anybody else wipes it', async () => {
     for (const other of [{ userId: BEN }, { organizationId: OTHER_ORGANIZATION }]) {
       const { phone, parts } = memoryDatabase();

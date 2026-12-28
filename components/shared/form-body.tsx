@@ -1,19 +1,19 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
 import { ChoiceButtons, type ChoiceSubmit } from '@/components/shared/choice-buttons';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { StaleRegion } from '@/components/shared/stale-region';
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { BUTTON_WIDTH, Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
 import { cn } from '@/lib/utils';
 
 export { FormPair } from './form-pair';
@@ -128,42 +128,21 @@ function SectionStack({ sections, loading }: { sections: readonly FormSection[];
 /** A save beside the page's filled one: outlined, at the size of an ordinary button. */
 const OUTLINED = { variant: 'outline', size: 'default', className: BUTTON_WIDTH['form-submit'] } as const;
 
-/** WebKit counts both taps as single clicks. Track touches on the button across the change of action. */
-function useConfirmationClick(state: Edit | Loading) {
-  const tap = useRef({ last: -Infinity, repeat: false });
-  if (state.kind !== 'ready' || state.submit.choices) return;
-  const { requiresSeparateClick } = state.submit;
-  if (requiresSeparateClick === undefined) return;
-  return {
-    onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
-      const touch = event.pointerType === 'touch';
-      tap.current.repeat = touch && event.timeStamp - tap.current.last < DOUBLE_TAP_MS;
-      tap.current.last = touch ? event.timeStamp : -Infinity;
-    },
-    onClick(event: React.MouseEvent<HTMLButtonElement>) {
-      if (event.detail === 0) return;
-      if (requiresSeparateClick && (event.detail > 1 || tap.current.repeat)) event.preventDefault();
-      tap.current.repeat = false;
-    },
-  };
-}
-
-function FormActions({
-  look,
-  state,
-  cancel,
-  inlineCancel,
-  secondaryAction,
-  reasonId,
-}: {
+type FormActionsProps = {
   reasonId: string;
   secondaryAction?: ReactElement | undefined;
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
   inlineCancel?: boolean;
-}) {
-  const confirmation = useConfirmationClick(state);
+};
+
+function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reasonId }: FormActionsProps) {
+  const guard = useConfirmationClick();
+  const confirmation =
+    state.kind === 'ready' && !state.submit.choices && state.submit.requiresSeparateClick !== undefined
+      ? guard(state.submit.requiresSeparateClick)
+      : undefined;
   const cancelSize = inlineCancel ? '' : 'max-md:hidden';
   if (state.kind === 'loading') {
     return (

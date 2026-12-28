@@ -28,6 +28,7 @@ const sectionPageSchema = z.object({
       inProgressJobCount: count,
       parkedJobCount: count,
       cancelledJobCount: count,
+      interruptedByJobs: z.boolean().default(false),
       assignedUserIds: z.array(uuidSchema),
     }),
   ),
@@ -112,6 +113,7 @@ function listProjects(projectRows: ProjectRow[], entries: JobListEntry[]): Proje
           ? entry.parkedJobCount - entry.cancelledJobCount
           : entry.parkedJobCount,
       cancelledJobCount: entry.cancelledJobCount,
+      interruptedByJobs: entry.interruptedByJobs,
     };
   });
 }
@@ -160,7 +162,11 @@ export async function readJobListPage(
     p_organization_id: orgId,
     p_user_id: userId,
     p_is_manager: isManagerOrAbove,
-    p_queries: queries,
+    p_queries: {
+      active: { ...queries.active, workStates: true },
+      parked: { ...queries.parked, workStates: true },
+      archived: { ...queries.archived, workStates: true },
+    },
   });
   if (result.error) return 'load_failed';
   const pages = pagesSchema.parse(result.data);
@@ -213,7 +219,7 @@ export async function countJobListEntries(
     p_organization_id: orgId,
     p_user_id: userId,
     p_is_manager: isManagerOrAbove,
-    p_queries: { [section]: { ...query, enabled: false } },
+    p_queries: { [section]: { ...query, enabled: false, workStates: true } },
   });
   if (result.error) return 'load_failed';
   const totals = sectionTotalsSchema.safeParse(result.data);

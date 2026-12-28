@@ -179,7 +179,7 @@ test('a direct change is checked against the time that counts, and loses none of
     'a rejected start removed with a save': ['invalid_input, 3 entries', 240, 0],
     'a break removed that the clock-out closed': ['saved', 270, 0],
     'a running break removed': ['saved, clock 08:00', 0, 0, 'missing_clock'],
-    'an end made the end of a break': ['sequence_break_end_not_on_break', 180, 0],
+    'an end made the end of a break': ['invalid_input', 180, 0],
     'the job of a corrected start': ['stale_version', 180, 0],
     ...besideMidnight('an end entered at midnight'),
     ...besideMidnight('an end corrected to midnight'),

@@ -980,4 +980,31 @@ begin
   if exists (select 1 from public.work_artifacts artifact where artifact.id = (select foreign_id from waiting))
     then raise exception 'a field worker reads the Arbeitsnachweis of another organization'; end if;
 end $$;
+reset role;
+-- A new detail arrives before its artifact points at it. Replacing the pointer
+-- retires the old detail even when both revisions still say open.
+set local session_replication_role = replica;
+do $$
+declare
+  replacement uuid := pg_temp.id('replacement',1,1);
+  org uuid := pg_temp.id('org',1,0);
+begin
+  if exists (select from unnest(array['app_private.open_defects','app_private.open_visit_reviews']) relation
+    where has_table_privilege('authenticated',relation,'select,insert,update,delete')
+      or has_table_privilege('anon',relation,'select,insert,update,delete')
+      or has_table_privilege('service_role',relation,'insert,update,delete')) then
+    raise exception 'only the service may read the open keys and no API role may change them';
+  end if;
+  insert into public.work_artifact_defect_details(revision_id,organization_id,description,severity,location,due_date,state)
+  select replacement,org,'Tropft','high','Bad',today,'open' from run;
+  update public.work_artifacts set current_revision_id=replacement where organization_id=org and id=pg_temp.id('artifact',1,1);
+  if pg_temp.ids(pg_temp.sets(1,1,true))->'due_defects' is distinct from jsonb_build_array(replacement) then
+    raise exception 'the due set must hold only the current defect revision';
+  end if;
+  update public.work_artifacts set status='voided',voided_at=now(),voided_by=pg_temp.id('user',1,1),void_reason='Doppelt'
+  where organization_id=org and id=pg_temp.id('artifact',1,1);
+  if pg_temp.sets(1,1,true)->'due_defects' is distinct from '[]'::jsonb then
+    raise exception 'a voided defect still waits for review';
+  end if;
+end $$;
 rollback;

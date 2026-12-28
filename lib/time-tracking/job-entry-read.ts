@@ -303,6 +303,7 @@ async function readJobsTimeEntries(
 ): Promise<Array<{ jobId: string; entries: TimeEntry[] }> | null> {
   const [applications, sources] = await Promise.all([
     loadApprovedCorrectionProjection(admin, {
+      jobIds,
       organizationId: reader.organizationId,
       from: '1970-01-01T00:00:00.000Z',
       to: reader.projectionTime,

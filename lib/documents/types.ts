@@ -100,8 +100,8 @@ export type DocumentContextTarget =
   | { kind: 'maintenance_coverage'; maintenanceCoverageId: string };
 
 export type DocumentUploadTarget =
-  | { kind: 'library'; folderId?: string | null }
-  | (DocumentContextTarget & { folderId?: string | null });
+  | { kind: 'library'; folderId?: string | null; expectedOrganizationId: string }
+  | (DocumentContextTarget & { folderId?: string | null; expectedOrganizationId?: string });
 
 export type DocumentFolder = {
   id: string;
