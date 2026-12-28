@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, expect, setSystemTime, test } from 'bu
 import { createStandInReports } from '../e2e/stand-in-reports';
 import { PASSWORD, passwordDifference, startStandIn } from '../e2e/stand-in';
 import {
-  FIELD_SYNC_OPERATIONS_PATH,
   DOCUMENT_REGISTER_KIND,
+  FIELD_SYNC_OPERATIONS_PATH,
+  MATERIAL_BOOKING_KIND,
   WORK_ARTIFACT_DRAFT_KIND,
 } from '@werkflow/contracts/operations';
 import { FORBIDDEN } from '@werkflow/contracts/outcomes';
@@ -16,6 +17,7 @@ import { sendCorrection } from './own-time/correction';
 import { correctionPayload } from './own-time/correction-payload';
 import { ownTimeRange, readOwnTime, reviewOf } from './own-time/own-time';
 import { createFieldSyncClient } from './api/field-sync-client';
+import { recentAnswerSchema, searchAnswerSchema } from './material/articles';
 import { createAuth } from './session/auth';
 import { memoryVault, signedOut, THIS_APP } from './session/fixtures';
 import { createOperationStore } from './operations/operation-store';
@@ -427,6 +429,80 @@ test('a report with a photo arrives once, and the flow can count it', async () =
     value: {
       evidence: { items: [{ title: 'Pumpe getauscht', status: 'draft' }, { title: 'Wartung Therme' }] },
     },
+  });
+});
+
+test('a booking of material counts once in the job’s pack, and the server refuses while the flow says so', async () => {
+  await network(true);
+  const { session, client } = await phoneOf('funkloch');
+  const read = <T>(path: '/jobs' | '/material', rest: string, schema: z.ZodType<T>) => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    return client.request(binding, { path: `/api/field-sync/v1${path}/${rest}` }, schema);
+  };
+  const jobId = 'c0000000-0000-4000-8000-000000000001';
+  const [lineId, itemId] = [crypto.randomUUID(), 'd0000000-0000-4000-8000-000000000007'];
+  const send = (operationId: string) => {
+    const binding = session.binding();
+    if (!binding) throw new Error('Nobody is signed in.');
+    const envelope = {
+      operationId,
+      kind: MATERIAL_BOOKING_KIND,
+      capturedAt: '2026-12-24T12:00:00.000Z',
+      sentAt: '2026-12-24T12:00:01.000Z',
+      organizationId: binding.organizationId,
+      actorUserId: binding.userId,
+      payload: {
+        action: 'take',
+        jobId,
+        lineId,
+        itemId,
+        newLine: true,
+        locationId: 'e0000000-0000-4000-8000-000000000001',
+        quantity: 2,
+        note: null,
+      },
+    };
+    const body = JSON.stringify({ operations: [envelope] });
+    return client.request(
+      binding,
+      { path: FIELD_SYNC_OPERATIONS_PATH, method: 'POST', body },
+      z.object({ results: z.array(z.object({ code: z.string() })) }),
+    );
+  };
+  const lines = async () => {
+    const pack = await read('/jobs', jobId, fieldWorkPackSchema);
+    if (pack.kind !== 'ok') throw new Error(pack.kind);
+    return pack.value.materialLines.items.map(({ name, takenQuantity }) => [name, takenQuantity]);
+  };
+  const operationId = crypto.randomUUID();
+  expect(await send(operationId)).toMatchObject({ value: { results: [{ code: 'accepted' }] } });
+  const other = await phoneOf('zeiten');
+  const current = other.session.binding();
+  if (!current) throw new Error('No other session');
+  const otherPack = await other.client.request(
+    current,
+    { path: `/api/field-sync/v1/jobs/${jobId}` },
+    fieldWorkPackSchema,
+  );
+  if (otherPack.kind !== 'ok') throw new Error(otherPack.kind);
+  expect(otherPack.value.materialLines.items).toHaveLength(2);
+  session.signOutHere();
+  expect(await session.signIn('funkloch@example.com', PASSWORD)).toBe('signed_in');
+  await client.checkAccess();
+  expect(await send(operationId)).toMatchObject({ value: { results: [{ code: 'replayed' }] } });
+  expect(await lines()).toEqual([
+    ['Dichtung 3/4 Zoll', 1],
+    ['Kupferrohr 18 mm', 0],
+    ['Kugelhahn 1/2 Zoll', 2],
+  ]);
+  expect(await read('/material', 'recent', recentAnswerSchema)).toMatchObject({ value: { items: [{}, {}] } });
+  expect(await read('/material', 'search?q=kupfer', searchAnswerSchema)).toMatchObject({
+    value: { items: [{ name: 'Kupferrohr 18 mm' }] },
+  });
+  await network(true, '&refuses=true');
+  expect(await send(crypto.randomUUID())).toMatchObject({
+    value: { results: [{ code: 'version_conflict' }] },
   });
 });
 

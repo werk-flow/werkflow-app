@@ -15,7 +15,7 @@ import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
 import { createRecentStore } from '@/material/articles';
 import { createBookingStore } from '@/material/booking-store';
-import { createMaterial } from '@/material/material';
+import { createMaterial, type MaterialState } from '@/material/material';
 import { createOperationStore } from '@/operations/operation-store';
 import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
@@ -258,6 +258,18 @@ export function usePack(jobId: string): PackState {
     useCallback(() => packs.state(jobId), [jobId]),
   );
 }
+
+export const {
+  begin: beginBooking,
+  save: saveBooking,
+  remove: deleteBooking,
+  search: searchArticles,
+  retryRecent,
+  article: articleWithStock,
+} = material;
+export const refreshMaterial = () => material.refresh().catch(() => undefined);
+/** The person's bookings of material that no pack counts yet, and their recent articles. */
+export const useMaterial = (): MaterialState => useSyncExternalStore(material.subscribe, material.state);
 
 /** What the signed-in person's clock holds unsent in their organization. */
 export const useUnsentTime = (): UnsentTimeState =>

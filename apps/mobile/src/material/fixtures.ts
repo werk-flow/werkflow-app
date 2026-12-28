@@ -16,12 +16,12 @@ import { createBookingStore } from './booking-store';
 import { createMaterial, type BookingDraft } from './material';
 
 export const LINE = 'd0000000-0000-4000-8000-000000000001';
-const LAGER = { id: 'e0000000-0000-4000-8000-000000000001', name: 'Hauptlager', onHand: 12 };
+export const LAGER = { id: 'e0000000-0000-4000-8000-000000000001', name: 'Hauptlager', onHand: 12 };
 const VAN = { id: 'e0000000-0000-4000-8000-000000000002', name: 'Bus 3', onHand: 0 };
 export const SEAL = { itemId: 'f0000000-0000-4000-8000-000000000001', name: 'Dichtung', unit: 'piece' };
 export const PIPE = { itemId: 'f0000000-0000-4000-8000-000000000002', name: 'Rohr', unit: 'meter' };
 
-const articleOf = ({ itemId, name, unit }: typeof SEAL): Article => ({
+export const articleOf = ({ itemId, name, unit }: typeof SEAL): Article => ({
   id: itemId,
   itemType: 'material',
   name,
