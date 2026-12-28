@@ -105,9 +105,10 @@ function unmarkTexts(attribute: string): void {
 
 /** The parts of a DevTools DOM node the check reads. */
 type DomNode = {
+  nodeId: number;
   nodeType: number;
   nodeValue: string;
-  backendNodeId: number;
+  attributes?: string[];
   children?: DomNode[];
   shadowRoots?: DomNode[];
 };
@@ -126,32 +127,37 @@ function drawnTexts(node: DomNode, field: boolean): DomNode[] {
   return all(node);
 }
 
-/** The fonts one marked element's own texts are drawn with. */
-async function drawnFontsOf(cdp: CDPSession, nodeId: number): Promise<string[]> {
-  const { attributes } = await cdp.send('DOM.getAttributes', { nodeId });
-  const field = attributes[attributes.indexOf(MARK) + 1] === 'field';
-  const { node } = await cdp.send('DOM.describeNode', { nodeId, depth: field ? -1 : 1, pierce: field });
-  const { nodeIds: textIds } = await cdp.send('DOM.pushNodesByBackendIdsToFrontend', {
-    backendNodeIds: drawnTexts(node, field).map((text) => text.backendNodeId),
-  });
-  const answers = await Promise.all(
-    textIds.map((textId) => cdp.send('CSS.getPlatformFontsForNode', { nodeId: textId })),
-  );
-  return [...new Set(answers.flatMap(({ fonts }) => fonts.map((font) => font.familyName)))].toSorted();
+/** Each marked element's text nodes, in document order. Marks stand in the page's own tree, never in a shadow tree. */
+function markedTexts(node: DomNode): DomNode[][] {
+  const attributes = node.attributes ?? [];
+  // Names and values alternate in the list.
+  const at = attributes.findIndex((name, index) => index % 2 === 0 && name === MARK);
+  return [
+    ...(at === -1 ? [] : [drawnTexts(node, attributes[at + 1] === 'field')]),
+    ...(node.children ?? []).flatMap(markedTexts),
+  ];
 }
 
 /**
  * The fonts the browser drew each marked text with, in document order, as the marks were set. The browser is
  * asked for each text node, because asked for an element it also names the fonts of the element's descendants.
  * A text node the browser does not draw, such as a textarea's own text beside its shadow copy, names none.
- * The questions go out together: a long list has 500 texts, and asked in turn they outlast the test.
+ * The tree is read once and the questions go out together: one after the other, a long page takes a minute.
  */
 async function drawnFonts(cdp: CDPSession): Promise<string[][]> {
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
-  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: `[${MARK}]` });
-  return Promise.all(nodeIds.map((nodeId) => drawnFontsOf(cdp, nodeId)));
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+  return Promise.all(
+    markedTexts(root).map(async (texts) => {
+      const answers = await Promise.all(
+        texts.map(({ nodeId }) => cdp.send('CSS.getPlatformFontsForNode', { nodeId })),
+      );
+      return [
+        ...new Set(answers.flatMap(({ fonts }) => fonts.map(({ familyName }) => familyName))),
+      ].toSorted();
+    }),
+  );
 }
 
 /**
