@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import type { ReactElement } from 'react';
-import { ArrowRight, ExternalLink, LinkIcon, MapPin, Phone, Unlink } from 'lucide-react';
+import { ArrowRight, ExternalLink, MapPin, Phone, Unlink } from 'lucide-react';
 
+import { noIdentifiers, noWork } from './equipment-record';
+import { linkRelation } from './service-case-record';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Section } from '@/components/shared/section';
@@ -54,12 +56,7 @@ export function EquipmentIdentifiersSection({ item }: { item: EquipmentDetail })
       ))}
     </dl>
   ) : (
-    <EmptyState
-      size="compact"
-      title="Keine Kennung erfasst."
-      reason="Seriennummer, Zählernummer oder ein anderes Kennzeichen fehlt noch."
-      nextStep="Trag sie über „Bearbeiten“ ein, damit die Anlage vor Ort eindeutig ist."
-    />
+    <EmptyState size="compact" {...noIdentifiers} />
   );
 }
 
@@ -112,9 +109,7 @@ export function EquipmentWorkLinksSection({
     <Section
       title="Verknüpfte Arbeit"
       action={{
-        label: 'Verknüpfen',
-        icon: LinkIcon,
-        outline: true,
+        ...linkRelation,
         onClick: onOpenWorkLink,
         disabled: actions.live.isStale,
         pending: workBusy,
@@ -163,12 +158,7 @@ export function EquipmentWorkLinksSection({
               ))}
             </div>
           ) : (
-            <EmptyState
-              size="compact"
-              title="Noch kein Auftrag oder Projekt verknüpft."
-              reason="An dieser Anlage lief noch keine Arbeit in WerkFlow."
-              nextStep="Verbinde Arbeit über „Verknüpfen“."
-            />
+            <EmptyState size="compact" {...noWork} />
           ),
       }}
     />

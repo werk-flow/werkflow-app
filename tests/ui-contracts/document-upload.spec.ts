@@ -551,8 +551,10 @@ test('a failed record refresh keeps the delete question open and deletes only af
   const retry = page.getByRole('alertdialog').getByRole('button', { name: 'Erneut versuchen' });
   await retry.click();
   await expect(retry).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDeleted)).toEqual([]);
   await confirm.click();
   await expect(file).toHaveCount(0);
+  expect(await page.evaluate(() => window.uiContractDeleted)).toEqual(['Angebot.pdf']);
 });
 
 test('a record counts a fresh upload while the server list is still empty', async ({ page }) => {

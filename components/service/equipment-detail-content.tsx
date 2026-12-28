@@ -12,8 +12,8 @@ import { SectionError } from '@/components/ui/section-error';
 import { RecordPage } from '@/components/shared/record-page';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
-import { callContact, routeToSite, editCase, CaseFiles, caseDocumentNote } from './service-case-record';
-import { changeState, equipmentBack } from './equipment-record';
+import { callContact, routeToSite, editCase, caseDocumentNote } from './service-case-record';
+import { changeState, equipmentBack, historyHeading, linkSource } from './equipment-record';
 import { ErrorText } from '@/components/ui/error-text';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { Field } from '@/components/ui/field';
@@ -29,7 +29,7 @@ import {
 import type { OrganizationDocument } from '@/lib/documents/types';
 import type { EquipmentOpenFinding } from '@/lib/installed-equipment/open-findings-reads';
 import { equipmentActionForm, EquipmentActionReasonField, useChoiceRefusal } from './equipment-action-form';
-import { EquipmentDataSection, EquipmentHistorySection } from './equipment-detail-sections';
+import { EquipmentDataSection, EquipmentHistoryTimeline } from './equipment-detail-sections';
 import {
   EquipmentWorkLinksSection,
   EquipmentIdentifiersSection,
@@ -195,22 +195,20 @@ function equipmentDocuments(props: EquipmentDetailRegionProps): ReactElement {
     return <RegionLoadError title="Dokumente und Bilder konnten nicht geladen werden" />;
   }
   return (
-    <div inert={live.isStale || undefined}>
-      <CaseFiles>
-        <ContextualDocumentsSection
-          title="Dokumente & Bilder"
-          showCount
-          emphasizeUpload={false}
-          description={caseDocumentNote}
-          documents={props.documents}
-          documentTarget={{ kind: 'equipment', equipmentId: item.id }}
-          contextLabel={item.name}
-          canUpload
-          canManage
-          keepUploadedDocumentsVisible
-        />
-      </CaseFiles>
-    </div>
+    <ContextualDocumentsSection
+      title="Dokumente & Bilder"
+      showCount
+      bare
+      retryStale={live.isStale ? live.replace : undefined}
+      emphasizeUpload={false}
+      description={caseDocumentNote}
+      documents={props.documents}
+      documentTarget={{ kind: 'equipment', equipmentId: item.id }}
+      contextLabel={item.name}
+      canUpload
+      canManage
+      keepUploadedDocumentsVisible
+    />
   );
 }
 
@@ -315,17 +313,20 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
     title: 'Anlagenbeziehungen',
     state: ready(<EquipmentRelations item={item} />),
   };
-  const history = (
-    <EquipmentHistorySection
-      events={item.events}
-      sourceBusy={busy.isBusy('source')}
-      onOpenSource={() => {
+  const history = {
+    id: 'historie',
+    ...historyHeading,
+    action: {
+      ...linkSource,
+      pending: busy.isBusy('source'),
+      disabled: stale,
+      onClick: () => {
         startAction(actions);
         dialogs.setSourceOpen(true);
-      }}
-      stale={stale}
-    />
-  );
+      },
+    },
+    state: ready(<EquipmentHistoryTimeline events={item.events} />),
+  };
   const previous = {
     id: 'vorgaenger',
     title: 'Historie beim Vorgänger',
@@ -348,10 +349,7 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
       afterMain: hasRelations ? [relations] : [],
       afterFacts: [{ id: 'dokumente', state: ready(equipmentDocuments(props)) }],
     },
-    history: [
-      { id: 'historie', state: ready(history) },
-      ...(item.predecessorHistory.events.length ? [previous] : []),
-    ],
+    history: [history, ...(item.predecessorHistory.events.length ? [previous] : [])],
   };
 }
 
@@ -391,7 +389,6 @@ function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement 
             ...(canChange && {
               action: {
                 ...changeState,
-                outline: true as const,
                 disabled: live.isStale,
                 onClick: onChangeState,
               },

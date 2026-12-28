@@ -1,11 +1,9 @@
 'use client';
 
 import type { ReactElement } from 'react';
-import { ExternalLink, History, LinkIcon } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { FormPair } from '@/components/shared/form-pair';
 import { RecordRow } from '@/components/shared/record-rows';
-import { SectionTitle } from '@/components/shared/section-title';
-import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/ui/text-link';
 import {
   EQUIPMENT_CATEGORY_LABELS,
@@ -133,42 +131,5 @@ export function EquipmentHistoryTimeline<Event extends EquipmentEvent>({
         </RecordRow>
       ))}
     </div>
-  );
-}
-
-export function EquipmentHistorySection({
-  events,
-  sourceBusy,
-  onOpenSource,
-  stale,
-}: {
-  events: EquipmentDetail['events'];
-  sourceBusy: boolean;
-  onOpenSource: () => void;
-  stale: boolean;
-}) {
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle as="h2" icon={<History aria-hidden className="size-4" />} className="text-foreground">
-          Servicehistorie
-        </SectionTitle>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          pending={sourceBusy}
-          disabled={stale}
-          onClick={onOpenSource}
-        >
-          <LinkIcon aria-hidden />
-          Herkunftsnachweis verknüpfen
-        </Button>
-      </div>
-      <p className="text-action text-muted-foreground">
-        Strukturierte Änderungen und exakte Bezüge, neueste zuerst.
-      </p>
-      <EquipmentHistoryTimeline events={events} />
-    </>
   );
 }

@@ -39,7 +39,7 @@ export function useEquipmentOpenFindings({
       'organization_members',
       'personnel_access_lifecycles',
       'personnel_onboarding_requirements',
-      'profiles',
+      'profile_signals',
     ],
     ...(initial ? { initialData: initial } : {}),
     resetKey: equipmentId,

@@ -1,57 +1,79 @@
 'use client';
+
+import { MapPin } from 'lucide-react';
 import { useParams } from 'next/navigation';
+import type { ReactElement } from 'react';
+import { ContextualDocumentsEmptyState } from '@/components/dokumente/contextual-documents-empty-state';
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
 import { RecordPage } from '@/components/shared/record-page';
-import { Section } from '@/components/shared/section';
+import { RecordRow } from '@/components/shared/record-rows';
 import { FormPair } from '@/components/shared/form-pair';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
-import { equipmentBack, changeState } from '@/components/service/equipment-record';
 import {
-  callContact,
+  equipmentBack,
+  changeState,
+  historyHeading,
+  linkSource,
+  noIdentifiers,
+  noWork,
+} from '@/components/service/equipment-record';
+import {
   routeToSite,
   editCase,
-  CaseFiles,
+  linkRelation,
   caseDocumentNote,
 } from '@/components/service/service-case-record';
 
-function equipmentPlaceholder(id: string, title: string, lines: number) {
-  const skeleton = (
-    <div className="space-y-2">
-      {Array.from({ length: lines }, (_, i) => (
-        <Skeleton key={i} className="h-4 w-2/3" />
-      ))}
-    </div>
-  );
-  return { id, title, state: { kind: 'loading', skeleton } as const };
+function loading(skeleton: ReactElement) {
+  return { kind: 'loading', skeleton } as const;
 }
+
+/** The usual first record has no old number, links or files. Keep the lines its empty states take. */
+function placeholder(content: ReactElement) {
+  return (
+    <Skeleton>
+      <div className="invisible">{content}</div>
+    </Skeleton>
+  );
+}
+
+const fact = <Skeleton className="h-9 w-2/3" />;
+const pairs = (
+  <>
+    {Array.from({ length: 5 }, (_, i) => (
+      <FormPair key={i}>
+        {fact}
+        {i === 2 ? <></> : fact}
+      </FormPair>
+    ))}
+  </>
+);
+const customer = (
+  <>
+    <Skeleton className="w-fit font-semibold">
+      <span className="invisible">Bäckerei & Konditorei Mustermann GmbH</span>
+    </Skeleton>
+    <Skeleton>
+      <span className="invisible">
+        <MapPin aria-hidden className="inline size-4" /> Technikraum im Verwaltungsgebäude
+        <br />
+        Musterstraße 125, 10115 Berlin
+      </span>
+    </Skeleton>
+  </>
+);
 
 export function EquipmentDetailSkeleton() {
   const number = useParams<{ equipmentNumber: string }>()?.equipmentNumber;
   const files = (
-    <CaseFiles>
-      <ContextualDocumentsSkeleton
-        description={caseDocumentNote}
-        canUpload
-        canAttach
-        emphasizeUpload={false}
-      />
-    </CaseFiles>
-  );
-  const pairs = (
-    <div className="space-y-4">
-      {Array.from({ length: 5 }, (_, i) => (
-        <FormPair key={i}>
-          <Skeleton className="h-10 w-2/3" />
-          <Skeleton className="h-10 w-2/3" />
-        </FormPair>
-      ))}
-    </div>
-  );
-  const data = (
-    <Section
-      title="Anlagendaten"
-      action={{ ...changeState, outline: true, onClick: () => {} }}
-      state={{ kind: 'loading', skeleton: pairs }}
+    <ContextualDocumentsSkeleton
+      description={caseDocumentNote}
+      canUpload
+      canAttach
+      emphasizeUpload={false}
+      bare
+      placeholder={placeholder(<ContextualDocumentsEmptyState canUpload canAttach context={{}} />)}
     />
   );
   return (
@@ -63,22 +85,54 @@ export function EquipmentDetailSkeleton() {
         number={number ?? 'Anlage'}
         state={{
           kind: 'loading',
-          badges: true,
-          customer: true,
-          address: true,
+          // The category beside the badge leaves the customer and address a line each on tablets too.
+          feedback: (
+            <div className="record-meta mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <Skeleton className="h-5.5 w-16 rounded-sm" />
+              <Skeleton className="h-5 w-28" />
+              <Skeleton className="h-5 w-60 max-w-full" />
+              <Skeleton className="h-5 w-60 max-w-full" />
+            </div>
+          ),
           action: editCase,
           menu: true,
-          quick: [callContact, routeToSite, editCase],
+          quick: [routeToSite, editCase],
           main: [
-            { id: 'daten', state: { kind: 'loading', skeleton: data } },
-            equipmentPlaceholder('arbeit', 'Verknüpfte Arbeit', 2),
+            {
+              id: 'daten',
+              title: 'Anlagendaten',
+              stacked: true,
+              action: { ...changeState, loading: true },
+              state: loading(pairs),
+            },
+            {
+              id: 'arbeit',
+              title: 'Verknüpfte Arbeit',
+              action: { ...linkRelation, loading: true },
+              state: loading(placeholder(<EmptyState size="compact" {...noWork} />)),
+            },
           ],
           facts: [
-            equipmentPlaceholder('kunde', 'Kunde & Einsatzort', 4),
-            equipmentPlaceholder('kennungen', 'Kennungen', 2),
+            { id: 'kunde', title: 'Kunde & Einsatzort', state: loading(customer) },
+            {
+              id: 'kennungen',
+              title: 'Kennungen',
+              state: loading(placeholder(<EmptyState size="compact" {...noIdentifiers} />)),
+            },
           ],
-          side: { afterFacts: [{ id: 'dokumente', state: { kind: 'loading', skeleton: files } }] },
-          history: [equipmentPlaceholder('historie', 'Servicehistorie', 3)],
+          side: { afterFacts: [{ id: 'dokumente', state: loading(files) }] },
+          history: [
+            {
+              id: 'historie',
+              ...historyHeading,
+              action: { ...linkSource, loading: true },
+              state: loading(
+                <RecordRow loading kind="history" date="">
+                  {null}
+                </RecordRow>,
+              ),
+            },
+          ],
         }}
       />
     </div>
