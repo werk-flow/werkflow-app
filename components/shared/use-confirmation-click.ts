@@ -7,17 +7,24 @@ import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
  * WebKit reports each touch as a single click. Keyboard activation stays independent. */
 export function useConfirmationClick({ replacesButton = false } = {}) {
   const tap = useRef({ last: -Infinity, repeat: false });
-  return (requiresSeparateClick: boolean) => ({
+  const pressedValue = useRef<string | undefined>(undefined);
+  return (requiresSeparateClick: boolean, value?: string) => ({
+    onPointerDown() {
+      pressedValue.current = value;
+    },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
       // A remounted button can reset the browser's mouse click count too.
-      const track = replacesButton || event.pointerType === 'touch';
+      const track = replacesButton || event.pointerType === 'touch' || event.pointerType === 'pen';
       tap.current.repeat = track && event.timeStamp - tap.current.last < DOUBLE_TAP_MS;
       tap.current.last = track ? event.timeStamp : -Infinity;
     },
-    onClickCapture(event: MouseEvent<HTMLButtonElement>) {
+    onClickCapture(event: Pick<MouseEvent, 'detail' | 'preventDefault' | 'stopPropagation'>) {
       const repeat = event.detail > 1 || (event.detail === 1 && tap.current.repeat);
+      // A press begun before a refreshed preview arrived cannot confirm its new value.
+      const stale = event.detail !== 0 && value !== undefined && pressedValue.current !== value;
+      pressedValue.current = undefined;
       tap.current.repeat = false;
-      if (requiresSeparateClick && repeat) {
+      if (requiresSeparateClick && (repeat || stale)) {
         // Stop both a native submit and an action's own click handler.
         event.preventDefault();
         event.stopPropagation();

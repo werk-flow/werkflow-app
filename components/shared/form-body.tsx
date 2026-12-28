@@ -145,7 +145,7 @@ function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reaso
   const guard = useConfirmationClick();
   const confirmation =
     state.kind === 'ready' && !state.submit.choices && state.submit.requiresSeparateClick !== undefined
-      ? guard(state.submit.requiresSeparateClick)
+      ? guard(state.submit.requiresSeparateClick, state.submit.value)
       : undefined;
   const cancelSize = inlineCancel ? '' : 'max-md:hidden';
   if (state.kind === 'loading') {

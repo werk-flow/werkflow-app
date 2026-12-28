@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { filledPrimaryActions } from '../../lib/testing/primary-actions';
+import { expectSeparatePriceConfirmation } from './price-confirmation';
 import { openContractFixture } from './open-fixture';
 
 // Prices from a wholesaler's Open Masterdata service (docs/features/inventory.md,
@@ -163,6 +164,19 @@ async function openBulkPreview(page: Page, confirmError: string) {
   const accept = dialog.getByRole('button', { name: 'Übernehmen', exact: true });
   await expect(accept).toBeVisible();
   return { dialog, accept };
+}
+
+test('a double tap cannot accept a repriced article', async ({ page }) => {
+  const { fetch, lookup } = await openArticlePrices(page);
+  await lookup.click();
+  await expectSeparatePriceConfirmation(fetch.getByRole('button', { name: 'Übernehmen', exact: true }));
+});
+
+for (const held of [false, true]) {
+  test(`a ${held ? 'held press' : 'double tap'} cannot accept a repriced batch`, async ({ page }) => {
+    const { accept } = await openBulkPreview(page, 'prices_changed');
+    await expectSeparatePriceConfirmation(accept, held);
+  });
 }
 
 test('a second Enter in the bulk refresh accepts no price that changed meanwhile', async ({ page }) => {
