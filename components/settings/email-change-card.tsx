@@ -56,7 +56,11 @@ function EmailChangeFlow({
   initialState,
   onActiveChange,
   onShown,
-}: EmailChangeCardProps & { onShown: (state: EmailChangeWizardState) => void }) {
+}: {
+  initialState: EmailChangeWizardState;
+  onActiveChange: ((active: boolean) => void) | undefined;
+  onShown: (state: EmailChangeWizardState) => void;
+}) {
   const wizard = useEmailChangeWizard(initialState);
   const { wizardState, completionState, formError } = wizard;
   const startButton = useRef<HTMLButtonElement>(null);
