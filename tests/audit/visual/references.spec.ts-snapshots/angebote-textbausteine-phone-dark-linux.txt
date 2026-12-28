@@ -1,18 +1,15 @@
-Angebote
+Textbausteine
+0 Textbausteine
 Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Textbausteine
 Wiederkehrende Einleitungen, Schlusstexte und Positionsbeschreibungen, die du in ein Angebot übernimmst.
-Textbaustein anlegen
-Aktive Bausteine
-Alle Verwendungen
-0
-Textbausteine
+Filter
 Noch keine Textbausteine
 Textbausteine sparen dir das Abtippen wiederkehrender Einleitungen, Schlusstexte und Positionsbeschreibungen.
 Ersten Textbaustein anlegen
+Textbaustein anlegen
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

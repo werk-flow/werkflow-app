@@ -1,12 +1,4 @@
-'use client';
-
-import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
-import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ANGEBOTE_SUBPAGES } from './angebote-subpages';
-import { OFFER_COLUMNS } from './offers-columns';
-
-// Content-only skeletons: the Angebote layout keeps the h1 and the area nav on screen.
 
 /** The facts the offer header lists, one placeholder row each. */
 const OFFER_FACTS = [
@@ -19,18 +11,6 @@ const OFFER_FACTS = [
   'Einleitung',
   'Schluss',
 ] as const;
-
-export function OffersListSkeleton() {
-  return <SearchableListSkeleton label="Angebote werden geladen." columns={OFFER_COLUMNS} />;
-}
-
-export function OffersPageSkeleton() {
-  return (
-    <ListSubpageSkeleton copy={ANGEBOTE_SUBPAGES.offers}>
-      <OffersListSkeleton />
-    </ListSubpageSkeleton>
-  );
-}
 
 /** The offer's page: its title line and the header's stacked facts. */
 export function OfferDetailSkeleton() {

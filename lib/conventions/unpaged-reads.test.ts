@@ -122,7 +122,6 @@ const REVIEWED_UNPAGED_READS: Readonly<Record<string, string>> = {
     'the sources of one revision of one correction request',
   'lib/time-tracking/action-access.ts::getUserEntriesForDay::time_entries': ONE_USER_DAY,
   'lib/time-tracking/clock-state-actions.ts::clockOutBeforeSignOut::time_sessions': ONE_USER_DAY,
-  'lib/time-tracking/entry-read-actions.ts::getTimeEntriesForProjectJobs::jobs': 'the jobs of one project',
   'lib/time-tracking/open-session-orgs.ts::getOpenSessionOrgsForUserOnDay::time_entries': ONE_USER_DAY,
   'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_revisions': ONE_ARTIFACT,
   'lib/work-artifacts/actions.ts::getWorkArtifactDetail::work_artifact_actions': ONE_ARTIFACT,

@@ -291,6 +291,21 @@ async function fridayEnd(hour: string) {
   };
 }
 
+// Wednesday's submission reads through Thursday. The correction moved Wednesday's work to Friday.
+startCase();
+await shift('09:00', ['08:00', 'work']);
+await correct('65:00', change(0, 'edit', boundary('clock_in', '48:00'), boundary('clock_out', '49:00')));
+recordEntry('47:00', { type: 'clock_in', status: 'approved' });
+recordEntry('48:00', { type: 'clock_out', status: 'approved' });
+recordEntry('10:00', { type: 'clock_in', status: 'pending' });
+recordEntry('12:00', { type: 'clock_out', status: 'pending' });
+const { beforeMinutes, proposedMinutes } = await summary();
+assert.deepEqual(
+  [beforeMinutes, proposedMinutes],
+  [60, 180],
+  'both sums keep the hour ending at midnight and exclude the hour moved outside the window',
+);
+
 const friday = [await fridayEnd('64:00'), await fridayEnd('65:00')];
 const handOvers = {
   overnight: await deleteStart('23:00'),

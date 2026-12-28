@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { ListPageRows } from '@/components/shared/list-page-frame';
 import { ListResultRow } from '@/components/shared/list-rows';
 import { StatusPill } from '@/components/ui/badge';
@@ -5,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Marker } from '@/components/ui/marker';
 import { TableRow, TableCell } from '@/components/ui/table';
 import { formatEuroCents } from '@/lib/document-rendering/format';
-import { incomingLabels } from '@/lib/incoming-invoices/list';
+import { incomingLabels, incomingRecordHref } from '@/lib/incoming-invoices/list';
 import type { IncomingPage } from '@/lib/incoming-invoices/page-read';
 import { formatGermanDate } from '@/lib/utils';
 import { IncomingTable } from './incoming-parts';
@@ -89,6 +92,7 @@ function incomingInvoiceRow(row: Invoice, today: string) {
   );
   return {
     ...row,
+    href: incomingRecordHref(row.id),
     name: row.supplier_name ?? row.seller_name ?? row.document_name,
     amount,
     warnings,
@@ -103,6 +107,7 @@ function incomingInvoiceRow(row: Invoice, today: string) {
 }
 
 export function IncomingRows({ page }: { page: IncomingPage }) {
+  const router = useRouter();
   const rows = page.rows.map((row) => incomingInvoiceRow(row, page.today));
   return (
     <>
@@ -111,6 +116,7 @@ export function IncomingRows({ page }: { page: IncomingPage }) {
           <ListResultRow
             key={row.id}
             title={row.name}
+            link={{ href: row.href }}
             status={row.pill}
             meta={
               <>
@@ -132,11 +138,22 @@ export function IncomingRows({ page }: { page: IncomingPage }) {
       </ListPageRows>
       <IncomingTable>
         {rows.map((row) => (
-          <TableRow key={row.id} rowId={row.id}>
+          <TableRow
+            key={row.id}
+            rowId={row.id}
+            interactive
+            onClick={() => router.push(row.href)}
+            {...rowIntentPrefetch(() => router.prefetch(row.href))}
+          >
             <TableCell identity className="max-w-0">
-              <p className="truncate font-semibold" title={row.name}>
+              <Link
+                href={row.href}
+                onClick={(event) => event.stopPropagation()}
+                className="block w-fit max-w-full truncate rounded-sm font-semibold focus-control"
+                title={row.name}
+              >
                 {row.name}
-              </p>
+              </Link>
               {row.warnings}
             </TableCell>
             <TableCell className="wrap-anywhere tabular-nums">

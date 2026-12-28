@@ -11,13 +11,21 @@ import {
   CreditCard,
   Euro,
   ExternalLink,
+  File,
+  FileArchive,
   FileCheck,
   FileCheck2,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileType,
+  Folder,
   House,
   KeyRound,
   Link as LinkIcon,
   ListChecks,
   ListTodo,
+  Lock,
   MessageSquare,
   Palmtree,
   ParkingSquare,
@@ -25,6 +33,7 @@ import {
   Receipt,
   Send,
   Shield,
+  ShieldCheck,
   Smartphone,
   TriangleAlert,
   Truck,
@@ -114,7 +123,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
   original: 'Original',
 };
 
-/** Areas of the settings navigation (lib/settings/sections.ts); the others' symbols stand elsewhere on this page. */
+/** Settings areas and groups whose symbols appear only here. */
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,
@@ -125,6 +134,18 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Buchhaltung: BookCheck,
   Großhändler: Truck,
   Zeiterfassung: Clock,
+  'Verantwortlichkeiten und Freigaben': ShieldCheck,
+};
+
+const LIBRARY_FILES = {
+  Ordner: Folder,
+  PDF: FileText,
+  Bild: FileImage,
+  Tabelle: FileSpreadsheet,
+  Textdokument: FileType,
+  Archiv: FileArchive,
+  'Andere Datei': File,
+  Festgeschrieben: Lock,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -260,13 +281,28 @@ export function MarkerBlock(): ReactNode {
           </Example>
         </Row>
       </Group>
-      <Group title="Einstellungen" note="Vor dem Namen eines Bereichs in der Navigation der Einstellungen.">
+      <Group
+        title="Einstellungen"
+        note="Vor dem Namen eines Bereichs oder einer Gruppe in den Einstellungen."
+      >
         <Row>
           {Object.entries(SETTINGS_AREAS).map(([area, Icon]) => (
             <Example key={area} label={area}>
               <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
             </Example>
           ))}
+        </Row>
+      </Group>
+      <Group title="Dateien" note="Grau, vor dem Namen. Das Schloss steht vor den Worten, die es erklären.">
+        <Row>
+          {keys(LIBRARY_FILES).map((name) => {
+            const Glyph = LIBRARY_FILES[name];
+            return (
+              <Example key={name} label={name}>
+                <Glyph className="size-4 text-muted-foreground" aria-hidden="true" />
+              </Example>
+            );
+          })}
         </Row>
       </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">

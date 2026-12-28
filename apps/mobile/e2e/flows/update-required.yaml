@@ -12,7 +12,7 @@ tags:
     env:
       PERSON: funkloch
 - runFlow: ../steps/signed-in.yaml
-- assertVisible: Heizung warten
+- assertVisible: .*Heizung warten.*
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=false')}
 - tapOn: Zeiterfassung starten
 - tapOn:
@@ -70,7 +70,7 @@ tags:
 - extendedWaitUntil:
     visible: Gerade kein Netz
     timeout: 60000
-- assertVisible: Heizung warten
+- assertVisible: .*Heizung warten.*
 - assertVisible: Laufende Zeiterfassung öffnen
 # The next answer closes the app again, while it runs.
 - evalScript: ${http.get('http://localhost:4698/stand-in/network?connected=true&outdated=true')}

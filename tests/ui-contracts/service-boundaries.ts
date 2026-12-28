@@ -244,6 +244,8 @@ export const reviewEntries = reviewEntriesContract;
 export const reviewChangeRequest = reviewChangeRequestContract;
 export const deleteEntry = deleteEntryBlockContract;
 export const saveEntryBlock = saveEntryBlockContract;
+export const acknowledgeDispatch = unexpectedWrite;
+export const challengeDispatch = unexpectedWrite;
 export const addManualEntry = unexpectedWrite;
 
 // Inventory actions: the job material section plans one line and records a use; other writes fail closed.
@@ -282,5 +284,7 @@ export function usePathname(): string {
 }
 
 export function useSearchParams(): URLSearchParams {
-  return new URLSearchParams();
+  return new URLSearchParams(
+    typeof window !== 'undefined' && window.uiContractFixture === 'directory' ? window.location.search : '',
+  );
 }

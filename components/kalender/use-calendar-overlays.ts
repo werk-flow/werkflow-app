@@ -67,7 +67,7 @@ export function useCalendarSurfaceActions({
   const surfaceActions = useMemo<CalendarSurfaceActions>(
     () => ({
       isManager: isAdminOrManager,
-      onOpenCard: (job, element, row) => setOpenCard({ job, anchor: element, row }),
+      onOpenCard: (job, element, row, details) => setOpenCard({ job, anchor: element, row, details }),
       onAddEntry: (input) => setAddEntry(input),
       onPark,
       closedPeriods,

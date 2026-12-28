@@ -1,3 +1,4 @@
+import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
@@ -20,6 +21,7 @@ type LifecycleBoundaryState = {
   /** Resolves when the choice reads that start meanwhile may answer. */
   predecessorsHeld?: Promise<void>;
   failPredecessors?: boolean;
+  failDispatch?: boolean;
 };
 
 declare global {
@@ -81,6 +83,7 @@ declare global {
       | 'other-list-toolbars'
       | 'job-list-filters'
       | 'document-rows'
+      | 'document-drop-targets'
       | 'document-work-context'
       | 'document-search'
       | 'document-links'
@@ -133,6 +136,7 @@ declare global {
       | 'live-view'
       | 'route-refresh'
       | 'office-job-refresh'
+      | 'office-job-transition'
       | 'live-read-cause'
       | 'offer-work-link'
       | 'customer'
@@ -156,11 +160,13 @@ declare global {
       | 'support-triage'
       | 'support-queue'
       | 'accounting-months'
+      | 'incoming-record'
       | 'incoming-invoices'
       | 'open-items'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'
+      | 'inventory-record-loading'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'
       | 'inventory-employee-loading'
@@ -177,6 +183,7 @@ declare global {
       | 'leistungen'
       | 'leistungen-packages'
       | 'textbausteine'
+      | 'automation-case'
       | 'automations'
       | 'customer-photos'
       | 'customer-conditions'
@@ -186,6 +193,7 @@ declare global {
       | 'work-invoice-from-remaining'
       | 'charging-basis'
       | 'offers'
+      | 'offer-list'
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'
@@ -304,6 +312,13 @@ export async function transitionWorkExecution(
   input: Parameters<LifecycleActions['transitionWorkExecution']>[0],
 ): ReturnType<LifecycleActions['transitionWorkExecution']> {
   const state = window.uiContractLifecycle;
+  const held = window.uiContractFixture === 'office-job-transition';
+  if (held) {
+    // Playwright also imports ROUTE_REFRESH_EVENT in Node, where the write gate has no window.
+    const { holdWrite } = await import('./held-write-boundary');
+    const error = await holdWrite('transitionWorkExecution', input);
+    if (error) return { success: false, error };
+  }
   if (state.rejectTransition) return { success: false, error: 'work_transition_not_authorized' };
   if (
     input.targetType !== state.snapshot.targetType ||
@@ -321,9 +336,11 @@ export async function transitionWorkExecution(
   // The real action revalidates (revalidateWork), so its response renders the
   // route; the stub delivers that render. No Realtime event: it can be absent.
   window.uiContractServices.navigation.push('action-render');
-  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  // The held case lets the test commit the new route props after the action settles.
+  if (!held) window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   return {
     success: true,
+    jobUpdatedAt: '2026-10-04T08:00:00.123456+00:00',
     transition: {
       event_id: 'contract-transition',
       execution_state: state.snapshot.executionState,
@@ -349,3 +366,33 @@ export const searchWorkPredecessors = unexpectedLifecycleAction;
 export const setDeclaredWorkDependencyState = unexpectedLifecycleAction;
 export const setWorkBlockerResolved = unexpectedLifecycleAction;
 export const unparkWorkTarget = unexpectedLifecycleAction;
+
+export function contractDispatchCards(): JobDispatchDetails[] {
+  const visit: JobDispatchDetails = {
+    dispatchId: 'visit',
+    revisionNumber: 1,
+    startAt: null,
+    endAt: null,
+    startDate: '2001-01-05',
+    locationText: null,
+    note: null,
+    committedToCustomer: false,
+    committedWindowText: null,
+    myState: 'ausstehend',
+    myOpenChallengeReason: null,
+  };
+  const state = window.uiContractFieldTabs;
+  if (!state) return [];
+  switch (state) {
+    case 'pending':
+      return [visit];
+    case 'changed':
+      return [{ ...visit, revisionNumber: 2 }];
+    case 'two-pending':
+      return [visit, { ...visit, dispatchId: 'next-visit', startDate: '2001-01-06' }];
+    case 'dispatch-error':
+    case 'empty':
+    case true:
+      return [];
+  }
+}

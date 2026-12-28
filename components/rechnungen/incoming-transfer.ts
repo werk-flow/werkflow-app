@@ -59,7 +59,7 @@ export async function transferInvoice(
   const base = { file: row.file, id: row.id, transferred: null };
   let request = row.request;
   if (!request) {
-    const staged = await stageDocumentUpload(row.file, progress, signal, organizationId);
+    const staged = await stageDocumentUpload(row.file, organizationId, progress, signal);
     if (!staged.success) return { ...base, status: 'error', failure: staged.error };
     request = { documentId: staged.documentId, fileName: row.file.name, attemptKey: crypto.randomUUID() };
   }

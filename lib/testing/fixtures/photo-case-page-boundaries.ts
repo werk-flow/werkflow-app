@@ -1,0 +1,177 @@
+// The real reader of `/automationen/[caseId]` over the in-memory database: an unsent case gives its stage and the
+// number of photos and nothing of its content; a sent one gives the photos through the document access, but none the
+// office moved to the trash or replaced, what the
+// Anfrage became, and why it cannot be deleted. Another organization's case is none.
+import assert from 'node:assert/strict';
+import { mock, setSystemTime } from 'bun:test';
+import { installActionWorld, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
+import { photoCaseRow } from './photo-case-rows';
+
+const id = (suffix: string) => `12790000-0000-4000-8000-0000000000${suffix}`;
+const OPEN_CASE = id('01');
+const SENT_CASE = id('02');
+const FOREIGN_CASE = id('09');
+const REQUEST = id('10');
+const JOB = id('20');
+const AT = '2026-12-02T08:00:00.000Z';
+/** The office uploaded a new version of this photo. */
+const REPLACED = id('60');
+
+const file = (
+  caseId: string,
+  slot: string,
+  title: string,
+  readability: string | null,
+  documentId: string,
+) => ({
+  id: documentId,
+  organization_id: ORGANIZATION_A,
+  case_id: caseId,
+  topic: 'heizung',
+  slot,
+  title,
+  readability,
+  document_id: caseId === SENT_CASE ? documentId : null,
+  documents:
+    caseId === SENT_CASE
+      ? {
+          deleted_at: documentId === id('32') ? AT : null,
+          current_version_number: documentId === REPLACED ? 2 : 1,
+        }
+      : null,
+});
+const document = (documentId: string, deletedAt: string | null) => ({
+  id: documentId,
+  organization_id: ORGANIZATION_A,
+  storage_path: `${ORGANIZATION_A}/${documentId}.jpg`,
+  display_name: 'Foto.jpg',
+  mime_type: 'image/jpeg',
+  deleted_at: deletedAt,
+});
+const request = {
+  id: REQUEST,
+  organization_id: ORGANIZATION_A,
+  request_number: 'ANF-2026-0007',
+  client_id: null,
+  contact_id: null,
+  site_id: null,
+  equipment_id: null,
+  assigned_to: null,
+  caller_name: 'Erika Beispiel',
+  caller_phone: '0170 5550109',
+  caller_address: 'Musterweg 5, 50667 Köln',
+  summary: 'Heizung: Es tropft.',
+  details: 'Es tropft.\nSeit gestern.',
+  status: 'umgewandelt',
+  converted_job_id: JOB,
+  converted_project_id: null,
+  converted_offer_id: null,
+};
+
+// Photos of motifs an earlier version asked for: more than the page knows today, and none may be missing.
+const FORMER = Array.from({ length: 12 }, (_, index) => id(String(60 + index)));
+
+const world = installActionWorld({
+  photo_cases: [
+    photoCaseRow(OPEN_CASE, ORGANIZATION_A, { link_opened_at: AT, photos_at: AT }),
+    photoCaseRow(SENT_CASE, ORGANIZATION_A, { received_at: AT, request_id: REQUEST, topic: 'heizung' }),
+    photoCaseRow(FOREIGN_CASE, ORGANIZATION_B, { received_at: AT, request_id: id('11'), topic: 'heizung' }),
+  ],
+  photo_case_files: [
+    file(OPEN_CASE, 'geraet', 'Ganzes Gerät', 'lesbar', id('41')),
+    file(SENT_CASE, 'typenschild', 'Typenschild', 'nicht_zu_sehen', id('32')),
+    ...FORMER.map((documentId, index) => file(SENT_CASE, `frueher${index}`, 'Heizkörper', null, documentId)),
+    file(SENT_CASE, 'geraet', 'Ganzes Gerät', null, id('31')),
+  ],
+  photo_case_tokens: [
+    {
+      organization_id: ORGANIZATION_A,
+      case_id: OPEN_CASE,
+      kind: 'link',
+      expires_at: '2026-12-15T08:00:00.000Z',
+    },
+  ],
+  documents: [
+    document(id('31'), null),
+    document(id('32'), AT),
+    ...FORMER.map((documentId) => document(documentId, null)),
+  ],
+  client_requests: [request],
+  jobs: [{ id: JOB, organization_id: ORGANIZATION_A, job_number: 'A-2026-0031', title: 'Heizung prüfen' }],
+});
+world.rpc = ({ name }) => ({
+  data: name === 'photo_case_deletion_blocker' ? 'photo_case_has_work' : null,
+  error: null,
+});
+let storageAnswers = true;
+const storage = { ...(await import('@/lib/storage/r2')) };
+mock.module('@/lib/storage/r2', () => ({
+  ...storage,
+  createSignedDownloadUrl: async ({ path }: { path: string }) => {
+    if (!storageAnswers) throw new Error('storage unavailable');
+    return `https://storage.example.test/${path}`;
+  },
+}));
+const { readPhotoCaseDetail } = await import('@/lib/photo-cases/case-page-server');
+signInAs(world, 'buero');
+
+// Before the customer sends, only the stage and a number leave the server.
+setSystemTime(new Date('2026-12-14T08:00:00.000Z'));
+const open = await readPhotoCaseDetail(ORGANIZATION_A, OPEN_CASE);
+assert.deepEqual(
+  [open?.stage, open?.unsentPhotos, open?.linkExpired, open?.deletable, open?.sent],
+  ['fotos', 1, false, true, null],
+);
+assert.ok(!JSON.stringify(open).includes('Ganzes Gerät'), 'an unsent photo is named');
+setSystemTime(new Date('2026-12-16T08:00:00.000Z'));
+assert.equal((await readPhotoCaseDetail(ORGANIZATION_A, OPEN_CASE))?.linkExpired, true);
+
+const sent = (await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE))?.sent;
+assert.ok(sent);
+assert.deepEqual(
+  sent.photos.slice(2).map(({ documentId }) => documentId),
+  FORMER,
+);
+assert.deepEqual(sent.photos.slice(0, 2), [
+  {
+    documentId: id('31'),
+    title: 'Ganzes Gerät',
+    check: 'Nicht geprüft',
+    gone: null,
+    url: `https://storage.example.test/${ORGANIZATION_A}/${id('31')}.jpg`,
+  },
+  {
+    documentId: id('32'),
+    title: 'Typenschild',
+    check: 'Das Typenschild ist nicht zu sehen',
+    gone: 'trash',
+    url: null,
+  },
+]);
+assert.deepEqual(
+  sent.photos.slice(2, 4).map(({ gone, url }) => [gone, url !== null]),
+  [
+    ['replaced', false],
+    [null, true],
+  ],
+);
+assert.deepEqual(sent.missingMotifs, ['Anzeige oder nasse Stelle']);
+assert.deepEqual(sent.work, { label: 'Auftrag A-2026-0031', href: '/auftraege/A-2026-0031' });
+assert.equal(sent.deletionBlocker, 'photo_case_has_work');
+assert.equal(sent.request.details, 'Es tropft.\nSeit gestern.');
+
+// A photo whose address fails leaves the rest of the page; any other failed read fails it.
+storageAnswers = false;
+const withoutPhoto = await readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE);
+assert.equal(withoutPhoto?.sent?.photos[0]?.url, null);
+for (const table of ['photo_cases', 'photo_case_files', 'client_requests', 'service_cases', 'jobs']) {
+  world.failingTables.add(table);
+  await assert.rejects(readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE), Error, table);
+  world.failingTables.delete(table);
+}
+
+// Another organization's case is none, whoever asks for it.
+world.rpcCalls.length = 0;
+assert.equal(await readPhotoCaseDetail(ORGANIZATION_A, FOREIGN_CASE), null);
+assert.equal(await readPhotoCaseDetail(ORGANIZATION_B, SENT_CASE), null);
+assert.deepEqual(world.rpcCalls, []);

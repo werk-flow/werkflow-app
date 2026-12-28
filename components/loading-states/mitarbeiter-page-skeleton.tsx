@@ -1,23 +1,33 @@
-import { MitarbeiterContentSkeleton } from '@/components/loading-states/mitarbeiter-content-skeleton';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
-import { Skeleton } from '@/components/ui/skeleton';
+'use client';
+import { useSearchParams } from 'next/navigation';
+import { ListPageSkeleton } from '@/components/shared/list-page-frame';
+import { directoryTab, hasInvitation, INVITATION, REFRESH } from '@/components/mitarbeiter/directory-frame';
+import { MitarbeiterContentSkeleton, MitarbeiterMenuSkeleton } from './mitarbeiter-content-skeleton';
 
 export function MitarbeiterPageSkeleton() {
-  return (
-    <PageShell>
-      <PageHeader
+  const tab = directoryTab(useSearchParams().getAll('tab'));
+  const menu = <MitarbeiterMenuSkeleton />;
+  const content = <MitarbeiterContentSkeleton tab={tab} />;
+  const phoneRefresh = { label: REFRESH };
+  if (hasInvitation(tab))
+    return (
+      <ListPageSkeleton
         title="Mitarbeiter"
-        actions={
-          <>
-            <Skeleton className="h-9 w-32" />
-            <Skeleton className="h-9 w-28" />
-          </>
-        }
-      />
-      <PageBody>
-        <MitarbeiterContentSkeleton />
-      </PageBody>
-    </PageShell>
+        summary={null}
+        menu={menu}
+        phoneRefresh={phoneRefresh}
+        primary={INVITATION}
+      >
+        {content}
+      </ListPageSkeleton>
+    );
+  return tab === 'teams' ? (
+    <ListPageSkeleton title="Mitarbeiter" summary={null} menu={menu}>
+      {content}
+    </ListPageSkeleton>
+  ) : (
+    <ListPageSkeleton title="Mitarbeiter" summary={null} menu={menu} phoneRefresh={phoneRefresh}>
+      {content}
+    </ListPageSkeleton>
   );
 }

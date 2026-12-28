@@ -9,7 +9,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react';
-import type { ComponentProps, ReactNode } from 'react';
+import { Children, type ComponentProps, type ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { KindIcon } from '@/components/ui/kind-icon';
 import { ListRow } from '@/components/ui/list-row';
@@ -96,7 +96,21 @@ type FileRow = Summary & {
   status?: ReactNode;
   actions?: ReactNode;
 };
+type LineRow = {
+  kind: 'line';
+  title: string;
+  /** At the row's right end, or below the title where both do not fit. */
+  amount?: string;
+  /** What the amount changed by, strong beside it. */
+  change?: string;
+  /** The muted lines below the title. An empty one is left out. */
+  details?: readonly ReactNode[];
+  /** The fields that decide about the line. */
+  children?: ReactNode;
+};
+
 type RecordItem =
+  | LineRow
   | DatedRow
   | FileRow
   | { kind: 'quantity'; title: string; quantity: string; status: ReactNode }
@@ -221,6 +235,42 @@ function QuantitySummary({
   );
 }
 
+/** A line of an order, a basket or a count: what it is and how much, what else is known, and its fields. */
+function LineSummary({ item, loading }: { item: LineRow; loading: boolean }) {
+  const details = Children.toArray(item.details);
+  return (
+    <ListRow
+      variant="record"
+      skeleton={loading}
+      className={cn('flex min-h-13 flex-col justify-center', item.children && 'py-3')}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+        <div className="min-w-0 flex-1 basis-48 font-semibold wrap-anywhere">
+          {loading ? <LoadingBar className="h-3.5 w-3/4" /> : item.title}
+        </div>
+        {!loading && item.amount && (
+          <div className="tabular-nums">
+            {item.amount}
+            {item.change && <span className="ml-3 font-semibold">{item.change}</span>}
+          </div>
+        )}
+      </div>
+      {details.length > 0 && (
+        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground wrap-anywhere">
+          {details.map((detail, index) =>
+            loading ? (
+              <LoadingBar key={index} second className="h-3 w-1/2" />
+            ) : (
+              <div key={index}>{detail}</div>
+            ),
+          )}
+        </div>
+      )}
+      {item.children && <div className="mt-3">{item.children}</div>}
+    </ListRow>
+  );
+}
+
 /** Compose in a divide-y list. A file's menu is a sibling of its link, never inside it. */
 export function RecordRow({ loading = false, ...item }: RecordItem & { loading?: boolean }) {
   if (item.kind === 'history') {
@@ -232,18 +282,16 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
         className="grid gap-4 text-action wrap-anywhere"
         style={{ gridTemplateColumns: '110px minmax(0, 1fr)' }}
       >
-        {loading ? (
-          <LoadingBar className="h-3 w-2/3" />
-        ) : (
-          <Moment dateTime={item.dateTime} className="tabular-nums text-muted-foreground">
-            <span className="block">{item.date}</span>
-            {item.time && <span className="block">{item.time}</span>}
-          </Moment>
-        )}
+        <Moment dateTime={item.dateTime} className="tabular-nums text-muted-foreground">
+          {loading ? <LoadingBar className="h-3 w-2/3" /> : <span className="block">{item.date}</span>}
+          {item.time &&
+            (loading ? <LoadingBar className="h-3 w-1/2" /> : <span className="block">{item.time}</span>)}
+        </Moment>
         {loading ? <LoadingBar className="h-3 w-3/4" /> : <div>{item.children}</div>}
       </ListRow>
     );
   }
+  if (item.kind === 'line') return <LineSummary item={item} loading={loading} />;
   if (item.kind === 'quantity')
     return (
       <ListRow
@@ -300,4 +348,14 @@ export function RecordRow({ loading = false, ...item }: RecordItem & { loading?:
       )}
     </div>
   );
+}
+
+/** What a section holds besides its rows, one below the other. An `apart` part stands clear of the sentence above. */
+export function RecordBody({ apart, children }: { apart?: boolean; children: ReactNode }) {
+  return <div className={cn('space-y-3', apart && 'pt-2.5')}>{children}</div>;
+}
+
+/** The quiet steps below a section's content. */
+export function RecordBodySteps({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }

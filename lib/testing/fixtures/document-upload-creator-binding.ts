@@ -88,6 +88,7 @@ world.rpc = ({ name, args }) => {
   return { data: null, error: { message: `${name} is outside this fixture` } };
 };
 
+const { createDocumentFolder } = await import('@/lib/documents/folder-actions');
 const { uploadStagingPath } = await import('@/lib/storage/r2');
 const {
   createDocumentUploadTicket,
@@ -117,11 +118,39 @@ const nextTicket = (fileName: string) =>
     fileSizeBytes: 8,
     expectedOrganizationId: ORGANIZATION_A,
   });
-assert.ok((await nextTicket('Beleg.pdf')).success);
+const first = await nextTicket('Beleg.pdf');
+assert.ok(first.success);
+const staged = uploadStagingPath(ORGANIZATION_A, first.ticket.storagePath);
+bucket.set(staged, pdf);
 world.activeOrganizationCookie = ORGANIZATION_B;
 const switched = await nextTicket('Kopie.pdf');
 assert.equal(switched.success, false, 'a file selected in A obtained a ticket in B');
 assert.equal(switched.error, 'organization_changed');
+
+const finalizeInOriginal = () =>
+  finalizeDocumentUpload({
+    kind: 'library',
+    documentId: first.ticket.documentId,
+    fileName: 'Beleg.pdf',
+    expectedOrganizationId: ORGANIZATION_A,
+  });
+const changed = { success: false, error: 'organization_changed' };
+assert.deepEqual(
+  await createDocumentFolder({ name: 'Pläne', expectedOrganizationId: ORGANIZATION_A }),
+  changed,
+);
+assert.deepEqual(world.tables.document_folders, []);
+world.callerId = COWORKER_ID;
+assert.deepEqual(await finalizeInOriginal(), changed);
+assert.deepEqual([...bucket.keys()], [staged], "a coworker removed the creator's staged file");
+signInAs(world, 'buero', ORGANIZATION_B);
+assert.deepEqual(await finalizeInOriginal(), changed);
+assert.deepEqual([...bucket.keys()], [staged], 'a nonmember removed staging in the original organization');
+world.memberships.push({ orgId: ORGANIZATION_A, role: 'buero' });
+assert.deepEqual(await finalizeInOriginal(), changed);
+assert.deepEqual(await finalizeInOriginal(), changed, 'a lost refusal let a retry proceed in B');
+assert.equal(registrations('finalize_document_upload').length, 0);
+assert.equal(bucket.size, 0, 'a switched upload left staged bytes or a copy');
 
 // The creator stages a photo on the job; the bytes wait in the staging key.
 signInAsPerson(CALLER_ID, 'employee');
@@ -135,7 +164,9 @@ const ticket = await createDocumentUploadTicket({
 assert.ok(ticket.success, JSON.stringify(ticket));
 const stagingPath = uploadStagingPath(ORGANIZATION_A, ticket.ticket.storagePath);
 bucket.set(stagingPath, png);
-const finalizePhoto = (target: { kind: 'job'; jobId: string } | { kind: 'library' }) =>
+const finalizePhoto = (
+  target: { kind: 'job'; jobId: string } | { kind: 'library'; expectedOrganizationId: string },
+) =>
   finalizeDocumentUpload({
     ...target,
     documentId: ticket.ticket.documentId,
@@ -153,7 +184,7 @@ assert.deepEqual(
 // A member of another organization finalizes it into their own library.
 signInAsPerson(COWORKER_ID, 'buero', ORGANIZATION_B);
 assert.deepEqual(
-  await finalizePhoto({ kind: 'library' }),
+  await finalizePhoto({ kind: 'library', expectedOrganizationId: ORGANIZATION_B }),
   { success: false, error: 'file_missing' },
   "a member of another organization registered a foreign organization's staged upload",
 );

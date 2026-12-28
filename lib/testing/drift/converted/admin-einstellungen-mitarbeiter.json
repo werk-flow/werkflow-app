@@ -1,0 +1,45 @@
+{
+  "screens": ["admin-einstellungen-mitarbeiter"],
+  "files": [
+    "app/(app)/einstellungen/mitarbeiter/page.tsx",
+    "app/(app)/einstellungen/mitarbeiter/loading.tsx",
+    "components/loading-states/personnel-settings-skeleton.tsx",
+    "components/settings/personnel-settings.tsx",
+    "components/settings/personnel-onboarding-template-settings.tsx",
+    "components/settings/responsibility-settings.tsx",
+    "components/settings/responsibility-delegation-list.tsx",
+    "components/settings/own-responsibility-summary.tsx",
+    "components/settings/responsibility-configuration-dialog.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "results", "primary"],
+      "components": {
+        "results": ["list-row", "badge", "separator"],
+        "primary": ["button"]
+      },
+      "docked": ["primary"]
+    },
+    "1280": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "badge", "separator"],
+        "primary": ["button"]
+      },
+      "inside": {
+        "header": ["primary"]
+      }
+    },
+    "1920": {
+      "rows": ["header", "results"],
+      "components": {
+        "results": ["list-row", "badge", "separator"],
+        "primary": ["button"]
+      },
+      "inside": {
+        "header": ["primary"]
+      }
+    }
+  }
+}

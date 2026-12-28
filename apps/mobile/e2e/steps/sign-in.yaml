@@ -20,10 +20,9 @@ appId: ${APP_ID}
 - inputText: ${PERSON}@example.com
 # A keyboard that lost letters stops the flow here and is named, not at a later step. Typing again would hide it.
 - assertVisible: (?-i:${PERSON}@example.com)
-# The keyboard's own button leads to the password and then sends the form.
-- pressKey: Enter
-- runFlow: password-focused.yaml
+- runFlow: to-password.yaml
 - inputText: ${PASSWORD || 'Richtig-2026'}
 # Only bullets show, and the last letter for a moment. How many letters came, the stand-in server's log says.
 - assertVisible: •+.?
+# The keyboard's own button sends the form.
 - pressKey: Enter

@@ -24,7 +24,7 @@ export const TIME_ACCOUNT_COPY = {
   adjustmentReason: SHARED_COPY.field.reason,
   adjustmentKind: 'Korrektur',
   reject: 'Ablehnen',
-  monthlyCloses: 'Monatsabschlüsse',
+  movements: 'Kontobewegungen',
 } as const;
 
 /** The label of one policy version in the assignment buttons and the policy list. */
@@ -175,7 +175,7 @@ export async function rejectTimeAccountAdjustment(
 /** The headings of the employee's own time account page. */
 export function timeAccountHeadings(page: Page): { account: Locator; monthlyCloses: Locator } {
   return {
-    account: page.getByRole('heading', { name: TIME_AREA_HEADER.subpageHeading }),
-    monthlyCloses: page.getByRole('heading', { name: TIME_ACCOUNT_COPY.monthlyCloses }),
+    account: page.getByRole('heading', { name: TIME_ACCOUNT_COPY.movements, exact: true }),
+    monthlyCloses: page.getByRole('heading', { name: TIME_AREA_HEADER.subpageHeading, exact: true }),
   };
 }

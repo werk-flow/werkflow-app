@@ -6,6 +6,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  projectProgress,
+  workState as rowState,
+} from '@/components/auftraege/list/unified-auftraege-display';
+import { job } from '../../tests/ui-contracts/edit-job-boundaries';
 import { projectStatusPill } from '@/components/auftraege/job-status';
 import { ProjectDetailHeader } from '@/components/auftraege/project-detail/project-detail-header';
 import { buildProjectDetailMetadataFields } from '@/components/auftraege/project-detail/project-detail-metadata-fields';
@@ -157,6 +162,13 @@ function pageOf(project: Project, jobs: Job[]): { header: string; field: string 
 }
 
 describe('a project in the list of Aufträge', () => {
+  test('a standalone job cancelled while parked leaves the Parkplatz', () => {
+    const cancelled: Job = { ...job, projectId: null, status: 'geparkt', executionState: 'cancelled' };
+    const entries = buildUnifiedList([cancelled], []);
+    expect(splitEntries(entries).archived).toEqual(entries);
+    expect(renderToStaticMarkup(rowState(cancelled).pill)).not.toContain('Geparkt');
+  });
+
   test.each(cases)('with $label', (example) => {
     const jobs = jobsOf(example);
     expect(resolveProjectHandoverExecutionState(example.ownState, example.setStatus, jobs)).toBe(
@@ -164,6 +176,9 @@ describe('a project in the list of Aufträge', () => {
     );
     const project = shownProject(example);
     const entries = buildUnifiedList(jobs, [project]);
+    if (example.listState === 'interrupted') expect(projectStatusPill(project).children).toBe('Unterbrochen');
+    if (example.listState === 'cancelled')
+      expect(renderToStaticMarkup(rowState(project).pill)).not.toContain('Geparkt');
     expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
     expect(splitEntries(entries)[example.section]).toEqual(entries);
   });
@@ -173,6 +188,13 @@ describe('a project in the list of Aufträge', () => {
       const entries = buildUnifiedList([job], [shownProject(example, [job])]);
       expect(entries.map(getEntryUnifiedStatus)).toEqual([example.listState]);
     }
+  });
+
+  test('the progress bar leaves out cancelled jobs', () => {
+    const example = cases.find((item) => item.label === 'finished and cancelled jobs');
+    if (!example) throw new Error('Missing mixed project');
+    const project = shownProject(example);
+    expect(renderToStaticMarkup(projectProgress(project, 'green'))).toContain('1 von 1');
   });
 
   test('says „Storniert“ in the tone of a cancelled job once every job is cancelled', () => {

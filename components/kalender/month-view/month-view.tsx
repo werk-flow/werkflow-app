@@ -12,7 +12,11 @@ import { monthGridRange, monthWeeks } from '@/lib/calendar/month-layout';
 import type { CalendarJob } from '@/lib/jobs/types';
 import type { JobParkingContext } from '@/lib/parking/types';
 import type { OrganizationHolidayCalendar } from '@/lib/personnel/targets';
-import type { SchoolCalendarEntry } from '@/lib/calendar/board-model';
+import type { CalendarBoardRow } from '@/lib/calendar/board';
+import { groupBoardRows, type SchoolCalendarEntry } from '@/lib/calendar/board-model';
+import { boardJobsByRow } from '@/lib/calendar/board-row-filters';
+import { visitOverlaps } from '@/lib/calendar/visit-overlaps';
+import { useBoardAbsences } from '../board-absences-context';
 import type { SicknessCalendarEntry } from '@/lib/sickness/actions';
 import { calculateCalendarWorkBlocks } from '@/lib/time-tracking/calendar-blocks';
 import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/settings';
@@ -33,6 +37,8 @@ export type MonthViewProps = {
   date: Date;
   todayIso: string;
   jobs: CalendarJob[];
+  boardRows: readonly CalendarBoardRow[];
+  memberUserIds: readonly string[] | null;
   entries: TimeEntry[];
   members: CalendarMember[];
   vacation: VacationCalendarEntry[];
@@ -79,6 +85,21 @@ function useMonthViewState(props: MonthViewProps) {
   const range = useMemo(() => monthGridRange(weeks), [weeks]);
 
   const labels = useBoardHeaderLabels(anchorIso, holidays);
+  const { people } = useBoardAbsences();
+  const { boardRows, memberUserIds } = props;
+  // Month has one card per visit, including when several people share it.
+  const conflicts = useMemo(() => {
+    const groups = groupBoardRows({ rows: boardRows, includeUnassigned: false, memberUserIds, teamIds: [] });
+    const byRow = boardJobsByRow({
+      rowModels: groups.flatMap((group) => group.rows),
+      visibleJobs: jobs,
+      people,
+      dispatch: new Map(),
+      dispatchStates: [],
+    });
+    const { rows } = visitOverlaps(byRow, weeks.flat());
+    return new Set([...rows.values()].flatMap(({ visits }) => [...visits.keys()]));
+  }, [boardRows, memberUserIds, jobs, people, weeks]);
 
   const nameByUser = useMemo(
     () => new Map(members.map((member) => [member.user_id, memberDisplayName(member)])),
@@ -109,6 +130,7 @@ function useMonthViewState(props: MonthViewProps) {
     closedPeriods: actions.closedPeriods,
     nowMs: clock,
   });
+  const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
   const desktop = useDesktopMonth();
   useDragSurface(desktop ? surface : null);
   const keyboard = useMonthKeyboard({ weeks, rootRef, onOpenDay });
@@ -122,12 +144,14 @@ function useMonthViewState(props: MonthViewProps) {
     highlightRef,
     startDrag,
     desktop,
+    touch,
     openMore,
     setOpenMore,
     nowTick,
     anchorIso,
     labels,
     itemsByDate,
+    conflicts,
     keyboard,
     roleByUser,
   };
@@ -141,7 +165,6 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
   const { rootRef, highlightRef, startDrag, openMore, setOpenMore, nowTick } = state;
   const { desktop, anchorIso, labels, itemsByDate, keyboard, roleByUser } = state;
 
-  const touch = useMediaQuery('(any-pointer: coarse), (hover: none)');
   const bars = useMemo(
     () => monthBars({ vacation, sickness, school, jobs }),
     [vacation, sickness, school, jobs],
@@ -150,6 +173,7 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
     <MonthCellEntry
       key={item.key}
       item={item}
+      conflict={item.kind === 'job' && state.conflicts.has(item.job.id)}
       full={full}
       lane={lane}
       draggable={isAdminOrManager}
@@ -189,8 +213,9 @@ export function MonthView(props: MonthViewProps): React.JSX.Element {
             nowTick={nowTick}
             labels={labels}
             desktop={desktop}
-            touch={touch}
+            touch={state.touch}
             bars={bars}
+            conflicts={state.conflicts}
             itemsByDate={itemsByDate}
             itemFor={itemFor}
             openMore={openMore}

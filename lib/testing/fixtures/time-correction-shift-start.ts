@@ -33,7 +33,8 @@ import {
   type Submission,
 } from './running-time-correction-world';
 
-const [seed = 1, numRuns = 100] = process.argv.slice(2).map(Number);
+const seed = Number(process.argv[2]);
+const numRuns = Number(process.argv[3]);
 const MINUTE_MS = 60_000;
 
 type Change = Pick<Submission, 'kind' | 'proposedFacts'>;

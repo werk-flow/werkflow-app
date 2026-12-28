@@ -60,9 +60,10 @@ function fixture(status: 'approved' | 'submitted', failTable?: string, count = 1
           );
           calls.push(url);
           const route = url.pathname.split('/').at(-1) ?? '';
-          const table =
-            route === 'read_time_correction_applications' ? 'time_correction_applications' : route;
-          if (route === 'read_time_correction_applications')
+          const table = route.endsWith('_time_correction_applications')
+            ? 'time_correction_applications'
+            : route;
+          if (route.endsWith('_time_correction_applications'))
             expect(JSON.parse(String(options?.body)).p_organization_id).toBe('org');
           else expect(url.searchParams.get('organization_id')).toBe('eq.org');
           if (table === failTable)
@@ -173,4 +174,19 @@ test('pending query errors and bounded overflow remain failed projections', asyn
       input,
     ),
   ).toBeNull();
+});
+
+test('a job fails on an incomplete application or source read, including overflow across batches', async () => {
+  for (const [table, count] of [
+    ['time_correction_applications', 1],
+    ['time_correction_request_sources', 1],
+    [undefined, 10001],
+    [undefined, 9000],
+  ] as const) {
+    const { admin, calls } = fixture('approved', table, count);
+    await expect(
+      loadApprovedCorrectionProjection(admin, { organizationId: 'org', jobIds: ['job'] }),
+    ).rejects.toThrow('could not be read completely');
+    expect(calls[0]?.pathname).toEndWith('/read_job_time_correction_applications');
+  }
 });

@@ -15,6 +15,10 @@ async function runFixture(name: string): Promise<void> {
   expect(code, `${stdout}\n${stderr}`).toBe(0);
 }
 
+test('the project time card includes time beyond the first page of jobs or fails the whole read', async () => {
+  await runFixture('project-job-pages');
+});
+
 test('the project time card reads the approved corrections once per request, not once per job', async () => {
   await runFixture('project-job-time-reads');
 });

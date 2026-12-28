@@ -103,7 +103,8 @@ const SOURCES = join(repositoryRoot, 'apps/mobile/src');
 const FLOWS = join(repositoryRoot, 'apps/mobile/e2e/flows');
 const transpiler = new Bun.Transpiler({ loader: 'tsx' });
 /** A module's code without its comments and types, where `testID="x"` reads `testID: "x"`. */
-const codeOf = (file: string): string => transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'));
+const codeOf = (file: string): string =>
+  transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'), file.endsWith('.tsx') ? 'tsx' : 'ts');
 
 function readTree(): Tree {
   const routes = [...new Bun.Glob('**/*').scanSync({ cwd: join(SOURCES, 'app') })].map(
@@ -239,15 +240,55 @@ const uncheckedAddresses = (source: string): string[] =>
     next.trim() === `- assertVisible: (?-i:${address})` ? [] : [address],
   );
 
+const readFlows = (name: 'flows' | 'steps'): Map<string, string> => {
+  const folder = join(repositoryRoot, 'apps/mobile/e2e', name);
+  return new Map(readdirSync(folder).map((file) => [file, readFileSync(join(folder, file), 'utf8')]));
+};
+
 test('every address a flow types is checked before the next step', () => {
-  const folder = join(repositoryRoot, 'apps/mobile/e2e');
-  const sources = ['flows', 'steps'].flatMap((name) =>
-    readdirSync(join(folder, name)).map((file) => readFileSync(join(folder, name, file), 'utf8')),
-  );
+  const sources = [...readFlows('flows').values(), ...readFlows('steps').values()];
   expect(sources.flatMap(uncheckedAddresses)).toEqual([]);
   expect(sources.join('').match(TYPES_ADDRESS)?.length).toBeGreaterThan(1);
   for (const typed of ['a@example.com', '"a@example.com\\n"', 'a@example.com # typed'])
     expect(uncheckedAddresses(`- inputText: ${typed}\n- pressKey: Enter\n`)).toEqual(['a@example.com']);
+});
+
+// Maestro's Enter closes an Android keyboard. Letters typed while it opens again arrive in another order
+// (steps/to-password.yaml).
+const typesAfterEnter = (source: string): boolean =>
+  source
+    .split('- pressKey: Enter')
+    .slice(1)
+    .some((rest) => {
+      const [before = '', ...typed] = rest.split('- inputText:');
+      return typed.length > 0 && !before.includes('- tapOn:');
+    });
+
+const IPHONE_ONLY = /^( *)- runFlow:\n\1 +when:\n\1 +platform: iOS\n(?:\1 +.*\n)*/gm;
+/** What Android runs, shared steps written out: Enter may stand in one file and the typing in another. */
+const onAndroid = (source: string, steps: ReadonlyMap<string, string>): string =>
+  source
+    .replace(IPHONE_ONLY, '')
+    .replace(/^.*\b(?:runFlow|file): (?:\.\.\/steps\/)?(\S+\.yaml)$/gm, (_line, name: string) =>
+      onAndroid(steps.get(name) ?? '', steps),
+    );
+
+test('no flow types behind Enter without a tap in between', () => {
+  const steps = readFlows('steps');
+  const typing = (shared: ReadonlyMap<string, string>): string[] =>
+    [...readFlows('flows')].flatMap(([name, source]) =>
+      typesAfterEnter(onAndroid(source, shared)) ? [name] : [],
+    );
+  expect(typing(steps)).toEqual([]);
+  const toPassword = steps.get('to-password.yaml') ?? '';
+  for (const entering of [
+    toPassword.replace(/tapOn: .*/, 'pressKey: Enter'),
+    toPassword.replace(': Android', ': x').replace(': iOS', ': Android').replace(': x', ': iOS'),
+  ])
+    expect(typing(new Map(steps).set('to-password.yaml', entering))).toContain('sign-in.yaml');
+  const enter = '- pressKey: Enter\n- runFlow: password-focused.yaml\n';
+  expect(typesAfterEnter(`${enter}- inputText: a\n`)).toBe(true);
+  expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
 });
 
 // "CI ran it on both platforms" needs no report: the parts cover the folder (flow-parts.test.ts), and

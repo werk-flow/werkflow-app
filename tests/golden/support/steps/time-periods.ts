@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { PAYROLL_EXPORT_STATE_LABELS } from '../../../../lib/time-accounts/presentation';
 import { confirmed } from './shared';
-import { PERIOD_COPY } from './time-area';
+import { PERIOD_COPY, submitPeriodMonth } from './time-area';
 
 /** Periods, their findings and close, the payroll mapping and the export (P1-23). */
 
@@ -41,8 +41,7 @@ export function confirmDefaultMappingButton(settings: Locator): Locator {
 /** Prepares (or recalculates) the period of one month from the period list. */
 export async function preparePeriodMonth(page: Page, month: string): Promise<void> {
   await page.goto('/zeiterfassung/perioden');
-  await page.getByLabel(PERIOD_COPY.month).fill(month);
-  await page.getByRole('button', { name: PERIOD_COPY.preparePeriod }).click();
+  await submitPeriodMonth(page, month);
 }
 
 /** The findings heading of a period detail. */
