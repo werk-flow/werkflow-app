@@ -5,7 +5,9 @@ import { berlinDateArbitrary, berlinMidnightMs } from '@werkflow/domain/fixtures
 import { RECORDED_DAY_CLOCK, recordedDayArbitrary } from '@/lib/testing/time-entry-arbitraries';
 import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { addsWorkOnStampedTime } from '@/lib/time-corrections/added-overlap';
+import { jobTimePairs } from './activity-intervals';
 import { checkOtherTime, keepsOtherWork } from './entry-block-rules';
+import { collectJobWorkSessions } from './job-work-sessions';
 import type { TimeEntry } from './types';
 import { calculateBreakSessions, calculateWorkSessions, runsWithoutGapSince } from './work-sessions';
 
@@ -63,6 +65,17 @@ describe('Today’s starts without an end', () => {
 
   test('a closed manual shift leaves the surrounding work open even without a running marker', () => {
     expect(open([work, ...manual])).toEqual([work]);
+  });
+
+  test.each([
+    ['recorded', running],
+    ['corrected', { ...work, correctionApplicationId: 'edit' }],
+  ] as const)('a marker for another job cannot take the %s live start on a corrected day', (_, start) => {
+    const other = manual.map((entry) => ({ ...entry, jobId: 'other' }));
+    const pairs = jobTimePairs([start, ...other], 'job', new Date(at('13:05')), new Set(['work']));
+    const sessions = collectJobWorkSessions(pairs, 'job');
+    expect(sessions).toMatchObject([{ clockIn: start, clockOut: null, isOrphan: false }]);
+    expect(pairs.filter((entry) => entry.isRunning).map((entry) => entry.id)).toEqual([start.id]);
   });
 
   test('only the marked work runs while the manual end is still ahead', () => {
