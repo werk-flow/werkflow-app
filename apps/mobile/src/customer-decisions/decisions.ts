@@ -151,6 +151,7 @@ export function createDecisions(
           )
         : null;
     return {
+      jobId: prior.jobId,
       previous: prior.draft,
       signed: prior.signed,
       latest,

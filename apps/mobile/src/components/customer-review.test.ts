@@ -50,6 +50,7 @@ let refused = false;
 let offline = false;
 mock.module('expo-router', () => ({
   useIsFocused: () => true,
+  useNavigation: mock(),
   useRouter: mock(),
   useLocalSearchParams: mock(),
 }));

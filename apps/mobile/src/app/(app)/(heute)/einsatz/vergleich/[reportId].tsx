@@ -29,7 +29,7 @@ import {
   versionNumber,
   VOIDED,
 } from '@/comparison-messages';
-import { reportDecisions, useReports, usePack } from '@/session/phone-session';
+import { refreshReports, reportDecisions, useReports, usePack } from '@/session/phone-session';
 
 export default function CompareReport() {
   const { reportId } = useLocalSearchParams<{ reportId: string }>();
@@ -40,11 +40,11 @@ export default function CompareReport() {
 function ComparisonPage({ id }: { id: string }) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof reportDecisions.compare>> | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [review, setReview] = useState(false);
+  const [review, setReview] = useState<'open' | 'interrupted' | null>(null);
   const { reports, waiting, failed } = useReports();
   const local = reports?.find((row) => row.reportId === id);
   const pending = waiting.find((row) => row.reportId === id);
-  const jobId = local?.jobId ?? pending?.jobId;
+  const jobId = result && typeof result !== 'string' ? result.jobId : (local?.jobId ?? pending?.jobId);
   const { noAnswer } = usePack(jobId ?? '');
   const gone =
     local?.decision?.edit === 'forbidden' ||
@@ -64,12 +64,18 @@ function ComparisonPage({ id }: { id: string }) {
   const close = () => {
     if (navigation.isFocused()) navigation.goBack();
   };
+  const missing = failed || (!local && !pending);
   const retry = async () => {
     setResult(null);
+    if (missing) await refreshReports();
     setAttempt((value) => value + 1);
   };
-  if (review && result && typeof result !== 'string' && result.preview)
-    return <CustomerReview preview={result.preview} unavailable={gone} close={close} back={close} />;
+  if (review && result && typeof result !== 'string' && result.preview) {
+    // Once access is interrupted, only the worker may start a new review.
+    const unavailable = gone || missing || !result.current() || review === 'interrupted';
+    if (unavailable && review === 'open') setReview('interrupted');
+    return <CustomerReview preview={result.preview} unavailable={unavailable} close={close} back={close} />;
+  }
   return (
     <Screen testID="screen-vergleich">
       <View style={styles.page}>
@@ -80,10 +86,10 @@ function ComparisonPage({ id }: { id: string }) {
             <SkeletonLine share={0.6} />
             <SkeletonLine share={0.8} />
           </>
-        ) : typeof result === 'string' || !result.current() || failed || (!local && !pending) ? (
+        ) : typeof result === 'string' || !result.current() || missing ? (
           <RetryBanner tone="error" message={result === 'offline' ? SIGNAL : COMPARE_FAILED} retry={retry} />
         ) : (
-          <Changes comparison={result} show={() => setReview(true)} close={close} />
+          <Changes comparison={result} show={() => setReview('open')} close={close} />
         )}
       </View>
     </Screen>

@@ -317,23 +317,32 @@ test('the saved registered refusal replays a lost discard receipt and never dele
   expect(sent[1]).toBe(sent[0]);
 });
 
-test('a conflict without an operation receipt leaves the answer for replay, even after acceptance', async () => {
-  const { wire, office, reports, decisions, id, steps } = await waitingDecision();
-  wire.intercept = ({ step }, deliver) => {
-    if (step === 'decision') {
-      deliver();
-      return Response.json({ outcome: 'conflict', code: 'version_conflict' }, { status: 409 });
-    }
-  };
-  await reports.send();
-  expect(await decisions.compare(id)).toBe('failed');
-  expect(await decisions.status(id)).toMatchObject({ progress: 'deciding' });
-  delete wire.intercept;
-  await reports.send();
-  expect(await decisions.status(id)).toBeNull();
-  expect(office.arrived()).toMatchObject({ signatures: 1, decisions: 1 });
-  expect(steps()).not.toContain('discard');
-});
+for (const [stage, progress] of [
+  ['draft', 'draft_sealed'],
+  ['register', 'registering'],
+  ['decision', 'deciding'],
+] as const)
+  test(`a conflict without a ${stage} receipt leaves the answer for replay, even after acceptance`, async () => {
+    const { wire, office, reports, decisions, id, steps, report, reported } = await waitingDecision();
+    wire.intercept = ({ step }, deliver) => {
+      if (step === stage) {
+        deliver();
+        return Response.json({ outcome: 'conflict', code: 'version_conflict' }, { status: 409 });
+      }
+    };
+    await reports.send();
+    const visit = await report();
+    expect(await decisions.compare(id)).toBe('failed');
+    expect(await decisions.status(id)).toMatchObject({ progress });
+    expect(reported()).toEqual([]);
+    delete wire.intercept;
+    await reports.send();
+    await quiet();
+    expect(await decisions.status(id)).toBeNull();
+    expect(office.arrived()).toMatchObject({ signatures: 1, decisions: 1 });
+    expect(steps()).not.toContain('discard');
+    expect(reported()).toEqual([[visit, 'done']]);
+  });
 
 test('the golden saved server revision survives restart and an answered successor allows only the office', async () => {
   const { wire, device, id, phone, session } = await refused();
