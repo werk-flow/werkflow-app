@@ -92,7 +92,12 @@ function recommendation({
     case 'not_started':
     case 'interrupted': {
       const completing = step.kind === 'in_progress';
-      if (!completing && snapshot.readinessLoadFailed) return { label: 'Einsatzbereitschaft prüfen' };
+      if (
+        !completing &&
+        (snapshot.readinessLoadFailed || snapshot.readiness?.dimensions.some((check) => check.loadFailed))
+      ) {
+        return { label: 'Einsatzbereitschaft prüfen' };
+      }
       if (completing && failingCompletionGates(snapshot.gates).length)
         return {
           label,

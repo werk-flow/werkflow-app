@@ -127,7 +127,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   const readiness = (
     <WorkLifecycleReadinessSection office={!!next} snapshot={snapshot} onRetry={view.replace} />
   );
-  return (
+  const lifecycle = (
     <StaleRegion stale={view.isStale} onRetry={view.replace} className="flex flex-col gap-4">
       {next?.panel}
       {tab ? (
@@ -171,8 +171,13 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
           {unmetDependencies} offene Voraussetzung(en) beeinflussen die nächste Änderung.
         </p>
       )}
-      {handover?.summary(!!next?.handoverPromoted)}
       {next && history}
     </StaleRegion>
+  );
+  return (
+    <>
+      {lifecycle}
+      {handover?.summary(!view.isStale && !!next?.handoverPromoted)}
+    </>
   );
 }
