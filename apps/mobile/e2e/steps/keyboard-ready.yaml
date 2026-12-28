@@ -6,6 +6,7 @@ appId: ${APP_ID}
 name: Keyboard ready
 env:
   TYPED: Bereit-2026
+  SECRET: Geheim-2026
 ---
 - launchApp:
     clearState: true
@@ -30,3 +31,30 @@ env:
           commands:
             - eraseText
 - assertVisible: (?-i:${TYPED})
+# Android opens another keyboard for a password. While the phone sets that one up, it takes the first letters in
+# the wrong order. The bullets hide that, so the field shows its text before each comparison.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - repeat:
+          times: 10
+          while:
+            notVisible: (?-i:${SECRET})
+          commands:
+            - tapOn: Passwort, Pflichtfeld
+            - runFlow: password-focused.yaml
+            - inputText: ${SECRET}
+            - tapOn: Passwort anzeigen
+            - extendedWaitUntil:
+                visible: (?-i:${SECRET})
+                timeout: 10000
+                optional: true
+            - runFlow:
+                when:
+                  notVisible: (?-i:${SECRET})
+                commands:
+                  - tapOn: Passwort, Pflichtfeld
+                  - eraseText
+                  - tapOn: Passwort verbergen
+      - assertVisible: (?-i:${SECRET})
