@@ -3,13 +3,13 @@
 -- lock only after both paths have taken their business row locks.
 -- Replace all six triggers in the migration transaction. The previous app
 -- reads Aufgaben in a separate transaction and sees the same committed set.
--- The runner's implicit transaction needs LOCK inside a block. Once we
--- hold visits, never wait on a writer that might need a visit next.
+-- The runner's implicit transaction needs LOCK inside a block. Follow
+-- the calendar's order, visits before jobs, and let active readers finish.
 do $$
 begin
   lock table public.planning_occurrences in access exclusive mode;
   lock table public.jobs, public.job_visit_reports, public.maintenance_due_work,
-    public.work_blockers, public.planning_events in access exclusive mode nowait;
+    public.work_blockers, public.planning_events in access exclusive mode;
 end;
 $$;
 
