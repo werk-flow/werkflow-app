@@ -1,3 +1,4 @@
+import { NO_CLIENT, NO_PROJECT } from './job-record-labels';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FactLine } from '@/components/shared/fact-line';
@@ -56,7 +57,7 @@ export function JobRelations({ job, onClient }: { job: JobWithDetails; onClient:
             </>
           ) : (
             <Button type="button" variant="outline" onClick={onClient}>
-              Kein Kunde zugewiesen
+              {NO_CLIENT}
             </Button>
           )}
           {contact && (
@@ -104,7 +105,7 @@ export function JobProjectFact({
       </>
     ) : (
       <Button type="button" variant="outline" onClick={onProject}>
-        Keinem Projekt zugeordnet
+        {NO_PROJECT}
       </Button>
     ),
   );

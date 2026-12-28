@@ -10,7 +10,7 @@ import type { JobWithDetails, Project } from '@/lib/jobs/types';
 import type { WorkRequestEntry } from '@/lib/requests/types';
 import type { WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { WorkHandoverWorkspace } from '@/lib/work-handover/types';
-import { WorkLifecycleCard, WorkLifecycleLoadError } from '../lifecycle/work-lifecycle-card';
+import { WorkLifecycleCard } from '../lifecycle/work-lifecycle-card';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { WorkHandoverSummary, workHandoverActionLabel } from '../handover/work-handover-section';
 import { OriginRequestLine, type OriginRequestLink } from '../shared/origin-request-line';
@@ -70,6 +70,7 @@ function useJobSteps({
     href: !multiple && liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
   };
   return {
+    status: liveJob.status,
     details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
     plan: multiple
       ? board
@@ -126,14 +127,13 @@ export function JobDetailOverview(props: JobDetailOverviewProps) {
       <div className="mb-6 space-y-4">{overview}</div>
     );
   };
-  if (!lifecycleSnapshot) return layout({ overview: <WorkLifecycleLoadError /> });
   const card = (
     <WorkLifecycleCard
       initialSnapshot={lifecycleSnapshot}
-      jobSteps={office ? { ...steps, ...(props.record && { record: layout }) } : undefined}
+      jobSteps={props.record ? { ...steps, record: layout } : office ? steps : undefined}
       targetLabel={displayTitle}
       isManager={isAdminOrManager}
     />
   );
-  return office && props.record ? card : layout({ overview: card });
+  return props.record ? card : layout({ overview: card });
 }

@@ -2,6 +2,8 @@
 
 import { useId } from 'react';
 
+import type { JobStatus } from '@/lib/jobs/types';
+import { jobStatusPill } from '../job-status';
 import { Marker } from '@/components/ui/marker';
 import { ReadinessStrip } from '@/components/shared/record-rows';
 import { SectionTitle, sectionTitleProps } from '@/components/shared/section-title';
@@ -74,18 +76,20 @@ export function workLifecycleStatusHeader({
   );
 }
 
-export function workStatusBadges(
-  {
-    snapshot,
-    canStart,
-    parking,
-    blockingCount,
-  }: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'>,
-  stateInHeader = false,
-) {
+export function workStatusBadges({
+  snapshot,
+  canStart,
+  parking,
+  blockingCount,
+  record,
+}: Pick<WorkLifecycleStatusHeaderProps, 'snapshot' | 'canStart' | 'parking' | 'blockingCount'> & {
+  record?: { status: JobStatus; pendingState: WorkExecutionState | null };
+}) {
   return (
     <div className="flex flex-wrap gap-2">
-      {!stateInHeader && (
+      {record && snapshot.isLegacy && !record.pendingState ? (
+        <StatusPill {...jobStatusPill({ status: record.status, executionState: null })} />
+      ) : (
         <StatusPill domain="work" state={snapshot.executionState}>
           {WORK_EXECUTION_LABELS[snapshot.executionState]}
         </StatusPill>
@@ -93,7 +97,7 @@ export function workStatusBadges(
       <StatusPill domain="planning" state={snapshot.isPlanned ? 'planned' : 'unplanned'}>
         {snapshot.isPlanned ? 'Geplant' : 'Nicht geplant'}
       </StatusPill>
-      {(!stateInHeader || snapshot.readinessLoadFailed) && (
+      {(!record || snapshot.readinessLoadFailed) && (
         <StatusPill {...startReadinessPill(snapshot, canStart)} />
       )}
       {parking && (
@@ -106,7 +110,7 @@ export function workStatusBadges(
           {blockingCount} Blocker
         </StatusPill>
       )}
-      {snapshot.isLegacy && snapshot.targetType === 'job' && (
+      {!record && snapshot.isLegacy && snapshot.targetType === 'job' && (
         <Badge variant="outline">Altbestand · noch ohne Verlauf</Badge>
       )}
       {snapshot.isLegacy && snapshot.targetType === 'project' && (

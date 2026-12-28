@@ -1,5 +1,7 @@
 'use client';
 
+import type { RegionState } from '@/components/shared/section';
+import type { ReactElement } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
 import { WorkBillingPartiesSkeleton } from '../shared/work-billing-parties-skeleton';
 import { Link2, Plus, Upload, UserPlus } from 'lucide-react';
@@ -9,7 +11,7 @@ import { RecordRow } from '@/components/shared/record-rows';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
-import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
+import * as labels from './job-record-labels';
 
 const materialActions = (
   <div className="flex flex-wrap gap-2">
@@ -50,23 +52,27 @@ const facts = [
   'Erstellt am',
 ].map((label) => ({ label, value: '' }));
 
+function placeholder(id: string, title: string, skeleton: ReactElement) {
+  return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
+}
+
 const loading: StandardRecord['state'] = {
   kind: 'loading',
-  action: JOB_EDIT,
+  action: labels.JOB_EDIT,
   menu: true,
   shortTitle: true,
   badges: 'pair',
   customer: true,
   address: true,
-  quick: [JOB_CALL, JOB_ROUTE],
-  companion: JOB_INVOICE,
+  quick: [labels.JOB_CALL, labels.JOB_ROUTE],
+  companion: labels.JOB_INVOICE,
   main: [
     { id: 'overview', region: officeWorkLoading },
     {
       id: 'visits',
       title: 'Einsätze',
       count: null,
-      action: { ...JOB_BOARD, loading: true },
+      action: { ...labels.JOB_BOARD, loading: true },
       state: {
         kind: 'loading',
         skeleton: <RecordRow kind="dated" loading date="" title="" meta=" " status={null} />,
@@ -103,30 +109,21 @@ const loading: StandardRecord['state'] = {
       region: (
         <div className="space-y-1">
           {workPlaceholder('Projekt', 'w-fit text-action font-medium')}
-          <ButtonSkeleton variant="outline">Keinem Projekt zugeordnet</ButtonSkeleton>
+          <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
         </div>
       ),
     },
-    {
-      id: 'details',
-      title: 'Details',
-      state: { kind: 'loading', skeleton: <MetadataFacts fields={facts} loading /> },
-    },
-    {
-      id: 'lead',
-      title: 'Projektleitung',
-      state: {
-        kind: 'loading',
-        skeleton: (
-          <div className="space-y-3">
-            <Skeleton className="h-16" />
-            <ButtonSkeleton variant="outline" size="sm">
-              Projektleitung benennen
-            </ButtonSkeleton>
-          </div>
-        ),
-      },
-    },
+    placeholder('details', 'Details', <MetadataFacts fields={facts} loading />),
+    placeholder(
+      'lead',
+      'Projektleitung',
+      <div className="space-y-3">
+        <Skeleton className="h-16" />
+        <ButtonSkeleton variant="outline" size="sm">
+          Projektleitung benennen
+        </ButtonSkeleton>
+      </div>,
+    ),
     { id: 'parties', region: <WorkBillingPartiesSkeleton bare /> },
   ],
   side: {
@@ -162,77 +159,55 @@ const loading: StandardRecord['state'] = {
     ],
   },
   continuation: [
+    placeholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),
     {
-      id: 'dispatch',
-      title: 'Mein Einsatz',
-      state: { kind: 'loading', skeleton: JOB_DISPATCH_CARD_SKELETON },
-    },
-    {
-      id: 'team',
-      title: 'Zugewiesene Mitarbeiter',
+      ...placeholder(
+        'team',
+        'Zugewiesene Mitarbeiter',
+        <RecordRow kind="file" loading title="" meta=" " icon="document" actions />,
+      ),
       count: null,
       action: { label: 'Zuweisen', icon: UserPlus, loading: true },
-      state: {
-        kind: 'loading',
-        skeleton: <RecordRow kind="file" loading title="" meta=" " icon="document" actions />,
-      },
     },
+    placeholder(
+      'qualification',
+      'Qualifikationsabdeckung',
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-3/4" />
+        <div className="flex flex-wrap items-end gap-2">
+          <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
+          <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
+        </div>
+        <Skeleton className="h-16" />
+      </div>,
+    ),
     {
-      id: 'qualification',
-      title: 'Qualifikationsabdeckung',
-      state: {
-        kind: 'loading',
-        skeleton: (
-          <div className="space-y-4">
-            <Skeleton className="h-5 w-3/4" />
-            <div className="flex flex-wrap items-end gap-2">
-              <Skeleton className="h-11 min-w-56 flex-1 md:h-9" />
-              <ButtonSkeleton variant="outline">Hinzufügen</ButtonSkeleton>
-            </div>
-            <Skeleton className="h-16" />
-          </div>
-        ),
-      },
-    },
-    {
-      id: 'steps',
-      title: 'Arbeitsschritte',
+      ...placeholder('steps', 'Arbeitsschritte', <Skeleton className="h-24" />),
       count: null,
       action: { label: 'Hinzufügen', icon: Plus, loading: true },
-      state: { kind: 'loading', skeleton: <Skeleton className="h-24" /> },
     },
     {
-      id: 'evidence',
-      title: 'Arbeitsnachweise',
+      ...placeholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
       action: { label: 'Neu', icon: Plus, loading: true },
-      state: { kind: 'loading', skeleton: <Skeleton className="h-16" /> },
     },
-    {
-      id: 'time',
-      title: 'Zeiterfassung & Aktivität',
-      state: {
-        kind: 'loading',
-        skeleton: (
-          <div className="space-y-2">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-8 w-3/4" />
-            <Skeleton className="h-8 w-1/2" />
-          </div>
-        ),
-      },
-    },
-    {
-      id: 'template',
-      title: 'Arbeitsvorlage',
-      state: {
-        kind: 'loading',
-        skeleton: <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
-      },
-    },
+    placeholder(
+      'time',
+      'Zeiterfassung & Aktivität',
+      <div className="space-y-2">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-8 w-3/4" />
+        <Skeleton className="h-8 w-1/2" />
+      </div>,
+    ),
+    placeholder(
+      'template',
+      'Arbeitsvorlage',
+      <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
+    ),
   ],
   history: [{ id: 'history', title: 'Verlauf', state: { kind: 'loading', skeleton: <>{history}</> } }],
 };
 
 export function JobRecordLoading() {
-  return <RecordPageFrame variant="standard" back={JOB_BACK} number="Auftrag" state={loading} />;
+  return <RecordPageFrame variant="standard" back={labels.JOB_BACK} number="Auftrag" state={loading} />;
 }

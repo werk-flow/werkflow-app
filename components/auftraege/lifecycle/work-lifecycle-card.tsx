@@ -15,7 +15,6 @@ import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { transitionWorkExecution } from '@/lib/work-lifecycle/actions';
 import {
-  WORK_EXECUTION_LABELS,
   getAllowedWorkTransitions,
   workNextStep,
   type WorkExecutionState,
@@ -31,7 +30,6 @@ import {
 } from './work-lifecycle-dialog-state';
 import { workLifecycleErrorMessage } from './work-lifecycle-messages';
 import { officeHistory } from './work-lifecycle-gates-history';
-import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { workLifecycleStatusHeader, workStatusBadges } from './work-lifecycle-status';
 
@@ -74,7 +72,7 @@ const CARD_DIALOG_INTENT = {
 };
 
 type WorkLifecycleCardProps = {
-  initialSnapshot: WorkLifecycleSnapshot;
+  initialSnapshot: WorkLifecycleSnapshot | null;
   targetLabel: string;
   isManager: boolean;
   fieldMode?: boolean;
@@ -103,7 +101,7 @@ function useWorkLifecycleLiveView({
   setRemoteUpdateDialog,
   onAnswer,
 }: {
-  initialSnapshot: WorkLifecycleSnapshot;
+  initialSnapshot: WorkLifecycleSnapshot | null;
   shownDialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
   /** Runs as a read's answer commits, with its snapshot unless it failed. */
@@ -111,7 +109,7 @@ function useWorkLifecycleLiveView({
 }) {
   return useLiveView<WorkLifecycleSnapshot>({
     tables: [
-      initialSnapshot.targetType === 'job' ? 'jobs' : 'projects',
+      initialSnapshot?.targetType === 'job' ? 'jobs' : 'projects',
       'work_blockers',
       'work_dependencies',
       'job_instruction_items',
@@ -136,6 +134,7 @@ function useWorkLifecycleLiveView({
       'employment_conditions',
     ],
     read: async ({ signal, onlyEvents }) => {
+      if (!initialSnapshot) return { ok: false };
       const result = await readInBackground(
         'work-lifecycle-snapshot',
         {
@@ -147,8 +146,9 @@ function useWorkLifecycleLiveView({
       const onCommit = () => onAnswer(result.success ? result.snapshot : null, onlyEvents);
       return result.success ? { ok: true, data: result.snapshot, onCommit } : { ok: false, onCommit };
     },
-    initialData: initialSnapshot,
-    resetKey: `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
+    enabled: !!initialSnapshot,
+    initialData: initialSnapshot ?? undefined,
+    resetKey: initialSnapshot && `${initialSnapshot.targetType}:${initialSnapshot.targetId}`,
     // The card's ReasonDialog flows suspend reads; the in-card hint offers
     // an immediate refresh while typing continues.
     suspend: shownDialog !== null,
@@ -170,7 +170,7 @@ function useShownWorkLifecycle({
   dialog,
   setRemoteUpdateDialog,
 }: {
-  initialSnapshot: WorkLifecycleSnapshot;
+  initialSnapshot: WorkLifecycleSnapshot | null;
   dialog: WorkLifecycleDialogState | null;
   setRemoteUpdateDialog: (dialog: WorkLifecycleDialogState | null) => void;
 }) {
@@ -205,7 +205,8 @@ function useShownWorkLifecycle({
   const confirmedSnapshot =
     held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? initialSnapshot);
   useLayoutEffect(() => {
-    shownRef.current = shownDialog && { dialog: shownDialog, snapshot: confirmedSnapshot };
+    shownRef.current = shownDialog &&
+      confirmedSnapshot && { dialog: shownDialog, snapshot: confirmedSnapshot };
   });
   /** An own save's echo builds on the newest answer, so it ends the hold. */
   const setSnapshot: typeof view.setData = (updater) => {
@@ -234,6 +235,10 @@ function useWorkLifecycleCardState({
   });
   // The state the user just chose, shown until the server confirms or refuses it.
   const [pendingState, setPendingState] = useState<WorkExecutionState | null>(null);
+  const controls = useCardDialogsDownload(dialog, setDialog);
+  const owners = confirmedSnapshot?.ownerOptions;
+  const ownerNames = useMemo(() => new Map(owners?.map((owner) => [owner.value, owner.label])), [owners]);
+  if (!initialSnapshot || !confirmedSnapshot) return null;
   const snapshot = pendingState ? { ...confirmedSnapshot, executionState: pendingState } : confirmedSnapshot;
   const refresh = view.refresh;
   const showRemoteUpdateHint = remoteUpdateDialog !== null && remoteUpdateDialog === dialog;
@@ -271,14 +276,12 @@ function useWorkLifecycleCardState({
         return workLifecycleErrorMessage(result?.error ?? '');
       }
       // The accepted state stays even when the read after it fails.
-      setSnapshot(
-        (current) =>
-          current && {
-            ...current,
-            executionState: result.transition.execution_state,
-            executionVersion: result.transition.execution_version,
-          },
-      );
+      setSnapshot((current) => ({
+        ...(current ?? confirmedSnapshot),
+        isLegacy: false,
+        executionState: result.transition.execution_state,
+        executionVersion: result.transition.execution_version,
+      }));
       await changed('Arbeitsstand wurde aktualisiert.', input.toState);
       return null;
     } finally {
@@ -287,6 +290,8 @@ function useWorkLifecycleCardState({
   };
 
   return {
+    ...controls,
+    ownerNames,
     dialog,
     setDialog,
     setRemoteUpdateDialog,
@@ -326,20 +331,21 @@ export function WorkLifecycleCard({
   jobSteps,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
+  if (!state) {
+    // Keep sibling editors mounted when the route loses its lifecycle read.
+    const overview = <WorkLifecycleLoadError />;
+    return jobSteps?.record ? jobSteps.record({ overview }) : overview;
+  }
   const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
   const { parking, blockingCount, unmetDependencies, canStart, nextAction } = workLifecycleCardSummary(
     snapshot,
     isManager,
   );
-  const ownerNames = useMemo(
-    () => new Map(snapshot.ownerOptions.map((owner) => [owner.value, owner.label])),
-    [snapshot.ownerOptions],
-  );
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
   const officeJob = isManager && !fieldMode && !readOnly && snapshot.targetType === 'job';
-  const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
-  const { openDialog, dialogOpen } = useCardDialogsDownload(dialog, setDialog);
 
+  const ownOwnerId = isManager ? null : snapshot.ownOwnerId;
+  const { openDialog, dialogOpen, ownerNames } = state;
   const overview = (
     <section
       {...(fieldMode || officeJob ? { className: 'flex flex-col gap-4' } : cardProps('gap-4 p-4'))}
@@ -393,26 +399,25 @@ export function WorkLifecycleCard({
       />
     </section>
   );
-  return jobSteps?.record
-    ? jobSteps.record(recordParts(overview, state, workStatusBadges(header, true)))
-    : overview;
+  if (!jobSteps?.record) return overview;
+  const badges = workStatusBadges({ ...header, record: { status: jobSteps.status, pendingState } });
+  return jobSteps.record(recordParts(overview, state, badges));
 }
 
 /** One live read owns the record's header, next action and history, including on the server. */
 function recordParts(
   overview: ReactElement,
-  { snapshot, pendingState, view }: ReturnType<typeof useWorkLifecycleCardState>,
+  { snapshot, pendingState, view }: NonNullable<ReturnType<typeof useWorkLifecycleCardState>>,
   badges: ReactElement,
 ) {
   return {
     overview,
     status: (
-      <div className="contents" data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
-        <StatusPill domain="work" state={snapshot.executionState}>
-          {WORK_EXECUTION_LABELS[snapshot.executionState]}
-        </StatusPill>
-        {badges}
-      </div>
+      <StaleRegion stale={view.isStale} onRetry={view.replace} notice={null}>
+        <div data-job-state="" {...unconfirmedMarker(pendingState !== null)}>
+          {badges}
+        </div>
+      </StaleRegion>
     ),
     history: (
       <StaleRegion stale={view.isStale} onRetry={view.replace}>

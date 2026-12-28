@@ -531,8 +531,7 @@ export async function takeMaterialOnJobPage(
 ): Promise<void> {
   await page.goto(`/auftraege/${jobNumber}`);
   await expect(jobMaterialHeading(page)).toBeVisible();
-  await page.getByRole('button', { name: 'Im Shop bestellen oder aus Lager entnehmen', exact: true }).click();
-  await page.getByRole('menuitem', { name: INVENTORY_LABELS.takeFromStock, exact: true }).click();
+  await takeFromStockButton(page).click();
   await expect(page.getByRole('heading', { name: JOB_MATERIAL_ACTIONS.take.heading })).toBeVisible();
 
   // Pick the item from the search list; a row with quantity 1 appears.

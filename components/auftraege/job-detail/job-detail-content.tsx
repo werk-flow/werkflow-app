@@ -33,6 +33,7 @@ import type { WorkLeadPanel } from '@/lib/projects/work-lead-types';
 import { JobDetailContentDialogs, useJobDetailDialogVisibility } from './job-detail-content-dialogs';
 import { JobRecord } from './job-record';
 import { JobDetailHeader } from './job-detail-header';
+import type { JobSteps } from '../lifecycle/work-lifecycle-office';
 import { JobDetailOverview } from './job-detail-overview';
 import { useJobDetailAssignments } from './use-job-detail-assignments';
 import { useJobDetailMetadataFields } from './use-job-detail-metadata-fields';
@@ -183,41 +184,23 @@ function useJobDetailContentView({
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
 function useJobSections(content: JobDetailContentProps, view: JobDetailContentView, record: boolean) {
-  const { isAdminOrManager, documents } = content;
-  const { liveJob } = view;
+  const { liveJob, dialogs } = view;
   const main = useJobMainParts({
+    ...content,
+    ...view.assignment,
     record,
     liveJob,
-    isAdminOrManager,
-    currentUserId: content.currentUserId,
-    members: content.members,
     metadataFields: view.metadataFields,
-    instructionItems: content.instructionItems,
-    initialArtifacts: content.initialArtifacts,
-    documents,
     timeEntries: view.timeEntries,
-    setShowClientDialog: view.dialogs.setShowClientDialog,
+    setShowClientDialog: dialogs.setShowClientDialog,
     billingParties: content.billingParties,
     ordersSection: content.ordersSection,
-    openAssignDialog: view.assignment.openAssignDialog,
-    isUnassigning: view.assignment.isUnassigning,
-    handleUnassign: view.assignment.handleUnassign,
   });
   const side = jobSideParts({
+    ...content,
+    ...view,
     record,
-    liveJob,
-    projectInfo: view.projectInfo,
-    isAdminOrManager,
-    documents,
-    materialLines: content.materialLines,
-    inventoryItems: content.inventoryItems,
-    inventoryLocations: content.inventoryLocations,
-    waitingIdsBaskets: content.waitingIdsBaskets,
-    isLoadingTime: view.isLoadingTime,
-    isTimeStale: view.isTimeStale,
-    retryTime: view.retryTime,
-    timeSummary: view.timeSummary,
-    setShowProjectDialog: view.dialogs.setShowProjectDialog,
+    setShowProjectDialog: dialogs.setShowProjectDialog,
     workLeadSection: content.workLeadPanel ? (
       <WorkLeadSection
         targetType="job"
@@ -238,8 +221,7 @@ function JobDetailContentColumns({ parts }: { parts: JobSections }) {
       <div className="space-y-6">
         {parts.details}
         {parts.orders}
-        {parts.steps}
-        {parts.evidence}
+        {parts.work}
         {parts.template}
         {parts.client}
         {parts.billing}
@@ -265,23 +247,20 @@ export function JobDetailContent(props: JobDetailContentProps) {
 
   const record = isAdminOrManager && !parentProject;
   const parts = useJobSections(props, view, record);
+  const renderRecord: JobSteps['record'] = (work) => (
+    <JobRecord
+      job={liveJob}
+      title={displayTitle}
+      active={view.isJobActive}
+      dialogs={dialogs}
+      kiPanel={props.kiPanel}
+      parts={parts}
+      {...work}
+    />
+  );
   const overview = (
     <JobDetailOverview
-      record={
-        record
-          ? (work) => (
-              <JobRecord
-                job={liveJob}
-                title={displayTitle}
-                active={view.isJobActive}
-                dialogs={dialogs}
-                kiPanel={props.kiPanel}
-                {...work}
-                parts={parts}
-              />
-            )
-          : undefined
-      }
+      record={record ? renderRecord : undefined}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       editing={dialogs.showEditDialog}
       liveJob={liveJob}
@@ -294,32 +273,33 @@ export function JobDetailContent(props: JobDetailContentProps) {
       requestEntries={props.requestEntries}
     />
   );
+  const page = record ? (
+    overview
+  ) : (
+    <PageShell>
+      <JobDetailHeader
+        liveJob={liveJob}
+        projectInfo={projectInfo}
+        displayTitle={displayTitle}
+        isJobActive={view.isJobActive}
+        isAdminOrManager={isAdminOrManager}
+        showEditDialog={dialogs.showEditDialog}
+        handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
+        setShowDeleteDialog={dialogs.setShowDeleteDialog}
+        kiPanel={props.kiPanel}
+      />
+
+      <PageBody>
+        <UsableContent name="auftrag">
+          {overview}
+          <JobDetailContentColumns parts={parts} />
+        </UsableContent>
+      </PageBody>
+    </PageShell>
+  );
   return (
     <>
-      {record ? (
-        overview
-      ) : (
-        <PageShell>
-          <JobDetailHeader
-            liveJob={liveJob}
-            projectInfo={projectInfo}
-            displayTitle={displayTitle}
-            isJobActive={view.isJobActive}
-            isAdminOrManager={isAdminOrManager}
-            showEditDialog={dialogs.showEditDialog}
-            handleEditDialogOpenChange={dialogs.handleEditDialogOpenChange}
-            setShowDeleteDialog={dialogs.setShowDeleteDialog}
-            kiPanel={props.kiPanel}
-          />
-
-          <PageBody>
-            <UsableContent name="auftrag">
-              {overview}
-              <JobDetailContentColumns parts={parts} />
-            </UsableContent>
-          </PageBody>
-        </PageShell>
-      )}
+      {page}
       <JobDetailContentDialogs
         dialogs={dialogs}
         liveJob={liveJob}

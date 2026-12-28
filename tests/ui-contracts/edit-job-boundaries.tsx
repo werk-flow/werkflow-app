@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+import { useEffect, useState } from 'react';
 
 import { JobRecord } from '@/components/auftraege/job-detail/job-record';
 import { JobRecordLoading } from '@/components/auftraege/job-detail/job-record-loading';
@@ -14,6 +15,7 @@ import type { JobWithDetails } from '@/lib/jobs/types';
 
 declare global {
   interface Window {
+    uiContractJobReadFailed?: boolean;
     uiContractJobRecord?: 'loading' | 'ready';
     uiContractVisit?: Pick<JobWithDetails, 'plannedDate' | 'scheduledVisitCount'>;
     uiContractSavedRelations?: boolean;
@@ -131,6 +133,12 @@ export function EditJobContractFixture(): React.JSX.Element {
 
 function OfficeRecordFixture() {
   const dialogs = useJobDetailDialogVisibility();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const refresh = () => setFailed(!!window.uiContractJobReadFailed);
+    window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
+    return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
+  }, []);
   const client: NonNullable<JobWithDetails['client']> = {
     id: 'contract-client',
     organizationId: job.organizationId,
@@ -146,8 +154,9 @@ function OfficeRecordFixture() {
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
-  const work = {
+  const work: JobWithDetails = {
     ...job,
+    ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),
     client,
     clientId: client.id,
     location: 'Musterweg 1, 10115 Berlin',
@@ -177,7 +186,7 @@ function OfficeRecordFixture() {
       editing={dialogs.showEditDialog}
       openEditDialog={() => dialogs.handleEditDialogOpenChange(true)}
       isAdminOrManager
-      lifecycleSnapshot={window.uiContractLifecycle.snapshot}
+      lifecycleSnapshot={failed ? null : window.uiContractLifecycle.snapshot}
       handoverWorkspace="not_reviewer"
       originRequest={undefined}
       requestEntries={[]}
@@ -200,8 +209,7 @@ function OfficeRecordFixture() {
             dispatch: empty,
             team: empty,
             qualification: false,
-            steps: empty,
-            evidence: empty,
+            work: empty,
             time: empty,
             orders: null,
             template: false,

@@ -1,5 +1,6 @@
 import { Check, History, ListChecks, Play, RotateCw } from 'lucide-react';
 import type { ReactElement } from 'react';
+import type { JobStatus } from '@/lib/jobs/types';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { RecordNextStep } from '@/components/shared/record-groups';
 import { InlinePending } from '@/components/ui/inline-pending';
@@ -20,6 +21,7 @@ export type OfficeRecord = {
 };
 
 export type JobSteps = {
+  status: JobStatus;
   record?: (parts: OfficeRecord) => ReactElement;
   plan: RecordAction;
   assign: RecordAction;

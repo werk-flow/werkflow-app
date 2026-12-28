@@ -1,40 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
+import { composeReadiness } from '@/lib/dispatch/readiness';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { appFonts } from './app-fonts';
 import { nextStepPanel, openContractFixture } from './open-fixture';
 
 async function openRecord(page: Page, state: 'loading' | 'ready') {
-  await page.addInitScript((mode) => {
-    window.uiContractJobRecord = mode;
-    window.uiContractLifecycleSeed = {
-      readiness: {
-        unplannedReason: null,
-        snapshot: [],
-        dimensions: [
-          {
-            key: 'capacity',
-            label: 'Kapazität & Verfügbarkeit',
-            state: 'ok',
-            details: ['Keine Konflikte am 15.01.2027.'],
-          },
-          {
-            key: 'qualification',
-            label: 'Qualifikationen',
-            state: 'ok',
-            details: ['Keine Konflikte am 15.01.2027.'],
-          },
-          { key: 'site', label: 'Einsatzort', state: 'ok', details: ['Werkhalle Nord'] },
-          { key: 'travel', label: 'Fahrzeit', state: 'unknown', details: [] },
-          {
-            key: 'material',
-            label: 'Material',
-            state: 'warning',
-            details: ['Eine Position ist nicht reserviert.'],
-          },
-          { key: 'tools', label: 'Werkzeuge', state: 'unknown', details: [] },
-        ],
-      },
-    };
-  }, state);
+  const { dimensions, unplannedReason } = composeReadiness({
+    planning: { state: 'assessed', localDate: '2027-01-15', conflicts: [] },
+    site: { known: true, name: 'Werkhalle Nord', accessNotes: null },
+    travelNotes: [],
+    material: { state: 'no_demand' },
+  });
+  await page.addInitScript(
+    ({ mode, readiness }) => {
+      window.uiContractJobRecord = mode;
+      window.uiContractLifecycleSeed = { readiness };
+    },
+    { mode: state, readiness: { dimensions, unplannedReason, snapshot: [] } },
+  );
   await openContractFixture(page, 'edit-job', { stylesheet: true, extraCss: appFonts() });
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -96,10 +79,47 @@ test('one live state heads the office record and the visit keeps the dated board
   await expect(page.getByRole('menuitem', { name: 'Bearbeiten', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Auftrag löschen', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failSnapshot = true;
+  });
   await nextStepPanel(page).getByRole('button', { name: 'Ausführung starten', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Ausführung starten', exact: true });
   await dialog.getByRole('button', { name: 'Änderung speichern', exact: true }).click();
+  const stale = main.locator('[data-stale] [data-job-state]');
+  await expect(stale).toHaveText(/In Ausführung/);
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failSnapshot = false;
+  });
+  await main.getByTestId('work-lifecycle-card').getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(stale).toHaveCount(0);
   await expect(main.locator('[data-job-state]').getByText('In Ausführung', { exact: true })).toBeVisible();
   await expect(main.getByText('Nicht begonnen', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(1);
+});
+
+test('a failed lifecycle read and recovery keep the editable record mounted', async ({ page }) => {
+  await openRecord(page, 'ready');
+  const facts = await page.getByRole('heading', { name: 'Details', exact: true }).elementHandle();
+  for (const failed of [true, false]) {
+    await page.evaluate(
+      ({ event, failed }) => {
+        window.uiContractJobReadFailed = failed;
+        window.dispatchEvent(new Event(event));
+      },
+      { event: ROUTE_REFRESH_EVENT, failed },
+    );
+    await expect(page.getByRole('main').getByText('Arbeitsstand nicht verfügbar')).toHaveCount(
+      failed ? 1 : 0,
+    );
+    expect(await facts.evaluate((node) => node.isConnected)).toBe(true);
+  }
+});
+
+test('legacy completion stays distinct from a recorded handover state', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractJobRecord = 'ready';
+    window.uiContractLifecycleSeed = { executionState: 'execution_complete', isLegacy: true };
+  });
+  await openContractFixture(page, 'edit-job');
+  await expect(page.getByRole('main').locator('[data-job-state]')).toContainText('Fertig · Altbestand');
 });

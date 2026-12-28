@@ -22,6 +22,7 @@ type LifecycleBoundaryState = {
   predecessorsHeld?: Promise<void>;
   failPredecessors?: boolean;
   failDispatch?: boolean;
+  failSnapshot?: boolean;
 };
 
 declare global {
@@ -270,12 +271,10 @@ export function useRealtimeSubscribe(): null {
   return null;
 }
 
-export async function getWorkLifecycleSnapshot(): Promise<{
-  success: true;
-  snapshot: WorkLifecycleSnapshot;
-}> {
+export async function getWorkLifecycleSnapshot(): Promise<ActionResult<{ snapshot: WorkLifecycleSnapshot }>> {
   window.uiContractServices.navigation.push('read-work-lifecycle');
   await window.uiContractLifecycle.readsHeld;
+  if (window.uiContractLifecycle.failSnapshot) return { success: false, error: 'load_failed' };
   return {
     success: true,
     snapshot: structuredClone(window.uiContractLifecycle.snapshot),
