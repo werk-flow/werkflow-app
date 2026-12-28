@@ -426,6 +426,13 @@ test('release carry needs a current digest and one severity per advisory', () =>
   expect(() => inspectDependencyAudit({ ...release, stdout })).toThrow();
 });
 
+test('a registry tag is not a vulnerable version range even when Bun treats it as a wildcard', () => {
+  for (const vulnerable_versions of ['x-next', 'x64', '  ', '1.2.3 ||']) {
+    const stdout = JSON.stringify({ tool: [{ ...audit.tool[0], vulnerable_versions }] });
+    expect(() => inspectDependencyAudit({ ...releaseInput(), stdout })).toThrow();
+  }
+});
+
 test('an empty, broken or unsupported production tree proves nothing even for a clean candidate', () => {
   for (const bad of [
     '',

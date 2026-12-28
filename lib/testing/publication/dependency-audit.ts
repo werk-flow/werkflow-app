@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import ts from 'typescript';
 import { z } from 'zod';
 import { readLimitedText } from '../../http/response-body';
@@ -190,6 +191,28 @@ export async function firstAuditAnswer(
   return undefined;
 }
 
+const load = createRequire(import.meta.url);
+
+/** Bun treats registry tags as wildcards. Next's bundled semver rejects unrecognized ranges. */
+export function satisfiesReleaseRange(installed: string, range: string): boolean {
+  const semver: unknown = load('next/dist/compiled/semver');
+  if (
+    !semver ||
+    typeof semver !== 'object' ||
+    !('satisfies' in semver) ||
+    typeof semver.satisfies !== 'function'
+  )
+    throw new Error('Missing semver parser');
+  return range.split('||').every((part) => part.trim()) && semver.satisfies(installed, range) === true;
+}
+
+function advisoryMatches(installed: string, range: string, release: boolean): boolean {
+  const matches = Bun.semver.satisfies(installed, range);
+  if (release && matches !== satisfiesReleaseRange(installed, range))
+    throw new Error('Inconsistent advisory range');
+  return matches;
+}
+
 export function inspectDependencyAudit(input: {
   stdout: string;
   exitCode: number;
@@ -234,7 +257,7 @@ export function inspectDependencyAudit(input: {
       )
         throw new Error('Conflicting advisory severity');
       const affected = installed.filter((entry) =>
-        Bun.semver.satisfies(entry.version, advisory.vulnerable_versions),
+        advisoryMatches(entry.version, advisory.vulnerable_versions, input.carriedPaths !== undefined),
       );
       if (!affected.length) throw new Error('Advisory range does not match locked versions');
       for (const entry of affected) {
