@@ -1,5 +1,5 @@
 import { APP_HEADERS, type AppPlatform } from '@werkflow/contracts/app-headers';
-import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema, type FieldSyncMe } from '@werkflow/contracts/me';
+import { FIELD_SYNC_ME_PATH, fieldSyncMeSchema } from '@werkflow/contracts/me';
 import { FORBIDDEN, UPDATE_REQUIRED, type FieldSyncVerdict } from '@werkflow/contracts/outcomes';
 import { z } from '@werkflow/contracts/zod';
 import { parsed, REQUEST_TIMEOUT_MS, type NoAnswer } from '@/session/auth';
@@ -14,8 +14,10 @@ export type Answer<T> =
 /** With the refusal of this version of the app that stood when the answered request left. */
 type Asked<T> = Exclude<Answer<T>, { kind: 'ok' }> | { kind: 'ok'; value: T; refusal: symbol | null };
 
-/** `replaced`: a newer tap took the place of this choice. */
-export type ChoiceResult = 'chosen' | 'replaced' | NoAnswer;
+/** `stayed`: the person cancelled. `replaced`: a newer tap took the place of this choice. */
+export type ChoiceResult = 'chosen' | 'replaced' | 'stayed' | NoAnswer;
+
+type Recheck = () => Promise<boolean>;
 
 /** Each request names the app by it, so the server can ask an old version to update. */
 export type RunningApp = { platform: AppPlatform; version: string; build: string };
@@ -27,6 +29,8 @@ type FieldSyncRequest = {
   body?: string;
   /** Starts only while the app is open, also when the app is left during the wait for a new token. */
   onlyOpen?: boolean;
+  /** Invalidate object access immediately, even when the subsequent membership check stalls. */
+  onForbidden?: () => void;
 };
 
 const verdictSchema = z.object({ outcome: z.string(), code: z.string() });
@@ -155,7 +159,10 @@ export function createFieldSyncClient({
       // The server answers the same for one job that is not theirs. This read names no object, so its
       // refusal is about the person.
       if (asked.path === FIELD_SYNC_ME_PATH) session.end(binding, 'forbidden');
-      else await checkAccess();
+      else {
+        asked.onForbidden?.();
+        await checkAccess();
+      }
       if (!session.isLive(binding)) return { kind: 'ended' };
     }
     return answer.status < 500 && answer.verdict
@@ -237,27 +244,44 @@ export function createFieldSyncClient({
    * to an earlier stay in the app is none. The person can go back while the server is asked and choose
    * again: the newest tap wins, also one on the organization they are in, which needs no server.
    */
-  async function chooseOrganization(organizationId: string): Promise<ChoiceResult> {
+  async function chooseOrganization(
+    organizationId: string,
+    before?: (leave: (recheck: Recheck) => void) => Promise<boolean>,
+  ): Promise<ChoiceResult> {
     choices += 1;
     const choice = choices;
     const binding = session.binding();
     if (!binding) return 'failed';
-    if (organizationId === binding.organizationId) return 'chosen';
-    let visit: number | null;
-    let answer: Asked<FieldSyncMe>;
-    do {
-      visit = await opened(binding);
+    // A newer choice replaces this one even when the person cancels at the first question.
+    let recheck: Recheck | undefined;
+    if (before) {
+      const confirmed = await before((check) => {
+        recheck = check;
+      });
       if (choice !== choices) return 'replaced';
-      answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
+      if (!confirmed || !recheck) return 'stayed';
+      if (!session.isLive(binding)) return 'failed';
+    }
+    if (organizationId === binding.organizationId) return 'chosen';
+    for (;;) {
+      const visit = await opened(binding);
+      if (choice !== choices) return 'replaced';
+      const memberships = session.me()?.memberships;
+      const answer = await ask(binding, organizationId, { path: FIELD_SYNC_ME_PATH }, fieldSyncMeSchema);
       if (choice !== choices) return 'replaced';
       if (answer.kind === 'ended') return 'failed';
-    } while (session.visit() !== visit);
-    if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
-    if (answer.value.userId === binding.userId && answer.value.organizationId === organizationId)
+      if (session.visit() !== visit) continue;
+      if (answer.kind !== 'ok') return answer.kind === 'offline' ? 'offline' : 'failed';
+      if (answer.value.userId !== binding.userId || answer.value.organizationId !== organizationId) {
+        // Without the membership the server answers with another organization, and the list is out of date.
+        void checkAccess();
+        return 'failed';
+      }
+      if (recheck && (!(await recheck()) || choice !== choices)) return 'replaced';
+      // A refresh during the request or the final count may have removed the destination.
+      if (session.visit() !== visit || session.me()?.memberships !== memberships) continue;
       return session.choose(binding, answer.value, answer.refusal) ? 'chosen' : 'failed';
-    // Without the membership the server answers with another organization, and the list is out of date.
-    void checkAccess();
-    return 'failed';
+    }
   }
 
   return { request, checkAccess, networkReturned, chooseOrganization };

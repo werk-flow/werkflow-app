@@ -21,12 +21,12 @@
   "tests/golden/support/steps/personnel.ts": 9,
   "tests/golden/support/steps/qualifications.ts": 17,
   "tests/golden/support/steps/requests.ts": 17,
-  "tests/golden/support/steps/service.ts": 7,
+  "tests/golden/support/steps/service.ts": 6,
   "tests/golden/support/steps/shared.ts": 5,
   "tests/golden/support/steps/sickness.ts": 1,
   "tests/golden/support/steps/time-clock.ts": 1,
   "tests/golden/support/steps/time-corrections.ts": 1,
   "tests/golden/support/steps/time-entries.ts": 3,
-  "tests/golden/support/steps/time-periods.ts": 2,
+  "tests/golden/support/steps/time-periods.ts": 1,
   "tests/golden/support/steps/work.ts": 2
 }

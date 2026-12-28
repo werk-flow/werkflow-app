@@ -4,8 +4,7 @@ import { useState } from 'react';
 
 import {
   noTemplates,
-  PersonnelRow,
-  PersonnelRows,
+  personnelRuleRows,
   TEMPLATES_GROUP,
 } from '@/components/settings/personnel-settings-parts';
 import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
@@ -239,23 +238,19 @@ function templatesState(
   if (templates.length === 0) return { kind: 'empty', empty: { ...noTemplates(isAdmin), size: 'compact' } };
   return {
     kind: 'ready',
-    content: (
-      <PersonnelRows>
-        {templates.map((template) => (
-          <PersonnelRow
-            key={template.id}
-            title={template.name}
-            status={
-              <StatusPill domain="onboardingTemplate" state={template.state}>
-                {TEMPLATE_STATES[template.state]}
-              </StatusPill>
-            }
-            lines={[
-              `Version ${template.currentVersionNumber}${template.description ? ` · ${template.description}` : ''}`,
-            ]}
-          />
-        ))}
-      </PersonnelRows>
+    content: personnelRuleRows(
+      templates.map((template) => ({
+        id: template.id,
+        title: template.name,
+        status: (
+          <StatusPill domain="onboardingTemplate" state={template.state}>
+            {TEMPLATE_STATES[template.state]}
+          </StatusPill>
+        ),
+        lines: [
+          `Version ${template.currentVersionNumber}${template.description ? ` · ${template.description}` : ''}`,
+        ],
+      })),
     ),
   };
 }

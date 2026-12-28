@@ -62,7 +62,7 @@ Offline, the owner runs `bun scripts/migration/profile-export.ts <export-folder>
 - **Email in URLs.** No URL carries a provider message or email address. The next step reads the address from its page's httpOnly cookie (`lib/auth/address-cookies.ts`), the invite row, or the session.
 - **Page routing.** `proxy.ts` sends sessionless visitors away from every authenticated area; route new ones there. `app/(app)/layout.tsx` rechecks the session and is the authority.
 - **Identity failure.** An incomplete identity check is a failure, never a sign-out or access: pages show the error page, route handlers a private 500 or 503, the auth callback `/auth/unavailable`; the proxy passes on. `lib/auth/identity-errors.ts` classifies; `lib/supabase/session-guard.ts` keeps the session. auth-js retries each renewal about 25 seconds during an outage.
-- **Phone.** The app encrypts tokens and [stored day](phone-store.md), keys only in Keychain or Keystore, deletes both at sign-out and binds requests to person, organization and sign-in. Only Auth's or the server's refusal ends a session. Requests follow no redirect. A sign-out offline or with an ended access token leaves the session at Auth ([architecture](architecture.md#sign-in-and-session)).
+- **Phone.** Keychain or Keystore protects token and [day](phone-store.md) keys. Sign-out deletes tokens and day. A [damaged store](../decisions/0013-native-mobile-app.md#amendment-2026-12-25-leaving-with-unsent-time) keeps the encrypted day and key until manual reset. Requests bind person, organization and sign-in without redirects. Only Auth or server refusal ends access. [Offline or expired-token sign-out](architecture.md#sign-in-and-session) leaves Auth's session.
 - **Redirects.** A return destination goes through `resolveSafeReturnPath` (same-origin path), after sign-in (`?next=`) through `readReturnPath`. An invite code is a UUID before the app echoes it.
 - **Organization.** The cookie and `X-WerkFlow-Organization` are hints; the server selects only a current membership ([0010](../decisions/0010-offline-field-sync-contract.md#amendment-2026-12-03-selecting-an-organization-with-a-request-header)).
 - **Joining.** Join codes are cryptographically random and create only a join request; Admin or Büro approval there creates the membership in one database function.
@@ -105,7 +105,7 @@ A reader cached across requests throws `CachedReadError` on a failed read; the c
 
 ### Supply chain
 
-Releases and dependency changes audit their commit for advisories; other changes and rollbacks don't. Nightly and look-ahead audit `main` on `CI alert: dependency advisories`. An unknown finding, silent registry, or expired, outgrown or changed-tree exception fails. Workflows pin outside actions to commit SHA and release.
+Releases, full runs and dependency changes audit dependencies. Nightly and look-ahead update `CI alert: dependency advisories`. Unreviewed findings, registry silence and invalid exceptions fail. Only releases may [carry](../decisions/0012-pull-requests-ci-and-releases.md#amendment-2026-12-28-release-fixes-when-production-already-has-the-advisory) production's exact package version and advisory without new runtime use. Pin outside actions by SHA and release.
 
 `bunfig.toml` gates release age, `dependency-reasons.json` new dependencies.
 

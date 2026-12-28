@@ -6,9 +6,11 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
+import { createStandInCorrections, OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
+import { documentsOf, packOf } from './stand-in-packs';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
+// of the person, their day, their clock and their own time, and its record of their time, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -33,6 +35,7 @@ type Refusal = { status: number; verdict: FieldSyncVerdict };
 
 const UNAUTHENTICATED: Refusal = { status: 401, verdict: { outcome: 'retry', code: 'unauthenticated' } };
 
+const HAS_OWN_TIME = 'zeiten';
 const ANSWERS: Record<string, Answers> = {
   /** Everything works. */
   monteur: () => 'person',
@@ -50,6 +53,8 @@ const ANSWERS: Record<string, Answers> = {
   zweibetriebe: ({ connected }) => (connected ? 'person' : 'cut'),
   /** Something in front of the server sends the app elsewhere, once. */
   umleitung: ({ asked }) => (asked === 1 ? 'redirect' : 'person'),
+  /** Has recorded time and a Zeitkonto. Everybody else has none. Without signal while the flow says so. */
+  [HAS_OWN_TIME]: ({ connected }) => (connected ? 'person' : 'cut'),
 };
 /** This person's sign-in reaches no server. */
 const OFFLINE = 'offline';
@@ -61,15 +66,19 @@ const nameOf = (email: string): string => email.split('@')[0] ?? '';
 const HAUSTECHNIK = '10000000-0000-4000-8000-000000000001';
 const BAEDER = '20000000-0000-4000-8000-000000000002';
 /** Who has jobs today, and in which organization. Everybody else has none. */
-const JOBS_OF: Record<string, string> = { funkloch: HAUSTECHNIK, zweibetriebe: HAUSTECHNIK };
+const JOBS_OF: Record<string, string> = {
+  funkloch: HAUSTECHNIK,
+  zweibetriebe: HAUSTECHNIK,
+  [HAS_OWN_TIME]: HAUSTECHNIK,
+};
 
 /** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
 export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
-/** Two jobs with three visits. */
+/** Two jobs with three visits. Only the first has an address and a number, so only it leads to the maps and the phone. */
 const JOBS = [
-  { title: 'Heizung warten', hours: [7, 13] },
-  { title: 'Waschbecken tauschen', hours: [10] },
-].map(({ title, hours }, index) => ({
+  { title: 'Heizung warten', hours: [7, 13], phone: '030 23125 012', address: 'Ahornweg 7, 34117 Kassel' },
+  { title: 'Waschbecken tauschen', hours: [10], phone: null, address: null },
+].map(({ title, hours, phone, address }, index) => ({
   jobId: `c0000000-0000-4000-8000-00000000000${index + 1}`,
   jobNumber: `AUF-2026-${index + 1}`,
   title,
@@ -80,9 +89,9 @@ const JOBS = [
     endAt: new Date(Date.UTC(2026, 11, 23, hour + 1)).toISOString(),
   })),
   customerName: STORED_CUSTOMER,
-  customerPhone: null,
+  customerPhone: phone,
   siteName: null,
-  siteAddress: null,
+  siteAddress: address,
   accessNotes: null,
   contactName: null,
   contactRole: null,
@@ -125,7 +134,11 @@ const FIELD_SYNC_PATHS: readonly string[] = [
   FIELD_SYNC_TODAY_PATH,
   FIELD_SYNC_CLOCK_PATH,
   FIELD_SYNC_OPERATIONS_PATH,
+  OWN_TIME_PATH,
 ];
+
+/** `/api/field-sync/v1/jobs/<id>` and the documents below it. */
+const JOB_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)(\/documents)?$/;
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
 const refreshSchema = z.object({ refresh_token: z.string() });
@@ -152,6 +165,7 @@ type SignedIn = {
   tokens: number;
   /** Clocked out after each sign-in, so no flow starts with the time of the one before. */
   clocks: Map<string, ReturnType<typeof createStandInClock>>;
+  corrections: ReturnType<typeof createStandInCorrections>;
 };
 const titleOf = (id: string): string => JOBS.find(({ jobId }) => jobId === id)?.title ?? 'Auftrag';
 
@@ -171,6 +185,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   let refuses = false;
   /** Whether the server no longer answers this version of the app. */
   let outdated = false;
+  /** Whether each job was taken from its person since the day was read. */
+  let revoked = false;
+  /** How often a phone asked for documents. */
+  let documentsAsked = 0;
   /** Who signed in last. */
   let latest: SignedIn | undefined;
 
@@ -197,12 +215,19 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!Object.hasOwn(ANSWERS, name) || password !== PASSWORD)
       return json(response, 400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
     const id = crypto.randomUUID();
-    const session: SignedIn = { name, asked: 0, tokens: 0, clocks: new Map() };
+    const session: SignedIn = {
+      name,
+      asked: 0,
+      tokens: 0,
+      clocks: new Map(),
+      corrections: createStandInCorrections(),
+    };
     sessions.set(id, session);
     latest = session;
-    // Both belong to the flow that asked for them, and the flows run in any order.
+    // They belong to the flow that asked for them, and the flows run in any order.
     refuses = false;
     outdated = false;
+    revoked = false;
     grant(response, id, session);
   }
   async function refresh(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -211,6 +236,22 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
     if (!session || session.name === 'beendet')
       return json(response, 400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
     grant(response, id, session);
+  }
+  /** One of the person's jobs of today, or its documents. As the server does, any other job is `forbidden`. */
+  function answerJob(
+    path: string,
+    response: ServerResponse,
+    owner: ReturnType<typeof meOf>,
+    name: string,
+  ): void {
+    const [, id, documents] = JOB_PATH.exec(path) ?? [];
+    const jobs = JOBS_OF[name] === owner.organizationId && !revoked ? JOBS : [];
+    const job = jobs.find(({ jobId }) => jobId === id);
+    if (!job) return json(response, 403, FORBIDDEN);
+    const full = job === JOBS[0];
+    if (!documents) return json(response, 200, packOf(job, owner, full));
+    documentsAsked += 1;
+    json(response, 200, documentsOf(`http://localhost:${port}`, full));
   }
   async function answer(path: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
     // As the server does: before it looks at the person, and never to a request that names no version.
@@ -228,14 +269,24 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
         const { userId, organizationId } = meOf(session.name, organization);
         const clock = session.clocks.get(organizationId) ?? createStandInClock(titleOf);
         session.clocks.set(organizationId, clock);
+        if (path === FIELD_SYNC_CLOCK_PATH)
+          return json(response, 200, clock.read({ userId, organizationId }));
+        const body = await bodyOf(request);
+        return json(response, 200, session.corrections.take(body, refuses) ?? clock.take(body, refuses));
+      }
+      if (path === OWN_TIME_PATH) {
+        const { userId, organizationId } = meOf(session.name, organization);
+        const jobs = JOBS.map(({ jobId: id, jobNumber, title }) => ({ id, jobNumber, title }));
+        const own = session.name === HAS_OWN_TIME ? jobs : null;
+        const { searchParams } = new URL(request.url ?? '/', 'http://localhost');
         return json(
           response,
           200,
-          path === FIELD_SYNC_CLOCK_PATH
-            ? clock.read({ userId, organizationId })
-            : clock.take(await bodyOf(request), refuses),
+          standInOwnTime({ userId, organizationId }, searchParams, own, session.corrections),
         );
       }
+      if (JOB_PATH.test(path))
+        return answerJob(path, response, meOf(session.name, organization), session.name);
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }
     if (given === 'cut') return void request.socket.destroy();
@@ -256,15 +307,21 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       );
     });
     const answered = async (): Promise<void> => {
-      if (FIELD_SYNC_PATHS.includes(pathname)) return answer(pathname, request, response);
+      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname))
+        return answer(pathname, request, response);
       if (pathname === '/auth/v1/logout') return void response.writeHead(204).end();
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
+        if (searchParams.get('changeTravel') === 'true') latest?.corrections.changeTravel();
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';
+        revoked = searchParams.get('revoked') === 'true';
         return json(response, 200, {});
       }
+      if (pathname === '/stand-in/documents') return json(response, 200, { asked: documentsAsked });
+      if (pathname === '/stand-in/document')
+        return void response.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Schaltplan</p>');
       if (pathname === '/stand-in/time') {
         let recorded = 0;
         for (const clock of latest?.clocks.values() ?? []) recorded += clock.recorded();

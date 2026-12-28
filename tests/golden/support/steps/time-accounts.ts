@@ -6,7 +6,7 @@ import { TIME_AREA_HEADER } from './time-area';
 
 /** Copy of the time rules and time accounts (P1-23). */
 export const TIME_ACCOUNT_COPY = {
-  policyForm: 'Zeitregel anlegen',
+  policyForm: 'Arbeitszeitregel',
   policyName: 'Name',
   policyValidFrom: SHARED_COPY.field.validFrom,
   confirmDefaultPolicy: 'Standardversion bestätigen',
@@ -24,7 +24,7 @@ export const TIME_ACCOUNT_COPY = {
   adjustmentReason: SHARED_COPY.field.reason,
   adjustmentKind: 'Korrektur',
   reject: 'Ablehnen',
-  monthlyCloses: 'Monatsabschlüsse',
+  movements: 'Kontobewegungen',
 } as const;
 
 /** The label of one policy version in the assignment buttons and the policy list. */
@@ -133,12 +133,17 @@ export async function assignTimePolicy(
   input: { policyLabel: string; validFrom: string },
 ): Promise<void> {
   const dateName = `Regel gültig ab für ${employeeName}`;
-  // One table row per person; its fields join the row's form by the form attribute.
-  const row = confirmed(settings.getByRole('row')).filter({
-    has: settings.page().getByRole('group', { name: dateName }),
-  });
-  await typeIntoDatePicker(row, dateName, datePickerDigits(input.validFrom));
-  await row.getByRole('button', { name: input.policyLabel }).click();
+  await employeeRuleButton(settings, employeeName).click();
+  const dialog = settings
+    .page()
+    .getByRole('dialog', { name: 'Regel ändern', exact: true })
+    .filter({ has: settings.page().getByRole('group', { name: dateName, exact: true }) });
+  await typeIntoDatePicker(dialog, dateName, datePickerDigits(input.validFrom));
+  await dialog.getByRole('button', { name: input.policyLabel }).click();
+}
+
+export function employeeRuleButton(settings: Locator, employeeName: string): Locator {
+  return confirmed(settings.getByRole('button', { name: `Regel ändern für ${employeeName}`, exact: true }));
 }
 
 /** Requests a manual adjustment of one person's time account in its open dialog. */
@@ -170,7 +175,7 @@ export async function rejectTimeAccountAdjustment(
 /** The headings of the employee's own time account page. */
 export function timeAccountHeadings(page: Page): { account: Locator; monthlyCloses: Locator } {
   return {
-    account: page.getByRole('heading', { name: TIME_AREA_HEADER.subpageHeading }),
-    monthlyCloses: page.getByRole('heading', { name: TIME_ACCOUNT_COPY.monthlyCloses }),
+    account: page.getByRole('heading', { name: TIME_ACCOUNT_COPY.movements, exact: true }),
+    monthlyCloses: page.getByRole('heading', { name: TIME_AREA_HEADER.subpageHeading, exact: true }),
   };
 }

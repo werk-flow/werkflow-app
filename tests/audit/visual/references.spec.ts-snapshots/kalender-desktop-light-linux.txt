@@ -41,6 +41,11 @@ Heute
 Team:
 Alle
 Filter
+Geplant
+In Ausführung
+Wartet
+Abwesend
+Konflikt
 Mitarbeiter
 Mo
 12.01.
@@ -61,111 +66,39 @@ Ohne Team
 4
 JB
 Jonas Becker
-Handwerker/in
 24,5/56 Std.
 24,5 von 56 Std. geplant
-3,5 h
-/ 8 h
-8 h
-/ 8 h
-8 h
-/ 8 h
-5 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 Abluft der Backstube prüfen
-08:00 · 3,5 h
-A-2026-0102
-Bäckerei Sommer GmbH · Marktplatz 3, 71634 Ludwigsburg
-nicht gesendet
+Bäckerei Sommer GmbH, Marktplatz 3, 71634 Ludwigsburg
+08:00–08:00
 Heizungsverteilung Haus B erneuern
-A-2026-0201
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
-nicht gesendet
+Wohnungsbaugenossenschaft Neckartal eG, Uferweg 12, 70190 Stuttgart
+ganztägig
 Strangsanierung Trinkwasser Haus A
-08:00 · 5 h
-A-2026-0202
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
-nicht gesendet
+Wohnungsbaugenossenschaft Neckartal eG, Uferweg 12, 70190 Stuttgart
+08:00–08:00
 KS
 Kevin Schmid
-Handwerker/in
 23/56 Std.
 23 von 56 Std. geplant
-2,5 h
-/ 8 h
-8 h
-/ 8 h
-8 h
-/ 8 h
-2,5 h
-/ 8 h
-2 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 Gastherme warten und Abgasmessung
-08:00 · 2,5 h
-A-2026-0101
-Familie Hoffmann · Lindenstraße 4, 71032 Böblingen
-nicht gesendet
+Familie Hoffmann, Lindenstraße 4, 71032 Böblingen
+08:00–08:00
 Heizungsverteilung Haus B erneuern
-A-2026-0201
-Wohnungsbaugenossenschaft Neckartal eG · Uferweg 12, 70190 Stuttgart
-nicht gesendet
+Wohnungsbaugenossenschaft Neckartal eG, Uferweg 12, 70190 Stuttgart
+ganztägig
 Waschtisch im Behandlungsraum tauschen
-08:00 · 2,5 h
-A-2026-0103
-Praxis Dr. Wolf · Königstraße 28, 70173 Stuttgart
-nicht gesendet
+Praxis Dr. Wolf, Königstraße 28, 70173 Stuttgart
+08:00–08:00
 Abluft der Backstube prüfen
-08:00 · 2 h
-A-2026-0102
-Bäckerei Sommer GmbH · Marktplatz 3, 71634 Ludwigsburg
-nicht gesendet
+Bäckerei Sommer GmbH, Marktplatz 3, 71634 Ludwigsburg
+08:00–08:00
 MK
 Martin Krämer
-Admin
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 SV
 Sabine Vogel
-Büro
 0/56 Std.
 0 von 56 Std. geplant
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
-0 h
-/ 8 h
 Nicht eingestempelt

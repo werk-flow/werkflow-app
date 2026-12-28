@@ -119,6 +119,7 @@ test('the phone keeps the basket in reach and shows the order number on one line
     '/inventar/warenkoerbe/basket',
   );
   await expect(orders.getByText('Lager Nord', { exact: true })).toBeVisible();
+  await expect(orders.getByText('Bestellung unklar', { exact: true })).toBeVisible();
   await orders.getByRole('button', { name: 'Filter 1', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Filter' });
   await expect(sheet.getByRole('radio', { name: 'Storniert' })).toBeChecked();

@@ -27,7 +27,7 @@ async function counted() {
 
 async function refused(
   ids: string[],
-  edits: [string, string | { entryType: 'break_start' }][],
+  edits: [string, string | { entryType: 'break_start' } | { entryType: 'clock_out'; jobId: null }][],
   reason = 'block_changes_other_time',
   breaks: Pick<Parameters<typeof save>[1], 'removedIds' | 'addedBreaks'> = {},
 ) {
@@ -43,6 +43,26 @@ async function refused(
   assert.deepEqual(rowsOf('time_entries'), rows);
   assert.deepEqual(await counted(), before);
 }
+
+// Removing an earlier break cannot turn a running break's start into a clock-out.
+begin();
+goTo('12:30');
+const firstStart = enter('clock_in', '08:00', jobId);
+const pauseStart = enter('break_start', '09:00');
+const pauseEnd = enter('break_end', '09:15', jobId);
+const earlier = [pauseStart, pauseEnd];
+const running = enter('break_start', '12:00');
+const blockWithBreak = [firstStart, ...earlier, running];
+const close = { entryType: 'clock_out', jobId: null } as const;
+await refused(blockWithBreak, [[running, close]], 'invalid_input', { removedIds: earlier });
+// The earlier break ends inside the block, even when both breaks are removed.
+await refused(blockWithBreak, [[pauseEnd, close]], 'invalid_input', { removedIds: [pauseStart, running] });
+
+// An existing clock-out can still move while the earlier break is removed.
+const finish = enter('clock_out', '12:15');
+const changes = [{ id: finish, entryType: 'clock_out' as const, timestamp: at('12:20') }];
+assert.equal(await save([...blockWithBreak, finish], { changes, removedIds: earlier }), 'saved');
+assert.equal(rowsOf('time_entries').find(({ id }) => id === finish)?.timestamp, at('12:20'));
 
 for (const remove of [true, false]) {
   begin();
@@ -88,7 +108,7 @@ for (const trailing of [true, false]) {
   await refused([start, end], [[end, '08:00']]);
   if (trailing) {
     // No other minutes change when the last clock-out turns into an open break.
-    await refused([start, end], [[end, { entryType: 'break_start' }]]);
+    await refused([start, end], [[end, { entryType: 'break_start' }]], 'invalid_input');
   } else {
     await refused([start, end], [[start, '05:00']], 'block_changes_other_time');
     assert.equal(await save([start, end], { changes: [{ id: end, timestamp: at('12:15') }] }), 'saved');
@@ -151,10 +171,14 @@ begin();
 enter('clock_in', '20:00', jobId);
 const evening = work('22:00', '23:00', otherJobId);
 enter('clock_out', '26:00');
-await refused(evening, [
-  [evening[0], '08:00'],
-  [evening[1], '09:00'],
-]);
+// The clock-out after midnight ends no time of the day before, so the first start gains nothing.
+const beforeEvening = await counted();
+const morning = [
+  { id: evening[0], timestamp: at('08:00') },
+  { id: evening[1], timestamp: at('09:00') },
+];
+assert.equal(await save(evening, { changes: morning }), 'saved');
+assert.deepEqual(await counted(), beforeEvening);
 
 // Draw a day containing an earlier, possibly unfinished shift or a shared break.
 // Pair the other starts ourselves, by their next mark. The oracle reads only stored rows.

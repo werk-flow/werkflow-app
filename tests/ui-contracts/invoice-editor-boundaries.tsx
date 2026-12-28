@@ -6,14 +6,13 @@ import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-set
 import { OrganizationProvider } from '@/components/organization/organization-context';
 import { CreateInvoiceButton } from '@/components/rechnungen/create-invoice-button';
 import { InvoiceDeliverySection, useInvoiceSend } from '@/components/rechnungen/invoice-delivery';
-import type { InvoiceDeliveryState } from '@/lib/invoices/delivery-defaults';
 import { InvoiceEditor } from '@/components/rechnungen/invoice-editor';
 import { InvoiceRecord } from '@/components/rechnungen/invoice-record';
 import { InvoiceRows } from '@/components/rechnungen/invoices-list';
-import { InvoiceNumberSeriesSettings } from '@/components/settings/invoice-number-series';
+import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { DeliveryEntry, DeliveryList } from '@/lib/delivery/delivery-types';
-import type { InvoiceNumbering } from '@/lib/invoices/settings';
+import type { InvoiceNumbering, InvoiceSettings } from '@/lib/invoices/settings';
 import type { InvoiceDetail, InvoiceListEntry } from '@/lib/invoices/types';
 import { CalendarOrganizationContext } from './calendar-service-boundaries';
 
@@ -31,6 +30,10 @@ declare global {
     uiContractInvoiceSeriesAdded: (() => void) | null;
     /** Renders the settings page again as read with these series or kinds. */
     uiContractInvoiceNumbering: ((change: Partial<InvoiceNumbering>) => void) | null;
+    /** Renders the settings page again as read with these terms, version or release. */
+    uiContractInvoiceSettings: ((change: Partial<InvoiceSettings>) => void) | null;
+    /** Renders it again after a refresh whose read failed, or worked again; `from` opens the page anew. */
+    uiContractInvoiceReadFails: ((failed: boolean, from?: string) => void) | null;
     /** Renders the settings page for Büro, who reads it. */
     uiContractInvoiceSettingsAsOffice: (() => void) | null;
     /** Puts the page's loading view in its place, as the route shows it before the page. */
@@ -125,6 +128,14 @@ const NUMBERING: InvoiceNumbering = {
   numberYear: 2037,
 };
 
+const TERMS: InvoiceSettings = {
+  version: 3,
+  paymentDueDays: 14,
+  discountDays: null,
+  discountBasisPoints: null,
+  releaseRequired: false,
+};
+
 export function InvoiceEditorContractFixture(): React.JSX.Element {
   const [invoice, setInvoice] = useState(DRAFT);
   useEffect(() => {
@@ -150,6 +161,8 @@ export function InvoiceEditorContractFixture(): React.JSX.Element {
               invoice={invoice}
               title="Rechnung RE-2037-001"
               cancelModes={[]}
+              phone={null}
+              payments={answeredRead(null)}
               deliveries={null}
             />
           )}
@@ -216,9 +229,17 @@ export function InvoiceListContractFixture(): React.JSX.Element {
 export function InvoiceSettingsContractFixture(): React.JSX.Element {
   const [numbering, setNumbering] = useState(NUMBERING);
   const [loading, setLoading] = useState(false);
+  const [settings, setSettings] = useState(TERMS);
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState('');
   const [canEdit, setCanEdit] = useState(true);
   useEffect(() => {
     window.uiContractInvoiceNumbering = (change) => setNumbering((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceSettings = (change) => setSettings((current) => ({ ...current, ...change }));
+    window.uiContractInvoiceReadFails = (next, from = '') => {
+      setFailed(next);
+      setOpened(from);
+    };
     window.uiContractInvoiceSettingsAsOffice = () => setCanEdit(false);
     window.uiContractInvoiceSettingsLoading = () => setLoading(true);
     window.uiContractInvoiceSettingsNewYear = () =>
@@ -247,7 +268,6 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
   }, []);
   return (
     <BannerProvider>
-      {/* The kind card's placeholder asks for the caller's role while its part loads. */}
       <OrganizationProvider
         initialMemberships={[
           {
@@ -264,11 +284,12 @@ export function InvoiceSettingsContractFixture(): React.JSX.Element {
         <main>
           <h1>Komponentenverträge</h1>
           {loading ? (
-            <InvoiceSettingsSkeleton canEdit={canEdit} />
+            <InvoiceSettingsSkeleton />
           ) : (
-            <InvoiceNumberSeriesSettings
+            <InvoiceSettingsPage
+              key={opened}
               organizationId={ORGANIZATION_ID}
-              numbering={numbering}
+              read={failed ? null : { ...settings, numbering }}
               canEdit={canEdit}
             />
           )}
@@ -339,7 +360,7 @@ export const DELIVERIES: DeliveryList = {
 };
 
 /** The page's delivery read once it has answered. React reads such a promise without waiting, on the server too. */
-export function answeredDeliveries(state: InvoiceDeliveryState): Promise<InvoiceDeliveryState> {
+export function answeredRead<T>(state: T): Promise<T> {
   return Object.assign(Promise.resolve(state), { status: 'fulfilled', value: state });
 }
 
@@ -354,7 +375,7 @@ export function InvoiceDeliveriesContractFixture({
   const invoiceId = '96000000-0000-4000-8000-000000000001';
   const send = useInvoiceSend(invoiceId);
   const deliveries = useMemo(
-    () => answeredDeliveries({ list, sendMode: cancelled ? null : 'email' }),
+    () => answeredRead({ list, sendMode: cancelled ? null : 'email' } as const),
     [list, cancelled],
   );
   return (

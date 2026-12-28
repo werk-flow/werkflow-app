@@ -1,24 +1,29 @@
 'use client';
 
+import {
+  POLICY_DESCRIPTION,
+  POLICY_NAME,
+  POLICY_DATE,
+} from '@/components/zeiterfassung/time-account-settings-copy';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { AreaFormGroup } from '@/components/shared/area-form';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-body';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
-import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
+import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
 import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-form';
 import { createStarterTimePolicy, submitTimeAccountAdjustment } from '@/lib/time-accounts/actions';
 import { adjustmentHoursError } from '@/lib/time-accounts/balance-input';
 import { startDateHint } from '@/lib/time-accounts/opening-dates';
-import { formatMinutes } from '@/lib/time-accounts/presentation';
+import { ADJUSTMENT_KIND_LABELS, formatMinutes } from '@/lib/time-accounts/presentation';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
 
 /** Confirms the default policy version or creates an exception policy, from the proposed start date on. */
-export function StarterTimePolicyForm({ startDate }: { startDate: string }) {
-  const { handleSubmit, handleKeyDown, isPending, pendingValue, error } = useTimeAccountForm({
+export function StarterTimePolicyForm({ startDate, children }: { startDate: string; children: ReactNode }) {
+  const { handleSubmit, clearError, isPending, pendingValue, error } = useTimeAccountForm({
     action: 'createPolicy',
     serverAction: createStarterTimePolicy,
     fallback: 'policy_save_failed',
@@ -27,51 +32,75 @@ export function StarterTimePolicyForm({ startDate }: { startDate: string }) {
         ? 'Die Ausnahmeregel ist angelegt.'
         : 'Die Standardversion ist gespeichert.',
   });
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const nameId = 'time-policy-name';
+  const dateId = 'time-policy-effective-from';
+  const edit = (id: string) => setErrors((previous) => ({ ...previous, [id]: undefined }));
   return (
-    <form onSubmit={handleSubmit} className="space-y-2" aria-label="Zeitregel anlegen">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Name" htmlFor="time-policy-name" required>
-          <Input name="name" defaultValue="Standard-Arbeitszeit" onKeyDown={handleKeyDown} required />
-        </Field>
-        <Field label="Gültig ab" htmlFor="time-policy-effective-from" required>
-          <TimeAccountDateField name="effectiveFrom" initialValue={startDate} ariaLabel="Gültig ab" />
-        </Field>
-        <div className="flex flex-wrap gap-2">
-          <TimeAccountSubmitButton
-            name="policyKind"
-            value="default"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Standardversion wird gespeichert"
-          >
-            Standardversion bestätigen
-          </TimeAccountSubmitButton>
-          <TimeAccountSubmitButton
-            name="policyKind"
-            value="exception"
-            variant="outline"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Ausnahmeregel wird angelegt"
-          >
-            Neue Ausnahmeregel anlegen
-          </TimeAccountSubmitButton>
-        </div>
-      </div>
-      <p className="text-xs text-muted-foreground">{startDateHint(startDate)}</p>
-      <ErrorText>{error}</ErrorText>
-    </form>
+    <AreaFormGroup
+      title="Arbeitszeitregel"
+      description={POLICY_DESCRIPTION}
+      state={{
+        kind: 'ready',
+        error,
+        onSubmit: async (event) => {
+          const data = new FormData(event.currentTarget);
+          const next = {
+            [nameId]: String(data.get('name') ?? '').trim()
+              ? undefined
+              : getTimeAccountFailureMessage('createPolicy', 'invalid_policy_name'),
+            [dateId]: data.get('effectiveFrom') ? undefined : 'Bitte wähle ein gültiges Datum.',
+          };
+          setErrors(next);
+          if (focusFirstInvalidField(next)) return clearError();
+          await handleSubmit(event);
+        },
+        submit: {
+          label: 'Zeitregel anlegen',
+          name: 'policyKind',
+          pending: isPending,
+          pendingValue,
+          choices: [
+            { label: 'Standardversion bestätigen', value: 'default' },
+            { label: 'Neue Ausnahmeregel anlegen', value: 'exception' },
+          ],
+        },
+        sections: [
+          {
+            fields: (
+              <>
+                {children}
+                <FormPair>
+                  <Field density="form" label={POLICY_NAME} htmlFor={nameId} required error={errors[nameId]}>
+                    <Input name="name" defaultValue="Standard-Arbeitszeit" onChange={() => edit(nameId)} />
+                  </Field>
+                  <Field
+                    density="form"
+                    label={POLICY_DATE}
+                    htmlFor={dateId}
+                    required
+                    description={startDateHint(startDate)}
+                    error={errors[dateId]}
+                  >
+                    <TimeAccountDateField
+                      id={dateId}
+                      name="effectiveFrom"
+                      initialValue={startDate}
+                      ariaLabel={POLICY_DATE}
+                      onPick={() => edit(dateId)}
+                    />
+                  </Field>
+                </FormPair>
+              </>
+            ),
+          },
+        ],
+      }}
+    />
   );
 }
 
 type Account = TimeAccountSettingsData['accounts'][number];
-
-/** The kinds a balance changes by, as the dialog offers them and an open request names its own. */
-export const ADJUSTMENT_KIND_LABELS = {
-  manual_adjustment: 'Korrektur',
-  expiry: 'Verfall',
-  payout: 'Auszahlung',
-} as const satisfies Record<TimeAccountSettingsData['pendingAdjustments'][number]['kind'], string>;
 
 type AdjustmentKey = 'hours' | 'date' | 'reason';
 

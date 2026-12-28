@@ -1,3 +1,4 @@
+import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
 import type { AuthUrlFixtureName } from './auth-url-boundaries';
@@ -20,6 +21,7 @@ type LifecycleBoundaryState = {
   /** Resolves when the choice reads that start meanwhile may answer. */
   predecessorsHeld?: Promise<void>;
   failPredecessors?: boolean;
+  failDispatch?: boolean;
 };
 
 declare global {
@@ -46,6 +48,7 @@ declare global {
       | 'foundation'
       | 'drift-measures'
       | 'drift-layouts'
+      | 'comparison'
       | 'chat-page'
       | 'entry-form'
       | 'form-page'
@@ -77,7 +80,10 @@ declare global {
       | 'calendar'
       | 'options'
       | 'list-navigation'
+      | 'other-list-toolbars'
+      | 'job-list-filters'
       | 'document-rows'
+      | 'document-drop-targets'
       | 'document-work-context'
       | 'document-search'
       | 'document-links'
@@ -134,6 +140,8 @@ declare global {
       | 'offer-work-link'
       | 'customer'
       | 'customer-create'
+      | 'customer-work'
+      | 'employee-work'
       | 'customer-menu-edit'
       | 'customer-communication'
       | 'request-capture'
@@ -150,10 +158,12 @@ declare global {
       | 'own-problem-reports'
       | 'support-triage'
       | 'support-queue'
+      | 'incoming-invoices'
       | 'open-items'
       | 'support-filing'
       | 'inventory-refresh'
       | 'inventory-unit'
+      | 'inventory-record-loading'
       | 'inventory-stock-count'
       | 'inventory-employee-stock'
       | 'inventory-employee-loading'
@@ -179,6 +189,7 @@ declare global {
       | 'work-invoice-from-remaining'
       | 'charging-basis'
       | 'offers'
+      | 'offer-list'
       | 'invoice-editor'
       | 'invoice-settings'
       | 'invoice-list'
@@ -196,6 +207,8 @@ declare global {
       | 'maintenance-follow-up'
       | 'maintenance-create'
       | 'maintenance-settings'
+      | 'profile-settings'
+      | 'time-settings'
       | 'personnel-settings'
       | 'service-report-delivery'
       | 'offer-delivery'
@@ -340,3 +353,33 @@ export const searchWorkPredecessors = unexpectedLifecycleAction;
 export const setDeclaredWorkDependencyState = unexpectedLifecycleAction;
 export const setWorkBlockerResolved = unexpectedLifecycleAction;
 export const unparkWorkTarget = unexpectedLifecycleAction;
+
+export function contractDispatchCards(): JobDispatchDetails[] {
+  const visit: JobDispatchDetails = {
+    dispatchId: 'visit',
+    revisionNumber: 1,
+    startAt: null,
+    endAt: null,
+    startDate: '2001-01-05',
+    locationText: null,
+    note: null,
+    committedToCustomer: false,
+    committedWindowText: null,
+    myState: 'ausstehend',
+    myOpenChallengeReason: null,
+  };
+  const state = window.uiContractFieldTabs;
+  if (!state) return [];
+  switch (state) {
+    case 'pending':
+      return [visit];
+    case 'changed':
+      return [{ ...visit, revisionNumber: 2 }];
+    case 'two-pending':
+      return [visit, { ...visit, dispatchId: 'next-visit', startDate: '2001-01-06' }];
+    case 'dispatch-error':
+    case 'empty':
+    case true:
+      return [];
+  }
+}

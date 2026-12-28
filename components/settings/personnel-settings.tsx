@@ -50,8 +50,9 @@ function OrganizationPersonnelSettings({
   responsibilities,
 }: Omit<PersonnelSettingsProps, 'organizationId'>) {
   const isAdmin = canAdminister(role);
-  // The last read stays mounted through a failed refresh, and an open dialog keeps its draft.
+  // Each last read stays mounted through a failed refresh, and an open dialog keeps its draft.
   const { shown, stale } = useGroupRead(responsibilities);
+  const list = useGroupRead(templates);
   const rules = shown ? (
     <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
       <ResponsibilitySettings data={shown} stale={stale} />
@@ -70,7 +71,16 @@ function OrganizationPersonnelSettings({
       }
       groups={[
         ...(canDoOfficeWork(role)
-          ? [{ id: 'templates', content: <OnboardingTemplates templates={templates} isAdmin={isAdmin} /> }]
+          ? [
+              {
+                id: 'templates',
+                content: (
+                  <StaleRegion stale={list.stale.stale} onRetry={list.stale.onRetry}>
+                    <OnboardingTemplates templates={list.shown} isAdmin={isAdmin} />
+                  </StaleRegion>
+                ),
+              },
+            ]
           : []),
         { id: 'responsibilities', content: rules },
       ]}

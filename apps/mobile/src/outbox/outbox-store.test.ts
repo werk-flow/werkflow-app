@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createDayStore } from '../store/day-store';
 import { createDeviceStore, type DatabaseParts } from '../store/device-store';
-import { failureOf, todayOf } from '../store/fixtures';
+import { failureOf, keptOf } from '../store/fixtures';
 import { ANNA } from '../session/fixtures';
 import { accepted, anna, annaElsewhere, app, ben, BREAK, clock, newPhone, quiet } from './fixtures';
 import { createOutboxStore } from './outbox-store';
@@ -15,8 +15,17 @@ const sqliteOf = (phone: ReturnType<typeof newPhone>) => {
 /** A phone as part 1 of the store left it: the day alone, schema version 1. */
 async function phoneOfTheFirstVersion() {
   const phone = newPhone();
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
-  sqliteOf(phone).run('DROP TABLE time_events; DROP TABLE time_clocks; PRAGMA user_version = 1');
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
+  const sqlite = sqliteOf(phone);
+  // Every table that a later entry brought.
+  for (const name of sqlite
+    .query<{ name: string }, []>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'day_snapshots'",
+    )
+    .all()
+    .map((table) => table.name))
+    sqlite.run(`DROP TABLE ${name}`);
+  sqlite.run('PRAGMA user_version = 1');
   return phone;
 }
 const dayCount = (phone: ReturnType<typeof newPhone>) =>
@@ -26,7 +35,7 @@ test('the upgrade that brings the outbox keeps the day, and one that breaks off 
   const phone = await phoneOfTheFirstVersion();
   const open = (parts: DatabaseParts) => createOutboxStore(createDeviceStore(parts)).holdsAny();
   phone.database.phone.meddle = (sql) => {
-    if (sql === 'PRAGMA user_version = 2') throw new Error('ended');
+    if (sql.startsWith('PRAGMA user_version = ')) throw new Error('ended');
   };
   expect(await failureOf(open(phone.database.parts))).toEqual(new Error('ended'));
   expect(sqliteOf(phone).query("SELECT name FROM sqlite_master WHERE name LIKE 'time_%'").all()).toEqual([]);
@@ -113,7 +122,7 @@ test('the end of a session wipes the day and never the unsent time', async () =>
   const { phone, server, session, signIn, press, outbox, store, operationsOf } = app();
   server.reply = () => 'cut';
   await signIn('anna');
-  await createDayStore(createDeviceStore(phone.database.parts)).save(todayOf(ANNA));
+  await createDayStore(createDeviceStore(phone.database.parts)).save(keptOf(ANNA));
   await outbox.save(press('end'));
   await quiet();
   const kept = await operationsOf();

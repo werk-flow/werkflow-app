@@ -17,7 +17,7 @@ import {
   DOCUMENT_LIBRARY_VIEWS,
 } from './types';
 
-// A blank folder or target id means "none": the actions treat it like null.
+// A blank folder id means "none": the actions treat it like null.
 const optionalIdSchema = uuidSchema.or(z.literal('')).nullable().optional();
 const nameSchema = z.string().max(500);
 const fileNameSchema = z.string().max(1000);
@@ -67,7 +67,11 @@ export const projectOverviewJobsSchema = z
   .array(z.object({ id: uuidSchema, jobNumber: z.string().max(100).nullable(), title: z.string().max(1000) }))
   .max(2000);
 
-export const createFolderInputSchema = z.object({ name: nameSchema, parentFolderId: optionalIdSchema });
+export const createFolderInputSchema = z.object({
+  name: nameSchema,
+  parentFolderId: optionalIdSchema,
+  expectedOrganizationId: uuidSchema,
+});
 export type CreateFolderInput = z.input<typeof createFolderInputSchema>;
 
 export const renameFolderInputSchema = z.object({ folderId: uuidSchema, name: nameSchema });
@@ -82,25 +86,18 @@ export const copyFolderInputSchema = z.object({
 });
 export type CopyFolderInput = z.input<typeof copyFolderInputSchema>;
 
-const contextTargetIdSchema = uuidSchema.or(z.literal(''));
+// A blank record id would normalize to a library upload without an organization.
+const recordUpload = z.object({ folderId: optionalIdSchema, expectedOrganizationId: uuidSchema.optional() });
 const documentUploadTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('library'), folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('job'), jobId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('project'), projectId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('client'), clientId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('employee'), employeeId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('request'), requestId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({ kind: z.literal('equipment'), equipmentId: contextTargetIdSchema, folderId: optionalIdSchema }),
-  z.object({
-    kind: z.literal('service_case'),
-    serviceCaseId: contextTargetIdSchema,
-    folderId: optionalIdSchema,
-  }),
-  z.object({
-    kind: z.literal('maintenance_coverage'),
-    maintenanceCoverageId: contextTargetIdSchema,
-    folderId: optionalIdSchema,
-  }),
+  z.object({ kind: z.literal('library'), folderId: optionalIdSchema, expectedOrganizationId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('job'), jobId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('project'), projectId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('client'), clientId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('employee'), employeeId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('request'), requestId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('equipment'), equipmentId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('service_case'), serviceCaseId: uuidSchema }),
+  recordUpload.extend({ kind: z.literal('maintenance_coverage'), maintenanceCoverageId: uuidSchema }),
 ]);
 export type ParsedDocumentUploadTarget = z.output<typeof documentUploadTargetSchema>;
 
@@ -170,7 +167,7 @@ export const updateDocumentLinksInputSchema = z.object({
   removeLinkIds: idListSchema,
 });
 
-const optionalTargetIdSchema = contextTargetIdSchema.optional();
+const optionalTargetIdSchema = uuidSchema.or(z.literal('')).optional();
 export const linkDocumentsToTargetInputSchema = z.object({
   documentIds: z.array(uuidSchema).max(1000),
   jobId: optionalTargetIdSchema,

@@ -23,6 +23,9 @@ const router = {
     window.listNavigationContract.requests.push(href);
   },
   prefetch(): void {},
+  refresh(): void {
+    window.dispatchEvent(new Event('ui-contract:route-refresh'));
+  },
 };
 declare global {
   interface Window {
@@ -48,6 +51,11 @@ export function usePathname(): string {
 }
 export function useSearchParams(): URLSearchParams {
   const [search, setSearch] = useState(() => window.location.search);
-  useEffect(() => subscribe(() => setSearch(window.location.search)), []);
+  useEffect(() => {
+    const read = (): void => setSearch(window.location.search);
+    // A commit between the first render and this effect found no listener.
+    read();
+    return subscribe(read);
+  }, []);
   return useMemo(() => new URLSearchParams(search), [search]);
 }

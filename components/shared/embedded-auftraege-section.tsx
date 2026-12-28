@@ -1,7 +1,7 @@
 'use client';
 
-import { EmptyState } from '@/components/ui/empty-state';
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { CreateJobDialog } from '@/components/auftraege/forms/create-job-dialog';
@@ -10,6 +10,8 @@ import type { Job, ProjectWithDetails } from '@/lib/jobs/types';
 import type { ClientSelectItem } from '@/components/auftraege/shared/client-select-with-create';
 import type { AuftraegeColumnId } from '@/lib/jobs/auftraege-table-columns';
 import type { OrgMemberOption } from '@/components/auftraege/shared/employee-multi-select';
+import type { ListOwner } from '@/components/auftraege/list/filter-bar-fields';
+import { Section } from '@/components/shared/section';
 import { EmbeddedAuftraegeLists } from '@/components/shared/embedded-auftraege-lists';
 import { useEmbeddedAuftraegeMutations } from '@/components/shared/use-embedded-auftraege-mutations';
 import {
@@ -19,24 +21,25 @@ import {
 } from '@/components/shared/use-embedded-auftraege-state';
 
 interface EmbeddedAuftraegeSectionProps {
+  title: string;
+  /** Stands above the list, such as a part that could not load. */
+  notice?: ReactNode;
   jobs: Job[];
   projects: ProjectWithDetails[];
   clientMap: Record<string, string>;
   jobAssignmentMap?: Record<string, string[]>;
   members: OrgMemberOption[];
   isAdminOrManager: boolean;
-  /** When set, the employee filter shows a locked, read-only field with this label. */
-  lockedEmployeeLabel?: string;
-  /** When set, the client filter shows a locked, read-only field with this label. */
-  lockedClientLabel?: string;
+  /** Whose list this is; the filter then has no field for it. */
+  listOf: ListOwner;
   hideClientColumn?: boolean;
   /** The customer new work starts with, as the page shows it. */
-  defaultClient?: ClientSelectItem;
-  defaultEmployeeIds?: string[];
+  defaultClient?: ClientSelectItem | undefined;
+  defaultEmployeeIds?: string[] | undefined;
   /** Makes the client field in create dialogs read-only. */
-  readOnlyClient?: boolean;
+  readOnlyClient?: boolean | undefined;
   /** When true, project creation is hidden from the create dropdown. */
-  hideProjectCreation?: boolean;
+  hideProjectCreation?: boolean | undefined;
   /** Hide project rows without a listed job. */
   hideEmptyProjects?: boolean;
   emptyTitle: string;
@@ -45,95 +48,70 @@ interface EmbeddedAuftraegeSectionProps {
   visibleColumns: AuftraegeColumnId[];
 }
 
-interface CreateControlsInput {
-  isAdminOrManager: boolean;
-  hideProjectCreation: boolean | undefined;
-  members: OrgMemberOption[];
-  defaultClient: ClientSelectItem | undefined;
-  defaultEmployeeIds: string[] | undefined;
-  readOnlyClient: boolean | undefined;
-  entries: ReturnType<typeof useEmbeddedAuftraegeEntries>;
-  mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>;
-}
-
-/** The list's create button, the empty list's, and their job or project dialog, both only for admin and office. */
-function buildCreateControls({
-  isAdminOrManager,
+/** The job or project dialog of the list. */
+function CreateDialog({
   hideProjectCreation,
-  members,
-  defaultClient,
-  defaultEmployeeIds,
-  readOnlyClient,
   entries,
   mutations,
-}: CreateControlsInput) {
-  const { createDialogOpen, setCreateDialogOpen, jobs } = entries;
-  const { handleJobCreated, handleProjectCreated } = mutations;
-
-  const label = hideProjectCreation ? 'Auftrag erstellen' : 'Erstellen';
-  const createButton = isAdminOrManager ? (
-    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setCreateDialogOpen(true)}>
-      <Plus className="size-3.5" />
-      <span className="sr-only sm:not-sr-only">{label}</span>
-    </Button>
-  ) : null;
-  // An empty list offers the same step in words on every width.
-  const createAction = isAdminOrManager ? (
-    <Button variant="outline" onClick={() => setCreateDialogOpen(true)}>
-      {label}
-    </Button>
-  ) : undefined;
-
-  const createDialogs = isAdminOrManager ? (
-    <>
-      {hideProjectCreation ? (
-        <CreateJobDialog
-          members={members}
-          defaultClient={defaultClient}
-          defaultEmployeeIds={defaultEmployeeIds}
-          readOnlyClient={readOnlyClient}
-          open={createDialogOpen}
-          onOpenChange={setCreateDialogOpen}
-          onJobCreated={handleJobCreated}
-        />
-      ) : (
-        <CreateAuftragProjectDialog
-          members={members}
-          jobs={jobs}
-          defaultClient={defaultClient}
-          defaultEmployeeIds={defaultEmployeeIds}
-          readOnlyClient={readOnlyClient}
-          open={createDialogOpen}
-          onOpenChange={setCreateDialogOpen}
-          onJobCreated={handleJobCreated}
-          onProjectCreated={handleProjectCreated}
-        />
-      )}
-    </>
-  ) : null;
-
-  return { createButton, createAction, createDialogs };
+  ...dialog
+}: Pick<
+  EmbeddedAuftraegeSectionProps,
+  'hideProjectCreation' | 'members' | 'defaultClient' | 'defaultEmployeeIds' | 'readOnlyClient'
+> & {
+  entries: ReturnType<typeof useEmbeddedAuftraegeEntries>;
+  mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>;
+}) {
+  const open = { open: entries.createDialogOpen, onOpenChange: entries.setCreateDialogOpen };
+  if (hideProjectCreation)
+    return <CreateJobDialog {...dialog} {...open} onJobCreated={mutations.handleJobCreated} />;
+  return (
+    <CreateAuftragProjectDialog
+      {...dialog}
+      {...open}
+      jobs={entries.jobs}
+      onJobCreated={mutations.handleJobCreated}
+      onProjectCreated={mutations.handleProjectCreated}
+    />
+  );
 }
 
+/** The heading's step and the empty list's, which stands there instead while no work is unfinished. */
+function createSteps(allowed: boolean, jobsOnly: boolean, create: () => void) {
+  if (!allowed) return { nextStep: { nextStep: 'Aufträge legt das Büro an.' } };
+  const label = jobsOnly ? 'Auftrag erstellen' : 'Erstellen';
+  return {
+    action: { label: 'Erstellen', name: label, icon: Plus, onClick: create },
+    nextStep: {
+      action: (
+        <Button variant="outline" onClick={create}>
+          {label}
+        </Button>
+      ),
+    },
+  };
+}
+
+/** What a row's menu changed, applied to the list at once. */
+const rowChanges = (mutations: ReturnType<typeof useEmbeddedAuftraegeMutations>) => ({
+  onJobUpdated: mutations.handleJobEdited,
+  onJobDeleted: mutations.handleJobDelete,
+  onProjectUpdated: mutations.handleProjectEdited,
+  onProjectDeleted: mutations.handleProjectDelete,
+});
+
+/** The work of one customer or one person: the unfinished, the parked and the archived. */
 export function EmbeddedAuftraegeSection({
+  title,
+  notice,
   jobs: initialJobs,
   projects: initialProjects,
-  clientMap,
   jobAssignmentMap: initialJobAssignmentMap = {},
-  members,
-  isAdminOrManager,
-  lockedEmployeeLabel,
-  lockedClientLabel,
+  listOf,
   hideClientColumn,
-  defaultClient,
-  defaultEmployeeIds,
-  readOnlyClient,
-  hideProjectCreation,
   hideEmptyProjects = false,
-  emptyTitle,
-  emptyReason,
-  visibleColumns,
+  ...props
 }: EmbeddedAuftraegeSectionProps) {
+  const { clientMap, members, isAdminOrManager, visibleColumns, hideProjectCreation } = props;
   const listState = useEmbeddedAuftraegeListState();
   const entries = useEmbeddedAuftraegeEntries(listState, {
     initialJobs,
@@ -149,47 +127,54 @@ export function EmbeddedAuftraegeSection({
     entries.setJobAssignmentMap,
   );
   const sortHandlers = useEmbeddedAuftraegeSortHandlers(listState);
-
-  const { createButton, createAction, createDialogs } = buildCreateControls({
-    isAdminOrManager,
-    hideProjectCreation,
-    members,
-    defaultClient,
-    defaultEmployeeIds,
-    readOnlyClient,
-    entries,
-    mutations,
-  });
-
-  if (entries.unifiedEntries.length === 0) {
-    return (
-      <>
-        <EmptyState
-          title={emptyTitle}
-          reason={emptyReason}
-          {...(createAction ? { action: createAction } : { nextStep: 'Aufträge legt das Büro an.' })}
-        />
-        {createDialogs}
-      </>
-    );
-  }
+  const unfinished = entries.activeStatusCounts.alle;
+  const { action, nextStep } = createSteps(isAdminOrManager, Boolean(hideProjectCreation), () =>
+    entries.setCreateDialogOpen(true),
+  );
+  const lists = (
+    <>
+      {notice}
+      <EmbeddedAuftraegeLists
+        listState={listState}
+        entries={entries}
+        nextStep={nextStep}
+        listOf={listOf}
+        sortHandlers={sortHandlers}
+        tableProps={{
+          clientMap,
+          jobAssignmentMap: entries.jobAssignmentMap,
+          members,
+          isAdminOrManager,
+          hideClientColumn,
+          visibleColumns,
+          ...rowChanges(mutations),
+        }}
+      />
+    </>
+  );
 
   return (
-    <EmbeddedAuftraegeLists
-      listState={listState}
-      entries={entries}
-      sortHandlers={sortHandlers}
-      mutations={mutations}
-      createButton={createButton}
-      createAction={createAction}
-      createDialogs={createDialogs}
-      clientMap={clientMap}
-      members={members}
-      isAdminOrManager={isAdminOrManager}
-      lockedEmployeeLabel={lockedEmployeeLabel}
-      lockedClientLabel={lockedClientLabel}
-      hideClientColumn={hideClientColumn}
-      visibleColumns={visibleColumns}
-    />
+    <>
+      <Section
+        title={title}
+        {...(unfinished > 0 && { count: unfinished, ...(action && { action }) })}
+        state={
+          entries.unifiedEntries.length === 0
+            ? { kind: 'empty', empty: { title: props.emptyTitle, reason: props.emptyReason, ...nextStep } }
+            : { kind: 'ready', content: lists }
+        }
+      />
+      {isAdminOrManager && (
+        <CreateDialog
+          hideProjectCreation={hideProjectCreation}
+          entries={entries}
+          mutations={mutations}
+          members={members}
+          defaultClient={props.defaultClient}
+          defaultEmployeeIds={props.defaultEmployeeIds}
+          readOnlyClient={props.readOnlyClient}
+        />
+      )}
+    </>
   );
 }

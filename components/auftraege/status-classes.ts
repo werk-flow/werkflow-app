@@ -8,6 +8,7 @@ import type { ArticlePriceState } from '@/lib/inventory/article-terms-format';
 import type { PurchaseOrderState } from '@/lib/inventory/order-schemas';
 import type { InventoryStockStatus, JobMaterialStatus } from '@/lib/inventory/types';
 import type { InvoiceStatus } from '@/lib/invoices/types';
+import type { IncomingState } from '@/lib/incoming-invoices/list';
 import type { OfferStatus } from '@/lib/offers/types';
 import type { ShiftPhase } from '@/lib/on-call/rules';
 import type { PartState } from '@/lib/org-export/view';
@@ -91,7 +92,8 @@ export type StatusStates = {
   /** What a maintenance visit achieved. */
   maintenanceOutcome: Enums['maintenance_scope_outcome'];
   /** A received shop basket: ordered in the shop, or only a basket the office still orders. */
-  shopBasket: IdsBasketDetail['returnKind'];
+  /** `unklar`: the shop did not say whether it ordered. */
+  shopBasket: IdsBasketDetail['returnKind'] | 'unklar';
   request: Enums['request_status'];
   /** „Hoch“ and „Notfall“ are markers. */
   requestUrgency: Exclude<Enums['request_urgency'], 'hoch' | 'notfall'>;
@@ -110,6 +112,7 @@ export type StatusStates = {
   archive: 'archived';
   workTemplate: 'draft' | 'published' | 'archived';
   invoice: InvoiceStatus | 'submitted';
+  incomingInvoice: IncomingState;
   invoiceSource: 'archived';
   invoiceSeries: 'inactive';
   delivery: DeliveryState;
@@ -226,7 +229,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   siteAccessProposal: { open: 'waiting', accepted: 'done', rejected: 'problem' },
   // A visit that left work behind waits for the next one.
   maintenanceOutcome: { complete: 'done', partial: 'waiting', unresolved: 'waiting' },
-  shopBasket: { bestellt: 'waiting', warenkorb: 'open' },
+  shopBasket: { bestellt: 'waiting', warenkorb: 'open', unklar: 'open' },
   request: {
     offen: 'open',
     in_klaerung: 'waiting',
@@ -253,6 +256,7 @@ const STATUS_FAMILIES: { readonly [D in StatusDomain]: Readonly<Record<StatusSta
   archive: { archived: 'quiet' },
   workTemplate: { draft: 'open', published: 'quiet', archived: 'quiet' },
   invoice: { entwurf: 'open', submitted: 'waiting', ausgestellt: 'done', storniert: 'problem' },
+  incomingInvoice: { to_check: 'waiting', approved: 'done', disputed: 'problem', rejected: 'problem' },
   invoiceSource: { archived: 'quiet' },
   invoiceSeries: { inactive: 'quiet' },
   delivery: { sending: 'running', sent: 'done', failed: 'problem' },

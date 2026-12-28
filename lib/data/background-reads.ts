@@ -76,6 +76,7 @@ import { getCompletedVisitPage, getServiceReportDelivery } from '@/lib/service-r
 import { getInvoiceDeliveryDefaults } from '@/lib/invoices/delivery-actions';
 import { getOfferRevisionDelivery } from '@/lib/offers/delivery-read';
 import { offerRevisionRefSchema } from '@/lib/offers/delivery-types';
+import { readOfferPreview } from '@/lib/offers/reads';
 import { maintenanceWorkspaceQuerySchema } from '@/lib/maintenance/workspace-page';
 import { getAssignmentTeamOptions } from '@/lib/qualifications/actions';
 import {
@@ -128,6 +129,7 @@ import {
 } from '@/lib/work-templates/actions';
 import { workTemplatePreviewInputSchema, workTemplateTargetTypeSchema } from '@/lib/work-templates/schemas';
 import { getSubstituteAbsences } from '@/lib/responsibilities/substitute-absence-read';
+import { searchAccountingCustomers } from '@/lib/settings/customer-number-read';
 import { globalSearchInputSchema } from '@/lib/search/global-search-input';
 import { searchEverywhere } from '@/lib/search/global-search-server';
 
@@ -336,6 +338,7 @@ export const BACKGROUND_READS = {
     getInvoiceDeliveryDefaults(input.invoiceId),
   ),
   'offer-revision-delivery': defineRead(offerRevisionRefSchema, (input) => getOfferRevisionDelivery(input)),
+  'offer-preview': defineRead(z.object({ offerId: uuidSchema }), (input) => readOfferPreview(input.offerId)),
   'work-templates': defineRead(noInput, () => getWorkTemplates()),
   'work-template-detail': defineRead(z.object({ templateId: uuidSchema }), (input) =>
     getWorkTemplate(input.templateId),
@@ -457,6 +460,10 @@ export const BACKGROUND_READS = {
   'work-predecessor-search': defineRead(
     predecessorQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => searchWorkPredecessors({ type: input.type, query: input.query }),
+  ),
+  'accounting-customers': defineRead(
+    organizationInput.extend({ search: z.string().max(300) }),
+    searchAccountingCustomers,
   ),
   // The header search: one settled query through every domain list the caller's role reaches.
   'global-search': defineRead(globalSearchInputSchema, (input) => searchEverywhere(input)),

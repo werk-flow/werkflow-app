@@ -3,7 +3,11 @@
 import { readPlanningOptionContract } from './planning-option-service-boundaries';
 import { readEntityOptionContract } from './option-service-boundaries';
 import { readTimeCorrectionFormOptionsContract } from './calendar-views-service-boundaries';
-import { getWorkLifecycleSnapshot, readPredecessorsContract } from './lifecycle-boundaries';
+import {
+  contractDispatchCards,
+  getWorkLifecycleSnapshot,
+  readPredecessorsContract,
+} from './lifecycle-boundaries';
 import { readApprovalContract } from './approval-service-boundaries';
 import {
   pendingDetailsContract,
@@ -33,6 +37,8 @@ import {
   readBreakRuleWeekPolicy,
   readBreakRuleWeekTargetsLive,
 } from './break-rule-week-boundaries';
+import { contractDocument } from './document-upload-boundaries';
+import { customerSearch } from './accounting-boundaries';
 import { readGlobalSearchContract } from './global-search-boundaries';
 import { readOnCallOverviewContract } from './worker-start-service-boundaries';
 import { readKiThreadWindowContract, readKiToolDetailContract } from './ki-chat-boundaries';
@@ -41,7 +47,11 @@ import { instructionSteps } from './instruction-service-boundaries';
 import { readServiceReportDeliveryContract } from './service-report-delivery-boundaries';
 import { getInvoiceDeliveryDefaults } from './invoice-editor-service-boundaries';
 import { readOfferRevisionDeliveryContract } from './offer-delivery-boundaries';
-import { readSiteBillingRecipientContract } from './billing-parties-service-boundaries';
+import { readOfferPreviewContract } from './offer-list-boundaries';
+import {
+  readCaseBillingContract,
+  readSiteBillingRecipientContract,
+} from './billing-parties-service-boundaries';
 import { readMaintenanceEvidenceContract } from './maintenance-dialog-boundaries';
 import { readShopChoicesContract } from './ids-shop-boundaries';
 import { readParkedJobsContract, readParkingContextsContract } from './calendar-service-boundaries';
@@ -105,9 +115,17 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'published-work-templates') return { success: true, data: [] };
   if (kind === 'next-request-number') return { success: true, requestNumber: 'ANF-2026-0001' };
   if (kind === 'request-work-targets') return readRequestWorkTargetsContract(input);
+  if (kind === 'accounting-customers') return customerSearch(input);
   if (kind === 'global-search') return readGlobalSearchContract(input);
   if (kind === 'time-correction-history') return readOwnCorrectionContract();
   if (kind === 'time-correction-form-options') return readTimeCorrectionFormOptionsContract();
+  if (kind === 'job-dispatch-cards') {
+    window.uiContractServices.navigation.push('read-dispatch');
+    await window.uiContractLifecycle.readsHeld;
+    return window.uiContractLifecycle.failDispatch
+      ? { success: false, error: 'load_failed' }
+      : { success: true, cards: contractDispatchCards() };
+  }
   if (kind === 'work-lifecycle-snapshot') return getWorkLifecycleSnapshot();
   if (kind === 'work-predecessor-search') return readPredecessorsContract(input);
   if (kind === 'pending-vacation-for-approver' || kind === 'decidable-approved-vacation')
@@ -159,9 +177,15 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
-  if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
+  if (kind === 'equipment-detail' || kind === 'equipment-sources' || kind === 'equipment-open-findings')
+    return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
+  if (kind === 'attachable-documents' && window.uiContractFixture === 'office-files')
+    return { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false };
+  if (kind === 'work-billing-parties' && window.uiContractFixture === 'billing-parties')
+    return readCaseBillingContract();
   if (kind === 'responsibility-substitute-absences') return readSubstituteAbsencesContract();
+  if (kind === 'offer-preview') return readOfferPreviewContract(input);
   if (kind === 'site-billing-recipient') return readSiteBillingRecipientContract();
   if (kind === 'personnel-lifecycle' && input && typeof input === 'object' && 'employeeRecordId' in input)
     return getPersonnelLifecycle(String(input.employeeRecordId));

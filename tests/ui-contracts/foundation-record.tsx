@@ -4,6 +4,11 @@ import { useState, type ReactNode } from 'react';
 import {
   Archive,
   ArrowRightLeft,
+  ArrowRight,
+  ExternalLink,
+  Link,
+  Unlink,
+  Replace,
   Check,
   History,
   Link2,
@@ -40,6 +45,15 @@ export function FoundationRecord() {
   });
   return (
     <Group title="Detailseite" note="Der nächste Schritt steht am Anfang. Der Verlauf steht am Ende.">
+      <Example label="Anlagen">
+        <div className="flex items-center gap-2">
+          <Replace aria-hidden className="size-4" />
+          <Link aria-hidden className="size-4" />
+          <Unlink aria-hidden className="size-4" />
+          <ExternalLink aria-hidden className="size-4" />
+          <ArrowRight aria-hidden className="size-4" />
+        </div>
+      </Example>
       <Example label="Titel beim Öffnen ohne Vorschau">
         <RecordTitle title={null} />
       </Example>
@@ -502,7 +516,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
         loading
           ? {
               kind: 'loading',
-              badges: true,
+              badges: 'small',
               customer: true,
               address: true,
               action: edit,

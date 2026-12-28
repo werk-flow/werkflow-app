@@ -17,6 +17,7 @@ import {
   type Piece,
   type RecordedTime,
 } from '@/lib/testing/fixtures/recorded-days';
+import { fullWindow } from '@/lib/testing/fixtures/pending-time';
 import { MINUTE_MS, recordedEntry } from '@/lib/testing/time-correction-arbitraries';
 import { calculateEmployeePeriod } from '@/lib/time-accounts/calculation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
@@ -53,7 +54,6 @@ function zeitkontoMinutes(time: RecordedTime): number {
   const { entries, uncorrected } = readCorrectedSessions({
     segments: segments.map((segment) => ({ row, segment })),
     olderEntries: recorded.filter(({ sourceKind }) => sourceKind === 'legacy_entry'),
-    handOvers: [],
     applications,
     organizationId: 'org',
     userByEmployee: new Map([['person-record', 'person']]),
@@ -177,6 +177,7 @@ function preview(
   const { entries, applications } = clockedOut(time);
   const summary = summarizePendingTime({
     organizationId: 'org',
+    window: fullWindow,
     userId: 'person',
     corrections: waiting.map(({ before, application }) => ({
       id: application.requestId,

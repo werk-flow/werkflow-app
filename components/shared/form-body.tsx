@@ -1,18 +1,19 @@
 'use client';
 
 import type { LucideIcon } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import Link from 'next/link';
 import type { ComponentProps, FormEvent, ReactElement, ReactNode } from 'react';
+import { ChoiceButtons, type ChoiceSubmit } from '@/components/shared/choice-buttons';
 import { RegionContent, Section, type RegionState } from '@/components/shared/section';
 import { SectionTitle } from '@/components/shared/section-title';
 import type { StaleRegion } from '@/components/shared/stale-region';
+import { useConfirmationClick } from '@/components/shared/use-confirmation-click';
 import { BUTTON_WIDTH, Button } from '@/components/ui/button';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { ErrorText } from '@/components/ui/error-text';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DOUBLE_TAP_MS } from '@/lib/ui/double-tap';
 import { cn } from '@/lib/utils';
 
 export { FormPair } from './form-pair';
@@ -25,10 +26,11 @@ export type Header = { title: string; description?: string } & (
 export type EmbeddedFormState = FormState & { stale?: never };
 type Frame =
   | { header: Header; cancel?: false; dialog?: never; state: FormState }
+  | { header?: never; dialog?: never; cancel?: () => void; state: EmbeddedFormState }
   | {
       header?: never;
       cancel?: never;
-      dialog?: {
+      dialog: {
         onCancel?: () => void;
         tabs?: ReactElement | undefined;
         fullSubmit?: boolean;
@@ -52,31 +54,21 @@ type SingleSubmit = Submit & {
   blockedReason?: string;
   choices?: never;
 };
-type SubmitChoice = { label: string; value: string };
-/** The form ends in a choice: outlined buttons, each sending its own value. Enter sends none of them. */
-type ChoiceSubmit = {
-  /** Names the buttons as a group. */
-  label: string;
-  /** The form field that carries the pressed button's value. */
-  name: string;
-  choices: readonly [SubmitChoice, SubmitChoice, SubmitChoice?];
-  pending: boolean;
-  /** The value being sent: its button is busy, the others wait. */
-  pendingValue: string | null;
-  disabled?: never;
-  blockedReason?: never;
-};
 type Edit = {
   kind: 'ready';
   sections: readonly FormSection[];
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submit: SingleSubmit | ChoiceSubmit;
+  /** A validated shop handoff posts into the new window from its submit handler. */
+  post?: { action: '/api/ids/shop'; target: '_blank'; values: Readonly<Record<string, string>> };
   stale?: Pick<ComponentProps<typeof StaleRegion>, 'stale' | 'onRetry'>;
   feedback?: ReactNode;
   error?: string | null;
 };
 type Loading = {
   kind: 'loading';
+  /** Keep a dialog’s way out available when it needs nothing from the read. */
+  showSecondaryAction?: boolean;
   sections: readonly FormSection[];
   submit: Submit;
 };
@@ -140,41 +132,22 @@ function SectionStack({ sections, loading }: { sections: readonly FormSection[];
 /** A save beside the page's filled one: outlined, at the size of an ordinary button. */
 const OUTLINED = { variant: 'outline', size: 'default', className: BUTTON_WIDTH['form-submit'] } as const;
 
-/** WebKit counts both taps as single clicks. Track touches on the button across the change of action. */
-function useConfirmationClick(state: Edit | Loading) {
-  const tap = useRef({ last: -Infinity, repeat: false });
-  if (state.kind !== 'ready' || state.submit.choices) return;
-  const { requiresSeparateClick } = state.submit;
-  if (requiresSeparateClick === undefined) return;
-  return {
-    onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
-      const touch = event.pointerType === 'touch';
-      tap.current.repeat = touch && event.timeStamp - tap.current.last < DOUBLE_TAP_MS;
-      tap.current.last = touch ? event.timeStamp : -Infinity;
-    },
-    onClick(event: React.MouseEvent<HTMLButtonElement>) {
-      if (event.detail === 0) return;
-      if (requiresSeparateClick && (event.detail > 1 || tap.current.repeat)) event.preventDefault();
-      tap.current.repeat = false;
-    },
-  };
-}
-
-function FormActions({
-  look,
-  state,
-  cancel,
-  secondaryAction,
-  reasonId,
-}: {
+type FormActionsProps = {
   reasonId: string;
   secondaryAction?: ReactElement | undefined;
   look: { size: 'form-submit' | 'dialog-action' } | typeof OUTLINED;
   state: Edit | Loading;
   cancel?: string | (() => void) | undefined;
-}) {
-  const confirmation = useConfirmationClick(state);
-  const cancelSize = 'max-md:hidden';
+  inlineCancel?: boolean;
+};
+
+function FormActions({ look, state, cancel, inlineCancel, secondaryAction, reasonId }: FormActionsProps) {
+  const guard = useConfirmationClick();
+  const confirmation =
+    state.kind === 'ready' && !state.submit.choices && state.submit.requiresSeparateClick !== undefined
+      ? guard(state.submit.requiresSeparateClick)
+      : undefined;
+  const cancelSize = inlineCancel ? '' : 'max-md:hidden';
   if (state.kind === 'loading') {
     return (
       <>
@@ -183,6 +156,7 @@ function FormActions({
             Abbrechen
           </ButtonSkeleton>
         )}
+        {state.showSecondaryAction && secondaryAction}
         <ButtonSkeleton {...look}>
           <SubmitGlyph icon={state.submit.icon} />
           {state.submit.label}
@@ -221,7 +195,11 @@ function FormActions({
           {...confirmation}
           // The footer becomes a row at sm, but form actions still stack until md.
           className={
-            secondaryAction && look.size === 'form-submit' ? 'sm:order-first md:order-last' : undefined
+            inlineCancel
+              ? 'shrink px-3'
+              : secondaryAction && look.size === 'form-submit'
+                ? 'sm:order-first md:order-last'
+                : undefined
           }
           {...look}
           pending={submit.pending}
@@ -238,46 +216,6 @@ function FormActions({
 
 function SubmitGlyph({ icon: Icon }: { icon: LucideIcon | undefined }) {
   return Icon && <Icon aria-hidden="true" className="size-4" />;
-}
-
-/** Makes room for the spinner and its gap, so a pressed choice keeps its width and no button wraps. */
-const PENDING_CHOICE_PADDING = { paddingInline: 'var(--spacing)' };
-
-/** Equal widths side by side, one below the other on the phone. */
-function ChoiceButtons({
-  submit,
-  look,
-}: {
-  submit: ChoiceSubmit;
-  look: ComponentProps<typeof FormActions>['look'];
-}) {
-  const choices = submit.choices.filter((choice) => choice !== undefined);
-  return (
-    <div
-      role="group"
-      aria-label={submit.label}
-      className={cn('grid gap-2', choices.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}
-    >
-      {choices.map(({ label, value }) => {
-        const pressedPending = submit.pending && submit.pendingValue === value;
-        return (
-          <Button
-            key={value}
-            type="submit"
-            name={submit.name}
-            value={value}
-            {...look}
-            variant="outline"
-            style={pressedPending ? PENDING_CHOICE_PADDING : undefined}
-            pending={pressedPending}
-            disabled={submit.pending}
-          >
-            {label}
-          </Button>
-        );
-      })}
-    </div>
-  );
 }
 
 /** Enter presses a form's first submit button. Before a choice that one is disabled, so Enter sends nothing. */
@@ -327,11 +265,18 @@ function FormAnswer({
   );
 }
 
+function HiddenValues({ values }: { values: Readonly<Record<string, string>> }) {
+  return Object.entries(values).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
 /** Read failures replace fields. Save failures keep the same form, its draft and its retry action. */
 export function FormBody({ header, cancel, dialog, state }: Frame) {
   const reasonId = useId();
   const loading = state.kind === 'loading' || (state.kind === 'notice' && state.loading);
   const read = state.kind === 'ready' ? state.stale : undefined;
+  const post = state.kind === 'ready' ? state.post : undefined;
   const docked = dialog?.fullSubmit && (state.kind === 'ready' || state.kind === 'loading');
   const fields = (
     <div data-pattern-region="fields" inert={loading} className={docked ? 'pb-5' : undefined}>
@@ -352,7 +297,8 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
             secondaryAction={dialog?.secondaryAction}
             look={{ size: dialog && !dialog.fullSubmit ? 'dialog-action' : 'form-submit' }}
             state={state}
-            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel)}
+            inlineCancel={!!cancel}
+            cancel={cancel === false ? undefined : (header?.back?.href ?? dialog?.onCancel ?? cancel)}
           />
         </Actions>
       )}
@@ -365,7 +311,9 @@ export function FormBody({ header, cancel, dialog, state }: Frame) {
       aria-busy={loading || undefined}
       noValidate
       onSubmit={(event) => submitForm(event, state, read?.stale)}
+      {...(post && { method: 'post', action: post.action, target: post.target })}
     >
+      {post && <HiddenValues values={post.values} />}
       <NoSubmitOnEnter state={state} />
       {dialog ? (
         // The scroll area starts higher, so it does not clip the first label's target (`Field`).

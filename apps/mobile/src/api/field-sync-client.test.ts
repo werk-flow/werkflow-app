@@ -629,6 +629,35 @@ describe('the choice of an organization', () => {
     }
   });
 
+  for (const timing of ['before', 'after'] as const)
+    test(`an earlier answer ${timing} the person cancels a newer choice cannot move the session`, async () => {
+      const held = Promise.withResolvers<Response>();
+      const third = '30000000-0000-4000-8000-000000000003';
+      const me = meOf(ANNA);
+      me.memberships.push({ organizationId: third, name: 'Sanitär Muster', role: 'employee' });
+      const { session, client, sent } = await annaWith((_, count) =>
+        count === 2 ? held.promise : Response.json(me),
+      );
+      await client.checkAccess();
+      const earlier = client.chooseOrganization(OTHER_ORGANIZATION);
+      await settled();
+      expect(sent).toHaveLength(2);
+      const cancel = Promise.withResolvers<boolean>();
+      const newer = client.chooseOrganization(third, () => cancel.promise);
+      await settled();
+      // The question for the third organization is still open. No request should have gone out for it.
+      expect(sent).toHaveLength(2);
+      const answer = async () => {
+        held.resolve(Response.json({ ...me, organizationId: OTHER_ORGANIZATION }));
+        expect(await earlier).toBe('replaced');
+      };
+      if (timing === 'before') await answer();
+      cancel.resolve(false);
+      expect(await newer).toBe('stayed');
+      if (timing === 'after') await answer();
+      expect(session.binding()?.organizationId).toBe(ORGANIZATION);
+    });
+
   test('the newest tap wins, also one on the organization the person is in', async () => {
     const held = Promise.withResolvers<Response>();
     const { session, client, sent } = await annaWith((request, count) =>
@@ -873,4 +902,32 @@ describe('the version of the app', () => {
     await Promise.all([client.checkAccess(), client.networkReturned()]);
     expect(sent).toHaveLength(2);
   });
+});
+
+test('a job refusal reaches the screen before the membership check returns', async () => {
+  const pending = Promise.withResolvers<Response>();
+  const { session, client } = await annaWith((request, count) =>
+    count === 1
+      ? me(request)
+      : request.url.endsWith(FIELD_SYNC_ME_PATH)
+        ? pending.promise
+        : verdict(403, 'forbidden'),
+  );
+  await client.checkAccess();
+  let refused = false;
+  const answer = client.request(
+    bindingOf(session),
+    {
+      path: '/api/field-sync/v1/jobs/1',
+      onForbidden: () => {
+        refused = true;
+      },
+    },
+    z.unknown(),
+  );
+  await settled();
+  const duringCheck = refused;
+  pending.resolve(Response.json(meOf(ANNA)));
+  await answer;
+  expect(duringCheck).toBe(true);
 });

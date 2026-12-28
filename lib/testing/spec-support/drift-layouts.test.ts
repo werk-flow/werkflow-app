@@ -225,22 +225,27 @@ test('on the phone the recent chats stand in the conversation, never in an aside
   expect(layoutProblems(undocked)).toContain('375 px: composer is docked');
 });
 
-/** The parts the registry marks: each `data-slot` its components in components/ui and components/shared set. */
+/** The parts the registry marks: each `data-slot` its components in components/ui and components/shared set, as an
+ * attribute or in props that several elements share. */
 function registrySlots(): Set<string> {
   const root = resolve(import.meta.dir, '../../..');
   const files = [...new Glob('components/{ui,shared}/**/*.tsx').scanSync(root)];
   return new Set(
     files.flatMap((file) =>
-      [...readFileSync(resolve(root, file), 'utf8').matchAll(/data-slot="([a-z][a-z0-9-]*)"/g)].map(
-        ([, slot]) => slot ?? '',
-      ),
+      [
+        ...readFileSync(resolve(root, file), 'utf8').matchAll(
+          /data-slot(?:=|':\s*)["']([a-z][a-z0-9-]*)["']/g,
+        ),
+      ].map(([, slot]) => slot ?? ''),
     ),
   );
 }
 
 test('every part a layout names for a region is a registry part', () => {
   const slots = registrySlots();
+  // One is an attribute, one stands in shared props.
   expect(slots.has('section-error')).toBe(true);
+  expect(slots.has('separator')).toBe(true);
   const strays = Object.entries(LAYOUTS).flatMap(([id, layout]) =>
     layout ? namedComponents(layout).flatMap((slot) => (slots.has(slot) ? [] : [`${id}: ${slot}`])) : [],
   );
@@ -384,4 +389,26 @@ test('the record opens with work on phones and keeps next first in the middle on
   // An invoice that went out has no next step.
   expect(layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main']] } })).toEqual([]);
   expect(layoutProblems({ ...record, 1280: record[1920] })).toContain('1280 px: side is not shown');
+});
+test('only comparisons place the original between checks and lines, with the form after it on phones', () => {
+  const record = {
+    pattern: 'record-page',
+    375: { rows: ['header', 'main', 'facts', 'original', 'side', 'history'], inside: { main: ['next'] } },
+    1280: { rows: ['header', ['facts', 'main'], 'original', 'side', 'history'] },
+    1920: { rows: ['header', ['facts', 'main', 'side'], 'original', 'history'] },
+  } as const;
+  expect(layoutProblems(readLayout(record))).toEqual([]);
+  const form = { pattern: 'form', rows: ['fields', 'actions'] } as const;
+  const nested = { facts: form };
+  const misplaced = { ...record, 375: { ...record[375], nested } };
+  expect(layoutProblems(misplaced)).toContainEqual(expect.stringContaining('375 px: keep the original'));
+  expect(
+    layoutProblems({
+      ...record,
+      375: { rows: ['header', 'main', 'original', 'facts', 'side', 'history'], nested },
+    }),
+  ).toEqual([]);
+  expect(
+    layoutProblems({ ...record, 1280: { rows: ['header', ['facts', 'main'], 'side', 'original'] } }),
+  ).toContainEqual(expect.stringContaining('1280 px: keep the original'));
 });

@@ -12,6 +12,7 @@ import {
 import { createAdminClient } from '../../../golden/support/db/shared';
 import { seedSicknessReport } from '../../../golden/support/db/sickness';
 import {
+  confirmP123DefaultPolicy,
   seedApprovedManualInterval,
   seedPendingManualInterval,
 } from '../../../golden/support/db/time-tracking';
@@ -56,10 +57,16 @@ import {
 } from '../../../golden/support/steps/time-clock';
 import {
   openingDateDialog,
+  employeeRuleButton,
+  createExceptionTimePolicy,
   timeAccountAdjustmentDialog,
   timeAccountCorrectionButton,
 } from '../../../golden/support/steps/time-accounts';
-import { timeAccountSettings } from '../../../golden/support/steps/time-area';
+import {
+  timeAccountSettings,
+  periodPreparationButton,
+  periodPreparationDialog,
+} from '../../../golden/support/steps/time-area';
 import {
   addMissedTimeButton,
   TIME_CORRECTION_COPY,
@@ -83,7 +90,11 @@ import {
   vacationRequestDialog,
 } from '../../../golden/support/steps/vacation';
 import { accountMenuButton, openAccountMenu } from '../../../golden/support/steps/organization';
-import { fieldPackSiteAccessButton, fieldPackSiteAccessDialog } from '../../../golden/support/steps/work';
+import {
+  fieldPackSiteAccessButton,
+  fieldPackSiteAccessDialog,
+  fieldPackTab,
+} from '../../../golden/support/steps/work';
 import type { TestWorld } from '../../../golden/support/world';
 import type { DialogOpener } from '../dialog-opener';
 import { prepareLayoutDetails } from '../layout-fixtures';
@@ -300,6 +311,28 @@ export const TIME_OPENERS = {
     },
     layer: approveAllTimeEntriesConfirmation,
   },
+  'time.employee-rule': {
+    trigger: async ({ page, world, businessDate }) => {
+      const settings = timeAccountSettings(page);
+      await surfaceFixture(world, 'time.employee-rule', async () => {
+        await confirmP123DefaultPolicy({
+          organizationId: world.orgId,
+          actorUserId: world.users.admin.id,
+          effectiveFrom: businessDate,
+        });
+        const name = worldName('Ausnahmeregel', world.runId);
+        await createExceptionTimePolicy(settings, { name, validFrom: businessDate });
+        await expect(settings.getByRole('heading', { name, exact: true })).toBeVisible();
+        return name;
+      });
+      return enabled(employeeRuleButton(settings, employeeName(world)));
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Regel ändern', exact: true }),
+  },
+  'time.period-prepare': {
+    trigger: ({ page }) => enabled(periodPreparationButton(page)),
+    layer: periodPreparationDialog,
+  },
   'time.account-adjustment': {
     trigger: (context) => timeAccountCorrection(context, 'correctAccount'),
     layer: timeAccountAdjustmentDialog,
@@ -439,6 +472,7 @@ export const TIME_OPENERS = {
       await prepareFieldEquipment(world);
       await page.reload();
       await hydratedAndSettled(page);
+      await fieldPackTab(page.getByRole('main'), 'details').click();
       return page.getByRole('button', { name: /^Verlauf und Dokumente von / });
     },
     layer: (page) => page.getByRole('dialog', { name: 'Verlauf und Dokumente' }),

@@ -249,6 +249,9 @@ mock.module('@/lib/work-lifecycle/actions', () => ({
 mock.module('@/lib/installed-equipment/list-page-server', () => ({
   getInstalledEquipmentPage: seam('equipment-page'),
 }));
+mock.module('@/lib/settings/customer-number-read', () => ({
+  searchAccountingCustomers: seam('accounting-customers'),
+}));
 mock.module('@/lib/search/global-search-server', () => ({
   searchEverywhere: seam('global-search'),
 }));
@@ -297,6 +300,7 @@ mock.module('@/lib/invoices/delivery-actions', () => ({
 mock.module('@/lib/offers/delivery-read', () => ({
   getOfferRevisionDelivery: seam('offer-revision-delivery'),
 }));
+mock.module('@/lib/offers/reads', () => ({ readOfferPreview: seam('offer-preview') }));
 mock.module('@/lib/work-templates/actions', () => ({
   getWorkTemplates: seam('work-templates'),
   getWorkTemplate: seam('work-template-detail'),
@@ -519,6 +523,7 @@ const inputs: Record<string, unknown> = {
   'completed-maintenance-visits': { organizationId, page: 2 },
   'service-report-delivery': { reportId: jobId },
   'offer-revision-delivery': { offerId: jobId, revision: 2 },
+  'offer-preview': { offerId: jobId },
   'invoice-delivery-defaults': { invoiceId: jobId },
   'published-work-templates': { targetType: 'project' },
   'work-template-preview': { versionId: jobId, targetType: 'job', jobId },
@@ -557,6 +562,7 @@ const inputs: Record<string, unknown> = {
   'work-artifact-detail': { artifactId: jobId },
   'instruction-items': { targetType: 'project', targetId: jobId },
   'work-predecessor-search': { organizationId, type: 'job', query: '  Heiz ' },
+  'accounting-customers': { organizationId, search: 'H'.repeat(300) },
   'global-search': { organizationId, query: ' 0711 / 123 45 ' },
   'ki-thread-page': { organizationId },
   'ki-thread-window': { organizationId, threadId: jobId },
@@ -565,6 +571,7 @@ const inputs: Record<string, unknown> = {
 };
 // What each reader receives: some take the bare identifier, the rest the validated object.
 const readerArguments: Record<string, unknown> = {
+  'offer-preview': jobId,
   'invoice-delivery-defaults': jobId,
   'completed-maintenance-visits': { page: 2 },
   'organization-member-options': organizationId,

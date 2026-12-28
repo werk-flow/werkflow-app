@@ -30,6 +30,19 @@ test.beforeEach(async ({ page }) => {
   await readCount(page, 1);
 });
 
+test('one organization binding ignores changes to tables outside the view', async ({ page }) => {
+  await resolveRead(page, 0, 'vorher');
+  expect(await page.evaluate(() => window.calendarContract.bindings())).toEqual([
+    { schema: 'public', table: '*', event: '*', filter: 'organization_id=eq.org-a' },
+  ]);
+  await page.evaluate(() => {
+    window.calendarContract.emit('offer_text_blocks');
+    window.calendarContract.emit('jobs', { id: 'foreign', organization_id: 'org-b' });
+  });
+  await page.clock.runFor(1_100);
+  await readCount(page, 1);
+});
+
 test('ordinary events share one feature debounce across tables', async ({ page }) => {
   await resolveRead(page, 0, 'vorher');
   await expect(page.getByLabel('Daten')).toHaveText('vorher');

@@ -1,10 +1,11 @@
+import { TimeOverviewFixture, TimePeriodsFixture } from './time-overview-fixture';
 // Hosts of the immediate-feedback contracts: each renders one real product
 // surface over the isolated server state in the matching boundary module. A
 // route refresh re-reads that state as new props, as a server render would.
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { AreaNav } from '@/components/shared/area-nav';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import { AnfragenContent } from '@/components/anfragen/anfragen-content';
 import { KiMemory } from '@/components/ki/ki-memory';
 import { RequestFactsCard } from '@/components/anfragen/request-facts-card';
@@ -15,13 +16,18 @@ import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entr
 import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettings } from '@/components/settings/ai-settings-card';
-import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { standbyRuleGroup } from '@/components/settings/standby-rule-card';
+import { FormGroupBody } from '@/components/shared/form-body';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
   OwnQualificationRows,
   OwnQualificationRowsSkeleton,
 } from '@/components/mitarbeiter/own-qualification-rows';
 import { QualificationManagementSection } from '@/components/mitarbeiter/qualification-management-section';
+import { MitarbeiterTabs } from '@/components/mitarbeiter/mitarbeiter-tabs';
+import { MitarbeiterPageSkeleton } from '@/components/loading-states/mitarbeiter-page-skeleton';
+import { getDefaultTimeTrackingSettings } from '@/lib/time-tracking/settings';
+import { memberStatusOf, type MemberStatus } from '@/lib/time-tracking/member-day';
 import { TeamManagementSection } from '@/components/mitarbeiter/team-management-section';
 import { EquipmentDetailContent } from '@/components/service/equipment-detail-content';
 import { ServiceCaseEvidenceLink } from '@/components/service/service-case-evidence-link';
@@ -31,9 +37,18 @@ import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-butto
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
+import { AreaForm } from '@/components/shared/area-form';
+import { PageBody } from '@/components/shared/page-shell';
+import { TimeAccountSettingsPlaceholder } from '@/components/loading-states/time-account-settings-skeleton';
+import { SETTINGS_DESCRIPTION } from '@/components/zeiterfassung/time-account-settings-copy';
+import { describePolicyVersions } from '@/lib/time-accounts/policy-versions';
+import { ContractPathname } from './service-boundaries';
+import { holdWrite } from './held-write-boundary';
+import { TimeAccountSettingsContent } from '@/components/zeiterfassung/time-account-settings';
+import { payrollCodesByKey } from '@/lib/time-accounts/payroll-mapping';
+import { TimeAreaFrame, TimeAreaTabs } from '@/components/zeiterfassung/time-area-frame';
 import {
-  EmployeeTimePolicyAssignmentCard,
+  EmployeeTimePolicyAssignments,
   PendingTimeAccountAdjustments,
 } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
@@ -75,6 +90,7 @@ const FEEDBACK_FIXTURES = [
   'material-use-off-page',
   'request-list',
   'client-relations',
+  'directory',
   'team-qualifications',
   'own-qualifications',
   'own-qualifications-unlinked',
@@ -83,11 +99,18 @@ const FEEDBACK_FIXTURES = [
   'on-call-dialogs',
   'on-call-week',
   'equipment-actions',
+  'period-list',
+  'period-list-loading',
+  'own-account',
   'time-account-list',
   'time-account-list-buero',
   'time-account-bulk-opening',
+  'time-account-no-employees',
   'time-account-approvals',
   'time-account-individual-rule',
+  'time-rules-admin',
+  'time-rules-loading',
+  'time-rules-buero',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -203,15 +226,16 @@ function TimeAccountApprovalsHost(): React.JSX.Element {
 }
 
 /** The organization's rule and one exception, so each person's row has a single rule button. */
+const versions = describePolicyVersions([{ version: 1, effective_from: '2026-09-01' }], '2026-11-02');
 const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   policies: [
-    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
-    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions },
   ],
   employeeCount: 1,
   openAccountCount: 1,
   payrollMapping: null,
-  payrollCodes: {},
+  payrollCodes: payrollCodesByKey(null),
   suggestedStartDate: '2026-09-01',
   missingAccounts: [],
   employees: [
@@ -221,20 +245,67 @@ const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   pendingAdjustments: [],
 };
 
+function RulesHost({ isAdmin, loading = false }: { isAdmin: boolean; loading?: boolean }) {
+  const office = { isAdmin, canProposeAdjustments: true, canManage: true, managementReadFailed: false };
+  const [access, setAccess] = useState(() => Promise.resolve(office));
+  const [path, setPath] = useState('/zeiterfassung/zeitkonto');
+  return (
+    <ContractPathname value={path}>
+      <div
+        onClickCapture={(event) => {
+          if (!(event.target instanceof HTMLAnchorElement)) return;
+          event.preventDefault();
+          setPath(event.target.pathname);
+          setAccess(holdWrite('access', null).then(() => ({ ...office, canManage: false })));
+        }}
+      >
+        <TimeAreaFrame nav={<TimeAreaTabs access={access} />}>
+          {loading ? (
+            <TimeAccountSettingsPlaceholder admin={isAdmin} />
+          ) : (
+            <AreaForm description={SETTINGS_DESCRIPTION}>
+              <TimeAccountSettingsContent
+                access={office}
+                settings={{ ...ONE_EXCEPTION_RULE, accounts: window.uiContractTimeAccounts }}
+              />
+            </AreaForm>
+          )}
+        </TimeAreaFrame>
+      </div>
+    </ContractPathname>
+  );
+}
+
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
   suggestedStartDate: window.uiContractSuggestedStart,
 });
 
-function TimeAccountBulkOpeningHost(): React.JSX.Element {
-  const { missingAccounts, suggestedStartDate } = useRouteProps(readOpeningSettings);
+function TimeAccountBulkOpeningHost({ empty }: { empty: boolean }): React.JSX.Element {
+  const { missingAccounts: pending, suggestedStartDate } = useRouteProps(readOpeningSettings);
+  const missingAccounts = empty ? [] : pending;
+  const [employees] = useState(missingAccounts);
+  const accounts = employees
+    .filter(
+      (employee) => !missingAccounts.some((item) => item.employeeRecordId === employee.employeeRecordId),
+    )
+    .map(({ employeeRecordId, employeeName }) => ({
+      id: employeeRecordId,
+      employeeRecordId,
+      employeeName,
+      currentBalanceMinutes: 0,
+      version: 1,
+      openedOn: suggestedStartDate,
+      canCorrectOpenedOn: true,
+      openingCorrections: [],
+    }));
   return (
     <MissingTimeAccountsCard
       settings={{
-        openAccountCount: 2 - missingAccounts.length,
-        employeeCount: 2,
+        openAccountCount: accounts.length,
+        employeeCount: employees.length,
         missingAccounts,
-        accounts: [],
+        accounts,
         suggestedStartDate,
       }}
       today="2026-11-02"
@@ -335,7 +406,11 @@ const MATERIAL_ITEMS = [materialContractItem];
 const MATERIAL_LOCATIONS = [materialContractLocation];
 
 /** The material section; `items` is the loaded catalog page, which may lack a line's article. */
-function MaterialPlanHost({ items = MATERIAL_ITEMS }: { items?: typeof MATERIAL_ITEMS }): React.JSX.Element {
+export function MaterialPlanHost({
+  items = MATERIAL_ITEMS,
+}: {
+  items?: typeof MATERIAL_ITEMS;
+}): React.JSX.Element {
   const lines = useRouteProps(readMaterialLines);
   return (
     <JobMaterialsSection
@@ -484,6 +559,88 @@ function ClientRelationsHost(): React.JSX.Element {
   );
 }
 
+type DirectoryContract = React.ComponentProps<typeof MitarbeiterTabs> & {
+  loading: boolean;
+  statusMap: Record<string, MemberStatus>;
+};
+declare global {
+  interface Window {
+    directoryContract: DirectoryContract;
+  }
+}
+const policy = getDefaultTimeTrackingSettings('contract-organization');
+const joined = '2026-01-01T10:00:00Z';
+const day = memberStatusOf([], policy, '2026-01-01');
+function readDirectory(): DirectoryContract {
+  window.directoryContract ??= {
+    loading: false,
+    membersFailed: false,
+    invitesFailed: false,
+    failedRegions: [],
+    members: [
+      {
+        user_id: 'admin',
+        role: 'admin',
+        first_name: 'Ada',
+        last_name: 'Adler',
+        email: 'ada@example.test',
+        joined_at: joined,
+      },
+      {
+        user_id: 'worker',
+        role: 'employee',
+        first_name: 'Tim',
+        last_name: 'Tanner',
+        email: 'tim@example.test',
+        joined_at: joined,
+      },
+    ],
+    invites: [
+      {
+        id: 'one',
+        email: 'einladung@example.test',
+        status: 'pending',
+        invited_role: 'employee',
+        created_at: joined,
+        expires_at: '2999-01-01T00:00:00Z',
+        accepted_at: null,
+      },
+    ],
+    joinRequests: [{ id: 'request', name: 'Rita Requester', email: null, requestedAt: joined }],
+    personnelEntries: [],
+    personnelProfileNames: {},
+    removalBlockedByUserId: {},
+    nextHolderAccessChangeAt: null,
+    currentUserId: 'admin',
+    currentUserRole: 'admin',
+    organizationId: 'contract-organization',
+    breakPolicy: policy,
+    statusMap: { admin: { ...day, status: 'working', isClockedIn: true }, worker: day },
+    qualificationWorkspace: { ...readQualifications(), isAdmin: true, apprenticeWarningEnabled: false },
+  };
+  return structuredClone(window.directoryContract);
+}
+function DirectoryHost() {
+  const props = useRouteProps(readDirectory);
+  // Next updates its search parameter context after a native history push, in a transition.
+  useEffect(() => {
+    const back = () => {
+      window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+    };
+    const push = history.pushState.bind(history);
+    history.pushState = (...args) => {
+      push(...args);
+      startTransition(back);
+    };
+    window.addEventListener('popstate', back);
+    return () => {
+      history.pushState = push;
+      window.removeEventListener('popstate', back);
+    };
+  }, []);
+  return props.loading ? <MitarbeiterPageSkeleton /> : <MitarbeiterTabs {...props} />;
+}
+
 function TeamQualificationHost(): React.JSX.Element {
   const workspace = useRouteProps(readQualifications);
   return (
@@ -591,16 +748,20 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'correction-history':
       return <TimeCorrectionRequests organizationId="contract-organization" mode="history" />;
     case 'time-approvals':
+      // The page scrolls inside its column, which anchors the selection's bar. On a bare body the bar
+      // moves out of view as soon as its menu locks the scroll.
       return (
-        <>
-          <PendingApprovals
-            organizationId="contract-organization"
-            isAdmin
-            currentUserRole="admin"
-            currentUserId="contract-admin"
-          />
-          <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
-        </>
+        <div className="flex h-dvh flex-col">
+          <PageBody>
+            <PendingApprovals
+              organizationId="contract-organization"
+              isAdmin
+              currentUserRole="admin"
+              currentUserId="contract-admin"
+            />
+            <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
+          </PageBody>
+        </div>
       );
     case 'time-approval-echo':
       // The live list with Realtime: the spec emits through the fake channel (calendar-service-boundaries.tsx).
@@ -643,6 +804,8 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <RequestListHost />;
     case 'client-relations':
       return <ClientRelationsHost />;
+    case 'directory':
+      return <DirectoryHost />;
     case 'team-qualifications':
       return <TeamQualificationHost />;
     case 'own-qualifications':
@@ -676,20 +839,37 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
             initial={window.uiContractEquipment}
             documents={[]}
             documentsLoadFailed={false}
-            openFindings={[]}
+            openFindings={window.equipmentFindingsFailed ? null : []}
           />
         </RealtimeProvider>
       );
+    case 'period-list':
+    case 'period-list-loading':
+      return (
+        <ContractPathname value="/zeiterfassung/perioden">
+          <TimeAreaFrame nav={null}>
+            <TimePeriodsFixture loading={name === 'period-list-loading'} />
+          </TimeAreaFrame>
+        </ContractPathname>
+      );
+    case 'own-account':
+      return <TimeOverviewFixture />;
     case 'time-account-list':
       return <TimeAccountListHost isAdmin />;
     case 'time-account-list-buero':
       return <TimeAccountListHost isAdmin={false} />;
     case 'time-account-bulk-opening':
-      return <TimeAccountBulkOpeningHost />;
+    case 'time-account-no-employees':
+      return <TimeAccountBulkOpeningHost empty={name === 'time-account-no-employees'} />;
     case 'time-account-approvals':
       return <TimeAccountApprovalsHost />;
+    case 'time-rules-loading':
+      return <RulesHost isAdmin loading />;
+    case 'time-rules-admin':
+    case 'time-rules-buero':
+      return <RulesHost isAdmin={name === 'time-rules-admin'} />;
     case 'time-account-individual-rule':
-      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
+      return <EmployeeTimePolicyAssignments settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':
@@ -714,10 +894,16 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'ki-memory':
       return <KiMemoryHost />;
     case 'time-standby-rule-admin':
-      return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
       return (
-        <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit={false} />
+        <FormGroupBody
+          {...standbyRuleGroup({
+            settings: STANDBY_RULE,
+            organizationId: STANDBY_RULE_ORGANIZATION,
+            canEdit: name === 'time-standby-rule-admin',
+          })}
+          primary={false}
+        />
       );
   }
 }

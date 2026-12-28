@@ -1,5 +1,6 @@
 import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import type { ComparisonFacts } from './comparison-facts';
 import { SectionTitle } from './section-title';
 import { Section, type RegionState } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -26,17 +27,31 @@ type Group = readonly ({ id: string } & (
   | { image: { src: string; alt: string }; region?: never }
   | (Region & { image?: never })
 ))[];
+type ComparisonMode = { original: Group; pane: typeof ComparisonFacts };
 export type RecordGroups = {
-  facts?: Group;
   main?: Group;
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-} & ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
+} & (
+  | { facts?: Group; compareFacts?: never }
+  | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
+  | {
+      facts: Group;
+      compareFacts: ComparisonMode & { mode: 'form' };
+      /** The embedded form owns the filled action. */
+      next?: (RecordStep & { action?: never }) | (LoadingStep & { action?: never }) | Region;
+    }
+) &
+  ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = {
+  /** Keep the action below the scroll area on a phone. */
+  docked?: boolean;
   action?: RecordLabel;
-  detail?: boolean;
+  title?: string;
+  /** The words themselves where they are fixed: unseen, they hold the lines they will take. */
+  detail?: boolean | string;
   content?: ReactElement;
   secondary?: readonly RecordLabel[];
 };
@@ -54,6 +69,7 @@ export type RecordStep =
       action?: StepAction;
       secondary?: readonly RecordAction[];
       feedback?: ReactElement;
+      docked?: boolean;
     };
 
 function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
@@ -65,6 +81,13 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
 }
 
 export function RecordNextStep({ step }: { step: RecordStep }) {
+  const action =
+    step.action &&
+    (step.kind === 'loading' ? (
+      <ActionPlaceholder place="next" item={step.action} />
+    ) : (
+      <RecordButton place="next" item={step.action} />
+    ));
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -76,24 +99,29 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
             <SectionTitle as="h2" className="text-foreground">
               {step.title}
             </SectionTitle>
+          ) : step.title ? (
+            <Skeleton className="w-fit">
+              <SectionTitle as="h2" className="invisible">
+                {step.title}
+              </SectionTitle>
+            </Skeleton>
           ) : (
             <TextPlaceholder width="w-56" />
           )}
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <Skeleton className="mt-0.5 w-fit text-action">
+                <span className="invisible">{step.detail}</span>
+              </Skeleton>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />
               </div>
             ))}
         </div>
-        {step.action &&
-          (ready ? (
-            <RecordButton place="next" item={step.action} />
-          ) : (
-            <ActionPlaceholder place="next" item={step.action} />
-          ))}
+        {step.docked ? <div className="max-md:hidden md:contents">{action}</div> : action}
       </div>
       {step.content && <div className="space-y-6">{step.content}</div>}
       {!!step.secondary?.length && (
@@ -105,7 +133,26 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
               ))}
         </div>
       )}
-      {ready && step.feedback}
+      {ready &&
+        step.feedback &&
+        (step.docked ? <div className="max-md:hidden">{step.feedback}</div> : step.feedback)}
+    </div>
+  );
+}
+
+/** A docked step's action on a phone. The panel shows the same one from the tablet on. */
+export function RecordDock({ step }: { step: RecordStep }) {
+  if (!step.action) return null;
+  return (
+    <div className="shrink-0 space-y-2 border-t px-4 py-2.5 pb-3 md:hidden">
+      {step.kind === 'loading' ? (
+        <ActionPlaceholder place="dock" item={step.action} />
+      ) : (
+        <>
+          {step.feedback}
+          <RecordButton place="dock" item={step.action} />
+        </>
+      )}
     </div>
   );
 }
@@ -128,7 +175,7 @@ function groupState(state: RegionState, stacked?: true): RegionState {
     : shown;
 }
 
-function sections(group?: Group, fact = false) {
+function sections(group?: Group, density?: 'fact' | 'form') {
   return group?.map(({ id, ...item }) => {
     if (item.region) return <Fragment key={id}>{item.region}</Fragment>;
     if (item.image)
@@ -140,7 +187,7 @@ function sections(group?: Group, fact = false) {
     const { stacked, ...section } = item;
     return (
       <div key={id} id={id} tabIndex={-1} className="min-w-0">
-        <Section {...(fact && { density: 'fact' })} {...section} state={groupState(section.state, stacked)} />
+        <Section {...(density && { density })} {...section} state={groupState(section.state, stacked)} />
       </div>
     );
   });
@@ -216,19 +263,64 @@ export function RecordStacks({
   );
 }
 
+function Comparison({
+  groups,
+  work,
+}: {
+  groups: Extract<RecordGroups, { compareFacts: object }>;
+  work: ReactNode;
+}) {
+  const { compareFacts, facts, side, continuation, history } = groups;
+  const values = (
+    <compareFacts.pane>{sections(facts, compareFacts.mode === 'form' ? 'form' : 'fact')}</compareFacts.pane>
+  );
+  return (
+    <>
+      {work && (
+        <div data-pattern-region="main" className="record-stack">
+          {work}
+        </div>
+      )}
+      {compareFacts.mode === 'read' && values}
+      <div data-pattern-region="original" className="record-stack">
+        {sections(compareFacts.original)}
+      </div>
+      {compareFacts.mode === 'form' && values}
+      {side?.afterMain?.length || side?.afterFacts?.length ? (
+        <aside data-pattern-region="side" className="record-fold record-only record-stack">
+          {sections(side.afterMain)}
+          {sections(side.afterFacts)}
+        </aside>
+      ) : null}
+      {continuation?.length || history?.length ? (
+        <div data-pattern-region="history" className="record-stack">
+          {sections(continuation)}
+          {sections(history)}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** The next step with its loading state, or the region that brings its own. */
+export function recordStep(groups: RecordGroups): RecordStep | Region | undefined {
+  return groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' };
+}
+
 export function RecordContent({ groups }: { groups: RecordGroups }) {
-  const next =
-    groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
+  const next = recordStep(groups);
   const { facts, main, side, continuation, history } = groups;
+  const work = (
+    <>
+      {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
+      {sections(main)}
+    </>
+  );
+  if (groups.compareFacts) return <Comparison groups={groups} work={next || main?.length ? work : null} />;
   return (
     <RecordStacks
-      main={
-        <>
-          {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
-          {sections(main)}
-        </>
-      }
-      facts={facts?.length ? sections(facts, true) : null}
+      main={work}
+      facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}
       tail={

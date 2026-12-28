@@ -1,3 +1,4 @@
+import { ownerOf } from '@/operations/passes';
 import { FIELD_SYNC_OPERATIONS_PATH } from '@werkflow/contracts/operations';
 import type { TimeActivitySelection } from '@werkflow/contracts/time-activity';
 import { z } from '@werkflow/contracts/zod';
@@ -32,9 +33,6 @@ export const NO_WIPE_SIGNAL = 'phone';
 
 const resultCodes = z.object({ results: z.array(z.object({ code: z.string() })) });
 
-const ownerOf = ({ userId, organizationId }: Binding): Owner | null =>
-  organizationId === null ? null : { userId, organizationId };
-
 /**
  * The clock's taps on their way to the server (decision 0010, "The time outbox"): each is on the phone
  * before any call, and one pass at a time sends them in their order.
@@ -44,11 +42,14 @@ export function createOutbox({
   client,
   store,
   createId,
+  onRecorded,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
   store: OutboxStore;
   createId: () => string;
+  /** Refresh open history once after a pass that recorded time. */
+  onRecorded?: () => void;
 }) {
   let pass: Promise<void> | null = null;
   let again = false;
@@ -99,6 +100,7 @@ export function createOutbox({
     const binding = session.binding();
     const owner = binding && ownerOf(binding);
     if (!binding || !owner) return;
+    let recorded = false;
     await sendTimeChain({
       head: async () => {
         const { next } = await store.read(owner);
@@ -106,14 +108,18 @@ export function createOutbox({
       },
       // The binding the rows were read for: the client sends nothing once that session or organization is over.
       send: (event) => sendEvent(binding, event),
-      settle: (event, answer) =>
-        store.change(
+      settle: (event, answer) => {
+        if (answer.kind === 'recorded') recorded = true;
+        return store.change(
           owner,
           (current) => outboxAfterAnswer(current, owner, event.operationId, answer, new Date()),
           // Without its verdict a time of a wrong clock would go out again, and be recorded once the clock is
           // right. Any other answer may be lost: the server answers the resend as `replayed`.
           answer.kind === 'stopped',
-        ),
+        );
+      },
+    }).finally(() => {
+      if (recorded && session.isLive(binding)) onRecorded?.();
     });
   }
 

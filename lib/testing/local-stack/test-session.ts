@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type IOType } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../runner/error-code';
@@ -66,22 +66,30 @@ export async function groupGone(groupId: number, withinMs = 5_000): Promise<bool
 }
 
 /**
- * Records a command's group in the heavy slot this process runs in, and returns how to remove the record.
- * SIGKILL ends this process without its cleanup; the slot's holder then ends the groups it recorded.
+ * Records a command in this process's heavy slot. A command sharing the terminal group records only its pid.
+ * SIGKILL ends this process without its cleanup; the slot's holder then ends the commands it recorded.
  */
-function recordInHeavySlot(groupId: number): () => void {
+function recordInHeavySlot(child: ChildProcess, target: 'group' | 'process'): () => void {
   const slot = process.env[HEAVY_SLOT_VARIABLE];
-  if (!slot) return () => undefined;
+  const id = child.pid;
+  if (!slot || id === undefined) return () => undefined;
+  const pipe = child.stdio[3];
+  const gate = pipe && 'end' in pipe ? pipe : undefined;
   const groups = heavySlotGroups(heavySlotDirectory(process.env), slot);
-  const record = join(groups, String(groupId));
+  const record = join(groups, target === 'group' ? String(id) : `pid-${id}`);
   try {
     mkdirSync(groups, { recursive: true });
     writeFileSync(record, `${process.pid}\n`);
   } catch (error) {
+    if (gate) {
+      gate.end();
+      throw error;
+    }
     // -- The command already runs. Without a record it only misses the cleanup after a SIGKILL.
-    console.warn(`[werkflow-test] Could not record process group ${groupId} in its heavy slot:`, error);
+    console.warn(`[werkflow-test] Could not record ${target} ${id} in its heavy slot:`, error);
     return () => undefined;
   }
+  gate?.end('start\n');
   return () => rmSync(record, { force: true });
 }
 
@@ -92,8 +100,8 @@ export async function runSessionCommand(
     signal: AbortSignal;
     cwd?: string;
     env?: NodeJS.ProcessEnv;
-    /** Use the outer gate's group in a wrapper, or keep those wrappers in this command's group. */
-    processGroup?: 'inherit-if-contained' | 'contain-subcommands';
+    /** A launcher waits for its slot record before exec. Only bun test shares the foreground group. */
+    processGroup?: 'inherit-if-contained' | 'contain-subcommands' | 'record-group' | 'record-process';
     stdio?: 'inherit' | 'ignore';
     onStdout?: (chunk: Buffer) => void;
     onStderr?: (chunk: Buffer) => void;
@@ -103,14 +111,29 @@ export async function runSessionCommand(
   const [executable, ...args] = command;
   if (!executable) throw new Error('A test session command requires an executable.');
   const env = options.env ?? process.env;
-  const ownsGroup = options.processGroup !== 'inherit-if-contained' || env[SESSION_PROCESS_GROUP] !== '1';
-  const child = spawn(executable, args, {
-    cwd: options.cwd,
-    env: options.processGroup === 'contain-subcommands' ? { ...env, [SESSION_PROCESS_GROUP]: '1' } : env,
-    stdio: options.onStdout || options.onStderr ? ['ignore', 'pipe', 'pipe'] : (options.stdio ?? 'inherit'),
-    detached: ownsGroup,
-  });
-  const forget = ownsGroup && child.pid !== undefined ? recordInHeavySlot(child.pid) : undefined;
+  const foreground = options.processGroup === 'record-process';
+  const ownsGroup =
+    !foreground && (options.processGroup !== 'inherit-if-contained' || env[SESSION_PROCESS_GROUP] !== '1');
+  // If the launcher dies before writing the record, fd 3 closes and the shell exits without
+  // starting the command. exec keeps the recorded pid and the original standard streams.
+  const gate = process.env[HEAVY_SLOT_VARIABLE] && (foreground || options.processGroup === 'record-group');
+  const stdio: IOType[] =
+    options.onStdout || options.onStderr
+      ? ['ignore', 'pipe', 'pipe']
+      : Array<IOType>(3).fill(options.stdio ?? 'inherit');
+  if (gate) stdio.push('pipe');
+  const child = spawn(
+    gate ? 'sh' : executable,
+    gate ? ['-c', 'read -r start <&3 || exit 1; exec "$@" 3<&-', 'slot', ...command] : args,
+    {
+      cwd: options.cwd,
+      env: options.processGroup === 'contain-subcommands' ? { ...env, [SESSION_PROCESS_GROUP]: '1' } : env,
+      stdio,
+      detached: ownsGroup,
+    },
+  );
+  const forget =
+    ownsGroup || foreground ? recordInHeavySlot(child, foreground ? 'process' : 'group') : undefined;
   if (options.onStdout) child.stdout?.on('data', options.onStdout);
   else child.stdout?.resume();
   if (options.onStderr) child.stderr?.on('data', options.onStderr);
@@ -124,7 +147,7 @@ export async function runSessionCommand(
     });
   };
   const onAbort = (): void => {
-    // Without a group of its own, the outer session owns the group, including this process.
+    // A child sharing our group must be stopped individually.
     if (ownsGroup) endGroup();
     else child.kill('SIGKILL');
   };

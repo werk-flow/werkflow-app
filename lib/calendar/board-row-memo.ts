@@ -5,6 +5,7 @@ import {
   type CalendarBoardDay,
   type CalendarBoardRow,
 } from '@/lib/calendar/board';
+import type { RowOverlaps } from './visit-overlaps';
 import type { BoardColumn } from '@/lib/calendar/board-layout';
 import type { BoardRowModel } from '@/lib/calendar/board-model';
 import type { DispatchRecipientDerivedState } from '@/lib/dispatch/types';
@@ -13,6 +14,7 @@ import { sameFields, sameItems, type MemoContentChecks } from '@/lib/ui/memo-equ
 
 /** What a Plantafel row shows from values the board rebuilds for every row on each change. */
 export type BoardRowContent = {
+  overlaps: RowOverlaps | undefined;
   model: BoardRowModel;
   columns: readonly BoardColumn[];
   jobs: readonly CalendarJob[];
@@ -65,6 +67,13 @@ export const BOARD_ROW_CONTENT_CHECKS = {
     previous.model.key === next.model.key &&
     previous.model.kind === next.model.kind &&
     previous.model.row === next.model.row,
+  // The grid shows a mark per visit and the intersections above each date.
+  overlaps: (previous, next) =>
+    previous.overlaps === next.overlaps ||
+    (next.jobs.every((job) => previous.overlaps?.visits.has(job.id) === next.overlaps?.visits.has(job.id)) &&
+      next.columns.every(({ date }) =>
+        sameItems(previous.overlaps?.ranges.get(date) ?? [], next.overlaps?.ranges.get(date) ?? []),
+      )),
   jobs: (previous, next) => sameItems(previous.jobs, next.jobs),
   days: (previous, next) =>
     sameColumnValues(next, dayKey, (key) => previous.days.get(key) === next.days.get(key)),

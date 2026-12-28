@@ -4,6 +4,7 @@ import { formatBerlin } from '@/lib/utils';
 import { Clock3, LogIn, LogOut } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 
+import { useFieldTab } from '@/components/shared/field-record-slots';
 import { useClockState } from '@/components/clock-state-context';
 import { useBanner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -127,6 +128,7 @@ function FieldWorkPackTimeHeader({
   onChangeClock: () => void;
   onChooseActivity: () => void;
 }): ReactElement {
+  const field = useFieldTab();
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -139,7 +141,13 @@ function FieldWorkPackTimeHeader({
       </div>
       {!readOnly && (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" pending={isClockBusy} disabled={clockUnavailable} onClick={onChangeClock}>
+          <Button
+            type="button"
+            variant={field ? 'outline' : 'default'}
+            pending={isClockBusy}
+            disabled={clockUnavailable}
+            onClick={onChangeClock}
+          >
             {isClockedIntoThisJob ? <LogOut className="size-4" /> : <LogIn className="size-4" />}
             {isClockedIntoThisJob
               ? 'Arbeitszeit beenden'
@@ -243,6 +251,7 @@ export function FieldWorkPackTimeSection({
   loadError: boolean;
   readOnly: boolean;
 }): ReactElement {
+  const field = useFieldTab();
   const {
     state,
     statusError,
@@ -262,7 +271,11 @@ export function FieldWorkPackTimeSection({
   } = useFieldWorkPackTimeState({ jobId, currentUserId, entries });
 
   return (
-    <section id="zeit" className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="field-time-heading">
+    <section
+      id="zeit"
+      className={field ? undefined : 'rounded-lg border bg-card p-4 sm:p-5'}
+      aria-labelledby="field-time-heading"
+    >
       {state?.organizationId && (
         <TimeActivityDialog
           open={activityDialogOpen}

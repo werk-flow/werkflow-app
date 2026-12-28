@@ -74,7 +74,7 @@ function BlockerRowActions({
   );
 }
 
-export function WorkLifecycleBlockersSection({
+export function workLifecycleBlockersSection({
   snapshot,
   isManager,
   readOnly,

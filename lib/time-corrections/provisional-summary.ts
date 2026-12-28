@@ -1,16 +1,10 @@
-import {
-  addLocalDays,
-  formatBerlinLocalDate,
-  getLocalDayEnd,
-  getLocalDayStart,
-} from '@werkflow/domain/berlin';
+import { addLocalDays, formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { correctionDayOwner } from './timeline-validation';
 import { recordedActivityByDay } from '@/lib/time-accounts/calculation';
 import { buildLegacyIntervals } from '@/lib/time-accounts/legacy-intervals';
 import { compareTimeEntries } from '@/lib/time-tracking/entry-order';
-import type { TimeActivityInterval } from '@/lib/time-accounts/types';
 import type { TimeEntry } from '@/lib/time-tracking/types';
-import { applyApprovedTimeCorrections } from './projection';
+import { correctedEntriesInWindow } from './projection';
 import type { RecordedTime } from './recorded-time';
 import type {
   TimeCorrectionApplicationProjection,
@@ -100,6 +94,7 @@ export type PendingTime = {
   })[];
   /** Each submission's entries, which `recorded` holds too. */
   submissions: readonly (readonly TimeEntry[])[];
+  window: { fromMs: number; toMs: number };
   recorded: Pick<RecordedTime, 'entries' | 'applications'>;
 };
 
@@ -127,29 +122,6 @@ function withPendingApproved({ corrections, recorded }: PendingTime): TimeCorrec
 }
 
 /**
- * The work in the intervals, rounded as the Zeitkonto rounds it. The days between the first and the last
- * day of an interval are whole minutes, so they are added at once: an older interval can span years.
- */
-function workMinutes(intervals: readonly TimeActivityInterval[]): number {
-  let minutesBetween = 0;
-  const work = intervals.filter(({ activityKind }) => activityKind !== 'break');
-  const atEnds = work.flatMap((interval) => {
-    const firstDayEnd = getLocalDayEnd(new Date(interval.startedAt)).getTime() + 1;
-    const lastDayStart = getLocalDayStart(new Date(interval.endedAt)).getTime();
-    if (lastDayStart <= firstDayEnd) return [interval];
-    minutesBetween += (lastDayStart - firstDayEnd) / 60_000;
-    return [
-      { ...interval, endedAt: new Date(firstDayEnd).toISOString() },
-      { ...interval, startedAt: new Date(lastDayStart).toISOString() },
-    ].filter(({ startedAt, endedAt }) => Date.parse(startedAt) < Date.parse(endedAt));
-  });
-  return recordedActivityByDay(atEnds).reduce(
-    (total, { sourceMinutes }) => total + sourceMinutes,
-    minutesBetween,
-  );
-}
-
-/**
  * The sum of one person's pending time. A correction holds only its own part of a shift, whose end may
  * be the start of the next one, and an entry by hand may close or open recorded time. So the recorded
  * time is counted twice as a whole, as the Zeitkonto counts it: as it stands, and with everything that
@@ -161,10 +133,11 @@ export function summarizePendingTime(pending: PendingTime): ProvisionalTimeSumma
     entries: readonly TimeEntry[],
     applications: readonly TimeCorrectionApplicationProjection[],
   ): number => {
-    const counted = applyApprovedTimeCorrections(entries, applications, organizationId).filter(
+    const counted = correctedEntriesInWindow(entries, applications, organizationId, pending.window).filter(
       (entry) => entry.userId === userId,
     );
-    return workMinutes(buildLegacyIntervals(counted, ''));
+    const work = buildLegacyIntervals(counted, '').filter(({ activityKind }) => activityKind !== 'break');
+    return recordedActivityByDay(work).reduce((total, { sourceMinutes }) => total + sourceMinutes, 0);
   };
   const submitted = new Set(submissions.flat().map(({ id }) => id));
   const runs = [

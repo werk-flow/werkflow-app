@@ -215,12 +215,29 @@ function openParts(): void {
     }
     return null;
   };
+  const body = helpers.root.querySelector('[data-pattern-region="original"]')?.closest('[data-page-body]');
   helpers.pair = (first, then) => {
     let shared = first.parentElement;
     while (shared && !shared.contains(then)) shared = shared.parentElement;
-    const a = shared && reach(first, shared);
-    const b = shared && reach(then, shared);
-    return a && b ? [a, b] : null;
+    if (!shared) return null;
+    // Measure the comparison before the header or facts pin. Only the submit
+    // needs the end of the form, where even the last field must clear it.
+    const facts =
+      body && then.matches('form > [data-pattern-region="actions"]')
+        ? then.closest('[data-pattern-region="facts"]')
+        : null;
+    const scroll = facts && getComputedStyle(facts).overflowY === 'auto' ? facts : body;
+    const start = scroll?.scrollTop;
+    try {
+      if (scroll && facts)
+        scroll.scrollTop += shared.getBoundingClientRect().bottom - scroll.getBoundingClientRect().bottom;
+      else if (scroll && start) scroll.scrollTop = 0;
+      const a = reach(first, shared);
+      const b = reach(then, shared);
+      return a && b ? [a, b] : null;
+    } finally {
+      if (scroll && start !== undefined) scroll.scrollTop = start;
+    }
   };
   helpers.partAt = (path) =>
     path.reduce<Element | undefined>(
@@ -277,13 +294,23 @@ function checkPart({ path, arrangement }: PartCheck): void {
         return element ? [{ region, element }] : [];
       }),
     );
+    // On a comparison the two outer tracks span subsequent rows of work.
+    const spanning =
+      name === 'record-page' && !parent && shown.has('original')
+        ? placed.find((row) => row.length > 1 && row.some(({ region }) => region === 'facts'))
+        : undefined;
     placed.forEach((row, index) =>
       row.forEach((entry, at) => {
         const earlier = placed.slice(0, index).flat();
         if (
           earlier.some((above) => {
             const edges = pair(above.element, entry.element);
-            return edges !== null && edges[1].top < edges[0].bottom;
+            if (!edges) return false;
+            if (spanning?.includes(above)) {
+              if (above.region === 'facts') return edges[1].left < edges[0].right;
+              if (above.region === 'side') return edges[1].right > edges[0].left;
+            }
+            return edges[1].top < edges[0].bottom;
           })
         )
           add(`${entry.region} starts above the end of the row before it in ${parent ?? 'the top'}`);

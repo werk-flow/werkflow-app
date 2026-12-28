@@ -146,14 +146,20 @@ const corrections = {
 };
 
 /** What the overview says of entries by hand that wait beside accepted time, and what the Zeitkonto counts. */
-async function byHand(play: () => Promise<void> | void) {
+async function byHand(play: () => Promise<void> | void, nightWork?: number) {
   startCase();
   await play();
-  goTo('40:00');
+  goTo('68:00');
   const { beforeMinutes, proposedMinutes, submissionCount, days } = await summary();
-  const before = (await minutes()).zeitkonto.work;
+  const before = await minutes('72:00');
   for (const entry of rowsOf('time_entries')) entry.status = 'approved';
-  assert.deepEqual([beforeMinutes, proposedMinutes], [before, (await minutes()).zeitkonto.work]);
+  const after = await minutes('72:00');
+  assert.deepEqual([beforeMinutes, proposedMinutes], [before.zeitkonto.work, after.zeitkonto.work]);
+  assert.equal(after.week.work, proposedMinutes);
+  if (nightWork !== undefined) {
+    assert.deepEqual([before.week.work, beforeMinutes, proposedMinutes], [nightWork, nightWork, nightWork]);
+    assert.ok(after.blockedBy.includes('missing_clock'));
+  }
   return { preview: proposedMinutes - beforeMinutes, submissionCount, days };
 }
 
@@ -195,7 +201,51 @@ function correctedStart(from: string, of: Submission['source'], employeeRecordId
 
 const firstEntry = () => ({ kind: 'legacy_entry' as const, id: text(rowsOf('time_entries')[0]?.id) });
 
+function handOver(time: string) {
+  recordEntry(time, { type: 'clock_out', status: 'approved' });
+  const end = rowsOf('time_entries').at(-1);
+  assert.ok(end);
+  end.operation_id = newId();
+}
+
+// The deletion waits when the clock supplies the end. On one day the new end prevents approval.
+async function deleteStart(startTime: string) {
+  startCase();
+  await shift('34:00', ['32:00', 'work']);
+  recordEntry(startTime, { type: 'clock_in', status: 'approved' });
+  goTo('40:00');
+  as('employee');
+  const submission = { kind: 'delete' as const, source: firstEntry(), proposedFacts: [] };
+  assert.equal(await onTheWeb(submission), 'accepted');
+  handOver('32:00');
+  const before = await minutes();
+  const waiting = await summary();
+  const approval = await approveTogether();
+  const after = await minutes();
+  assert.equal(before.week.work, before.zeitkonto.work);
+  assert.equal(after.week.work, after.zeitkonto.work);
+  return {
+    preview: [waiting.beforeMinutes, waiting.proposedMinutes],
+    approval,
+    work: [before.week.work, after.week.work],
+    blocked: after.blockedBy,
+  };
+}
+
 const entries = {
+  'the end two days later lies outside the preview': await byHand(() => {
+    recordEntry('22:00', { type: 'clock_in', status: 'pending' });
+    recordEntry('50:00', { type: 'clock_out', status: 'approved' });
+  }, 0),
+  'the clock ended older time the next day': await byHand(() => {
+    recordEntry('22:00', { type: 'clock_in', status: 'pending' });
+    handOver('26:00');
+  }, 0),
+  'a live session lies between an older start and the next day’s end': await byHand(async () => {
+    await shift('30:00', ['28:00', 'work']);
+    recordEntry('22:00', { type: 'clock_in', status: 'pending' });
+    recordEntry('36:00', { type: 'clock_out', status: 'approved' });
+  }, 120),
   // The correction still replaces the start of 08:00, and its own start counts for nobody.
   'a start by hand beside a correction of an earlier employee record': await byHand(() => {
     recordEntry('08:00', { type: 'clock_in', status: 'approved' });
@@ -215,11 +265,50 @@ const entries = {
   'the start of a night whose end is accepted': await byHand(() => {
     recordEntry('22:00', { type: 'clock_in', status: 'pending' });
     recordEntry('26:00', { type: 'clock_out', status: 'approved' });
-  }),
+  }, 0),
   'the end of a night whose start is accepted': await byHand(() => {
     recordEntry('22:00', { type: 'clock_in', status: 'approved' });
     recordEntry('26:00', { type: 'clock_out', status: 'pending' });
-  }),
+  }, 0),
 };
 
-process.stdout.write(JSON.stringify({ corrections, entries }));
+/** Friday's start waits for approval. Moving its end must leave Wednesday's start unpaired. */
+async function fridayEnd(hour: string) {
+  startCase();
+  recordEntry('20:00', { type: 'clock_in', status: 'approved' });
+  recordEntry('60:00', { type: 'clock_in', status: 'pending' });
+  recordEntry(hour, { type: 'clock_out', status: 'approved' });
+  goTo('68:00');
+  const { beforeMinutes, proposedMinutes } = await summary();
+  const throughThursday = await minutes();
+  assert.deepEqual([throughThursday.zeitkonto.work, throughThursday.blockedBy], [0, ['missing_clock']]);
+  const before = await minutes('72:00');
+  return {
+    preview: [beforeMinutes, proposedMinutes],
+    week: before.week.work,
+    zeitkonto: before.zeitkonto.work,
+    blocked: before.blockedBy,
+  };
+}
+
+// Wednesday's submission reads through Thursday. The correction moved Wednesday's work to Friday.
+startCase();
+await shift('09:00', ['08:00', 'work']);
+await correct('65:00', change(0, 'edit', boundary('clock_in', '48:00'), boundary('clock_out', '49:00')));
+recordEntry('47:00', { type: 'clock_in', status: 'approved' });
+recordEntry('48:00', { type: 'clock_out', status: 'approved' });
+recordEntry('10:00', { type: 'clock_in', status: 'pending' });
+recordEntry('12:00', { type: 'clock_out', status: 'pending' });
+const { beforeMinutes, proposedMinutes } = await summary();
+assert.deepEqual(
+  [beforeMinutes, proposedMinutes],
+  [60, 180],
+  'both sums keep the hour ending at midnight and exclude the hour moved outside the window',
+);
+
+const friday = [await fridayEnd('64:00'), await fridayEnd('65:00')];
+const handOvers = {
+  overnight: await deleteStart('23:00'),
+  sameDay: await deleteStart('31:00'),
+};
+process.stdout.write(JSON.stringify({ corrections, entries, handOvers, friday }));

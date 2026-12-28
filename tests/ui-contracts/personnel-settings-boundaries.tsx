@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { OrganizationProvider } from '@/components/organization/organization-context';
+import { PersonnelSettingsSkeleton } from '@/components/loading-states/personnel-settings-skeleton';
 import { PersonnelSettings } from '@/components/settings/personnel-settings';
 import { BannerProvider } from '@/components/ui/banner';
 import type { PersonnelOnboardingTemplateSummary } from '@/lib/personnel/lifecycle-rows';
@@ -18,6 +19,7 @@ type PersonnelSettingsRead = {
 };
 declare global {
   interface Window {
+    uiContractPersonnelLoading?: boolean;
     uiContractPersonnelSettings:
       | ((change: {
           templates?: PersonnelSettingsRead['templates'];
@@ -102,33 +104,41 @@ export function PersonnelSettingsContractFixture(): React.JSX.Element {
         visit: current.visit + (change.anew ? 1 : 0),
         role: change.data?.currentUserRole ?? current.role,
         templates: change.templates === undefined ? current.templates : change.templates,
+        // A change that names no responsibilities keeps their last read, also a failed one.
         data:
-          change.data === null ? null : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
+          change.data === null || (current.data === null && !change.data && !change.rule)
+            ? null
+            : withRule({ ...(current.data ?? DATA), ...change.data }, change.rule),
       }));
   }, []);
   return (
     <BannerProvider>
       <OrganizationProvider
+        key={role}
         initialMemberships={[
           {
             orgId: ORGANIZATION_ID,
             name: 'Musterbetrieb Haustechnik GmbH',
             uniqueCode: ORGANIZATION_ID,
-            role: 'admin',
+            role,
             joinedAt: '2026-09-01T00:00:00Z',
           },
         ]}
         initialActiveOrgId={ORGANIZATION_ID}
         initialActiveOrgCookieNeedsSync={false}
       >
-        <main style={{ height: '100vh' }}>
-          <PersonnelSettings
-            key={visit}
-            organizationId={ORGANIZATION_ID}
-            role={role}
-            templates={role === 'employee' ? null : templates}
-            responsibilities={data}
-          />
+        <main style={{ height: '100dvh' }}>
+          {window.uiContractPersonnelLoading ? (
+            <PersonnelSettingsSkeleton />
+          ) : (
+            <PersonnelSettings
+              key={visit}
+              organizationId={ORGANIZATION_ID}
+              role={role}
+              templates={role === 'employee' ? null : templates}
+              responsibilities={data}
+            />
+          )}
         </main>
       </OrganizationProvider>
     </BannerProvider>

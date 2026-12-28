@@ -103,14 +103,19 @@ const SOURCES = join(repositoryRoot, 'apps/mobile/src');
 const FLOWS = join(repositoryRoot, 'apps/mobile/e2e/flows');
 const transpiler = new Bun.Transpiler({ loader: 'tsx' });
 /** A module's code without its comments and types, where `testID="x"` reads `testID: "x"`. */
-const codeOf = (file: string): string => transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'));
+const codeOf = (file: string): string =>
+  transpiler.transformSync(readFileSync(join(SOURCES, file), 'utf8'), file.endsWith('.tsx') ? 'tsx' : 'ts');
 
 function readTree(): Tree {
   const routes = [...new Bun.Glob('**/*').scanSync({ cwd: join(SOURCES, 'app') })].map(
     (route): [string, string] => {
       const file = `app/${route}`;
       if (!route.endsWith('.tsx')) return [route, ''];
-      const imported = codeImportedFiles(file, readFileSync(join(SOURCES, file), 'utf8'), SOURCES);
+      const source = readFileSync(join(SOURCES, file), 'utf8');
+      const imported = codeImportedFiles(file, source, SOURCES);
+      // A redirect shows its destination's screen. Follow only the fallback's direct return to Heute.
+      if (route === '+not-found.tsx' && /return <Redirect href="\/" \/>;\s*}\s*$/.test(source))
+        imported.push('app/(app)/(heute)/index.tsx');
       return [
         route,
         [file, ...imported.filter((module) => existsSync(join(SOURCES, module)))].map(codeOf).join('\n'),

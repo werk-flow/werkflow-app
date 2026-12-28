@@ -26,7 +26,7 @@ export const CALENDAR_WEEK_SCROLL_STYLE = { scrollPaddingLeft: NAME_WIDTH } as c
 /** One week fits a page of 1280 px; several weeks keep wider days and scroll sideways. */
 const DAY_MIN_WIDTH = { week: 104, weeks: 140 } as const;
 // Minimum occupied lane in both the skeleton and the board. Longer titles and chips can grow it.
-const CARD_HEIGHT = { comfortable: 93, compact: 26 } as const;
+const CARD_HEIGHT = { comfortable: 84, compact: 62 } as const;
 const LINE = 1;
 
 export type CalendarDensity = keyof typeof CARD_HEIGHT;
@@ -65,9 +65,11 @@ export function CalendarGrid({
   );
 }
 
-// A stable mount ref runs before paint. Changing a filter or the data in a
-// mounted week must never take the user back to today after a manual scroll.
-function revealWeekDay(column: HTMLDivElement | null): void {
+// A week opens on today, or without today on its first day. The first header
+// stays mounted for the whole week, so this stable ref runs once per week and
+// before paint: a filter or new data never undoes a manual scroll.
+function revealWeek(firstDay: HTMLDivElement | null): void {
+  const column = firstDay?.parentElement?.querySelector<HTMLElement>('[data-today]') ?? firstDay;
   const viewport = column?.closest<HTMLElement>('[data-calendar-scroll-container], [data-loading-week]');
   if (!column || !viewport) return;
   // The day timeline shares this viewport. Start from the header's own coordinates.
@@ -115,15 +117,16 @@ export const CalendarGridHead = memo(function CalendarGridHead({
       >
         Mitarbeiter
       </div>
-      {columns.map((column) => {
+      {columns.map((column, index) => {
         const label = labels?.get(column.date);
         const today = column.isToday && loading !== 'dates';
         const date = dayMonth(column.date);
         return (
           <div
             key={column.date}
-            ref={today && columns.length <= 7 ? revealWeekDay : undefined}
+            ref={index === 0 && columns.length <= 7 && loading !== 'dates' ? revealWeek : undefined}
             role="columnheader"
+            data-today={today ? '' : undefined}
             {...(loading ? {} : { 'data-board-column': column.date })}
             className={cn(
               'relative flex min-w-0 flex-col gap-1.5 border-b border-calendar-grid py-2',
@@ -213,11 +216,13 @@ export function CalendarTeamRow({ children }: { children: ReactNode }): ReactEle
  * cell needs beyond them stays free below, so a card keeps its own height.
  */
 export function CalendarRow({
+  overlaps,
   lanes,
   density,
   children,
   ...props
 }: PartProps & {
+  overlaps?: boolean;
   lanes: number;
   density: CalendarDensity;
   children: ReactNode;
@@ -229,7 +234,7 @@ export function CalendarRow({
       className="grid"
       style={{
         ...COLUMNS_STYLE,
-        gridTemplateRows: `${LINE}px repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
+        gridTemplateRows: `${overlaps ? 'auto' : LINE + 'px'} repeat(${Math.max(1, lanes)}, minmax(${lanes ? CARD_HEIGHT[density] : 26}px, auto)) 1fr`,
         rowGap: 'var(--calendar-gap)',
       }}
     >

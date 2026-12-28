@@ -6,11 +6,7 @@ import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
 import { PersonnelOwnActionsSection } from '@/components/mitarbeiter/personnel-own-actions-section';
 import { countAttentionItems } from '@/lib/attention/resolution';
-import {
-  AufgabenListSkeleton,
-  useHideTaskSummary,
-  PhoneSummarySkeleton,
-} from '@/components/loading-states/aufgaben-page-skeleton';
+import { AufgabenListSkeleton, useTaskLayout } from '@/components/loading-states/aufgaben-page-skeleton';
 import { AufgabenNotificationsSection } from './aufgaben-notifications-section';
 import { AufgabenOwnRequestsSection } from './aufgaben-own-requests-section';
 import { AufgabenTaskSection } from './aufgaben-task-section';
@@ -20,7 +16,7 @@ export function AufgabenContent() {
   const { view, overview, settlement, ...actions } = useAufgabenOverview();
   const loaded = !view.isLoading && Boolean(overview);
   const counts = overview && countAttentionItems(overview);
-  const hide = useHideTaskSummary(counts?.approvalsCount);
+  const { hide, fieldWorker, phonePlaceholder } = useTaskLayout(counts?.approvalsCount);
   const placeholder = view.isLoading && !hide ? null : undefined;
   const unread = counts?.unreadNotificationCount ?? 0;
   return (
@@ -37,23 +33,28 @@ export function AufgabenContent() {
         )
       }
       phoneSummary={
-        hide || (!counts && !view.isLoading) ? undefined : counts ? (
-          <PhoneSummary count={counts.approvalsCount} />
-        ) : (
-          <PhoneSummarySkeleton />
-        )
+        counts && !hide ? (
+          fieldWorker ? (
+            `${counts.actionableCount} offen`
+          ) : (
+            <PhoneSummary count={counts.approvalsCount} />
+          )
+        ) : view.isLoading ? (
+          phonePlaceholder
+        ) : undefined
       }
     >
       <div data-testid={loaded ? 'aufgaben-content' : undefined} data-loaded={loaded ? 'true' : undefined}>
         <PersonnelOwnActionsSection />
         {view.isLoading ? (
-          <AufgabenListSkeleton />
+          <AufgabenListSkeleton fieldWorker={fieldWorker} />
         ) : !overview ? (
           <SectionError title="Die Aufgaben konnten nicht geladen werden" onRetry={view.replace} />
         ) : (
           <UsableContent name="aufgaben" count={overview.tasks.length}>
             <StaleRegion stale={view.isStale} onRetry={view.replace}>
               <AufgabenTaskSection
+                fieldWorker={fieldWorker}
                 tasks={overview.tasks}
                 businessDate={overview.businessDate}
                 settlement={settlement}

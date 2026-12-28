@@ -52,6 +52,8 @@ test('the draft payload and the content type name exactly the enum values of the
 test('the field comparison covers the stored kinds, evidence relations and customer decisions', () => {
   type Content = FieldArtifact['content'];
   type Measurement = Extract<Content, { kind: 'measurement' }>;
+  type Change = Extract<Content, { kind: 'change_work' }>;
+  expectTypeOf<Change['priceBasis']>().toEqualTypeOf<DatabaseContentEnums['priceBasis'] | null>();
   expectTypeOf<Content['kind']>().toEqualTypeOf<DatabaseEnums['work_artifact_kind']>();
   expectTypeOf<Measurement['measurementLines'][number]['unit']>().toEqualTypeOf<
     DatabaseEnums['work_artifact_measurement_unit']

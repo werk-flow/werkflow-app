@@ -10,11 +10,22 @@ import {
   Clock,
   CreditCard,
   Euro,
+  ExternalLink,
+  File,
+  FileArchive,
   FileCheck,
+  FileCheck2,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileType,
+  Folder,
   House,
   KeyRound,
+  Link as LinkIcon,
   ListChecks,
   ListTodo,
+  Lock,
   MessageSquare,
   Palmtree,
   ParkingSquare,
@@ -89,6 +100,13 @@ const TASKS: readonly (readonly [LucideIcon, string])[] = [
   [CheckCheck, 'Alle gelesen'],
 ];
 
+/** The signs beside a link from one record to another. */
+const LINKS: readonly (readonly [LucideIcon, string])[] = [
+  [LinkIcon, 'Dokument verknüpfen'],
+  [FileCheck2, 'Arbeitsnachweis verknüpfen'],
+  [ExternalLink, 'Verknüpften Datensatz öffnen'],
+];
+
 const KINDS: Readonly<Record<KindName, string>> = {
   vacation: 'Urlaub',
   sickness: 'Krankmeldung',
@@ -109,6 +127,7 @@ const FILES: Readonly<Record<FileKind, string>> = {
 const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Profil: User,
   'Konto & Sicherheit': Shield,
+  Passwort: KeyRound,
   'Abonnement & Abrechnung': CreditCard,
   Start: House,
   Rechnungen: Receipt,
@@ -116,6 +135,17 @@ const SETTINGS_AREAS: Readonly<Record<string, LucideIcon>> = {
   Großhändler: Truck,
   Zeiterfassung: Clock,
   'Verantwortlichkeiten und Freigaben': ShieldCheck,
+};
+
+const LIBRARY_FILES = {
+  Ordner: Folder,
+  PDF: FileText,
+  Bild: FileImage,
+  Tabelle: FileSpreadsheet,
+  Textdokument: FileType,
+  Archiv: FileArchive,
+  'Andere Datei': File,
+  Festgeschrieben: Lock,
 };
 
 const keys = <Key extends string>(record: Readonly<Record<Key, unknown>>): Key[] => {
@@ -263,6 +293,18 @@ export function MarkerBlock(): ReactNode {
           ))}
         </Row>
       </Group>
+      <Group title="Dateien" note="Grau, vor dem Namen. Das Schloss steht vor den Worten, die es erklären.">
+        <Row>
+          {keys(LIBRARY_FILES).map((name) => {
+            const Glyph = LIBRARY_FILES[name];
+            return (
+              <Example key={name} label={name}>
+                <Glyph className="size-4 text-muted-foreground" aria-hidden="true" />
+              </Example>
+            );
+          })}
+        </Row>
+      </Group>
       <Group title="Fehler-Symbole" note="Rot, vor einem Bereich, der fehlt. Nur SectionError setzt sie.">
         <Row>
           <Example label="Nicht geladen">
@@ -285,6 +327,20 @@ export function TaskSignBlock(): ReactNode {
         {TASKS.map(([Icon, label]) => (
           <Example key={label} label={label}>
             <KindIcon action={Icon} />
+          </Example>
+        ))}
+      </Row>
+    </Block>
+  );
+}
+
+export function LinkSignBlock(): ReactNode {
+  return (
+    <Block title="Verknüpfungs-Symbole" purpose="An einer Verknüpfung mit einem anderen Datensatz.">
+      <Row>
+        {LINKS.map(([Icon, label]) => (
+          <Example key={label} label={label}>
+            <Icon className="size-4" aria-hidden="true" />
           </Example>
         ))}
       </Row>

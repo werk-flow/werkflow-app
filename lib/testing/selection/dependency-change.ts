@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { z } from 'zod';
+import { satisfiesReleaseRange } from '../publication/dependency-audit';
 import { PHONE_FOLDER, PHONE_WORKSPACE } from './device-selection';
 
 /**
@@ -149,7 +150,7 @@ const lockSchema = z.object({
   workspaces: z.record(z.string(), manifestSchema),
   packages: z.record(z.string(), packageEntrySchema),
 });
-type Lock = z.infer<typeof lockSchema>;
+type Lock = z.infer<typeof lockSchema> & { overrides?: Record<string, string> | undefined };
 
 const fieldsSchema = z.record(z.string(), z.unknown());
 const without = (fields: Record<string, unknown>, keys: readonly string[]) =>
@@ -227,8 +228,24 @@ function entryRequirements(
   return lock.workspaces[workspaceFolder(entry) ?? ''] ?? {};
 }
 
+// A missing nested dependency can resolve to an incompatible hoisted development copy.
+// Only a matching edge can establish production use. The candidate counts every possible use.
+function provesInstall(lock: Lock, key: string, name: string, requirement: unknown): boolean {
+  const entry = lock.packages[key];
+  const range = lock.overrides?.[name] ?? requirement;
+  if (!entry || typeof range !== 'string') return false;
+  if (range === 'workspace:*') return resolvedName(entry) === name && Boolean(workspaceFolder(entry));
+  const alias = /^npm:(@?[^@]+)@(.+)$/.exec(range);
+  const version = entry[0].slice(entry[0].lastIndexOf('@') + 1);
+  return resolvedName(entry) === (alias?.[1] ?? name) && satisfiesReleaseRange(version, alias?.[2] ?? range);
+}
+
 /** Every lock key the package at `root` installs, itself and peers included. */
-function installedBy(lock: Lock, root: string): Set<string> {
+function installedBy(
+  lock: Lock,
+  root: string,
+  purpose: 'selection' | 'candidate' | 'production' = 'selection',
+): Set<string> {
   const pending = lock.packages[root] ? [root] : [];
   const seen = new Set<string>();
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
@@ -237,18 +254,77 @@ function installedBy(lock: Lock, root: string): Set<string> {
     const entry = lock.packages[key];
     if (!entry) continue;
     const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
+    // Selection tests possible users. An optional peer alone cannot prove runtime use in a release.
+    // A workspace's peers prove nothing either: `manifestSchema` does not read which are optional.
+    const optionalPeers =
+      purpose !== 'selection' ? z.array(z.string()).optional().parse(entry[2]?.optionalPeers) : undefined;
     const names = [
       ...Object.keys({ ...dependencies, ...optionalDependencies }),
       ...Object.keys(peerDependencies ?? {}).filter(
-        (name) => !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
+        (name) =>
+          (purpose !== 'production' || !(workspaceFolder(entry) || optionalPeers?.includes(name))) &&
+          !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
       ),
     ];
     for (const name of names) {
       const resolved = resolveKey(lock, key, name);
-      if (resolved) pending.push(resolved);
+      if (resolved) {
+        const range = dependencies?.[name] ?? optionalDependencies?.[name] ?? peerDependencies?.[name];
+        if (purpose !== 'production' || provesInstall(lock, resolved, name, range)) pending.push(resolved);
+      } else if (
+        purpose !== 'selection' &&
+        !Object.hasOwn(optionalDependencies ?? {}, name) &&
+        !optionalPeers?.includes(name)
+      )
+        throw new Error('Unresolved required dependency');
     }
   }
   return seen;
+}
+
+/** Which workspaces install each resolved version at runtime. Keep tools separate from app dependencies. */
+function releaseTree(text: string, side: 'candidate' | 'production') {
+  const config: unknown = Bun.JSONC.parse(text);
+  const lock = lockSchema.extend({ lockfileVersion: z.literal(1), overrides: dependencyMap }).parse(config);
+  if (!lock.workspaces['']) throw new Error('Missing root workspace');
+  const installed = new Map<string, { id: string; runtime: Set<string> }>();
+  const workspaces = new Map(
+    Object.entries(lock.packages).map(([key, entry]) => [workspaceFolder(entry), key]),
+  );
+  for (const [folder, manifest] of Object.entries(lock.workspaces)) {
+    const parent = folder === '' ? '' : workspaces.get(folder);
+    if (parent === undefined) throw new Error('Missing workspace package');
+    for (const section of SECTIONS) {
+      if (side === 'production' && section === 'peerDependencies') continue;
+      for (const name of Object.keys(manifest[section] ?? {})) {
+        const root = resolveKey(lock, parent, name);
+        if (!root) throw new Error('Missing workspace dependency');
+        if (side === 'production' && !provesInstall(lock, root, name, manifest[section]?.[name]))
+          throw new Error('Incompatible workspace dependency');
+        for (const key of installedBy(lock, root, side)) {
+          const id = lock.packages[key]?.[0];
+          if (!id) throw new Error('Missing dependency');
+          const by = side === 'candidate' ? key : id;
+          const entry = installed.get(by) ?? { id, runtime: new Set<string>() };
+          if (section !== 'devDependencies') entry.runtime.add(folder);
+          installed.set(by, entry);
+        }
+      }
+    }
+  }
+  if (!installed.size) throw new Error('Empty dependency tree');
+  return installed;
+}
+
+/** A registry advisory applies to the same name@version in both locks. A new runtime use cannot inherit it. */
+export function carriedDependencyPaths(candidate: string, production: string): Map<string, string> {
+  const live = releaseTree(production, 'production');
+  const carried = new Map<string, string>();
+  for (const [key, { id, runtime }] of releaseTree(candidate, 'candidate')) {
+    const previous = live.get(id);
+    if (previous && [...runtime].every((folder) => previous.runtime.has(folder))) carried.set(key, id);
+  }
+  return carried;
 }
 
 /**

@@ -1,0 +1,34 @@
+{
+  "screens": ["buero-zaehlung"],
+  "files": [
+    "app/(app)/inventar/zaehlung/[countId]/page.tsx",
+    "app/(app)/inventar/zaehlung/[countId]/loading.tsx",
+    "components/inventar/stock-count-view.tsx",
+    "components/inventar/stock-count-results.tsx",
+    "components/loading-states/stock-count-page-skeleton.tsx",
+    "components/inventar/stock-count-record.tsx"
+  ],
+  "layout": {
+    "pattern": "record-page",
+    "375": {
+      "rows": ["header", "main", "facts"],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["list-row", "field", "input"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["facts", "main"]],
+      "inside": {
+        "main": ["next"]
+      },
+      "components": {
+        "next": ["kind-icon", "button"],
+        "main": ["list-row", "field", "input"]
+      }
+    }
+  }
+}

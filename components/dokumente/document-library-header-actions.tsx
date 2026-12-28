@@ -1,10 +1,8 @@
 'use client';
 
-import type { RefObject } from 'react';
-import { Folder, FolderPlus, Plus, Upload } from 'lucide-react';
+import type { ReactElement } from 'react';
+import { Folder, FolderPlus, Upload } from 'lucide-react';
 
-import { PageHeaderActions } from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,68 +10,62 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { DocumentLibrary } from './use-document-library';
 
-type DocumentLibraryHeaderActionsProps = {
-  showMenu: boolean;
-  menuDisabled: boolean;
-  canCreateFolder: boolean;
-  fileInputRef: RefObject<HTMLInputElement | null>;
-  folderInputRef: RefObject<HTMLInputElement | null>;
-  onCreateFolder: () => void;
-  onFilesChosen: (files: FileList | null) => void;
-  onFolderChosen: (files: FileList | null) => void;
-};
+/** What „Hochladen oder Erstellen“ offers, in the header and above the phone's clock. */
+export function DocumentLibraryCreateMenu({
+  trigger,
+  library: { navigation, folderCreation, upload },
+  currentFolderId,
+}: {
+  trigger: ReactElement;
+  library: DocumentLibrary;
+  currentFolderId: string | null;
+}): ReactElement {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {navigation.visibleView === 'folders' && (
+          <>
+            <DropdownMenuItem onClick={() => folderCreation.openCreateFolderDialog(currentFolderId)}>
+              <FolderPlus className="size-4" />
+              Neuer Ordner
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem onClick={() => upload.fileInputRef.current?.click()}>
+          <Upload className="size-4" />
+          Dateien hochladen
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => upload.folderInputRef.current?.click()}>
+          <Folder className="size-4" />
+          Ordner hochladen
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
-/** „Hochladen oder Erstellen" in the page header, with the hidden file and folder inputs it opens. */
-export function DocumentLibraryHeaderActions({
-  showMenu,
-  menuDisabled,
-  canCreateFolder,
+/** The file and folder choice the menu opens. It is mounted once, whichever trigger shows. */
+export function DocumentLibraryPickers({
   fileInputRef,
   folderInputRef,
-  onCreateFolder,
-  onFilesChosen,
-  onFolderChosen,
-}: DocumentLibraryHeaderActionsProps) {
+  handleUpload,
+  handleFolderInput,
+}: Pick<
+  DocumentLibrary['upload'],
+  'fileInputRef' | 'folderInputRef' | 'handleUpload' | 'handleFolderInput'
+>): ReactElement {
   return (
     <>
-      <PageHeaderActions>
-        {showMenu && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" disabled={menuDisabled}>
-                <Plus className="size-4" />
-                Hochladen oder Erstellen
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {canCreateFolder && (
-                <>
-                  <DropdownMenuItem onClick={onCreateFolder}>
-                    <FolderPlus className="size-4" />
-                    Neuer Ordner
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                <Upload className="size-4" />
-                Dateien hochladen
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => folderInputRef.current?.click()}>
-                <Folder className="size-4" />
-                Ordner hochladen
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </PageHeaderActions>
       <input
         ref={folderInputRef}
         type="file"
         multiple
         className="hidden"
-        onChange={(event) => onFolderChosen(event.target.files)}
+        onChange={(event) => handleFolderInput(event.target.files)}
         {...{ webkitdirectory: '', directory: '' }}
       />
       <input
@@ -81,7 +73,7 @@ export function DocumentLibraryHeaderActions({
         type="file"
         multiple
         className="hidden"
-        onChange={(event) => onFilesChosen(event.target.files)}
+        onChange={(event) => handleUpload(event.target.files)}
       />
     </>
   );

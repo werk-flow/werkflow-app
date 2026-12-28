@@ -56,21 +56,26 @@ function readCorrectionQueue(context: ActionContext) {
   });
 }
 
+function unavailableQueue(error: unknown) {
+  logReadFailure('Failed to load approval queue', error);
+  return { success: false as const };
+}
+
 export async function deriveApprovalTasks(
   context: ActionContext,
   { approvals, office }: Pick<AttentionFirstSets, 'approvals' | 'office'>,
-): Promise<{ tasks: AttentionTask[]; failed: boolean }> {
+): Promise<{ tasks: AttentionTask[]; missingSets: string[] }> {
   const tasks: AttentionTask[] = [];
-  let failed = false;
+  const missingSets: string[] = [];
   // Independent authorized readers share no intermediate result. Run them
   // together so badges do not queue four database round trips before counting.
   const [sessionsResult, changeRequestsResult, correctionsResult, vacationResult] = await Promise.all([
-    approvals?.time_entries_wait ? getPendingSessions(context.orgId) : NOTHING_WAITS,
+    approvals?.time_entries_wait ? getPendingSessions(context.orgId).catch(unavailableQueue) : NOTHING_WAITS,
     canAdminister(context.role) && office?.change_requests_wait
-      ? getPendingChangeRequests(context.orgId)
+      ? getPendingChangeRequests(context.orgId).catch(unavailableQueue)
       : NOTHING_WAITS,
-    approvals?.time_corrections_wait ? readCorrectionQueue(context) : NOTHING_WAITS,
-    approvals?.vacations_wait ? readVacationQueue(context) : NOTHING_WAITS,
+    approvals?.time_corrections_wait ? readCorrectionQueue(context).catch(unavailableQueue) : NOTHING_WAITS,
+    approvals?.vacations_wait ? readVacationQueue(context).catch(unavailableQueue) : NOTHING_WAITS,
   ]);
   const businessToday = getBusinessTodayIso();
 
@@ -88,7 +93,7 @@ export async function deriveApprovalTasks(
       });
     }
   } else {
-    failed = true;
+    missingSets.push('time_entries_wait');
   }
 
   // Pending change requests remain the admin recovery surface (P1-05).
@@ -105,7 +110,7 @@ export async function deriveApprovalTasks(
         });
       }
     } else {
-      failed = true;
+      missingSets.push('change_requests_wait');
     }
   }
 
@@ -122,7 +127,7 @@ export async function deriveApprovalTasks(
       });
     }
   } else {
-    failed = true;
+    missingSets.push('time_corrections_wait');
   }
 
   // Pending vacation requests: the approver loader filters per target through
@@ -141,10 +146,10 @@ export async function deriveApprovalTasks(
       });
     }
   } else {
-    failed = true;
+    missingSets.push('vacations_wait');
   }
 
-  return { tasks, failed };
+  return { tasks, missingSets };
 }
 
 export async function deriveOpenRequestTasks(

@@ -2,6 +2,7 @@
 // left when one of its two reads fails. That the database refuses an employee and a foreign organization by itself
 // is supabase/tests/open_items.sql.
 import assert from 'node:assert/strict';
+import { mock } from 'bun:test';
 import { CALLER_ID, ORGANIZATION_A, ORGANIZATION_B, signInAs } from './action-boundary-world';
 import { field, installPageWorld, refusal, renderTree } from './page-render';
 
@@ -24,6 +25,8 @@ const ROW = {
   deadline: '2026-12-04',
   days_overdue: 24,
   owed_cents: 476000,
+  reducible_cents: 475000,
+  skonto_cents: 1000,
   open_cents: 238000,
   credit_cents: 0,
   agreed_skonto: null,
@@ -38,6 +41,8 @@ world.rpc = ({ name, args }) => {
   return { data: { total: 60, has_any: true, rows: Number(args.p_page) > 2 ? [] : [ROW] }, error: null };
 };
 
+const refreshed: string[] = [];
+mock.module('next/cache', () => ({ revalidatePath: (path: string) => refreshed.push(path) }));
 const { default: OpenItemsPage } = await import('@/app/(app)/rechnungen/offene-posten/page');
 const { OpenItemsContent } = await import('@/components/rechnungen/open-items-content');
 const { readOpenItemFigures, readOpenItemPage } = await import('@/lib/invoices/open-item-reads');
@@ -90,6 +95,8 @@ for (const role of ['admin', 'buero'] as const) {
 const past = await shownAt({ page: '9' });
 assert.equal(field(past, 'props', 'page', 'page'), 2);
 assert.equal(field(past, 'props', 'page', 'items', '0', 'openCents'), 238000);
+assert.equal(field(past, 'props', 'page', 'items', '0', 'reducibleCents'), 475000);
+assert.equal(field(past, 'props', 'page', 'items', '0', 'skontoCents'), 1000);
 assert.equal(field(past, 'props', 'figures', 'customer', 'openCents'), 1286509);
 
 // Each read fails alone.
@@ -108,3 +115,147 @@ broken.add('get_open_item_figures');
 const query = { side: 'customer', overdueOnly: false, search: '', page: 1 } as const;
 await assert.rejects(readOpenItemPage(CALLER_ID, ORGANIZATION_B, query), /open_item_page_read_failed/);
 await assert.rejects(readOpenItemFigures(CALLER_ID, ORGANIZATION_B), /open_item_figures_read_failed/);
+
+const { recordOpenItemPayment } = await import('@/lib/invoices/open-item-actions');
+const payment = {
+  invoiceId: ROW.id,
+  side: 'customer',
+  kind: 'payment',
+  day: '2026-12-28',
+  amountCents: 100,
+  attemptKey: ORGANIZATION_A,
+} as const;
+const writes = [
+  ['record_invoice_payment', () => recordOpenItemPayment(payment)],
+  [
+    'record_supplier_invoice_payment',
+    () => recordOpenItemPayment({ ...payment, side: 'supplier', kind: 'refund' }),
+  ],
+  [
+    'record_payment_with_rest',
+    () => recordOpenItemPayment({ ...payment, kind: 'skonto', expectedOpenCents: 102 }),
+  ],
+] as const;
+signInAs(world, 'employee');
+world.adminClientRequests = 0;
+for (const [, write] of writes) assert.deepEqual(await write(), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, 0);
+
+for (const role of ['buero', 'admin'] as const) {
+  signInAs(world, role);
+  world.rpc = ({ args }) => {
+    assert.equal(args.p_actor_id, CALLER_ID);
+    assert.equal(args.p_organization_id, ORGANIZATION_A);
+    assert.equal(args.p_invoice_id ?? args.p_supplier_invoice_id, ROW.id);
+    return {
+      data: null,
+      error: {
+        code: 'P0001',
+        message: args.p_invoice_id ? 'invoice_not_found' : 'supplier_invoice_not_found',
+      },
+    };
+  };
+  for (const [name, write] of writes) {
+    const result = await write();
+    assert.deepEqual(result, {
+      success: false,
+      error:
+        name === 'record_invoice_payment' || name === 'record_payment_with_rest'
+          ? 'invoice_not_found'
+          : 'supplier_invoice_not_found',
+    });
+    assert.equal(world.rpcCalls.at(-1)?.name, name);
+  }
+}
+
+assert.deepEqual(refreshed, []);
+world.rpc = () => ({ data: ROW.id, error: null });
+for (const [operation, write] of writes) {
+  refreshed.length = 0;
+  assert.deepEqual(await write(), { success: true });
+  assert.deepEqual(refreshed, [
+    '/rechnungen/offene-posten',
+    ...(operation === 'record_supplier_invoice_payment' ? [] : ['/rechnungen/' + ROW.id]),
+  ]);
+}
+
+// Both sides share the database writer, but this action may reverse only a receipt on its customer invoice.
+const { reverseInvoicePayment } = await import('@/lib/invoices/reverse-payment-action');
+const undo = {
+  invoiceId: ROW.id,
+  paymentId: crypto.randomUUID(),
+  attemptKey: crypto.randomUUID(),
+  reason: 'Falsche Rechnung',
+  day: payment.day,
+};
+const original = {
+  id: undo.paymentId,
+  invoice_id: ROW.id,
+  supplier_invoice_id: null,
+  organization_id: ORGANIZATION_A,
+  reverses_payment_id: null,
+};
+world.tables.invoice_payments = [original];
+world.rpcCalls.length = 0;
+world.adminClientRequests = 0;
+signInAs(world, 'employee');
+assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'not_authorized' });
+world.callerId = null;
+assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'not_authenticated' });
+signInAs(world, 'admin');
+assert.deepEqual(await reverseInvoicePayment({ ...undo, reason: '   ' }), {
+  success: false,
+  error: 'invalid_input',
+});
+assert.equal(world.adminClientRequests, 0);
+for (const patch of [
+  { organization_id: ORGANIZATION_B },
+  { invoice_id: crypto.randomUUID() },
+  { id: crypto.randomUUID() },
+  { invoice_id: null, supplier_invoice_id: ROW.id },
+  { reverses_payment_id: crypto.randomUUID() },
+]) {
+  world.tables.invoice_payments = [{ ...original, ...patch }];
+  assert.deepEqual(await reverseInvoicePayment(undo), { success: false, error: 'invoice_not_found' });
+}
+assert.equal(world.rpcCalls.length, 0);
+world.tables.invoice_payments = [
+  original,
+  { ...original, id: crypto.randomUUID(), reverses_payment_id: original.id },
+];
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  refreshed.length = 0;
+  assert.deepEqual(await reverseInvoicePayment(undo), { success: true });
+  assert.deepEqual(world.rpcCalls.at(-1), {
+    name: 'reverse_invoice_payment',
+    args: {
+      p_actor_id: CALLER_ID,
+      p_organization_id: ORGANIZATION_A,
+      p_attempt_key: undo.attemptKey,
+      p_payment_id: undo.paymentId,
+      p_payment_date: undo.day,
+      p_reason: undo.reason,
+    },
+  });
+  assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.id]);
+}
+world.rpc = () => ({ data: null, error: { code: 'P0001', message: 'payment_not_reversible' } });
+refreshed.length = 0;
+assert.deepEqual(await reverseInvoicePayment({ ...undo, attemptKey: crypto.randomUUID() }), {
+  success: false,
+  error: 'payment_not_reversible',
+});
+assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.id]);
+const verified = await import('@/lib/data/cached');
+mock.module('@/lib/data/cached', () => ({
+  ...verified,
+  getUserWithMemberships: async () => {
+    throw new Error('identity_unavailable');
+  },
+}));
+world.adminClientRequests = 0;
+for (const write of [() => reverseInvoicePayment(undo), () => recordOpenItemPayment(payment)]) {
+  assert.deepEqual(await write(), { success: false, error: 'unexpected_error' });
+}
+assert.equal(world.adminClientRequests, 0);

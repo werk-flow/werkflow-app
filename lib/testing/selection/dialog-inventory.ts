@@ -1,16 +1,14 @@
+import { TIME_ACCOUNT_DIALOG_INVENTORY } from './time-account-dialog-inventory';
 import { CUSTOMER_DIALOG_INVENTORY } from './customer-dialog-inventory';
+import { INVOICE_DIALOG_INVENTORY } from './invoice-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Every dialog, destructive confirmation and sheet that the product renders (`lib/ui/dialog-discovery.ts`,
- * keyed `file#Owner|title` like the form contract's pins) with the audit that opens it from an inventoried
- * page, or the reason it cannot be opened in the audit world. The rendered audit opens each one by
- * keyboard at 1280 px, measures it at 1280, 768 and 375 px, runs axe in both themes, walks its Tab order
- * and closes it with Escape without saving. `dialog-inventory.test.ts` fails on a discovered dialog
- * without an entry, an entry without a dialog, and a create or edit dialog without an audit; the opener
- * map in `tests/audit/support/dialog-openers.ts` is a `Record` over the opener ids, so a missing opener
- * does not compile.
+ * Every discovered dialog has an audit opener or a reason it cannot open.
+ * The audit opens it by keyboard at 1280 px, measures all three widths, runs axe in both
+ * themes, walks Tab order and closes with Escape. Create and edit dialogs require an audit.
+ * dialog-inventory.test.ts checks coverage. The opener map checks ids at compile time.
  */
 type DialogAudit = {
   route: InventoriedRoute;
@@ -38,6 +36,9 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
+  'components/settings/customer-number-dialog.tsx#CustomerNumberDialog|{title}': {
+    audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.loading' }],
   },
@@ -83,39 +84,10 @@ export const DIALOG_INVENTORY = {
   'components/angebote/offer-conversion-dialog.tsx#OfferConversionDialog|In Arbeit übernehmen': {
     audits: [{ route: '/angebote/[offerId]', role: 'admin', opener: 'commercial.offer-conversion' }],
   },
-  'components/rechnungen/create-invoice-dialog.tsx#CreateInvoiceDialog|Rechnung erstellen': {
-    audits: [{ route: '/rechnungen', role: 'admin', opener: 'commercial.invoice' }],
+  ...INVOICE_DIALOG_INVENTORY,
+  'components/rechnungen/incoming-upload.tsx#DuplicateDialog|Rechnung trotzdem aufnehmen?': {
+    audits: [{ route: '/rechnungen/eingang', role: 'admin', opener: 'commercial.incoming-duplicate' }],
   },
-  'components/rechnungen/invoice-header.tsx#DeleteInvoiceDraftButton|{`Entwurf für „${invoice.client.name}“ löschen?`}':
-    {
-      audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-delete' }],
-    },
-  'components/rechnungen/invoice-delivery-dialogs.tsx#SendInvoiceEmailDialog|Rechnung per E-Mail senden': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-send' }],
-  },
-  'components/rechnungen/invoice-delivery-dialogs.tsx#ManualDeliveryDialog|Als manuell versendet markieren': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-sent-manually' }],
-  },
-  'components/rechnungen/invoice-cancel.tsx#CancelInvoiceDialog|{copy.title(invoice.invoiceNumber)}': {
-    audits: [
-      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-cancel' },
-      { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-correct' },
-    ],
-  },
-  "components/rechnungen/invoice-issue.tsx#IssueInvoiceButton|{releasing ? 'Rechnung freigeben und ausstellen?' : 'Rechnung ausstellen?'}":
-    {
-      audits: [
-        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-issue' },
-        { route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-release' },
-      ],
-    },
-  'components/rechnungen/invoice-release.tsx#ReturnInvoiceDialog|Rechnung zurückgeben?': {
-    audits: [{ route: '/rechnungen/[invoiceId]', role: 'admin', opener: 'commercial.invoice-return' }],
-  },
-  "components/rechnungen/release-queue.tsx#BatchReleaseDialog|{entries.length === 1 ? 'Eine Rechnung freigeben?' : `${entries.length} Rechnungen freigeben?`}":
-    {
-      audits: [{ route: '/rechnungen/freigabe', role: 'admin', opener: 'commercial.invoice-batch-release' }],
-    },
   "components/angebote/leistungen/leistung-dialog.tsx#LeistungDialog|{entry ? 'Leistung bearbeiten' : 'Leistung anlegen'}":
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung' }],
@@ -128,7 +100,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/angebote/leistungspakete', role: 'admin', opener: 'commercial.leistungspaket' }],
     },
-  'components/angebote/leistungen/leistung-price-dialog.tsx#LeistungPriceDialog|Preise von „ {entry.name} “':
+  'components/angebote/leistungen/leistung-price-dialog.tsx#LeistungPriceDialog|{`Preise von „${entry.name}“`}':
     {
       audits: [{ route: '/angebote/leistungen', role: 'admin', opener: 'commercial.leistung-prices' }],
     },
@@ -324,7 +296,7 @@ export const DIALOG_INVENTORY = {
   'components/inventar/order-create-dialog.tsx#PurchaseOrderCreateDialog|': {
     audits: [{ route: '/inventar', role: 'admin', opener: 'inventory.order-create' }],
   },
-  'components/inventar/goods-receipt-dialog.tsx#GoodsReceiptDialog|': {
+  'components/inventar/goods-receipt-dialog.tsx#ReceiptForm|Wareneingang buchen': {
     audits: [{ route: '/inventar/bestellungen/[orderId]', role: 'admin', opener: 'inventory.goods-receipt' }],
   },
   'components/inventar/order-detail-view.tsx#CancelOrder|{`Bestellung „${orderTitle(order)}“ stornieren?`}': {
@@ -540,8 +512,7 @@ export const DIALOG_INVENTORY = {
       ],
     },
   'components/shared/list-filters.tsx#ListFilterSheet|Filter': {
-    skip: 'outside-inventoried-pages',
-    note: 'Only the list example in the UI contracts opens this sheet. Register its opener with the first product list.',
+    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.filter-sheet' }],
   },
   'components/shared/metadata-discard-question.tsx#DiscardQuestion|Ungespeicherte Änderungen verwerfen?': {
     audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'shared.metadata-discard' }],
@@ -566,14 +537,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
     },
-  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
-    },
-  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
-    },
+  ...TIME_ACCOUNT_DIALOG_INVENTORY,
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },
@@ -681,8 +645,9 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/auftraege/[jobNumber]', role: 'admin', opener: 'work.lifecycle-transition' }],
     },
+  // The lists inside a customer's and an employee's page.
   'components/auftraege/list/filter-bar.tsx#FilterBar|Filter': {
-    audits: [{ route: '/auftraege', role: 'admin', opener: 'work.filter-sheet' }],
+    audits: [{ route: '/kunden/[clientId]', role: 'admin', opener: 'customers.work-filter-sheet' }],
   },
   'components/auftraege/list/job-actions-menu.tsx#JobActionsMenu|Auftrag löschen?': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.list-delete-job' }],

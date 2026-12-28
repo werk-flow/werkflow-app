@@ -46,8 +46,14 @@ const TOOLING = [
   'apps/mobile/src/store/fixtures.ts',
   // The app with a scripted server, for the tests of its outbox.
   'apps/mobile/src/outbox/fixtures.ts',
+  // Samples of stored records and pictures, for the tests that pin them.
+  'apps/mobile/src/**/*.fixture.ts',
+  // The app with a server that keeps uploads, for the tests of its photos and its operations.
+  'apps/mobile/src/photos/fixtures.ts',
   // The server's answer to a read of the clock, for the tests of the app's clock.
   'apps/mobile/src/clock/fixtures.ts',
+  // The server's answer to a read of own time, for the tests of the app's own time.
+  'apps/mobile/src/own-time/fixtures.ts',
 ];
 
 const config: KnipConfig = {
@@ -121,8 +127,8 @@ const config: KnipConfig = {
     },
   },
   // Deno functions have their own import graph.
-  // Expo's fingerprint loads its configuration by name.
-  ignore: ['supabase/functions/**', 'apps/mobile/fingerprint.config.js'],
+  // Expo's fingerprint loads its configuration by name, and Metro takes a module's `.ios` file on the iPhone.
+  ignore: ['supabase/functions/**', 'apps/mobile/fingerprint.config.js', 'apps/mobile/modules/**/*.ios.ts'],
   ignoreIssues: {
     // The shadcn registry keeps its full component API (owner decision, CL-D4).
     'components/ui/**': ['exports', 'types', 'duplicates'],
@@ -139,13 +145,14 @@ const config: KnipConfig = {
   // tailwindcss is imported by app/globals.css, which knip does not compile; typescript7's tsc
   // runs behind `bun scripts/heavy.ts --` in the `typecheck` script, where knip reads no binary.
   ignoreDependencies: ['supabase', 'tailwindcss', 'typescript7'],
+  // phone-update.yml installs the pinned eas CLI on the publishing runner.
   // util-linux's flock holds the machine-wide heavy slots (lib/testing/runner/heavy-slot.ts);
   // The Android runner's java reads the AAB with bundletool (scripts/ci/phone-binary-check.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
   // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
   // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: ['flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
+  ignoreBinaries: ['eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
 };
 
 export default config;

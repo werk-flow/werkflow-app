@@ -1,3 +1,6 @@
+import { periodOpenLinks } from '../../../golden/support/steps/time-area';
+import { uploadInvoices, uploadLayer } from '../invoice-steps';
+import { dismissDialog } from '../../../golden/support/steps/interaction';
 import { WORK_OPENERS } from '../dialog-openers/work';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { inactiveKiSuggestions } from '../../../../lib/testing/drift/ki-suggestions';
@@ -58,6 +61,17 @@ export type CompanyScreen = {
 
 async function checkKiStart(page: Page): Promise<void> {
   expect(await inactiveKiSuggestions(page), 'only actions use the suggestion fill').toEqual([]);
+}
+
+const incomingFile = 'Wareneingang-451.xml';
+async function withIncomingInvoice(page: Page, world: TestWorld): Promise<void> {
+  await surfaceFixture(world, 'company.incoming', async () => {
+    await uploadInvoices(page, [incomingFile]);
+    const layer = uploadLayer(page);
+    await expect(layer).toContainText('1 Rechnung ist aufgenommen.');
+    await dismissDialog(layer);
+    return incomingFile;
+  });
 }
 
 const withMonth = async (page: Page, world: TestWorld): Promise<void> => {
@@ -263,6 +277,21 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     route: '/rechnungen/[invoiceId]',
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'gestellt')}`,
     shows: ['Per Post an Familie Hartmann-Lindner.', 'USt. 19 % auf 3.468,00 €'],
+    empty: ['Noch keine Zahlung'],
+  },
+  {
+    id: 'admin-eingang',
+    role: 'admin',
+    route: '/rechnungen/eingang',
+    prepare: withIncomingInvoice,
+    shows: [incomingFile],
+  },
+  {
+    id: 'buero-eingang',
+    role: 'buero',
+    route: '/rechnungen/eingang',
+    prepare: withIncomingInvoice,
+    shows: [incomingFile],
   },
   {
     id: 'admin-offene-posten',
@@ -369,7 +398,7 @@ export const COMPANY_SCREENS: readonly CompanyScreen[] = [
     at: () => '/zeiterfassung/perioden',
     prepare: async (page, world) => {
       await withMonth(page, world);
-      await page.getByRole('main').getByRole('link', { name: 'Öffnen', exact: true }).click();
+      await periodOpenLinks(page.getByRole('main')).click();
       await page.waitForURL(/\/zeiterfassung\/perioden\/[0-9a-f-]{36}$/);
     },
     shows: ['Aleksandra Wojciechowska'],

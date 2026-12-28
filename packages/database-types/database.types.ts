@@ -14971,6 +14971,7 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
+          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -14982,6 +14983,7 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -14992,6 +14994,7 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -25449,6 +25452,15 @@ export type Database = {
         Args: { p_organization_id: string };
         Returns: Json;
       };
+      get_invoice_payments: {
+        Args: {
+          p_actor_id: string;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       get_invoice_release: {
         Args: { p_invoice_id?: string; p_organization_id: string };
         Returns: Json;
@@ -26526,6 +26538,18 @@ export type Database = {
           version: number;
         }[];
       };
+      list_supplier_invoice_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_state?: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;
@@ -27097,6 +27121,35 @@ export type Database = {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
       };
+      read_job_time_correction_applications: {
+        Args: {
+          p_from?: string;
+          p_job_ids: string[];
+          p_organization_id: string;
+          p_to?: string;
+          p_user_ids?: string[];
+        };
+        Returns: {
+          applied_at: string;
+          applied_by: string;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
+          id: string;
+          operation_id: string;
+          organization_id: string;
+          previous_application_id: string | null;
+          request_id: string;
+          responsibility_snapshot: NonNullable<Json>;
+          revision: number;
+          source_fingerprint: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "time_correction_applications";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       read_login_deletion_rule: {
         Args: { p_user_id: string };
         Returns: string;
@@ -27351,6 +27404,19 @@ export type Database = {
           quantity_before: number;
         }[];
       };
+      record_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_invoice_id: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+        };
+        Returns: string;
+      };
       record_job_material_use: {
         Args: {
           p_actor_id: string;
@@ -27453,6 +27519,21 @@ export type Database = {
         };
         Returns: Json;
       };
+      record_payment_with_rest: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_expected_open_cents: number;
+          p_invoice_id: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_rest_kind: string;
+          p_rest_note?: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       record_problem_report_opening: {
         Args: {
           p_actor_id: string;
@@ -27492,6 +27573,19 @@ export type Database = {
           p_svix_id: string;
         };
         Returns: boolean;
+      };
+      record_supplier_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_amount_cents: number;
+          p_attempt_key: string;
+          p_kind: string;
+          p_note?: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
       };
       record_werkflow_billing_mail_attempt: {
         Args: { p_mail_id: string; p_organization_id: string };
@@ -28353,6 +28447,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reverse_invoice_payment: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_organization_id: string;
+          p_payment_date: string;
+          p_payment_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
       reverse_maintenance_billing_decision: {
         Args: {
           p_actor_id: string;
@@ -28478,6 +28583,27 @@ export type Database = {
           p_expected_version: number;
           p_organization_id: string;
           p_settings: Json;
+        };
+        Returns: number;
+      };
+      save_accounting_numbers: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_numbers: Json;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
+      save_accounting_partner_account: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_client_id: string;
+          p_expected_version: number;
+          p_organization_id: string;
+          p_supplier_id: string;
+          p_values: Json;
         };
         Returns: number;
       };
@@ -28893,6 +29019,15 @@ export type Database = {
         };
         Returns: string;
       };
+      search_accounting_customers: {
+        Args: {
+          p_actor_id: string;
+          p_limit?: number;
+          p_organization_id: string;
+          p_search?: string;
+        };
+        Returns: Json;
+      };
       search_clock_job_options: {
         Args: {
           p_day_end: string;
@@ -28977,6 +29112,7 @@ export type Database = {
       search_project_options: {
         Args: {
           p_client_id?: string;
+          p_exclude_cancelled?: boolean;
           p_offset?: number;
           p_open_only?: boolean;
           p_organization_id: string;

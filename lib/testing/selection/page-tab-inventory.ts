@@ -18,6 +18,13 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
+    // The customer page shows the same tabs; its own entry below opens the history's.
+    component: 'components/auftraege/list/work-status-tabs.tsx',
+    route: '/mitarbeiter/[userId]',
+    role: 'admin',
+    tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
     component: 'components/aufgaben/aufgaben-tabs.tsx',
     route: '/aufgaben',
     role: 'admin',
@@ -28,6 +35,18 @@ export const PAGE_TAB_SETS = [
     route: '/anfragen',
     role: 'admin',
     tabs: ['aktiv', 'umgewandelt', 'geschlossen', 'alle'],
+  },
+  {
+    component: 'components/auftraege/list/job-list-frame.tsx',
+    route: '/auftraege',
+    role: 'admin',
+    tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
+    component: 'components/shared/field-record-frame.tsx',
+    route: '/auftraege/[jobNumber]',
+    role: 'employee',
+    tabs: ['work', 'details', 'order'],
   },
   {
     component: 'components/dashboard/office-start-layout.tsx',
@@ -66,7 +85,7 @@ export const PAGE_TAB_SETS = [
     tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
-    component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',
+    component: 'components/mitarbeiter/directory-frame.tsx',
     route: '/mitarbeiter',
     role: 'admin',
     tabs: ['members', 'invitations', 'teams', 'qualifications'],

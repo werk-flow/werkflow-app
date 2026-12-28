@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { TimeSettingsSkeleton } from '@/components/loading-states/time-settings-skeleton';
 
 export default function ZeiterfassungSettingsLoading() {
-  return <SettingsSectionSkeleton slug="zeiterfassung" />;
+  return <TimeSettingsSkeleton />;
 }

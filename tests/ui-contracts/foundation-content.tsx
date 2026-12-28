@@ -1,3 +1,5 @@
+import { FieldRecordFixture } from './foundation-field-record';
+import { FoundationLines } from './foundation-lines';
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
@@ -18,6 +20,16 @@ import {
   CalendarRow,
   CalendarTeamRow,
 } from '@/components/shared/calendar-grid';
+import {
+  TimelineHeader,
+  NowIndicator,
+  DAY_TIMELINE_CLASS,
+  timelineNameProps,
+  timelineRowProps,
+  timelineStyle,
+} from '@/components/shared/calendar-timeline';
+import { DAY_NAME_COLUMN_PX } from '@/lib/calendar/day-layout';
+import { VisitLegend, loadingVisit } from '@/components/shared/calendar-visit';
 import { CalendarMonth, LoadingMonthWeek, useDesktopMonth } from '@/components/shared/calendar-month';
 import { CalendarPage } from '@/components/shared/calendar-page';
 import { WorkerStartSkeleton } from '@/components/dashboard/worker-start-skeleton';
@@ -161,6 +173,21 @@ export function ListBlock() {
       >
         <WeekGridExample />
       </Group>
+      <Group title="Tageskalender" note="Die rote Linie zeigt die aktuelle Uhrzeit.">
+        <ScrollRegion name="calendar" axes="both">
+          <div role="grid" aria-label="Tageskalender" style={{ width: DAY_NAME_COLUMN_PX + 24 * 60 }}>
+            <TimelineHeader hourWidth={60} />
+            <div role="row" {...timelineRowProps(1, 0)}>
+              <div role="rowheader" {...timelineNameProps}>
+                <InitialsStack names people={[GRID_PEOPLE[0]]} />
+              </div>
+              <div role="gridcell" className={DAY_TIMELINE_CLASS} style={timelineStyle(60)}>
+                <NowIndicator offset={90} />
+              </div>
+            </div>
+          </div>
+        </ScrollRegion>
+      </Group>
       <Group title="Monatskalender" note="Die Wochentage bleiben beim Scrollen sichtbar.">
         <div role="grid" aria-label="Monatskalender">
           <CalendarMonth desktop={desktop}>
@@ -223,6 +250,7 @@ const GRID_PEOPLE = [
 function WeekGridExample() {
   return (
     <ScrollRegion name="calendar" axes="both">
+      <VisitLegend />
       <CalendarGrid role="grid" aria-label="Wochenraster" columns={GRID_DAYS}>
         <CalendarGridHead columns={GRID_DAYS} labels={new Map([['2026-12-18', 'Betriebsruhe']])} />
         <CalendarGridRows columns={GRID_DAYS}>
@@ -247,7 +275,7 @@ function WeekGridExample() {
                 />
               ))}
               <CalendarLane column={1 + person} span={2} lane={0}>
-                <Skeleton className="h-full rounded-sm" />
+                {loadingVisit()}
               </CalendarLane>
             </CalendarRow>
           ))}
@@ -429,6 +457,11 @@ export function PageBlock() {
       <DropBlock />
       <ChatBlock />
       <FoundationRecord />
+      <Group title="Einsatz">
+        <div className="h-dvh [--shell-actions:0px]">
+          <FieldRecordFixture />
+        </div>
+      </Group>
       <Group
         title="Detailseite mit mehreren Abschnitten"
         note="Die Dokumente stehen je nach Platz unter den Angaben oder beim Material."
@@ -441,6 +474,7 @@ export function PageBlock() {
       >
         <StandaloneRecord />
       </Group>
+      <FoundationLines />
       <FormBlock />
       <Group
         title="Arbeitszeit"

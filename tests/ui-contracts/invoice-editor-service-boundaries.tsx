@@ -52,6 +52,14 @@ export async function setInvoiceKindSeries(input: SetInvoiceKindSeriesInput) {
   return refusal ? { success: false as const, error: refusal } : { success: true as const };
 }
 
+/** Turning the release off returns two waiting invoices. */
+export async function setInvoiceReleaseRequired(input: { organizationId: string; releaseRequired: boolean }) {
+  const refusal = await holdWrite('setInvoiceReleaseRequired', input);
+  return refusal
+    ? { success: false as const, error: refusal }
+    : { success: true as const, returned: input.releaseRequired ? 0 : 2 };
+}
+
 /**
  * A retry the spec accepts fails: the provider refuses the mail, and the
  * server's record holds an attempt without an answer, which a row that
@@ -92,6 +100,8 @@ export async function sendInvoiceEmail(
   input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string },
 ) {
   const refusal = await holdWrite('sendInvoiceEmail', input);
+  if (refusal === 'email_provider_422')
+    return { success: true as const, state: 'failed' as const, failureCode: refusal };
   if (refusal === 'lost') throw new Error('The answer was lost.');
   return refusal
     ? { success: false as const, error: refusal }

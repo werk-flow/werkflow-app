@@ -324,6 +324,7 @@ async function readPendingTime(
     organizationId,
     userId,
     corrections: [],
+    window: { fromMs: 0, toMs: 0 },
     submissions,
     recorded: { entries: [], applications: [] },
   };
@@ -331,6 +332,8 @@ async function readPendingTime(
   const instants = changed.map(({ timestamp }) => Date.parse(timestamp));
   const firstDay = getLocalDayStart(new Date(Math.min(...instants)));
   const lastDay = getLocalDayEnd(new Date(Math.max(...instants)));
+  const from = getLocalDayStart(new Date(firstDay.getTime() - 1));
+  const to = getLocalDayEnd(new Date(lastDay.getTime() + 1));
   const admin = createSupabaseAdminClient();
   const read = await Promise.all([
     readCorrectionSources(
@@ -342,8 +345,8 @@ async function readPendingTime(
       organizationId,
       // A reassignment changes the time of two people; only the person's own is counted.
       userIds: [...new Set([userId, ...changed.map((fact) => fact.userId)])],
-      from: getLocalDayStart(new Date(firstDay.getTime() - 1)).toISOString(),
-      to: new Date(getLocalDayEnd(new Date(lastDay.getTime() + 1)).getTime() + 1).toISOString(),
+      from: from.toISOString(),
+      to: new Date(to.getTime() + 1).toISOString(),
       endRunningAt: new Date(),
     }),
     // The list read above loaded it in this GET. `recordByUser` names no person without access.
@@ -356,6 +359,7 @@ async function readPendingTime(
   }
   return {
     ...nothing,
+    window: { fromMs: from.getTime(), toMs: to.getTime() },
     corrections: requests.map(({ id, revision }) => ({
       id,
       revision,

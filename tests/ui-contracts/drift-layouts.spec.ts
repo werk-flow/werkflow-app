@@ -1,3 +1,4 @@
+import { openComparison } from './open-comparison';
 import { join } from 'node:path';
 import { showAppFonts } from '../audit/support/app-fonts';
 import { switchScheme } from '../../lib/testing/scheme';
@@ -19,7 +20,14 @@ import { captureTarget } from '../audit/support/drift/check';
 import { KI_PANEL_LAYOUT } from '../../lib/testing/drift/ki-layouts';
 import { grundlagenReference, placeGrundlagenProbes } from '../audit/support/drift/registry';
 import type { LayoutFault, LayoutPage } from './drift-layout-fixture';
-import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+import {
+  answerFieldEditor,
+  fieldEditorLoads,
+  holdFieldEditor,
+  answerHeldWrite,
+  expectHeldWrite,
+  openContractFixture,
+} from './open-fixture';
 
 // Planted-defect proofs of the layout check (lib/testing/drift/layout-measure.ts, #848 "No drift", rule 5):
 // each page arranged as its layout says passes, and each planted fault fails. The page carries the app's
@@ -587,15 +595,6 @@ test('a compact switch focuses every kind of control, and Escape returns to the 
     await expect(control).toBeFocused();
   }
 });
-
-/** Holds the download of the field controls, so a test sees the row before they arrive. */
-const holdFieldEditor = (page: Page) =>
-  page.evaluate(() => {
-    window.uiContractFieldEditor = { loads: 0, answer: null };
-  });
-const fieldEditorLoads = (page: Page) => page.evaluate(() => window.uiContractFieldEditor?.loads);
-const answerFieldEditor = (page: Page, loaded: boolean) =>
-  page.evaluate((result) => window.uiContractFieldEditor?.answer?.(result), loaded);
 
 test('a field control downloads on intent, and the press opens its row before it arrives', async ({
   page,
@@ -1269,6 +1268,34 @@ test('a refresh that fails later keeps what stands in the fields of its group', 
   await expect(label).toHaveValue('Betriebsruhe');
 });
 
+test('one failed refresh behind two groups shows one notice, holds both with their drafts and leaves the rest', async ({
+  page,
+}) => {
+  await openGroups(page, 1280);
+  const main = page.getByRole('main');
+  const minutes = page.getByRole('textbox', { name: 'Automatische Schwelle (Minuten)' });
+  await minutes.fill('360');
+  await page.getByRole('textbox', { name: 'Bundesland' }).fill('Hessen');
+  await minutes.press('Enter');
+  await answerHeldWrite(page, 'unread');
+  const retry = main.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toHaveCount(1);
+  const held = main.locator('#pausenregel [inert], #feiertagskalender [inert]');
+  await expect(held).toHaveCount(2);
+  await expect(main.locator('[inert]')).toHaveCount(2);
+  await main.locator('#feiertagskalender form').dispatchEvent('submit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls.map(({ kind }) => kind))).toEqual([
+    'saveRule',
+  ]);
+  await page.getByLabel('Bezeichnung (optional)').press('Enter');
+  await expectHeldWrite(page, 'saveRule', 'addDay');
+  await answerHeldWrite(page, null);
+  await retry.click();
+  await expect(held).toHaveCount(0);
+  await expect(minutes).toHaveValue('360');
+  await expect(page.getByRole('textbox', { name: 'Bundesland' })).toHaveValue('Hessen');
+});
+
 test('an empty submit shows the whole first invalid field, its error included, above the docked save', async ({
   page,
 }) => {
@@ -1862,3 +1889,48 @@ test.describe('list results with long names', () => {
     });
   }
 });
+for (const width of [375, 1280, 1920] as const) {
+  for (const mode of ['read', 'form'] as const) {
+    test(`comparison keeps the original in place in ${mode} mode at ${width} px`, async ({ page }) => {
+      await openComparison(page, width, mode);
+      const onPhone = mode === 'read' ? ['facts', 'original'] : ['original', 'facts'];
+      const arrangement: Arrangement<string> = {
+        rows:
+          width === 375
+            ? ['header', 'main', ...onPhone, 'side', 'history']
+            : width === 1280
+              ? ['header', ['facts', 'main'], 'original', 'side', 'history']
+              : ['header', ['facts', 'main', 'side'], 'original', 'history'],
+        inside: { main: ['next'] },
+        ...(mode === 'form' && { nested: { facts: { pattern: 'form', rows: ['fields', 'actions'] } } }),
+      };
+      const findings = () =>
+        inScope(page, 'main', async () =>
+          layoutFindings(page, { pattern: 'record-page', arrangement, selected: false }),
+        );
+      expect(await findings()).toEqual([]);
+      const body = page.getByRole('main').locator('[data-page-body]');
+      await body.evaluate((node) => (node.scrollTop = 400));
+      expect(await findings()).toEqual([]);
+      expect(await body.evaluate((node) => node.scrollTop)).toBe(400);
+      if (mode === 'form') {
+        const scroll = width === 375 ? body : page.getByRole('region', { name: 'Angaben' });
+        await scroll.evaluate((node) => (node.scrollTop = 100));
+        const overlap = await page.addStyleTag({
+          content: 'form > [data-pattern-region="actions"] { transform: translateY(-96px); }',
+        });
+        expect((await findings()).map((finding) => finding.found)).toContainEqual(
+          expect.stringContaining('actions starts above'),
+        );
+        expect(await scroll.evaluate((node) => node.scrollTop)).toBe(100);
+        await overlap.evaluate((node) => node.parentNode?.removeChild(node));
+      }
+      await page.addStyleTag({
+        content: '[data-pattern-region="original"] { transform: translateY(-10rem); }',
+      });
+      expect((await findings()).map((finding) => finding.found)).toContainEqual(
+        expect.stringContaining('original starts above'),
+      );
+    });
+  }
+}
