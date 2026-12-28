@@ -146,6 +146,7 @@ function LoadedAutomations({
   const [chosen, setChosen] = useState(query.stage);
   const [deleting, setDeleting] = useState<PhotoCaseListEntry | null>(null);
   const dialog = usePhotoLinkDialog(organizationId);
+  const { step } = dialog;
   const { counts } = data;
   const customers = customerCount(counts);
 
@@ -191,7 +192,7 @@ function LoadedAutomations({
           }
         />
       </LastGoodCases>
-      {dialog.step?.kind === 'form' ? (
+      {step?.kind === 'form' ? (
         <NewPhotoLinkDialog
           organizationId={organizationId}
           onClose={dialog.close}
@@ -202,14 +203,7 @@ function LoadedAutomations({
           }}
         />
       ) : (
-        dialog.step && (
-          <PhotoLinkDialog
-            open
-            step={dialog.step}
-            onOpenChange={(next) => !next && dialog.close()}
-            onRetry={dialog.issueFurther}
-          />
-        )
+        step && <PhotoLinkDialog open step={step} onOpenChange={dialog.close} onRetry={dialog.issueFurther} />
       )}
       {deleting && (
         <UnsentCaseDeletion
