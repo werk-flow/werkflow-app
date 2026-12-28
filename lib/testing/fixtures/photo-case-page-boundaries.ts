@@ -280,6 +280,7 @@ for (const table of [
   'photo_case_progress',
   'photo_case_rounds',
   'photo_case_files',
+  'photo_case_tokens',
   'client_requests',
   'service_cases',
   'jobs',
@@ -288,6 +289,13 @@ for (const table of [
   await assert.rejects(readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE), Error, table);
   world.failingTables.delete(table);
 }
+const successfulRpc = world.rpc;
+world.rpc = (call) =>
+  call.name === 'photo_case_deletion_blocker'
+    ? { data: null, error: { message: 'connection failure' } }
+    : successfulRpc(call);
+await assert.rejects(readPhotoCaseDetail(ORGANIZATION_A, SENT_CASE), /sent_photo_case_read_failed/);
+world.rpc = successfulRpc;
 
 // Another organization's case is none, whoever asks for it.
 world.rpcCalls.length = 0;
