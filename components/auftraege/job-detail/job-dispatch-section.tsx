@@ -146,6 +146,8 @@ export function JobDispatchCards({
   const { run: runOnCard, isBusy: isCardBusy } = useBusyIds();
   const { run: runChallenge, isPending: isChallenging } = useServerAction(challengeDispatch);
   const { cards, primaryPendingDispatchId, loadError, refresh, retry, isStale } = view;
+  // The dock names no visit, so it may only confirm when a single one waits.
+  const docked = cards?.filter((card) => card.myState === 'ausstehend').length === 1;
 
   const handleAcknowledge = useCallback(
     (card: JobDispatchDetails) => acknowledgeDispatchCard({ card, runOnCard, setActionError, refresh }),
@@ -154,6 +156,7 @@ export function JobDispatchCards({
 
   const challenge = useJobDispatchChallenge({
     readOnly,
+    cards: isStale ? null : cards,
     refresh,
     runChallenge,
   });
@@ -174,6 +177,7 @@ export function JobDispatchCards({
               key={card.dispatchId}
               card={card}
               primaryPendingDispatchId={primaryPendingDispatchId}
+              docked={docked}
               readOnly={readOnly}
               isCardBusy={isCardBusy}
               actionError={actionError}
@@ -193,6 +197,7 @@ export function JobDispatchCards({
         challengeReason={challenge.challengeReason}
         setChallengeReason={challenge.setChallengeReason}
         challengeError={challenge.challengeError}
+        closed={challenge.closed}
         isChallenging={isChallenging}
         handleChallenge={challenge.handleChallenge}
         cancelChallenge={challenge.cancelChallenge}

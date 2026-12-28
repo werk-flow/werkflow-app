@@ -33,6 +33,8 @@ function formatCardSchedule(card: JobDispatchDetails): string {
 type JobDispatchCardProps = {
   card: JobDispatchDetails;
   primaryPendingDispatchId: string | undefined;
+  /** The primary confirm button stands in the page's dock or header instead of on its card. */
+  docked: boolean;
   readOnly: boolean;
   isCardBusy: (dispatchId: string) => boolean;
   actionError: { dispatchId: string; message: string } | null;
@@ -78,6 +80,7 @@ export const JOB_DISPATCH_CARD_SKELETON = dispatchCardFrame(
 export function JobDispatchCard({
   card,
   primaryPendingDispatchId,
+  docked,
   readOnly,
   isCardBusy,
   actionError,
@@ -107,7 +110,7 @@ export function JobDispatchCard({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {card.myState === 'ausstehend' && !readOnly ? (
           <>
-            <FieldNext active={card.dispatchId === primaryPendingDispatchId}>
+            <FieldNext active={docked && card.dispatchId === primaryPendingDispatchId}>
               <Button
                 data-testid={
                   card.dispatchId === primaryPendingDispatchId ? 'field-primary-next-action' : undefined

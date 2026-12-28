@@ -354,21 +354,30 @@ export const setWorkBlockerResolved = unexpectedLifecycleAction;
 export const unparkWorkTarget = unexpectedLifecycleAction;
 
 export function contractDispatchCards(): JobDispatchDetails[] {
-  return window.uiContractFieldTabs === 'pending'
-    ? [
-        {
-          dispatchId: 'visit',
-          revisionNumber: 1,
-          startAt: null,
-          endAt: null,
-          startDate: '2001-01-05',
-          locationText: null,
-          note: null,
-          committedToCustomer: false,
-          committedWindowText: null,
-          myState: 'ausstehend',
-          myOpenChallengeReason: null,
-        },
-      ]
-    : [];
+  const visit: JobDispatchDetails = {
+    dispatchId: 'visit',
+    revisionNumber: 1,
+    startAt: null,
+    endAt: null,
+    startDate: '2001-01-05',
+    locationText: null,
+    note: null,
+    committedToCustomer: false,
+    committedWindowText: null,
+    myState: 'ausstehend',
+    myOpenChallengeReason: null,
+  };
+  switch (window.uiContractFieldTabs) {
+    case 'pending':
+      return [visit];
+    case 'changed':
+      return [{ ...visit, revisionNumber: 2 }];
+    case 'two-pending':
+      return [visit, { ...visit, dispatchId: 'next-visit', startDate: '2001-01-06' }];
+    case 'dispatch-error':
+    case 'empty':
+    case true:
+    case undefined:
+      return [];
+  }
 }

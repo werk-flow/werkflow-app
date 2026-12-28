@@ -8,7 +8,7 @@ import { loadContractBundle } from './open-fixture';
 
 declare global {
   interface Window {
-    uiContractFieldTabs?: true | 'dispatch-error' | 'pending' | 'empty';
+    uiContractFieldTabs?: true | 'dispatch-error' | 'pending' | 'two-pending' | 'changed' | 'empty';
     markClockTransitioned: () => Promise<void>;
   }
 }
@@ -395,6 +395,54 @@ test('a withdrawal reaching the route before the cards never offers both primary
   await release.evaluate((resolve) => resolve());
   await expect(primary).toHaveText(['Einsatz abschließen']);
   await expect(reason).toHaveValue('Termin bereits belegt');
-  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rückfrage zum Einsatz' });
+  await expect(dialog.getByText('Der Einsatz ist nicht mehr aktiv.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Schließen' })).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(primary).toBeVisible();
+});
+
+test('a visit the office changes during a Rückfrage keeps the text and takes the sending away', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  await page.getByRole('button', { name: 'Rückfrage stellen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rückfrage zum Einsatz' });
+  const reason = dialog.getByRole('textbox', { name: 'Begründung' });
+  await reason.fill('Termin bereits belegt');
+  await reason.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'changed';
+    window.calendarContract.emit('planning_dispatches');
+  });
+  await expect(dialog.getByText('Der Einsatz wurde zwischenzeitlich geändert.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Rückfrage senden' })).toHaveCount(0);
+  await expect(reason).toHaveValue('Termin bereits belegt');
+});
+
+test('two waiting visits are each confirmed on their own card, a single one in the dock', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.uiContractFieldTabs = 'two-pending';
+  });
+  await mountFieldCard(page, OPEN_GATES, { initial: CLOCKED_OUT });
+  const visits = page.getByRole('region', { name: 'Mein Einsatz' });
+  const confirm = page.getByRole('button', { name: 'Einsatz bestätigen' });
+  await expect(visits.getByText('Ab 05.01.2001 (ganztägig)')).toBeVisible();
+  await expect(visits.getByText('Ab 06.01.2001 (ganztägig)')).toBeVisible();
+  await expect(confirm).toHaveCount(2);
+  await expect(visits.getByRole('button', { name: 'Einsatz bestätigen' })).toHaveCount(2);
+  await page.evaluate(() => {
+    window.uiContractFieldTabs = 'pending';
+    window.calendarContract.emit('planning_dispatches');
+  });
+  await expect(confirm).toHaveCount(1);
+  await expect(visits.getByRole('button', { name: 'Einsatz bestätigen' })).toHaveCount(0);
 });

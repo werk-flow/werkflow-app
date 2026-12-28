@@ -10,12 +10,19 @@ import type { JobDispatchDetails } from './job-dispatch-details';
 
 type JobDispatchChallengeOptions = {
   readOnly: boolean;
+  /** The current visits, or null while they are not known to be current. */
+  cards: readonly JobDispatchDetails[] | null;
   refresh: () => Promise<unknown>;
   runChallenge: typeof challengeDispatch;
 };
 
 /** The open challenge ("Rückfrage") of one dispatch card: target, reason and submit. */
-export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: JobDispatchChallengeOptions) {
+export function useJobDispatchChallenge({
+  readOnly,
+  cards,
+  refresh,
+  runChallenge,
+}: JobDispatchChallengeOptions) {
   const [challengeTarget, setChallengeTarget] = useState<JobDispatchDetails | null>(null);
   const [challengeReason, setChallengeReason] = useState('');
   const [challengeError, setChallengeError] = useState<string | null>(null);
@@ -48,6 +55,13 @@ export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: Job
     [challengeTarget, challengeReason, readOnly, refresh, runChallenge],
   );
 
+  // The office can withdraw or change the visit while the reason is typed. The server would refuse it.
+  const current = challengeTarget && cards?.find((card) => card.dispatchId === challengeTarget.dispatchId);
+  const closed =
+    challengeTarget && cards && current?.revisionNumber !== challengeTarget.revisionNumber
+      ? dispatchErrorMessage(current ? 'stale_dispatch_revision' : 'dispatch_not_active')
+      : null;
+
   function startChallenge(card: JobDispatchDetails) {
     setChallengeReason('');
     setChallengeTarget(card);
@@ -62,7 +76,8 @@ export function useJobDispatchChallenge({ readOnly, refresh, runChallenge }: Job
     challengeTarget,
     challengeReason,
     setChallengeReason,
-    challengeError,
+    challengeError: closed ?? challengeError,
+    closed: closed !== null,
     handleChallenge,
     startChallenge,
     cancelChallenge,
