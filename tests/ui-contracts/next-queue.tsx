@@ -34,7 +34,7 @@ queue.action = (state, action) => {
   if (action.type === 'refresh') document.title += ' refresh';
   return reduce(state, action);
 };
-window.fetch = async (input, init) => {
+const routerFetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
   if (init?.method !== 'POST') {
     document.title += ' GET ' + new URL(input instanceof Request ? input.url : input, location.href).pathname;
     return new Promise<Response>(() => undefined);
@@ -44,6 +44,7 @@ window.fetch = async (input, init) => {
     headers: { 'Content-Type': 'text/x-component', 'x-action-revalidated': '1' },
   });
 };
+window.fetch = Object.assign(routerFetch, { preconnect: window.fetch.preconnect });
 const save = () => {
   void callServer('00', []).then(() => {
     document.title += ' Ergebnis';
