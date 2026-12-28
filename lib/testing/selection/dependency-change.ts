@@ -228,7 +228,7 @@ function entryRequirements(
 }
 
 /** Every lock key the package at `root` installs, itself and peers included. */
-function installedBy(lock: Lock, root: string): Set<string> {
+function installedBy(lock: Lock, root: string, purpose: 'selection' | 'release' = 'selection'): Set<string> {
   const pending = lock.packages[root] ? [root] : [];
   const seen = new Set<string>();
   for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
@@ -237,15 +237,20 @@ function installedBy(lock: Lock, root: string): Set<string> {
     const entry = lock.packages[key];
     if (!entry) continue;
     const { dependencies, optionalDependencies, peerDependencies } = entryRequirements(lock, entry);
+    // Selection tests possible users. An optional peer alone cannot prove runtime use in a release.
+    const optionalPeers =
+      purpose === 'release' ? z.array(z.string()).optional().parse(entry[2]?.optionalPeers) : undefined;
     const names = [
       ...Object.keys({ ...dependencies, ...optionalDependencies }),
       ...Object.keys(peerDependencies ?? {}).filter(
-        (name) => !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
+        (name) => !optionalPeers?.includes(name) && !UNLOADED_PEERS[resolvedName(entry)]?.includes(name),
       ),
     ];
     for (const name of names) {
       const resolved = resolveKey(lock, key, name);
       if (resolved) pending.push(resolved);
+      else if (purpose === 'release' && !Object.hasOwn(optionalDependencies ?? {}, name))
+        throw new Error('Unresolved required dependency');
     }
   }
   return seen;
@@ -267,7 +272,7 @@ function releaseTree(text: string, index: 'path' | 'version') {
       for (const name of Object.keys(manifest[section] ?? {})) {
         const root = resolveKey(lock, parent, name);
         if (!root) throw new Error('Missing workspace dependency');
-        for (const key of installedBy(lock, root)) {
+        for (const key of installedBy(lock, root, 'release')) {
           const id = lock.packages[key]?.[0];
           if (!id) throw new Error('Missing dependency');
           const by = index === 'path' ? key : id;

@@ -364,11 +364,14 @@ function tree(version = '1.2.3', section = 'dependencies', second = false): stri
   });
 }
 
+const releaseManifest = '{"name":"fixture","dependencies":{"parent":"1.0.0"}}';
+
 function releaseInput(candidate = tree(), production = tree()) {
   return {
     ...input,
+    manifest: releaseManifest,
     lockfile: candidate,
-    policy: { ...policy, exceptions: [], dependencyDigest: dependencyDigest(manifest, candidate) },
+    policy: { ...policy, exceptions: [], dependencyDigest: dependencyDigest(releaseManifest, candidate) },
     carriedPaths: carriedDependencyPaths(candidate, production),
   };
 }
@@ -394,6 +397,23 @@ test('a transitive tool in production cannot cover the same version at runtime',
   expect(inspectDependencyAudit(releaseInput(tree(), tool)).passed).toBe(false);
 });
 
+test('an optional peer of the live app cannot turn a dev tool into runtime evidence', () => {
+  const peer = tree()
+    .replace(
+      '"dependencies":{"tool":"1.2.3"}',
+      '"peerDependencies":{"tool":"1.2.3"},"optionalPeers":["tool"]',
+    )
+    .replace('"name":"fixture"', '"name":"fixture","devDependencies":{"tool":"1.2.3"}');
+  expect(inspectDependencyAudit(releaseInput(tree(), peer)).passed).toBe(false);
+});
+
+test('release carry needs a current digest and one severity per advisory', () => {
+  const release = releaseInput();
+  expect(inspectDependencyAudit({ ...release, manifest: '{}' }).passed).toBe(false);
+  const stdout = JSON.stringify({ tool: [audit.tool[0], { ...audit.tool[0], severity: 'critical' }] });
+  expect(() => inspectDependencyAudit({ ...release, stdout })).toThrow();
+});
+
 test('an empty, broken or unsupported production tree proves nothing even for a clean candidate', () => {
   for (const bad of [
     '',
@@ -402,6 +422,7 @@ test('an empty, broken or unsupported production tree proves nothing even for a 
     tree().replace('Version":1', 'Version":2'),
     '{"lockfileVersion":1,"workspaces":{"":{}},"packages":{}}',
     tree().replace('"parent":"1.0.0"', '"missing":"1.0.0"'),
+    tree().replace('"tool":"1.2.3"', '"missing":"1.0.0","tool":"1.2.3"'),
   ])
     expect(() => carriedDependencyPaths(tree(), bad)).toThrow();
   for (const completion of [{ stdout: '' }, { exitCode: 0 }, { stdout: '{}' }])
@@ -429,7 +450,7 @@ test('only the expired or outgrown review of the carried finding can lapse', () 
 test('the script blocks by default and reports a carried advisory only with an explicit readable lock', async () => {
   const cwd = temporaryDirectory('release-audit-');
   mkdirSync(join(cwd, 'lib/security'), { recursive: true });
-  writeFileSync(join(cwd, 'package.json'), '{"name":"fixture","dependencies":{"parent":"1.0.0"}}');
+  writeFileSync(join(cwd, 'package.json'), releaseManifest);
   writeFileSync(join(cwd, 'bun.lock'), tree());
   writeFileSync(join(cwd, 'lib/security/dependency-exceptions.json'), JSON.stringify(releaseInput().policy));
   const summary = join(cwd, 'summary');

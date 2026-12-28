@@ -228,6 +228,11 @@ export function inspectDependencyAudit(input: {
     });
     if (!installed.length) throw new Error('Advisory package missing from lockfile');
     for (const advisory of advisories) {
+      if (
+        input.carriedPaths &&
+        advisories.some((other) => other.url === advisory.url && other.severity !== advisory.severity)
+      )
+        throw new Error('Conflicting advisory severity');
       const affected = installed.filter((entry) =>
         Bun.semver.satisfies(entry.version, advisory.vulnerable_versions),
       );
@@ -243,7 +248,7 @@ export function inspectDependencyAudit(input: {
         const reviewed = digestMatches && exception && reviewWindowOpen(exception, today);
         // Apply the same registry answer to both trees. Matching the exact version proves the same
         // advisory range without a second registry request that could answer differently.
-        const carried = input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
+        const carried = digestMatches && input.carriedPaths?.get(entry.path) === `${name}@${entry.version}`;
         const finding: DependencyFinding = {
           ...install,
           disposition: reviewed ? 'reviewed-exception' : carried ? 'carried' : 'blocked',
