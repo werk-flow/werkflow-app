@@ -37,11 +37,9 @@ Angebote
 Leistungen
 Leistungspakete
 Textbausteine
-Status
-:
+Status:
 Alle
-Kunde
-:
+Kunde:
 Alle
 Angebot
 Kunde
