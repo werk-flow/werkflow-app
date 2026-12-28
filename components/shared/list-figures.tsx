@@ -5,6 +5,7 @@ import type { StatusFamily } from '@/components/auftraege/status-classes';
 import { figureClass } from '@/components/ui/figure';
 import { FigureMarker } from '@/components/ui/figure-marker';
 import { PlainButton, plainButtonClassName } from '@/components/ui/plain-button';
+import { rowIntentPrefetch } from '@/lib/ui/row-intent';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -13,7 +14,8 @@ type Figure = {
   value: number | string;
   family?: StatusFamily;
   detail?: ReactNode;
-  action?: { label: string } & ({ href: string } | { onClick: () => void });
+  /** `warm` loads a destination in another area on the person's intent instead of when the figure shows. */
+  action?: { label: string } & ({ href: string; warm?: () => void } | { onClick: () => void });
 };
 
 const CELL =
@@ -54,7 +56,11 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
   );
   if (!action) return <div className={cell}>{content}</div>;
   return 'href' in action ? (
-    <Link className={plainButtonClassName(cell, 'surface')} href={action.href}>
+    <Link
+      className={plainButtonClassName(cell, 'surface')}
+      href={action.href}
+      {...(action.warm && { prefetch: false, ...rowIntentPrefetch(action.warm) })}
+    >
       {content}
     </Link>
   ) : (

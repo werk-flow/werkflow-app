@@ -1,8 +1,6 @@
-import { useContext, type ComponentProps } from 'react';
-import { StaleWorkList } from '../shared/stale-work-list';
 import { ExternalLink, Trash2, Pencil } from 'lucide-react';
 
-import { RowActionsMenu, type RowActionMenuItem } from '@/components/ui/row-actions-menu';
+import type { RowActionMenuItem } from '@/components/ui/row-actions-menu';
 
 /** Details, Bearbeiten and Löschen of a job or project row. */
 export function rowMenuActions({
@@ -33,8 +31,4 @@ export function rowMenuActions({
       separatorBefore: true,
     },
   ];
-}
-
-export function WorkRowMenu(props: Required<ComponentProps<typeof RowActionsMenu>>) {
-  return useContext(StaleWorkList) ? null : <RowActionsMenu {...props} />;
 }

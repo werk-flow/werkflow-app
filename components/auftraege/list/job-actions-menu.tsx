@@ -26,7 +26,8 @@ import {
 import { getJobDisplayTitle, type Job, type ProjectWithDetails } from '@/lib/jobs/types';
 import { knownProjectOption } from '../forms/job-form-options';
 import { StaleWorkList } from '../shared/stale-work-list';
-import { rowMenuActions, WorkRowMenu } from './job-actions-menu-items';
+import { RowActionsMenu } from '@/components/ui/row-actions-menu';
+import { rowMenuActions } from './job-actions-menu-items';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
@@ -160,15 +161,17 @@ export function JobActionsMenu({
 
   return (
     <>
-      <WorkRowMenu
-        onOpen={lazyEditJobDialog.preload}
-        disabled={isDeleting || editWaiting}
-        actions={rowMenuActions({
-          openDetails: () => router.push(detailHref),
-          openEdit: () => setShowEditDialog(true),
-          openDelete: () => setShowDeleteDialog(true),
-        })}
-      />
+      {!stale && (
+        <RowActionsMenu
+          onOpen={lazyEditJobDialog.preload}
+          disabled={isDeleting || editWaiting}
+          actions={rowMenuActions({
+            openDetails: () => router.push(detailHref),
+            openEdit: () => setShowEditDialog(true),
+            openDelete: () => setShowDeleteDialog(true),
+          })}
+        />
+      )}
 
       <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
         <AlertDialogContent>
