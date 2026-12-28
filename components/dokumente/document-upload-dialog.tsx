@@ -195,6 +195,22 @@ async function uploadQueuedRows(
   let organizationChanged = false;
   const uploadedDocuments: OrganizationDocument[] = [];
 
+  function failRow(
+    row: DocumentUploadRow,
+    reason: NonNullable<DocumentUploadRow['failure']>,
+    transferred = row.transferred,
+  ) {
+    failures++;
+    organizationChanged = reason === 'organization_changed';
+    const update = failedUploadRow(reason, transferred);
+    // A previous registration may have committed even though its answer never arrived.
+    if (organizationChanged && row.transferred) {
+      update.failureText =
+        'Die Organisation hat gewechselt. Prüfe in der ursprünglichen Organisation, ob die Datei schon gespeichert ist.';
+    }
+    updateRow(row.id, update);
+  }
+
   for (const row of queuedRows) {
     if (row.status === 'error' || signal.aborted) {
       failures++;
@@ -202,8 +218,7 @@ async function uploadQueuedRows(
     }
 
     if (organizationChanged) {
-      failures++;
-      updateRow(row.id, failedUploadRow('organization_changed', row.transferred));
+      failRow(row, 'organization_changed');
       continue;
     }
     updateRow(row.id, { status: 'uploading', progress: 0 });
@@ -212,11 +227,11 @@ async function uploadQueuedRows(
     try {
       folderId = await ensureUploadTargetFolder(allowFolderCreation, target, folderCache, row.relativePath);
     } catch (error) {
-      failures++;
-      organizationChanged = error instanceof Error && error.message === 'organization_changed';
-      updateRow(
-        row.id,
-        failedUploadRow(organizationChanged ? 'organization_changed' : 'folder_failed', row.transferred),
+      failRow(
+        row,
+        error instanceof Error && error.message === 'organization_changed'
+          ? 'organization_changed'
+          : 'folder_failed',
       );
       continue;
     }
@@ -229,9 +244,7 @@ async function uploadQueuedRows(
       signal,
     });
     if (outcome.status === 'failed') {
-      failures++;
-      organizationChanged = outcome.reason === 'organization_changed';
-      updateRow(row.id, failedUploadRow(outcome.reason, outcome.transferred));
+      failRow(row, outcome.reason, outcome.transferred);
       continue;
     }
 

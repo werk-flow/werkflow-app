@@ -130,15 +130,21 @@ test('a switch after a library PUT stops registration and the remaining files', 
 test('a lost library registration answer cannot redirect a retry to another organization', async ({
   page,
 }) => {
-  const puts = await openUploadDialog(page, { loseFinalizeAnswer: ['angebot.pdf'] });
+  const puts = await openUploadDialog(page, { loseFinalizeAnswer: ['angebot.pdf', 'aufmass.pdf'] });
   await expect(fileRow(page, 'angebot.pdf')).toContainText('Die Übertragung wurde unterbrochen.');
+  await expect(fileRow(page, 'abnahme.pdf')).toContainText('Gespeichert');
   await page.evaluate(() => {
     window.uiContractDocumentUpload.activeOrganizationId = 'other-organization';
     window.uiContractRenderUploadOrganization('other-organization');
   });
   await page.getByRole('button', { name: 'Erneut versuchen' }).click();
-  await expect(fileRow(page, 'angebot.pdf')).toContainText(organizationChanged);
-  expect(puts.get('angebot.pdf')).toBe(1);
+  for (const name of ['angebot.pdf', 'aufmass.pdf']) {
+    await expect(fileRow(page, name)).toContainText(
+      'Die Organisation hat gewechselt. Prüfe in der ursprünglichen Organisation, ob die Datei schon gespeichert ist.',
+    );
+    await expect(fileRow(page, name)).not.toContainText(organizationChanged);
+    expect(puts.get(name)).toBe(1);
+  }
   expect(await registeredFiles(page)).toEqual(['abnahme.pdf', 'angebot.pdf', 'aufmass.pdf']);
 });
 
