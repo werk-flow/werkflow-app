@@ -173,6 +173,7 @@ test('the requester answers the question in history and keeps the answer when re
   await openContractFixture(page, 'correction-history', { stylesheet: true });
   const history = page.getByRole('region', { name: 'Zeitkorrekturen' });
   await expect(history.getByText('Um wie viel Uhr?', { exact: false })).toBeVisible();
+  await expect(history.getByRole('navigation', { name: 'Zeitkorrekturen' })).toHaveCount(0);
   await expect(history.getByRole('checkbox')).toHaveCount(0);
   await expect(history.getByRole('button', { name: 'Freigeben' })).toHaveCount(0);
   const answer = history.getByRole('textbox', { name: 'Antwort' });

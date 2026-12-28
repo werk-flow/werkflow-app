@@ -1,8 +1,8 @@
 'use client';
 
-import { CalendarDays, Clock, Users } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { ListFilterSheet, ListFilterChips } from '@/components/shared/list-filters';
+import { ListFilterSheet, ListFilterChips, ListFilters } from '@/components/shared/list-filters';
 import { Field } from '@/components/ui/field';
 import { RefreshButton } from '@/components/ui/refresh-button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -12,14 +12,14 @@ import { TIME_ENTRY_STATUS_LABELS } from '@/lib/time-tracking/types';
 import { formatLocalCalendarDay } from '@/lib/utils';
 import { formatProfileName, type MemberListEntry } from '@/lib/members/profile-name';
 import type { useHistoryFilters } from './entry-history-range';
-import { HistoryToolbar } from './entry-history-skeleton';
+import { HistoryToolbar, MEMBER_FILTER, STATUS_FILTER } from './entry-history-skeleton';
 
 type HistoryFilter = ComponentProps<typeof ListFilterSheet>['filters'][number];
 type Filters = ReturnType<typeof useHistoryFilters> & {
   members: MemberListEntry[];
   onRefresh: () => Promise<void>;
 };
-const statuses = Object.entries({ all: 'Alle', ...TIME_ENTRY_STATUS_LABELS });
+const statuses = Object.entries({ all: STATUS_FILTER.value, ...TIME_ENTRY_STATUS_LABELS });
 
 function dateFilter(
   label: string,
@@ -42,18 +42,17 @@ function dateFilter(
 
 function memberFilter({ members, memberFilter, setMemberFilter }: Filters): HistoryFilter {
   const options = [
-    { value: 'all', label: 'Alle Mitarbeiter' },
+    { value: 'all', label: MEMBER_FILTER.value },
     ...members.map((member) => ({
       value: member.user_id,
       label: formatProfileName(member),
     })),
   ];
   return {
-    label: 'Mitarbeiter',
-    icon: Users,
+    ...MEMBER_FILTER,
     value: options.find((item) => item.value === memberFilter)?.label ?? '–',
     fields: () => (
-      <Field label="Mitarbeiter" className="md:flex md:w-64 md:items-center">
+      <Field label={MEMBER_FILTER.label}>
         <SearchableSelect
           ariaLabel="Nach Mitarbeiter filtern"
           options={options}
@@ -70,13 +69,12 @@ function memberFilter({ members, memberFilter, setMemberFilter }: Filters): Hist
 
 function statusFilter({ statusFilter, setStatusFilter }: Filters): HistoryFilter {
   return {
-    label: 'Status',
-    icon: Clock,
+    ...STATUS_FILTER,
     value: statuses.find(([key]) => key === statusFilter)?.[1] ?? '–',
     fields: () => (
-      <Field label="Status" className="md:flex md:items-center">
+      <Field label={STATUS_FILTER.label}>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="md:w-auto">
+          <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -95,19 +93,24 @@ function statusFilter({ statusFilter, setStatusFilter }: Filters): HistoryFilter
 
 export function EntryHistoryFilters(props: Filters) {
   const { dateFrom, setDateFrom, dateTo, setDateTo, members, initialFrom, initialTo, onRefresh } = props;
-  const filters = [
+  const dates = [
     dateFilter('Von', dateFrom, setDateFrom, initialFrom),
     dateFilter('Bis', dateTo, setDateTo, initialTo),
-    ...(members.length ? [memberFilter(props)] : []),
-    statusFilter(props),
   ];
+  const choices = [...(members.length ? [memberFilter(props)] : []), statusFilter(props)];
+  const filters = [...dates, ...choices];
   return (
     <>
       <HistoryToolbar
         phone={<ListFilterSheet filters={filters} />}
-        desktop={filters.map(({ label, fields }) => (
-          <div key={label}>{fields(label)}</div>
-        ))}
+        desktop={
+          <>
+            {dates.map(({ label, fields }) => (
+              <div key={label}>{fields(label)}</div>
+            ))}
+            <ListFilters filters={choices} />
+          </>
+        }
         refresh={<RefreshButton onRefresh={onRefresh} label="Einträge aktualisieren" />}
       />
       {filters.some((filter) => filter.clear) && (

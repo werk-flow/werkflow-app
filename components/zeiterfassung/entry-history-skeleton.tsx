@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { Clock, Users } from 'lucide-react';
 import { DetailColumns } from '@/components/shared/detail-columns';
+import { ListFiltersSkeleton, ListFilterSheetSkeleton } from '@/components/shared/list-filter-buttons';
 import { SectionTitle } from '@/components/shared/section-title';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { ListRow } from '@/components/ui/list-row';
@@ -41,6 +43,8 @@ export function EntryHistoryHeaderRow() {
 
 export const ADD_TIME = 'Zeit nachtragen';
 export const HISTORY_TITLE = 'Zeiteinträge';
+export const MEMBER_FILTER = { label: 'Mitarbeiter', icon: Users, value: 'Alle Mitarbeiter' };
+export const STATUS_FILTER = { label: 'Status', icon: Clock, value: 'Alle' };
 
 export function HistoryColumns({
   office,
@@ -120,13 +124,12 @@ export function HistoryLoading({ office }: { office: boolean }) {
       }
       filters={
         <HistoryToolbar
-          phone={<Skeleton className="h-11 w-20" />}
+          phone={<ListFilterSheetSkeleton />}
           desktop={
             <>
               <Skeleton className="h-9 w-48" />
               <Skeleton className="h-9 w-48" />
-              {office && <Skeleton className="h-9 w-64" />}
-              <Skeleton className="h-9 w-32" />
+              <ListFiltersSkeleton filters={office ? [MEMBER_FILTER, STATUS_FILTER] : [STATUS_FILTER]} />
             </>
           }
           refresh={<IconButtonSkeleton />}
