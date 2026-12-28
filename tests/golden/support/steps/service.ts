@@ -28,7 +28,7 @@ import {
   typeIntoDatePickerById,
   visibleText,
 } from './shared';
-import { pressKey } from './interaction';
+import { dismissDialog } from './interaction';
 import { EQUIPMENT_FORM_COPY, MAINTENANCE_FORM_COPY, SERVICE_CASE_CREATE } from './service-area';
 import {
   getInstalledEquipmentByNumber,
@@ -55,6 +55,7 @@ const EQUIPMENT_COPY = {
   search: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
   categoryFilter: 'Anlagen nach Kategorie filtern',
   categoryButton: /^Kategorie: /,
+  categoryDialog: 'Kategorie',
   field: {
     location: 'Position am Einsatzort',
     manufacturer: 'Hersteller',
@@ -202,7 +203,8 @@ export async function filterEquipmentListByCategory(page: Page, category: Equipm
   await filter.click();
   await page.getByRole('combobox', { name: EQUIPMENT_COPY.categoryFilter }).click();
   await page.getByRole('option', { name: EQUIPMENT_CATEGORY_LABELS[category] }).click();
-  await pressKey(page, 'Escape');
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await dismissDialog(page.getByRole('dialog', { name: EQUIPMENT_COPY.categoryDialog, exact: true }));
 }
 
 /** A history entry of the equipment detail. */
