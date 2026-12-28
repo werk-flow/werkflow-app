@@ -51,6 +51,7 @@ function invoiceNextStep(
   advance: RecordAction,
 ): RecordStep | null {
   const { state, values, other_to_check_count: count, next_to_check_id: next } = record;
+  if (review.form && (values || review.busy)) return review.step;
   if (state === 'approved' || state === 'rejected' || justDisputed)
     return next && count > 0
       ? {
@@ -58,7 +59,7 @@ function invoiceNextStep(
           action: advance,
         }
       : null;
-  if (review.step) return { ...review.step, secondary: review.busy ? [] : secondary };
+  if (review.step) return { ...review.step, secondary };
   if (record.approval_refusal || !values) return null;
   if (state === 'disputed') {
     const event = record.history.findLast((item) => item.event_type === 'disputed');
@@ -224,10 +225,7 @@ export function useInvoiceDecision(
       : record.state === 'disputed'
         ? [command('reject')]
         : [];
-  const step =
-    review.form && record.values
-      ? null
-      : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
+  const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
   const menu = record.state === 'to_check' ? [] : [command('reopen')];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
@@ -245,7 +243,7 @@ export function useInvoiceDecision(
       }),
     },
     dialog: review.dialog || dialog,
-    form: review.form,
+    form: justDisputed && !record.values && !review.busy ? null : review.form,
     canEditDay: !review.form && !review.dialog && (!locked || savingDay),
   };
 }

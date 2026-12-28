@@ -56,7 +56,7 @@ function useReviewExit(dirty: boolean, close: () => void) {
   };
 }
 
-export function InvoiceValuesForm(props: {
+function useReviewForm(props: {
   snapshot: IncomingSnapshot;
   shownVersion: number;
   setBusy: (busy: boolean) => void;
@@ -126,6 +126,14 @@ export function InvoiceValuesForm(props: {
     if (result && 'current' in result) setCurrent(result.current);
     setError(result && 'knownInvoices' in result ? null : invoiceRefusalText(result?.error ?? 'save_failed'));
   }
+  return { draft, change, save, cancel, question, errors, error, isPending, current, matches, edited };
+}
+
+export function InvoiceValuesForm(props: Parameters<typeof useReviewForm>[0]) {
+  const { snapshot, assign } = props;
+  const review = useReviewForm(props);
+  const { draft, change, save, cancel, errors, error, isPending, current, matches } = review;
+  const override = matches.length > 0;
   const form: EmbeddedFormState = {
     kind: 'ready',
     onSubmit: () => void save(),
@@ -170,9 +178,12 @@ export function InvoiceValuesForm(props: {
       {assign ? (
         <InvoiceSupplierDialog values={snapshot.record.values} close={cancel} form={form} />
       ) : (
-        <FormLayout state={form} {...((snapshot.record.values || edited) && { cancel: () => cancel() })} />
+        <FormLayout
+          state={form}
+          {...((snapshot.record.values || review.edited) && { cancel: () => cancel() })}
+        />
       )}
-      {question}
+      {review.question}
     </>
   );
 }

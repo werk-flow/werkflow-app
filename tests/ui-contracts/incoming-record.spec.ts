@@ -29,7 +29,7 @@ for (const width of [375, 1280, 1920]) {
   test('an invoice keeps the facts through a failed refresh at ' + width, async ({ page }) => {
     await mountRecord(page, width);
     await expect(page.getByRole('main').getByText('1.487,50 €', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Zahlung erfassen|Werte speichern/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Zahlung erfassen|Werte/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Freigeben' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();

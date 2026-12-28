@@ -22,7 +22,7 @@ export function IncomingValues({
   amountsOnly,
 }: {
   amountsOnly?: boolean;
-  skontoField?: MetadataField;
+  skontoField?: MetadataField | null;
   values: SupplierInvoiceValues | NonNullable<InvoiceRecord['values']>;
 }) {
   const saved = 'supplier_name' in v;

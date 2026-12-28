@@ -1,5 +1,5 @@
 import { SquarePen, Truck } from 'lucide-react';
-import { useLayoutEffect, useState } from 'react';
+import { useReducer, useState } from 'react';
 import type { RecordAction } from '@/components/shared/record-actions';
 import type { RecordStep } from '@/components/shared/record-groups';
 import { invoiceReadingTexts } from '@/lib/incoming-invoices/finding-text';
@@ -42,15 +42,14 @@ export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string
   const [open, setOpen] = useState<{ snapshot: IncomingSnapshot; assign: boolean } | null>(null);
   const { record } = shown;
   const allowed = record.state === 'to_check' || record.state === 'disputed';
-  useLayoutEffect(() => {
-    if (!open && allowed && !record.values) setOpen({ snapshot: shown, assign: false });
-    if (
-      open &&
-      !busy &&
-      (!allowed || (!open.snapshot.record.values && record.version !== open.snapshot.record.version))
-    )
-      setOpen(null);
-  }, [open, allowed, record, shown, busy]);
+  const [generation, reset] = useReducer((n: number) => n + 1, 0);
+  const scan = open && !open.snapshot.record.values;
+  if (!open && allowed && !record.values) setOpen({ snapshot: shown, assign: false });
+  if (open && !busy && (!allowed || (scan && open.snapshot.record.version !== record.version))) setOpen(null);
+  function close() {
+    setOpen(null);
+    reset();
+  }
   const correct = {
     id: 'correct',
     label: 'Werte korrigieren',
@@ -64,10 +63,9 @@ export function useInvoiceReview(shown: IncomingSnapshot, organizationId: string
     : null;
   const editor = open && (
     <InvoiceValuesForm
+      key={generation}
       {...open}
-      organizationId={organizationId}
-      setBusy={setBusy}
-      close={() => setOpen(null)}
+      {...{ organizationId, setBusy, close }}
       shownVersion={record.version}
     />
   );
