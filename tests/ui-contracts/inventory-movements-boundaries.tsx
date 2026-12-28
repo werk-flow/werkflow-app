@@ -19,6 +19,7 @@ import type { InventoryLocation, InventoryMovementHistoryEntry } from '@/lib/inv
 
 declare global {
   interface Window {
+    uiContractInventoryTab?: string;
     uiContractStockPageChanges: Record<string, string | number | null>[];
     uiContractAnswerStockRead: (answer: 'loaded' | 'failed' | 'other-page-failed') => void;
   }
@@ -290,4 +291,8 @@ export function InventoryMovementsContractFixture(): React.JSX.Element {
       </section>
     </main>
   );
+}
+
+export function useSearchParams() {
+  return new URLSearchParams({ tab: window.uiContractInventoryTab ?? 'all' });
 }
