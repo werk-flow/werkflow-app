@@ -224,10 +224,13 @@ function toSicknessNotification(
 }
 
 // Keep a rejected loader local to its section, just like a returned read failure.
-async function readAttentionSection<T extends { failed: boolean }>(name: string, read: Promise<T>) {
+async function readAttentionSection<T extends { failed: boolean; missingSets?: string[] }>(
+  name: string,
+  read: Promise<T>,
+) {
   try {
     const part = await read;
-    return { ...part, missingSets: part.failed ? [name] : [] };
+    return { ...part, missingSets: part.missingSets ?? (part.failed ? [name] : []) };
   } catch (error) {
     logError('Failed to derive attention section', error);
     return { tasks: [], notifications: [], missingSets: [name] };
@@ -309,9 +312,14 @@ export async function getAttentionOverview(): Promise<AttentionOverviewResult> {
       deriveAttention(context),
       getOwnVacationOverview(),
     ]);
-    if (!derived || !ownOverviewResult.success) return { success: false, error: 'load_failed' };
-
-    const ownRequests: OwnAttentionRequest[] = ownOverviewResult.overview.requests.map((request) => ({
+    if (!derived) return { success: false, error: 'load_failed' };
+    if (!ownOverviewResult.success) {
+      if (ownOverviewResult.error !== 'load_failed' && ownOverviewResult.error !== 'unexpected_error')
+        return ownOverviewResult;
+      derived.missingSets.push('own_requests');
+    }
+    const requests = ownOverviewResult.success ? ownOverviewResult.overview.requests : [];
+    const ownRequests: OwnAttentionRequest[] = requests.map((request) => ({
       sourceId: request.id,
       startDate: request.startDate,
       endDate: request.endDate,

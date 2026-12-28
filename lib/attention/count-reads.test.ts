@@ -3,12 +3,9 @@ import { emptyAttentionSets, vacationRow } from '@/lib/testing/fixtures/attentio
 import type { AttentionFirstSets } from './first-sets';
 
 // Tier 2 for "attention count reads" (docs/technical/realtime-and-caching.md):
-// the badge counts run on every debounced Realtime event and every catch-up of
-// every signed-in session, so the number of queries one derivation sends is a
-// budget. This test drives the real derivation through the real GET read
-// scope against a counting fake client and pins the queries per role. A new
-// query, or a shared read that is no longer shared, fails here with
-// the table list that changed.
+// Every signed-in session recounts on debounced Realtime events and catch-up.
+// Pin the queries per role through the GET read scope so a lost shared read
+// fails with the table list that changed.
 
 const ORG = '6b0c3f8e-1d2a-4c5b-9e7f-0a1b2c3d4e5f';
 const USER = '7c1d4a9f-2e3b-4d6c-8f0a-1b2c3d4e5f60';
@@ -363,10 +360,11 @@ if (ISOLATED) {
         expect(index, `the overview no longer sends the count query ${query}`).toBeGreaterThanOrEqual(0);
         extra.splice(index, 1);
       }
-      // What remains is getOwnVacationOverview (lib/vacation/actions.ts). It
-      // fails in this world without employment conditions, which fails the
-      // overview visibly; the derivation beside it still ran exactly once.
-      expect(overview.result).toEqual({ success: false, error: 'load_failed' });
+      expect(overview.result).toMatchObject({
+        success: false,
+        error: 'load_failed',
+        missingSets: ['own_requests'],
+      });
       expect(extra).toEqual([
         'employee_records (one row)',
         'employment_conditions',
