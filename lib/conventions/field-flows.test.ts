@@ -264,22 +264,28 @@ const typesAfterEnter = (source: string): boolean =>
       return typed.length > 0 && !before.includes('- tapOn:');
     });
 
-/** The flow with the steps it runs written out: Enter may stand in one file and the typing in another. */
-const withSteps = (source: string, steps: ReadonlyMap<string, string>): string =>
-  source.replace(/^.*\b(?:runFlow|file): (?:\.\.\/steps\/)?(\S+\.yaml)$/gm, (_line, name: string) =>
-    withSteps(steps.get(name) ?? '', steps),
-  );
+const IPHONE_ONLY = /^( *)- runFlow:\n\1 +when:\n\1 +platform: iOS\n(?:\1 +.*\n)*/gm;
+/** What Android runs, shared steps written out: Enter may stand in one file and the typing in another. */
+const onAndroid = (source: string, steps: ReadonlyMap<string, string>): string =>
+  source
+    .replace(IPHONE_ONLY, '')
+    .replace(/^.*\b(?:runFlow|file): (?:\.\.\/steps\/)?(\S+\.yaml)$/gm, (_line, name: string) =>
+      onAndroid(steps.get(name) ?? '', steps),
+    );
 
 test('no flow types behind Enter without a tap in between', () => {
   const steps = readFlows('steps');
   const typing = (shared: ReadonlyMap<string, string>): string[] =>
     [...readFlows('flows')].flatMap(([name, source]) =>
-      typesAfterEnter(withSteps(source, shared)) ? [name] : [],
+      typesAfterEnter(onAndroid(source, shared)) ? [name] : [],
     );
   expect(typing(steps)).toEqual([]);
   const toPassword = steps.get('to-password.yaml') ?? '';
-  const entering = new Map(steps).set('to-password.yaml', toPassword.replace(/tapOn: .*/, 'pressKey: Enter'));
-  expect(typing(entering)).toContain('sign-in.yaml');
+  for (const entering of [
+    toPassword.replace(/tapOn: .*/, 'pressKey: Enter'),
+    toPassword.replace(': Android', ': x').replace(': iOS', ': Android').replace(': x', ': iOS'),
+  ])
+    expect(typing(new Map(steps).set('to-password.yaml', entering))).toContain('sign-in.yaml');
   const enter = '- pressKey: Enter\n- runFlow: password-focused.yaml\n';
   expect(typesAfterEnter(`${enter}- inputText: a\n`)).toBe(true);
   expect(typesAfterEnter(`${enter}- tapOn: b\n- inputText: a\n`)).toBe(false);
