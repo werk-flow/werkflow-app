@@ -78,4 +78,23 @@ for (const width of [320, 375, 768, 1280, 1920])
     });
     await expect(main.getByRole('button', { name: 'Alle genehmigen', exact: true })).toBeEnabled();
     expect(Math.abs((await offset()) - loading)).toBeLessThanOrEqual(8);
+    const submission = main.getByTestId('pending-session-second');
+    const sizes = await submission.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { left, right, width, height } = button.getBoundingClientRect();
+        return { left, right, width, height };
+      }),
+    );
+    const side = width < 768 ? 44 : 36;
+    expect(sizes.map(({ height }) => height)).toEqual([side, side, side]);
+    expect(sizes[0]?.width).toBe(side);
+    if (width < 768) {
+      const bounds = await submission.evaluate((row) => {
+        const { left, right } = row.getBoundingClientRect();
+        return { left, right };
+      });
+      expect(sizes[1]?.width).toBe(sizes[2]?.width);
+      expect(sizes[0]?.left).toBe(bounds.left);
+      expect(sizes[2]?.right).toBe(bounds.right);
+    }
   });

@@ -6,7 +6,7 @@ import { SectionError } from '@/components/ui/section-error';
 import { useClientRead } from '@/hooks/use-client-read';
 import { readInBackground } from '@/lib/data/background-read-client';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import { Pencil } from 'lucide-react';
+import { Check, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   submittedEntries,
@@ -48,11 +48,11 @@ function DecisionButtons({
   };
   return (
     <>
-      <Button variant="outline" size="sm" onClick={onReject} title={titles[type][0]}>
-        {DECISIONS.reject}
+      <Button variant="outline" onClick={onReject} title={titles[type][0]}>
+        <X aria-hidden /> {DECISIONS.reject}
       </Button>
-      <Button variant="outline" size="sm" onClick={onApprove} title={titles[type][1]}>
-        {DECISIONS.approve}
+      <Button variant="outline" onClick={onApprove} title={titles[type][1]}>
+        <Check aria-hidden /> {DECISIONS.approve}
       </Button>
     </>
   );
@@ -166,20 +166,18 @@ export function SessionRequestRow({
       {decisions && (
         <SubmissionRow
           session={session}
-          actions={
-            <>
-              <Button
-                variant="outline"
-                size="icon"
-                label="Bearbeiten"
-                pending={details.loading}
-                onClick={toggle}
-              >
-                <Pencil />
-              </Button>
-              <DecisionButtons type="session" {...decisions} />
-            </>
+          edit={
+            <Button
+              variant="outline"
+              size="icon"
+              label="Bearbeiten"
+              pending={details.loading}
+              onClick={toggle}
+            >
+              <Pencil />
+            </Button>
           }
+          actions={<DecisionButtons type="session" {...decisions} />}
           details={
             <>
               {details.failure && <SectionError failure={details.failure} />}

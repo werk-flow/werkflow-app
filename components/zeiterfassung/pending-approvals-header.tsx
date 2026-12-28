@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { APPROVE_ALL, SubmissionHeading } from './pending-approvals-layout';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -34,7 +35,6 @@ export function PendingApprovalsHeader({
           {sessions.length > 1 && (
             <Button
               variant="outline"
-              size="sm"
               onClick={() =>
                 setConfirmed({
                   count: sessions.length,
@@ -42,7 +42,7 @@ export function PendingApprovalsHeader({
                 })
               }
             >
-              {APPROVE_ALL}
+              <Check aria-hidden /> {APPROVE_ALL}
             </Button>
           )}
           <RefreshButton onRefresh={onRefresh} label="Anträge aktualisieren" />
