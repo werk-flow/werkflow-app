@@ -56,7 +56,7 @@ export type WorkLeadPanel = {
 /** The sentences of the codes this area owns; the shared codes come from lib/action-messages.ts. */
 export const WORK_LEAD_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   work_lead_member_not_eligible:
-    'Diese Person kann keine Projektleitung übernehmen: Sie gehört nicht mehr zum Betrieb oder hat keinen Zugang.',
+    'Diese Person kann keine Projektleitung übernehmen: Der letzte Tag im Betrieb ist heute oder schon vorbei, oder der Zugang fehlt. Wähle eine andere Person.',
   work_lead_changed:
     'Die Projektleitung wurde gerade von jemand anderem geändert. Prüfe sie und versuche es erneut.',
   work_lead_target_not_found: 'Diese Arbeit gibt es nicht mehr.',

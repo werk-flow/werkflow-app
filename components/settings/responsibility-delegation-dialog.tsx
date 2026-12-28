@@ -1,24 +1,15 @@
 'use client';
 
 import { useMemo } from 'react';
-import { CalendarClock, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 
-import { personName } from '@/components/settings/responsibility-display';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { FormPair } from '@/components/shared/form-pair';
 import { delegationPeriodText } from '@/lib/responsibilities/delegation-window';
 import { substituteOptionDescription } from '@/lib/responsibilities/substitute-absence';
 import { useResponsibilityDelegationForm } from '@/components/settings/use-responsibility-delegation-form';
 import { useSubstituteAbsences } from '@/components/settings/use-substitute-absences';
-import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { ErrorText } from '@/components/ui/error-text';
 import { Field } from '@/components/ui/field';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,6 +18,7 @@ import {
   formatResponsibilityPersonName,
   RESPONSIBILITY_LABELS,
   type OrganizationResponsibility,
+  type ResponsibilityPerson,
 } from '@/lib/responsibilities/types';
 import { toLocalDateString } from '@/lib/utils';
 
@@ -49,68 +41,54 @@ export function DelegationDialog({
   const substituteAbsences = useSubstituteAbsences(open);
   const withAbsences = useMemo(() => ({ ...data, substituteAbsences }), [data, substituteAbsences]);
   const form = useResponsibilityDelegationForm({ data: withAbsences, responsibility, onOpenChange });
-  const {
-    validFrom,
-    validUntil,
-    note,
-    isSaving,
-    saveError,
-    canSave,
-    substituteAbsent,
-    substituteId,
-    setNote,
-    handleOpenChange,
-    handleSave,
-  } = form;
-
+  const { substituteAbsent } = form;
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange} pending={isSaving}>
-      <DialogContent size="xl">
-        <DialogHeader>
-          <DialogTitle>Vertretung für {RESPONSIBILITY_LABELS[responsibility]}</DialogTitle>
-          <DialogDescription>
-            Die verantwortliche Person behält ihre Freigabe. Die Vertretung erhält sie nur im gewählten
-            Zeitraum.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleSave} noValidate className="grid gap-4 sm:grid-cols-2">
-          <DelegationPeopleFields data={withAbsences} responsibility={responsibility} form={form} />
-          <DelegationPeriodFields responsibility={responsibility} form={form} />
-          <Field
-            label="Hinweis (optional)"
-            htmlFor={`${responsibility}-delegation-note`}
-            className="sm:col-span-2"
-          >
-            <Textarea
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder="Zum Beispiel: Urlaubsvertretung"
-              maxLength={500}
-            />
-          </Field>
-          {substituteAbsent ? <AbsentSubstituteWarning name={personName(data.people, substituteId)} /> : null}
-          {canSave ? <DelegationEffect validFrom={validFrom} validUntil={validUntil} /> : null}
-          <ErrorText className="sm:col-span-2">{saveError}</ErrorText>
-          <DialogFooter className="sm:col-span-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-              disabled={isSaving}
-            >
-              Abbrechen
-            </Button>
-            <Button pending={isSaving} type="submit" disabled={isSaving}>
-              {substituteAbsent ? 'Trotzdem speichern' : 'Vertretung speichern'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogLayout
+      open={open}
+      onOpenChange={form.handleOpenChange}
+      size="form"
+      title={`Vertretung für ${RESPONSIBILITY_LABELS[responsibility]}`}
+      description="Die verantwortliche Person behält ihre Freigabe. Die Vertretung erhält sie nur im gewählten Zeitraum."
+      showDescriptionOnPhone
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          sections: [
+            {
+              fields: (
+                <>
+                  <DelegationPeopleFields data={withAbsences} responsibility={responsibility} form={form} />
+                  <DelegationPeriodFields responsibility={responsibility} form={form} />
+                  <DelegationNoteField responsibility={responsibility} form={form} />
+                </>
+              ),
+            },
+          ],
+          onSubmit: (event) => void form.handleSave(event),
+          submit: {
+            label: substituteAbsent ? 'Trotzdem speichern' : 'Vertretung speichern',
+            requiresSeparateClick: substituteAbsent,
+            pending: form.isSaving,
+          },
+          feedback:
+            substituteAbsent && form.substitute ? (
+              <AbsentSubstituteWarning name={formatResponsibilityPersonName(form.substitute)} />
+            ) : null,
+          error: form.saveError,
+        },
+      }}
+    />
   );
 }
 
 type DelegationForm = ReturnType<typeof useResponsibilityDelegationForm>;
+
+/** A chosen person keeps their name in the field, also when the list no longer offers them. */
+const withChosen = (people: ResponsibilityPerson[], chosen: ResponsibilityPerson | null) =>
+  chosen && !people.some((person) => person.employeeRecordId === chosen.employeeRecordId)
+    ? [...people, chosen]
+    : people;
 
 function DelegationPeopleFields({
   data,
@@ -123,8 +101,8 @@ function DelegationPeopleFields({
 }) {
   const {
     baseHolders,
-    delegatorId,
-    substituteId,
+    delegator,
+    substitute,
     validFrom,
     validUntil,
     personErrors,
@@ -132,20 +110,20 @@ function DelegationPeopleFields({
     selectSubstitute,
   } = form;
   return (
-    <>
+    <FormPair>
       <Field
+        density="form"
         label="Verantwortliche Person"
         htmlFor={`${responsibility}-delegator`}
         required
         error={personErrors.delegator}
-        className="sm:col-span-2"
       >
         <SearchableSelect
-          options={baseHolders.map((holder) => ({
-            value: holder.employeeRecordId,
-            label: personName(data.people, holder.employeeRecordId),
+          options={withChosen(baseHolders, delegator).map((person) => ({
+            value: person.employeeRecordId,
+            label: formatResponsibilityPersonName(person),
           }))}
-          value={delegatorId}
+          value={delegator?.employeeRecordId ?? ''}
           onChange={selectDelegator}
           placeholder="Person wählen"
           searchPlaceholder="Person suchen …"
@@ -153,33 +131,29 @@ function DelegationPeopleFields({
         />
       </Field>
       <Field
+        density="form"
         label="Vertretung"
         htmlFor={`${responsibility}-substitute`}
         required
         error={personErrors.substitute}
-        className="sm:col-span-2"
       >
         <SearchableSelect
-          options={data.people
-            .filter((person) => person.employeeRecordId !== delegatorId)
-            .map((person) => ({
-              value: person.employeeRecordId,
-              label: formatResponsibilityPersonName(person),
-              description: substituteOptionDescription(
-                person,
-                data.substituteAbsences,
-                validFrom,
-                validUntil,
-              ),
-            }))}
-          value={substituteId}
+          options={withChosen(
+            data.people.filter((person) => person.employeeRecordId !== delegator?.employeeRecordId),
+            substitute,
+          ).map((person) => ({
+            value: person.employeeRecordId,
+            label: formatResponsibilityPersonName(person),
+            description: substituteOptionDescription(person, data.substituteAbsences, validFrom, validUntil),
+          }))}
+          value={substitute?.employeeRecordId ?? ''}
           onChange={selectSubstitute}
           placeholder="Vertretung wählen"
           searchPlaceholder="Person suchen …"
           emptyMessage="Keine Person gefunden"
         />
       </Field>
-    </>
+    </FormPair>
   );
 }
 
@@ -190,38 +164,57 @@ function DelegationPeriodFields({
   responsibility: OrganizationResponsibility;
   form: DelegationForm;
 }) {
-  const { validFrom, validUntil, dateRangeError, setValidFrom, setValidUntil } = form;
+  const { validFrom, validUntil, dateRangeError, change } = form;
   return (
     <>
-      <Field label="Gültig ab" htmlFor={`${responsibility}-valid-from`} required>
-        <DatePicker
-          ariaLabel="Gültig ab"
-          value={isoToDate(validFrom)}
-          onChange={(date) => date && setValidFrom(toLocalDateString(date))}
-        />
-      </Field>
-      <Field label="Gültig bis" htmlFor={`${responsibility}-valid-until`} required error={dateRangeError}>
-        <DatePicker
-          ariaLabel="Gültig bis"
-          value={isoToDate(validUntil)}
-          onChange={(date) => date && setValidUntil(toLocalDateString(date))}
-        />
-      </Field>
+      <FormPair>
+        <Field density="form" label="Gültig ab" htmlFor={`${responsibility}-valid-from`} required>
+          <DatePicker
+            ariaLabel="Gültig ab"
+            value={isoToDate(validFrom)}
+            onChange={(date) => date && change({ validFrom: toLocalDateString(date) })}
+          />
+        </Field>
+        <Field
+          density="form"
+          label="Gültig bis"
+          htmlFor={`${responsibility}-valid-until`}
+          required
+          error={dateRangeError}
+        >
+          <DatePicker
+            ariaLabel="Gültig bis"
+            value={isoToDate(validUntil)}
+            onChange={(date) => date && change({ validUntil: toLocalDateString(date) })}
+          />
+        </Field>
+      </FormPair>
+      {form.canSave ? (
+        <p className="text-action text-muted-foreground wrap-anywhere">
+          Die Vertretung gilt {delegationPeriodText(validFrom, validUntil)}. Ab dem Folgetag endet der Zugriff
+          automatisch.
+        </p>
+      ) : null}
     </>
   );
 }
 
-function DelegationEffect({ validFrom, validUntil }: { validFrom: string; validUntil: string }) {
+function DelegationNoteField({
+  responsibility,
+  form,
+}: {
+  responsibility: OrganizationResponsibility;
+  form: DelegationForm;
+}) {
   return (
-    <div className="rounded-md border bg-panel p-3 text-sm sm:col-span-2">
-      <p className="flex items-center gap-2 font-medium">
-        <CalendarClock className="size-4" /> Wirkung
-      </p>
-      <p className="mt-1 text-muted-foreground">
-        Die Vertretung gilt {delegationPeriodText(validFrom, validUntil)}. Ab dem Folgetag endet der Zugriff
-        automatisch.
-      </p>
-    </div>
+    <Field density="form" label="Hinweis (optional)" htmlFor={`${responsibility}-delegation-note`}>
+      <Textarea
+        value={form.note}
+        onChange={(event) => form.change({ note: event.target.value })}
+        placeholder="Zum Beispiel: Urlaubsvertretung"
+        maxLength={500}
+      />
+    </Field>
   );
 }
 
@@ -230,7 +223,7 @@ function AbsentSubstituteWarning({ name }: { name: string }) {
     <div
       role="status"
       data-testid="absent-substitute-warning"
-      className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground sm:col-span-2"
+      className="rounded-md border border-warning-line bg-warning-soft p-3 text-sm text-warning-soft-foreground"
     >
       <p className="flex items-start gap-2 font-medium">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" />

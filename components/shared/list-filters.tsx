@@ -1,9 +1,8 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
-  FILTER_SHEET_TRIGGER,
   FILTER_TRIGGER,
   FilterSheetWords,
   FilterWords,
@@ -37,33 +36,68 @@ function FilterFields({ filter }: { filter: Filter }) {
   );
 }
 
+// Until the first press there is no layer to position or focus. Once opened, Radix owns
+// the same trigger for closing, returning focus and opening again.
+function firstPress(start: () => void) {
+  return { 'aria-haspopup': 'dialog' as const, 'aria-expanded': false, onClick: start };
+}
+
+function FilterPopover({ filter }: { filter: Filter }) {
+  const [started, setStarted] = useState(false);
+  const { label, icon, value } = filter;
+  const trigger = useMemo(
+    () => (
+      <Button
+        type="button"
+        variant="outline"
+        className={FILTER_TRIGGER}
+        data-list-filter={label}
+        {...(!started && firstPress(() => setStarted(true)))}
+      >
+        <FilterWords label={label} icon={icon} value={value} />
+      </Button>
+    ),
+    [started, label, icon, value],
+  );
+  if (!started) return trigger;
+  return (
+    <Popover defaultOpen>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent align="start" aria-label={label}>
+        <FilterFields filter={filter} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ListFilters({ filters }: Props) {
-  return filters.map((filter) => {
-    const { label, icon, value } = filter;
-    return (
-      <Popover key={label}>
-        <PopoverTrigger asChild>
-          <Button variant="outline" className={FILTER_TRIGGER} data-list-filter={label}>
-            <FilterWords label={label} icon={icon} value={value} />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" aria-label={label}>
-          <FilterFields filter={filter} />
-        </PopoverContent>
-      </Popover>
-    );
-  });
+  return filters.map((filter) => <FilterPopover key={filter.label} filter={filter} />);
 }
 
 export function ListFilterSheet({ filters }: Props) {
+  // The sheet returns focus by key when its first press replaced the opener.
+  const focusKey = useId();
+  const [started, setStarted] = useState(false);
   const count = filters.filter((filter) => filter.clear || filter.opensNarrowed).length;
+  const trigger = useMemo(
+    () => (
+      <Button
+        type="button"
+        variant="outline"
+        className={FILTER_TRIGGER}
+        data-list-filter=""
+        data-focus-key={focusKey}
+        {...(!started && firstPress(() => setStarted(true)))}
+      >
+        <FilterSheetWords count={count} />
+      </Button>
+    ),
+    [started, count, focusKey],
+  );
+  if (!started) return trigger;
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="outline" className={FILTER_SHEET_TRIGGER} data-list-filter="">
-          <FilterSheetWords count={count} />
-        </Button>
-      </SheetTrigger>
+    <Sheet defaultOpen>
+      <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent side="bottom" size="filter" aria-describedby={undefined}>
         <SheetTitle className="mb-4">Filter</SheetTitle>
         <div className="grid gap-4">

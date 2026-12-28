@@ -118,6 +118,16 @@ function SearchTools({ search, phoneFilter }: { search: Search; phoneFilter: boo
 // from `sm`: the margin takes the difference to the row's gap.
 const FILTERS_UNDER_SEARCH = 'flex w-full -mt-1.5 sm:-mt-3 md:mt-0 md:w-auto';
 
+function toolbarRowClassName(besideSearch: boolean, stacked: boolean, phoneFilter: ReactNode) {
+  return cn(
+    besideSearch && 'md:gap-2',
+    'mb-1 flex flex-col sm:mb-3 sm:flex-wrap sm:items-end sm:gap-6',
+    stacked ? 'xl:flex-row' : 'sm:flex-row',
+    phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
+    besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
+  );
+}
+
 /**
  * The jump opens a separate section and stays out of the filter strip's arrow-key order. It stands at the
  * end of the row; one that grows (`grow-999`) follows the last tab and draws the rest of the strip's line.
@@ -137,17 +147,13 @@ export function ListPageToolbar<Value extends string>({
   // Tabs fill the search row, so only a list without them has room for its filters there.
   const besideSearch = Boolean(filters && search && !tabs && !filtersBelowSearch);
   const ownRefresh = search ? undefined : refresh;
+  // With the sidebar at tablet width, a search and the jump can leave less than one tab.
+  // Reserve the same row for the loading strip, before the jump and counts are known.
+  const stacked = Boolean(tabs && search);
   return (
     <>
       {(search || tabs || phoneFilter || jump || ownRefresh) && (
-        <div
-          className={cn(
-            besideSearch && 'md:gap-2',
-            'mb-1 flex flex-col sm:mb-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6',
-            phoneFilter ? 'list-tools gap-1' : 'gap-2.5',
-            besideSearch && !phoneFilter && 'mb-3.5 sm:mb-3.5 md:mb-3',
-          )}
-        >
+        <div className={toolbarRowClassName(besideSearch, stacked, phoneFilter)}>
           {(search || phoneFilter || ownRefresh) && (
             <div
               data-pattern-region="tools"
@@ -167,7 +173,10 @@ export function ListPageToolbar<Value extends string>({
             </div>
           )}
           {(tabs || jump) && (
-            <div data-pattern-region="tabs" className="flex min-w-0 items-end sm:order-first sm:flex-1">
+            <div
+              data-pattern-region="tabs"
+              className={cn('flex min-w-0 items-end sm:order-first sm:flex-1', stacked && 'w-full')}
+            >
               {tabs && (
                 <div className="min-w-0 flex-auto">
                   <PageTabs {...tabs} />

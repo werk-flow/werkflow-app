@@ -31,7 +31,7 @@ const KIND_JOBS: Readonly<Record<TestGroup['kind'], CiJob | undefined>> = {
   ui: 'components',
   golden: 'browser',
   audit: 'browser',
-  // The cloud canary runs against DEV with its credentials, a local release check.
+  // The cloud canary needs this machine's staging credentials.
   canary: undefined,
 };
 const jobOf = ({ id, kind }: Pick<TestGroup, 'id' | 'kind'>): CiJob | undefined =>
@@ -71,7 +71,7 @@ const GRAPH = new Map<string, string[]>([
   ['components/work/card.tsx', ['lib/jobs/status.ts']],
   ['scripts/verify.ts', ['lib/testing/selection/group-selection.ts']],
 ]);
-const DURATIONS: GroupDurations = { source: 'test', defaultSeconds: 300, groups: {} };
+const DURATIONS: GroupDurations = { source: 'test', defaultSeconds: 300, groups: {}, componentTests: {} };
 
 /** The plan of one run, as scripts/ci-plan.ts and scripts/ci/job.ts plan would make it. */
 function planOf(input: {

@@ -68,6 +68,8 @@ export type LiveClockState = {
   resumeActivity: TimeActivitySelection | null;
   /** Job context of `resumeActivity`. */
   resumeJobInfo: ClockJobInfo | null;
+  /** The recorded start for recovery, only when it differs from clockInTime. */
+  recoveryMeasuredFrom?: string;
   recoveryReason: string | null;
   legacyOpen: boolean;
   standbyMinutes: number;

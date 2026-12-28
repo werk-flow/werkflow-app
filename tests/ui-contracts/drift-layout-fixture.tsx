@@ -1,4 +1,7 @@
-import { StandardRecord } from './foundation-record';
+import { PageTabs } from '@/components/ui/page-tabs';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { type RecordExample, StandardRecord } from './foundation-record';
 import type { ReactNode } from 'react';
 
 // The pages of the layout check's planted-defect proofs (drift-layouts.spec.ts): a list page, a chat page,
@@ -6,7 +9,7 @@ import type { ReactNode } from 'react';
 // layout in the spec says, plus the one fault the spec names. Plain blocks stand in for the parts' content: only the arrangement counts.
 // The page carries only the classes the app's stylesheet holds; other lengths are inline.
 
-export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog' | 'record';
+export type LayoutPage = 'list' | 'chat' | 'form' | 'dialog' | 'record' | 'field';
 
 /** Each fault breaks one promise of a layout. */
 const LAYOUT_FAULTS = [
@@ -45,6 +48,70 @@ function Rows({ count }: { count: number }): ReactNode {
       Auftrag {index + 1}
     </p>
   ));
+}
+
+/** The work area scrolls above the dock, which leaves room for the shell clock. */
+function FieldRecord({ example }: { example: RecordExample }): ReactNode {
+  const phone = window.innerWidth === 375;
+  const wide = window.innerWidth === 1920;
+  const loading = example === 'loading';
+  const next = example !== 'no-step' && (
+    <div data-pattern-region="next">
+      {loading ? <Skeleton className="h-9 w-32" /> : <Button size="form-submit">Einsatz abschließen</Button>}
+    </div>
+  );
+  const quick = (
+    <div data-pattern-region="quick">
+      {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="outline">Route</Button>}
+    </div>
+  );
+  return (
+    <main className="flex h-dvh flex-col bg-background text-foreground" style={{ paddingBottom: 72 }}>
+      <div data-pattern="record-page" className="flex min-h-0 flex-1 flex-col">
+        <div data-page-body className="min-h-0 flex-1 overflow-auto">
+          <div data-pattern-region="header" className="flex justify-between">
+            <h1 className="text-2xl font-semibold">Einsatz</h1>
+            {!phone && next}
+          </div>
+          {phone && quick}
+          <div className="flex">
+            <div data-pattern-region="main" className="flex-1">
+              {loading ? (
+                <Skeleton className="h-9 w-32" />
+              ) : (
+                <PageTabs
+                  label="Einsatz"
+                  value="work"
+                  items={[
+                    { value: 'work', label: 'Arbeitsnachweis' },
+                    { value: 'details', label: 'Details' },
+                  ]}
+                  onChange={() => {}}
+                />
+              )}
+              Arbeitsschritte
+              <div style={{ minHeight: 960 }}>
+                <Rows count={2} />
+              </div>
+              {!wide && <p>Fotos</p>}
+              <Button variant="outline">Arbeitszeit beenden</Button>
+            </div>
+            {wide && (
+              <div data-pattern-region="side" className="flex-1">
+                {loading ? <Skeleton className="h-9 w-32" /> : <Button variant="ghost">Foto</Button>}
+              </div>
+            )}
+            {!phone && (
+              <div data-pattern-region="facts" className="flex-1">
+                {quick}Kunde
+              </div>
+            )}
+          </div>
+        </div>
+        {phone && next}
+      </div>
+    </main>
+  );
 }
 
 function ListPage({ fault, selected }: { fault: LayoutFault | undefined; selected: boolean }): ReactNode {
@@ -314,6 +381,7 @@ export function DriftLayoutFixture(): ReactNode {
     example = 'ready',
   } = window.uiContractDriftLayout ?? { page: 'list' };
   const fault = isFault(name) ? name : undefined;
+  if (page === 'field') return <FieldRecord example={example} />;
   if (page === 'record')
     return (
       <main className="h-dvh [--shell-actions:0px]">

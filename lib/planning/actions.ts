@@ -186,7 +186,7 @@ export async function extendPlanningSeriesHorizon(
   const source = await loadSeriesExtensionSource(admin, auth.context.orgId, seriesId);
   if (!source.success) return source;
   const { series, generatedThroughLocal, sourceOccurrence } = source;
-  const occurrences = seriesExtensionOccurrences(series, generatedThroughLocal);
+  const occurrences = seriesExtensionOccurrences(source);
   const [first, ...rest] = occurrences;
   if (!first) return { success: true, occurrenceIds: [] };
   const assignments = visitAssignments(sourceOccurrence.assignments);
@@ -318,10 +318,12 @@ export async function updatePlanningCalendarEntry(
     )
     .eq('id', occurrenceId)
     .eq('organization_id', auth.context.orgId)
-    .single();
-  if (error || !occurrence) {
-    return { success: false as const, error: 'not_found' };
+    .maybeSingle();
+  if (error) {
+    logError('Failed to load planning occurrence for editing', error);
+    return { success: false, error: 'load_failed' };
   }
+  if (!occurrence) return { success: false, error: 'not_found' };
   // After the version, never beside it: people read before a newer version would pass its check and undo a change.
   const [{ data: currentAssignments, error: assignmentError }, selection] = await Promise.all([
     admin
@@ -485,7 +487,8 @@ export async function reschedulePlanningSeries(
       p_scope: parsedScope.data,
       p_series: {
         ...plan.draft,
-        generatedThroughLocal: occurrences.at(-1)?.identityOriginalStartLocal ?? null,
+        // A trailing exception occupies its slot even though this save does not write it.
+        generatedThroughLocal: source.lineageOccurrences.at(-1)?.original_start_local ?? null,
         ...source.expected,
       },
       p_occurrences: occurrences,
@@ -524,8 +527,12 @@ export async function setPlanningOccurrenceStatus(
     .select('version')
     .eq('organization_id', auth.context.orgId)
     .eq('id', occurrenceId)
-    .single();
-  if (error || !occurrence) return { success: false as const, error: 'not_found' };
+    .maybeSingle();
+  if (error) {
+    logError('Failed to load planning occurrence version', error);
+    return { success: false, error: 'load_failed' };
+  }
+  if (!occurrence) return { success: false as const, error: 'not_found' };
   // Only the version: a change of the people alone does not stop a cancellation.
   if (parsed.data.shownVersion !== undefined && parsed.data.shownVersion !== occurrence.version) return STALE;
   const { data: version, error: updateError } = await admin.rpc('set_planning_occurrence_status', {

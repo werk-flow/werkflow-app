@@ -43,24 +43,27 @@ Alle
 Filter
 Mitarbeiter
 Mo
-12
+12.01.
 Di
-13
+13.01.
 Mi
-14
+14.01.
 Do
-15
+15.01.
 Fr
-16
+16.01.
 Sa
-17
+17.01.
 So
-18
+18.01.
 Ohne Zuweisung
 Ohne Team
 4
+JB
 Jonas Becker
 Handwerker/in
+0/56 Std.
+0 von 56 Std. geplant
 0 h
 / 8 h
 0 h
@@ -75,8 +78,11 @@ Handwerker/in
 / 8 h
 0 h
 / 8 h
+KS
 Kevin Schmid
 Handwerker/in
+0/56 Std.
+0 von 56 Std. geplant
 0 h
 / 8 h
 0 h
@@ -91,8 +97,11 @@ Handwerker/in
 / 8 h
 0 h
 / 8 h
+MK
 Martin Krämer
 Admin
+0/56 Std.
+0 von 56 Std. geplant
 0 h
 / 8 h
 0 h
@@ -107,8 +116,11 @@ Admin
 / 8 h
 0 h
 / 8 h
+SV
 Sabine Vogel
 Büro
+0/56 Std.
+0 von 56 Std. geplant
 0 h
 / 8 h
 0 h
@@ -135,20 +147,17 @@ Offene Anfragen
 (
 3
 )
-ANF-2026-0301 ·
-Heizung im Dachgeschoss bleibt kalt
+ANF-2026-0301 · Heizung im Dachgeschoss bleibt kalt
 Offen
 · Hoch
 · heute eingegangen
 · Nicht zugewiesen
-ANF-2026-0302 ·
-Angebot für ein barrierefreies Bad
+ANF-2026-0302 · Angebot für ein barrierefreies Bad
 Offen
 · Normal
 · heute eingegangen
 · Nicht zugewiesen
-ANF-2026-0303 ·
-Wasserfleck an der Decke im Flur
+ANF-2026-0303 · Wasserfleck an der Decke im Flur
 In Klärung
 · Normal
 · heute eingegangen

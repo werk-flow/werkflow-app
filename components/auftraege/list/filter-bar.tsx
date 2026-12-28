@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { EMPTY_FILTER_STATE, countActiveFilters, type FilterState } from '@/lib/jobs/unified-list';
 import type { OrgMemberOption } from '../shared/employee-multi-select';
+import { filterBarRow } from './active-section-frame';
 import { FilterBarActiveChips } from './filter-bar-active-chips';
-import { FilterBarFields } from './filter-bar-fields';
+import { FilterBarFields, type ListOwner } from './filter-bar-fields';
 
 interface FilterBarProps {
   searchQuery: string;
@@ -18,10 +19,8 @@ interface FilterBarProps {
   filters: FilterState;
   onFiltersChange: (filters: FilterState) => void;
   members: OrgMemberOption[];
-  /** When set, the employee filter shows a locked, read-only field with this label instead of a selectable popover. */
-  lockedEmployeeLabel?: string | undefined;
-  /** When set, the client filter shows a locked, read-only field with this label instead of a selectable popover. */
-  lockedClientLabel?: string | undefined;
+  /** Whose list this is. The page already names the customer or the person, so no filter asks for it again. */
+  listOf?: ListOwner;
 }
 
 /** The open state of the filter panel and sheet, and the debounced search that follows the URL. */
@@ -93,8 +92,7 @@ export function FilterBar({
   filters,
   onFiltersChange,
   members,
-  lockedEmployeeLabel,
-  lockedClientLabel,
+  listOf,
 }: FilterBarProps) {
   const { localSearch, panelOpen, setPanelOpen, sheetOpen, setSheetOpen, handleSearchValueChange } =
     useFilterBarState(searchQuery, onSearchChange);
@@ -125,24 +123,24 @@ export function FilterBar({
       updateFilter={updateFilter}
       customerSearch={customerSearch}
       members={members}
-      lockedEmployeeLabel={lockedEmployeeLabel}
-      lockedClientLabel={lockedClientLabel}
+      listOf={listOf}
     />
   );
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <SearchInput
-          placeholder="Titel, Nr., Kunde, Ort …"
-          aria-label="Aufträge durchsuchen"
-          value={localSearch}
-          onValueChange={handleSearchValueChange}
-          wrapperClassName="flex-1"
-          className="h-11 md:h-9"
-        />
-        <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />
-      </div>
+      {filterBarRow({
+        search: (
+          <SearchInput
+            placeholder={listOf === 'client' ? 'Titel, Nr., Ort …' : 'Titel, Nr., Kunde, Ort …'}
+            aria-label="Aufträge durchsuchen"
+            value={localSearch}
+            onValueChange={handleSearchValueChange}
+            className="h-11 md:h-9"
+          />
+        ),
+        toggle: <FilterBarToggleButton activeCount={activeCount} onClick={handleFilterToggle} />,
+      })}
 
       {/* Desktop filter panel */}
       {panelOpen && (

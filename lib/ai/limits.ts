@@ -80,6 +80,30 @@ export const AI_EXTRACT_LIMITS = {
   maxResultBytes: 24_000,
 } as const;
 
+/** The caps of one extractor call; a document kind may name tighter ones than `AI_EXTRACT_LIMITS`. */
+export type AiExtractLimits = {
+  maxInputTokens: number;
+  maxOutputTokens: number;
+  effort: 'low';
+  stepTimeoutMs: number;
+  chunkTimeoutMs: number;
+};
+
+/** The caps of the check of one customer's photo (docs/features/automations.md): a person waits for its answer. */
+export const AI_PHOTO_CHECK_LIMITS = {
+  /** One picture at the most the provider reads of it (4,784 tokens), the instructions and the answer's schema. */
+  maxInputTokens: 10_000,
+  /** Output tokens, thinking included: the answer is one word and at most three short values. */
+  maxOutputTokens: 2_048,
+  effort: 'low',
+  /** The whole check, its free token count included. Past it the check is missing. */
+  totalTimeoutMs: 15_000,
+  stepTimeoutMs: 15_000,
+  chunkTimeoutMs: 10_000,
+  /** The call's cost write, and then the run's settlement, each with both tries. */
+  ledgerTimeoutMs: 5_000,
+} as const;
+
 export type AiEntryPoint = keyof typeof AI_TURN_LIMITS;
 
 /**
@@ -97,17 +121,17 @@ export function maxTurnCostMicroUsd(entryPoint: AiEntryPoint): number {
     outputTokens: limits.maxOutputTokens,
   };
   const steps = (limits.maxSteps + limits.maxRetries) * costMicroUsd(attempt, AI_MODEL_PRICE);
-  return steps + limits.maxToolModelCalls * maxExtractionCostMicroUsd();
+  return steps + limits.maxToolModelCalls * maxExtractionCostMicroUsd(AI_EXTRACT_LIMITS);
 }
 
 /** The most one extraction can cost: its input and output caps, uncached. */
-function maxExtractionCostMicroUsd(): number {
+export function maxExtractionCostMicroUsd(limits: AiExtractLimits): number {
   return costMicroUsd(
     {
-      inputTokens: AI_EXTRACT_LIMITS.maxInputTokens,
+      inputTokens: limits.maxInputTokens,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
-      outputTokens: AI_EXTRACT_LIMITS.maxOutputTokens,
+      outputTokens: limits.maxOutputTokens,
     },
     AI_MODEL_PRICE,
   );

@@ -41,11 +41,22 @@ type SectionAction = {
   icon: LucideIcon;
   /** The accessible name, where the label alone names several buttons on the page. It contains the label. */
   name?: string;
-  /** Outlined, where the step weighs more than a quiet one. */
+  /** Outlined where it stands above outlined row buttons; a quiet button otherwise. */
   outline?: true;
-} & ({ href: string } | { onClick: () => void; pending?: boolean; disabled?: boolean });
+} & (
+  | { href: string }
+  | {
+      onClick: () => void;
+      pending?: boolean;
+      disabled?: boolean;
+      /** Finds the focus again on the control that takes this one's place (components/ui/return-focus.ts). */
+      focusKey?: string;
+    }
+  /** Its place beside a real heading while the page loads. */
+  | { loading: true }
+);
 
-/** One quiet or outlined step at the heading's right end. The view's filled button stays the page's own. */
+/** One step at the heading's right end. The view's filled button stays the page's own. */
 function HeadingAction({ action, loading }: { action: SectionAction; loading: boolean }) {
   const look = { variant: action.outline ? 'outline' : 'ghost', size: 'sm' } as const;
   const words = (
@@ -54,7 +65,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {action.label}
     </>
   );
-  if (loading) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
+  if (loading || 'loading' in action) return <ButtonSkeleton {...look}>{words}</ButtonSkeleton>;
   if ('href' in action)
     return (
       <Button {...look} asChild>
@@ -68,6 +79,7 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
       {...look}
       type="button"
       aria-label={action.name}
+      data-focus-key={action.focusKey}
       pending={action.pending ?? false}
       disabled={action.disabled}
       onClick={action.onClick}
@@ -77,14 +89,39 @@ function HeadingAction({ action, loading }: { action: SectionAction; loading: bo
   );
 }
 
+function HeadingIcon({ icon: Icon, loading }: { icon: LucideIcon; loading: boolean }) {
+  return (
+    <Icon
+      aria-hidden
+      className={cn(
+        'relative top-0.5 size-4 shrink-0 text-muted-foreground max-md:hidden',
+        loading && 'invisible',
+      )}
+    />
+  );
+}
+
+function HeadingNote({ note, loading }: { note: string; loading: boolean }) {
+  if (!loading) return <p className="text-action text-muted-foreground">{note}</p>;
+  return (
+    <Skeleton className="w-fit text-action">
+      <span className="invisible">{note}</span>
+    </Skeleton>
+  );
+}
+
 type SectionHeading = {
   title: string;
+  /** What the title names, where the sections of a page are things of one kind. The phone keeps the room for the action. */
+  icon?: LucideIcon;
   /**
    * A number, or a count in words („3 Einsätze“, „2 von 4“). Null reserves room for a short one while it is
    * unknown; pass a count that is already known while the content loads.
    */
   count?: number | string | null;
   action?: SectionAction;
+  /** Several steps of equal weight in place of the one `action`. */
+  actions?: readonly SectionAction[] | undefined;
   /** One muted sentence under the title. */
   note?: string;
 };
@@ -92,15 +129,32 @@ type SectionHeading = {
 type SectionProps = {
   density?: 'regular' | 'compact' | 'fact' | 'form';
   state: RegionState;
-} & (SectionHeading | { title?: never; count?: number; action?: never; note?: never });
+} & (
+  | SectionHeading
+  | { title?: never; icon?: never; count?: number; action?: never; actions?: never; note?: never }
+);
 
 /** A flat group of related information. A list can use its result count as the heading. */
-export function Section({ title, count, action, note, density = 'regular', state }: SectionProps) {
+export function Section({
+  title,
+  icon: Icon,
+  count,
+  action,
+  actions,
+  note,
+  density = 'regular',
+  state,
+}: SectionProps) {
   const form = density === 'form';
   const fact = density === 'fact';
   const loading = state.kind === 'loading';
   const heading = title && (
-    <SectionTitle as="h2" fact={fact} className="min-w-0 text-foreground">
+    <SectionTitle
+      as="h2"
+      fact={fact}
+      className={cn('min-w-0 text-foreground', Icon && 'items-baseline')}
+      icon={Icon && <HeadingIcon icon={Icon} loading={loading} />}
+    >
       {loading ? <span className="invisible">{title}</span> : title}
     </SectionTitle>
   );
@@ -116,7 +170,7 @@ export function Section({ title, count, action, note, density = 'regular', state
           <div
             className={cn(
               'flex flex-wrap items-center gap-x-2.5',
-              action?.outline && 'gap-y-2',
+              (action?.outline || actions) && 'gap-y-2',
               form && 'mb-3.5',
             )}
           >
@@ -138,15 +192,15 @@ export function Section({ title, count, action, note, density = 'regular', state
                 <HeadingAction action={action} loading={loading} />
               </div>
             )}
+            {actions && (
+              <div className="flex flex-wrap gap-2 sm:ml-auto">
+                {actions.map((item) => (
+                  <HeadingAction key={item.label} action={item} loading={loading} />
+                ))}
+              </div>
+            )}
           </div>
-          {note &&
-            (loading ? (
-              <Skeleton className="w-fit text-action">
-                <span className="invisible">{note}</span>
-              </Skeleton>
-            ) : (
-              <p className="text-action text-muted-foreground">{note}</p>
-            ))}
+          {note && <HeadingNote note={note} loading={loading} />}
         </div>
       )}
       <div data-pattern-region="content">

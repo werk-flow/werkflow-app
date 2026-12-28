@@ -9,6 +9,7 @@ import { useAttentionCounts } from '@/components/realtime/attention-count-provid
 import { PageHeaderActions } from '@/components/shared/page-action';
 import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VacationApprovalsSkeleton } from '@/components/zeiterfassung/vacation-approvals-layout';
 import { EntryHistorySkeleton } from '@/components/zeiterfassung/entry-history-skeleton';
 import { TimeCorrectionRequestsSkeleton } from '@/components/zeiterfassung/time-correction-requests-skeleton';
 import { TimeViewTabs } from '@/components/zeiterfassung/time-view-tabs';
@@ -17,19 +18,18 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 import { timeViewOf } from '@/components/zeiterfassung/time-view';
 import { ZeiterfassungDashboardSkeleton } from './zeiterfassung-dashboard-skeleton';
 
-function TimeApprovalsSkeleton() {
+function TimeApprovalsSkeleton({ office }: { office: boolean }) {
   return (
-    <div className="space-y-6">
-      <Skeleton className="h-24 w-full" />
-      <TimeCorrectionRequestsSkeleton />
-    </div>
+    <VacationApprovalsSkeleton plansWork={office}>
+      <TimeCorrectionRequestsSkeleton mode="approvals" />
+    </VacationApprovalsSkeleton>
   );
 }
 
 function TimeHistorySkeleton({ office }: { office: boolean }) {
   return (
     <div className="space-y-8">
-      <TimeCorrectionRequestsSkeleton />
+      <TimeCorrectionRequestsSkeleton mode="history" />
       <div className="space-y-4">
         <Skeleton className="h-6 w-28" />
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -61,7 +61,7 @@ export function ZeiterfassungContentSkeleton() {
       {view === 'overview' ? (
         <ZeiterfassungDashboardSkeleton />
       ) : view === 'approvals' ? (
-        <TimeApprovalsSkeleton />
+        <TimeApprovalsSkeleton office={office} />
       ) : (
         <TimeHistorySkeleton office={office} />
       )}

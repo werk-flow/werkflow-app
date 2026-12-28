@@ -7,10 +7,11 @@ import {
 } from '@/components/ui/field-worker-targets';
 
 import { CalendarIcon } from 'lucide-react';
-import { de } from 'react-day-picker/locale';
+import { moduleDownload } from '@/lib/ui/module-download';
 
 import { cn } from '@/lib/utils';
-import { Calendar } from '@/components/ui/calendar';
+import { SectionError } from '@/components/ui/section-error';
+import { Spinner } from '@/components/ui/spinner';
 import { clickedSegment, segmentClassName } from '@/components/ui/clicked-segment';
 import { formControlClass, useFieldContext } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -51,6 +52,37 @@ function datePickerClassName(
   );
 }
 
+// Lists and their prefetched detail forms both use the segmented date field. Only a
+// press on the calendar needs the day grid and its locale.
+const calendar = moduleDownload(() => import('@/components/ui/calendar'));
+
+type DateSelection = {
+  value: Date | undefined;
+  onSelect: (date: Date | undefined) => void;
+};
+
+function DateGrid({ value, onSelect }: DateSelection) {
+  const download = calendar.useDownload();
+  if (download.status === 'failed') {
+    return <SectionError title="Kalender konnte nicht geladen werden" onRetry={calendar.preload} />;
+  }
+  if (download.status !== 'loaded') {
+    return (
+      <div className="flex h-64 w-64 items-center justify-center">
+        <Spinner label="Kalender wird geladen" />
+      </div>
+    );
+  }
+  return (
+    <download.module.Calendar
+      mode="single"
+      selected={value}
+      {...(value && { defaultMonth: value })}
+      onSelect={onSelect}
+    />
+  );
+}
+
 function DatePickerCalendarPopover({
   open,
   filter,
@@ -63,11 +95,13 @@ function DatePickerCalendarPopover({
   filter: boolean;
   setOpen: (open: boolean) => void;
   disabled: boolean;
-  value: Date | undefined;
-  onSelect: (date: Date | undefined) => void;
-}) {
+} & DateSelection) {
+  function changeOpen(next: boolean) {
+    if (next) calendar.preload();
+    setOpen(next);
+  }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -80,22 +114,19 @@ function DatePickerCalendarPopover({
               filter ? 'size-11 -my-1.5 md:size-9' : 'mr-1.5',
             ),
           )}
+          onPointerEnter={calendar.preload}
+          onPointerDown={calendar.preload}
+          onFocus={calendar.preload}
           onClick={(e) => {
             e.stopPropagation();
-            setOpen(true);
+            changeOpen(true);
           }}
         >
           <CalendarIcon className="size-4" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={value}
-          {...(value && { defaultMonth: value })}
-          onSelect={onSelect}
-          locale={de}
-        />
+        <DateGrid value={value} onSelect={onSelect} />
       </PopoverContent>
     </Popover>
   );

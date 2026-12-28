@@ -46,12 +46,16 @@ const fact = (
   isManual: true,
 });
 
-/** The submission of a new time for one entry, by default the break end `n2`, as the server takes it. */
+/**
+ * The submission of a new time for one entry, by default the break end `n2`, as the server takes it.
+ * `originalTimestamp` names the opened entry of a live source.
+ */
 async function correct(
   snapshot: TimeCorrectionSnapshot,
   kind: 'correction_application' | 'canonical_segment',
   time: string,
   named: Pick<TimeCorrectionFact, 'factId' | 'entryType'> = { factId: 'n2', entryType: 'break_end' },
+  originalTimestamp?: string,
 ) {
   const source = { kind, id: SOURCE };
   const result = await proposeSubmission({
@@ -60,7 +64,7 @@ async function correct(
       subjectEmployeeRecordId: RECORD,
       kind: 'edit',
       reason: 'Zeit falsch',
-      source: { ...source, factId: named.factId },
+      source: { ...source, factId: named.factId, originalTimestamp },
       proposedFacts: [
         {
           factId: 'changed',
@@ -99,8 +103,8 @@ const recorded = (facts: readonly TimeCorrectionFact[]) =>
   facts.map((item) => [item.entryType, item.timestamp]);
 
 describe('A new break end on a night shift', () => {
-  // Berlin is UTC+2 on this date, so midnight is 22:00 here. A live-captured source names no opened
-  // entry, only the type of the entry and its new time.
+  // Berlin is UTC+2 on this date, so midnight is 22:00 here. Without the opened entry's recorded time
+  // a request for live time names only the type of the entry and its new time.
   const pause = (factId: string, entryType: 'break_start' | 'break_end', time: string) => ({
     ...fact(factId, entryType, time),
     activityKind: 'break' as const,
@@ -125,8 +129,8 @@ describe('A new break end on a night shift', () => {
     pause('n4', 'break_end', '22:30'),
     { ...fact('n5', 'clock_out', '22:30'), activityKind: 'break' },
   );
-  const newBreakEnd = (snapshot: TimeCorrectionSnapshot, time: string) =>
-    correct(snapshot, 'canonical_segment', time);
+  const newBreakEnd = (snapshot: TimeCorrectionSnapshot, time: string, opened?: string) =>
+    correct(snapshot, 'canonical_segment', time, undefined, opened && at(opened));
   /** The day's sequence check, which every submission passes after its order check. */
   const timelineRefusal = (facts: TimeCorrectionFact[]) =>
     validateCorrectionTimeline({
@@ -169,8 +173,34 @@ describe('A new break end on a night shift', () => {
     expect(timelineRefusal(result.proposed.facts)).toBeNull();
   });
 
-  test('of the last of two breaks is refused, because the request does not say which one it means', async () => {
+  test('of the last of two breaks is refused when the request does not say which one it means', async () => {
     expect(await newBreakEnd(twoBreaks, '22:45')).toEqual({ error: 'invalid_time_order' });
+  });
+
+  test.each([
+    ['later', '22:45', { work: 210, rest: 195 }],
+    ['on the evening before', '21:30', { work: 210, rest: 120 }],
+  ] as const)(
+    'of the last of two breaks ends the shift there when the request names it (%s)',
+    async (_, time, minutes) => {
+      expect(clockMinutes(twoBreaks.facts)).toEqual({ work: 210, rest: 180 });
+      const result = await newBreakEnd(twoBreaks, time, '22:30');
+      if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+      expect(clockMinutes(result.proposed.facts)).toEqual(minutes);
+      expect(timelineRefusal(result.proposed.facts)).toBeNull();
+    },
+  );
+
+  test('at 00:00 ends the shift there when the shift ended in that break', async () => {
+    expect(clockMinutes(oneBreak.facts)).toEqual({ work: 300, rest: 90 });
+    const result = await newBreakEnd(oneBreak, '21:30', '22:00');
+    if (!('proposed' in result)) throw new Error(`refused: ${result.error}`);
+    expect(clockMinutes(result.proposed.facts)).toEqual({ work: 300, rest: 30 });
+    expect(timelineRefusal(result.proposed.facts)).toBeNull();
+  });
+
+  test('of the last of two breaks is refused inside the work before it', async () => {
+    expect(await newBreakEnd(twoBreaks, '19:00', '22:30')).toEqual({ error: 'invalid_time_order' });
   });
 
   test('before midnight keeps the work that starts at midnight right after the break', async () => {

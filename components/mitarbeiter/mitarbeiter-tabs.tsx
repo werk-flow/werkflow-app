@@ -8,7 +8,7 @@ import { UserPlus, UserRoundPlus } from 'lucide-react';
 import { useAttentionCounts } from '@/components/realtime/attention-count-provider';
 import { ListPage } from '@/components/shared/list-page';
 import { PageActionProvider, usePageAction } from '@/components/shared/page-action';
-import { RecordToolsMenu } from '@/components/shared/record-actions';
+import { RecordToolsMenu } from '@/components/shared/record-tools-menu';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { UrlFlashBanner } from '@/components/ui/banner';
 import { useRouterRefresh } from '@/components/ui/refresh-button';
@@ -76,7 +76,7 @@ const MITARBEITER_TABS_REFRESH_TABLES = [
   'organization_settings',
   'employee_records',
   // Names and addresses, and who deleted their login.
-  'profiles',
+  'profile_signals',
   'employment_conditions',
   'work_schedules',
   'organization_closure_days',

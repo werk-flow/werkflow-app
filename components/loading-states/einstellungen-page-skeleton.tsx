@@ -11,16 +11,19 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUserProfile } from '@/components/user/user-profile-context';
 import { canAdminister } from '@/lib/org/can-administer';
+import { DocumentSettingsSkeleton } from './document-settings-skeleton';
 import { InvoiceSettingsSkeleton } from './invoice-settings-skeleton';
+import { AccountingSettingsSkeleton } from './accounting-settings-skeleton';
 import { JobPreferencesSkeleton } from './job-preferences-skeleton';
+import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { OrganizationSettingsSkeleton } from './organization-settings-skeleton';
+import { TimeSettingsSkeleton } from './time-settings-skeleton';
 import { SettingsCardSkeleton } from './settings-card-skeleton';
 import {
   AccountSecuritySkeleton,
   EmptyRegionSkeleton,
   OrganizationExportSkeleton,
   WholesalerSettingsSkeleton,
-  ProfileSettingsSkeleton,
 } from './settings-section-skeletons';
 import { KiOrganizationMemorySkeleton } from './ki-memory-skeleton';
 
@@ -30,25 +33,6 @@ function TextLinesSkeleton({ lines }: { lines: number }): ReactElement {
       {Array.from({ length: lines }).map((_, index) => (
         <Skeleton key={index} className="h-4 w-full max-w-2xl" />
       ))}
-    </div>
-  );
-}
-
-/** The file row while the Musterangebot renders; the route's loading state shows the same. */
-export function DocumentSampleRowSkeleton(): ReactElement {
-  return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-8" />
-        <div className="space-y-1.5">
-          <Skeleton className="h-4 w-36" />
-          <Skeleton className="h-4 w-20" />
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <Skeleton className="h-9 w-24" />
-        <Skeleton className="h-9 w-36" />
-      </div>
     </div>
   );
 }
@@ -123,20 +107,8 @@ const SECTION_SKELETONS = {
   'konto-sicherheit': ({ email, canEdit }) => <AccountSecuritySkeleton email={email} canEdit={canEdit} />,
   'abonnement-abrechnung': () => BILLING_SECTION,
   organisation: () => <OrganizationSettingsSkeleton />,
-  dokumente: () => (
-    <>
-      <SettingsCardSkeleton fieldCount={6} footer />
-      <SettingsCardSkeleton columns={1}>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton columns={1}>
-        <DocumentSampleRowSkeleton />
-        {/* The Musterangebot's inline PDF (components/shared/pdf-frame.tsx). */}
-        <Skeleton className="h-[70dvh] w-full" />
-      </SettingsCardSkeleton>
-    </>
-  ),
-  rechnungen: ({ canEdit }) => <InvoiceSettingsSkeleton canEdit={canEdit} />,
+  dokumente: () => <DocumentSettingsSkeleton />,
+  rechnungen: () => <InvoiceSettingsSkeleton />,
   grosshaendler: ({ canEdit }) => <WholesalerSettingsSkeleton canEdit={canEdit} />,
   mitarbeiter: () => (
     <>
@@ -157,39 +129,12 @@ const SECTION_SKELETONS = {
     </>
   ),
   'auftraege-projekte': () => <JobPreferencesSkeleton />,
+  buchhaltung: () => <AccountingSettingsSkeleton />,
   kunden: () => PLACEHOLDER,
   datenexport: () => <OrganizationExportSkeleton />,
   kalender: () => PLACEHOLDER,
   dashboard: () => PLACEHOLDER,
-  zeiterfassung: () => (
-    <>
-      <SettingsCardSkeleton footer>
-        <div className="grid gap-1.5 sm:col-span-2">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        {Array.from({ length: 2 }).map((_, index) => (
-          <div key={index} className="grid gap-1.5">
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-9 w-full" />
-          </div>
-        ))}
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={2} footer>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={3} columns={3} footer>
-        <TextLinesSkeleton lines={2} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton fieldCount={1} footer />
-      <SettingsCardSkeleton>
-        <TextLinesSkeleton lines={3} />
-      </SettingsCardSkeleton>
-      <SettingsCardSkeleton columns={1}>
-        <Skeleton className="h-9 w-52" />
-      </SettingsCardSkeleton>
-    </>
-  ),
+  zeiterfassung: () => <TimeSettingsSkeleton />,
 } as const satisfies Record<SettingsSectionSlug, (known: KnownBeforeLoad) => ReactElement>;
 
 /** Content skeleton of one settings subpage; rendered inside the settings shell. */

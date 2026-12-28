@@ -1,7 +1,9 @@
 // Isolated stand-ins for what the invoice editor, the invoice settings forms
 // and „Versand“ reach on the server: the catalog read, the settings and series
-// saves and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
+// saves, a manual record and a retried send wait for the spec's answer (held-write-boundary.ts); issuing,
 // release, sending, the router, realtime and links stay inert.
+import type { DeliveryMailDefaults } from '@/lib/delivery/delivery-types';
+import type { BatchReleaseInput, BatchReleaseOutcome } from '@/lib/invoices/batch-release';
 import type { InvoiceLineSourceRef } from '@/lib/invoices/line-sources';
 import type {
   DeleteInvoiceNumberSeriesInput,
@@ -50,6 +52,14 @@ export async function setInvoiceKindSeries(input: SetInvoiceKindSeriesInput) {
   return refusal ? { success: false as const, error: refusal } : { success: true as const };
 }
 
+/** Turning the release off returns two waiting invoices. */
+export async function setInvoiceReleaseRequired(input: { organizationId: string; releaseRequired: boolean }) {
+  const refusal = await holdWrite('setInvoiceReleaseRequired', input);
+  return refusal
+    ? { success: false as const, error: refusal }
+    : { success: true as const, returned: input.releaseRequired ? 0 : 2 };
+}
+
 /**
  * A retry the spec accepts fails: the provider refuses the mail, and the
  * server's record holds an attempt without an answer, which a row that
@@ -66,12 +76,50 @@ export async function retryInvoiceDelivery(input: { deliveryId: string; expected
   };
 }
 
+/** The first pressed invoice issues without its original; the checks refuse the second. */
+export async function releaseUnremarkableInvoices(input: BatchReleaseInput) {
+  const refusal = await holdWrite('releaseUnremarkableInvoices', input);
+  if (refusal) return { success: false as const, error: refusal };
+  const [first, second] = input.invoices;
+  const outcome: BatchReleaseOutcome = {
+    released: first
+      ? [{ invoiceId: first.invoiceId, invoiceNumber: 'RE-2037-007', originalFiled: false }]
+      : [],
+    failed: second ? [{ invoiceId: second.invoiceId, error: 'release_set_changed', findings: [] }] : [],
+  };
+  return { success: true as const, ...outcome };
+}
+
+export async function markInvoiceSentManually(input: { invoiceId: string; note: string }) {
+  const refusal = await holdWrite('markInvoiceSentManually', input);
+  return refusal ? { success: false as const, error: refusal } : { success: true as const };
+}
+
+/** `lost` is a send whose answer never arrives: the mail may have gone out. */
+export async function sendInvoiceEmail(
+  input: DeliveryMailDefaults & { invoiceId: string; attemptKey: string },
+) {
+  const refusal = await holdWrite('sendInvoiceEmail', input);
+  if (refusal === 'lost') throw new Error('The answer was lost.');
+  return refusal
+    ? { success: false as const, error: refusal }
+    : { success: true as const, state: 'sent' as const, failureCode: null };
+}
+
+/** Both refuse with the spec's code; no contract needs them accepted. */
+export async function cancelInvoice(input: { invoiceId: string; reason: string; correct: boolean }) {
+  return { success: false as const, error: (await holdWrite('cancelInvoice', input)) ?? 'cancel_failed' };
+}
+export async function fileInvoiceOriginal(input: { invoiceId: string }) {
+  return {
+    success: false as const,
+    error: (await holdWrite('fileInvoiceOriginal', input)) ?? 'original_failed',
+  };
+}
+
 export const issueInvoice = unexpectedWrite;
-export const fileInvoiceOriginal = unexpectedWrite;
 export const submitInvoiceForRelease = unexpectedWrite;
 export const returnInvoiceToDraft = unexpectedWrite;
-export const sendInvoiceEmail = unexpectedWrite;
-export const markInvoiceSentManually = unexpectedWrite;
 
 export function useRouter() {
   return { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} };
@@ -79,8 +127,8 @@ export function useRouter() {
 
 export function useRealtimeRouterRefresh(): void {}
 
-export default function Link({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href}>{children}</a>;
+export default function Link({ children, ...link }: React.ComponentProps<'a'>) {
+  return <a {...link}>{children}</a>;
 }
 
 /** The proposal reads when the office opens sending; the test chooses the current channel. */

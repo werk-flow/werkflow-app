@@ -4,9 +4,12 @@
 // lib/testing/spec-support/drift-layouts.test.ts holds each entry to its pattern's order rules and to the
 // registry. The lead approves every change to an entry.
 
+import { comparisonProblem } from './comparison-layout';
 import { z } from '../../zod';
 import { CONVERTED_PAGES } from './converted';
 import { DIALOG_LAYOUTS } from './dialog-layouts';
+import { fieldRecordLayout, fieldRecordProblems } from './field-record-layout';
+import { SCREEN_TABLE } from './screen-table';
 import { PEOPLE_LAYOUTS } from './people-layouts';
 import { KI_LAYOUTS } from './ki-layouts';
 import { SUPPORT_LAYOUTS } from './support-layouts';
@@ -24,7 +27,7 @@ const PATTERN_REGIONS = {
     'pagination',
     'primary',
   ],
-  'record-page': ['header', 'quick', 'next', 'facts', 'main', 'side'],
+  'record-page': ['header', 'quick', 'next', 'facts', 'main', 'side', 'original', 'history'],
   form: ['header', 'fields', 'feedback', 'actions'],
   'chat-page': ['header', 'chats', 'conversation', 'composer'],
   'chat-panel': ['header', 'conversation', 'composer'],
@@ -142,6 +145,13 @@ export const CODE_LAYOUTS: Readonly<Partial<Record<string, Layout>>> = {
     },
     1280: releaseDesktop,
     1920: releaseDesktop,
+  },
+  // The company's issued invoice went out by post, so no next step stands above „Versand“.
+  'admin-rechnung-gestellt': {
+    pattern: 'record-page',
+    375: { rows: ['header', 'quick', 'main', 'facts'], components: { quick: ['button'], main: ['button'] } },
+    1280: { rows: ['header', ['facts', 'main']], components: { main: ['button'] } },
+    1920: { rows: ['header', ['facts', 'main', 'side']], components: { main: ['button'] } },
   },
   // Only the admin releases invoices, so the office's list has no line about waiting ones.
   'buero-rechnungen': {
@@ -393,11 +403,21 @@ const ORDER_RULES: Record<LayoutPattern, { phone: Rule[]; desktop: Rule[]; wide?
 };
 
 /** Where a layout breaks its pattern's order rules, or its own shape. Empty when it keeps them. */
-export function layoutProblems(layout: Layout): string[] {
-  return layoutWidths(layout).flatMap((width) => {
+export function layoutProblems(layout: Layout, screen?: string): string[] {
+  const row = screen ? SCREEN_TABLE[screen] : undefined;
+  const field =
+    row?.pattern === 'record-page' && row.mockup === 'einsatz' ? fieldRecordLayout('ready') : null;
+  return layoutWidths(field ?? layout).flatMap((width) => {
     const arrangement = arrangementAt(layout, width);
     const rules = ORDER_RULES[layout.pattern];
-    const own = width === 375 ? rules.phone : width === 1920 ? (rules.wide ?? rules.desktop) : rules.desktop;
+    const comparison = layout.pattern === 'record-page' && flat(arrangement.rows).includes('original');
+    const own = comparison
+      ? [firstInside('main', 'next'), comparisonProblem]
+      : width === 375
+        ? rules.phone
+        : width === 1920
+          ? (rules.wide ?? rules.desktop)
+          : rules.desktop;
     const parts = nestedParts(arrangement);
     const nested = parts.flatMap((part) =>
       (width === 375 ? ORDER_RULES[part.pattern].phone : ORDER_RULES[part.pattern].desktop).map((rule) =>
@@ -416,7 +436,9 @@ export function layoutProblems(layout: Layout): string[] {
       .filter((region) => !regionsOf(layout.pattern).includes(region))
       .map((region) => `${region} is no region of ${layout.pattern}`);
     return [
-      ...own.map((rule) => rule(arrangement, width)),
+      ...(field
+        ? fieldRecordProblems(layout, width, field[width])
+        : own.map((rule) => rule(arrangement, width))),
       ...nested,
       ...nesting,
       ...twice,

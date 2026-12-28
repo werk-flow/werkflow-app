@@ -1,9 +1,11 @@
-import { z } from '@werkflow/contracts/zod';
-import Constants from 'expo-constants';
-import { appVariantNamed } from '@/variant';
+import { applicationId } from 'expo-application';
+import { APP_VARIANTS, appVariantNamed } from '@/variant';
 
-// app.config.ts writes the variant into the app's embedded configuration.
-const embeddedSchema = z.object({ variant: z.string() });
+// An update supplies its own Expo config. Only the installed app can choose the backend.
+const installed = Object.keys(APP_VARIANTS)
+  .map(appVariantNamed)
+  .find((variant) => APP_VARIANTS[variant].applicationId === applicationId);
+if (!installed) throw new Error('Unknown WerkFlow application id.');
 
 /** The variant this app was built as. */
-export const EMBEDDED_VARIANT = appVariantNamed(embeddedSchema.parse(Constants.expoConfig?.extra).variant);
+export const EMBEDDED_VARIANT = installed;

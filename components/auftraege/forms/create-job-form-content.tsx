@@ -112,7 +112,7 @@ export function useJobCreation({
 }
 
 /** The calendar and the job-only dialog already own their layer. */
-export function CreateJobFormContent(props: CreateJobFormContentProps) {
+export function CreateJobFormContent(props: Omit<CreateJobFormContentProps, 'isActive'>) {
   const { state, warnings } = useJobCreation(props);
   return (
     <>
