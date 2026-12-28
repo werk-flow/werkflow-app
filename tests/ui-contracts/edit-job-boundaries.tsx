@@ -53,8 +53,10 @@ export const job: JobWithDetails = {
   project: null,
 };
 
+type OfficeFixtureProps = { client: NonNullable<JobWithDetails['client']> };
+
 /** The job page's header with its actions menu, and the edit dialog its „Bearbeiten“ opens. */
-export function EditJobContractFixture(): React.JSX.Element {
+export function EditJobContractFixture({ client }: OfficeFixtureProps): React.JSX.Element {
   const [editOpen, setEditOpen] = useState(false);
   if (window.uiContractJobRecord)
     return (
@@ -67,7 +69,11 @@ export function EditJobContractFixture(): React.JSX.Element {
             initialActiveOrgCookieNeedsSync={false}
           >
             <RealtimeProvider>
-              {window.uiContractJobRecord === 'loading' ? <JobRecordLoading /> : <OfficeRecordFixture />}
+              {window.uiContractJobRecord === 'loading' ? (
+                <JobRecordLoading />
+              ) : (
+                <OfficeRecordFixture client={client} />
+              )}
             </RealtimeProvider>
           </OrganizationProvider>
         </main>
@@ -131,29 +137,14 @@ export function EditJobContractFixture(): React.JSX.Element {
   );
 }
 
-function OfficeRecordFixture() {
+function OfficeRecordFixture({ client }: OfficeFixtureProps) {
   const dialogs = useJobDetailDialogVisibility();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(!!window.uiContractJobReadFailed);
   useEffect(() => {
     const refresh = () => setFailed(!!window.uiContractJobReadFailed);
     window.addEventListener(ROUTE_REFRESH_EVENT, refresh);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, refresh);
   }, []);
-  const client: NonNullable<JobWithDetails['client']> = {
-    id: 'contract-client',
-    organizationId: job.organizationId,
-    name: 'Familie Beispiel',
-    phone: '030 000000',
-    clientType: 'privat',
-    customerNumber: null,
-    invoiceEmail: null,
-    invoiceDelivery: 'post',
-    email: null,
-    address: null,
-    notes: null,
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-  };
   const work: JobWithDetails = {
     ...job,
     ...(window.uiContractLifecycle.snapshot.isLegacy && { status: 'fertig', executionState: null }),

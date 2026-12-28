@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactElement } from 'react';
+import { LifecycleFailure } from './work-lifecycle-submit';
 import type { LiveViewState } from '@/hooks/use-live-view';
 import {
   clearProjectWorkExecutionOverride,
@@ -18,6 +20,7 @@ import { ReasonDialog } from './work-lifecycle-reason-dialog';
 import { WorkTransitionDialog } from './work-lifecycle-transition-dialog';
 
 export type WorkLifecycleCardDialogsProps = {
+  failure: ReactElement | null;
   dialog: WorkLifecycleDialogState | null;
   setDialog: (dialog: WorkLifecycleDialogState | null) => void;
   /** The confirmed snapshot with the optimistic execution state applied. */
@@ -233,6 +236,7 @@ function WorkLifecycleEditorDialogs({
 
 /** Renders whichever dialog the card currently has open. */
 export function WorkLifecycleCardDialogs({
+  failure,
   dialog,
   setDialog,
   snapshot,
@@ -245,7 +249,7 @@ export function WorkLifecycleCardDialogs({
   transition,
 }: WorkLifecycleCardDialogsProps) {
   return (
-    <>
+    <LifecycleFailure.Provider value={failure}>
       {dialog?.type === 'transition' && (
         <WorkTransitionDialog
           snapshot={confirmedSnapshot}
@@ -293,6 +297,6 @@ export function WorkLifecycleCardDialogs({
           }}
         />
       )}
-    </>
+    </LifecycleFailure.Provider>
   );
 }

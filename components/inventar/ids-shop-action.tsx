@@ -30,9 +30,12 @@ export function IdsShopAction({
 }) {
   const [open, setOpen] = useState(false);
   const waiting = IdsShopDialog.useWaiting(open);
-  return (
-    <>
-      {take ? (
+  const dialog = (
+    <IdsShopDialog.Dialog open={open} onOpenChange={setOpen} target={target} locations={locations} />
+  );
+  if (take)
+    return (
+      <>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -60,20 +63,23 @@ export function IdsShopAction({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          onPointerEnter={IdsShopDialog.preload}
-          onFocus={IdsShopDialog.preload}
-          onClick={() => setOpen(true)}
-          pending={waiting}
-        >
-          <ShoppingCart />
-          Im Shop bestellen
-        </Button>
-      )}
-      <IdsShopDialog.Dialog open={open} onOpenChange={setOpen} target={target} locations={locations} />
+        {dialog}
+      </>
+    );
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onPointerEnter={IdsShopDialog.preload}
+        onFocus={IdsShopDialog.preload}
+        onClick={() => setOpen(true)}
+        pending={waiting}
+      >
+        <ShoppingCart />
+        Im Shop bestellen
+      </Button>
+      {dialog}
     </>
   );
 }

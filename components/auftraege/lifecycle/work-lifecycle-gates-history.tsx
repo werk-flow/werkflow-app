@@ -1,3 +1,5 @@
+'use client';
+
 import { RecordRow } from '@/components/shared/record-rows';
 import { SectionTitle } from '@/components/shared/section-title';
 import { EmptyState } from '@/components/ui/empty-state';

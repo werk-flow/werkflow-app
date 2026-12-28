@@ -1,10 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { Trash2 } from 'lucide-react';
 import { JOB_BACK, JOB_BOARD, JOB_CALL, JOB_EDIT, JOB_INVOICE, JOB_ROUTE } from './job-record-labels';
-import type { ReactNode } from 'react';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
 import { formatBerlin } from '@/lib/utils';

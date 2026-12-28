@@ -1,7 +1,7 @@
 'use client';
 
 import type { RegionState } from '@/components/shared/section';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { officeWorkLoading, workPlaceholder } from '../lifecycle/work-lifecycle-loading';
 import { WorkBillingPartiesSkeleton } from '../shared/work-billing-parties-skeleton';
 import { Link2, Plus, Upload, UserPlus } from 'lucide-react';
@@ -31,32 +31,34 @@ const stock = Array.from({ length: 4 }, (_, index) => (
     {materialActions}
   </div>
 ));
-const files = Array.from({ length: 3 }, (_, index) => (
-  <RecordRow key={index} kind="file" loading title="" meta=" " icon="document" actions />
-));
+function fileRow(key: number) {
+  return <RecordRow key={key} kind="file" loading title="" meta=" " icon="document" actions />;
+}
+const files = Array.from({ length: 3 }, (_, index) => fileRow(index));
 const history = Array.from({ length: 4 }, (_, index) => (
   <RecordRow key={index} kind="history" loading date="">
     {null}
   </RecordRow>
 ));
-const facts = [
-  'Auftragsnr.',
-  'Titel',
-  'Beschreibung',
-  'Priorität',
-  'Datum',
-  'Uhrzeit',
-  'Dauer',
-  'Aufwand',
-  'Ort',
-  'Erstellt am',
-].map((label) => ({ label, value: '' }));
+const jobLabels = ['Auftragsnr.', 'Titel', 'Beschreibung', 'Priorität'];
+const scheduleLabels = ['Datum', 'Uhrzeit', 'Dauer', 'Aufwand', 'Ort', 'Erstellt am'];
+const facts = [...jobLabels, ...scheduleLabels].map((label) => ({ label, value: '' }));
 
-function placeholder(id: string, title: string, skeleton: ReactElement) {
+function jobPlaceholder(id: string, title: string, skeleton: ReactElement) {
   return { id, title, state: { kind: 'loading', skeleton } satisfies RegionState };
 }
 
-const loading: StandardRecord['state'] = {
+function jobFactPlaceholder(id: string, title: string, children: ReactNode) {
+  const region = (
+    <div className="space-y-1">
+      {workPlaceholder(title, 'w-fit text-action font-medium')}
+      {children}
+    </div>
+  );
+  return { id, region };
+}
+
+const loading = {
   kind: 'loading',
   action: labels.JOB_EDIT,
   menu: true,
@@ -80,41 +82,33 @@ const loading: StandardRecord['state'] = {
     },
   ],
   facts: [
-    {
-      id: 'client',
-      region: (
-        <div className="space-y-1">
-          {workPlaceholder('Kunde', 'w-fit text-action font-medium')}
-          {workPlaceholder('Familie Beispiel', 'w-fit text-base font-semibold')}
-          {workPlaceholder('Privat', 'w-fit text-action')}
-          {workPlaceholder('0000 123456', 'w-fit text-action')}
-          {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
-          {workPlaceholder('0000 234567', 'w-fit text-action')}
-        </div>
-      ),
-    },
-    {
-      id: 'site',
-      region: (
-        <div className="space-y-1">
-          {workPlaceholder('Einsatzort', 'w-fit text-action font-medium')}
-          {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
-          {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
-          {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
-        </div>
-      ),
-    },
-    {
-      id: 'project',
-      region: (
-        <div className="space-y-1">
-          {workPlaceholder('Projekt', 'w-fit text-action font-medium')}
-          <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>
-        </div>
-      ),
-    },
-    placeholder('details', 'Details', <MetadataFacts fields={facts} loading />),
-    placeholder(
+    jobFactPlaceholder(
+      'client',
+      'Kunde',
+      <>
+        {workPlaceholder('Familie Beispiel', 'w-fit text-base font-semibold')}
+        {workPlaceholder('Privat', 'w-fit text-action')}
+        {workPlaceholder('0000 123456', 'w-fit text-action')}
+        {workPlaceholder('Alex Beispiel (Hausverwaltung)', 'w-fit text-action')}
+        {workPlaceholder('0000 234567', 'w-fit text-action')}
+      </>,
+    ),
+    jobFactPlaceholder(
+      'site',
+      'Einsatzort',
+      <>
+        {workPlaceholder('Werkhalle Nord', 'w-fit text-action')}
+        {workPlaceholder('Beispielweg 5, 10115 Berlin', 'w-fit text-action')}
+        {workPlaceholder('Zugang über den Hof', 'w-fit text-action')}
+      </>,
+    ),
+    jobFactPlaceholder(
+      'project',
+      'Projekt',
+      <ButtonSkeleton variant="outline">{labels.NO_PROJECT}</ButtonSkeleton>,
+    ),
+    jobPlaceholder('details', 'Details', <MetadataFacts fields={facts} loading />),
+    jobPlaceholder(
       'lead',
       'Projektleitung',
       <div className="space-y-3">
@@ -147,29 +141,23 @@ const loading: StandardRecord['state'] = {
     ],
     afterFacts: [
       {
-        id: 'files',
-        title: 'Dokumente & Bilder',
+        ...jobPlaceholder('files', 'Dokumente & Bilder', <>{files}</>),
         actions: [
           { label: 'Verknüpfen', icon: Link2, loading: true, outline: true },
           { label: 'Hochladen', icon: Upload, loading: true, outline: true },
         ],
         count: null,
-        state: { kind: 'loading', skeleton: <>{files}</> },
       },
     ],
   },
   continuation: [
-    placeholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),
+    jobPlaceholder('dispatch', 'Mein Einsatz', JOB_DISPATCH_CARD_SKELETON),
     {
-      ...placeholder(
-        'team',
-        'Zugewiesene Mitarbeiter',
-        <RecordRow kind="file" loading title="" meta=" " icon="document" actions />,
-      ),
+      ...jobPlaceholder('team', 'Zugewiesene Mitarbeiter', fileRow(0)),
       count: null,
       action: { label: 'Zuweisen', icon: UserPlus, loading: true },
     },
-    placeholder(
+    jobPlaceholder(
       'qualification',
       'Qualifikationsabdeckung',
       <div className="space-y-4">
@@ -182,15 +170,15 @@ const loading: StandardRecord['state'] = {
       </div>,
     ),
     {
-      ...placeholder('steps', 'Arbeitsschritte', <Skeleton className="h-24" />),
+      ...jobPlaceholder('steps', 'Arbeitsschritte', <Skeleton className="h-24" />),
       count: null,
       action: { label: 'Hinzufügen', icon: Plus, loading: true },
     },
     {
-      ...placeholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
+      ...jobPlaceholder('evidence', 'Arbeitsnachweise', <Skeleton className="h-16" />),
       action: { label: 'Neu', icon: Plus, loading: true },
     },
-    placeholder(
+    jobPlaceholder(
       'time',
       'Zeiterfassung & Aktivität',
       <div className="space-y-2">
@@ -199,14 +187,14 @@ const loading: StandardRecord['state'] = {
         <Skeleton className="h-8 w-1/2" />
       </div>,
     ),
-    placeholder(
+    jobPlaceholder(
       'template',
       'Arbeitsvorlage',
       <ButtonSkeleton variant="outline">Vorlage anwenden</ButtonSkeleton>,
     ),
   ],
-  history: [{ id: 'history', title: 'Verlauf', state: { kind: 'loading', skeleton: <>{history}</> } }],
-};
+  history: [jobPlaceholder('history', 'Verlauf', <>{history}</>)],
+} satisfies StandardRecord['state'];
 
 export function JobRecordLoading() {
   return <RecordPageFrame variant="standard" back={labels.JOB_BACK} number="Auftrag" state={loading} />;

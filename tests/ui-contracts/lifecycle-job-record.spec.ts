@@ -97,22 +97,50 @@ test('one live state heads the office record and the visit keeps the dated board
   expect(await page.evaluate(() => window.uiContractLifecycle.transitions)).toBe(1);
 });
 
-test('a failed lifecycle read and recovery keep the editable record mounted', async ({ page }) => {
+function routeRead(page: Page, failed: boolean) {
+  return page.evaluate(
+    ({ event, failed }) => {
+      window.uiContractJobReadFailed = failed;
+      window.dispatchEvent(new Event(event));
+    },
+    { event: ROUTE_REFRESH_EVENT, failed },
+  );
+}
+
+test('recovery seeds the first live read, including stale controls on failure', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.uiContractJobReadFailed = true;
+  });
+  await openRecord(page, 'ready');
+  const main = page.getByRole('main');
+  await expect(main.getByText('Arbeitsstand nicht verfügbar')).toBeVisible();
+  await routeRead(page, false);
+  await expect(main.locator('[data-job-state]')).toBeVisible();
+  await page.evaluate(() => {
+    window.uiContractLifecycle.failSnapshot = true;
+    window.calendarContract.emit('jobs');
+  });
+  await expect(main.locator('[data-stale] [data-job-state]')).toBeVisible();
+  await expect(main.getByTestId('work-lifecycle-card').locator('[inert]')).toBeVisible();
+});
+
+test('a failed route read keeps the record and cancellation draft mounted', async ({ page }) => {
   await openRecord(page, 'ready');
   const facts = await page.getByRole('heading', { name: 'Details', exact: true }).elementHandle();
-  for (const failed of [true, false]) {
-    await page.evaluate(
-      ({ event, failed }) => {
-        window.uiContractJobReadFailed = failed;
-        window.dispatchEvent(new Event(event));
-      },
-      { event: ROUTE_REFRESH_EVENT, failed },
-    );
-    await expect(page.getByRole('main').getByText('Arbeitsstand nicht verfügbar')).toHaveCount(
-      failed ? 1 : 0,
-    );
-    expect(await facts.evaluate((node) => node.isConnected)).toBe(true);
-  }
+  await page.getByTestId('work-lifecycle-card').getByRole('button', { name: 'Stornieren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Stornieren' });
+  const reason = dialog.getByRole('textbox', { name: 'Grund' });
+  await reason.fill('Falscher Auftrag');
+  await routeRead(page, true);
+  const save = dialog.getByRole('button', { name: 'Änderung speichern' });
+  await expect(dialog.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(reason).toHaveValue('Falscher Auftrag');
+  expect(await facts.evaluate((node) => node.isConnected)).toBe(true);
+  await routeRead(page, false);
+  await expect(save).toBeEnabled();
+  await expect(reason).toHaveValue('Falscher Auftrag');
+  expect(await facts.evaluate((node) => node.isConnected)).toBe(true);
 });
 
 test('legacy completion stays distinct from a recorded handover state', async ({ page }) => {

@@ -184,27 +184,15 @@ function useJobDetailContentView({
 type JobDetailContentView = ReturnType<typeof useJobDetailContentView>;
 
 function useJobSections(content: JobDetailContentProps, view: JobDetailContentView, record: boolean) {
-  const { liveJob, dialogs } = view;
-  const main = useJobMainParts({
-    ...content,
-    ...view.assignment,
-    record,
-    liveJob,
-    metadataFields: view.metadataFields,
-    timeEntries: view.timeEntries,
-    setShowClientDialog: dialogs.setShowClientDialog,
-    billingParties: content.billingParties,
-    ordersSection: content.ordersSection,
-  });
+  const data = { ...content, ...view, ...view.dialogs, record };
+  const { billingParties, ordersSection } = content;
+  const main = useJobMainParts({ ...data, ...view.assignment, billingParties, ordersSection });
   const side = jobSideParts({
-    ...content,
-    ...view,
-    record,
-    setShowProjectDialog: dialogs.setShowProjectDialog,
+    ...data,
     workLeadSection: content.workLeadPanel ? (
       <WorkLeadSection
         targetType="job"
-        targetId={liveJob.id}
+        targetId={view.liveJob.id}
         panel={content.workLeadPanel === 'failed' ? null : content.workLeadPanel}
         members={content.members}
       />
@@ -229,7 +217,6 @@ function JobDetailContentColumns({ parts }: { parts: JobSections }) {
       </div>
       <div className="space-y-6">
         {parts.project}
-        {parts.lead}
         {parts.dispatch}
         {parts.stock}
         {parts.qualification}
@@ -247,17 +234,15 @@ export function JobDetailContent(props: JobDetailContentProps) {
 
   const record = isAdminOrManager && !parentProject;
   const parts = useJobSections(props, view, record);
-  const renderRecord: JobSteps['record'] = (work) => (
-    <JobRecord
-      job={liveJob}
-      title={displayTitle}
-      active={view.isJobActive}
-      dialogs={dialogs}
-      kiPanel={props.kiPanel}
-      parts={parts}
-      {...work}
-    />
-  );
+  const recordProps = {
+    job: liveJob,
+    title: displayTitle,
+    active: view.isJobActive,
+    dialogs,
+    kiPanel: props.kiPanel,
+    parts,
+  };
+  const renderRecord: JobSteps['record'] = (work) => <JobRecord {...recordProps} {...work} />;
   const overview = (
     <JobDetailOverview
       record={record ? renderRecord : undefined}

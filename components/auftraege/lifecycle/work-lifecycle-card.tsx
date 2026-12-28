@@ -202,8 +202,9 @@ function useShownWorkLifecycle({
         setRemoteUpdateDialog(shown.dialog);
     },
   });
-  const confirmedSnapshot =
-    held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? initialSnapshot);
+  // A retry can supply the first snapshot after the view mounted without data.
+  if (initialSnapshot && !view.data) view.setData(() => initialSnapshot);
+  const confirmedSnapshot = held !== null && held.dialog === dialog ? held.snapshot : (view.data ?? null);
   useLayoutEffect(() => {
     shownRef.current = shownDialog &&
       confirmedSnapshot && { dialog: shownDialog, snapshot: confirmedSnapshot };
@@ -238,7 +239,7 @@ function useWorkLifecycleCardState({
   const controls = useCardDialogsDownload(dialog, setDialog);
   const owners = confirmedSnapshot?.ownerOptions;
   const ownerNames = useMemo(() => new Map(owners?.map((owner) => [owner.value, owner.label])), [owners]);
-  if (!initialSnapshot || !confirmedSnapshot) return null;
+  if (!confirmedSnapshot) return null;
   const snapshot = pendingState ? { ...confirmedSnapshot, executionState: pendingState } : confirmedSnapshot;
   const refresh = view.refresh;
   const showRemoteUpdateHint = remoteUpdateDialog !== null && remoteUpdateDialog === dialog;
@@ -276,12 +277,15 @@ function useWorkLifecycleCardState({
         return workLifecycleErrorMessage(result?.error ?? '');
       }
       // The accepted state stays even when the read after it fails.
-      setSnapshot((current) => ({
-        ...(current ?? confirmedSnapshot),
-        isLegacy: false,
-        executionState: result.transition.execution_state,
-        executionVersion: result.transition.execution_version,
-      }));
+      setSnapshot(
+        (current) =>
+          current && {
+            ...current,
+            isLegacy: false,
+            executionState: result.transition.execution_state,
+            executionVersion: result.transition.execution_version,
+          },
+      );
       await changed('Arbeitsstand wurde aktualisiert.', input.toState);
       return null;
     } finally {
@@ -331,16 +335,12 @@ export function WorkLifecycleCard({
   jobSteps,
 }: WorkLifecycleCardProps): ReactElement {
   const state = useWorkLifecycleCardState({ initialSnapshot, fieldMode });
-  if (!state) {
-    // Keep sibling editors mounted when the route loses its lifecycle read.
-    const overview = <WorkLifecycleLoadError />;
-    return jobSteps?.record ? jobSteps.record({ overview }) : overview;
-  }
+  const failure = initialSnapshot ? null : <WorkLifecycleLoadError />;
+  if (!state)
+    return jobSteps?.record?.({ overview: <WorkLifecycleLoadError /> }) ?? <WorkLifecycleLoadError />;
   const { dialog, setDialog, setRemoteUpdateDialog, rowBusy, view, pendingState, snapshot, refresh } = state;
-  const { parking, blockingCount, unmetDependencies, canStart, nextAction } = workLifecycleCardSummary(
-    snapshot,
-    isManager,
-  );
+  const summary = workLifecycleCardSummary(snapshot, isManager);
+  const { parking, blockingCount, unmetDependencies, canStart, nextAction } = summary;
   const header = { snapshot, pendingState, nextAction: nextAction.label, canStart, parking, blockingCount };
   const officeJob = isManager && !fieldMode && !readOnly && snapshot.targetType === 'job';
 
@@ -354,8 +354,8 @@ export function WorkLifecycleCard({
       {...unconfirmedMarker(pendingState !== null)}
       {...CARD_DIALOG_INTENT}
     >
-      {!officeJob && workLifecycleStatusHeader(header)}
-      {state.showRemoteUpdateHint && (
+      {!failure && !officeJob && workLifecycleStatusHeader(header)}
+      {!failure && state.showRemoteUpdateHint && (
         <WorkLifecycleRemoteUpdateHint
           view={view}
           onRefresh={() => {
@@ -365,6 +365,7 @@ export function WorkLifecycleCard({
         />
       )}
       <WorkLifecycleCardSections
+        failure={failure}
         office={officeJob ? { step: nextAction, jobSteps, blockingCount } : null}
         snapshot={snapshot}
         transitions={getAllowedWorkTransitions(snapshot.executionState, isManager)}
@@ -386,6 +387,7 @@ export function WorkLifecycleCard({
       />
       <lazyCardDialogs.Dialog
         {...dialogOpen}
+        failure={failure}
         dialog={dialog}
         setDialog={setDialog}
         snapshot={snapshot}
@@ -400,6 +402,7 @@ export function WorkLifecycleCard({
     </section>
   );
   if (!jobSteps?.record) return overview;
+  if (failure) return jobSteps.record({ overview });
   const badges = workStatusBadges({ ...header, record: { status: jobSteps.status, pendingState } });
   return jobSteps.record(recordParts(overview, state, badges));
 }

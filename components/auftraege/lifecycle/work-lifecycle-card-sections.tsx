@@ -42,6 +42,7 @@ export function WorkLifecycleRemoteUpdateHint({
 }
 
 type WorkLifecycleCardSectionsProps = {
+  failure: ReactElement | null;
   office: OfficeStep | null;
   snapshot: WorkLifecycleSnapshot;
   transitions: readonly WorkExecutionState[];
@@ -116,12 +117,12 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
     openDialog,
   } = props;
   const tab = useFieldTab();
+  if (props.failure) return props.failure;
   const readiness = (
     <WorkLifecycleReadinessSection office={!!props.office} snapshot={snapshot} onRetry={view.replace} />
   );
   const record = !!props.office?.jobSteps?.record;
   const next = props.office && officeWorkStep({ ...props, office: props.office }, readiness);
-  const handover = props.office?.jobSteps?.handover;
   const actions = transitionActions(
     next?.promoted
       ? { ...props, transitions: props.transitions.filter((state) => state !== next.promoted) }
@@ -179,7 +180,7 @@ export function WorkLifecycleCardSections(props: WorkLifecycleCardSectionsProps)
   return (
     <>
       {lifecycle}
-      {handover?.summary(!view.isStale && !!next?.handoverPromoted)}
+      {props.office?.jobSteps?.handover?.summary(!view.isStale && !!next?.handoverPromoted)}
     </>
   );
 }

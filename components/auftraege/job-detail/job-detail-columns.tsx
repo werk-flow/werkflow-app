@@ -173,18 +173,33 @@ function jobBillingSection(liveJob: JobWithDetails, billingParties: WorkBillingP
   );
 }
 
-function useJobWork(props: JobDetailMainColumnProps) {
-  const { liveJob, instructionItems, initialArtifacts, isAdminOrManager, currentUserId, documents, record } =
-    props;
+export function useJobMainParts({
+  record,
+  liveJob,
+  isAdminOrManager,
+  currentUserId,
+  members,
+  metadataFields,
+  instructionItems,
+  initialArtifacts,
+  documents,
+  timeEntries,
+  setShowClientDialog,
+  billingParties,
+  ordersSection,
+  openAssignDialog,
+  isUnassigning,
+  handleUnassign,
+}: JobDetailMainColumnProps) {
   const {
     currentUserActor,
     artifactEvidenceRequirements,
     artifactInstructionOptions,
     artifactTimeEntryOptions,
     artifactRecordedVisit,
-  } = useJobDetailMainColumnOptions(props);
+  } = useJobDetailMainColumnOptions({ liveJob, currentUserId, members, instructionItems, timeEntries });
 
-  return (
+  const work = (
     <>
       {instructionItems ? (
         <JobInstructionItemsCard
@@ -217,15 +232,37 @@ function useJobWork(props: JobDetailMainColumnProps) {
       )}
     </>
   );
+  return {
+    ...jobFacts({ liveJob, record, metadataFields, isAdminOrManager, setShowClientDialog }),
+    work,
+    orders: isAdminOrManager && ordersSection,
+    billing: isAdminOrManager && jobBillingSection(liveJob, billingParties),
+    team: (
+      <JobDetailAssigneesCard
+        assignments={liveJob.assignments}
+        isAdminOrManager={isAdminOrManager}
+        openAssignDialog={openAssignDialog}
+        isUnassigning={isUnassigning}
+        handleUnassign={handleUnassign}
+      />
+    ),
+  };
 }
 
-export function useJobMainParts(props: JobDetailMainColumnProps) {
-  const { liveJob, isAdminOrManager, record, setShowClientDialog } = props;
-  const work = useJobWork(props);
+function jobFacts({
+  liveJob,
+  record,
+  metadataFields,
+  isAdminOrManager,
+  setShowClientDialog,
+}: Pick<
+  JobDetailMainColumnProps,
+  'liveJob' | 'record' | 'metadataFields' | 'isAdminOrManager' | 'setShowClientDialog'
+>) {
   const details = (
     <MetadataSection
       {...(!record && { title: 'Details' })}
-      fields={props.metadataFields}
+      fields={metadataFields}
       isEditable={isAdminOrManager}
       editor={MetadataFieldEditor}
       variant={record ? 'compact' : 'card'}
@@ -233,8 +270,6 @@ export function useJobMainParts(props: JobDetailMainColumnProps) {
   );
   return {
     details,
-    work,
-    orders: isAdminOrManager && props.ordersSection,
     template: isAdminOrManager && !isTerminalWorkExecutionState(resolveChildState(liveJob)) && (
       <ApplyWorkTemplateCard targetType="job" targetId={liveJob.id} />
     ),
@@ -245,16 +280,6 @@ export function useJobMainParts(props: JobDetailMainColumnProps) {
         client={liveJob.client}
         isAdminOrManager={isAdminOrManager}
         setShowClientDialog={setShowClientDialog}
-      />
-    ),
-    billing: isAdminOrManager && jobBillingSection(liveJob, props.billingParties),
-    team: (
-      <JobDetailAssigneesCard
-        assignments={liveJob.assignments}
-        isAdminOrManager={isAdminOrManager}
-        openAssignDialog={props.openAssignDialog}
-        isUnassigning={props.isUnassigning}
-        handleUnassign={props.handleUnassign}
       />
     ),
   };
@@ -297,30 +322,37 @@ export function jobSideParts({
   setShowProjectDialog,
   workLeadSection,
 }: JobDetailSideColumnProps) {
+  const project = record ? (
+    <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
+  ) : (
+    <>
+      {projectInfo?.projectNumber ? (
+        <EntityLinkCard
+          title={projectInfo.name}
+          href={`/auftraege/projekt/${encodeURIComponent(projectInfo.projectNumber)}`}
+          icon={<FolderOpen className="size-5" />}
+          metadata={[
+            {
+              label: 'Projektnummer',
+              value: projectInfo.projectNumber,
+            },
+          ]}
+        />
+      ) : (
+        <EntityLinkCard
+          title=""
+          href=""
+          icon={<FolderOpen className="size-5" />}
+          emptyState={{ text: NO_PROJECT }}
+          onEmptyClick={isAdminOrManager ? () => setShowProjectDialog(true) : undefined}
+        />
+      )}
+
+      {workLeadSection}
+    </>
+  );
   return {
-    project: record ? (
-      <JobProjectFact project={projectInfo} onProject={() => setShowProjectDialog(true)} />
-    ) : projectInfo?.projectNumber ? (
-      <EntityLinkCard
-        title={projectInfo.name}
-        href={`/auftraege/projekt/${encodeURIComponent(projectInfo.projectNumber)}`}
-        icon={<FolderOpen className="size-5" />}
-        metadata={[
-          {
-            label: 'Projektnummer',
-            value: projectInfo.projectNumber,
-          },
-        ]}
-      />
-    ) : (
-      <EntityLinkCard
-        title=""
-        href=""
-        icon={<FolderOpen className="size-5" />}
-        emptyState={{ text: NO_PROJECT }}
-        onEmptyClick={isAdminOrManager ? () => setShowProjectDialog(true) : undefined}
-      />
-    ),
+    project,
     lead: workLeadSection,
     dispatch: <JobDispatchSection jobId={liveJob.id} />,
     stock:
