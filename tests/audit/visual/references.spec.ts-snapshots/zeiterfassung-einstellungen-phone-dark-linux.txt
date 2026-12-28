@@ -3,7 +3,6 @@ Zeiterfassung
 Zeitkonto
 Perioden
 Regeln & Export
-Zeitregeln & Lohnexport
 Jede Änderung gilt ab einem Datum. Frühere Versionen bleiben nachvollziehbar.
 Arbeitszeitregel
 Der Startsatz nutzt die sechs Aktivitätsarten und 0, 50 oder 100 Prozent. Weitere Sätze und Prozentwerte können später ergänzt werden. Jeder Tag gilt nach der Version mit dem spätesten Beginn bis zu diesem Tag.
@@ -18,10 +17,12 @@ Pflichtfeld
 01
 .
 2026
+Vorschlag 12.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
 Standardversion bestätigen
 Neue Ausnahmeregel anlegen
-Vorschlag 12.01.2026: der erste Tag des ältesten Monats ohne Abschluss. Ein Monat lässt sich nur abschließen, wenn Regel und Zeitkonto spätestens an seinem ersten Tag beginnen.
 Individuelle Regeln
+Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine datumswirksame Ausnahme festgelegt werden.
+Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
 Aufgaben
 3
 3 offene Aufgaben und Benachrichtigungen

@@ -249,6 +249,9 @@ mock.module('@/lib/work-lifecycle/actions', () => ({
 mock.module('@/lib/installed-equipment/list-page-server', () => ({
   getInstalledEquipmentPage: seam('equipment-page'),
 }));
+mock.module('@/lib/settings/customer-number-read', () => ({
+  searchAccountingCustomers: seam('accounting-customers'),
+}));
 mock.module('@/lib/search/global-search-server', () => ({
   searchEverywhere: seam('global-search'),
 }));
@@ -557,6 +560,7 @@ const inputs: Record<string, unknown> = {
   'work-artifact-detail': { artifactId: jobId },
   'instruction-items': { targetType: 'project', targetId: jobId },
   'work-predecessor-search': { organizationId, type: 'job', query: '  Heiz ' },
+  'accounting-customers': { organizationId, search: 'H'.repeat(300) },
   'global-search': { organizationId, query: ' 0711 / 123 45 ' },
   'ki-thread-page': { organizationId },
   'ki-thread-window': { organizationId, threadId: jobId },

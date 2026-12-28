@@ -61,13 +61,12 @@ function getCandidateDates(
   ) {
     const month = addLocalMonths(monthAnchor, monthOffset);
     if (!month) continue;
-    if (month > endDate) break;
     const candidate = `${month.slice(0, 8)}${String(monthDay).padStart(2, '0')}`;
-    const normalized = addLocalMonths(candidate, 0);
-    if (!normalized) continue;
+    if (draft.untilLocalDate && candidate > draft.untilLocalDate) break;
+    // An extension with no valid day in its window needs one visit to advance the horizon.
+    if (candidate > horizonLocalDate && (!afterDate || dates.length > 0)) break;
     if (candidate < startDate || candidate <= afterDate) continue;
-    if (candidate > endDate) break;
-    dates.push(candidate);
+    if (addLocalMonths(candidate, 0)) dates.push(candidate);
   }
   return dates;
 }

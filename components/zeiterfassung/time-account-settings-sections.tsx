@@ -1,185 +1,193 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { FieldRow, FieldTable, type FieldCell, type FieldRowLayout } from '@/components/shared/field-table';
+import { ASSIGNMENT_DESCRIPTION, POLICY_DATE } from '@/components/zeiterfassung/time-account-settings-copy';
+import { useState, type FormEvent } from 'react';
+import { AreaActionRow, AreaReadGroup, AreaRowActions } from '@/components/shared/area-form';
 import { Section } from '@/components/shared/section';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ErrorText } from '@/components/ui/error-text';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { ListRow } from '@/components/ui/list-row';
-import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
 import { ADJUSTMENT_KIND_LABELS } from '@/components/zeiterfassung/time-account-settings-forms';
 import { TimeAccountSubmitButton } from '@/components/zeiterfassung/time-account-submit-button';
+import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
+import { formatMinutes } from '@/lib/time-accounts/presentation';
+import { formatGermanDate } from '@/lib/utils';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { TimeAccountDateField } from '@/components/zeiterfassung/time-account-date-field';
 import { useTimeAccountForm } from '@/components/zeiterfassung/use-time-account-form';
 import { assignEmployeeTimePolicy } from '@/lib/time-accounts/actions';
 import {
   decideTimeAccountAdjustment,
   withdrawTimeAccountAdjustment,
 } from '@/lib/time-accounts/decision-actions';
-import { getTimeAccountFailureMessage } from '@/lib/time-accounts/messages';
 import type { TimeAccountSettingsData } from '@/lib/time-accounts/queries';
-import { formatMinutes } from '@/lib/time-accounts/presentation';
 import { focusFirstInvalidField } from '@/lib/ui/field-validation';
-import { formatGermanDate } from '@/lib/utils';
 
 type SettingsEmployee = TimeAccountSettingsData['employees'][number];
 
-/** The non-default policies: a click on one assigns it. */
-function PolicyChoiceButtons({
-  formId,
-  employee,
-  policies,
-  isPending,
-  pendingValue,
-}: {
-  formId: string;
-  employee: SettingsEmployee;
-  policies: TimeAccountSettingsData['policies'];
-  isPending: boolean;
-  pendingValue: string | null;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={`Regel für ${employee.employeeName}`}>
-      {policies
-        .filter((policy) => !policy.isDefault)
-        .map((policy) => (
-          <TimeAccountSubmitButton
-            key={policy.id}
-            form={formId}
-            name="policyId"
-            value={policy.id}
-            variant={employee.assignedPolicyId === policy.id ? 'selected' : 'outline'}
-            size="sm"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Regel wird zugewiesen"
-          >
-            {policy.name} · V{policy.version}
-          </TimeAccountSubmitButton>
-        ))}
-    </div>
-  );
+type Policy = TimeAccountSettingsData['policies'][number];
+
+const dateId = 'policy-assignment-date';
+const reasonId = 'policy-assignment-reason';
+function assignmentErrors(data: FormData) {
+  return {
+    [dateId]: data.get('validFrom') ? undefined : 'Bitte wähle ein gültiges Datum.',
+    [reasonId]: String(data.get('reason') ?? '').trim() ? undefined : 'Gib einen Grund an.',
+  };
+}
+function ruleChoices([first, ...others]: [Policy, ...Policy[]], employee: SettingsEmployee) {
+  const choice = (policy: Policy) => ({
+    value: policy.id,
+    label: policy.name + ' · V' + policy.version,
+    selected: employee.assignedPolicyId === policy.id,
+  });
+  return [choice(first), ...others.map(choice)] as const;
 }
 
-/** The table shows the rules first; a card puts them last, below the date and the reason they take. */
-function policyAssignmentCells(
-  layout: FieldRowLayout,
-  controls: { choices: ReactNode; validFrom: ReactNode; reason: ReactNode },
-): FieldCell[] {
-  const choices = { key: 'policy', content: controls.choices };
-  const fields = [
-    { key: 'validFrom', field: { label: 'Gültig ab', required: true }, content: controls.validFrom },
-    { key: 'reason', field: { label: 'Grund', required: true }, content: controls.reason },
-  ];
-  return layout === 'row' ? [choices, ...fields] : [...fields, choices];
-}
-
-function EmployeeTimePolicyAssignment({
+function EmployeeRuleDialog({
   employee,
   policies,
   today,
-  layout,
+  open,
+  onOpenChange,
 }: {
   employee: SettingsEmployee;
-  policies: TimeAccountSettingsData['policies'];
+  policies: [Policy, ...Policy[]];
   today: string;
-  layout: FieldRowLayout;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const { handleSubmit, handleKeyDown, isPending, pendingValue, error } = useTimeAccountForm({
+  const { handleSubmit, clearError, isPending, pendingValue, error } = useTimeAccountForm({
     action: 'assignPolicy',
     serverAction: assignEmployeeTimePolicy,
     fallback: 'assignment_failed',
     successMessage: () => 'Die Regel ist zugewiesen.',
   });
-  const formId = `policy-assignment-${layout}-${employee.employeeRecordId}`;
-  const choices = (
-    <PolicyChoiceButtons
-      formId={formId}
-      employee={employee}
-      policies={policies}
-      isPending={isPending}
-      pendingValue={pendingValue}
-    />
-  );
-  const validFrom = (
-    <TimeAccountDateField
-      form={formId}
-      name="validFrom"
-      initialValue={today}
-      ariaLabel={`Regel gültig ab für ${employee.employeeName}`}
-    />
-  );
-  // Enter in the text field must not submit through the first rule button.
-  const reason = (
-    <Input
-      form={formId}
-      name="reason"
-      defaultValue="Individuelle Arbeitszeitregel"
-      aria-label={`Grund der Regel für ${employee.employeeName}`}
-      onKeyDown={handleKeyDown}
-      required
-    />
-  );
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   return (
-    <FieldRow
-      layout={layout}
-      name={employee.employeeName}
-      form={
-        <form id={formId} onSubmit={handleSubmit} className="contents">
-          <input type="hidden" name="employeeRecordId" value={employee.employeeRecordId} />
-        </form>
-      }
-      cells={policyAssignmentCells(layout, { choices, validFrom, reason })}
-      error={error}
+    <DialogLayout
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Regel ändern"
+      description={`${employee.employeeName} · Ein Klick auf eine Regel weist sie zu.`}
+      state={{
+        kind: 'form',
+        form: {
+          kind: 'ready',
+          error,
+          onSubmit: async (event) => {
+            const next = assignmentErrors(new FormData(event.currentTarget));
+            setErrors(next);
+            if (focusFirstInvalidField(next)) return clearError();
+            if (await handleSubmit(event)) onOpenChange(false);
+          },
+          submit: {
+            label: `Regel für ${employee.employeeName}`,
+            name: 'policyId',
+            choices: ruleChoices(policies, employee),
+            pending: isPending,
+            pendingValue,
+          },
+          sections: [
+            {
+              fields: (
+                <>
+                  <input type="hidden" name="employeeRecordId" value={employee.employeeRecordId} />
+                  <Field density="form" label={POLICY_DATE} htmlFor={dateId} required error={errors[dateId]}>
+                    <TimeAccountDateField
+                      id={dateId}
+                      name="validFrom"
+                      initialValue={today}
+                      ariaLabel={`Regel gültig ab für ${employee.employeeName}`}
+                      onPick={() => setErrors((previous) => ({ ...previous, [dateId]: undefined }))}
+                    />
+                  </Field>
+                  <Field density="form" label="Grund" htmlFor={reasonId} required error={errors[reasonId]}>
+                    <Input
+                      name="reason"
+                      defaultValue="Individuelle Arbeitszeitregel"
+                      aria-label={`Grund der Regel für ${employee.employeeName}`}
+                      onChange={() => setErrors((previous) => ({ ...previous, [reasonId]: undefined }))}
+                    />
+                  </Field>
+                </>
+              ),
+            },
+          ],
+        },
+      }}
     />
   );
 }
 
-export function EmployeeTimePolicyAssignmentCard({
+export function EmployeeTimePolicyAssignments({
   settings,
   today,
 }: {
   settings: TimeAccountSettingsData;
   today: string;
 }) {
+  const [draft, setDraft] = useState<{ id: number; person: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  const employee = settings.employees.find((row) => row.employeeRecordId === draft?.person);
+  const [first, ...others] = settings.policies.filter((policy) => !policy.isDefault);
+  const standard = settings.policies.find((policy) => policy.isDefault);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Individuelle Regeln</CardTitle>
-        <CardDescription>
-          Standardmäßig gilt die Organisationsregel. Bei Bedarf kann für einzelne Mitarbeitende eine
-          datumswirksame Ausnahme festgelegt werden. Ein Klick auf eine Regel weist sie zu.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {settings.policies.length < 2 ? (
-          <p className="text-sm text-muted-foreground">
-            Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
-          </p>
-        ) : (
-          <FieldTable
-            heads={[
-              { label: 'Mitarbeiter' },
-              { label: 'Regel' },
-              { label: 'Gültig ab', className: 'w-48' },
-              { label: 'Grund' },
-            ]}
-            renderRows={(layout) =>
-              settings.employees.map((employee) => (
-                <EmployeeTimePolicyAssignment
-                  key={employee.employeeRecordId}
-                  employee={employee}
-                  policies={settings.policies}
-                  today={today}
-                  layout={layout}
+    <AreaReadGroup title="Individuelle Regeln" description={ASSIGNMENT_DESCRIPTION}>
+      {!first || settings.policies.length < 2 ? (
+        <p className="text-sm text-muted-foreground">
+          Lege zuerst einen weiteren Regelsatz an, um eine individuelle Ausnahme zuzuweisen.
+        </p>
+      ) : settings.employees.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Lege zuerst Mitarbeitende an, um eine individuelle Ausnahme zuzuweisen.
+        </p>
+      ) : (
+        <>
+          <div className="divide-y">
+            {settings.employees.map((row) => {
+              const rule = row.assignedPolicyId
+                ? settings.policies.find((policy) => policy.id === row.assignedPolicyId)
+                : standard;
+              return (
+                <AreaActionRow
+                  key={row.employeeRecordId}
+                  title={row.employeeName}
+                  detail={rule?.name ?? '—'}
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Regel ändern für ${row.employeeName}`}
+                      onClick={() => {
+                        setDraft((previous) => ({
+                          id: (previous?.id ?? 0) + 1,
+                          person: row.employeeRecordId,
+                        }));
+                        setOpen(true);
+                      }}
+                    >
+                      Regel ändern
+                    </Button>
+                  }
                 />
-              ))
-            }
-          />
-        )}
-      </CardContent>
-    </Card>
+              );
+            })}
+          </div>
+          {draft && employee && (
+            <EmployeeRuleDialog
+              key={draft.id}
+              employee={employee}
+              policies={[first, ...others]}
+              today={today}
+              open={open}
+              onOpenChange={setOpen}
+            />
+          )}
+        </>
+      )}
+    </AreaReadGroup>
   );
 }
 
@@ -197,10 +205,9 @@ function OwnPendingTimeAccountAdjustment({ request }: { request: PendingAdjustme
   });
   return (
     <form onSubmit={handleSubmit} aria-label={`Eigener Antrag für ${request.employeeName}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <input type="hidden" name="requestId" value={request.id} />
-        <input type="hidden" name="expectedVersion" value={request.version} />
-        <p className="text-action text-muted-foreground">{AWAITING_OTHER_PERSON}</p>
+      <input type="hidden" name="requestId" value={request.id} />
+      <input type="hidden" name="expectedVersion" value={request.version} />
+      <AreaRowActions note={AWAITING_OTHER_PERSON} error={error}>
         <TimeAccountSubmitButton
           variant="outline"
           size="sm"
@@ -210,14 +217,10 @@ function OwnPendingTimeAccountAdjustment({ request }: { request: PendingAdjustme
         >
           Zurückziehen
         </TimeAccountSubmitButton>
-      </div>
-      <ErrorText className="mt-2">{error}</ErrorText>
+      </AreaRowActions>
     </form>
   );
 }
-
-/** 200 px beside the buttons. The phone's grid ignores it and gives the field the whole width. */
-const REASON_WIDTH = { flex: '0 0 calc(var(--spacing) * 50)' };
 
 function PendingDecisionForm({ request }: { request: PendingAdjustment }) {
   const { handleSubmit, handleKeyDown, isPending, pendingValue, error, clearError } = useTimeAccountForm({
@@ -243,8 +246,9 @@ function PendingDecisionForm({ request }: { request: PendingAdjustment }) {
     <form onSubmit={submit} noValidate aria-label={`Entscheidung für ${request.employeeName}`}>
       <input type="hidden" name="requestId" value={request.id} />
       <input type="hidden" name="expectedVersion" value={request.version} />
-      <div className="grid gap-2 md:flex">
-        <div style={REASON_WIDTH}>
+      <AreaRowActions
+        error={error}
+        field={
           <Field
             density="form"
             label={`Entscheidungsgrund für ${request.employeeName}`}
@@ -260,33 +264,31 @@ function PendingDecisionForm({ request }: { request: PendingAdjustment }) {
               onChange={() => setReasonMissing(false)}
             />
           </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-2 md:flex md:h-9 md:items-center">
-          <TimeAccountSubmitButton
-            name="decision"
-            value="rejected"
-            variant="outline"
-            size="sm"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Antrag wird abgelehnt"
-          >
-            Ablehnen
-          </TimeAccountSubmitButton>
-          <TimeAccountSubmitButton
-            name="decision"
-            value="approved"
-            variant="outline"
-            size="sm"
-            isPending={isPending}
-            pendingValue={pendingValue}
-            pendingLabel="Antrag wird freigegeben"
-          >
-            Freigeben
-          </TimeAccountSubmitButton>
-        </div>
-      </div>
-      <ErrorText className="mt-2">{error}</ErrorText>
+        }
+      >
+        <TimeAccountSubmitButton
+          name="decision"
+          value="rejected"
+          variant="outline"
+          size="sm"
+          isPending={isPending}
+          pendingValue={pendingValue}
+          pendingLabel="Antrag wird abgelehnt"
+        >
+          Ablehnen
+        </TimeAccountSubmitButton>
+        <TimeAccountSubmitButton
+          name="decision"
+          value="approved"
+          variant="outline"
+          size="sm"
+          isPending={isPending}
+          pendingValue={pendingValue}
+          pendingLabel="Antrag wird freigegeben"
+        >
+          Freigeben
+        </TimeAccountSubmitButton>
+      </AreaRowActions>
     </form>
   );
 }
@@ -300,24 +302,20 @@ function PendingTimeAccountAdjustment({
   canApprove: boolean;
 }) {
   return (
-    <ListRow variant="result" className="flex flex-col gap-x-4 gap-y-2 md:flex-row md:justify-between">
-      <div className="min-w-0 wrap-anywhere">
-        <p className="text-sm font-semibold">
-          {request.employeeName} · {formatMinutes(request.minutes)}
-        </p>
-        <p className="text-action text-muted-foreground">
-          {ADJUSTMENT_KIND_LABELS[request.kind]} · {formatGermanDate(request.effectiveDate)} ·{' '}
-          {request.reason}
-        </p>
-      </div>
-      {canApprove ? (
-        <PendingDecisionForm request={request} />
-      ) : request.ownProposal ? (
-        <OwnPendingTimeAccountAdjustment request={request} />
-      ) : (
-        <p className="text-action text-muted-foreground">{AWAITING_OTHER_PERSON}</p>
-      )}
-    </ListRow>
+    <AreaActionRow
+      stacked="start"
+      title={`${request.employeeName} · ${formatMinutes(request.minutes)}`}
+      detail={`${ADJUSTMENT_KIND_LABELS[request.kind]} · ${formatGermanDate(request.effectiveDate)} · ${request.reason}`}
+      action={
+        canApprove ? (
+          <PendingDecisionForm request={request} />
+        ) : request.ownProposal ? (
+          <OwnPendingTimeAccountAdjustment request={request} />
+        ) : (
+          <p className="text-action text-muted-foreground">{AWAITING_OTHER_PERSON}</p>
+        )
+      }
+    />
   );
 }
 
@@ -329,6 +327,7 @@ export function PendingTimeAccountAdjustments({
 }) {
   return (
     <Section
+      density="form"
       title="Offene Freigaben"
       count={pendingAdjustments.length}
       state={{

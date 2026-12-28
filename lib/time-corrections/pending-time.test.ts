@@ -25,6 +25,13 @@ test('„Vorgemerkte Zeit“ says what the approval changes', async () => {
   });
   // The clock counts the presence, breaks included; the week and the Zeitkonto here count the work.
   const withBreak = (minutes: number, clock: number) => ({ ...by(minutes), clock });
+  const waitingStart = { preview: 0, submissionCount: 1, days: ['2026-11-04'] };
+  const fridayEnd = (work: number) => ({
+    preview: [0, work],
+    week: work,
+    zeitkonto: 0,
+    blocked: ['missing_clock', 'pending_time'],
+  });
   expect(JSON.parse(stdout)).toEqual({
     corrections: {
       'the first work starts later': by(-30),
@@ -40,7 +47,25 @@ test('„Vorgemerkte Zeit“ says what the approval changes', async () => {
       'one of two trips with odd seconds is deleted': by(-30),
       'one of two shifts with odd seconds is deleted': { ...by(-60), clock: 0 },
     },
+    friday: [fridayEnd(240), fridayEnd(300)],
+    handOvers: {
+      overnight: {
+        preview: [120, 120],
+        approval: 'approved',
+        work: [120, 120],
+        blocked: ['missing_clock'],
+      },
+      sameDay: {
+        preview: [180, 120],
+        approval: 'correction_timeline_conflict',
+        work: [180, 180],
+        blocked: ['pending_correction'],
+      },
+    },
     entries: {
+      'the end two days later lies outside the preview': waitingStart,
+      'the clock ended older time the next day': waitingStart,
+      'a live session lies between an older start and the next day’s end': waitingStart,
       'a start by hand beside a correction of an earlier employee record': {
         preview: 90,
         submissionCount: 1,
@@ -51,14 +76,10 @@ test('„Vorgemerkte Zeit“ says what the approval changes', async () => {
         submissionCount: 1,
         days: ['2026-11-04'],
       },
-      // The Zeitkonto counts older time over midnight.
-      'the start of a night whose end is accepted': {
-        preview: 240,
-        submissionCount: 1,
-        days: ['2026-11-04'],
-      },
+      // Neither half of an older night ends time on the other day.
+      'the start of a night whose end is accepted': waitingStart,
       'the end of a night whose start is accepted': {
-        preview: 240,
+        preview: 0,
         submissionCount: 1,
         days: ['2026-11-05'],
       },

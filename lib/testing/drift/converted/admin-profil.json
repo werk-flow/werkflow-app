@@ -1,0 +1,26 @@
+{
+  "screens": ["admin-profil", "employee-profil"],
+  "files": [
+    "app/(app)/einstellungen/profil/page.tsx",
+    "app/(app)/einstellungen/profil/loading.tsx",
+    "components/loading-states/profile-settings-skeleton.tsx",
+    "components/settings/profile-settings-form.tsx",
+    "components/settings/profile-avatar-section.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["avatar", "form-group-actions", "input"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["avatar", "form-group-actions", "input"]
+      }
+    }
+  },
+  "note": "Each form saves on its own, so its button stands in fields, below its own form."
+}
