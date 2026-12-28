@@ -414,7 +414,7 @@ function LoadedCase({
           address,
           feedback: (
             <PhotoCaseFeedback
-              settling={settling}
+              settling={settling || request.withdrawing}
               refreshFailed={refreshFailed}
               failure={request.goneError}
             />
