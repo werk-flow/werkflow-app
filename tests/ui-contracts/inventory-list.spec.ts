@@ -15,7 +15,9 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await openContractFixture(page, 'inventory-refresh', office);
     const results = page.getByRole('region', { name: 'Alle Artikel', exact: true });
-    const transfer = results.getByRole('button', { name: 'Umlagern', exact: true }).first();
+    const transfer = results
+      .getByRole(width < 768 ? 'group' : 'row', { name: /Kupferrohr/ })
+      .getByRole('button', { name: 'Umlagern', exact: true });
     await expect(transfer).toBeVisible();
     await page.evaluate(() => window.uiContractInventoryLoading(true));
     await expect(results).toHaveCount(0);
@@ -50,9 +52,47 @@ test('numbered places separate their names from stock and align transfers and st
   expect(await stock.evaluate(top)).toBeGreaterThan(await name.evaluate(top));
   const buttons = list.getByRole('button', { name: 'Umlagern', exact: true });
   await expect(buttons).toHaveCount(2);
-  const left = (element: Element) => element.getBoundingClientRect().left;
-  expect(await buttons.first().evaluate(left)).toEqual(await buttons.last().evaluate(left));
+  const edges = await buttons.evaluateAll((elements) =>
+    elements.map((el) => el.getBoundingClientRect().right),
+  );
+  expect(new Set(edges).size).toBe(1);
   const status = await valve.getByText('Auf Lager', { exact: true }).evaluate(top);
   const title = await valve.getByText(/^Rückflussverhinderer/).evaluate(top);
   expect(Math.abs(status - title)).toBeLessThan(4);
+});
+
+test('the pending article keeps all three decimals until confirmation on both layouts', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page.getByRole('button', { name: 'Artikel anlegen', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Artikel anlegen' });
+  await dialog.getByRole('textbox', { name: /^Name/ }).fill('Montagerohr');
+  await dialog.locator('#inventory-item-unit').click();
+  await page.getByRole('option', { name: 'Meter', exact: true }).click();
+  await dialog.locator('#inventory-item-initial-location').click();
+  await page.getByRole('option', { name: /Bus 1/ }).click();
+  await dialog.locator('#inventory-item-initial-quantity').fill('7,125');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  for (const pending of [true, false]) {
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const row = pending
+        ? page
+            .getByRole('status', { name: 'Artikel wird angelegt', exact: true })
+            .filter({ hasText: 'Montagerohr' })
+        : page.getByRole(width === 375 ? 'group' : 'row', { name: /Montagerohr/ });
+      await expect(row).toContainText('7,125 Meter');
+      await expect(row).not.toContainText('7,13 Meter');
+      if (width === 1280) {
+        const place = row.getByText('Bus 1', { exact: true });
+        await expect(place).toBeVisible();
+        const lines = await place.evaluate((el) => el.parentElement?.innerText);
+        expect(lines).toMatch(/Bus 1\n+7,125 Meter/);
+      }
+    }
+    if (pending)
+      await page.evaluate(() => {
+        window.uiContractWrites.answer?.(null);
+        window.uiContractAnswerInventoryRead('created');
+      });
+  }
 });

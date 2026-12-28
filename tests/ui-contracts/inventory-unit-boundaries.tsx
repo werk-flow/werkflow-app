@@ -23,7 +23,9 @@ declare global {
     uiContractInventorySaves: string[];
     uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
-    uiContractAnswerInventoryRead: (answer: 'loaded' | 'material' | 'failed' | 'other-query-failed') => void;
+    uiContractAnswerInventoryRead: (
+      answer: 'loaded' | 'created' | 'material' | 'failed' | 'other-query-failed',
+    ) => void;
   }
 }
 
@@ -182,7 +184,13 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
       const next = {
         readKey: answer === 'other-query-failed' ? 'planned' : 'all',
         overview:
-          answer === 'material' ? officeOverview('material') : answer === 'loaded' ? officeOverview() : null,
+          answer === 'created'
+            ? createdOverview()
+            : answer === 'material'
+              ? officeOverview('material')
+              : answer === 'loaded'
+                ? officeOverview()
+                : null,
       };
       if (settle) settle(next);
       else setRead(next);
@@ -248,4 +256,20 @@ function officeOverview(type = 'all'): InventoryOverview {
       totalOnHand: 8,
     },
   };
+}
+
+function createdOverview(): InventoryOverview {
+  const overview = officeOverview();
+  const item = overviewItem('pipe', 'Montagerohr', 'meter');
+  item.totalOnHand = item.availableQuantity = 7.125;
+  item.stockByLocation = [
+    { locationId: 'bus', locationName: 'Bus 1', quantityOnHand: 7.125, reservedQuantity: 0 },
+  ];
+  overview.items.unshift(item);
+  overview.page.ids.unshift(item.id);
+  overview.page.total++;
+  overview.summary.totalItems++;
+  overview.summary.stockedItems++;
+  overview.summary.totalOnHand += item.totalOnHand;
+  return overview;
 }

@@ -49,6 +49,7 @@ async function runFixture(): Promise<void> {
   assert.ok(waiting('tab=locations').includes('Lager anlegen'), 'the places wait for their button');
   role = 'employee';
   const fieldWorker = waiting('tab=orders');
+  assert.match(fieldWorker, /<section[^>]*aria-label="Lager"/, 'loading announces no invented place');
   assert.ok(fieldWorker.includes('Umlagern'), 'a field worker waits for stock rows');
   for (const words of OFFICE_ONLY)
     assert.ok(!fieldWorker.includes(words), `a field worker never gets „${words}“`);

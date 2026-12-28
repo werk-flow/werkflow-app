@@ -82,7 +82,7 @@ function EmployeeSkeleton(): ReactElement {
           kind: 'ready',
           content: (
             <Section
-              title="Lager Werkstraße"
+              title={EMPLOYEE_INVENTORY.title}
               count={null}
               state={{ kind: 'loading', skeleton: <StockRowsSkeleton rows={7} /> }}
             />
