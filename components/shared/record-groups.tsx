@@ -36,7 +36,8 @@ export type RecordGroups = {
 
 type LoadingStep = {
   action?: RecordLabel;
-  detail?: boolean;
+  /** The words themselves where they are fixed: unseen, they hold the lines they will take. */
+  detail?: boolean | string;
   content?: ReactElement;
   secondary?: readonly RecordLabel[];
 };
@@ -82,6 +83,10 @@ export function RecordNextStep({ step }: { step: RecordStep }) {
           {step.detail &&
             (ready ? (
               <div className="mt-0.5 text-action text-muted-foreground">{step.detail}</div>
+            ) : typeof step.detail === 'string' ? (
+              <Skeleton className="mt-0.5 w-fit text-action">
+                <span className="invisible">{step.detail}</span>
+              </Skeleton>
             ) : (
               <div className="mt-0.5 flex h-5 items-center">
                 <Skeleton className="h-3 w-full" />

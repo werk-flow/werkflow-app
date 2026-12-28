@@ -29,6 +29,7 @@ import {
   routeToSite,
   editCase,
   planFollowUp,
+  followUpDetail,
   casePath,
   caseDocumentNote,
 } from './service-case-record';
@@ -254,7 +255,7 @@ function caseTools(
     ],
     next: {
       title: 'Nächster Schritt',
-      detail: 'Plane eine Büro-, Gewährleistungs- oder Kundenrückfrage als bestehende Nachfassaktion.',
+      detail: followUpDetail,
       action: {
         ...planFollowUp,
         onClick: () => setDialog('follow-up'),
