@@ -76,7 +76,8 @@ export async function sendThroughBoundary<R extends FetchedResponse>(
   let method = route.request.method;
   let override: { url?: string; method?: string; postData?: string | Buffer } = {};
   for (let count = 0; count <= MAX_HOPS; count += 1) {
-    const photo = photoOrganizationId ? { organizationId: photoOrganizationId, method } : undefined;
+    const photo =
+      photoOrganizationId === undefined ? undefined : { organizationId: photoOrganizationId, method };
     if (requestVerdict(hop, devRef, photo) === 'refused') {
       refuse(hop);
       await route.abort();

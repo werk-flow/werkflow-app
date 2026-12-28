@@ -172,6 +172,25 @@ test('a redirect target resolves against its request, and the refresh page escap
   );
 });
 
+test('an empty photo organization id still blocks direct database writes', async () => {
+  const url = `https://${DEV}.supabase.co/rest/v1/files`;
+  const route = fakeRoute(asset(url, 'POST'), {});
+  await route.run('');
+  expect(route.sent).toHaveLength(0);
+  expect(route.outcome.aborted).toBe(true);
+  expect(route.refused).toEqual([url]);
+});
+
+test('outside photo mode a redirect cannot replay an authorization header', async () => {
+  const start = `https://${DEV}.supabase.co/rest/v1/files`;
+  const route = fakeRoute(asset(start), { [start]: { status: 307, location: STAGING_ORIGIN + '/next' } });
+  route.headers.authorization = 'Bearer made-up';
+  await route.run();
+  expect(route.sent.map((hop) => hop.url)).toEqual([start]);
+  expect(route.outcome.aborted).toBe(true);
+  expect(route.fatal).toEqual([STAGING_ORIGIN]);
+});
+
 test('a photo redirect fails with only the origin and never replays credentials or the link', async () => {
   const org = '470b20c3-c71e-4936-b88f-0531dcea1206';
   const file = 'f302c977-4980-4859-804d-e6e2d3122391';
