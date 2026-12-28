@@ -1,8 +1,9 @@
-import { ClipboardCheck, Layers, MapPin, PackageCheck } from 'lucide-react';
+import { ClipboardCheck, Layers, MapPin, PackageCheck, Warehouse } from 'lucide-react';
 import { Children, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
+import { Section, type RegionState } from '@/components/shared/section';
 import { ListFigures } from '@/components/shared/list-figures';
-import { ListContentFrame } from '@/components/shared/list-page-frame';
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
 import { ListRow } from '@/components/ui/list-row';
 import type { InventoryPageQuery } from '@/lib/inventory/list-page';
 import type { InventoryOverview } from '@/lib/inventory/types';
@@ -186,7 +187,7 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-action text-muted-foreground">
-          Suche und Filter ändern nur die angezeigten Artikel. Die Anzahl je Lager bleibt gleich.
+          Suche und Filter gelten für „Alle Artikel“ und „Geplant“. Die Lagerübersicht bleibt gleich.
         </p>
         {create}
       </div>
@@ -194,6 +195,32 @@ export function LocationsFrame({ create, children }: Record<'create' | 'children
         {children}
       </div>
     </div>
+  );
+}
+
+/** The place heading holds the same space for the count action during and after a read. */
+export function PlaceSection({
+  title,
+  note,
+  count,
+  action,
+  state,
+}: {
+  title: string;
+  note: string;
+  count?: string | null;
+  action?: ComponentProps<typeof Section>['action'];
+  state: RegionState;
+}) {
+  return (
+    <Section
+      title={title}
+      icon={Warehouse}
+      note={note}
+      {...(count !== undefined && { count })}
+      {...(action && { action })}
+      state={state}
+    />
   );
 }
 
@@ -215,4 +242,19 @@ export function StockRow({
       {action}
     </ListRow>
   );
+}
+
+/** A named phone list matches the scroll region of the table on larger screens. */
+export function InventoryPhoneList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ListPageRows composed>
+      <ul className="divide-y" aria-label={label}>
+        {children}
+      </ul>
+    </ListPageRows>
+  );
+}
+
+export function InventoryRowDetails({ children }: { children: ReactNode }) {
+  return <div className="min-w-0 space-y-0.5 wrap-anywhere">{children}</div>;
 }

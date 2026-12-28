@@ -137,9 +137,11 @@ export function InventoryContent({
   overview: InventoryOverview | null;
   readKey: string;
 }) {
+  // Keep the history and its person choices only for this reader and these filters.
+  const movements = useLastRead(readKey, history?.status === 'loaded' ? history : null);
   const read = useMemo(
-    () => overview && { overview, history, orders, waitingBaskets },
-    [overview, history, orders, waitingBaskets],
+    () => overview && { overview, history: movements ?? history, orders, waitingBaskets },
+    [overview, movements, history, orders, waitingBaskets],
   );
   const shown = useLastRead(readKey, read);
   if (!shown)
@@ -148,7 +150,7 @@ export function InventoryContent({
         <ListPageContent results={{ kind: 'failed', message: 'Das Inventar konnte nicht geladen werden.' }} />
       </ListPage>
     );
-  return <LoadedInventory data={shown} stale={!read} />;
+  return <LoadedInventory data={shown} stale={!read || (history?.status === 'failed' && !!movements)} />;
 }
 
 function LoadedInventory({ data, stale }: { data: InventoryContentProps; stale: boolean }) {

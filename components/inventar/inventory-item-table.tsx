@@ -121,8 +121,8 @@ function InventoryItemsEmpty({
   ) : (
     <EmptyState
       title="Kein Material eingeplant"
-      reason="Kein Auftrag hat Material geplant, das noch auf die Entnahme wartet."
-      nextStep="Material planst du im Auftrag unter „Material“."
+      reason="Für Aufträge und Projekte steht keine Materialentnahme mehr aus."
+      nextStep="Material planst du im Auftrag oder Projekt unter „Material“."
     />
   );
 }
