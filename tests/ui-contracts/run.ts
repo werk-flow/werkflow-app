@@ -160,9 +160,9 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /(?:use-auftraege-(?:row|create)-actions|auftraege-content|project-actions-menu)\.tsx?$/.test(
-                    args.importer,
-                  )
+                  (args.importer.endsWith('project-actions-menu.tsx') &&
+                    args.path === '../forms/edit-project-dialog') ||
+                  /(?:use-auftraege-(?:row|create)-actions|auftraege-content)\.tsx?$/.test(args.importer)
                 )
                   return { path: join(import.meta.dir, 'worker-job-list-boundaries.ts') };
               },
@@ -508,7 +508,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             });
             // The job list's phone rows keep their real markup; their row menus open dialogs outside the contract.
             builder.onResolve({ filter: /^\.\/(?:job|project)-actions-menu$/ }, (args) => {
-              if (/\/unified-auftraege-(?:mobile-cards|row-cells|desktop-rows)\.tsx$/.test(args.importer))
+              if (args.importer.endsWith('/unified-auftraege-mobile-cards.tsx'))
                 return { path: join(import.meta.dir, 'list-drafts-boundaries.tsx') };
             });
             // Only the panel's batch: its row dialogs hold their writes in calendar-dialog-service-boundaries.

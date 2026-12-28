@@ -121,3 +121,66 @@ test('project dates and names share the regular 14 px table type', async ({ page
     await expect(value).toHaveCSS('font-weight', '400');
   }
 });
+
+test('a failed search keeps the new query usable and drops the previous results', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Heizkörper entlüften');
+  await page.getByRole('button', { name: 'Suche fehlgeschlagen' }).click();
+  const search = main.getByRole('textbox', { name: 'Aufträge durchsuchen' });
+  await expect(search).toHaveValue('Pumpe');
+  await search.focus();
+  await expect(search).toBeFocused();
+  await expect(main).not.toContainText('Heizkörper entlüften');
+  await expect(main.getByRole('alert')).toBeVisible();
+});
+
+test('keyboard focus reopens the preview after close without following the title link', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 950 });
+  await page.addInitScript(() => {
+    window.projectListContract = true;
+  });
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  const pane = page.getByRole('complementary');
+  const close = pane.getByRole('button', { name: 'Vorschau schließen' });
+  await close.focus();
+  await page.keyboard.press('Enter');
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Heizzentrale erneuern' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(pane).toContainText('Heizkörper entlüften');
+  await page.keyboard.press('Shift+Tab');
+  await expect(pane).toContainText('Heizzentrale erneuern');
+});
+
+for (const confirmation of [false, true]) {
+  test(`a failed refresh disables portaled office actions with a confirmation ${confirmation ? 'open' : 'closed'}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 950 });
+    await page.addInitScript(() => {
+      window.officeListContract = true;
+      window.projectListContract = true;
+    });
+    await openContractFixture(page, 'job-list-filters', {
+      stylesheet: true,
+      heading: 'Aktuelle Aufträge und Projekte',
+    });
+    await expect(page.getByRole('heading', { name: 'Aufträge', exact: true })).toBeVisible();
+    const row = page
+      .getByRole('row')
+      .filter({ hasText: confirmation ? 'Heizzentrale erneuern' : 'Heizkörper entlüften' });
+    await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+    const remove = page.getByRole('menuitem', { name: 'Löschen' });
+    await expect(remove).toBeVisible();
+    if (confirmation) await remove.click();
+    await page.evaluate(() => window.failWorkRead());
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    if (confirmation) {
+      const alert = page.getByRole('alertdialog');
+      await expect(alert.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled();
+      await alert.getByRole('button', { name: 'Abbrechen' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'Erneut versuchen', exact: true })).toBeVisible();
+  });
+}

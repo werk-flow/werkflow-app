@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
@@ -15,6 +15,8 @@ declare global {
   interface Window {
     workerListContract?: boolean;
     projectListContract?: boolean;
+    officeListContract?: boolean;
+    failWorkRead: () => void;
   }
 }
 
@@ -92,7 +94,7 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
       jobAssignmentMap={{}}
       clientMap={{ customer: 'Gärtnerei' }}
       visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
-      isAdminOrManager={false}
+      isAdminOrManager={Boolean(window.officeListContract)}
       interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
       pagination={{
         pages: { active, parked: empty, archived: empty },
@@ -106,33 +108,49 @@ export function WorkerJobListFixture() {
   const [jobs, setJobs] = useState([first, second]);
   const [failed, setFailed] = useState(false);
   const [org, setOrg] = useState('first');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    window.failWorkRead = () => setFailed(true);
+  }, []);
+  const failedQueries = search ? { ...queries, active: jobListQuery({ search }) } : queries;
   return (
     <BannerProvider>
       <button onClick={() => setJobs([second])}>Neu zugeteilt</button>
       <button onClick={() => setFailed(true)}>Lesefehler</button>
-      <button onClick={() => setOrg('second')}>Betrieb wechseln</button>
+      <button
+        onClick={() => {
+          setSearch('Pumpe');
+          setFailed(true);
+        }}
+      >
+        Suche fehlgeschlagen
+      </button>
+      <button
+        onClick={() => {
+          setSearch('Pumpe');
+          setOrg('second');
+        }}
+      >
+        Betrieb wechseln
+      </button>
       <div className="flex">
         {window.projectListContract && <div className="hidden w-62 shrink-0 md:block" />}
-        <main className="min-w-0 flex-1" data-field-worker="">
+        <main className="min-w-0 flex-1" data-field-worker={window.officeListContract ? undefined : ''}>
           <PageActionProvider>
             <PageHeaderSlotProvider>
               <ListPage
-                title={ROLE_NAMES['/auftraege'].field}
+                title={
+                  window.officeListContract ? ROLE_NAMES['/auftraege'].office : ROLE_NAMES['/auftraege'].field
+                }
                 summary={<PageHeaderSlot />}
                 phoneRefresh={{ label: JOB_LIST_REFRESH }}
               >
                 {failed ? (
-                  <WorkListResults
-                    key={org}
-                    failed={{
-                      queries: { ...queries, active: jobListQuery({ search: 'Pumpe' }) },
-                      members: [],
-                    }}
-                  >
+                  <WorkListResults key={org} queries={failedQueries} failedMembers={[]}>
                     {null}
                   </WorkListResults>
                 ) : (
-                  <WorkListResults key={org}>
+                  <WorkListResults key={org} queries={queries}>
                     <AssignedEntries jobs={jobs} />
                   </WorkListResults>
                 )}

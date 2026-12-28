@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { RowActionsMenu } from '@/components/ui/row-actions-menu';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { untilPageLeaves, usePendingTask } from '@/hooks/use-server-action';
 import {
@@ -20,7 +19,7 @@ import { describeFailure } from '@werkflow/copy/action-messages';
 import { PROJECT_DELETE_HISTORY_MESSAGE, PROJECT_DELETE_MATERIAL_MESSAGE } from '@/lib/jobs/messages';
 import { deleteProject } from '@/lib/projects/actions';
 import { type Job, type Project, type ProjectWithDetails } from '@/lib/jobs/types';
-import { rowMenuActions } from './job-actions-menu-items';
+import { WorkRowMenu, StaleWorkList } from './job-actions-menu-items';
 
 // Only Admin and Büro see a row menu. The edit form downloads when one opens,
 // so the field worker's cold start never carries it (`lab.field.cold-start`).
@@ -69,6 +68,7 @@ function useProjectActionsMenuState({
   onDeleteRequested,
 }: ProjectDeleteStateInput) {
   const router = useRouter();
+  const stale = useContext(StaleWorkList);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   // Mount the form only for a row someone edits. Keep it mounted after closing
   // so its exit animation and focus return can finish.
@@ -77,7 +77,7 @@ function useProjectActionsMenuState({
   const [error, setError] = useState<string | null>(null);
 
   const handleDelete = async () => {
-    if (isDeleting) return;
+    if (isDeleting || stale) return;
     if (onDeleteRequested) {
       setShowDeleteDialog(false);
       onDeleteRequested(project.id);
@@ -115,6 +115,7 @@ function useProjectActionsMenuState({
 
   return {
     router,
+    stale,
     showDeleteDialog,
     setShowDeleteDialog,
     showEditDialog,
@@ -137,6 +138,7 @@ export function ProjectActionsMenu({
 }: ProjectActionsMenuProps) {
   const {
     router,
+    stale,
     showDeleteDialog,
     setShowDeleteDialog,
     showEditDialog,
@@ -152,14 +154,12 @@ export function ProjectActionsMenu({
 
   return (
     <>
-      <RowActionsMenu
+      <WorkRowMenu
         onOpen={lazyEditProjectDialog.preload}
         disabled={isDeleting || editWaiting}
-        actions={rowMenuActions({
-          openDetails: () => router.push(detailHref),
-          openEdit: () => setShowEditDialog(true),
-          openDelete: () => setShowDeleteDialog(true),
-        })}
+        openDetails={() => router.push(detailHref)}
+        openEdit={() => setShowEditDialog(true)}
+        openDelete={() => setShowDeleteDialog(true)}
       />
 
       <AlertDialog open={showDeleteDialog} pending={isDeleting} onOpenChange={handleDeleteDialogOpenChange}>
@@ -179,6 +179,7 @@ export function ProjectActionsMenu({
           <AlertDialogFooter error={error}>
             <AlertDialogCancel disabled={isDeleting}>Abbrechen</AlertDialogCancel>
             <AlertDialogAction
+              disabled={stale}
               onClick={(event) => {
                 event.preventDefault();
                 void handleDelete();

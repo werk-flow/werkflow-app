@@ -6,6 +6,7 @@ import type { JobListQueries } from '@/lib/jobs/list-page';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import { useAuftraegeSections } from './list/use-auftraege-section-query';
 import { useJobListFilterSlots } from './list/auftraege-list-sections';
+import { StaleWorkList } from './list/job-actions-menu-items';
 import { ActiveJobListFrame } from './list/job-list-frame';
 import type { OrgMemberOption } from './shared/employee-multi-select';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -35,21 +36,25 @@ function FailedWorkList({ queries, members }: FailedRead) {
 /** Keyed by membership on the route so a failed switch cannot retain another person's rows. */
 export function WorkListResults({
   children,
-  failed,
-}: { children: ReactElement; failed?: never } | { children: null; failed: FailedRead }) {
-  const { shown, stale } = useGroupRead(children);
-  if (!shown && failed)
+  queries,
+  failedMembers,
+}: { queries: JobListQueries } & (
+  | { children: ReactElement; failedMembers?: never }
+  | { children: null; failedMembers: OrgMemberOption[] }
+)) {
+  const { shown, stale } = useGroupRead(children, JSON.stringify(queries));
+  if (!shown && failedMembers)
     return (
       <>
         <PageActionUnavailable />
-        <FailedWorkList queries={failed.queries} members={failed.members} />
+        <FailedWorkList queries={queries} members={failedMembers} />
       </>
     );
   return (
     <>
       {stale.stale && <PageActionUnavailable />}
       <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
-        {shown}
+        <StaleWorkList value={stale.stale}>{shown}</StaleWorkList>
       </StaleRegion>
     </>
   );
