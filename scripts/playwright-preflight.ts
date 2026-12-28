@@ -19,8 +19,8 @@ import {
 import { loadEnvLocal, requireEnv } from '../tests/golden/support/env';
 import { checkRealtimeParity } from './check-realtime-parity';
 
-const DEV_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';
-const DEV_BUCKET = 'werkflow-documents-dev';
+const STAGING_PROJECT_REF = 'mbkkzuqjbdvzelqvuzcn';
+const STAGING_BUCKET = 'werkflow-documents-dev';
 const LOCAL_BUCKET = 'werkflow-documents-local';
 const LOCAL_API_PORT = '54321';
 // The local stack lives inside WSL; the harness reaches it via loopback
@@ -36,18 +36,16 @@ function assertRouting(target: PlaywrightTarget): void {
 
   if (target === 'cloud') {
     const projectRef = supabaseUrl.hostname.split('.')[0];
-    if (projectRef !== DEV_PROJECT_REF) {
+    if (projectRef !== STAGING_PROJECT_REF) {
       throw new Error(
-        `A cloud-target run requires DEV Supabase ${DEV_PROJECT_REF}; found ${projectRef}. Switch with: bun run env:dev`,
+        `Expected staging Supabase project ${STAGING_PROJECT_REF}, found ${projectRef}. Switch with \`bun run env:dev\`.`,
       );
     }
-    if (bucket !== DEV_BUCKET) {
-      throw new Error(`A cloud-target run requires R2 bucket ${DEV_BUCKET}; found ${bucket}.`);
+    if (bucket !== STAGING_BUCKET) {
+      throw new Error(`Expected staging R2 bucket ${STAGING_BUCKET}, found ${bucket}.`);
     }
     if (storageEndpointOverride) {
-      throw new Error(
-        'R2_ENDPOINT is set, so storage traffic would bypass Cloudflare. A cloud-target run must not carry the local storage override. Switch with: bun run env:dev',
-      );
+      throw new Error('R2_ENDPOINT would bypass Cloudflare. Switch to staging with `bun run env:dev`.');
     }
     return;
   }
@@ -105,19 +103,16 @@ async function assertSupabaseReachable(target: PlaywrightTarget): Promise<void> 
   // request with a permission error. Auth settings prove the key is accepted;
   // any data API answer below 500 proves that service completed a round trip.
   const headers = { apikey: publishableKey, Authorization: `Bearer ${publishableKey}` };
-  const remedy =
-    target === 'local'
-      ? LOCAL_REMEDY
-      : 'Do not start Playwright while its authoritative backend is unavailable.';
+  const remedy = target === 'local' ? LOCAL_REMEDY : 'Wait for staging before starting Playwright.';
   await probeBounded({
-    label: target === 'local' ? 'The local Supabase stack' : 'DEV Supabase',
+    label: target === 'local' ? 'The local Supabase stack' : 'Staging Supabase Auth',
     attempts: 3,
     request: () => fetch(`${supabaseUrl}/auth/v1/settings`, { headers, signal: AbortSignal.timeout(15_000) }),
     accept: (response) => response.ok,
     remedy,
   });
   await probeBounded({
-    label: target === 'local' ? 'The local Supabase data API' : 'The DEV Supabase data API',
+    label: target === 'local' ? 'The local Supabase data API' : 'The staging Supabase data API',
     attempts: 3,
     request: () =>
       fetch(`${supabaseUrl}/rest/v1/profiles?select=id&limit=1`, {
@@ -133,7 +128,7 @@ async function assertStorageReachable(target: PlaywrightTarget): Promise<void> {
   // Any HTTP response proves the endpoint completed a network round trip;
   // authentication errors are expected without a signed request.
   await probeBounded({
-    label: target === 'local' ? 'The local storage S3 endpoint' : 'DEV R2',
+    label: target === 'local' ? 'The local storage S3 endpoint' : 'The staging R2 endpoint',
     attempts: 3,
     request: () =>
       fetch(getR2Endpoint(), {
@@ -141,10 +136,7 @@ async function assertStorageReachable(target: PlaywrightTarget): Promise<void> {
         signal: AbortSignal.timeout(15_000),
       }),
     accept: () => true,
-    remedy:
-      target === 'local'
-        ? LOCAL_REMEDY
-        : 'Do not start Playwright while direct uploads cannot reach their authoritative store.',
+    remedy: target === 'local' ? LOCAL_REMEDY : 'Restore access to staging R2 before starting Playwright.',
   });
 }
 

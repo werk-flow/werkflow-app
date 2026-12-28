@@ -48,6 +48,7 @@ export function CalendarToolbar({
   const board = isAdminOrManager && view === 'week';
   return (
     <CalendarHeader
+      phone={phone}
       viewState={viewState}
       isAdminOrManager={isAdminOrManager}
       onManualEntrySuccess={onManualEntrySuccess}

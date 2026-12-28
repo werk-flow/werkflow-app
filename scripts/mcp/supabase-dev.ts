@@ -1,9 +1,6 @@
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-import { supabaseProjectRefs } from '../../lib/security/production-access';
-import { readStagingAgentKeys } from '../../lib/security/staging-agent-keys';
-import { devMcpLaunch } from '../../lib/security/supabase-dev-mcp';
 
 /**
  * Claude Code and Codex use this machine's token for read-only access to staging.
@@ -15,6 +12,31 @@ function refuse(why: string): never {
   console.error(`[supabase] Refused: ${why}`);
   process.exit(1);
 }
+
+// Bun can cache a failed resolution. Even the project checks import installed packages.
+const markers = join(checkout, '.t3');
+const done = join(markers, 'setup-done');
+const failed = join(markers, 'setup-failed');
+if (existsSync(join(markers, 'setup-running')) && !existsSync(done)) {
+  // Leave time for the handshake within both clients' 30-second startup limit.
+  const deadline = performance.now() + 25_000;
+  while (!existsSync(done) && !existsSync(failed)) {
+    if (performance.now() >= deadline) refuse('worktree setup timed out. Check .t3/setup-running.');
+    await Bun.sleep(100);
+  }
+  // Bun remembers a missing node_modules even before the first dynamic import.
+  if (existsSync(done) && 'execve' in process && typeof process.execve === 'function')
+    process.execve(
+      process.execPath,
+      [process.execPath, '--no-env-file', ...process.argv.slice(1)],
+      process.env,
+    );
+}
+if (existsSync(failed)) refuse('worktree setup failed. Check .t3/setup-failed.');
+
+const { supabaseProjectRefs } = await import('../../lib/security/production-access');
+const { readStagingAgentKeys } = await import('../../lib/security/staging-agent-keys');
+const { devMcpLaunch } = await import('../../lib/security/supabase-dev-mcp');
 
 function agentToken(): string | undefined {
   try {

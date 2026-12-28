@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { PreviewFact } from './preview-fact';
 
 import { ListPreview } from '@/components/shared/list-rows';
 import { StaleRegion } from '@/components/shared/stale-region';
@@ -13,15 +13,6 @@ import type { OfferListEntry, OfferPreview } from '@/lib/offers/types';
 import { formatGermanDate } from '@/lib/utils';
 import { OfferStatusBadge } from './offers-list';
 import { offerPath } from './offers-rows';
-
-function PreviewFact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex gap-2.5" style={{ paddingBlock: 'calc(var(--spacing) * 2.25)' }}>
-      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 wrap-anywhere">{children}</dd>
-    </div>
-  );
-}
 
 const waiting = <Skeleton className="h-5 w-32" />;
 
