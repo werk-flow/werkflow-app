@@ -1380,6 +1380,141 @@
           }
         }
       ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z"
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": []
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "2",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "b0000000-0000-4000-8000-000000000002",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": "AUF-42",
+                "title": "Heizung warten",
+                "requestedOutcome": "Filter erneuern",
+                "plannedWorkingMinutes": 75,
+                "visits": [
+                  {
+                    "startAt": "2026-12-23T08:00:00.000Z",
+                    "endAt": "2026-12-23T09:15:00.000Z"
+                  }
+                ],
+                "customerName": "Musterbetrieb",
+                "customerPhone": "00000 123",
+                "siteName": "Werkstatt",
+                "siteAddress": "Testweg 4, 00000 Musterstadt",
+                "accessNotes": "Eingang am Hof",
+                "contactName": "Alex Beispiel",
+                "contactRole": "Hausmeister",
+                "contactPhone": "00000 456",
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": "Wartung",
+                    "notes": "Ersatz liegt bereit",
+                    "required": false,
+                    "done": true
+                  }
+                ]
+              },
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000002",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": null,
+                "instructions": []
+              }
+            ],
+            "confirmedAt": "2026-12-23T11:00:00.000Z"
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": []
     }
   ],
   "sessions": {

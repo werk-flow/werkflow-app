@@ -1,0 +1,27 @@
+{
+  "screens": ["admin-einstellungen-dokumente"],
+  "files": [
+    "app/(app)/einstellungen/dokumente/page.tsx",
+    "app/(app)/einstellungen/dokumente/loading.tsx",
+    "components/loading-states/document-settings-skeleton.tsx",
+    "components/settings/document-settings.tsx",
+    "components/settings/document-company-profile-form.tsx",
+    "components/settings/document-letterhead-files.tsx",
+    "components/settings/document-sample-preview.tsx"
+  ],
+  "layout": {
+    "pattern": "form",
+    "375": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "input", "textarea"]
+      }
+    },
+    "1280": {
+      "rows": ["header", "fields"],
+      "components": {
+        "fields": ["form-group-actions", "input", "textarea"]
+      }
+    }
+  }
+}

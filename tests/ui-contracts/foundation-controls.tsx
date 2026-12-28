@@ -1,5 +1,15 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, FilePenLine, ImagePlus, Pencil, Plus, Stamp } from 'lucide-react';
+import {
+  Archive,
+  Download,
+  ExternalLink,
+  FileCode,
+  FilePenLine,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Stamp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
 import { AreaNav } from '@/components/shared/area-nav';
@@ -136,6 +146,20 @@ export function ButtonBlock() {
           <Example label="icon">
             <Button size="icon" variant="outline" label="Bearbeiten">
               <Pencil />
+            </Button>
+          </Example>
+          <Example label="Eine Datei öffnen oder laden">
+            <Button variant="outline">
+              <ExternalLink aria-hidden="true" />
+              Öffnen
+            </Button>
+            <Button variant="outline">
+              <Download aria-hidden="true" />
+              Herunterladen
+            </Button>
+            <Button variant="link">
+              <FileCode aria-hidden="true" />
+              E-Rechnung
             </Button>
           </Example>
           <Example label="RefreshButton">
@@ -341,7 +365,14 @@ function TextFields() {
             Profilbild hochladen
           </Button>
         </Field>
-        <FileDropTarget words="Bild hierher ziehen oder" onChoose={ignore} />
+        <Field label="FileInput mit Ablage">
+          <FileInput
+            buttonLabel="Hochladen"
+            fileName={null}
+            drop={{ words: 'Datei hierher ziehen oder', over: false }}
+            onSelect={ignore}
+          />
+        </Field>
         <FileDropTarget words="Bild hierher ziehen oder" over onChoose={ignore} />
       </Columns>
     </Group>

@@ -32,6 +32,7 @@ import {
   useUnsentTime,
 } from '@/session/phone-session';
 
+/** The state family of what a chain waits for. */
 const PILLS = {
   pending: 'waiting',
   sending: 'sending',
@@ -43,16 +44,18 @@ const PILLS = {
 
 type Action = 'send' | 'resend' | 'delete';
 
+type ChainState = { view: ClockDeviceView; change: UnsentTimeState['change']; outdated: boolean };
+
+/** What the unsent time waits for, in a word. The time card on „Heute“ shows the same one. */
+export function ChainPill({ view, change, outdated }: ChainState) {
+  const { shown } = useClock();
+  if (change === 'pending') return <StatusPill state="waiting" label={CHANGE_PENDING} />;
+  const { state, label } = chainPill(view, shown, outdated);
+  return <StatusPill state={PILLS[state]} label={label} />;
+}
+
 /** Every unsent time with its state, what happens to it, and what its person can do about a stop. */
-function Chain({
-  view,
-  change,
-  outdated,
-}: {
-  view: ClockDeviceView;
-  change: UnsentTimeState['change'];
-  outdated: boolean;
-}) {
+function Chain({ view, change, outdated }: ChainState) {
   const [running, setRunning] = useState<Action | null>(null);
   const [failed, setFailed] = useState(false);
   const [webError, setWebError] = useState<string | null>(null);
@@ -60,8 +63,7 @@ function Chain({
   const busy = running !== null || pending;
   const status = chainStatus(view);
   const canCorrect = status !== 'pending' && status !== 'unreadable';
-  const { confirmed, shown } = useClock();
-  const pill = chainPill(view, shown, outdated);
+  const { confirmed } = useClock();
   const steps = pending ? null : chainSteps(view, confirmed);
 
   /** One action at a time. `task` answers whether the phone's store did it. */
@@ -84,10 +86,7 @@ function Chain({
     <View className="rounded-lg border border-border bg-card" style={styles.panel}>
       <View style={styles.title}>
         <Heading size="section">{UNSENT_TITLE}</Heading>
-        <StatusPill
-          state={pending ? 'waiting' : PILLS[pill.state]}
-          label={pending ? CHANGE_PENDING : pill.label}
-        />
+        <ChainPill view={view} change={change} outdated={outdated} />
       </View>
       {!pending && <Text tone="quiet">{chainReason(view, outdated)}</Text>}
       {steps && <Text tone="quiet">{steps.intro}</Text>}

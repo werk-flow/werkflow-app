@@ -99,6 +99,21 @@ test('a series that issued an invoice locks its format and is never removed; its
   await expect(row.getByRole('checkbox', { name: 'Aktiv' })).toBeEnabled();
 });
 
+test('a series being saved cannot be removed until the save settles', async ({ page }) => {
+  await openContractFixture(page, 'invoice-settings');
+  await showSeries(page, STANDARD, series({}));
+  const row = page.getByRole('listitem').filter({ hasText: LONG_NAME });
+  await row.getByRole('button', { name: 'Bearbeiten' }).click();
+  const remove = row.getByRole('button', { name: 'Entfernen' });
+  await expect(remove).toBeEnabled();
+  await row.getByRole('textbox', { name: 'Name' }).fill('Notdienst');
+  await row.getByRole('button', { name: 'Nummernkreis speichern' }).click();
+  await expectHeldWrite(page, 'saveInvoiceNumberSeries');
+  await expect(remove).toBeDisabled();
+  await answerHeldWrite(page, 'invoice_series_name_taken');
+  await expect(remove).toBeEnabled();
+});
+
 test('only an unused series without an invoice can be removed, from its editor, and a refusal stays visible after collapse', async ({
   page,
 }) => {
@@ -110,8 +125,13 @@ test('only an unused series without an invoice can be removed, from its editor, 
   await expect(remove).toHaveCount(0);
   for (const edit of await page.getByRole('button', { name: 'Bearbeiten' }).all()) await edit.click();
   await expect(remove).toHaveCount(1);
-  await row.getByRole('button', { name: 'Entfernen' }).click();
+  await row.getByRole('textbox', { name: 'Name' }).fill('Notdienst');
+  await remove.click();
   await expectHeldWrite(page, 'deleteInvoiceNumberSeries');
+  await row.getByRole('form').evaluate((form) => {
+    if (form instanceof HTMLFormElement) form.requestSubmit();
+  });
+  await expect(row.getByRole('button', { name: 'Nummernkreis speichern' })).toBeDisabled();
   expect(await inputs(page)).toEqual([
     { organizationId: ORGANIZATION_ID, seriesId: OTHER_ID, expectedVersion: 4 },
   ]);

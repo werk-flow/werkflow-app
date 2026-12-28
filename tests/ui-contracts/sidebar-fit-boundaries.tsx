@@ -8,6 +8,7 @@ import { Activity, useEffect, useReducer, useState, type ReactElement } from 're
 import { InvoiceSettingsPage } from '@/components/settings/invoice-settings';
 import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 import { JobPreferences } from '@/components/settings/job-preferences';
+import { DocumentSettings } from '@/components/settings/document-settings';
 import { OrganizationSettings } from '@/components/settings/organization-settings-form';
 import { ProfileSettings } from '@/components/settings/profile-settings-form';
 import { SettingsFrame } from '@/components/settings/settings-frame';
@@ -23,6 +24,7 @@ import {
   EinstellungenPageSkeleton,
 } from '@/components/loading-states/einstellungen-page-skeleton';
 import { JobPreferencesSkeleton } from '@/components/loading-states/job-preferences-skeleton';
+import { DocumentSettingsSkeleton } from '@/components/loading-states/document-settings-skeleton';
 import { OrganizationSettingsSkeleton } from '@/components/loading-states/organization-settings-skeleton';
 import { ProfileSettingsSkeleton } from '@/components/loading-states/profile-settings-skeleton';
 import { aiNavEntry } from '@/components/sidebar/ai-nav-entry';
@@ -32,6 +34,7 @@ import { AppShellSkeleton } from '@/components/sidebar/app-shell-skeleton';
 import { BannerProvider } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { OpenDialogProvider } from '@/components/ui/open-dialog-context';
+import { EMPTY_COMPANY_PROFILE_DETAILS } from '@/lib/company-profile/profile';
 import type { OrganizationDeletionScope } from '@/lib/org/types';
 import type { OrgRole } from '@/lib/roles';
 import { ContractPathname, usePathname } from './service-boundaries';
@@ -252,6 +255,18 @@ const INVOICES = (
   />
 );
 
+const DOCUMENTS = (
+  <DocumentSettings
+    organizationId={ORGANIZATION}
+    profile={{
+      version: 0,
+      updatedAt: null,
+      details: EMPTY_COMPANY_PROFILE_DETAILS,
+      files: { logo: null, stationery_first: null, stationery_following: null },
+    }}
+  />
+);
+
 /** What the router puts into the area's layout: the route's loading file, then its page. */
 function SettingsRoute({ path, loading }: { path: string; loading: boolean }): ReactElement {
   const { section, ownsFrame } = getSettingsRoute(path);
@@ -265,6 +280,7 @@ function SettingsRoute({ path, loading }: { path: string; loading: boolean }): R
   if (ownsFrame && section.slug === 'profil')
     return loading ? <ProfileSettingsSkeleton /> : <ProfileSettings />;
   if (ownsFrame && section.slug === 'rechnungen') return loading ? <InvoiceSettingsSkeleton /> : INVOICES;
+  if (ownsFrame && section.slug === 'dokumente') return loading ? <DocumentSettingsSkeleton /> : DOCUMENTS;
   if (ownsFrame && loading) return <JobPreferencesSkeleton />;
   if (section.slug === 'auftraege-projekte')
     return (
