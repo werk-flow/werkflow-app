@@ -46,6 +46,7 @@ import { PageBody, PageShell } from '@/components/shared/page-shell';
 import { PhotoGrid } from '@/components/shared/photo-grid';
 import { StandaloneMessage, StandaloneMessageSkeleton } from '@/components/shared/standalone-message';
 import { RegionLoadError } from '@/components/shared/region-load-error';
+import { WORK } from '@/components/shared/embedded-work-layout';
 import { SearchableListSkeleton } from '@/components/shared/searchable-list-skeleton';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { TimeFacts, TimeRing } from '@/components/shared/time-ring';
@@ -310,6 +311,7 @@ export function RegionBlock() {
         </Columns>
       </Group>
       <Group title="Lädt" note="Der Platzhalter hat die Form dessen, was kommt.">
+        <Example label="Aufträge und Projekte beim Kunden">{WORK}</Example>
         <SearchableListSkeleton label="Aufträge werden geladen." columns={COLUMNS.slice(0, 3)} />
         <Columns width={280}>
           <Example label="SkeletonList">

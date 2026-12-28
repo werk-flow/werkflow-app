@@ -11,6 +11,7 @@ import type {
   UnifiedAuftraegeProjectMenuProps,
 } from '@/components/auftraege/list/unified-auftraege-row-cells';
 import { UnifiedAuftraegeEmptyState } from '@/components/auftraege/list/unified-auftraege-empty-state';
+import { WorkLists, WorkResults } from './embedded-work-layout';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Button } from '@/components/ui/button';
 import {
@@ -285,7 +286,10 @@ function CustomerWorkRows({
               onProjectDeleted={onProjectDeleted}
             />
             {count > 0 && (
-              <FormDisclosure label={`${count} ${count === 1 ? 'Auftrag' : 'Aufträge'} im Projekt`}>
+              <FormDisclosure
+                className="md:pb-3"
+                label={`${count} ${count === 1 ? 'Auftrag' : 'Aufträge'} im Projekt`}
+              >
                 <ul className="ml-2 divide-y border-l pl-4">
                   {childJobs.map((job) => jobRow(job, project))}
                 </ul>
@@ -323,7 +327,7 @@ function WorkList({
   const bar = <FilterBar {...filter} members={members} />;
   if (filter.listOf === 'client')
     return (
-      <div className="min-w-0 space-y-2">
+      <WorkResults>
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">{bar}</div>
           <WorkSort {...sort} visibleColumns={visibleColumns} sortColumn={column} isArchive={isArchive} />
@@ -343,10 +347,10 @@ function WorkList({
             createAction={undefined}
           />
         )}
-      </div>
+      </WorkResults>
     );
   return (
-    <div className="min-w-0 space-y-2">
+    <WorkResults>
       {bar}
       <UnifiedAuftraegeTable
         {...tableProps}
@@ -356,7 +360,7 @@ function WorkList({
         sortColumn={column}
         resetFilters={resetFilters}
       />
-    </div>
+    </WorkResults>
   );
 }
 
@@ -422,7 +426,7 @@ export function EmbeddedAuftraegeLists(props: EmbeddedAuftraegeListsProps) {
   const { rawParked, rawArchived, activeStatusCounts } = entries;
   const controls = listControls(props);
   return (
-    <div className="min-w-0 space-y-4">
+    <WorkLists>
       {activeStatusCounts.alle > 0 ? (
         <>
           <WorkStatusTabs
@@ -459,6 +463,6 @@ export function EmbeddedAuftraegeLists(props: EmbeddedAuftraegeListsProps) {
           />
         </FormDisclosure>
       )}
-    </div>
+    </WorkLists>
   );
 }

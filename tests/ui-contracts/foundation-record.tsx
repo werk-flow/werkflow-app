@@ -211,6 +211,7 @@ export type RecordExample =
   | 'waiting'
   | 'busy'
   | 'refused'
+  | 'grouped-history'
   | 'files-only'
   | 'field-types'
   | 'card-fields'
@@ -431,6 +432,7 @@ export function StandardRecord({ example = 'ready' }: { example?: RecordExample 
   );
   const details = card ? <CardFacts bringsEditor={example === 'card-own-editor'} /> : checks;
   const groups = {
+    groupHistory: example === 'grouped-history',
     main: [section('details', 'Details', details, checks), section('termin', 'Termin', visits, visits)],
     facts: [
       section(

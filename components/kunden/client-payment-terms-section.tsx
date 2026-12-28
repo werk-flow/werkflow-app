@@ -1,5 +1,6 @@
 'use client';
 
+import { ConditionFields, PaymentSummary, TermsChoice } from './customer-terms-parts';
 import { Pencil } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -77,7 +78,7 @@ function OwnTermsFields({
   disabled: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-x-6">
+    <ConditionFields>
       <Field
         density="form"
         label="Zahlungsziel in Tagen"
@@ -122,7 +123,7 @@ function OwnTermsFields({
           onChange={(event) => onChange({ ...form, discountDays: event.target.value })}
         />
       </Field>
-    </div>
+    </ConditionFields>
   );
 }
 
@@ -139,17 +140,16 @@ function OwnTermsToggle({
   onChange: (own: boolean) => void;
 }) {
   return (
-    <label className="flex items-start gap-2 text-sm">
+    <TermsChoice
+      label="Eigene Zahlungsbedingungen"
+      hint={
+        own
+          ? 'Gelten statt der Einstellungen.'
+          : `Sonst wie in den Einstellungen: ${paymentTermsLabel(organization)}.`
+      }
+    >
       <Checkbox checked={own} disabled={disabled} onCheckedChange={(checked) => onChange(checked === true)} />
-      <span className="font-medium">
-        Eigene Zahlungsbedingungen
-        <span className="mt-1 block text-xs leading-normal font-normal text-muted-foreground">
-          {own
-            ? 'Gelten statt der Einstellungen.'
-            : `Sonst wie in den Einstellungen: ${paymentTermsLabel(organization)}.`}
-        </span>
-      </span>
-    </label>
+    </TermsChoice>
   );
 }
 
@@ -270,15 +270,18 @@ export function ClientPaymentTermsSection({
     <>
       <Section
         title="Zahlungsbedingungen"
-        {...(!archived &&
-          terms && {
-            action: {
-              label: 'Ändern',
-              name: 'Zahlungsbedingungen ändern',
-              icon: Pencil,
-              onClick: () => setOpenedWith(terms),
-            },
-          })}
+        actions={
+          !archived && terms
+            ? [
+                {
+                  label: 'Ändern',
+                  name: 'Zahlungsbedingungen ändern',
+                  icon: Pencil,
+                  onClick: () => setOpenedWith(terms),
+                },
+              ]
+            : undefined
+        }
         state={
           terms
             ? { kind: 'ready', content: renderPaymentTerms(terms, save.isSettling) }
@@ -298,18 +301,19 @@ export function ClientPaymentTermsSection({
 
 function renderPaymentTerms(terms: CustomerPaymentTerms, settling: boolean) {
   return (
-    <div className="text-action">
-      <p className="flex items-center gap-1.5 text-sm">
-        {terms.own
-          ? paymentTermsLabel(terms.own)
-          : `Wie in den Einstellungen (${paymentTermsLabel(terms.organization)})`}
-        <InlinePending active={settling} label="Zahlungsbedingungen werden aktualisiert" />
-      </p>
-      <p className="mt-1 text-muted-foreground">
-        {terms.own
-          ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
-          : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
-      </p>
-    </div>
+    <PaymentSummary
+      label={
+        <>
+          {terms.own
+            ? paymentTermsLabel(terms.own)
+            : `Wie in den Einstellungen (${paymentTermsLabel(terms.organization)})`}
+          <InlinePending active={settling} label="Zahlungsbedingungen werden aktualisiert" />
+        </>
+      }
+    >
+      {terms.own
+        ? 'Gelten für neue Rechnungsentwürfe an diesen Kunden.'
+        : 'Neue Rechnungsentwürfe an diesen Kunden nehmen die Zahlungsbedingungen aus den Einstellungen.'}
+    </PaymentSummary>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomerNotice } from './customer-section-parts';
 import { ArchiveRestore } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -185,6 +186,7 @@ export function KundenDetailContent(read: KundenDetailContentProps) {
           facts: factGroups(props, relation, relationship, guard),
           main: workGroups(props, relationship),
           side: sideGroups(props),
+          groupHistory: true,
           history: relationshipBundle
             ? [recordGroup('kundenhistorie', relationship.timeline, stale.relationship)]
             : [],
@@ -397,18 +399,15 @@ function ArchivedClientNotice({
   onRestore: () => void;
 }) {
   return (
-    <div
-      role="status"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-panel p-4"
-    >
+    <CustomerNotice>
       <p className="text-action text-muted-foreground">
         Archiviert am {formatBerlinDateTime(archivedAt)}. Der Kunde fehlt in der Kundenliste und in der
         Kundenauswahl für neue Arbeit. Seine Aufträge und sein Verlauf bleiben erhalten.
       </p>
       <Button variant="outline" size="sm" pending={isRestoring} onClick={onRestore}>
-        <ArchiveRestore className="size-4" />
+        <ArchiveRestore />
         Wiederherstellen
       </Button>
-    </div>
+    </CustomerNotice>
   );
 }

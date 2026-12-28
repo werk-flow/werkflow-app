@@ -45,7 +45,7 @@ export function ClientLinkedWorkSection({
           title={title}
           notice={
             linkedWork.nextVisits === null && (
-              <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden" className="mb-4">
+              <RegionLoadError title="Die nächsten Einsätze konnten nicht geladen werden">
                 Die Liste zeigt stattdessen das geplante Datum.
               </RegionLoadError>
             )

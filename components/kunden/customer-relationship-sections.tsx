@@ -1,5 +1,6 @@
 'use client';
 
+import { ActivityTitle } from './customer-section-parts';
 import { Check, Pencil } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { RecordStep } from '@/components/shared/record-groups';
@@ -41,10 +42,10 @@ function followUpNextStep(
     next: {
       title: `Nächster Schritt: ${followUp.title}`,
       detail: (
-        <div className="flex flex-wrap items-center gap-x-2.5 wrap-anywhere">
+        <ActivityTitle>
           <FollowUpMarkers followUp={followUp} />
           <span>{[followUpDueText(followUp), followUp.note].filter(Boolean).join(' · ')}</span>
-        </div>
+        </ActivityTitle>
       ),
       action: {
         id: 'complete-follow-up',

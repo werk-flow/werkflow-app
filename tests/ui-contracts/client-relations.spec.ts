@@ -101,8 +101,18 @@ test("the customer's work keeps its heading, tabs, tools and first row in place"
   await openContractFixture(page, 'customer-work', { stylesheet: true });
   const regions = page.getByRole('region', { name: 'Aufträge & Projekte' });
   await expect(regions).toHaveCount(2);
+  const conditions = page.getByRole('region', { name: 'Konditionen', exact: true });
+  await expect(conditions.locator('[data-pattern-region="heading"]')).toContainText('Ändern');
   for (const width of [320, 375, 768, 1280, 1920]) {
     await page.setViewportSize({ width, height: 800 });
+    const gap = await page.getByRole('button', { name: /1 Auftrag im Projekt/ }).evaluate((button) => {
+      const row = button.closest('li');
+      if (!row) throw new Error('Missing project row');
+      const label = document.createRange();
+      label.selectNodeContents(button);
+      return row.getBoundingClientRect().bottom - label.getBoundingClientRect().bottom;
+    });
+    expect(gap, `${width} px below the project count`).toBeGreaterThanOrEqual(12);
     const [loading, ready] = await regions.evaluateAll((all) =>
       all.map((region) => {
         const start = region.getBoundingClientRect().top;
