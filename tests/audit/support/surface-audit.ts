@@ -157,6 +157,7 @@ async function auditDialog(
   const { page, role } = context;
   const label = `${role} ${target.route} dialog ${target.opener}`;
   const closeParents = async (): Promise<void> => {
+    await opener.discardParent?.(page);
     for (const parent of opener.parents?.(page) ?? []) await dismissDialog(parent);
   };
   // The keyboard path at the trigger's own width: first focus, the Tab cycle,

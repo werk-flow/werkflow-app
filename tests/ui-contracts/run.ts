@@ -89,6 +89,13 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(repository, 'lib/supabase/client.ts') };
             });
+            builder.onResolve(
+              { filter: /^@\/lib\/(auth\/actions|supabase\/(transient-client|client))$/ },
+              (args) => {
+                if (args.importer.endsWith('use-password-change-flow.ts'))
+                  return { path: join(import.meta.dir, 'password-change-service-boundaries.ts') };
+              },
+            );
             builder.onResolve({ filter: /^@\/lib\/settings\/email-change-actions$/ }, (args) => {
               if (/[/\\]components[/\\]settings[/\\]/.test(args.importer))
                 return { path: join(import.meta.dir, 'email-change-service-boundaries.ts') };
@@ -311,7 +318,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
               (args) => {
                 if (
-                  /components\/inventar\/(?:inventory-content|order-list-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
+                  /components\/inventar\/(?:inventory-content|order-list-view|order-detail-view|order-create-dialog|use-inventory-editing|use-article-terms)\.tsx?$/.test(
                     args.importer,
                   )
                 )
@@ -413,7 +420,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   /^(next\/navigation|next\/dynamic|\.\/org-switch-overlay|@\/components\/settings\/responsibility-delegation-lazy-dialog)$/,
               },
               (args) => {
-                if (/\/(app-shell|phone-tab-bar|request-list-rows)\.tsx$/.test(args.importer))
+                if (/\/(app-shell|phone-tab-bar|request-list-rows|offers-rows)\.tsx$/.test(args.importer))
                   return { path: join(import.meta.dir, 'sidebar-fit-service-boundaries.tsx') };
               },
             );
@@ -425,9 +432,11 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               if (
                 args.importer.endsWith('parkplatz-panel.tsx') ||
                 args.importer.endsWith('on-call-week-switch.tsx') ||
+                args.importer.endsWith('service-case-detail-sections.tsx') ||
                 args.importer.endsWith('clients-table.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
+                /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
                 args.importer.endsWith('record-actions.tsx') ||
@@ -440,7 +449,6 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
                 args.importer.endsWith('invoices-list.tsx') ||
-                args.importer.endsWith('offers-list.tsx') ||
                 args.importer.endsWith('list-result-frame.tsx') ||
                 args.importer.endsWith('support-queue.tsx') ||
                 args.importer.endsWith('record-rows.tsx') ||
@@ -519,7 +527,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/open-items-[^/]+\.tsx$/.test(args.importer)) return;
+                if (!/\/(?:open-items|incoming)-[^/]+\.tsx$/.test(args.importer)) return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {

@@ -33,6 +33,7 @@ Rechnungen
 1 Rechnung
 Rechnung erstellen
 Ausgang
+Eingang
 Offene Posten
 Alle
 Entwurf

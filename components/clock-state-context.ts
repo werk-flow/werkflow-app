@@ -20,6 +20,8 @@ export type ClockStateContextValue = {
   marker: ClockMarker;
   /** The clock as the server last confirmed it, without unsent events: what a settled chain goes on from. */
   confirmed: LiveClockState | null;
+  /** When the read behind `confirmed` started, or its online transition was acknowledged. */
+  readAt: Date | null;
   /** The device storage failed: the phone cannot keep clock actions without signal now. */
   deviceFailed: boolean;
   isLoading: boolean;

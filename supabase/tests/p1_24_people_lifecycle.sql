@@ -831,6 +831,15 @@ begin
     select 1 from public.employee_records
     where id = rehire_id and (entry_date is distinct from today + 14 or exit_date is not null)
   ) then raise exception 'planned start did not write its entry date'; end if;
+  begin
+    perform public.set_personnel_employment_transition(
+      '24000000-0000-0000-0000-000000000004', test_organization_id, rehire_id, 1, 'cancel_scheduled', today,
+      'Withdrawal', '[]'::jsonb, gen_random_uuid(), repeat('e', 64)
+    );
+    raise exception 'another organization''s admin withdrew a planned return';
+  exception when others then
+    if sqlerrm is distinct from 'forbidden' then raise; end if;
+  end;
   perform public.set_personnel_employment_transition(
     actor_id, test_organization_id, rehire_id, 1, 'cancel_scheduled', today,
     'Wiedereintritt zurückgenommen', '[]'::jsonb, '24000000-0000-0000-0000-000000000074', repeat('e', 64)

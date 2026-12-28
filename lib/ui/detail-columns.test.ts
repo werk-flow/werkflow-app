@@ -67,7 +67,7 @@ const DETAIL_PAGES: readonly DetailPage[] = [
   {
     route: '/service/faelle/[caseNumber]',
     pages: ['components/service/service-case-detail-content.tsx'],
-    skeleton: 'components/loading-states/service-cases-page-skeleton.tsx',
+    skeleton: 'components/loading-states/service-case-detail-skeleton.tsx',
   },
   {
     route: '/service/anlagen/[equipmentNumber]',
@@ -80,6 +80,19 @@ const DETAIL_PAGES: readonly DetailPage[] = [
     route: '/rechnungen/[invoiceId]',
     pages: ['components/rechnungen/invoice-record.tsx'],
     skeleton: 'components/rechnungen/invoices-skeleton.tsx',
+  },
+  {
+    route: '/inventar/bestellungen/[orderId]',
+    pages: [
+      'components/inventar/order-detail-view.tsx',
+      'app/(app)/inventar/bestellungen/[orderId]/page.tsx',
+    ],
+    skeleton: 'components/loading-states/purchase-order-page-skeleton.tsx',
+  },
+  {
+    route: '/inventar/zaehlung/[countId]',
+    pages: ['components/inventar/stock-count-record.tsx', 'app/(app)/inventar/zaehlung/[countId]/page.tsx'],
+    skeleton: 'components/loading-states/stock-count-page-skeleton.tsx',
   },
 ];
 
@@ -120,8 +133,6 @@ const SINGLE_COLUMN_DETAILS: Readonly<Partial<Record<(typeof DYNAMIC_PHONE_ROUTE
   '/auftraege/projekt/[projectNumber]/[jobNumber]/uebergabe': 'the handover workspace is one column',
   '/auftraege/uebergaben/[targetType]/[targetId]': 'the handover workspace is one column',
   '/zeiterfassung/perioden/[periodId]': 'the period result is one column of cards and lists',
-  '/inventar/zaehlung/[countId]': 'a count is one list of articles, built for a phone at the shelf',
-  '/inventar/bestellungen/[orderId]': 'an order is its facts above one list of lines',
   '/inventar/warenkoerbe/[basketId]': 'a basket is its facts above one list of lines to decide',
 };
 

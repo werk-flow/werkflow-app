@@ -1,4 +1,5 @@
 import { FieldRecordFixture } from './foundation-field-record';
+import { FoundationLines } from './foundation-lines';
 import { FormBlock } from './foundation-form';
 import { ChatBlock } from './foundation-chat';
 import { FoundationRecord, StandaloneRecord, StandardRecord } from './foundation-record';
@@ -471,6 +472,7 @@ export function PageBlock() {
       >
         <StandaloneRecord />
       </Group>
+      <FoundationLines />
       <FormBlock />
       <Group
         title="Arbeitszeit"
