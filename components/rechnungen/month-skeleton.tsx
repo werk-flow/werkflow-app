@@ -3,7 +3,7 @@ import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 
 import { RecordNextStep } from '@/components/shared/record-groups';
-import { ListRow } from '@/components/ui/list-row';
+import { Pencil } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 
@@ -13,7 +13,7 @@ export const CONTROL_LABELS = ['Belege', 'Buchungen', 'Soll', 'Haben', 'Summe br
 // Measure wrapping with the same type and row parts as a populated month.
 function placeholder(text: string) {
   return (
-    <Skeleton>
+    <Skeleton className="ring-2 ring-inset ring-background">
       <span className="invisible">{text}</span>
     </Skeleton>
   );
@@ -28,18 +28,22 @@ function FindingPlaceholders() {
           </div>
         }
         meta={placeholder('Betrifft eine Rechnung. Frag deine Steuerberatung nach dem Konto.')}
-      >
-        <ListRow variant="record">
+        below={
           <ButtonSkeleton variant="outline" size="sm">
             Konto eintragen
           </ButtonSkeleton>
-        </ListRow>
-      </ListResultFrame>
+        }
+      />
       <ListResultFrame
         title={
           <div className="text-sm font-semibold">
             {placeholder('Der vollständige Name des Kunden auf der Rechnung ist zu lang')}
           </div>
+        }
+        below={
+          <ButtonSkeleton variant="outline" size="sm">
+            Name kürzen
+          </ButtonSkeleton>
         }
         meta={placeholder('Der Name ist zu lang für DATEV. Die betroffenen Belege stehen hier.')}
       />
@@ -70,13 +74,10 @@ export function MonthPageSkeleton({ title }: { title?: string }) {
             <RecordNextStep
               step={{
                 kind: 'loading',
-                content: (
-                  <div className="text-xs">
-                    {placeholder(
-                      'Die betroffenen Kunden haben noch keine Debitorennummer. Hier stehen ihre Namen und die Nummern der betroffenen Rechnungen. Danach sind noch weitere Punkte zu klären.',
-                    )}
-                  </div>
-                ),
+                action: { icon: Pencil, label: 'Nummern vergeben' },
+                title: '2 Kunden haben noch keine Debitorennummer',
+                detail:
+                  'Kunden ohne Debitorennummer. Betrifft mehrere Rechnungen aus diesem Monat. Danach sind noch 2 Punkte zu klären.',
               }}
             />
           ),

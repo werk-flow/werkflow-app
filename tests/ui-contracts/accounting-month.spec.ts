@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { switchScheme } from '@/lib/testing/scheme';
 import {
   startSkeletonGeometry,
@@ -7,7 +7,15 @@ import {
 } from '@/lib/testing/skeleton-geometry/recorder';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import { appFonts } from './app-fonts';
-import { openContractFixture } from './open-fixture';
+import { answerHeldWrite, expectHeldWrite, openContractFixture } from './open-fixture';
+
+async function expectClosedHandover(page: Page) {
+  const requests = () => page.evaluate(() => window.listNavigationContract.requests);
+  expect(await requests()).toEqual([]);
+  await answerHeldWrite(page, null);
+  const id = '40110000-0000-4000-8000-000000000003';
+  await expect.poll(requests).toEqual(['/rechnungen/buchhaltung/2026-11?stapel=' + id]);
+}
 
 async function monthView(page: Page, view: Window['monthView']) {
   await page.evaluate((value) => {
@@ -19,7 +27,7 @@ async function monthView(page: Page, view: Window['monthView']) {
 }
 for (const width of [375, 1280, 1920])
   for (const role of ['admin', 'buero'] as const) {
-    test(`@ACCEPT accounting month ${role} ${width}`, async ({ page }, info) => {
+    async function openMonth(page: Page, info: TestInfo) {
       await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
       await page.route('http://localhost/logo-text-dark.svg', (route) =>
         route.fulfill({ path: 'public/logo-text-dark.svg', contentType: 'image/svg+xml' }),
@@ -46,13 +54,27 @@ for (const width of [375, 1280, 1920])
           });
         }
       };
+      const assign = main.getByRole('button', { name: 'Nummern vergeben' });
+      const finish = main.getByRole('button', { name: 'Abschließen' });
+      const calls = () => page.evaluate(() => window.uiContractWrites.calls.map((c) => c.input));
+      const answer = async (view: Window['monthView'], error: string | null = null) => {
+        await page.evaluate((value) => {
+          window.monthView = value;
+        }, view);
+        await answerHeldWrite(page, error);
+      };
+      return { main, capture, assign, finish, calls, answer };
+    }
+    test(`@ACCEPT accounting month ${role} ${width}`, async ({ page }, info) => {
+      const { main, capture, assign, finish } = await openMonth(page, info);
       await expect(main.getByText('3 Punkte zu klären')).toBeVisible();
       await expect(main.getByRole('link', { name: 'Konto eintragen' })).toHaveAttribute(
         'href',
         '/einstellungen/buchhaltung?konto=4',
       );
-      await expect(main.getByRole('button', { name: /Nummern vergeben|Abschließen/ })).toHaveCount(0);
+      await expect(main.getByRole('button', { name: 'Abschließen' })).toHaveCount(0);
       await capture('findings');
+      await expect(assign).toBeVisible();
       await startSkeletonGeometry(page);
       const ready = await readSkeletonGeometry(page);
       await monthView(page, 'loading');
@@ -75,11 +97,19 @@ for (const width of [375, 1280, 1920])
       await main.getByRole('button', { name: 'Erneut versuchen' }).click();
       await expect(main.getByText('In diesem Monat gibt es nichts zu übergeben.')).toBeVisible();
       await capture('empty');
+      await monthView(page, 'no-accounts');
+      await expect(main.getByRole('link', { name: 'Konten eintragen' })).toHaveAttribute(
+        'href',
+        '/einstellungen/buchhaltung',
+      );
+      await capture('setup');
       await monthView(page, 'unsupported');
       await expect(main.getByText(/Dafür kann WerkFlow/)).toBeVisible();
+      await capture('unsupported');
       await monthView(page, 'ready');
       await expect(main.getByText('Alles geklärt')).toBeVisible();
       await capture('ready');
+      await expect(finish).toBeEnabled();
       const totals = main.getByRole('heading', { name: 'Kontrollsummen' });
       const docs = main.getByRole('heading', { name: 'Belege' });
       if (width === 375)
@@ -93,10 +123,192 @@ for (const width of [375, 1280, 1920])
       await expect(main.getByText(/eventuell nicht mehr aktuell/)).toBeVisible();
       await expect(main.getByText('8400 an 10025')).toBeVisible();
       await expect(main.getByText('Summe brutto')).toBeVisible();
+      await expect(finish).toBeDisabled();
+      await main.getByText(/eventuell nicht mehr aktuell/).scrollIntoViewIfNeeded();
+      await capture('stale');
       await page.evaluate(() => {
         window.monthView = 'findings';
       });
       await main.getByRole('button', { name: 'Erneut versuchen' }).click();
       await expect(main.getByText('3 Punkte zu klären')).toBeVisible();
+    });
+    test(`@ACCEPT accounting month reversal with an earlier number never edits today's customer account ${role} ${width}`, async ({
+      page,
+    }, info) => {
+      const { main, calls, capture } = await openMonth(page, info);
+      await monthView(page, 'reversal');
+      await main.getByRole('button', { name: 'Nummer ändern' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /früheren Übergabe/ })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(await calls()).toEqual([]);
+      await capture('reversal');
+    });
+    async function openRepair(page: Page, info: TestInfo) {
+      const month = await openMonth(page, info);
+      const dialog = page.getByRole('dialog');
+      const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+      const dismissSaved = async () => {
+        const banner = page.getByRole('alert').filter({ hasText: 'Die Angaben wurden gespeichert.' });
+        await banner.getByRole('button', { name: 'Hinweis schließen' }).click();
+        await expect(banner).toHaveCount(0);
+      };
+      const name = dialog.getByRole('textbox', { name: 'Name für DATEV' });
+      return { ...month, dialog, name, save, dismissSaved };
+    }
+    test(`@ACCEPT accounting month repairs ${role} ${width}`, async ({ page }, info) => {
+      const form = await openRepair(page, info);
+      const { main, capture, assign, answer, dialog, name, save, dismissSaved } = form;
+      await monthView(page, 'characters');
+      await main.getByRole('button', { name: 'Name ändern' }).click();
+      await expect(name).toHaveValue('Müłler');
+      await capture('characters');
+      await name.fill('');
+      await save.click();
+      await expect(name).toHaveAccessibleDescription(/Gib einen Namen ein/);
+      await name.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await monthView(page, 'findings');
+      await assign.press('Enter');
+      const bakery = dialog.getByRole('textbox', { name: /Bäckerei/ });
+      const family = dialog.getByRole('textbox', { name: /Familie/ });
+      await expect(bakery).toBeFocused();
+      await expect(bakery).toHaveValue('10185');
+      await expect(family).toHaveValue('10186');
+      await capture('numbers');
+      await bakery.fill('70000');
+      await family.press('Enter');
+      await expect(bakery).toBeFocused();
+      await expect(bakery).toHaveAccessibleDescription(/10000 bis 69999/);
+      await bakery.fill('10187');
+      const batch = dialog.getByRole('button', { name: '2 Nummern speichern' });
+      await batch.click();
+      await expectHeldWrite(page, 'numbers');
+      await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+      await expect(bakery).toBeDisabled();
+      await answerHeldWrite(page, 'account_number_taken');
+      await expect(bakery).toHaveAccessibleDescription(/schon vergeben/);
+      await expect(family).toHaveAccessibleDescription(/schon vergeben/);
+      await capture('taken');
+      await bakery.fill('10188');
+      await family.fill('10189');
+      await batch.click();
+      await expectHeldWrite(page, 'numbers', 'numbers');
+      await answer('name');
+      await dismissSaved();
+      await expect(dialog).toHaveCount(0);
+      await expect(main.getByRole('button', { name: 'Name kürzen' })).toBeVisible();
+    });
+    test(`@ACCEPT accounting month details ${role} ${width}`, async ({ page }, info) => {
+      const form = await openRepair(page, info);
+      const { main, capture, finish, calls, answer, dialog, name, save, dismissSaved } = form;
+      await monthView(page, 'name');
+      await main.getByRole('button', { name: 'Name kürzen' }).click();
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue(/Wohnungsbaugenossenschaft/);
+      await name.fill('WBG Neuhausen und Umgebung eG');
+      await capture('name');
+      await monthView(page, 'address');
+      await expect(name).toHaveValue('WBG Neuhausen und Umgebung eG');
+      await save.click();
+      await expectHeldWrite(page, 'number');
+      await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+      await answerHeldWrite(page, 'update_failed');
+      await expect(name).toHaveValue('WBG Neuhausen und Umgebung eG');
+      await save.click();
+      await expectHeldWrite(page, 'number', 'number');
+      const saved = await calls();
+      expect(saved[1]).toEqual(saved[0]);
+      expect(saved[1]).toMatchObject({
+        version: 2,
+        details: { name: 'WBG Neuhausen und Umgebung eG', city: 'Kiel', vat_id: 'DE123456789' },
+      });
+      await answer('address');
+      await dismissSaved();
+      await main.getByRole('button', { name: 'Adresse ändern' }).click();
+      const street = dialog.getByRole('textbox', { name: 'Straße und Hausnummer' });
+      await expect(street).toBeFocused();
+      await capture('address');
+      await street.fill('Hafenweg 4');
+      await save.click();
+      await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+      expect((await calls()).at(-1)).toMatchObject({
+        details: { street: 'Hafenweg 4', name: null, vat_id: 'DE123456789' },
+      });
+      await answer('number');
+      await dismissSaved();
+      await main.getByRole('button', { name: 'Nummer ändern' }).click();
+      const number = dialog.getByRole('textbox', { name: 'Debitorennummer' });
+      await expect(number).toBeFocused();
+      await number.fill('100028');
+      await expect(dialog.getByText(/Sprich das vorher/)).toBeVisible();
+      await capture('number');
+      await save.click();
+      await expect(dialog.getByRole('button', { name: 'Speichert…' })).toBeDisabled();
+      expect((await calls()).at(-1)).toMatchObject({ number: '100028', details: null });
+      await answer('ready');
+      await dismissSaved();
+      await expect(dialog).toHaveCount(0);
+      await expect(finish).toBeEnabled();
+    });
+    test(`@ACCEPT accounting month close ${role} ${width}`, async ({ page }, info) => {
+      const { main, capture, assign, finish, calls, answer } = await openMonth(page, info);
+      await monthView(page, 'ready');
+      await finish.click();
+      await expect(finish).toBeDisabled();
+      await answer('ready', 'close_failed');
+      const refused = page
+        .getByRole('alert')
+        .filter({ hasText: /Der Monat konnte nicht abgeschlossen werden/ });
+      await expect(refused).toBeVisible();
+      await refused.getByRole('button', { name: 'Hinweis schließen' }).click();
+      await finish.click();
+      await expect(finish).toBeDisabled();
+      await capture('closing');
+      await answer('findings', 'accounting_export_blocked');
+      await expect(assign).toBeVisible();
+      const blocked = page.getByRole('alert').filter({ hasText: /Inzwischen ist wieder etwas offen/ });
+      await expect(blocked).toBeVisible();
+      await capture('blocked');
+      await blocked.getByRole('button', { name: 'Hinweis schließen' }).click();
+      await monthView(page, 'ready');
+      await finish.click();
+      await expect(finish).toBeDisabled();
+      await answer('changed', 'accounting_export_changed');
+      const changed = page.getByRole('alert').filter({ hasText: /Seit deiner Prüfung/ });
+      await expect(changed).toBeVisible();
+      await capture('changed');
+      await changed.getByRole('button', { name: 'Hinweis schließen' }).click();
+      await finish.click();
+      await expect(finish).toBeDisabled();
+      await answerHeldWrite(page, 'update_failed');
+      await monthView(page, 'empty');
+      await expect(main.getByText(/Es kam keine Antwort.*doppelt abgeschlossen wird nichts/)).toBeVisible();
+      await capture('retry');
+      await finish.click();
+      await expect(finish).toBeDisabled();
+      const attempts = await calls();
+      expect(attempts.at(-1)).toEqual(attempts.at(-2));
+      expect(attempts.at(-1)).toMatchObject({ fingerprint: 'cd'.repeat(32) });
+      expect(attempts.at(-3)).toMatchObject({ fingerprint: 'ab'.repeat(32) });
+      await expectClosedHandover(page);
+    });
+    test(`@ACCEPT first close opens handover ${role} ${width}`, async ({ page }, info) => {
+      const { main, finish, capture } = await openMonth(page, info);
+      await monthView(page, 'ready');
+      await finish.click();
+      await expectHeldWrite(page, 'close');
+      await expectClosedHandover(page);
+      // Returning to the list shows the same saved batch.
+      await page.evaluate(() => {
+        window.monthView = 'list';
+        window.listNavigationContract.commit('/rechnungen/buchhaltung');
+        window.dispatchEvent(new Event('ui-contract:route-refresh'));
+      });
+      const row = main
+        .locator('[data-slot="list-row"]:visible, tbody tr:visible')
+        .filter({ hasText: 'November 2026' });
+      await expect(row).toContainText('Bereit zur Übergabe');
+      await expect(row).toContainText('Übergabe 4');
+      await capture('closed');
     });
   }

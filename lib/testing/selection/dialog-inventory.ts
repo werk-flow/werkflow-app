@@ -40,7 +40,7 @@ export const DIALOG_INVENTORY = {
       { route: '/rechnungen/buchhaltung/[monat]', role: 'admin', opener: 'commercial.handover-reject' },
     ],
   },
-  'components/settings/customer-number-dialog.tsx#CustomerNumberDialog|{title}': {
+  'components/settings/customer-number-dialog.tsx#CustomerNumberForm|{title}': {
     audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
   },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {

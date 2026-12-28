@@ -4,7 +4,7 @@ import { StatusPill } from '@/components/ui/badge';
 import { Marker } from '@/components/ui/marker';
 import { TableCell, TableRow } from '@/components/ui/table';
 import { TextLink } from '@/components/ui/text-link';
-import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
+import { ACCOUNTING_HANDOVER_LABELS, accountingMonthHref } from '@/lib/accounting/months';
 import type { AccountingMonth } from '@/lib/accounting/months-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
@@ -24,7 +24,7 @@ function monthRow(row: AccountingMonth, index: number, rows: AccountingMonth[]) 
   const findings = row.state === 'open' ? row.finding_count : null;
   return {
     key: row.state === 'open' ? row.month : row.export_id,
-    href: `/rechnungen/buchhaltung/${row.month.slice(0, 7)}${row.state === 'open' ? '' : '?stapel=' + row.export_id}`,
+    href: accountingMonthHref(row.month, row.state === 'open' ? undefined : row.export_id),
     month: formatBerlin(row.month, 'monthYear'),
     handover: handoverLabel(row, rows[index + 1]?.month === row.month),
     since: row.state === 'open' ? null : formatGermanDate(row.state_at),

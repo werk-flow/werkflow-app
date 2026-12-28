@@ -21,32 +21,24 @@ const answers = [
   { state: 'accepted' },
   { state: 'rejected', reason: 'Konto falsch' },
 ] as const;
-for (const [role, projectIds] of [
-  ['employee', []],
-  ['employee', [CALLER_ID]],
-  [null, []],
-] as const) {
+async function expectDenied(organizationId = ORGANIZATION_A) {
+  assert.equal(await read(organizationId), 'not_authorized');
+  for (const answer of answers)
+    assert.equal((await recordAccountingAnswer({ ...input, organizationId, ...answer })).success, false);
+}
+for (const projectIds of [[], [CALLER_ID], null]) {
   world.rpc = ({ name }) => {
     assert.equal(name, 'read_work_lead_scope');
-    return { data: { projectIds, jobIds: [] }, error: null };
+    return { data: { projectIds: projectIds ?? [], jobIds: [] }, error: null };
   };
-  signInAs(world, role);
+  signInAs(world, projectIds ? 'employee' : null);
   assert.equal(await refusal(page()), 'redirect:/dashboard');
-  assert.equal(await read(), 'not_authorized');
-  for (const answer of answers)
-    assert.equal((await recordAccountingAnswer({ ...input, ...answer })).success, false);
+  await expectDenied();
 }
 world.callerId = null;
-assert.equal(await read(), 'not_authorized');
-for (const answer of answers)
-  assert.equal((await recordAccountingAnswer({ ...input, ...answer })).success, false);
+await expectDenied();
 signInAs(world, 'admin');
-assert.equal(await read(ORGANIZATION_B), 'not_authorized');
-for (const answer of answers)
-  assert.equal(
-    (await recordAccountingAnswer({ ...input, ...answer, organizationId: ORGANIZATION_B })).success,
-    false,
-  );
+await expectDenied(ORGANIZATION_B);
 for (const value of ['', 'bad', [batch.id, batch.id]]) assert.equal(await refusal(page(value)), 'notFound');
 assert.deepEqual(await recordAccountingAnswer({ ...input, state: 'rejected', reason: ' \t ' }), {
   success: false,
@@ -97,22 +89,10 @@ const row = {
   document_count: 5,
   sum_cents: 136262,
 };
-const old = {
-  ...row,
-  export_id: batch.id,
-  number: 3,
-  state: 'replaced',
-  replaces_number: null,
-  replaces_export_id: null,
-};
-const next = {
-  ...row,
-  export_id: CALLER_ID,
-  number: 7,
-  state: 'draft',
-  replaces_number: 3,
-  replaces_export_id: batch.id,
-};
+const replaced = { ...row, state: 'replaced', replaces_number: null, replaces_export_id: null };
+const old = { ...replaced, export_id: batch.id, number: 3 };
+const replacement = { ...row, state: 'draft', replaces_number: 3, replaces_export_id: batch.id };
+const next = { ...replacement, export_id: CALLER_ID, number: 7 };
 rows = [next, old];
 assert.deepEqual(field(await read(), 'successor'), { id: CALLER_ID, number: 7 });
 assert.equal(world.rpcCalls.at(-1)?.args.p_before, '2026-02-01');

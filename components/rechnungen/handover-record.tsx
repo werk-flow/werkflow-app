@@ -10,7 +10,7 @@ import { TextLink } from '@/components/ui/text-link';
 import { useGroupRead } from '@/hooks/use-group-read';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import type { HandoverRead } from '@/lib/accounting/handover-read';
-import { ACCOUNTING_HANDOVER_LABELS } from '@/lib/accounting/months';
+import { ACCOUNTING_HANDOVER_LABELS, accountingMonthHref } from '@/lib/accounting/months';
 import { formatBerlin, formatGermanDate } from '@/lib/utils';
 import { MONTHS_BACK } from './month-skeleton';
 import { MonthControls, MonthDocuments } from './month-documents';
@@ -97,10 +97,7 @@ function SavedHandover(props: {
   if (batch.canDownload && batch.state !== 'draft' && batch.state !== 'handed_over') menu.push(files.action);
   if (batch.state !== 'handed_over' && answer.canReject) menu.push(answer.reject);
   const related = (link: NonNullable<HandoverRead['successor']>, text: string) => (
-    <TextLink
-      href={`${MONTHS_BACK.href}/${batch.period_from.slice(0, 7)}?stapel=${link.id}`}
-      prefetch={false}
-    >
+    <TextLink href={accountingMonthHref(batch.period_from, link.id)} prefetch={false}>
       {text} Übergabe {link.number}
     </TextLink>
   );

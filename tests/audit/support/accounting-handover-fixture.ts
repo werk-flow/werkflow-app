@@ -13,28 +13,15 @@ export async function prepareAccountingHandover(world: TestWorld): Promise<strin
     throw new Error('The saved handover fixture needs the local stack.');
   const seed = invoiceDeliverySeed(world, 'fresh');
   const { id } = parseDeliverySeed(await surfaceFixture(world, seed.name, seed.create));
-  execFileSync(
-    'docker',
-    [
-      'exec',
-      '-i',
-      'supabase_db_werkflow-app',
-      'psql',
-      '-U',
-      'postgres',
-      '-d',
-      'postgres',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-v',
-      `org=${uuidSchema.parse(world.orgId)}`,
-      '-v',
-      `actor=${uuidSchema.parse(world.users.admin.id)}`,
-      '-v',
-      `invoice=${uuidSchema.parse(id)}`,
-    ],
-    {
-      input: `
+  const psql = ['exec', '-i', 'supabase_db_werkflow-app', 'psql', '-U', 'postgres', '-d', 'postgres'];
+  const variables = [
+    '--set=ON_ERROR_STOP=1',
+    `--set=org=${uuidSchema.parse(world.orgId)}`,
+    `--set=actor=${uuidSchema.parse(world.users.admin.id)}`,
+    `--set=invoice=${uuidSchema.parse(id)}`,
+  ];
+  execFileSync('docker', [...psql, ...variables], {
+    input: `
   begin;
   insert into public.accounting_mapping_versions(organization_id,version,chart,adviser_number,client_number,account_length,
     fiscal_year_start_month,reversal_style,customer_invoices_from,created_by)
@@ -54,7 +41,6 @@ export async function prepareAccountingHandover(world: TestWorld): Promise<strin
   insert into public.accounting_export_events(organization_id,export_id,state,actor_id)
   values(:'org',:'invoice','draft',:'actor'),(:'org',:'invoice','handed_over',:'actor') on conflict do nothing;
   commit;`,
-    },
-  );
+  });
   return id;
 }

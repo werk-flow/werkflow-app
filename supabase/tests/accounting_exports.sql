@@ -102,7 +102,7 @@ $$;
 -- Closes what the preview shows.
 create function pg_temp.close(replaces uuid default null, splits jsonb default '[]',
   day_from date default pg_temp.month_start(), day_to date default pg_temp.month_end()) returns uuid language sql as $$
-  select app_private.close_accounting_export('10670000-0000-4000-8000-000000000002',
+  select public.close_accounting_export('10670000-0000-4000-8000-000000000002',
     '10670000-0000-4000-8000-000000000010', gen_random_uuid(), day_from, day_to,
     shown ->> 'fingerprint', replaces, splits)
   from public.preview_accounting_export('10670000-0000-4000-8000-000000000002',
@@ -350,9 +350,9 @@ begin
     pg_temp.month_start(), pg_temp.month_start() + 366), 'outside_fiscal_year');
 
   shown := public.preview_accounting_export(office, org, pg_temp.month_start(), pg_temp.month_end(), null, splits);
-  batch := app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
+  batch := public.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
     shown ->> 'fingerprint', null, splits);
-  if app_private.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
+  if public.close_accounting_export(office, org, key, pg_temp.month_start(), pg_temp.month_end(),
     shown ->> 'fingerprint', null, splits) is distinct from batch then
     raise exception 'a retried close must answer the first batch';
   end if;
@@ -725,7 +725,7 @@ begin
     $q$select app_private.write_accounting_mapping(%1$L, %2$L, 5, '{}', '[]')$q$,
     $q$select public.save_accounting_partner_account(%1$L, %2$L, null, null, 0, gen_random_uuid(), '{}')$q$,
     $q$select public.preview_accounting_export(%1$L, %2$L, '2026-01-01', '2026-01-31')$q$,
-    $q$select app_private.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
+    $q$select public.close_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '')$q$,
     $q$select app_private.write_accounting_export(%1$L, %2$L, gen_random_uuid(), '2026-01-01', '2026-01-31', '',
       null, null)$q$,
     $q$select public.record_accounting_export_state(%1$L, %2$L, %3$L, gen_random_uuid(), 'handed_over')$q$,
@@ -843,7 +843,7 @@ declare
     '10670000-0000-4000-8000-000000000012', '2037-01-01', '2037-01-31', replaces);
   batch uuid;
 begin
-  batch := app_private.close_accounting_export('10670000-0000-4000-8000-000000000001',
+  batch := public.close_accounting_export('10670000-0000-4000-8000-000000000001',
     '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-01-01', '2037-01-31',
     shown ->> 'fingerprint', replaces);
   if (select count(*) from public.accounting_export_items where export_id = batch) is distinct from bookings::bigint then
@@ -922,7 +922,7 @@ begin
     from app_private.accounting_export_lines(app_private.plan_accounting_export(
       '10670000-0000-4000-8000-000000000012', '2037-02-01', '2037-02-28', null), '[]') line),
     '54 credit {amounts_do_not_add_up}, 179 debit {amounts_do_not_add_up}');
-  perform pg_temp.refused('a batch with it', $q$select app_private.close_accounting_export(
+  perform pg_temp.refused('a batch with it', $q$select public.close_accounting_export(
     '10670000-0000-4000-8000-000000000001', '10670000-0000-4000-8000-000000000012', gen_random_uuid(), '2037-02-01',
     '2037-02-28', '')$q$, 'accounting_export_blocked');
 end $$;
