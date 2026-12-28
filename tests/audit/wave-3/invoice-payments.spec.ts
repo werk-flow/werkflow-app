@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { seedInvoiceChain } from '../../golden/support/db/invoices';
 import { freezeLiveUpdates, realtimeSubscribed } from '../../golden/support/live';
-import { hydratedAndSettled } from '../../golden/support/steps/interaction';
+import { hydrated, hydratedAndSettled, settled } from '../../golden/support/steps/interaction';
 import { expect, test } from '../support/fixtures';
 import { paymentCopy as copy } from '../support/invoice-steps';
 
@@ -40,16 +40,21 @@ test('a wrong receipt stays in the invoice after correction and only settlement 
 
     await expect(main.getByText(copy.noResults)).toBeVisible();
     await phone.goto(list);
+    const invoice = main.getByRole('link', { name: copy.openInvoice });
+    await expect(invoice).toContainText(originalNumber);
     await expect(main.getByRole('button', { name: copy.payment })).toHaveCount(0);
-    await main.getByRole('link', { name: copy.openInvoice }).click();
+    await invoice.click();
     await expect(phone).toHaveURL((url) => url.pathname === '/rechnungen/' + originalId);
-    await hydratedAndSettled(phone);
+    // The frozen phone hydrates without ever joining the realtime channel.
+    await hydrated(phone);
+    await settled(phone);
     await expect(balance).toContainText(copy.open('128,52'));
     await office.setViewportSize({ width: 768, height: 900 });
     await office.goto(list);
 
     await expect(row).toContainText(gross);
     await expect(realtimeSubscribed(office)).toBeAttached();
+    await hydratedAndSettled(office);
   });
   await test.step('A receipt updates both balances with live updates frozen on the phone', async () => {
     await record(phone, '20');
@@ -62,6 +67,7 @@ test('a wrong receipt stays in the invoice after correction and only settlement 
     const dialog = phone.getByRole('dialog', { name: copy.reversal });
     await dialog.getByLabel(copy.reason).fill(copy.mistake);
     await dialog.getByRole('button', { name: copy.undo }).click();
+    await expect(dialog).toHaveCount(0);
     await expect(history).toContainText(copy.mistake);
     await expect(balance).toContainText(copy.open('128,52'));
     await phone.reload();
@@ -70,7 +76,8 @@ test('a wrong receipt stays in the invoice after correction and only settlement 
     await expect(balance).toContainText(copy.open('128,52'));
   });
   await test.step('Correct the amount and settle the rest from the tablet row', async () => {
-    await hydratedAndSettled(phone);
+    await hydrated(phone);
+    await settled(phone);
     await record(phone, '28,52');
     await expect(balance).toContainText(copy.open('100,00'));
     await expect(row).toContainText(remaining);
@@ -78,6 +85,7 @@ test('a wrong receipt stays in the invoice after correction and only settlement 
     const settle = office.getByRole('dialog', { name: copy.payment });
     await expect(settle.getByLabel(copy.amount)).toHaveValue('100,00');
     await settle.getByRole('button', { name: copy.payment }).click();
+    await expect(settle).toHaveCount(0);
     await expect(office.getByRole('main').getByText(copy.noResults)).toBeVisible();
     await expect(row).toHaveCount(0);
     await phone.reload();

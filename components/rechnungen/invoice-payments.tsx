@@ -88,7 +88,8 @@ export function PaymentStep(props: Props) {
 
 export function PaymentFacts({ invoice, payments }: Read) {
   const data = use(payments);
-  const fields = issuedTerms(invoice).filter((field) => field.label !== 'Skonto' || !data?.agreedSkonto);
+  const { shown, stale } = useGroupRead(data, invoice.id);
+  const fields = issuedTerms(invoice).filter((field) => field.label !== 'Skonto' || !shown?.agreedSkonto);
   return (
     <>
       <Section
@@ -96,13 +97,17 @@ export function PaymentFacts({ invoice, payments }: Read) {
         title="Leistung und Zahlung"
         state={{ kind: 'ready', content: <MetadataFacts fields={fields} /> }}
       />
-      {data && (
+      {shown && (
         <Section
           density="fact"
           title="Betrag"
           state={{
             kind: 'ready',
-            content: <MetadataFacts fields={balanceFields(invoice.grossCents, data)} />,
+            content: (
+              <StaleRegion stale={stale.stale} onRetry={stale.onRetry} notice={null}>
+                <MetadataFacts fields={balanceFields(invoice.grossCents, shown)} />
+              </StaleRegion>
+            ),
           }}
         />
       )}

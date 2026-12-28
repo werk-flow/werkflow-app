@@ -914,20 +914,33 @@ test('only a successful delivery promotes payment, including post and a send out
   await expect(nextStepPanel(page)).toContainText('Per E-Mail senden');
 });
 
-test('the last read keeps the history during failure but claims no balance until retry', async ({ page }) => {
+test('a failed refresh keeps payment history and balance stale with one retry and no payment action', async ({
+  page,
+}) => {
   await openContractFixture(page, 'invoice-record-payment-error', { heading: 'RE-2037' });
+  const balance = page.getByRole('region', { name: 'Betrag', exact: true });
+  const terms = page.getByRole('region', { name: 'Leistung und Zahlung' });
   await expect(visibleText(page, 'Zahlungen konnten nicht geladen werden')).toBeVisible();
+  await expect(balance).toHaveCount(0);
+  await expect(terms).toContainText('Skonto');
   await expect(paymentButton(page)).toHaveCount(0);
   await page.evaluate(() => window.uiContractPaymentRefresh('partial'));
   await expect(nextStepPanel(page)).toContainText('Noch 293,72 € offen');
+  await expect(balance).toContainText('Bezahlt100,00 €Offen293,72 €');
+  await expect(balance).toContainText('Skonto2 % bis 27.11.2037');
+  const lastBalance = await balance.innerText();
   await page.evaluate(() => window.uiContractPaymentRefresh('payment-error'));
   const stale = page.getByRole('main').locator('[data-stale]');
-  await expect(stale).toContainText('erfasst von Mara Muster');
+  await expect(stale.filter({ hasText: 'erfasst von Mara Muster' })).toBeVisible();
+  await expect(balance).toHaveText(lastBalance, { useInnerText: true });
+  await expect(balance.locator('[data-stale]')).toContainText('Offen293,72 €');
+  await expect(terms).not.toContainText('Skonto');
   await expect(paymentButton(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toHaveCount(1);
   await stale.getByRole('button', { name: 'Erneut versuchen' }).click();
   await page.evaluate(() => window.uiContractPaymentRefresh('paid'));
   await expect(stale).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Betrag', exact: true })).toContainText('Offen0,00 €');
+  await expect(balance).toContainText('Offen0,00 €');
   await expect(paymentButton(page)).toHaveCount(0);
 });
 
