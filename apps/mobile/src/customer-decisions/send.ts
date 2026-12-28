@@ -2,6 +2,7 @@ import { WORK_ARTIFACT_CUSTOMER_DECISION_KIND } from '@werkflow/contracts/custom
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { jobPhotoUploadTicketSchema, uploadStateSchema } from '@werkflow/contracts/uploads';
 import { isForbidden, type Answer, type createFieldSyncClient } from '@/api/field-sync-client';
+import { canCompare } from '@/customer-decisions/rules';
 import type { Delivery, DeliveryStore } from '@/customer-decisions/delivery-store';
 import type { OperationAnswer } from '@/operations/operation-store';
 import { answerOf, postOperation } from '@/operations/operations';
@@ -100,6 +101,15 @@ async function sendDecision(client: Client, binding: Binding, owner: Owner, deli
     mayDispatch,
   );
   if (typeof answer === 'string') return;
+  // Only this operation's own receipt can end the wait and authorize disposal of its ink.
+  if (answer.wholeRequest && canCompare(answer.code)) return;
+  if (
+    answer.means === 'refused' &&
+    ((answer.outcome === 'conflict' &&
+      (answer.code === 'office_changed' || answer.code === 'version_conflict')) ||
+      (answer.outcome === 'rejected' && answer.code === 'idempotency_conflict'))
+  )
+    return stop(answer.code, true);
   if (answer.means !== 'done') return refused(answer);
   await advance('accepted');
 }

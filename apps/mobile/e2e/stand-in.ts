@@ -149,6 +149,7 @@ const FIELD_SYNC_PATHS: readonly string[] = [
 ];
 
 /** `/api/field-sync/v1/jobs/<id>` and the documents below it. */
+const ARTIFACT_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)\/artifacts\/([^/]+)$/;
 const JOB_PATH = /^\/api\/field-sync\/v1\/jobs\/([^/]+)(\/documents)?$/;
 /** `/api/field-sync/v1/uploads` and one photo below it. */
 const UPLOAD_PATH = /^\/api\/field-sync\/v1\/uploads(?:\/([^/]+))?$/;
@@ -233,7 +234,7 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
   }
   /** What the redirect did: how often it was sent, and how many requests followed it. */
   const redirects = { sent: 0, followed: 0 };
-  let changeRevision = false;
+  let changeRevision: boolean | 'void' = false;
   let connected = false;
   /** Whether the server refuses each new time, as in a closed period, and each new booking of material. */
   let refuses = false;
@@ -338,6 +339,11 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (path === MATERIAL_RECENT_PATH) return json(response, 200, material.recent());
       if (path === MATERIAL_SEARCH_PATH)
         return json(response, 200, material.search(searchParams.get('q') ?? ''));
+      const [, job, artifact] = ARTIFACT_PATH.exec(path) ?? [];
+      if (job && artifact) {
+        const result = reports.current(job, artifact);
+        return json(response, 'code' in result ? (result.code === 'forbidden' ? 403 : 409) : 200, result);
+      }
       if (path === '/api/field-sync/v1/uploads/discard-signature' && request.method === 'POST') {
         const answer = reports.discardSignature(await bodyOf(request));
         const status =
@@ -406,7 +412,12 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       );
     });
     const answered = async (): Promise<void> => {
-      if (FIELD_SYNC_PATHS.includes(pathname) || JOB_PATH.test(pathname) || UPLOAD_PATH.test(pathname))
+      if (
+        FIELD_SYNC_PATHS.includes(pathname) ||
+        ARTIFACT_PATH.test(pathname) ||
+        JOB_PATH.test(pathname) ||
+        UPLOAD_PATH.test(pathname)
+      )
         return answer(url, request, response);
       const [, owner, documentId] = STORAGE_PATH.exec(pathname) ?? [];
       if (owner && documentId) {
@@ -430,7 +441,10 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
       if (pathname === '/stand-in/redirects') return json(response, 200, redirects);
       if (pathname === '/stand-in/network') {
         connected = searchParams.get('connected') === 'true';
-        changeRevision = searchParams.get('changeRevision') === 'true';
+        changeRevision =
+          searchParams.get('changeRevision') === 'void'
+            ? 'void'
+            : searchParams.get('changeRevision') === 'true';
         if (searchParams.get('changeTravel') === 'true') latest?.corrections.changeTravel();
         refuses = searchParams.get('refuses') === 'true';
         outdated = searchParams.get('outdated') === 'true';

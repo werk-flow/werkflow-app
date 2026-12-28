@@ -1,3 +1,6 @@
+// check:changed scans apps/mobile/src/comparison-messages.ts
+// check:changed scans components/auftraege/artifacts/use-work-artifact-customer-actions.ts
+// check:changed scans lib/field-sync/refusal-copy.ts
 // check:changed scans apps/mobile/src/outcome-messages.ts
 // check:changed scans components/auftraege/lifecycle/*.tsx
 // check:changed scans apps/mobile/src/{clock-messages,messages,photos/photo-messages}.ts
@@ -171,4 +174,45 @@ describe('how a visit ended', () => {
     expect(PHONES_OWN.filter((start) => !phone.some((words) => words.startsWith(start)))).toEqual([]);
     expect([...web].filter(isOwn)).toEqual([]);
   });
+});
+
+test('the comparison reuses the web decision notice and names phone-only wording', () => {
+  const PHONES_OWN = [
+    'Versionen vergleichen',
+    'Unterschriebene Version',
+    'Beantwortete Version',
+    'Nein',
+    'Die Kundenentscheidung konnte nicht gelöscht werden.',
+    'Aktuelle Version',
+    'Keine Angabe',
+    'Foto ersetzt',
+    'Foto entfernt',
+    'Foto hinzugefügt',
+    'Anhänge',
+    'Die aktuelle Version konnte nicht geladen werden.',
+    'Für den Vergleich brauchst du Netz.',
+    'Das Büro hat den Arbeitsnachweis für ungültig erklärt.',
+    'Die Version ist unverändert.',
+    'Die Angaben in beiden Versionen sind gleich.',
+    'Dem Büro überlassen',
+    'Kundenentscheidung auf diesem Gerät löschen?',
+    'Die bisherige Antwort und die Unterschrift',
+    'Für die aktuelle Version brauchst du',
+    'Ohne Antwort zurück',
+    'Die neuen Eingaben gehen verloren.',
+    'Version',
+  ];
+  const web = new Set([
+    ...sourceWords('components/auftraege/artifacts/use-work-artifact-customer-actions.ts'),
+    ...sourceWords('lib/field-sync/refusal-copy.ts'),
+  ]);
+  const phone = germanSourceWords('apps/mobile/src/comparison-messages.ts');
+  const matches = (words: string, start: string) =>
+    start === 'Version' ? words === start : words.startsWith(start);
+  expect(
+    phone.filter((words) => !web.has(words) && !PHONES_OWN.some((start) => matches(words, start))),
+  ).toEqual([]);
+  expect(
+    PHONES_OWN.filter((start) => !phone.some((words) => matches(words, start) && !web.has(words))),
+  ).toEqual([]);
 });

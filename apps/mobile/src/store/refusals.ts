@@ -113,6 +113,13 @@ export function createRefusals(parts: DatabaseParts, transact: typeof inTransact
                 continue;
               }
               if ('decisionId' in refusal) {
+                if (refusal.reason === NO_ACCESS)
+                  await database.run(
+                    `UPDATE reports SET reason='forbidden', since=?1
+                    WHERE user_id=?2 AND organization_id=?3 AND state='stopped' AND report_id IN
+                    (SELECT report_id FROM customer_decisions WHERE user_id=?2 AND organization_id=?3 AND operation_id=?4 AND lost_at IS NULL)`,
+                    [refusal.since, userId, refusal.organizationId, refusal.decisionId],
+                  );
                 await database.run(
                   `UPDATE customer_decisions SET progress=?1, lost_at=CASE WHEN ?1='forbidden' THEN ?2 END
                    WHERE operation_id=?3 AND user_id=?4 AND organization_id=?5 AND lost_at IS NULL`,

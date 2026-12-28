@@ -1,3 +1,5 @@
+import { CompareButton } from '@/components/compare-button';
+import { canCompare } from '@/customer-decisions/rules';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { STORAGE_FAILED } from '@/clock-messages';
@@ -38,6 +40,7 @@ export function WaitingDecision({
       <Text weight="medium">{titleOf(title)}</Text>
       <Text>{decisionLine(answer)}</Text>
       <Text tone={stopped ? 'danger' : 'quiet'}>{canResend ? RENEW_HINT : (stopped ?? WAITING_HERE)}</Text>
+      {canCompare(decision.refusal) && <CompareButton reportId={reportId} title={titleOf(title)} />}
       {state === 'failed' && canResend && <Banner tone="error" message={STORAGE_FAILED} />}
       {canResend && (
         <Button

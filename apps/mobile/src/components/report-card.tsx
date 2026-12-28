@@ -1,3 +1,4 @@
+import { CompareButton, draftConflict } from '@/components/compare-button';
 import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -113,6 +114,9 @@ export function ReportCard({
       <ReportPhotos photos={photos} parent={report.state} editable={steps.edit} />
       {failed && <Banner tone="error" message={STORAGE_FAILED} />}
       <View style={styles.actions}>
+        {draftConflict(report) && (
+          <CompareButton reportId={reportId} title={titleOf(form?.texts.title ?? '')} />
+        )}
         {renew && <Button variant="outline" label={REOPEN} busy={busy} onPress={() => void reopen()} />}
         {steps.edit && <Button variant="outline" label={EDIT} busy={busy} onPress={() => void run(open)} />}
         {steps.send === 'now' && (

@@ -1,13 +1,26 @@
 import { customerDecisionFieldsSchema } from '@werkflow/contracts/customer-decision';
-import { isUuid } from '@werkflow/contracts/uuid';
+import { fieldArtifactSchema, type FieldArtifact } from '@werkflow/contracts/field-artifact';
+import { uuidSchema, isUuid } from '@werkflow/contracts/uuid';
 import {
   workArtifactDraftSchema,
   type WorkArtifactDraftInput,
 } from '@werkflow/contracts/work-artifact-draft';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
-import { DECISION_SINCE, READY_DECISIONS, decisionRefusal } from '@/customer-decisions/delivery-store';
-import { decisionEdit, draftProgress, signableDraft, type decisionPayload } from '@/customer-decisions/rules';
+import {
+  DECISION_SINCE,
+  READY_DECISIONS,
+  decisionRefusal,
+  refusalCode,
+} from '@/customer-decisions/delivery-store';
+import {
+  canCompare,
+  storableDecision,
+  decisionEdit,
+  draftProgress,
+  signableDraft,
+  type decisionPayload,
+} from '@/customer-decisions/rules';
 import type { OperationAnswer } from '@/operations/operation-store';
 import type { StoredReport } from '@/reports/report-store';
 import type { Owner } from '@/store/day-store';
@@ -16,8 +29,8 @@ import { inTransaction, type Database, type DeviceStore } from '@/store/device-s
 
 export type HasPhotoFiles = (photos: StoredReport['photos']) => Promise<boolean>;
 
-export type Capture = {
-  draft: WorkArtifactDraftInput;
+export type Capture<T = WorkArtifactDraftInput> = {
+  draft: T;
   changedAt: string;
   draftOperationId: string;
   wording: string;
@@ -68,7 +81,7 @@ export async function waitingDecisions(db: Database, owner: Owner) {
   return rows.map(({ since, deliverable, progress, lost_at, ...summary }) => ({
     ...summary,
     // Losing membership stamps lost_at without changing the last delivery step.
-    refusal: lost_at !== null ? NO_ACCESS : deliverable ? null : decisionRefusal.parse(progress),
+    refusal: lost_at !== null ? NO_ACCESS : deliverable ? null : decisionRefusal.parse(refusalCode(progress)),
     canResend: deliveryWindow({ since, deliverable }).canResend,
   }));
 }
@@ -86,7 +99,7 @@ async function pending(database: Database, owner: Owner, id: string) {
   return {
     operationId: row.operation_id,
     revisionId: row.revision_id,
-    progress: row.progress,
+    progress: refusalCode(row.progress),
     edit: decisionEdit(row.progress, row.lost_at !== null),
     ...deliveryWindow(row),
   };
@@ -101,21 +114,22 @@ export async function renewDecision(db: Database, owner: Owner, id: string) {
   ]);
 }
 
-async function freeze(database: Database, owner: Owner, capture: Capture) {
+async function freeze(
+  database: Database,
+  owner: Owner,
+  jobId: string,
+  capture: Capture<WorkArtifactDraftInput | FieldArtifact>,
+  progress: 'local' | 'draft_accepted',
+) {
   const { draft, draftOperationId, changedAt, wording, operationId, capturedAt, payload, png } = capture;
-  await database.run(`UPDATE reports SET state='ready', since=? WHERE ${MINE} AND state='draft'`, [
-    capturedAt,
-    ...key(owner, draft.artifactId),
-  ]);
-  if (!(await database.first('SELECT 1 WHERE changes()=1'))) throw new Error('Report unavailable');
   await database.run(
     `INSERT INTO customer_decisions
      (user_id, organization_id, report_id, job_id, revision_id, draft_operation_id, changed_at,
       draft, wording, operation_id, captured_at, payload, png, progress)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 'local')`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?)`,
     [
       ...key(owner, draft.artifactId),
-      draft.jobId,
+      jobId,
       draft.revisionId,
       draftOperationId,
       changedAt,
@@ -125,16 +139,98 @@ async function freeze(database: Database, owner: Owner, capture: Capture) {
       capturedAt,
       JSON.stringify(payload),
       png ?? '',
+      progress,
     ],
   );
 }
+
+const conflictRow = z.object({
+  operation_id: uuidSchema,
+  revision_id: uuidSchema,
+  job_id: uuidSchema,
+  progress: z.string(),
+  reason: z.string().nullable(),
+  draft: z.string(),
+  payload: z.string(),
+});
+
+async function conflict(db: Database, owner: Owner, id: string) {
+  const row = conflictRow.nullable().parse(
+    await db.first(
+      `SELECT operation_id, revision_id, job_id, progress, reason, draft, payload
+     FROM customer_decisions LEFT JOIN reports USING (user_id,organization_id,job_id,report_id)
+     WHERE ${MINE} AND lost_at IS NULL`,
+      key(owner, id),
+    ),
+  );
+  if (!row) return null;
+  const stoppedDraft = row.progress === 'draft_conflict';
+  const code = stoppedDraft ? row.reason : refusalCode(row.progress);
+  if (!canCompare(code)) return null;
+  const draft = z.union([workArtifactDraftSchema, fieldArtifactSchema]).parse(JSON.parse(row.draft));
+  const answer = storableDecision.parse(JSON.parse(row.payload));
+  if (
+    draft.artifactId !== id ||
+    answer.artifactId !== id ||
+    draft.revisionId !== row.revision_id ||
+    answer.revisionId !== row.revision_id ||
+    answer.recorderId !== owner.userId ||
+    ('authorId' in draft &&
+      (draft.authorId !== owner.userId ||
+        draft.jobId !== row.job_id ||
+        draft.visibility !== 'customer_facing'))
+  )
+    return null;
+  return {
+    draft,
+    operationId: row.operation_id,
+    jobId: row.job_id,
+    stoppedDraft,
+    signed: !!answer.signature,
+    documentId: !stoppedDraft && code !== row.progress ? answer.signature?.documentId : undefined,
+  };
+}
+
+type Conflict = NonNullable<Awaited<ReturnType<typeof conflict>>>;
 
 /** Reads again under the write lock. A photo can change without changing the report's timestamp. */
 export function createDecisionStore(
   device: DeviceStore,
   readReports: (database: Database, owner: Owner) => Promise<StoredReport[]>,
+  forget: (db: Database, id: string) => Promise<void>,
 ) {
   return {
+    conflict: (owner: Owner, id: string) => device.useAfterRefusals((db) => conflict(db, owner, id)),
+    denied: (owner: Owner, decisionId: string) =>
+      device.rememberRefusal({ ...owner, decisionId, reason: NO_ACCESS, since: new Date().toISOString() }),
+    settle: (owner: Owner, prior: Conflict, next: Capture<FieldArtifact> | null, current: () => boolean) =>
+      device.useAfterRefusals((db) =>
+        inTransaction(db, async () => {
+          const id = prior.draft.artifactId;
+          const held = await conflict(db, owner, id);
+          if (!held || JSON.stringify(held) !== JSON.stringify(prior) || !current())
+            throw new Error('Decision changed');
+          if (held.stoppedDraft) await forget(db, id);
+          // The visit's prerequisite is this row. It disappears or changes hands in this transaction.
+          await db.run(`DELETE FROM customer_decisions WHERE ${MINE} AND operation_id=?`, [
+            ...key(owner, id),
+            held.operationId,
+          ]);
+          if (next) {
+            if (
+              next.draft.artifactId !== id ||
+              next.draft.revisionId === held.draft.revisionId ||
+              next.draft.decision !== null ||
+              next.payload.revisionId !== next.draft.revisionId ||
+              next.payload.artifactId !== id ||
+              next.payload.recorderId !== owner.userId
+            )
+              throw new Error('Wrong revision');
+            await freeze(db, owner, held.jobId, next, 'draft_accepted');
+          }
+          if (!current()) throw new Error('Session ended');
+        }),
+      ),
     status: (owner: Owner, id: string) => device.useAfterRefusals((db) => pending(db, owner, id)),
     save: (owner: Owner, capture: Capture, current: () => boolean, hasFiles: HasPhotoFiles) =>
       device.useAfterRefusals((db) =>
@@ -148,7 +244,12 @@ export function createDecisionStore(
             !(await hasFiles(report.photos))
           )
             throw new Error('Preview changed');
-          await freeze(db, owner, capture);
+          await db.run(`UPDATE reports SET state='ready', since=? WHERE ${MINE} AND state='draft'`, [
+            capture.capturedAt,
+            ...key(owner, draft.artifactId),
+          ]);
+          if (!(await db.first('SELECT 1 WHERE changes()=1'))) throw new Error('Report unavailable');
+          await freeze(db, owner, draft.jobId, capture, 'local');
           if (!current()) throw new Error('Preview ended');
         }),
       ),

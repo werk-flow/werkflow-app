@@ -459,11 +459,20 @@ export function createReports({
     start,
     decisions: createDecisions(
       session,
+      client,
       store,
       photos.hasFiles,
       createId,
       (report) => !!writing || !!importOf(report) || deleted.has(report.reportId),
-      refresh,
+      async (resolution) => {
+        if (resolution) {
+          const { reportId, replacement } = resolution;
+          const arrived = state.arrived.filter((item) => item.reportId !== reportId);
+          if (replacement) arrived.push({ reportId, ...replacement });
+          set({ arrived });
+        }
+        await refresh();
+      },
       send,
     ),
     /**

@@ -21,6 +21,7 @@ const arrived = {
   decisions: 1,
   photos: 0,
   changed: 0,
+  signedChanges: 0,
   jpeg: true,
 };
 

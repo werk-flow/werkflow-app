@@ -1,3 +1,4 @@
+import { CANCEL_REVIEW, EXIT_CONFIRM } from '@/comparison-messages';
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +10,7 @@ import { confirmDeletion } from '@/components/questions';
 import { Button } from '@/components/ui/button';
 import { SignaturePad, type PadHandle } from '@/components/ui/signature-pad';
 import { Heading, Text } from '@/components/ui/text';
-import type { CustomerPreview } from '@/customer-decisions/decisions';
+import type { Review } from '@/customer-decisions/decisions';
 import { completeDrawing, type CustomerAnswer } from '@/customer-decisions/rules';
 import {
   BACK,
@@ -40,31 +41,38 @@ type Step =
 /** The customer sees neither the worker's navigation nor the app's notices. */
 export function CustomerReview({
   preview,
+  unavailable = false,
   back,
   close,
 }: {
-  preview: CustomerPreview;
+  preview: Review;
+  unavailable?: boolean;
   back: () => void;
   close: () => void;
 }) {
   useCustomerView(preview.current);
   const [step, setStep] = useState<Step>({ kind: 'review' });
+  const fresh = 'revisionNumber' in preview.draft;
   const dirty = useRef(false);
   const working = useRef(false);
   const leave = async () => {
     if (working.current) return;
-    if (step.kind === 'saved') return close();
+    if (unavailable || step.kind === 'saved') return close();
     working.current = true;
-    if (!dirty.current || (await confirmDeletion(LEAVE_QUESTION))) back();
+    if (
+      !dirty.current ||
+      (await confirmDeletion(fresh ? { ...LEAVE_QUESTION, message: EXIT_CONFIRM } : LEAVE_QUESTION))
+    )
+      back();
     working.current = false;
   };
   return (
     <Modal presentationStyle="fullScreen" onRequestClose={() => void leave()}>
       <View accessibilityViewIsModal className="bg-background" style={styles.full}>
         <SafeAreaView style={styles.full}>
-          {step.kind === 'saved' ? (
+          {unavailable || step.kind === 'saved' ? (
             <ScrollView contentContainerStyle={styles.content}>
-              <Heading size="section">{SAVED_HERE}</Heading>
+              <Heading size="section">{step.kind === 'saved' ? SAVED_HERE : REVIEW_CHANGED}</Heading>
               <Text>{RETURN_PHONE}</Text>
               <Button label={FINISHED} onPress={close} />
             </ScrollView>
@@ -82,7 +90,7 @@ export function CustomerReview({
                   setStep({ kind: 'answer', answer, draw });
                 }}
               />
-              <Button variant="quiet" label={LEAVE} onPress={() => void leave()} />
+              <Button variant="quiet" label={fresh ? CANCEL_REVIEW : LEAVE} onPress={() => void leave()} />
             </FormScroll>
           ) : (
             <SaveAnswer
@@ -108,7 +116,7 @@ function SaveAnswer({
   leave,
   saved,
 }: {
-  preview: CustomerPreview;
+  preview: Review;
   answer: CustomerAnswer;
   draw: boolean;
   working: { current: boolean };
@@ -121,7 +129,7 @@ function SaveAnswer({
   const [png, setPng] = useState<Uint8Array | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const captured = useRef<ReturnType<CustomerPreview['capture']>>(null);
+  const captured = useRef<ReturnType<Review['capture']>>(null);
   const ready = !draw || png !== null;
   const { name, role, relationship } = answer.signer;
 
@@ -181,7 +189,12 @@ function SaveAnswer({
         {ink && failure !== SAVE_FAILED && failure !== REVIEW_CHANGED && (
           <Button label={CLEAR} variant="outline" busy={busy} onPress={clear} />
         )}
-        <Button label={BACK} variant="quiet" busy={busy} onPress={leave} />
+        <Button
+          label={'revisionNumber' in preview.draft ? CANCEL_REVIEW : BACK}
+          variant="quiet"
+          busy={busy}
+          onPress={leave}
+        />
       </ScrollView>
     </>
   );

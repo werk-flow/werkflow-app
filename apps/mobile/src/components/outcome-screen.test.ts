@@ -769,3 +769,31 @@ test('a refused picture requires confirmation for the displayed decision, and a 
   await quiet();
   expect(reopen).toHaveBeenCalledWith(id, capture.operationId);
 });
+
+for (const step of ['draft', 'ticket'] as const)
+  test(`both the report and waiting visit offer comparison after a ${step} conflict`, async () => {
+    const { ReportPage } = await import('./report-page');
+    const { id, wire, reports, report, visitOutcomes } = await waitingDecision();
+    if (step === 'ticket') wire.changeRevision = true;
+    else
+      wire.intercept = ({ step, operation }, deliver) => {
+        if (step === 'draft') {
+          deliver();
+          return Response.json({
+            results: [{ operationId: operation?.operationId, outcome: 'conflict', code: 'version_conflict' }],
+          });
+        }
+      };
+    await reports.send();
+    await report();
+    reportState = reports.state();
+    row = visitOutcomes.state().outcomes?.[0] ?? null;
+    const page = renderToStaticMarkup(
+      createElement(ReportPage, { jobId, reports: reportState.reports ?? [] }),
+    );
+    expect(page).toContain('Versionen vergleichen');
+    buttons.clear();
+    expect(renderToStaticMarkup(createElement(Visit))).toContain('Versionen vergleichen');
+    tap('Versionen vergleichen');
+    expect(navigation).toHaveBeenCalledWith('/einsatz/vergleich/' + id);
+  });

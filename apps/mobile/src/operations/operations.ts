@@ -60,7 +60,7 @@ export async function postOperation(
   owner: Owner,
   operation: Omit<StoredOperation, 'state'>,
   mayDispatch?: () => Promise<boolean>,
-): Promise<OperationAnswer | 'stop' | 'skip'> {
+): Promise<(OperationAnswer & { wholeRequest?: true }) | 'stop' | 'skip'> {
   const { operationId, kind, capturedAt, payload } = operation;
   const envelope = {
     operationId,
@@ -88,7 +88,8 @@ export async function postOperation(
   if (answer.kind === 'refused' && answer.verdict.code === 'forbidden') return 'stop';
   const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
   if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return 'skip';
-  return answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
+  if (answer.kind === 'ok') return answerOf(verdict, 200);
+  return { ...answerOf(verdict, answer.status), wholeRequest: true };
 }
 
 /**
