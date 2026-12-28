@@ -1,5 +1,5 @@
 import { layoutFindings } from '@/lib/testing/drift/layout-measure';
-import { arrangementAt, LAYOUTS } from '@/lib/testing/drift/layouts';
+import { arrangementAt, LAYOUTS, readLayout } from '@/lib/testing/drift/layouts';
 import { inScope } from '@/lib/testing/drift/patterns';
 import { frameBreaches } from '@/lib/testing/skeleton-geometry/geometry';
 import {
@@ -38,7 +38,7 @@ for (const width of [375, 1280, 1920] as const) {
     await expect(page.getByRole('link', { name: 'Ansehen' })).toHaveAttribute('href', /eingang\/.*2$/);
     await expect(page.getByRole('main').getByText(/Skonto bis .* eingetragen/)).toBeVisible();
     await expect(page.getByRole('main').getByText('Kupferrohr')).toBeVisible();
-    const layout = LAYOUTS['admin-eingangsrechnung'];
+    const layout = readLayout(LAYOUTS['admin-eingangsrechnung']);
     expect(
       await inScope(page, 'main', async () =>
         layoutFindings(page, {

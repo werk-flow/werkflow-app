@@ -101,6 +101,29 @@ test('loading geometry ignores the number of loaded list rows', async ({ page })
   await stopSkeletonGeometry(page);
 });
 
+test('the facts track takes its height from the rows beside it, but keeps its place and width', async ({
+  page,
+}) => {
+  await page.setContent(`<main><div data-page-body style="height:300px"><p>Eingang</p><div class="@container/detail">
+    <section style="display:grid;grid-template-columns:200px 1fr">
+      <div class="record-track">Rechnungsdaten</div>
+      <article><div data-slot="list-row" style="height:40px">Hochgeladen</div></article>
+    </section>
+  </div></div></main>`);
+  await startSkeletonGeometry(page);
+  const before = await readSkeletonGeometry(page);
+  const main = page.getByRole('main');
+  await main.locator('[data-slot="list-row"]').evaluate((element) => {
+    element.style.height = '80px';
+  });
+  expect(frameBreaches(before, await readSkeletonGeometry(page))).toEqual([]);
+  await main.locator('section').evaluate((element) => {
+    element.style.gridTemplateColumns = '240px 1fr';
+  });
+  expect(frameBreaches(before, await readSkeletonGeometry(page))).toContain('detail:0:0');
+  await stopSkeletonGeometry(page);
+});
+
 test('held route requests complete before their interceptor is removed', async ({ page }) => {
   const { createServer } = await import('node:http');
   const { Interception } = await import('../audit/support/acceptance-interception');

@@ -106,6 +106,9 @@ async function installFrameReader(page: Page): Promise<void> {
           if (!visible(column)) return;
           const key = `detail:${index}:${at}`;
           contentPart(key, column);
+          // The facts track stretches to its grid, so the rows beside it set its height.
+          if (column.matches('.record-track') && grid.querySelector('table, [data-slot="list-row"]'))
+            rowCountDependentParts.push(key);
           detailColumns.set(column, key);
         });
       });
