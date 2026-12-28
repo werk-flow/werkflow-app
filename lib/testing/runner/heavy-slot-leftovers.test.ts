@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeF
 import { join, resolve } from 'node:path';
 import { isAlive } from '../notified-run';
 import { groupExists } from '../local-stack/test-session';
+import { workspaceTestLockPath } from './workspace-test-lock';
 import { hasFlock, tryFlock } from './heavy-slot';
 import {
   endAll,
@@ -60,9 +61,14 @@ if (hasFlock()) {
 
   // Run each launcher in a disposable tree. A planted test and a stand-in Next process
   // both hold a socket open so only a signal ends them.
-  test.each(['run-unit-tests', 'build'])(
-    'after SIGKILL on %s alone its command ends before the slot frees',
-    async (launcher) => {
+  test.each([
+    ['run-unit-tests', 'during'],
+    ['build', 'during'],
+    ['run-unit-tests', 'after'],
+    ['build', 'after'],
+  ] as const)(
+    'after SIGKILL on %s alone %s registration its command ends before the slot frees',
+    async (launcher, when) => {
       const directory = slotDirectory();
       const probe = `require('node:net').createServer().listen(0, '127.0.0.1', () => console.info('ready ' + process.pid + ' now'));`;
       const script = `scripts/${launcher}.ts`;
@@ -88,16 +94,29 @@ if (hasFlock()) {
         directory,
         `
         const { mock } = await import('bun:test');
+        if ('${when}' === 'during') {
+          const fs = await import('node:fs');
+          const write = fs.writeFileSync;
+          mock.module('node:fs', () => ({ ...fs, writeFileSync(path, ...args) {
+            if (String(path).startsWith(process.env.WERKFLOW_HEAVY_SLOT_DIR + '/groups-0/')) {
+              fs.writeSync(1, 'registering ' + String(path).split(/[-/]/).pop() + ' now');
+              process.kill(process.pid, 'SIGKILL');
+            }
+            return write(path, ...args);
+          }}));
+        }
         mock.module('./lib/testing/runner/app-port', () => ({ workspacePorts: () => ({}), assertAppPortFree: () => {} }));
         process.env.TMPDIR = process.env.WERKFLOW_HEAVY_SLOT_DIR;
         process.argv = [process.execPath, '${script}'];
         await import(${JSON.stringify(join(directory, script))});`,
       );
-      const pid = Number(/ready (\d+) now/.exec(await printed(run, ' now'))?.[1]);
-      expect(isAlive(pid)).toBe(true);
+      const output = await printed(run, ' now');
+      const pid = Number(/(?:ready|registering) (\d+) now/.exec(output)?.[1]);
       try {
+        expect(pid).toBeGreaterThan(0);
+        if (output.includes('ready')) expect(isAlive(pid)).toBe(true);
         expect(readFileSync(join(directory, 'slot-0'), 'utf8').split('\n')[0]).toBe(String(run.pid));
-        if (launcher === 'run-unit-tests') {
+        if (launcher === 'run-unit-tests' && when === 'after') {
           // A terminal sends Ctrl+C to the foreground process group.
           const groups = execFileSync('ps', ['-o', 'pgid=', '-p', `${run.pid},${pid}`], { encoding: 'utf8' })
             .trim()
@@ -105,9 +124,11 @@ if (hasFlock()) {
           expect(groups).toHaveLength(2);
           expect(groups[0]).toBe(groups[1]);
         }
-        run.kill('SIGKILL');
+        if (output.includes('ready')) run.kill('SIGKILL');
         await waitForFreeSlot(directory);
         expect(isAlive(pid)).toBe(false);
+        expect(output).toContain(when === 'during' ? 'registering' : 'ready');
+        expect(readFileSync(workspaceTestLockPath(directory), 'utf8')).toContain(`"processId":${run.pid}`);
       } finally {
         if (isAlive(pid)) process.kill(pid, 'SIGKILL');
       }

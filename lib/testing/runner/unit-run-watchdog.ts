@@ -1,7 +1,7 @@
 import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
-import { recordInHeavySlot } from '../local-stack/test-session';
+import { runSessionCommand } from '../local-stack/test-session';
 
 // The wall-clock bound of a unit run (scripts/run-unit-tests.ts). Bun's
 // per-test timeout fires on the test process's own event loop, so a test that
@@ -106,29 +106,29 @@ export async function runWatchedUnitTests(
   writeFileSync(progressFile, '');
   const progress = createAppendReader(progressFile);
   const watchdog = createUnitRunWatchdog(deadlines, Date.now(), repositoryRoot, runStartedAt);
-  const child = Bun.spawn([process.execPath, 'test', ...testArguments], {
-    cwd: repositoryRoot,
-    stdio: ['inherit', 'inherit', 'inherit'],
-    env: { ...process.env, [UNIT_PROGRESS_ENVIRONMENT]: progressFile },
-  });
-  // Keep bun test in the foreground group for Ctrl+C. Its slot may signal only this child.
-  const forget = recordInHeavySlot(child.pid, 'process');
-  const verdict: { stopped: string | null } = { stopped: null };
+  const controller = new AbortController();
   // A chain of timeouts, not an interval: the check runs in this process, which no test blocks.
   let watch: ReturnType<typeof setTimeout> | undefined;
   const check = (): void => {
     watchdog.observe(progress.read(), Date.now());
-    verdict.stopped = watchdog.overdue(Date.now());
-    if (verdict.stopped === null) watch = setTimeout(check, WATCH_INTERVAL_MS);
-    else child.kill('SIGKILL');
+    const stopped = watchdog.overdue(Date.now());
+    if (stopped === null) watch = setTimeout(check, WATCH_INTERVAL_MS);
+    else controller.abort(new Error(stopped));
   };
   watch = setTimeout(check, WATCH_INTERVAL_MS);
   try {
-    const exitCode = await child.exited;
-    return { exitCode: verdict.stopped === null ? exitCode : 1, stopped: verdict.stopped };
+    const exitCode = await runSessionCommand([process.execPath, 'test', ...testArguments], {
+      signal: controller.signal,
+      processGroup: 'record-process',
+      cwd: repositoryRoot,
+      env: { ...process.env, [UNIT_PROGRESS_ENVIRONMENT]: progressFile },
+    });
+    return { exitCode, stopped: null };
+  } catch (error) {
+    if (!(error instanceof Error) || error !== controller.signal.reason) throw error;
+    return { exitCode: 1, stopped: error.message };
   } finally {
     clearTimeout(watch);
-    forget();
     progress.close();
     rmSync(folder, { recursive: true, force: true });
   }

@@ -22,6 +22,7 @@ function runNextBuild(buildId: string): Promise<number> {
       ['node', resolve(repositoryRoot, 'node_modules/next/dist/bin/next'), 'build', ...process.argv.slice(2)],
       {
         signal,
+        processGroup: 'record-group',
         cwd: repositoryRoot,
         env: {
           ...process.env,
