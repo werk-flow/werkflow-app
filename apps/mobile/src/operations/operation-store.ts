@@ -1,5 +1,5 @@
-import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
-import { NO_ACCESS } from '@/reports/report-access';
+import { DOCUMENT_REGISTER_KIND, MATERIAL_BOOKING_KIND } from '@werkflow/contracts/operations';
+import { NO_ACCESS } from '@/store/refusals';
 import type { WorkArtifactDraftReference } from '@werkflow/contracts/work-artifact-types';
 import { z } from '@werkflow/contracts/zod';
 import { maySendOperation } from '@/reports/report-send';
@@ -24,7 +24,7 @@ export type OperationAnswer = OperationVerdict & { means: 'done' | 'waiting' | '
 /**
  * What else changes with an answer, in the same transaction. `drop` takes a refused or waiting operation
  * off the phone, because whoever made it keeps the work and makes the operation anew.
- * A returned notification runs only after the transaction commits.
+ * A returned notification drops the operation and runs only after the transaction commits.
  */
 export type AnswerRule = (
   database: Database,
@@ -68,7 +68,7 @@ export function createOperationStore(device: DeviceStore) {
   return {
     /** What `owner` has in the box, in the order it was made. */
     read: ({ userId, organizationId }: Owner): Promise<StoredOperation[]> =>
-      device.use(async (database) =>
+      device.useAfterRefusals(async (database) =>
         rowsSchema
           .parse(
             await database.all(
@@ -89,6 +89,7 @@ export function createOperationStore(device: DeviceStore) {
       operation: StoredOperation,
       answer: OperationAnswer,
       rule: AnswerRule | undefined,
+      onSettled: () => void,
     ): Promise<void> =>
       device
         .use(async (database) => {
@@ -98,7 +99,7 @@ export function createOperationStore(device: DeviceStore) {
             if (typeof wish === 'function') notify = wish;
             const key = [operation.operationId, owner.userId, owner.organizationId];
             const where = 'WHERE operation_id = ? AND user_id = ? AND organization_id = ?';
-            if (answer.means === 'done' || wish === 'drop')
+            if (answer.means === 'done' || wish === 'drop' || notify)
               await database.run(`DELETE FROM operations ${where}`, key);
             else
               await database.run(`UPDATE operations SET state = ?, answer = ? ${where}`, [
@@ -109,8 +110,13 @@ export function createOperationStore(device: DeviceStore) {
           });
           notify?.();
         })
-        .catch(async (error: unknown) => {
-          if (
+        .then(onSettled, async (error: unknown) => {
+          if (operation.kind === MATERIAL_BOOKING_KIND && answer.means === 'refused')
+            await device.rememberRefusal(
+              { ...owner, bookingId: operation.operationId, code: answer.code },
+              onSettled,
+            );
+          else if (
             operation.kind === DOCUMENT_REGISTER_KIND &&
             answer.means === 'refused' &&
             answer.code === NO_ACCESS

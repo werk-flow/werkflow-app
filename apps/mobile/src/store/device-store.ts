@@ -1,4 +1,4 @@
-import { createReportAccess } from '@/reports/report-access';
+import { createRefusals, type Refusal } from '@/store/refusals';
 import type { Binding } from '@/session/session';
 import { createQueue } from '@/store/queue';
 import { z } from '@werkflow/contracts/zod';
@@ -122,6 +122,25 @@ const MIGRATIONS: readonly string[] = [
   ) STRICT;
   ALTER TABLE photos ADD COLUMN report_id TEXT;
   ALTER TABLE photos ADD COLUMN link_id TEXT`,
+  // Material (src/material): the bookings of the person, in the order they were made, and the articles
+  // they used lately. The second is a cache and goes with the packs.
+  `CREATE TABLE material_bookings (
+    position INTEGER PRIMARY KEY AUTOINCREMENT,
+    operation_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    line_id TEXT NOT NULL,
+    booking TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason TEXT
+  ) STRICT;
+  CREATE TABLE material_recent (
+    user_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    articles TEXT NOT NULL,
+    PRIMARY KEY (user_id, organization_id)
+  ) STRICT`,
 ];
 
 /** Stands before a key whose database is not finished yet: it holds nothing that could be lost. */
@@ -180,7 +199,7 @@ async function migrate(database: Database, from: number, migrations: readonly st
  */
 export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS) {
   let opened: Database | null = null;
-  const reports = createReportAccess(parts, inTransaction);
+  const refusals = createRefusals(parts, inTransaction);
   let damaged = false;
   const listeners = new Set<() => void>();
   const discarded = new Set<() => void>();
@@ -252,17 +271,23 @@ export function createDeviceStore(parts: DatabaseParts, migrations = MIGRATIONS)
     await parts.deleteKey();
   }
 
+  const rememberRefusal = (refusal: Refusal, onSettled?: () => void) =>
+    inTurn(async () => {
+      // A locked secure store still leaves the in-memory refusal for this process.
+      await refusals.remember(refusal, onSettled).catch(() => undefined);
+      await run(refusals.apply);
+    });
+
   return {
-    revokeReports: (binding: Pick<Binding, 'userId' | 'organizationId'>, documentId?: string) =>
-      inTurn(async () => {
-        // A locked secure store still leaves the in-memory refusal for this process.
-        await reports.revoke(binding, documentId).catch(() => undefined);
-        await run(reports.apply);
-      }),
-    useReports: <T>(work: (database: Database) => Promise<T>) =>
+    rememberRefusal,
+    revokeReports: (
+      { userId, organizationId }: Pick<Binding, 'userId' | 'organizationId'>,
+      documentId?: string,
+    ) => rememberRefusal({ userId, organizationId, documentId, since: new Date().toISOString() }),
+    useAfterRefusals: <T>(work: (database: Database) => Promise<T>) =>
       inTurn(() =>
         run(async (database) => {
-          await reports.apply(database);
+          await refusals.apply(database);
           return work(database);
         }),
       ),

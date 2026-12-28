@@ -1,6 +1,7 @@
 import { formatInventoryQuantity } from '@werkflow/copy/inventory-units';
 import { WORK_ARTIFACT_KIND_LABELS } from '@werkflow/copy/work-artifacts';
 import type { FieldWorkPack } from '@werkflow/contracts/work-pack';
+import { openMaterialQuantity } from '@werkflow/domain/material-line';
 import { visitTimes } from './heute/visits';
 
 // The German words of an Einsatz. They are the web's, word for word, from its work pack of the same job
@@ -118,6 +119,9 @@ export function materialFacts(line: Item<'materialLines'>): string[] {
   const facts = booked.flatMap(([quantity, word]) =>
     quantity > 0 ? [`${formatInventoryQuantity(quantity, line.unit)} ${word}`] : [],
   );
+  const open = openMaterialQuantity(line);
+  if (open > 0 && line.usedQuantity + line.returnedQuantity > 0)
+    facts.push(`${formatInventoryQuantity(open, line.unit)} noch offen`);
   return [
     ...(line.plannedQuantity > 0
       ? [`Bedarf ${formatInventoryQuantity(line.plannedQuantity, line.unit)}`]

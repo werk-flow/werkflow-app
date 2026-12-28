@@ -10,6 +10,8 @@ import {
 import { COMMON_FIELDS, CUSTOMER_FIELDS, KIND_FIELDS, type ReportField } from '../reports/report-fields';
 import type { ReportForm } from '../reports/report-form';
 import { createReportStore, reportAnswered } from '../reports/report-store';
+import { createRecentStore, type Article } from '../material/articles';
+import { createBookingStore, type NewBooking } from '../material/booking-store';
 import { createDayStore, type Owner } from './day-store';
 import type { DeviceStore } from './device-store';
 import { keptOf } from './fixtures';
@@ -50,7 +52,7 @@ async function writePhotos(device: DeviceStore) {
     const operation = (await operations.read(anna)).at(-1);
     if (!operation) throw new Error('The registration must wait in the box.');
     const outcome = means === 'waiting' ? 'retry' : 'rejected';
-    await operations.settle(anna, operation, { outcome, code, means }, registrationAnswered);
+    await operations.settle(anna, operation, { outcome, code, means }, registrationAnswered, () => undefined);
   };
   const upload = async () => {
     const documentId = await add(anna);
@@ -148,7 +150,8 @@ async function writeReports(device: DeviceStore) {
     if (!(await reports.attach(anna, id, idOf('f6')(index), () => true)))
       throw new Error('The report must lie in the box.');
     const operation = (await operations.read(anna)).at(-1);
-    if (answer && operation) await operations.settle(anna, operation, answer, reportAnswered);
+    if (answer && operation)
+      await operations.settle(anna, operation, answer, reportAnswered, () => undefined);
   }
 
   for (const kind of WORK_ARTIFACT_KINDS) await write(anna, fullForm(kind, index + 1));
@@ -162,7 +165,85 @@ async function writeReports(device: DeviceStore) {
   await write(ben);
 }
 
-export const workWriters = [writePhotos, writeReports];
+const LAGER = { id: idOf('e1')(1), name: 'Hauptlager' };
+const ARTICLES: Article[] = [
+  {
+    id: idOf('e2')(1),
+    itemType: 'material',
+    name: 'Dichtung',
+    unit: 'piece',
+    internalSku: 'DI-1',
+    manufacturer: 'Musterwerk',
+    primaryBarcode: '4000000000006',
+    categoryName: 'Dichtungen',
+    availableQuantity: 12.5,
+    stockByLocation: [{ locationId: LAGER.id, locationName: LAGER.name, quantityOnHand: 12.5 }],
+  },
+  {
+    id: idOf('e2')(2),
+    itemType: 'material',
+    name: 'Rohr',
+    unit: 'meter',
+    internalSku: null,
+    manufacturer: null,
+    primaryBarcode: null,
+    categoryName: null,
+    availableQuantity: 0,
+    stockByLocation: [],
+  },
+];
+
+/** Every action, a booking in every state a phone can stop in, and the articles used lately. */
+async function writeMaterial(device: DeviceStore) {
+  await createDayStore(device).save(keptOf(anna.userId));
+  const bookings = createBookingStore(device);
+  const operations = createOperationStore(device);
+  let index = 0;
+  async function book(owner: Owner, change: Partial<NewBooking> = {}) {
+    const booking: NewBooking = {
+      operationId: idOf('e3')(++index),
+      lineId: idOf('e4')(index),
+      jobId: JOB,
+      jobLabel: 'AUF-42 · Heizung prüfen',
+      action: 'take',
+      newLine: true,
+      itemId: idOf('e2')(1),
+      name: 'Dichtung',
+      unit: 'piece',
+      quantity: 2.5,
+      location: LAGER,
+      note: null,
+      capturedAt: takenAt,
+      ...change,
+    };
+    await bookings.save(owner, booking, null);
+    return booking;
+  }
+  const answer = async (answered: OperationAnswer) => {
+    const operation = (await operations.read(anna)).at(-1);
+    if (!operation) throw new Error('The booking must wait in the box.');
+    await operations.settle(
+      anna,
+      operation,
+      answered,
+      (database, owner, { operationId }, given) => bookings.answered(database, owner, operationId, given),
+      () => undefined,
+    );
+  };
+
+  // The use and the return stand on a take the server has not accepted.
+  const { lineId } = await book(anna, { note: 'Für den Keller' });
+  await book(anna, { lineId, newLine: false, action: 'use', location: null });
+  await book(anna, { lineId, newLine: false, action: 'return' });
+  await book(anna, { newLine: false });
+  await answer({ outcome: 'accepted', code: 'accepted', means: 'done' });
+  await book(anna, { newLine: false });
+  await answer({ outcome: 'conflict', code: 'office_changed', means: 'refused' });
+  await book(ben);
+  await createRecentStore(device).save(anna, { articles: ARTICLES, savedAt: Date.parse(takenAt) });
+}
+
+export const workWriters = [writePhotos, writeReports, writeMaterial];
 
 const reportOf = (photo: object): unknown => ('report_id' in photo ? photo.report_id : null);
 
@@ -171,6 +252,8 @@ export async function expectWork(device: DeviceStore, records: Records, version:
   const { photos = [], operations = [], photo_cleanup: sources = [] } = records;
   // A file from before the reports holds none, and names none at a photo.
   const reports = version >= 5 ? (records.reports ?? []) : [];
+  const bookings = version >= 6 ? (records.material_bookings ?? []) : [];
+  const [recent] = version >= 6 ? (records.material_recent ?? []) : [];
   for (const { userId, organizationId } of [anna, ben]) {
     const own = (row: { user_id: string; organization_id: string }) =>
       row.user_id === userId && row.organization_id === organizationId;
@@ -208,6 +291,16 @@ export async function expectWork(device: DeviceStore, records: Records, version:
           })),
       })),
     );
+    expect(await createBookingStore(device).read({ userId, organizationId })).toEqual<unknown>(
+      bookings.filter(own).map((row) => ({
+        ...row.booking,
+        position: row.position,
+        operationId: row.operation_id,
+        lineId: row.line_id,
+        state: row.state,
+        reason: row.reason,
+      })),
+    );
     expect(await createOperationStore(device).read({ userId, organizationId })).toEqual(
       operations.filter(own).map((row) => ({
         operationId: row.operation_id,
@@ -219,4 +312,7 @@ export async function expectWork(device: DeviceStore, records: Records, version:
     );
   }
   expect(await createPhotoStore(device).pendingSources()).toEqual(sources);
+  expect(await createRecentStore(device).read(anna)).toEqual<unknown>(
+    recent ? { articles: recent.articles, savedAt: recent.saved_at } : null,
+  );
 }

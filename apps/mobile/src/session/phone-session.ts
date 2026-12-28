@@ -1,6 +1,10 @@
 import type { FieldSyncMe } from '@werkflow/contracts/me';
 import type { LiveClockState } from '@werkflow/domain/clock-state';
-import { DOCUMENT_REGISTER_KIND, WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
+import {
+  DOCUMENT_REGISTER_KIND,
+  MATERIAL_BOOKING_KIND,
+  WORK_ARTIFACT_DRAFT_KIND,
+} from '@werkflow/contracts/operations';
 import { randomUUID } from 'expo-crypto';
 import { addNetworkStateListener } from 'expo-network';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -9,6 +13,9 @@ import { createFieldSyncClient, type ChoiceResult } from '@/api/field-sync-clien
 import { createClock, type ClockState } from '@/clock/clock';
 import { EMBEDDED_VARIANT } from '@/embedded-variant';
 import { endAfterQuestion } from '@/heute/time-card';
+import { createRecentStore } from '@/material/articles';
+import { createBookingStore } from '@/material/booking-store';
+import { createMaterial } from '@/material/material';
 import { createOperationStore } from '@/operations/operation-store';
 import { createOperations } from '@/operations/operations';
 import { createLeaving, type LeavingQuestions } from '@/outbox/leaving';
@@ -84,7 +91,7 @@ const clock = createClock({
 const packs = createPacks({
   session,
   request: client.request,
-  store: createPackStore(device),
+  store: createPackStore(device, (ids) => material.counted(ids)),
   day,
   clock,
 });
@@ -97,8 +104,11 @@ const operations = createOperations({
   rules: {
     [DOCUMENT_REGISTER_KIND]: registrationAnswered,
     [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
+    [MATERIAL_BOOKING_KIND]: (...answer) => material.answered(...answer),
   },
-  onDone: () => {
+  onSettled: (operation, answer) => {
+    if (operation.kind === MATERIAL_BOOKING_KIND) material.settled();
+    if (answer.means !== 'done') return;
     void photos.tidy();
     void reports.refresh();
   },
@@ -125,6 +135,16 @@ const reports = createReports({
   createId: randomUUID,
   // The Einsatz lists it, also without signal.
   onArrived: (jobId) => void packs.renew(jobId),
+});
+
+const material = createMaterial({
+  session,
+  request: client.request,
+  store: createBookingStore(device),
+  recents: createRecentStore(device),
+  packs,
+  sendOperations: operations.send,
+  createId: randomUUID,
 });
 
 /** Sends everything that waits on this phone. The unsent time goes first. */
@@ -165,7 +185,7 @@ export const {
 /** Deletes a store nobody can read, and the photos only it named. The rest then reads the new one. */
 export const startNewStore = async (): Promise<void> => {
   await day.startNewStore();
-  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh()]);
+  await Promise.all([unsentTime.refresh(), photos.tidy(), reports.refresh(), material.refresh()]);
 };
 export const { send: sendUnsentTime } = outbox;
 export const { resend: resendUnsentTime, remove: deleteUnsentTime } = unsentTime;
@@ -252,10 +272,20 @@ export function useHeldWork() {
   const [failed, setFailed] = useState(false);
   const retry = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
-    const notice = unsentWork.watch(reports.subscribe, (kinds) => {
-      setFailed(!kinds);
-      if (kinds) setHeld(kinds);
-    });
+    const notice = unsentWork.watch(
+      (look) => {
+        const stopReports = reports.subscribe(look);
+        const stopMaterial = material.subscribe(look);
+        return () => {
+          stopReports();
+          stopMaterial();
+        };
+      },
+      (kinds) => {
+        setFailed(!kinds);
+        if (kinds) setHeld(kinds);
+      },
+    );
     retry.current = notice.retry;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void notice.retry();

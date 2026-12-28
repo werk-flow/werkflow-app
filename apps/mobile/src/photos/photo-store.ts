@@ -1,4 +1,4 @@
-import { NO_ACCESS, refusePhoto } from '@/reports/report-access';
+import { NO_ACCESS, refusePhoto } from '@/store/refusals';
 import { DOCUMENT_REGISTER_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit } from '@werkflow/domain/draft-limits';
@@ -112,7 +112,8 @@ export function createPhotoStore(device: DeviceStore) {
     discard: (source: string) => device.use((database) => schedulePhotoCleanup(database, source)),
     discarded: (source: string) =>
       device.use((database) => database.run('DELETE FROM photo_cleanup WHERE source = ?', [source])),
-    maySend: (owner: Owner, id: string) => device.useReports((database) => maySendPhoto(database, owner, id)),
+    maySend: (owner: Owner, id: string) =>
+      device.useAfterRefusals((database) => maySendPhoto(database, owner, id)),
     /** Remember the original in the same transaction that takes responsibility for the clean copy. */
     add: ({ userId, organizationId }: Owner, photo: NewPhoto, source: string): Promise<boolean> =>
       device.use(async (database) => {
@@ -213,7 +214,7 @@ export function createPhotoStore(device: DeviceStore) {
       ),
     /** Takes a photo out of its report, with its registration, unless the report lies in the box. */
     remove: (owner: Owner, documentId: string): Promise<void> =>
-      device.useReports((database) =>
+      device.useAfterRefusals((database) =>
         inTransaction(database, async () => {
           const mine = [documentId, owner.userId, owner.organizationId, NO_ACCESS];
           await database.run(
@@ -227,7 +228,7 @@ export function createPhotoStore(device: DeviceStore) {
       ),
     /** Lets a photo that stopped go again. It asks the server first where it stands. */
     retry: (owner: Owner, documentId: string): Promise<void> =>
-      device.useReports(async (database) => {
+      device.useAfterRefusals(async (database) => {
         if (!(await maySendPhoto(database, owner, documentId))) throw new Error('Photo held by report');
         await database.run(
           `UPDATE photos SET state='uploading',reason=NULL WHERE ${editable} AND state='stopped' AND reason IS NOT 'file_missing'`,

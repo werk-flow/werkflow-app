@@ -1,5 +1,5 @@
 import { schedulePhotoCleanup } from '@/photos/photo-store';
-import { NO_ACCESS } from '@/reports/report-access';
+import { NO_ACCESS } from '@/store/refusals';
 import { WORK_ARTIFACT_DRAFT_KIND } from '@werkflow/contracts/operations';
 import { z } from '@werkflow/contracts/zod';
 import { isPastUnsentLimit, noAccessTimeOver } from '@werkflow/domain/draft-limits';
@@ -170,14 +170,14 @@ export class ReportUnavailable extends Error {}
 /** The reports on the phone. They are work, not a cache: no wipe names them, and each stays its person's. */
 export function createReportStore(device: DeviceStore) {
   const changing = (work: (database: Database) => Promise<void>): Promise<void> =>
-    device.useReports((database) => inTransaction(database, () => work(database)));
+    device.useAfterRefusals((database) => inTransaction(database, () => work(database)));
 
   return {
     read: (owner: Owner): Promise<StoredReport[]> =>
-      device.useReports((database) => readReports(database, owner)),
+      device.useAfterRefusals((database) => readReports(database, owner)),
     /** An older app may have left more than one claim on Android's single pending result. */
     canRecover: (owner: Owner, id: string) =>
-      device.useReports(async (database) =>
+      device.useAfterRefusals(async (database) =>
         Boolean(
           await database.first(
             `WITH claims AS (SELECT * FROM reports WHERE json_valid(form) AND json_extract(form, '$.picking') = 1)
@@ -256,7 +256,7 @@ export function createReportStore(device: DeviceStore) {
         );
       }),
     stop: (owner: Owner, id: string, reason: string): Promise<void> =>
-      device.useReports((database) => move(database, owner, id, 'stopped', reason)),
+      device.useAfterRefusals((database) => move(database, owner, id, 'stopped', reason)),
     queueSourceCleanup: (sources: readonly string[]) =>
       changing(async (database) => {
         for (const source of sources) await schedulePhotoCleanup(database, source);

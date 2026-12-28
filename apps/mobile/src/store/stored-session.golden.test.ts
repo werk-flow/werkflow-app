@@ -171,6 +171,15 @@ test('lost access that the database could not take yet waits under its golden na
   const [report] = await createReportStore(createDeviceStore(phoneDatabase)).read(owner);
   expect(report).toMatchObject({ state: 'stopped', reason: 'forbidden', since });
   expect(keys.has('report-refusals')).toBe(false);
+
+  // Since material a refused booking stands beside them.
+  const device = createDeviceStore(phoneDatabase);
+  database.phone.meddle = (sql) => {
+    if (sql.startsWith('UPDATE material_bookings')) throw new Error('full');
+  };
+  const refusal = { userId, organizationId, bookingId: 'booking', code: 'office_changed' };
+  await expect(device.rememberRefusal(refusal)).rejects.toThrow('full');
+  expect(keys.get('report-refusals')).toBe(JSON.stringify([refusal]));
 });
 
 // A separate adapter would escape both the SQLite table check and the calls to the two adapters above.

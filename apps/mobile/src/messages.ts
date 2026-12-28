@@ -239,6 +239,14 @@ const WORK: Record<
   time: { name: 'Zeiten', goesByItself: true, stuck: { open: 'die Uhr', alone: TIME_STOPPED } },
   reports: { name: 'Arbeitsnachweise', goesByItself: false },
   photos: { name: 'Fotos', goesByItself: false },
+  material: {
+    name: 'Materialbuchungen',
+    goesByItself: true,
+    stuck: {
+      open: 'den Einsatz',
+      alone: 'Auf diesem Gerät liegen noch Materialbuchungen, die nicht übertragen wurden.',
+    },
+  },
 };
 /** „Zeiten, Fotos und …“. The phone's JavaScript engine has no `Intl.ListFormat`. */
 const namesOf = (kinds: readonly WorkKind[]): string =>
@@ -281,7 +289,7 @@ export function leavingWords(
     return sendable === 0 && where ? [{ name, ...where }] : [];
   });
   const [first] = stuck;
-  if (first && work.length === 1)
+  if (first && work.length === 1 && !work[0]?.elsewhere)
     return {
       title,
       message: outdated ? first.alone : `${first.alone} Öffne ${first.open}, um sie zu klären.`,
@@ -320,5 +328,5 @@ export function unsentWorkNotice(kinds: readonly WorkKind[], outdated: boolean):
 /** New words: what „Löschen und neu anfangen“ also costs. */
 export const NEW_STORE_QUESTION = {
   title: 'Gespeichertes löschen?',
-  message: `Noch nicht übertragene ${namesOf(['time', 'reports', 'photos'])} gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.`,
+  message: `Noch nicht übertragene ${namesOf(['time', 'reports', 'photos', 'material'])} gehen verloren, auch die anderer Personen. Wie viele es sind, kann das Gerät nicht mehr lesen.`,
 };

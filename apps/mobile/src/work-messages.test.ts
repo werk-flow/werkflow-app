@@ -21,6 +21,7 @@ const words = (work: UnsentCount[], state: { outdated?: boolean; tried?: boolean
     ...state,
   });
 };
+const LATER = 'Sie werden erst gesendet, wenn du dich hier wieder anmeldest.';
 const STAY =
   'Sie bleiben auf diesem Gerät gespeichert und werden nicht gesendet, solange du abgemeldet bist.';
 
@@ -49,12 +50,34 @@ test('the question names every kind that waits, and offers „Jetzt senden“ on
   );
 });
 
+test('bookings of material go by themselves later, and lead to their Einsatz once a send cannot help', () => {
+  expect(words([waits('material', 1)])).toEqual({
+    title: 'Noch nicht übertragen',
+    message: `Auf diesem Gerät warten noch Materialbuchungen, die das Büro nicht erreicht haben. ${LATER}`,
+    propose: 'Jetzt senden',
+  });
+  expect(words([waits('material', 1, 0)])).toMatchObject({
+    message:
+      'Auf diesem Gerät liegen noch Materialbuchungen, die nicht übertragen wurden. Öffne den Einsatz, um sie zu klären.',
+    propose: null,
+  });
+  expect(words([waits('material', 1, 0, 1)]).message).toContain(
+    'Auch für eine andere Organisation warten noch Materialbuchungen.',
+  );
+  // Stopped time cannot be sent, the bookings beside it can.
+  const beside = words([waits('time', 1, 0), waits('material', 1)]);
+  expect(beside.message).toBe(
+    `Auf diesem Gerät warten noch Zeiten und Materialbuchungen, die das Büro nicht erreicht haben. ${STAY} Öffne die Uhr, um die Zeiten zu klären.`,
+  );
+  expect(beside.propose).toBe('Jetzt senden');
+});
+
 test('the sign-in names every kind that waits, and promises a send only while the server answers this version of the app', () => {
   expect(unsentWorkNotice(['time'], false)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Melde dich an, damit sie gesendet werden.',
   );
-  expect(unsentWorkNotice(['time', 'reports', 'photos'], false)).toContain(
-    'noch nicht gesendete Zeiten, Arbeitsnachweise und Fotos.',
+  expect(unsentWorkNotice(['time', 'reports', 'photos', 'material'], false)).toContain(
+    'noch nicht gesendete Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen.',
   );
   expect(unsentWorkNotice(['time'], true)).toBe(
     'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
@@ -63,7 +86,7 @@ test('the sign-in names every kind that waits, and promises a send only while th
 
 test('a new store costs every kind of work', () => {
   expect(NEW_STORE_QUESTION.message).toStartWith(
-    'Noch nicht übertragene Zeiten, Arbeitsnachweise und Fotos gehen verloren,',
+    'Noch nicht übertragene Zeiten, Arbeitsnachweise, Fotos und Materialbuchungen gehen verloren,',
   );
 });
 
