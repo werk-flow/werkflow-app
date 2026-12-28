@@ -24,6 +24,7 @@ import type { OrganizationDocument } from '@/lib/documents/types';
 import { cn } from '@/lib/utils';
 import { useClientRead } from '@/hooks/use-client-read';
 import { useServerAction } from '@/hooks/use-server-action';
+import { useStaleRecordGuard, type RetryStale } from './stale-record-guard';
 
 type AttachDocumentDialogProps = {
   open: boolean;
@@ -38,6 +39,7 @@ type AttachDocumentDialogProps = {
     | 'maintenance_coverage';
   targetId: string;
   targetLabel?: string | undefined;
+  retryStale?: RetryStale;
   onAttached: (variant: 'success' | 'error', message: string) => void;
 };
 
@@ -259,11 +261,13 @@ export function AttachDocumentDialog({
   targetType,
   targetId,
   targetLabel,
+  retryStale,
   onAttached,
 }: AttachDocumentDialogProps) {
   const dialog = useAttachDocumentDialogState({ open, onOpenChange, targetType, targetId, onAttached });
 
   const targetTypeLabel = TARGET_TYPE_LABELS[targetType];
+  const guard = useStaleRecordGuard(retryStale, dialog.handleAttach, 'Deine Auswahl bleibt erhalten.');
 
   return (
     <Dialog open={open} onOpenChange={dialog.handleDialogOpenChange} pending={dialog.isPending}>
@@ -307,6 +311,7 @@ export function AttachDocumentDialog({
             </p>
           )}
 
+          {guard.feedback}
           <ErrorText>{dialog.attachError}</ErrorText>
         </div>
 
@@ -325,7 +330,7 @@ export function AttachDocumentDialog({
           <Button
             pending={dialog.isPending}
             type="button"
-            onClick={dialog.handleAttach}
+            onClick={guard.onWrite}
             disabled={dialog.isPending}
           >
             <LinkIcon className="size-4" />
