@@ -39,6 +39,8 @@ declare global {
   interface Window {
     showTemplateRows: (failed?: boolean) => void;
     templateFailure?: boolean;
+    templateArchived?: boolean;
+    templateReads: number;
     templateOpens: string[];
     templateArchives: [string, boolean][];
   }
@@ -79,6 +81,7 @@ export function WorkTemplatesFixture() {
   );
 }
 
+window.templateReads = 0;
 window.templateOpens = [];
 window.templateArchives = [];
 export async function readInBackground(kind: string, input: { templateId: string }) {
@@ -86,7 +89,12 @@ export async function readInBackground(kind: string, input: { templateId: string
     window.templateOpens.push(input.templateId);
     return { success: false };
   }
-  return window.templateFailure ? { success: false } : { success: true, data: templates };
+  window.templateReads++;
+  if (window.templateFailure) return { success: false };
+  const data = window.templateArchived
+    ? templates.map((row) => (row.id === 'job' ? { ...row, archivedAt: '2026-12-03' } : row))
+    : templates;
+  return { success: true, data };
 }
 export async function setWorkTemplateArchived(id: string, archived: boolean) {
   window.templateArchives.push([id, archived]);
@@ -95,6 +103,7 @@ export async function setWorkTemplateArchived(id: string, archived: boolean) {
 export async function createWorkTemplate() {
   return { success: false };
 }
-export function TemplateEditorDialog() {
-  throw new Error('The detail read in this contract always fails.');
+export function TemplateEditorDialog({ detail }: { detail: unknown }) {
+  if (detail) throw new Error('The detail read in this contract always fails.');
+  return null;
 }

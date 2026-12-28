@@ -2,7 +2,7 @@
 
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
-import { useMemo, useState, type ComponentProps, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type ReactElement } from 'react';
 import { useServerAction } from '@/hooks/use-server-action';
 import { Archive, RotateCcw } from 'lucide-react';
 
@@ -160,8 +160,8 @@ function LoadedTemplates({
   // The create button lives in the page header outside the data boundary.
   const { open: createOpen, setOpen: setCreateOpen } = usePageAction();
   const [editing, setEditing] = useState<WorkTemplateDetail | null>(null);
-  const { view, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate } =
-    useWorkTemplateRecords(initialTemplates, setEditing);
+  const { stale, retry, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate } =
+    useWorkTemplateRecords(initialTemplates, setEditing, server);
 
   usePageActionLoader(createDialog.preload, createDialog.useWaiting(createOpen));
   const { views, counts } = useMemo(
@@ -170,8 +170,6 @@ function LoadedTemplates({
   );
   const filtered = views[statusFilter];
   const filters = targetFilters(targetFilter, setTargetFilter);
-  const retry = server.stale ? server.onRetry : view.replace;
-  const stale = server.stale || view.isStale;
   return (
     <>
       {stale && <PageActionUnavailable />}
@@ -209,21 +207,19 @@ function LoadedTemplates({
         onOpenChange={setCreateOpen}
         onCreate={(input) => void createTemplate(input)}
       />
-      {editing && (
-        <editorDialog.Dialog
-          open
-          detail={editing}
-          onOpenChange={(open) => {
-            if (!open) setEditing(null);
-          }}
-          inventoryLocations={inventoryLocations}
-          capabilities={capabilities}
-          onChanged={async (message) => {
-            await reload();
-            showBanner({ variant: 'success', message });
-          }}
-        />
-      )}
+      <editorDialog.Dialog
+        open={editing !== null}
+        detail={editing}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        inventoryLocations={inventoryLocations}
+        capabilities={capabilities}
+        onChanged={async (message) => {
+          await reload();
+          showBanner({ variant: 'success', message });
+        }}
+      />
     </>
   );
 }
@@ -232,21 +228,35 @@ function LoadedTemplates({
 function useWorkTemplateRecords(
   initialTemplates: WorkTemplateSummary[],
   onEdit: (detail: WorkTemplateDetail) => void,
+  server: ReturnType<typeof useGroupRead>['stale'],
 ) {
   // Row-scoped pending: opening or archiving one template leaves the other rows usable.
   const busy = useBusyIds();
   const { run: runCreate } = useServerAction(createWorkTemplate);
   const { showBanner } = useBanner();
 
+  // Server props only seed the list. After a route failure, keep it inert until
+  // a fresh live read commits, including when the route recovers on its own.
+  const [needsRead, setNeedsRead] = useState(false);
+  if (server.stale && !needsRead) setNeedsRead(true);
+  const recovering = needsRead && !server.stale;
+
   // Reads over GET, outside the Server Action queue the create and archive saves use.
   const view = useLiveView<WorkTemplateSummary[]>({
     tables: ['work_templates', 'work_template_versions', 'work_template_applications'],
     read: async ({ signal }): Promise<LiveViewResult<WorkTemplateSummary[]>> => {
       const result = await readInBackground('work-templates', {}, signal);
-      return result.success ? { ok: true, data: result.data } : { ok: false };
+      if (!result.success) return { ok: false };
+      return { ok: true, data: result.data, ...(recovering && { onCommit: () => setNeedsRead(false) }) };
     },
     initialData: initialTemplates,
   });
+  const { replace } = view;
+  useEffect(() => {
+    if (recovering) void replace();
+  }, [recovering, replace]);
+  const stale = server.stale || needsRead || view.isStale;
+  const retry = server.stale ? server.onRetry : replace;
   const templates = view.data ?? initialTemplates;
   const reload = view.refresh;
   const list = useOptimisticList({ items: templates, getId, placement: WORK_TEMPLATE_PLACEMENT });
@@ -302,7 +312,7 @@ function useWorkTemplateRecords(
     openEditor(result.data.templateId);
   }
 
-  return { view, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate };
+  return { stale, retry, reload, list, busy, showBanner, openEditor, changeArchive, createTemplate };
 }
 
 function WorkTemplateList({

@@ -154,3 +154,30 @@ test('an initial failure offers retry without a false empty state, a later failu
   await page.evaluate(() => window.showTemplateRows());
   await expect(name).toHaveValue('Montage');
 });
+
+test('route recovery keeps outdated rows inert until the live reader confirms the archive', async ({
+  page,
+}) => {
+  await openTemplates(page);
+  await page.evaluate(() => window.showTemplateRows());
+  const job = page.getByRole('button', { name: 'Wartung', exact: true });
+  await expect(job).toBeVisible();
+  await page.evaluate(() => window.showTemplateRows(true));
+  const locked = page.getByRole('main').locator('[data-stale] [inert]');
+  await expect(locked).toBeVisible();
+  await page.evaluate(() => {
+    window.templateArchived = true;
+    window.templateFailure = true;
+    window.showTemplateRows();
+  });
+  await expect.poll(() => page.evaluate(() => window.templateReads)).toBe(1);
+  await expect(locked).toBeVisible();
+  await page.evaluate(() => {
+    window.templateFailure = false;
+  });
+  await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(locked).toHaveCount(0);
+  await expect(job).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Archiv 2', exact: true }).click();
+  await expect(job).toBeEnabled();
+});

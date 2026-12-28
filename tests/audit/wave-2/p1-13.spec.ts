@@ -190,6 +190,27 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await workTemplateOpenButton(adminPage, name).click();
     editor = workTemplateDraftEditor(adminPage, 2);
 
+    // The qualification is saved independently of this unsaved draft.
+    const capabilityName = `Gasprüfung ${world.runId}`;
+    await workTemplateEditorAction(editor, 'addCapability', { exact: true }).click();
+    const qualificationRow = templateQualificationRow(editor);
+    await qualificationRow.getByRole('combobox').click();
+    await adminPage.getByRole('button', { name: quickCreate.newCapability }).click();
+    const capabilityDialog = templateQuickCreateDialog(adminPage, 'capability');
+    await templateQuickCreateNameField(capabilityDialog, 'capability').fill(capabilityName);
+    await capabilityDialog.getByRole('combobox', { name: quickCreate.capabilityKind }).click();
+    await adminPage
+      .getByRole('option', { name: getCapabilityKindLabel('certification'), exact: true })
+      .click();
+    await capabilityDialog.getByRole('button', { name: SHARED_COPY.action.create }).click();
+    await expect(capabilityDialog).toHaveCount(0);
+    await expect(workTemplateEditorAction(editor, 'save', { exact: true })).toBeEnabled();
+    await expect(qualificationRow.getByRole('combobox')).toContainText(capabilityName);
+    await workTemplateEditorAction(editor.locator('form'), 'close', { exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await workTemplateOpenButton(adminPage, name).click();
+    await expect(editor).toBeVisible();
+
     const safetyCard = await templateItemCard(editor, 'Sicherheitsprüfung');
     await workTemplateItemKind(safetyCard, 'Sicherheitsprüfung').click();
     await workTemplateItemKindOption(adminPage, 'checklist').click();
@@ -231,17 +252,8 @@ test.describe('P1-13 exhaustive work-template flows @AUDIT-W2-P1-13 @AUDIT-W2', 
     await materialCard.getByLabel(TEMPLATE_AUDIT_COPY.material.notes).fill('Nur für die Einsatzplanung.');
 
     await workTemplateEditorAction(editor, 'addCapability', { exact: true }).click();
-    const qualificationRow = templateQualificationRow(editor);
-    await qualificationRow.getByRole('combobox').click();
-    await adminPage.getByRole('button', { name: quickCreate.newCapability }).click();
-    const capabilityDialog = templateQuickCreateDialog(adminPage, 'capability');
-    await templateQuickCreateNameField(capabilityDialog, 'capability').fill(`Gasprüfung ${world.runId}`);
-    await capabilityDialog.getByRole('combobox', { name: quickCreate.capabilityKind }).click();
-    await adminPage
-      .getByRole('option', { name: getCapabilityKindLabel('certification'), exact: true })
-      .click();
-    await capabilityDialog.getByRole('button', { name: SHARED_COPY.action.create }).click();
-    await expect(capabilityDialog).toHaveCount(0);
+    await selectFromSearchable(adminPage, qualificationRow.getByRole('combobox'), capabilityName);
+    await expect(qualificationRow.getByRole('combobox')).toContainText(capabilityName);
     await qualificationRow.getByRole('checkbox').click();
     await workTemplateEditorAction(editor, 'save', { exact: true }).click();
     await expect(visibleExactText(adminPage, TEMPLATE_AUDIT_COPY.editor.draftSaved)).toBeVisible();
