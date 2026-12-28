@@ -23,6 +23,17 @@ const text = (props: string): string =>
 const COLOR = 'A colour of the phone app is a role';
 const TEXT_SIZE = 'Text follows the size the reader set';
 
+test('changing pointerEvents keeps the same native parent during a screen transition', async () => {
+  const view = (props: string) => findings(`export const Probe = () => <View ${props}><Text /></View>;`);
+  const changing = `pointerEvents={busy ? 'none' : 'auto'}`;
+  for (const prop of ['', 'collapsable={true}', 'collapsable={busy}']) {
+    expect(await view(`${prop} ${changing}`)).toEqual([expect.stringContaining('collapsable={false}')]);
+  }
+  expect(await view(`${changing} collapsable={false}`)).toEqual([]);
+  expect(await view('pointerEvents="none"')).toEqual([]);
+  expect(await view(`pointerEvents={'auto'}`)).toEqual([]);
+});
+
 test('the phone can read update details but cannot reload in the middle of a save', async () => {
   for (const source of [
     "import * as Updates from 'expo-updates'; Updates.reloadAsync();",

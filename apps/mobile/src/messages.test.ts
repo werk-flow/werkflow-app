@@ -1,14 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { LeavingQuestion } from '@/outbox/leaving';
 import { TAP_NOT_SAVED } from './clock-messages';
-import {
-  leavingWords,
-  STORE_UNREADABLE,
-  tapNotSaved,
-  TIME_KEPT,
-  unsavedWords,
-  unsentTimeNotice,
-} from './messages';
+import { leavingWords, STORE_UNREADABLE, tapNotSaved, unsavedWords, unsentWorkNotice } from './messages';
 
 test('the question about unsent time offers „Jetzt senden“ only where a send can help, and says when the rest goes out', () => {
   const words = (here: number, elsewhere: number, stopped = false, tried = false) =>
@@ -65,7 +58,7 @@ test('the question says that something waits only when the phone counted it', ()
 });
 
 test('the notice of a store nobody can read and the question before a sign-out say the same about unsent time', () => {
-  const loss = 'Zeiten, die noch nicht übertragen sind, können verloren gehen.';
+  const loss = 'Zeiten, Arbeitsnachweise und Fotos, die noch nicht übertragen sind, können verloren gehen.';
   const question = leavingWords('signOut', {
     counts: 'unreadable',
     stopped: false,
@@ -126,6 +119,8 @@ test('an app that is too old says how to save a tap while the phone’s clock is
 });
 
 test('the sign-in promises that unsent time is sent only while the server answers this version of the app', () => {
-  expect(unsentTimeNotice(false)).toContain('Melde dich an, damit sie gesendet werden.');
-  expect(unsentTimeNotice(true)).toBe(TIME_KEPT);
+  expect(unsentWorkNotice(['time'], false)).toContain('Melde dich an, damit sie gesendet werden.');
+  expect(unsentWorkNotice(['time'], true)).toBe(
+    'Auf diesem Gerät liegen noch nicht gesendete Zeiten. Sie bleiben auch nach dem Update gespeichert.',
+  );
 });

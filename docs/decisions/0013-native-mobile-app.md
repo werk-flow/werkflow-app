@@ -377,3 +377,9 @@ Decided for werk-flow/werkflow-planning#703. It replaces what "Background work" 
 - **A refused photo stays on the phone** with the server's reason. The server deletes the bytes of a registration it refuses, so another try starts with the upload.
 - **File protection on the iPhone.** The photo folder and each file in it carry `completeUntilFirstUserAuthentication` and are excluded from backups. `expo-file-system` can set neither, so a small module of the app does (`apps/mobile/modules/file-protection`). The next stronger class, `completeUnlessOpen`, does not let a closed file be opened again while the phone is locked (Apple, `FileProtectionType`, read 2026-12-24), which a transfer without the app may have to do. Apple names no class for background transfers.
 - **Backups on Android.** `allowBackup="false"` alone still lets some manufacturers' phones transfer the files to another phone (developer.android.com, "Auto Backup", read 2026-12-24). The extraction rules of `expo-secure-store` close that, and the device job checks them on the built app.
+
+## Amendment 2026-12-24: a report and its photos
+
+- **A report holds its photos.** No photo leaves the phone before its person saved the report, so one they give up before that leaves nothing with the office. After it each photo goes by itself: those already sent stay in the job's documents, even when another one stops or the person deletes the report.
+- **A report enters the box only after the server confirmed its person's access**, and after its photos are registered. From the box nobody takes it back to change it, so one saved without signal stays open to its person until the app can send it.
+- **Leaving asks about reports and photos too.** Sign-out, handover and the start of a new store name each kind of unsent work.
