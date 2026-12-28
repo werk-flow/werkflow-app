@@ -101,7 +101,7 @@ const LINES: IdsBasketLineView[] = [
   },
 ];
 
-const BASKET: IdsBasketDetail = {
+export const BASKET: IdsBasketDetail = {
   id: '944c0000-0000-4000-8000-000000000001',
   state: 'empfangen',
   supplierName: 'Rohrhandel Weserland',
