@@ -1,5 +1,5 @@
 -- What a customer sent through a photo link goes on time and not before
--- (migration 20271222120119_delete_photo_cases_on_time.sql): each period with a case on both sides of its limit, what
+-- (migration 20271222120124_delete_photo_cases_on_time.sql): each period with a case on both sides of its limit, what
 -- has to stay, and that every file waits for the purge. photo_case_retention_concurrency.sql proves two at once.
 begin;
 
