@@ -2,10 +2,11 @@
 // fails here, before a check silently stops running.
 // check:changed scans .github/workflows/*.{yml,yaml} .github/scripts/*.sh
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { readWorkflow, WORKFLOWS_FOLDER } from '../ci-workflow';
+import { temporaryDirectory } from '../temporary-directory';
 
 const repositoryRoot = resolve(import.meta.dir, '../../..');
 
@@ -125,6 +126,37 @@ test('each workflow has exactly its listed events and jobs', () => {
     }),
   );
   expect(actual).toEqual(WORKFLOWS);
+});
+
+test('closing PR 12 removes only its assets from both releases and reports GitHub errors', () => {
+  const workflow = readWorkflow('pr-screenshots.yml');
+  const name = workflow.text('jobs', 'delete', 'steps', 0, 'name');
+  const stub = temporaryDirectory('pr-screenshots-');
+  writeFileSync(
+    join(stub, 'gh'),
+    `#!/usr/bin/env bash
+if [[ $2 == "$FAIL" ]]; then echo 'HTTP 502' >&2; exit 1; fi
+if [[ $2 == delete-asset ]]; then echo "$3 $4" >> "$RUNNER_TEMP/deleted"; exit 0; fi
+if [[ $3 == "$MISSING" ]]; then echo 'release not found' >&2; exit 1; fi
+jq -r "$7" <<< '{"assets":[{"name":"pr12-site.png"},{"name":"pr123-site.png"}]}'
+`,
+    { mode: 0o755 },
+  );
+  const run = (extra: Record<string, string> = {}) =>
+    workflow.runStep('delete', name, {
+      env: { PATH: `${stub}:${process.env.PATH}`, RUNNER_TEMP: stub, PR: '12', ...extra },
+    });
+  expect(run().passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8').trim().split('\n').sort()).toEqual([
+    'pr-screenshots pr12-site.png',
+    'pr-screenshots-2 pr12-site.png',
+  ]);
+  writeFileSync(join(stub, 'deleted'), '');
+  expect(run({ MISSING: 'pr-screenshots-2' }).passed).toBe(true);
+  expect(readFileSync(join(stub, 'deleted'), 'utf8')).toBe('pr-screenshots pr12-site.png\n');
+  expect(run({ PR: '42', FAIL: 'delete-asset' }).passed).toBe(true);
+  expect(run({ FAIL: 'view' }).passed).toBe(false);
+  expect(run({ FAIL: 'delete-asset' }).passed).toBe(false);
 });
 
 test('every workflow that calls the CI asks for the full tier', () => {
