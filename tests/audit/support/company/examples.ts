@@ -54,7 +54,7 @@ const examples: readonly (CompanyScreen & { screenId: string })[] = [
   },
   {
     id: 'admin-rechnung-wartet',
-    screenId: 'admin-rechnung-gestellt',
+    screenId: 'buero-rechnung-entwurf',
     role: 'admin',
     route: '/rechnungen/[invoiceId]',
     at: ({ records }) => `/rechnungen/${records.id('invoice', 'wartet')}`,
