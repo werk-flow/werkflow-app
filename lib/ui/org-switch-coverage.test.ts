@@ -1,5 +1,5 @@
 // Rule test: every top-level page area of the app shell has its organization-switch skeleton.
-// check:changed scans app/(app)/*/{page,layout}.tsx components/sidebar/org-switch-overlay.tsx
+// check:changed scans app/(app)/*/{page,layout}.tsx app/(app)/service/(lists)/layout.tsx components/sidebar/org-switch-overlay.tsx
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { SERVICE_NAV_ITEMS } from '@/components/service/service-navigation';
@@ -45,7 +45,7 @@ test('the open items switch loads its own skeleton before the invoice list can m
 });
 
 test('each Service switch skeleton draws the four links of the layout navigation, before and after it loads', () => {
-  const layout = readFileSync(resolve(appRoot, 'service/layout.tsx'), 'utf8');
+  const layout = readFileSync(resolve(appRoot, 'service/(lists)/layout.tsx'), 'utf8');
   expect(layout).toContain('items={SERVICE_NAV_ITEMS}');
   expect(SERVICE_NAV_ITEMS.map(({ label }) => label)).toEqual([
     'Servicefälle',

@@ -13,7 +13,7 @@ import {
 } from '@/lib/installed-equipment/types';
 import type { EquipmentPendingDraft } from './equipment-form-dialog';
 import { hasLongState, PreviewFacts, PreviewSite } from './service-list-frame';
-import { ServiceTableRow } from './service-list-rows';
+import { ServicePhoneMeta, ServiceTableRow } from './service-list-rows';
 import type { RowPreview } from './use-row-preview';
 
 export function equipmentHref(equipmentNumber: string): string {
@@ -38,7 +38,7 @@ type Make = Pick<EquipmentListItem, 'manufacturer' | 'model'>;
 export function MakeAndModel({ manufacturer, model }: Make): ReactElement {
   const first = manufacturer || model || 'Nicht erfasst';
   return (
-    <div className="min-w-0 text-muted-foreground">
+    <div className="text-muted-foreground">
       <div className="truncate" title={first}>
         {first}
       </div>
@@ -66,22 +66,19 @@ export function EquipmentPhoneRow({
   const remember = useRecordNavigation();
   const badge = equipmentStateBadge(state);
   const make = [item.manufacturer, item.model].filter(Boolean).join(' · ');
-  return (
+  const meta = <ServicePhoneMeta identity={identity} make={make} status={hasLongState(state) && badge} />;
+  const status = hasLongState(state) ? null : badge;
+  const subtitle = `${item.clientName} · ${item.siteName}`;
+  return href ? (
     <ListResultRow
       title={item.name}
-      {...(href
-        ? { link: { href, title: item.name, onNavigate: () => remember?.(href, item.name) } }
-        : { pending: true })}
-      status={hasLongState(state) ? null : badge}
-      subtitle={`${item.clientName} · ${item.siteName}`}
-      meta={
-        <div className="min-w-0 space-y-0.5 wrap-anywhere">
-          <p className="tabular-nums">{identity}</p>
-          {make && <p>{make}</p>}
-          {hasLongState(state) && badge}
-        </div>
-      }
+      link={{ href, title: item.name, onNavigate: () => remember?.(href, item.name) }}
+      status={status}
+      subtitle={subtitle}
+      meta={meta}
     />
+  ) : (
+    <ListResultRow title={item.name} pending status={status} subtitle={subtitle} meta={meta} />
   );
 }
 
@@ -101,7 +98,7 @@ export function EquipmentTableRow({
       preview={preview}
     >
       <TableCell>
-        <MakeAndModel {...item} />
+        <MakeAndModel manufacturer={item.manufacturer} model={item.model} />
       </TableCell>
       <TableCell>{equipmentStateBadge(stateLabel(item))}</TableCell>
     </ServiceTableRow>
@@ -127,7 +124,9 @@ export function EquipmentPreview({
           <span>{EQUIPMENT_CATEGORY_LABELS[item.category]}</span>
         </>
       }
-      facts={<PreviewSite {...item} />}
+      facts={
+        <PreviewSite clientName={item.clientName} siteName={item.siteName} siteAddress={item.siteAddress} />
+      }
     >
       <PreviewFacts
         facts={[

@@ -113,6 +113,8 @@ interface ListPageFrameProps {
   menu?: ReactElement;
   /** Null while the list offers no action: the rows keep their place and their scroll position. */
   primary?: Primary | null;
+  /** Keep area links mounted across lists, including those without a create action. */
+  createScope?: string;
   children: ReactNode;
 }
 
@@ -128,6 +130,7 @@ export function ListPageFrame({
   phoneRefresh,
   menu,
   primary,
+  createScope,
   children,
 }: ListPageFrameProps) {
   const placeholder = <Skeleton className="h-5 w-24" />;
@@ -185,7 +188,11 @@ export function ListPageFrame({
       )}
     </PageShell>
   );
-  return primary?.kind === 'create' ? <PageActionProvider>{frame}</PageActionProvider> : frame;
+  return primary?.kind === 'create' || createScope !== undefined ? (
+    <PageActionProvider createScope={createScope}>{frame}</PageActionProvider>
+  ) : (
+    frame
+  );
 }
 
 /** Import this frame in route skeletons so switching organizations skips the live action and pager icons. */

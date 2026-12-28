@@ -1,0 +1,53 @@
+{
+  "screens": ["admin-servicefaelle", "admin-anlagen"],
+  "files": [
+    "app/(app)/service/(lists)/layout.tsx",
+    "components/service/service-navigation.tsx",
+    "app/(app)/service/(lists)/faelle/page.tsx",
+    "app/(app)/service/(lists)/faelle/loading.tsx",
+    "components/service/service-case-list-content.tsx",
+    "components/service/service-case-list-rows.tsx",
+    "components/loading-states/service-cases-page-skeleton.tsx",
+    "app/(app)/service/(lists)/anlagen/page.tsx",
+    "app/(app)/service/(lists)/anlagen/loading.tsx",
+    "components/service/equipment-list-content.tsx",
+    "components/service/equipment-list-rows.tsx",
+    "components/loading-states/equipment-page-skeleton.tsx"
+  ],
+  "layout": {
+    "pattern": "list-page",
+    "375": {
+      "rows": ["header", "tools", "results", "primary"],
+      "docked": ["primary"],
+      "components": {
+        "tools": ["input", "button"],
+        "primary": ["button"],
+        "results": ["list-row"]
+      }
+    },
+    "1280": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input"],
+        "filters": ["button"],
+        "primary": ["button"]
+      }
+    },
+    "1920": {
+      "rows": ["header", ["tools", "filters"], "results"],
+      "inside": {
+        "header": ["primary"]
+      },
+      "components": {
+        "tools": ["input"],
+        "filters": ["button"],
+        "primary": ["button"],
+        "detail": ["button"]
+      },
+      "detailBeside": ["tools", "results"]
+    }
+  }
+}

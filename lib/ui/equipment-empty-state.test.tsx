@@ -60,6 +60,7 @@ async function runFixture(): Promise<void> {
   const { createElement } = await import('react');
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { BannerProvider } = await import('@/components/ui/banner');
+  const { PageActionProvider } = await import('@/components/shared/page-action');
   const { EquipmentListContent } = await import('@/components/service/equipment-list-content');
 
   /** The empty state the list shows for this page and query, and the navigations its reset asks for. */
@@ -68,9 +69,11 @@ async function runFixture(): Promise<void> {
     navigations.length = 0;
     renderToStaticMarkup(
       createElement(BannerProvider, {
-        children: createElement(EquipmentListContent, {
-          initialPage: { equipment: [], total: 0, hasAnyEquipment: true, ...page },
-          query: { search: '', category: 'all', includeArchived: false, page: 1, ...query },
+        children: createElement(PageActionProvider, {
+          children: createElement(EquipmentListContent, {
+            initialPage: { equipment: [], total: 0, hasAnyEquipment: true, ...page },
+            query: { search: '', category: 'all', includeArchived: false, page: 1, ...query },
+          }),
         }) satisfies ReactNode,
       }),
     );

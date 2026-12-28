@@ -13,7 +13,7 @@ import {
 } from '@/lib/service-cases/types';
 import { formatBerlinDateTime } from '@/lib/utils';
 import { hasLongState, PreviewFacts, PreviewSite } from './service-list-frame';
-import { ServiceTableRow } from './service-list-rows';
+import { ServicePhoneMeta, ServiceTableRow } from './service-list-rows';
 import type { RowPreview } from './use-row-preview';
 
 function serviceCaseHref(caseNumber: string): string {
@@ -46,12 +46,10 @@ export function ServiceCasePhoneRow({ item }: { item: ServiceCaseListItem }): Re
       status={ownLine ? null : pill}
       subtitle={`${item.clientName} · ${item.siteName}`}
       meta={
-        <div className="min-w-0 space-y-0.5">
-          <p className="tabular-nums">
-            {caseIdentity(item)} · {SERVICE_CASE_URGENCY_LABELS[item.urgency]}
-          </p>
-          {ownLine && pill}
-        </div>
+        <ServicePhoneMeta
+          identity={`${caseIdentity(item)} · ${SERVICE_CASE_URGENCY_LABELS[item.urgency]}`}
+          status={ownLine && pill}
+        />
       }
     />
   );
@@ -100,7 +98,9 @@ export function ServiceCasePreview({
           <span>Dringlichkeit: {SERVICE_CASE_URGENCY_LABELS[item.urgency]}</span>
         </>
       }
-      facts={<PreviewSite {...item} />}
+      facts={
+        <PreviewSite clientName={item.clientName} siteName={item.siteName} siteAddress={item.siteAddress} />
+      }
     >
       <PreviewFacts
         facts={[

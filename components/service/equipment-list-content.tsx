@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement } from 'react';
 import { Archive } from 'lucide-react';
 
-import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
+import { PageActionButton, usePageAction, usePageActionLoader } from '@/components/shared/page-action';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { useOrganization } from '@/components/organization/organization-context';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
-import { ListPageContent, ListPageRows } from '@/components/shared/list-page';
+import { ListPageRows } from '@/components/shared/list-page';
 import { RegionContent, type RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { UsableContent } from '@/components/shared/usable-content';
@@ -37,14 +37,17 @@ import {
   equipmentStateBadge,
   stateLabel,
 } from './equipment-list-rows';
-import { CustomerSite, EQUIPMENT_LIST, ServiceListCount, ServiceTable } from './service-list-frame';
+import { CustomerSite, EQUIPMENT_LIST, ServiceTable } from './service-list-frame';
+import { ServiceListBody } from './service-list-rows';
 import { createSubmissionChannel } from './submission-channel';
 import { useRowPreview, type RowPreview } from './use-row-preview';
 import { useServiceList, usePendingCreates } from './use-service-list';
 
-const { Dialog: EquipmentFormDialog } = lazyDialog(() =>
-  import('./equipment-form-dialog').then((module) => module.EquipmentFormDialog),
-);
+const {
+  Dialog: EquipmentFormDialog,
+  preload,
+  useWaiting,
+} = lazyDialog(() => import('./equipment-form-dialog').then((module) => module.EquipmentFormDialog));
 
 const submissions = createSubmissionChannel<EquipmentCreateSubmission>();
 
@@ -71,13 +74,12 @@ function EquipmentRows({
           />
         ))}
         {pending.map((draft) => (
-          <div key={draft.id} data-pending-row="" {...unconfirmedMarker(true)}>
-            <EquipmentPhoneRow
-              item={draft}
-              state={EQUIPMENT_STATE_LABELS[draft.state]}
-              identity={EQUIPMENT_CATEGORY_LABELS[draft.category]}
-            />
-          </div>
+          <EquipmentPhoneRow
+            key={draft.id}
+            item={draft}
+            state={EQUIPMENT_STATE_LABELS[draft.state]}
+            identity={EQUIPMENT_CATEGORY_LABELS[draft.category]}
+          />
         ))}
       </ListPageRows>
       <ServiceTable columns={EQUIPMENT_LIST.columns}>
@@ -90,15 +92,15 @@ function EquipmentRows({
             columns={EQUIPMENT_LIST.columns}
             cells={{
               equipment: (
-                <div className="min-w-0">
+                <div>
                   <div className="truncate font-semibold">{draft.name}</div>
                   <div className="truncate text-xs text-muted-foreground">
                     {EQUIPMENT_CATEGORY_LABELS[draft.category]}
                   </div>
                 </div>
               ),
-              site: <CustomerSite {...draft} />,
-              manufacturer: <MakeAndModel {...draft} />,
+              site: <CustomerSite clientName={draft.clientName} siteName={draft.siteName} />,
+              manufacturer: <MakeAndModel manufacturer={draft.manufacturer} model={draft.model} />,
               state: equipmentStateBadge(EQUIPMENT_STATE_LABELS[draft.state]),
             }}
           />
@@ -195,6 +197,8 @@ type EquipmentListContentProps = {
  * the first frame; each committed query remounts the results.
  */
 export function EquipmentListContent({ initialPage, query }: EquipmentListContentProps): ReactElement {
+  const { open, setOpen } = usePageAction();
+  usePageActionLoader(preload, useWaiting(open));
   const key = `${query.search}|${query.category}|${query.includeArchived}|${query.page}`;
   const { page, commitPage, stale, pastEnd, pagination, filters, setFilters, navigate } = useServiceList(
     key,
@@ -219,47 +223,49 @@ export function EquipmentListContent({ initialPage, query }: EquipmentListConten
     );
   }
 
+  const controls = equipmentFilters(filters, changeFilters);
   return (
-    <ListPageContent
-      search={{
-        ...EQUIPMENT_LIST.search,
-        value: filters.search,
-        onChange: (search) => changeFilters({ search }),
-      }}
-      {...equipmentFilters(filters, changeFilters)}
-      count={
-        page && page.total > 0 ? (
-          <ServiceListCount total={page.total} noun={page.total === 1 ? 'Anlage' : 'Anlagen'} />
-        ) : null
-      }
-      resetKey={key}
-      results={
-        page
-          ? {
-              kind: 'ready',
-              content: (
-                <EquipmentListResults
-                  page={page}
-                  query={query}
-                  preview={preview}
-                  onCommit={commitPage}
-                  stale={stale.stale}
-                  pastEnd={pastEnd}
-                  onChangeFilters={changeFilters}
-                />
-              ),
-            }
-          : { kind: 'failed', message: EQUIPMENT_LIST.failure }
-      }
-      {...(pagination && { pagination })}
-      {...(preview.current && {
-        detail: (
-          <StaleRegion {...stale} notice={null}>
-            <EquipmentPreview item={preview.current} onClose={preview.close} />
-          </StaleRegion>
-        ),
-      })}
-    />
+    <>
+      {open &&
+        (page ? (
+          <EquipmentFormDialog open onOpenChange={setOpen} mode="create" onSubmitted={submissions.announce} />
+        ) : (
+          <EquipmentFormDialog open onOpenChange={setOpen} mode="create" />
+        ))}
+      <ServiceListBody
+        search={{
+          ...EQUIPMENT_LIST.search,
+          value: filters.search,
+          onChange: (search) => changeFilters({ search }),
+        }}
+        controls={controls}
+        resetKey={key}
+        results={
+          page
+            ? {
+                kind: 'ready',
+                content: (
+                  <EquipmentListResults
+                    page={page}
+                    query={query}
+                    preview={preview}
+                    onCommit={commitPage}
+                    stale={stale.stale}
+                    pastEnd={pastEnd}
+                    onChangeFilters={changeFilters}
+                  />
+                ),
+              }
+            : { kind: 'failed', message: EQUIPMENT_LIST.failure }
+        }
+        pagination={pagination}
+        total={page?.total}
+        singular="Anlage"
+        plural="Anlagen"
+        stale={stale}
+        detail={preview.current && <EquipmentPreview item={preview.current} onClose={preview.close} />}
+      />
+    </>
   );
 }
 
@@ -269,13 +275,11 @@ function EquipmentEmptyState({
   total,
   query,
   onChangeFilters,
-  onCreate,
 }: {
   hasAnyEquipment: boolean;
   total: number;
   query: EquipmentListFilters;
   onChangeFilters: (changes: Partial<EquipmentListFilters>) => void;
-  onCreate: () => void;
 }): ReactElement {
   // `total` 0, not only an empty page: a page past the end of active equipment is no archive case.
   if (
@@ -305,11 +309,7 @@ function EquipmentEmptyState({
     <EmptyState
       title="Noch keine Anlagen"
       reason="Hier stehen die bei deinen Kunden eingebauten Heizungen, Wärmepumpen und Geräte."
-      action={
-        <Button variant="outline" onClick={onCreate}>
-          Erste Anlage erfassen
-        </Button>
-      }
+      action={<PageActionButton variant="outline">Erste Anlage erfassen</PageActionButton>}
     />
   );
 }
@@ -352,7 +352,6 @@ function EquipmentListResults({
         : { ok: false as const, error: result.error, onCommit: () => onCommit(null) };
     },
   });
-  const [createOpen, setCreateOpen] = useState(false);
   const pending = usePendingCreates(submissions, page.equipment, live);
 
   return (
@@ -366,31 +365,11 @@ function EquipmentListResults({
             total={page.total}
             query={query}
             onChangeFilters={onChangeFilters}
-            onCreate={() => setCreateOpen(true)}
           />
         ) : (
           <EquipmentRows equipment={page.equipment} pending={pending} preview={preview} />
         )}
       </StaleRegion>
-      {createOpen && <EquipmentCreateDialog onOpenChange={setCreateOpen} />}
     </UsableContent>
-  );
-}
-
-function EquipmentCreateDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }): ReactElement {
-  return (
-    <EquipmentFormDialog open onOpenChange={onOpenChange} mode="create" onSubmitted={submissions.announce} />
-  );
-}
-
-export function EquipmentCreateButton({ children }: { children: ReactNode }): ReactElement {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        {children}
-      </Button>
-      {open && <EquipmentCreateDialog onOpenChange={setOpen} />}
-    </>
   );
 }

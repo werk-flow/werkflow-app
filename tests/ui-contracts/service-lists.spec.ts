@@ -9,7 +9,7 @@ async function openList(page: Page, list: 'service-case-list' | 'equipment-list'
   await openContractFixture(page, list, {
     stylesheet: true,
     extraCss: appFonts(),
-    heading: list === 'service-case-list' ? 'Servicefälle' : 'Anlagen & Geräte',
+    heading: 'Service',
   });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
@@ -22,6 +22,34 @@ async function commitNavigation(page: Page): Promise<string> {
     return request;
   });
 }
+
+test('the Wartung link keeps keyboard focus when leaving Anlagen', async ({ page }) => {
+  await openList(page, 'equipment-list');
+  const link = page.getByRole('link', { name: 'Wartung', exact: true });
+  await link.focus();
+  const original = await link.evaluateHandle((node) => node);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?area=wartung'));
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  expect(await link.evaluate((node, previous) => node === previous, original)).toBe(true);
+  await expect(link).toBeFocused();
+});
+
+test('browser Back closes the equipment dialog without opening a service case', async ({ page }) => {
+  await openList(page, 'service-case-list');
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/ui-contracts?area=anlagen');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
+  await expect(save).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Servicefall', exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Anlage', exact: true })).toBeVisible();
+  await expect(save).toHaveCount(0);
+});
 
 // A wide service list shows a row beside it. The click previews, the title link and a narrower screen open
 // the record, and closing gives the focus back to the row.
@@ -118,7 +146,7 @@ test('a new service case leads the list, and a failed refresh keeps the rows wit
 }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
   await openList(page, 'service-case-list');
-  await page.getByRole('button', { name: 'Servicefall erfassen', exact: true }).click();
+  await page.getByRole('button', { name: 'Servicefall', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   // A pending row reads as a status, not as a row, so the order comes from the table body.
   const rows = page.getByRole('table').locator('tbody tr');
@@ -207,19 +235,41 @@ test('the equipment list filters, recovers from a failed first read and places a
   await expect(page.getByRole('button', { name: 'Kategorie: Lüftung', exact: true })).toHaveText(
     'Kategorie: Lüftung',
   );
+  // Without rows to own a pending creation, the dialog keeps its normal record navigation.
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
+    '/service/anlagen/ANL-2026-004',
+  ]);
   await page.evaluate(() => {
     window.serviceListContract.failing = false;
   });
   await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
   await expect(rows).toHaveText([/Lüftung Laden/]);
 
-  await page.getByRole('button', { name: 'Anlage erfassen', exact: true }).click();
+  await page.getByRole('button', { name: 'Anlage', exact: true }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(rows).toHaveText([/Lüftung Laden/, /Neue Wärmepumpe/]);
   await expect(table.locator('[data-pending-row]')).toBeVisible();
   await page.evaluate(() => window.serviceListContract.settleCreate?.(false));
   await expect(visibleText(page, 'Das Speichern ist fehlgeschlagen.')).toBeVisible();
   await expect(rows).toHaveText([/Lüftung Laden/]);
+});
+
+test('a failed first read leaves service creation with the dialog instead of a missing listener', async ({
+  page,
+}) => {
+  await openList(page, 'service-case-list');
+  await page.evaluate(() => {
+    window.serviceListContract.failing = true;
+    window.listNavigationContract.commit('/ui-contracts?status=all');
+  });
+  await expect(visibleText(page, SERVICE_CASE_LIST.failure)).toBeVisible();
+  await page.getByRole('button', { name: 'Servicefall', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  expect(await page.evaluate(() => window.serviceListContract.opened)).toEqual([
+    '/service/faelle/SRV-2026-003',
+  ]);
 });
 
 test('removing the sole archive chip returns keyboard focus to the toggle', async ({ page }) => {
@@ -277,6 +327,21 @@ for (const list of ['service-case-list', 'equipment-list'] as const) {
     list + ' holds the toolbar, results, first row and preview in place while loading',
     async ({ page }) => {
       await openList(page, list);
+      const cases = list === 'service-case-list';
+      const nav = page.getByRole('navigation', { name: 'Servicebereiche', exact: true });
+      await expect(nav.getByRole('link')).toHaveText([
+        'Servicefälle',
+        'Anlagen & Geräte',
+        'Wartung',
+        'Bereitschaft',
+      ]);
+      await expect(nav.locator('[aria-current="page"]')).toHaveAttribute(
+        'href',
+        cases ? '/service/faelle' : '/service/anlagen',
+      );
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      const header = page.getByRole('main').locator('header');
+      await expect(header.getByRole('status')).toHaveText(cases ? '2 Servicefälle' : '2 Anlagen');
       await page.evaluate((event) => {
         const first = window.serviceListContract.cases[0];
         if (first) first.status = 'new';
