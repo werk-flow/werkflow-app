@@ -1,4 +1,3 @@
-import { holdWrite } from './held-write-boundary';
 import type { JobDispatchDetails } from '@/components/auftraege/job-detail/job-dispatch-details';
 import type { ActionResult } from '@/lib/action-result';
 import type { WorkEntityOption, WorkLifecycleSnapshot } from '@/lib/work-lifecycle/types';
@@ -312,6 +311,8 @@ export async function transitionWorkExecution(
   const state = window.uiContractLifecycle;
   const held = window.uiContractFixture === 'office-job-transition';
   if (held) {
+    // Playwright also imports ROUTE_REFRESH_EVENT in Node, where the write gate has no window.
+    const { holdWrite } = await import('./held-write-boundary');
     const error = await holdWrite('transitionWorkExecution', input);
     if (error) return { success: false, error };
   }
