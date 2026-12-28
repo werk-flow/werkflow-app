@@ -26,7 +26,11 @@ if (existsSync(join(markers, 'setup-running')) && !existsSync(done)) {
   }
   // Bun remembers a missing node_modules even before the first dynamic import.
   if (existsSync(done) && 'execve' in process && typeof process.execve === 'function')
-    process.execve(process.execPath, process.argv, process.env);
+    process.execve(
+      process.execPath,
+      [process.execPath, '--no-env-file', ...process.argv.slice(1)],
+      process.env,
+    );
 }
 if (existsSync(failed)) refuse('worktree setup failed. Check .t3/setup-failed.');
 

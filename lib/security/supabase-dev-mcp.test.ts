@@ -2,7 +2,7 @@
 // agent token, which reaches the server only in its environment. Every value here is made up.
 // check:changed scans scripts/mcp/supabase-dev.ts
 import { expect, test } from 'bun:test';
-import { copyFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { temporaryDirectory } from '../testing/temporary-directory';
 
@@ -81,19 +81,15 @@ test.each([
   copyFileSync(resolve(import.meta.dir, '../..', wrapper), join(cwd, wrapper));
   for (const name of ['lib', 'packages', ...(scenario === 'checkout' ? ['node_modules'] : [])])
     symlinkSync(resolve(import.meta.dir, '../..', name), join(cwd, name), 'dir');
+  // Observe both the initial process and the restart after setup.
+  const preload = resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts');
+  writeFileSync(join(cwd, 'bunfig.toml'), `preload = [${JSON.stringify(preload)}]\n`);
   const result = Bun.spawnSync({
-    cmd: [
-      process.execPath,
-      '--no-install',
-      '--preload',
-      resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts'),
-      wrapper,
-      scenario,
-    ],
+    cmd: [process.execPath, '--no-install', wrapper, scenario],
     cwd,
     env: { HOME: cwd },
   });
   expect(result.stdout.toString()).toBe('');
   expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
-  expect(result.exitCode).toBe(1);
+  expect(result.exitCode, result.stderr.toString()).toBe(1);
 });
