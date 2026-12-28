@@ -1,0 +1,52 @@
+'use client';
+
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { useKeptRow } from '@/components/shared/list-preview';
+import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
+
+const Preview = lazy(() =>
+  import('./work-list-preview').then(({ WorkListPreview }) => ({ default: WorkListPreview })),
+);
+
+function entryId(entry: UnifiedListEntry): string {
+  return entry.type === 'project' ? entry.project.id : entry.job.id;
+}
+
+/** Hold only an id. A changed assignment replaces both the visible row and its preview in the same render. */
+export function useWorkListPreview(
+  entries: UnifiedListEntry[],
+  clientMap: Record<string, string>,
+  scope: string,
+) {
+  const wide = useMediaQuery('(min-width: 96rem)');
+  const { current, choose } = useKeptRow(entries, entryId, scope);
+  const [closed, setClosed] = useState(false);
+  const link = useRef<HTMLAnchorElement>(null);
+  const open = useCallback(
+    (id: string) => {
+      choose(id);
+      setClosed(false);
+    },
+    [choose],
+  );
+  const selected = wide && !closed ? current : undefined;
+  return {
+    onPreview: wide ? open : undefined,
+    selectedId: selected && entryId(selected),
+    link,
+    detail: selected ? (
+      <Suspense fallback={<ListPreviewSkeleton />}>
+        <Preview
+          entry={selected}
+          clientMap={clientMap}
+          onClose={() => {
+            link.current?.focus({ preventScroll: true });
+            setClosed(true);
+          }}
+        />
+      </Suspense>
+    ) : undefined,
+  };
+}

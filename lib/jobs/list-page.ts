@@ -83,7 +83,7 @@ export function parseJobListQuery(
 type JobListLink = { search?: string; entryType?: JobListQuery['entryType'] };
 /** Only the active list knows „Ohne Termin“, and only the archive starts closed. */
 type JobListLinks = {
-  active?: JobListLink & { undated?: true; open?: never };
+  active?: JobListLink & { undated?: true; status?: JobListQuery['status']; open?: never };
   parked?: JobListLink & { undated?: never; open?: never };
   archived?: JobListLink & { undated?: never; open?: true };
 };
@@ -91,6 +91,7 @@ type JobListLinks = {
 /** The one address of the job list with choices already made, in the keys `parseJobListQuery` reads. */
 export function jobListHref(sections: JobListLinks): string {
   const params = new URLSearchParams();
+  if (sections.active?.status) params.set('active_status', sections.active.status);
   for (const section of JOB_LIST_SECTIONS) {
     const link = sections[section];
     if (link?.search) params.set(`${section}_q`, link.search);

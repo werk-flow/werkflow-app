@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+import { openContractFixture } from './open-fixture';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.workerListContract = true;
+  });
+});
+
+for (const width of [320, 375, 768, 1280, 1920]) {
+  test(`assigned figures lead to the interrupted list and own calendar at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+    const main = page.getByRole('main');
+    await expect(main).toContainText('2 Einträge');
+    const interrupted = main.getByRole('link', { name: '1 unterbrochen Ansehen' });
+    const calendar = main.getByRole('link', { name: '1 in Ausführung Im Kalender' });
+    await expect(interrupted).toHaveAttribute('href', '/auftraege?active_status=interrupted');
+    await expect(calendar).toHaveAttribute('href', '/kalender');
+    for (const link of [interrupted, calendar]) {
+      const box = await link.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(main).not.toContainText('Planen');
+    await expect(main.getByRole('complementary')).toHaveCount(width === 1920 ? 1 : 0);
+  });
+}
+
+test('the preview keeps a direct link, returns focus on close and drops reassigned work in the next read', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  const pane = page.getByRole('complementary');
+  await expect(pane).toContainText('Hafenweg 12');
+  await expect(pane).toContainText('Gärtnerei');
+  await expect(pane).not.toContainText('Interne Notiz');
+  await expect(pane.getByRole('link')).toHaveCount(1);
+  const open = pane.getByRole('link', { name: 'Öffnen', exact: true });
+  await expect(open).toHaveAttribute('href', '/auftraege/AUF-2026-155');
+  await pane.getByRole('button', { name: 'Vorschau schließen' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Heizkörper entlüften' })).toBeFocused();
+  await page.getByRole('button', { name: 'Zeige AUF-2026-155' }).click();
+  await expect(pane).toContainText('Hafenweg 12');
+  await page.getByRole('button', { name: 'Neu zugeteilt' }).click();
+  await expect(open).toHaveAttribute('href', '/auftraege/AUF-2026-156');
+  await expect(pane).not.toContainText('Hafenweg 12');
+  await expect(page.getByRole('main')).toContainText('1 Eintrag');
+});
+
+test('a failed refresh holds assigned work inert and a failed organization change clears it', async ({
+  page,
+}) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true, heading: 'Meine Aufträge' });
+  const main = page.getByRole('main');
+  await page.getByRole('button', { name: 'Lesefehler' }).click();
+  await expect(main).toContainText('Heizkörper entlüften');
+  const stale = main.locator('[data-slot="stale-content"]');
+  await expect(stale).toHaveJSProperty('inert', true);
+  await expect(stale.getByRole('link', { includeHidden: true })).toHaveCount(4);
+  const retry = main.getByRole('button', { name: 'Erneut versuchen', exact: true });
+  await retry.click();
+  expect(await page.evaluate(() => window.uiContractServices.navigation)).toContain('refresh');
+  await page.getByRole('button', { name: 'Betrieb wechseln' }).click();
+  await expect(main.getByRole('alert')).toBeVisible();
+  await expect(main).not.toContainText('Heizkörper entlüften');
+  await expect(main).not.toContainText('2 Einträge');
+  await expect(retry).toBeVisible();
+});
