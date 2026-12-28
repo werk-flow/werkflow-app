@@ -2,9 +2,10 @@
  * Read connection settings from the target's backup. Leave `.env.local` alone.
  * Local creates a missing owner. `--target dev` selects staging. Production requires `--confirm-prod`.
  *
- * The default run resets, then seeds demo companies. `--phase reset` deletes the
- * owner's organizations, their R2 objects and orphaned demo users. It refuses
- * the beta partner's organization by ID. `--phase seed` requires a clean start.
+ * Reset deletes the owner's organizations and R2 objects but refuses the beta partner's ID.
+ * It can delete other members' accounts (including real users) and accounts found by demo
+ * domain when neither membership nor ownership shows a positive count. Missing counts default to zero.
+ * Reset runs before seeding unless `--phase` selects just `reset` or `seed`.
  *
  * Only local and staging allow DEMO_MEMBER_PASSWORD for manual sign-in.
  */
