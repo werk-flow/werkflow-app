@@ -30,8 +30,9 @@ export const ownClockSchema = z.strictObject({
   berlinDate: z.iso.date(),
   userId: uuidSchema,
   organizationId: uuidSchema,
+  /** What the clock shows after approved corrections. */
   status: z.enum(['clocked_out', 'working', 'on_break']),
-  /** What runs: a live session, time of the clock from before live capture, or nothing. */
+  /** The recorded clock for commands. A legacy clock stays legacy even when a correction supplied its end. */
   captureModel: z.enum(['canonical', 'legacy', 'none']),
   /** The open session, its version and its running segment, as a `time.transition` names them. */
   sessionId: uuidSchema.nullable(),
@@ -42,12 +43,11 @@ export const ownClockSchema = z.strictObject({
   /** Why the open session ends only through recovery; any value but null means it does. */
   recoveryReason: z.string().nullable(),
   /**
-   * Since when the time has run without a gap, for display. Approved corrections count on a `canonical` clock
-   * only; a shift from before the previous Berlin day keeps its recorded start (decision 0010, amendment
-   * 2026-12-26 on the clock's start).
+   * Since when time has run without a gap, with approved corrections. A live shift from before
+   * the previous Berlin day keeps its recorded start.
    */
   clockInTime: instantSchema.nullable(),
-  /** Since when the running activity counts. An approved correction of its start moves it on a `canonical` clock only. */
+  /** Since when the running activity counts, with approved corrections. */
   statusStartedAt: instantSchema.nullable(),
   currentActivity: timeActivitySelectionSchema.nullable(),
   currentJob: clockJobSchema.nullable(),

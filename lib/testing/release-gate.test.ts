@@ -47,6 +47,7 @@ function actionsChecks(
   jobs: readonly Job[],
   head_sha = jobs[0]?.head_sha ?? '@commit',
   path = '.github/workflows/nightly.yml',
+  total_count = jobs.length,
 ) {
   const nightly = {
     id: 1,
@@ -55,12 +56,15 @@ function actionsChecks(
     path,
     event: 'schedule',
   };
-  writeFileSync(join(stub, 'runs.json'), JSON.stringify({ workflow_runs: [nightly] }));
+  writeFileSync(join(stub, 'runs.json'), JSON.stringify({ total_count: 1, workflow_runs: [nightly] }));
   writeFileSync(
     join(stub, 'jobs.json'),
     JSON.stringify({
+      total_count,
       jobs: jobs.map((job, attempt) => ({
         name: 'Full run / Check',
+        id: attempt + 1,
+        run_attempt: attempt + 1,
         status: 'completed',
         head_sha,
         html_url: `https://github.test/attempt/${attempt + 1}`,
@@ -163,12 +167,15 @@ test("another commit's run or job cannot verify a release", () => {
 
 test('a later failure replaces a pass, on a page the Link header names', () => {
   // A short first page that names a next one: the failure is on page 2.
-  actionsChecks([{ conclusion: 'success', completed_at: T }]);
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
   writeFileSync(
     join(stub, 'jobs.2.json'),
     JSON.stringify({
+      total_count: 2,
       jobs: [
         {
+          id: 2,
+          run_attempt: 2,
           name: 'Full run / Check',
           head_sha: '@commit',
           status: 'completed',
@@ -191,7 +198,7 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
   expect(manual.outputs).toContain('release=true');
 });
 
-test('a failed attempt counts while its rerun still runs', () => {
+test('an unfinished rerun displaces a failure and requires the release to test its starting commit', () => {
   actionsChecks([
     { conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' },
     { conclusion: 'failure', completed_at: T },
@@ -199,11 +206,11 @@ test('a failed attempt counts while its rerun still runs', () => {
   ]);
   const result = decide();
   expect(result.urls.some((url) => url.includes('/jobs?filter=all&'))).toBe(true);
-  expect(result.outputs).toContain('skip=red-run');
+  expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
 });
 
 test('a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as', () => {
-  for (const conclusion of ['failure', 'timed_out', 'stale']) {
+  for (const conclusion of ['failure', 'timed_out', 'cancelled', 'stale']) {
     actionsChecks([
       { conclusion, completed_at: T },
       { conclusion: 'success', completed_at: T },
@@ -319,4 +326,73 @@ test('a scheduled run holds while a rollback is in place, and a release by hand 
   expect(decide('dry-run', { ROLLBACK_ISSUE: '812' }).outputs).toContain('release=false');
   expect(decide('manual', { ROLLBACK_ISSUE: '812' }).outputs).toContain('release=true');
   expect(decide('scheduled', { ROLLBACK_ISSUE: '' }).outputs).toContain('release=true');
+});
+
+test('an unfinished check or a rerun still on Plan displaces an earlier green attempt', () => {
+  for (const name of ['Full run / Check', 'Full run / Plan']) {
+    actionsChecks([
+      { conclusion: 'success', completed_at: T, run_attempt: 1 },
+      { name, conclusion: null, completed_at: null, status: 'in_progress', run_attempt: 2 },
+    ]);
+    const result = decide();
+    expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
+  }
+});
+
+test('an incomplete list stops the gate even after a short intermediate page', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 101);
+  expectStopped(decide(), 'incomplete jobs list');
+  writeFileSync(
+    join(stub, 'jobs.2.json'),
+    JSON.stringify({
+      total_count: 101,
+      jobs: [{ id: 2, name: 'Alert', run_attempt: 1, head_sha: '@commit' }],
+    }),
+  );
+  expectStopped(decide(), 'incomplete jobs list');
+});
+
+test('a valid final workflow row cannot mask an earlier decoding error', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }]);
+  const path = join(stub, 'runs.json');
+  writeFileSync(
+    path,
+    readFileSync(path, 'utf8').replace(
+      '"total_count":1,"workflow_runs":[',
+      '"total_count":2,"workflow_runs":[{"id":2},',
+    ),
+  );
+  expectStopped(decide(), 'malformed workflow run');
+});
+
+test('missing or invalid attempt numbers stop the gate before grouping jobs', () => {
+  for (const run_attempt of [undefined, 0, 1.5, '1']) {
+    actionsChecks([
+      { conclusion: 'success', completed_at: T, run_attempt },
+      { name: 'Full run / Plan', status: 'in_progress', conclusion: null, completed_at: null, run_attempt },
+    ]);
+    expectStopped(decide(), 'invalid attempt');
+  }
+});
+
+test('a cancelled attempt without Check blocks an older pass but yields to a later green', () => {
+  const cancelled = { name: 'Full run / Plan', conclusion: 'cancelled', completed_at: T };
+  actionsChecks([{ conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' }, cancelled]);
+  expect(decide().outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
+  actionsChecks([cancelled, { conclusion: 'success', completed_at: '2026-11-21T10:00:00Z' }]);
+  expect(decide().outputs).toContain('verified=true');
+});
+
+test('a repeated page cannot supply a missing job or workflow even with the declared count', () => {
+  actionsChecks([{ conclusion: 'success', completed_at: T }], undefined, undefined, 2);
+  for (const [file, key] of [
+    ['jobs', 'jobs'],
+    ['runs', 'workflow_runs'],
+  ] as const) {
+    const path = join(stub, `${file}.json`);
+    const page = readFileSync(path, 'utf8').replace('"total_count":1', '"total_count":2');
+    writeFileSync(path, page);
+    writeFileSync(join(stub, `${file}.2.json`), page);
+    expectStopped(decide(), `incomplete ${key} list`);
+  }
 });
