@@ -7,7 +7,7 @@ import { MitarbeiterDetailTimeCards } from '@/components/mitarbeiter/mitarbeiter
 import type { MitarbeiterDetailLiveTime } from '@/components/mitarbeiter/use-mitarbeiter-detail-live-time';
 import { EMPTY_HOLIDAY_CALENDAR, resolveDailyTargets, type DailyTarget } from '@/lib/personnel/targets';
 import { getBusinessWeekDates } from '@/lib/personnel/schedule';
-import type { MemberStatus } from '@/lib/time-tracking/member-day';
+import { memberLiveDay, type MemberStatus } from '@/lib/time-tracking/member-day';
 import { computeWeekLabel, getTodayIndex, getWeekBounds } from '@/lib/time-tracking/weekly';
 
 // werk-flow/werkflow-planning#53: the detail page's status card measured the
@@ -63,6 +63,26 @@ function renderCard(
 }
 
 describe('the personnel detail status card', () => {
+  test('the ring excludes uncounted standby and shows only actual overtime', () => {
+    function day(overtime: number) {
+      const status = {
+        ...clockedOut(HALF_PAST_EIGHT + 30 + 60 + overtime),
+        trackedBreakMinutes: 30,
+        standbyMinutes: 60,
+        uncountedStandbyMinutes: 60,
+      };
+      const { presenceMinutes, breakdown } = memberLiveDay(status, HALF_PAST_EIGHT, null);
+      expect(breakdown.overtimeMinutes).toBe(overtime);
+      return renderCard(todayTarget, {
+        status,
+        liveTotalMinutes: presenceMinutes,
+        memberBreakdown: breakdown,
+      });
+    }
+    expect(day(0)).not.toContain('stroke="var(--status-overtime)"');
+    expect(day(1)).toContain('stroke="var(--status-overtime)"');
+  });
+
   test('a pending first status read shows neither a clock-out nor invented progress', () => {
     const loading = renderCard(todayTarget, { statusLoading: true });
     expect(loading).not.toContain(PRESENCE_LABELS.clocked_out);

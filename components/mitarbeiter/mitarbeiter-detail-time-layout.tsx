@@ -19,13 +19,3 @@ export function MemberDayLoading() {
     </MemberDay>
   );
 }
-
-export function MemberWeekLoading() {
-  return (
-    <>
-      <Skeleton className="mb-6 h-4 w-full" />
-      <Skeleton style={{ height: 204 }} />
-      <Skeleton className="mt-3 h-4 w-64 max-w-full" />
-    </>
-  );
-}

@@ -43,12 +43,15 @@ test('the employee record opens with live status and keeps the week in place', a
     const measure = async (region: typeof ready) => {
       const start = await region.evaluate((element) => element.getBoundingClientRect().top);
       const next = region.locator('[data-pattern-region="main"] > [data-pattern-region="next"]:first-child');
-      const week = region.getByRole('heading', { name: 'Anwesenheit & Stunden', exact: true });
-      return Promise.all(
-        [next, week].map((target) =>
-          target.evaluate((element) => element.getBoundingClientRect().top).then((top) => top - start),
-        ),
-      );
+      const week = region.locator('section').filter({
+        has: page.getByRole('heading', { name: 'Anwesenheit & Stunden', exact: true }),
+      });
+      const nextTop = await next.evaluate((element) => element.getBoundingClientRect().top);
+      const [top, bottom] = await week.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return [bounds.top, bounds.bottom] as const;
+      });
+      return [nextTop - start, top - start, bottom - start];
     };
     const before = await measure(loading);
     const after = await measure(ready);

@@ -8,7 +8,8 @@ import {
   EMPLOYEE_BACK,
   EMPLOYEE_HISTORY,
 } from '@/components/mitarbeiter/mitarbeiter-detail-labels';
-import { MemberDayLoading, MemberWeekLoading } from '@/components/mitarbeiter/mitarbeiter-detail-time-layout';
+import { MemberDayLoading } from '@/components/mitarbeiter/mitarbeiter-detail-time-layout';
+import { EmbeddedWeekChartSkeleton } from '@/components/shared/week-chart';
 import { MetadataFacts } from '@/components/shared/metadata-value-row';
 import { RecordPageFrame } from '@/components/shared/record-page-frame';
 import { RecordRow } from '@/components/shared/record-rows';
@@ -94,7 +95,7 @@ export default function MitarbeiterDetailLoading() {
             id: 'week',
             title: ATTENDANCE,
             icon: BarChart3,
-            state: { kind: 'loading', skeleton: <MemberWeekLoading /> },
+            state: { kind: 'loading', skeleton: <EmbeddedWeekChartSkeleton /> },
           },
           {
             id: 'jobs',

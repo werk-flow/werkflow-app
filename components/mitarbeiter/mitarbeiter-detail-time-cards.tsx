@@ -6,13 +6,13 @@ import { formatBerlinLocalDate } from '@werkflow/domain/berlin';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TimeRing, TimeFacts } from '@/components/shared/time-ring';
 import { RecordNextStep } from '@/components/shared/record-groups';
-import { MemberDay, MemberDayLoading, MemberWeekLoading } from './mitarbeiter-detail-time-layout';
+import { MemberDay, MemberDayLoading } from './mitarbeiter-detail-time-layout';
 import { ATTENDANCE } from './mitarbeiter-detail-labels';
 import { Skeleton } from '@/components/ui/skeleton';
 import { figureClass } from '@/components/ui/figure';
 import { SectionError } from '@/components/ui/section-error';
 import { StatusBadge } from './status-badge';
-import { WeekChart } from '@/components/shared/week-chart';
+import { EmbeddedWeekChartSkeleton, WeekChart } from '@/components/shared/week-chart';
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import { getNoTargetReason } from '@/lib/personnel/targets';
 import { recentTimeLabel } from '@/lib/ui/recent-time-label';
@@ -114,7 +114,7 @@ function MitarbeiterDetailWeekCard({ liveTime }: MitarbeiterDetailTimeCardsProps
           onRetry={() => void refetchWeek()}
         />
       ) : liveTime.weekLoading && !weekData.length ? (
-        <MemberWeekLoading />
+        <EmbeddedWeekChartSkeleton />
       ) : weekData.length > 0 ? (
         <StaleRegion stale={weekStale} onRetry={refetchWeek}>
           <WeekChart
@@ -147,7 +147,8 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
   const weekFailed = weekError !== null || weekStale;
   const targetReadFailed = !todayTarget && !weekLoading && !weekFailed;
 
-  const worked = formatDuration(memberBreakdown.workMinutes);
+  const { workMinutes, breakMinutes, overtimeMinutes } = memberBreakdown;
+  const worked = formatDuration(workMinutes);
   const summary =
     todayTargetMinutes > 0
       ? `${worked} / ${formatDuration(todayTargetMinutes)} (${dailyPercentage}%)`
@@ -171,8 +172,9 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
         ring={
           todayTarget ? (
             <TimeRing
-              totalMinutes={liveTime.liveTotalMinutes}
-              breakMinutes={memberBreakdown.breakMinutes}
+              // Only the three displayed parts belong on the ring. Presence also includes uncounted standby.
+              totalMinutes={workMinutes + breakMinutes + overtimeMinutes}
+              breakMinutes={breakMinutes}
               targetMinutes={todayTargetMinutes}
             >
               {progress}
@@ -185,11 +187,11 @@ function MitarbeiterDetailDailyProgress({ liveTime }: { liveTime: MitarbeiterDet
         <TimeFacts
           facts={[
             { part: 'work', label: 'Arbeit', value: worked },
-            { part: 'break', label: 'Pause', value: formatDuration(memberBreakdown.breakMinutes) },
+            { part: 'break', label: 'Pause', value: formatDuration(breakMinutes) },
             {
               part: 'overtime',
               label: 'Überstunden heute',
-              value: todayTarget ? formatDuration(memberBreakdown.overtimeMinutes) : '–',
+              value: todayTarget ? formatDuration(overtimeMinutes) : '–',
             },
           ]}
         />
