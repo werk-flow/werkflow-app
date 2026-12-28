@@ -75,6 +75,10 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
     jobs: ['decide', 'full', 'quarantine', 'mobile', 'dependencies', 'staging', 'proof', 'alert'],
   },
   'phone-store.yml': { on: { workflow_dispatch: ANY }, jobs: ['build'] },
+  'phone-update.yml': {
+    on: { workflow_call: ANY, workflow_dispatch: ANY },
+    jobs: ['export', 'publish', 'alert'],
+  },
   'pr-screenshots.yml': { on: { pull_request: { types: ['closed'] } }, jobs: ['delete'] },
   'prod-inspect.yml': {
     on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: ANY },
@@ -97,7 +101,7 @@ const WORKFLOWS: Readonly<Record<string, { on: Record<string, unknown>; jobs: re
   },
   'staging.yml': {
     on: { push: { branches: ['main'] }, workflow_dispatch: ANY },
-    jobs: ['migrate', 'deploy', 'security', 'alert'],
+    jobs: ['migrate', 'deploy', 'phone', 'security', 'alert'],
   },
 };
 

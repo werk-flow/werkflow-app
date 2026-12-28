@@ -141,13 +141,14 @@ const config: KnipConfig = {
   // tailwindcss is imported by app/globals.css, which knip does not compile; typescript7's tsc
   // runs behind `bun scripts/heavy.ts --` in the `typecheck` script, where knip reads no binary.
   ignoreDependencies: ['supabase', 'tailwindcss', 'typescript7'],
+  // phone-update.yml installs the pinned eas CLI on the publishing runner.
   // util-linux's flock holds the machine-wide heavy slots (lib/testing/runner/heavy-slot.ts);
   // The Android runner's java reads the AAB with bundletool (scripts/ci/phone-binary-check.ts).
   // T3 Code's CLI wakes the thread of a notified run (lib/testing/notified-run.ts);
   // POSIX mkfifo lets its test wait on the wake itself (lib/testing/notified-run.test.ts);
   // the runner's openssl reads its agent's certificate expiry (scripts/date-lookahead-plan.ts);
   // macOS xattr marks a file the Boat pack must strip (lib/testing/boat/verify-on-boat.test.ts).
-  ignoreBinaries: ['flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
+  ignoreBinaries: ['eas', 'flock', 'java', 'jq', 'mkfifo', 'openssl', 'systemd-run', 't3', 'xattr'],
 };
 
 export default config;
