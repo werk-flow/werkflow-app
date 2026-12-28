@@ -442,6 +442,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               },
             );
             builder.onResolve({ filter: /^(next\/navigation|@\/lib\/org\/actions)$/ }, (args) => {
+              if (args.importer.endsWith('time-period-prepare-form.tsx'))
+                return { path: join(import.meta.dir, 'time-account-boundaries.ts') };
               if (args.importer.endsWith('organization-context.tsx'))
                 return { path: join(import.meta.dir, 'organization-service-boundaries.ts') };
             });
@@ -462,6 +464,8 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('area-nav.tsx') ||
                 args.importer.endsWith('settings-nav.tsx') ||
                 args.importer.endsWith('time-settings-parts.tsx') ||
+                args.importer.endsWith('time-account-overview-lists.tsx') ||
+                args.importer.endsWith('time-list-frame.tsx') ||
                 args.importer.endsWith('list-figures.tsx') ||
                 args.importer.endsWith('list-rows.tsx') ||
                 args.importer.endsWith('list-page-frame.tsx') ||
