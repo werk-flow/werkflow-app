@@ -61,9 +61,14 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
           name: 'isolated-service-boundaries',
           setup(builder) {
             builder.onResolve(
-              { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link)-actions$/ },
-              () => ({
-                path: join(import.meta.dir, 'incoming-record-boundaries.tsx'),
+              { filter: /^@\/lib\/incoming-invoices\/(review|decision|order-link|credit)-actions$/ },
+              (args) => ({
+                path: join(
+                  import.meta.dir,
+                  args.path.endsWith('/credit-actions')
+                    ? 'incoming-credit-boundaries.ts'
+                    : 'incoming-record-boundaries.tsx',
+                ),
               }),
             );
             builder.onResolve(

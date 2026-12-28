@@ -1,0 +1,89 @@
+import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
+import type { CreditRead } from '@/lib/incoming-invoices/credit-reads';
+import type { CreditIntent } from '@/lib/incoming-invoices/credit-actions';
+import { holdWrite } from './held-write-boundary';
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
+
+declare global {
+  interface Window {
+    unknownCredit?: boolean;
+    creditMode?: 'full' | 'partial' | 'paid' | 'many' | 'failed' | 'loading' | 'one' | 'two' | 'closed';
+  }
+}
+const item = {
+  supplier_invoice_id: 'invoice',
+  invoice_number: 'NL-204518',
+  reason: 'Rohr nicht geliefert',
+  open_cents: 14637,
+  recorded_at: '2026-12-28T10:00:00Z',
+};
+export function creditSnapshot(invoice: InvoiceRecord): { credits?: CreditRead } {
+  const mode = window.creditMode;
+  if (!mode) return {};
+  if (mode === 'loading') return { credits: new Promise(() => {}) };
+  if (mode === 'failed') return { credits: Promise.resolve(null) };
+  if (mode === 'one' || mode === 'two' || mode === 'closed') {
+    invoice.state = 'approved';
+    invoice.approval_refusal = 'decision_not_allowed';
+    const rows = ['first', 'second'].slice(0, mode === 'two' ? 2 : mode === 'one' ? 1 : 0);
+    return {
+      credits: Promise.resolve(
+        rows.map((expected_credit_id) => ({
+          ...item,
+          reason: expected_credit_id === 'second' ? 'Ersatzteil' : item.reason,
+          received_cents: 0,
+          expected_credit_id,
+        })),
+      ),
+    };
+  }
+  const amount = mode === 'partial' ? 11900 : 14637;
+  if (invoice.values)
+    invoice.values = {
+      ...invoice.values,
+      kind: 'credit_note',
+      invoice_number: 'GS-30131',
+      net_cents: mode === 'partial' ? 10000 : 12300,
+      tax_cents: mode === 'partial' ? 1900 : 2337,
+      gross_cents: amount,
+    };
+  const match = {
+    ...item,
+    id: 'first',
+    invoice_open_cents: mode === 'paid' ? 0 : 148750,
+    covered_cents: amount,
+    set_off_cents: mode === 'paid' ? 0 : amount,
+  };
+  const expected_credits = [match];
+  if (mode === 'many')
+    expected_credits.push({ ...match, id: 'second', invoice_number: 'NL-22', open_cents: 16000 });
+  return { credits: Promise.resolve({ credit_cents: amount, unassigned_cents: amount, expected_credits }) };
+}
+export async function readApprovedNotes() {
+  return {
+    success: true,
+    notes: [
+      {
+        id: 'note',
+        version: 3,
+        invoice_number: 'GS-3',
+        issue_date: '2026-12-28',
+        unassigned_cents: 11900,
+        credit_cents: 11900,
+        covered_cents: 11900,
+        set_off_cents: 10000,
+      },
+    ],
+  };
+}
+export async function writeInvoiceCredit(input: CreditIntent) {
+  const error = await holdWrite(input.kind, input);
+  if (error === 'lost') throw new Error('answer lost');
+  if (!error) {
+    window.invoiceRevision = 3;
+    window.invoiceState = 'approved';
+    window.creditMode = input.kind === 'expect' || window.creditMode === 'two' ? 'one' : 'closed';
+  }
+  window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
+  return error ? { success: false, error } : { success: true, id: 'saved' };
+}

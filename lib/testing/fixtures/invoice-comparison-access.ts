@@ -93,3 +93,77 @@ for (const role of ['admin', 'buero'] as const) {
 }
 world.rpc = () => ({ data: {}, error: null });
 await refuseAll();
+
+const { readInvoiceCredits } = await import('@/lib/incoming-invoices/credit-reads');
+const { writeInvoiceCredit, readApprovedNotes } = await import('@/lib/incoming-invoices/credit-actions');
+const attemptKey = crypto.randomUUID();
+const otherSupplier = crypto.randomUUID();
+const target = { organizationId: ORGANIZATION_A, invoiceId, attemptKey };
+const assign = {
+  ...target,
+  kind: 'assign',
+  expectedId: orderId,
+  noteId: CALLER_ID,
+  version: 2,
+  approve: true,
+  open: 100,
+  covered: 90,
+  setOff: 0,
+};
+const creditCalls = async (id = invoiceId, organizationId = ORGANIZATION_A) => {
+  const base = { ...target, invoiceId: id, organizationId };
+  return [
+    await readInvoiceCredits(organizationId, id, false),
+    await readInvoiceCredits(organizationId, id, true),
+    (await readApprovedNotes({ organizationId, expectedId: id })).success,
+    (await writeInvoiceCredit({ ...base, kind: 'expect', version: 1, gross: 100, reason: 'Preis' })).success,
+    (await writeInvoiceCredit({ ...base, kind: 'giveUp', expectedId: id, open: 100, reason: 'Ersatz' }))
+      .success,
+    (await writeInvoiceCredit({ ...assign, organizationId, noteId: id })).success,
+    (await writeInvoiceCredit({ ...assign, organizationId, expectedId: id })).success,
+  ];
+};
+const denied = [null, null, false, false, false, false, false];
+signInAs(world, 'employee');
+world.adminClientRequests = 0;
+assert.deepEqual(await creditCalls(), denied);
+world.memberships = [];
+assert.deepEqual(await creditCalls(), denied);
+assert.equal(world.adminClientRequests, 0);
+world.rpc = ({ name, args }) => {
+  assert.equal(args.p_actor_id, CALLER_ID);
+  assert.equal(args.p_organization_id, ORGANIZATION_A);
+  if (Object.values(args).includes(ORGANIZATION_B)) return refused('expected_credit_not_found');
+  if (args.p_credit_note_id === otherSupplier) return refused('supplier_mismatch');
+  if (name === 'get_expected_credits_for_note')
+    return { data: { credit_cents: 100, unassigned_cents: 100, expected_credits: [] }, error: null };
+  if (name === 'list_expected_supplier_credits' || name === 'get_credit_notes_for_expected_credit')
+    return { data: [], error: null };
+  assert.equal(args.p_attempt_key, attemptKey);
+  if (name === 'settle_expected_supplier_credit') assert.equal(args.p_kind, 'given_up');
+  else assert.equal(args.p_approve, true);
+  if (name === 'assign_supplier_credit_note')
+    assert.deepEqual(
+      [args.p_expected_open_cents, args.p_expected_covered_cents, args.p_expected_set_off_cents],
+      [100, 90, 0],
+    );
+  return { data: CALLER_ID, error: null };
+};
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  assert.deepEqual(await creditCalls(invoiceId, ORGANIZATION_B), denied);
+  assert.deepEqual(await creditCalls(ORGANIZATION_B), denied);
+  assert.deepEqual(await creditCalls(), [
+    [],
+    { credit_cents: 100, unassigned_cents: 100, expected_credits: [] },
+    true,
+    true,
+    true,
+    true,
+    true,
+  ]);
+  assert.deepEqual(await writeInvoiceCredit({ ...assign, noteId: otherSupplier }), {
+    success: false,
+    error: 'supplier_mismatch',
+  });
+}

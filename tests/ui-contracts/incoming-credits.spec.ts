@@ -1,0 +1,169 @@
+import { expect, test, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { answerHeldWrite, expectHeldWrite, openContractFixture, nextStepPanel } from './open-fixture';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+async function open(page: Page, mode: Window['creditMode'] | 'invoice' | 'unknown' | 'zero' | 'missing') {
+  await page.addInitScript((value) => {
+    window.recordMode = 'clean';
+    if (value === 'invoice' || value === 'unknown') {
+      window.comparisonMode = 'filled';
+      window.unknownCredit = value === 'unknown';
+    } else if (value === 'zero' || value === 'missing')
+      window.comparisonMode = value === 'zero' ? 'fits' : 'failed';
+    else if (value) window.creditMode = value;
+  }, mode);
+  await openContractFixture(page, 'incoming-record', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Handel Nord',
+  });
+}
+const expectLabel = 'Mit Gutschrift freigeben';
+const assign = 'Freigeben und zuordnen';
+test('approval keeps the reviewed draft and key across a lost answer and another amount', async ({
+  page,
+}) => {
+  await open(page, 'invoice');
+  await expect(nextStepPanel(page)).toContainText('146,37 € zu viel berechnet');
+  await expect(button(page, 'Ohne Gutschrift freigeben')).toBeEnabled();
+  await button(page, expectLabel).click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByLabel('Erwartete Gutschrift, brutto');
+  await expect(amount).toHaveValue('146,37');
+  await expect(dialog).toContainText(
+    '123,00 € netto und 19 % USt. Nicht enthalten: Lieferung frei Baustelle, 60,00 € netto.',
+  );
+  await expect(dialog.getByLabel('Grund')).toHaveValue(/Kupferrohr.*Pumpe/i);
+  await dialog.getByLabel('Grund').fill('Teillieferung');
+  const send = button(page, 'Freigeben');
+  for (const [index, value] of ['119,00', '120,00', '119,00'].entries()) {
+    await amount.fill(value);
+    await send.click();
+    await expect(send).toHaveAttribute('aria-busy', 'true');
+    await answerHeldWrite(page, index === 2 ? null : 'lost');
+    if (index !== 2) await expect(dialog).toContainText('nicht bestätigen');
+  }
+  const [a, b, c] = await calls(page);
+  expect(a?.input).toMatchObject({
+    gross: 11900,
+    reason: 'Teillieferung',
+    version: 2,
+    attemptKey: expect.any(String),
+  });
+  expect(b?.input).toMatchObject({ gross: 12000 });
+  expect(a).toEqual(c);
+  await expect(button(page, 'Nächste prüfen')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Noch nicht eingegangen')).toBeVisible();
+});
+for (const mode of ['zero', 'missing', 'unknown'] as const)
+  test('the comparison makes no amount up for ' + mode, async ({ page }) => {
+    await open(page, mode);
+    if (mode !== 'unknown') {
+      await expect(button(page, 'Freigeben')).toBeVisible();
+      await expect(button(page, expectLabel)).toHaveCount(0);
+      return;
+    }
+    await expect(nextStepPanel(page)).toContainText('3 Abweichungen prüfen');
+    await button(page, expectLabel).click();
+    await expect(page.getByLabel('Erwartete Gutschrift, brutto')).toHaveValue('');
+  });
+for (const [mode, effect] of [
+  ['full', '1.341,13 € offen'],
+  ['partial', '27,37 € bleiben offen'],
+  ['paid', '146,37 € als Guthaben'],
+] as const)
+  test('the note shows the effect and locks every decision while saving: ' + mode, async ({ page }) => {
+    await open(page, mode);
+    await expect(nextStepPanel(page)).toContainText(effect);
+    await button(page, assign).click();
+    await expectHeldWrite(page, 'assign');
+    await expect(button(page, 'Nur freigeben')).toBeDisabled();
+    await expect(button(page, 'Ablehnen')).toBeDisabled();
+    await expect(button(page, assign)).toHaveAttribute('aria-busy', 'true');
+    expect((await calls(page))[0]?.input).toMatchObject({
+      approve: true,
+      open: 14637,
+      covered: mode === 'partial' ? 11900 : 14637,
+      setOff: mode === 'paid' ? 0 : mode === 'partial' ? 11900 : 14637,
+    });
+    await answerHeldWrite(page, null);
+    await expect(button(page, 'Nächste prüfen')).toBeVisible();
+  });
+for (const [code, text] of [
+  ['expected_credit_changed', 'Jemand hat die erwartete Gutschrift'],
+  ['open_amount_changed', 'Der Betrag hat sich geändert'],
+  ['credit_note_used_up', 'schon ganz zugeordnet'],
+] as const)
+  test(code + ' requires a fresh confirmation of the reviewed choice', async ({ page }) => {
+    await open(page, 'many');
+    await expect(page.getByRole('radio', { name: /NL-204518/ })).toBeChecked();
+    await page.getByRole('radio', { name: /NL-22/ }).check();
+    await button(page, assign).click();
+    await page.evaluate(() => {
+      window.creditMode = 'paid';
+    });
+    await answerHeldWrite(page, code);
+    await expect(page.getByRole('alert')).toContainText(text);
+    await expect(nextStepPanel(page).filter({ visible: true })).toContainText('schon bezahlt');
+    expect(await calls(page)).toHaveLength(1);
+    expect((await calls(page))[0]?.input).toMatchObject({ expectedId: 'second', open: 16000 });
+  });
+test('each expectation stays until individually closed with a reason', async ({ page }) => {
+  await open(page, 'two');
+  const menu = button(page, 'Aktionen öffnen');
+  await expect(menu).toHaveCount(2);
+  await page.getByRole('group', { name: 'Ersatzteil' }).getByRole('button').click();
+  await page.getByRole('menuitem', { name: 'Nicht mehr erwarten' }).click();
+  await button(page, 'Nicht mehr erwarten').click();
+  await expect(page.getByLabel('Grund')).toBeFocused();
+  await page.getByLabel('Grund').fill('Ersatzlieferung');
+  await button(page, 'Nicht mehr erwarten').click();
+  await answerHeldWrite(page, null);
+  await expect(menu).toHaveCount(1);
+  await button(page, 'Gutschrift zuordnen').click();
+  await page.getByRole('dialog').getByText('Gutschrift wählen…').click();
+  await page.getByRole('option', { name: /GS-3/ }).click();
+  await button(page, 'Zuordnen').click();
+  await expectHeldWrite(page, 'giveUp', 'assign');
+  expect((await calls(page))[1]?.input).toMatchObject({ approve: false, covered: 11900, setOff: 10000 });
+  await answerHeldWrite(page, null);
+  await expect(menu).toHaveCount(0);
+});
+test('a failed credit read retries independently', async ({ page }) => {
+  await open(page, 'failed');
+  await page.evaluate(() => {
+    window.creditMode = 'one';
+  });
+  await button(page, 'Erneut versuchen').click();
+  await expect(button(page, 'Gutschrift zuordnen')).toBeVisible();
+});
+
+test('a late answer replays the displayed note amounts even after trying another decision', async ({
+  page,
+}) => {
+  await open(page, 'full');
+  await button(page, assign).click();
+  await expectHeldWrite(page, 'assign');
+  await page.evaluate(() => {
+    window.creditMode = 'paid';
+  });
+  await answerHeldWrite(page, 'lost');
+  await expect(page.getByRole('alert')).toContainText('nicht bestätigen');
+  await button(page, 'Nur freigeben').click();
+  await expectHeldWrite(page, 'assign', 'approve');
+  await expect(button(page, 'Nur freigeben')).toHaveAttribute('aria-busy', 'true');
+  await expect(button(page, assign)).not.toHaveAttribute('aria-busy', 'true');
+  await answerHeldWrite(page, 'decision_not_allowed');
+  await button(page, assign).click();
+  await expectHeldWrite(page, 'assign', 'approve', 'assign');
+  const [first, , retry] = await calls(page);
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, null);
+});
+test('a slow read leaves the checks available', async ({ page }) => {
+  await open(page, 'loading');
+  await expect(page.getByRole('region', { name: 'Erwartete Gutschrift' }).getByRole('status')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Prüfung', exact: true })).toBeVisible();
+});

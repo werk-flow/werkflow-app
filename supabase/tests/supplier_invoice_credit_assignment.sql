@@ -66,22 +66,22 @@ begin
   return invoice;
 end $$;
 create function pg_temp.expect_credit(invoice uuid, gross bigint) returns uuid language sql as $$
-  select app_private.expect_supplier_credit('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
+  select public.expect_supplier_credit('13334000-0000-4000-8000-000000000002', '13334000-0000-4000-8000-000000000010',
     gen_random_uuid(), invoice, 2, gross, 'Menge zu hoch');
 $$;
 -- `covered` and `set_off` are what the caller saw would be settled and set off: all that is open, unless it says otherwise.
 create function pg_temp.assign(note uuid, version integer, credit uuid, open bigint, approve boolean default true,
   key uuid default gen_random_uuid(), covered bigint default null, set_off bigint default null) returns uuid language sql as $$
-  select app_private.assign_supplier_credit_note('13334000-0000-4000-8000-000000000002',
+  select public.assign_supplier_credit_note('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', key, note, version, credit, open, coalesce(covered, open),
     coalesce(set_off, open), approve);
 $$;
 create function pg_temp.for_note(note uuid) returns jsonb language sql as $$
-  select app_private.get_expected_credits_for_note('13334000-0000-4000-8000-000000000002',
+  select public.get_expected_credits_for_note('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', note);
 $$;
 create function pg_temp.for_credit(credit uuid) returns jsonb language sql as $$
-  select app_private.get_credit_notes_for_expected_credit('13334000-0000-4000-8000-000000000002',
+  select public.get_credit_notes_for_expected_credit('13334000-0000-4000-8000-000000000002',
     '13334000-0000-4000-8000-000000000010', credit);
 $$;
 -- State, what is open or left, and what is set off of a document, then how many payment entries it has.
@@ -278,7 +278,7 @@ declare
   no_credit constant uuid := pg_temp.registered('invoice', 3000, 3);
   wrong_sum constant uuid := pg_temp.registered('credit_note', 5000, 3, '{"gross_cents":5951}');
   used constant uuid := pg_temp.approved('credit_note', 1000, 3);
-  call constant text := 'select app_private.%I(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, 5950, 5950, true)';
+  call constant text := 'select %s(%L, %L, gen_random_uuid(), %L, 1, %L, 5950, 5950, 5950, true)';
   written text;
   entry_point text;
 begin
@@ -303,7 +303,7 @@ begin
     'expected_credit_not_found');
   perform pg_temp.refused('no credit note', format('select pg_temp.assign(%L, 1, %L, 5950)', gen_random_uuid(), credit),
     'supplier_invoice_not_found');
-  foreach entry_point in array array['assign_supplier_credit_note', 'write_supplier_credit_assignment'] loop
+  foreach entry_point in array array['public.assign_supplier_credit_note', 'app_private.write_supplier_credit_assignment'] loop
     perform pg_temp.refused('an employee', format(call, entry_point, '13334000-0000-4000-8000-000000000003', org, note, credit),
       'not_authorized');
     perform pg_temp.refused('a foreign member', format(call, entry_point, foreign_admin, org, note, credit), 'not_authorized');
@@ -313,15 +313,15 @@ begin
   perform pg_temp.expect('a refused call writes nothing', pg_temp.written(), written);
 
   foreach entry_point in array array['get_expected_credits_for_note', 'get_credit_notes_for_expected_credit'] loop
-    perform pg_temp.refused('an employee''s ' || entry_point, format('select app_private.%I(%L, %L, %L)', entry_point,
+    perform pg_temp.refused('an employee''s ' || entry_point, format('select public.%I(%L, %L, %L)', entry_point,
       '13334000-0000-4000-8000-000000000003', org, note), 'not_authorized');
-    perform pg_temp.refused('a foreign member''s ' || entry_point, format('select app_private.%I(%L, %L, %L)', entry_point,
+    perform pg_temp.refused('a foreign member''s ' || entry_point, format('select public.%I(%L, %L, %L)', entry_point,
       foreign_admin, org, note), 'not_authorized');
   end loop;
-  perform pg_temp.refused('a foreign credit note', format('select app_private.get_expected_credits_for_note(%L, %L, %L)',
+  perform pg_temp.refused('a foreign credit note', format('select public.get_expected_credits_for_note(%L, %L, %L)',
     foreign_admin, foreign_org, note), 'supplier_invoice_not_found');
   perform pg_temp.refused('a foreign expected credit', format(
-    'select app_private.get_credit_notes_for_expected_credit(%L, %L, %L)', foreign_admin, foreign_org, credit),
+    'select public.get_credit_notes_for_expected_credit(%L, %L, %L)', foreign_admin, foreign_org, credit),
     'expected_credit_not_found');
   perform pg_temp.refused('an employee''s list', format('select public.list_supplier_invoice_page(%L, %L, ''credit_expected'')',
     '13334000-0000-4000-8000-000000000003', org), 'not_authorized');
@@ -350,7 +350,7 @@ declare
   unchecked constant uuid := pg_temp.registered('credit_note', 1000, 5);
   answer jsonb;
 begin
-  perform app_private.settle_expected_supplier_credit('13334000-0000-4000-8000-000000000002', org, gen_random_uuid(), given_up,
+  perform public.settle_expected_supplier_credit('13334000-0000-4000-8000-000000000002', org, gen_random_uuid(), given_up,
     'given_up', 1190, p_reason => 'Kulanz');
   answer := pg_temp.for_note(note_same);
   if jsonb_path_query_array(answer, '$.expected_credits[*].id') is distinct from jsonb_build_array(same, same_later, oldest) then

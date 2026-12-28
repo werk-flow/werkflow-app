@@ -1,0 +1,202 @@
+import { Suspense, use, useState } from 'react';
+import { Check, ReceiptText } from 'lucide-react';
+import { RecordNextStep, type RecordStep } from '@/components/shared/record-groups';
+import type { RecordAction } from '@/components/shared/record-actions';
+import { useBanner } from '@/components/ui/banner';
+import type { usePendingTask } from '@/hooks/use-server-action';
+import { useSettleOnChange } from '@/hooks/use-settle-on-change';
+import { formatEuroCents } from '@/lib/document-rendering/format';
+import { writeInvoiceCredit, type CreditIntent } from '@/lib/incoming-invoices/credit-actions';
+import { creditEffect, creditError, creditProposal } from '@/lib/incoming-invoices/credit-copy';
+import type { CreditRead, NoteMatches } from '@/lib/incoming-invoices/credit-reads';
+import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
+import { formatGermanDate } from '@/lib/utils';
+import type { ComparisonRead } from './comparison';
+import { CreditDialog, type CreditOpening } from './credit-dialogs';
+import { ExpectedCredits } from './expected-credits';
+
+export type CreditSource = { comparison?: ComparisonRead; credits?: CreditRead };
+type Match = NoteMatches['expected_credits'][number];
+type Reviewed = { match: Match; credit: number; version: number };
+
+const requiresReview = [
+  'expected_credit_changed',
+  'open_amount_changed',
+  'credit_note_used_up',
+  'expected_credit_not_open',
+  'expected_credit_not_found',
+  'stale_version',
+];
+export function useInvoiceCredits(
+  record: InvoiceRecord,
+  organizationId: string,
+  task: ReturnType<typeof usePendingTask>,
+  locked: boolean,
+  approved: (version: number) => void,
+) {
+  const { showBanner } = useBanner();
+  const settle = useSettleOnChange(record);
+  const [opened, open] = useState<CreditOpening | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [keys] = useState(() => new Map<string, string>());
+  const [selection, select] = useState('');
+  const [reviewed, freeze] = useState<Reviewed | null>(null);
+  const [active, setActive] = useState<CreditIntent['kind'] | null>(null);
+  const assigning = task.isPending && active === 'assign' && !opened;
+  const close = () => {
+    open(null);
+    setError(null);
+  };
+  function submit(intent: CreditIntent, review?: Reviewed) {
+    if (locked) return;
+    void task.run(async () => {
+      setError(null);
+      setActive(intent.kind);
+      if (review) {
+        freeze(review);
+      }
+      const body = JSON.stringify(intent);
+      const attemptKey = keys.get(body) ?? crypto.randomUUID();
+      const since = settle.markChange();
+      const result = await writeInvoiceCredit({ ...intent, organizationId, attemptKey }).catch(() => null);
+
+      setActive(null);
+      const code = result?.success ? null : (result?.error ?? 'unconfirmed');
+      if (code === 'unconfirmed') keys.set(body, attemptKey);
+      else {
+        keys.delete(body);
+        freeze(null);
+      }
+      if (code) {
+        const changed = requiresReview.includes(code);
+        if (opened && !changed) setError(creditError(code));
+        else {
+          if (changed) {
+            close();
+            select('');
+          }
+          showBanner({ variant: 'error', message: creditError(code) });
+        }
+        return;
+      }
+      close();
+      if (intent.kind === 'expect' || (intent.kind === 'assign' && intent.approve))
+        approved(intent.version + 1);
+      const message =
+        intent.kind === 'expect'
+          ? 'Rechnung freigegeben, Gutschrift über ' + formatEuroCents(intent.gross) + ' vorgemerkt.'
+          : intent.kind === 'assign'
+            ? 'Gutschrift zugeordnet.'
+            : 'Die Gutschrift wird nicht mehr erwartet.';
+      if (await settle.confirmChange(since)) showBanner({ variant: 'success', message });
+    });
+  }
+  return {
+    open,
+    submit,
+    selection,
+    select: (id: string) => {
+      freeze(null);
+      select(id);
+    },
+    reviewed,
+    assigning,
+    dialog: opened && (
+      <CreditDialog {...{ opened, organizationId, close, submit, error }} pending={task.isPending} />
+    ),
+  };
+}
+
+type Controller = ReturnType<typeof useInvoiceCredits>;
+type Props = {
+  source: CreditSource;
+  record: InvoiceRecord;
+  approve: RecordAction;
+  secondary: RecordAction[];
+  control: Controller;
+  step: RecordStep;
+};
+function ProposedStep({ source, record, approve, secondary, control, step }: Props) {
+  const comparison = source.comparison ? use(source.comparison) : null;
+  const data = source.credits ? use(source.credits) : null;
+  const proposal = creditProposal(comparison);
+  const day = record.values?.skonto_until;
+  const fallback = <RecordNextStep step={step} />;
+  const match =
+    control.reviewed?.match ??
+    (!data || Array.isArray(data)
+      ? null
+      : (data.expected_credits.find((row) => row.id === control.selection) ?? data.expected_credits[0]));
+  const credit = control.reviewed?.credit ?? (data && !Array.isArray(data) ? data.credit_cents : null);
+  const version = control.reviewed?.version ?? record.version;
+  const gross = record.values?.gross_cents;
+  if (gross == null) return fallback;
+  const common = { id: 'credit', disabled: 'disabled' in approve && Boolean(approve.disabled) };
+  if (proposal)
+    return (
+      <RecordNextStep
+        step={{
+          title: proposal.title,
+          detail:
+            'Du kannst die Rechnung freigeben und dafür eine Gutschrift vormerken.' +
+            (day ? ' Skonto bis ' + formatGermanDate(day) + '.' : ''),
+          action: {
+            ...common,
+            icon: ReceiptText,
+            label: 'Mit Gutschrift freigeben',
+            onClick: () => control.open({ kind: 'expect', invoiceId: record.id, version, gross, proposal }),
+          },
+          secondary: [{ ...approve, label: 'Ohne Gutschrift freigeben' }, ...secondary],
+        }}
+      />
+    );
+  if (!match || credit == null) return fallback;
+  return (
+    <RecordNextStep
+      step={{
+        title: 'Gutschrift über ' + formatEuroCents(Math.abs(gross)) + ' prüfen und zuordnen',
+        detail: creditEffect(match, credit),
+        action: {
+          ...common,
+          icon: Check,
+          label: 'Freigeben und zuordnen',
+          pending: control.assigning,
+          onClick: () =>
+            control.submit(
+              {
+                kind: 'assign',
+                invoiceId: match.supplier_invoice_id,
+                expectedId: match.id,
+                open: match.open_cents,
+                covered: match.covered_cents,
+                setOff: match.set_off_cents,
+                noteId: record.id,
+                version,
+                approve: true,
+              },
+              { match, credit, version },
+            ),
+        },
+        secondary: [{ ...approve, label: 'Nur freigeben' }, ...secondary],
+      }}
+    />
+  );
+}
+export function CreditStep(props: Props) {
+  return (
+    <Suspense
+      fallback={
+        <RecordNextStep
+          step={{ kind: 'loading', action: props.approve, detail: true, secondary: props.secondary }}
+        />
+      }
+    >
+      <ProposedStep {...props} />
+    </Suspense>
+  );
+}
+export function creditSection(source: CreditSource, control: Controller, locked: boolean) {
+  return source.credits
+    ? { id: 'credits', region: <ExpectedCredits read={source.credits} control={control} locked={locked} /> }
+    : null;
+}

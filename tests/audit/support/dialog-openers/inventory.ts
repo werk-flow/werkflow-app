@@ -1,3 +1,4 @@
+import { creditOpener } from '../incoming-credit';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { nextSupplierRegistration, offerDuplicate, uploadInvoices, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -554,6 +555,9 @@ async function offerDecisionButton(
 
 /** The Angebote openers; their acceptance captures run with the inventory group. */
 export const COMMERCIAL_OPENERS = {
+  'commercial.credit-expect': creditOpener('expect'),
+  'commercial.credit-assign': creditOpener('assign'),
+  'commercial.credit-give-up': creditOpener('giveUp'),
   'commercial.offer': {
     trigger: async ({ page }) =>
       page.getByRole('main').getByRole('button', { name: 'Angebot anlegen', exact: true }),

@@ -12,6 +12,7 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import { CreditStep, useInvoiceCredits, creditSection, type CreditSource } from './credit-step';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -86,24 +87,19 @@ type Saved = { version: number; decision: keyof typeof outcomes; at: number };
 
 function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDay: boolean) {
   const { showBanner } = useBanner();
-  const { run, isPending } = usePendingTask();
+  const task = usePendingTask();
+  const { run, isPending } = task;
   const attempt = usePayloadAttemptKey();
   const settle = useSettleOnChange(record.version);
   const [opened, setOpened] = useState<OpenReason | null>(null);
   const [draft, setDraft] = useState<OpenReason | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<{ version: number; body: string; key: string }[]>([]);
-  const [saved, setSaved] = useState<Saved | null>(null);
-  // A hidden Activity can receive the answer before or after Back reveals it.
-  const visit = useRef(0);
-  useLayoutEffect(
-    () => () => {
-      visit.current++;
-      setSaved(null);
-    },
-    [],
-  );
+  const { saved, setSaved, visit } = useDecisionVisit();
   const locked = isPending || savingDay;
+  const credit = useInvoiceCredits(record, organizationId, task, locked, (version) =>
+    setSaved({ version, decision: 'approve', at: performance.now() }),
+  );
   function decide(decision: keyof typeof outcomes, snapshot: InvoiceRecord, reason?: string) {
     if (locked) return;
     void run(async () => {
@@ -148,7 +144,8 @@ function useInvoiceWrite(record: InvoiceRecord, organizationId: string, savingDa
     locked,
     approve: () => decide('approve', record),
     unconfirmed: unconfirmed.some((item) => item.version === record.version),
-    approving: isPending && !opened,
+    credit,
+    approving: isPending && !opened && !credit.dialog && !credit.assigning,
     dialog: opened && (
       <InvoiceDecisionDialog
         decision={opened.decision}
@@ -189,7 +186,7 @@ function useNextInvoice(record: InvoiceRecord, saved: Saved | null, locked: bool
   };
 }
 export function useInvoiceDecision(
-  shown: IncomingSnapshot,
+  shown: IncomingSnapshot & CreditSource,
   organizationId: string,
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
@@ -200,6 +197,7 @@ export function useInvoiceDecision(
     open,
     saved,
     locked,
+    credit,
     approving,
     unconfirmed,
     approve: submit,
@@ -243,15 +241,36 @@ export function useInvoiceDecision(
         next: {
           region: (
             <StaleRegion {...stale}>
-              <RecordNextStep step={step} />
+              {step.action === approve &&
+              record.state === 'to_check' &&
+              (shown.comparison || shown.credits) ? (
+                <CreditStep {...{ step, record, approve, secondary }} source={shown} control={credit} />
+              ) : (
+                <RecordNextStep step={step} />
+              )}
             </StaleRegion>
           ),
         },
       }),
     },
-    dialog: review.dialog || dialog,
+    section: creditSection(shown, credit, locked || review.busy || !!review.form || stale.stale),
+    dialog: review.dialog || dialog || credit.dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
     canLinkOrder: !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.dialog,
     canEditDay: !review.form && !review.dialog && (!locked || savingDay),
   };
+}
+
+function useDecisionVisit() {
+  const [saved, setSaved] = useState<Saved | null>(null);
+  // A hidden Activity can receive the answer before or after Back reveals it.
+  const visit = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      visit.current++;
+      setSaved(null);
+    },
+    [],
+  );
+  return { saved, setSaved, visit };
 }

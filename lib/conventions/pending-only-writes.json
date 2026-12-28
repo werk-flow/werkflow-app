@@ -1111,6 +1111,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/incoming/credit-step.tsx::writeInvoiceCredit": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/incoming/order-choice.tsx::linkSupplierInvoiceOrder": {
     "pending": "dialog",
     "reason": "money"

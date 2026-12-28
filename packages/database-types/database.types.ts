@@ -22715,6 +22715,21 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      assign_supplier_credit_note: {
+        Args: {
+          p_actor_id: string;
+          p_approve?: boolean;
+          p_attempt_key: string;
+          p_credit_note_id: string;
+          p_credit_note_version: number;
+          p_expected_covered_cents: number;
+          p_expected_credit_id: string;
+          p_expected_open_cents: number;
+          p_expected_set_off_cents: number;
+          p_organization_id: string;
+        };
+        Returns: string;
+      };
       assign_time_account_policy: {
         Args: {
           p_actor_id: string;
@@ -24992,6 +25007,19 @@ export type Database = {
         Args: { p_actor_id: string; p_org_id: string };
         Returns: undefined;
       };
+      expect_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_approve?: boolean;
+          p_attempt_key: string;
+          p_expected_version: number;
+          p_gross_cents: number;
+          p_organization_id: string;
+          p_reason: string;
+          p_supplier_invoice_id: string;
+        };
+        Returns: string;
+      };
       expire_werkflow_billing_mail: {
         Args: { p_mail_id: string; p_organization_id: string };
         Returns: boolean;
@@ -25427,6 +25455,22 @@ export type Database = {
       };
       get_client_payment_terms: {
         Args: { p_client_id: string; p_organization_id: string };
+        Returns: Json;
+      };
+      get_credit_notes_for_expected_credit: {
+        Args: {
+          p_actor_id: string;
+          p_expected_credit_id: string;
+          p_organization_id: string;
+        };
+        Returns: Json;
+      };
+      get_expected_credits_for_note: {
+        Args: {
+          p_actor_id: string;
+          p_credit_note_id: string;
+          p_organization_id: string;
+        };
         Returns: Json;
       };
       get_invite_by_code: {
@@ -26229,6 +26273,27 @@ export type Database = {
           p_search?: string;
         };
         Returns: Json;
+      };
+      list_expected_supplier_credits: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_supplier_invoice_id?: string;
+        };
+        Returns: {
+          credit_note_ids: string[];
+          expected_credit_id: string;
+          given_up_cents: number;
+          gross_cents: number;
+          invoice_number: string;
+          open_cents: number;
+          reason: string;
+          received_cents: number;
+          recorded_at: string;
+          recorded_by: string;
+          supplier_id: string;
+          supplier_invoice_id: string;
+        }[];
       };
       list_handover_candidate_projects: {
         Args: { p_organization_id: string };
@@ -29808,6 +29873,20 @@ export type Database = {
           p_provider_message_id?: string;
         };
         Returns: boolean;
+      };
+      settle_expected_supplier_credit: {
+        Args: {
+          p_actor_id: string;
+          p_attempt_key: string;
+          p_credit_note_id?: string;
+          p_credit_note_version?: number;
+          p_expected_credit_id: string;
+          p_expected_open_cents: number;
+          p_kind: string;
+          p_organization_id: string;
+          p_reason?: string;
+        };
+        Returns: string;
       };
       settle_field_sync_refusal: {
         Args: {

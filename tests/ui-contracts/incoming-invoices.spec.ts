@@ -29,6 +29,7 @@ for (const width of [375, 1280]) {
       /^\/rechnungen\/eingang\/[a-f0-9-]{36}$/,
     );
     await page.getByRole('button', { name: width === 375 ? 'Filter 1' : 'Status: Zu prüfen' }).click();
+    await expect(page.getByRole('radio', { name: 'Gutschrift erwartet (2)' })).toBeVisible();
     await page.getByRole('radio', { name: 'Strittig' }).click();
     await expect
       .poll(() => page.evaluate(() => window.listNavigationContract.requests.at(-1)))

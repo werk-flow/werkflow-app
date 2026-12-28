@@ -4,6 +4,7 @@ import {
   unmatchedLine,
 } from '@/lib/testing/fixtures/supplier-invoice-comparison';
 import type { SupplierInvoiceComparison } from '@/lib/incoming-invoices/comparison-read';
+import { creditSnapshot } from './incoming-credit-boundaries';
 import { holdWrite } from './held-write-boundary';
 import { Activity, useEffect, useState } from 'react';
 import { IncomingRecord } from '@/components/rechnungen/incoming/record';
@@ -155,6 +156,10 @@ function comparisonAnswer(invoice: InvoiceRecord): Promise<SupplierInvoiceCompar
     answer.lines = [unmatchedLine];
   }
   if (mode === 'filled') {
+    answer.net_cents = 12300;
+    answer.gross_cents = window.unknownCredit ? null : 14637;
+    answer.taxes = [{ net_cents: 12300, tax_cents: 2337, tax_category: 'S', tax_rate_basis_points: 1900 }];
+    answer.left_out = { names: ['Lieferung frei Baustelle'], net_cents: 6000 };
     const order_number = 'B-2026-0214';
     const pipe = comparedLine({
       order_number,
@@ -359,7 +364,12 @@ export function IncomingRecordFixture() {
   if (!invoice.values || invoice.state === 'approved' || invoice.state === 'rejected')
     invoice.approval_refusal = 'decision_not_allowed';
   const comparison = comparisonAnswer(invoice);
-  const snapshot = { record: invoice, original, ...(comparison && { comparison }) } as const;
+  const snapshot = {
+    record: invoice,
+    original,
+    ...creditSnapshot(invoice),
+    ...(comparison && { comparison }),
+  } as const;
   return (
     <BannerProvider>
       <ContractPathname value={'/rechnungen/eingang/' + id}>

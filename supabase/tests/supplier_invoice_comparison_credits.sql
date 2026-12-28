@@ -65,16 +65,16 @@ begin
 end $$;
 create function pg_temp.expect_credit(invoice uuid, gross bigint, version integer default 2, approve boolean default false,
   reason text default 'Preis zu hoch', key uuid default gen_random_uuid()) returns uuid language sql as $$
-  select app_private.expect_supplier_credit('10661000-0000-4000-8000-000000000002',
+  select public.expect_supplier_credit('10661000-0000-4000-8000-000000000002',
     '10661000-0000-4000-8000-000000000010', key, invoice, version, gross, reason, approve);
 $$;
 create function pg_temp.settle(credit uuid, open bigint, note uuid, version integer default 2,
   key uuid default gen_random_uuid()) returns uuid language sql as $$
-  select app_private.settle_expected_supplier_credit('10661000-0000-4000-8000-000000000002',
+  select public.settle_expected_supplier_credit('10661000-0000-4000-8000-000000000002',
     '10661000-0000-4000-8000-000000000010', key, credit, 'received', open, note, version);
 $$;
 create function pg_temp.give_up(credit uuid, open bigint, reason text default 'Kulanz') returns uuid language sql as $$
-  select app_private.settle_expected_supplier_credit('10661000-0000-4000-8000-000000000002',
+  select public.settle_expected_supplier_credit('10661000-0000-4000-8000-000000000002',
     '10661000-0000-4000-8000-000000000010', gen_random_uuid(), credit, 'given_up', open, p_reason => reason);
 $$;
 create function pg_temp.take_back(entry uuid, reason text default 'Irrtum') returns uuid language sql as $$
@@ -216,12 +216,12 @@ begin
   perform pg_temp.settle(other_credit, 200, negative);
   perform pg_temp.expect('what the second note had left', other_credit, '50 0 150');
   if (select l.supplier_id || ' ' || l.open_cents || ' ' || (l.credit_note_ids = array[negative])
-      from app_private.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org) l
+      from public.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org) l
       where l.expected_credit_id = other_credit)
       is distinct from '10661000-0000-4000-8000-000000000020 150 true'
-    or exists (select 1 from app_private.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org) l
+    or exists (select 1 from public.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org) l
       where l.expected_credit_id = credit or l.open_cents = 0)
-    or not exists (select 1 from app_private.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org,
+    or not exists (select 1 from public.list_expected_supplier_credits('10661000-0000-4000-8000-000000000001', org,
       first) l where l.expected_credit_id = credit and l.reason = 'Preis zu hoch' and cardinality(l.credit_note_ids) = 2) then
     raise exception 'the list must hold every open credit, and every credit of a named invoice';
   end if;
@@ -237,7 +237,7 @@ declare
 begin
   perform pg_temp.refused('giving up without a reason', format('select pg_temp.give_up(%L, 800, null)', credit), 'reason_required');
   perform pg_temp.refused('giving up another amount', format('select pg_temp.give_up(%L, 100)', credit), 'expected_credit_changed');
-  perform pg_temp.refused('an unknown kind', format($q$select app_private.settle_expected_supplier_credit(
+  perform pg_temp.refused('an unknown kind', format($q$select public.settle_expected_supplier_credit(
     '10661000-0000-4000-8000-000000000002', %L, gen_random_uuid(), %L, 'paid', 800, p_reason => 'x')$q$, org, credit),
     'invalid_input');
   perform pg_temp.refused('no credit', format('select pg_temp.give_up(%L, 800)', gen_random_uuid()), 'expected_credit_not_found');
@@ -268,8 +268,8 @@ declare
   note constant uuid := pg_temp.approved('credit_note', 50);
   entry constant uuid := pg_temp.settle(credit, 100, note);
   calls constant text[] := array[
-    format('app_private.expect_supplier_credit(%%L, %%L, gen_random_uuid(), %L, 2, 1, ''x'')', invoice),
-    format('app_private.settle_expected_supplier_credit(%%L, %%L, gen_random_uuid(), %L, ''received'', 50, %L, 2)', credit, note),
+    format('public.expect_supplier_credit(%%L, %%L, gen_random_uuid(), %L, 2, 1, ''x'')', invoice),
+    format('public.settle_expected_supplier_credit(%%L, %%L, gen_random_uuid(), %L, ''received'', 50, %L, 2)', credit, note),
     format('app_private.reverse_expected_supplier_credit_entry(%%L, %%L, gen_random_uuid(), %L, ''x'')', entry),
     format('app_private.write_expected_supplier_credit(%%L, %%L, gen_random_uuid(), %L, 2, 1, ''x'')', invoice),
     format('app_private.write_expected_supplier_credit_entry(%%L, %%L, gen_random_uuid(), %L, ''given_up'', 50, null, null, ''x'')',
@@ -282,13 +282,13 @@ begin
     for step in 1 .. cardinality(calls) loop
       perform pg_temp.refused(calls[step], 'select ' || format(calls[step], actor, org), 'not_authorized');
     end loop;
-    perform pg_temp.refused('list', format('select * from app_private.list_expected_supplier_credits(%L, %L)', actor, org),
+    perform pg_temp.refused('list', format('select * from public.list_expected_supplier_credits(%L, %L)', actor, org),
       'not_authorized');
   end loop;
   for step in 1 .. cardinality(calls) loop
     perform pg_temp.refused('foreign ' || calls[step], 'select ' || format(calls[step], other_admin, other_org), absent[step]);
   end loop;
-  if exists (select 1 from app_private.list_expected_supplier_credits(other_admin, other_org, invoice)) then
+  if exists (select 1 from public.list_expected_supplier_credits(other_admin, other_org, invoice)) then
     raise exception 'another organization must see no expected credit';
   end if;
   perform pg_temp.expect('a credit after every refusal', credit, '50 0 50');
