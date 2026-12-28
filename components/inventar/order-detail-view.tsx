@@ -52,8 +52,9 @@ function stepWords(order: PurchaseOrderDetail, receivable: boolean): { title: st
   if (receivable) return { title: RECEIVE_TITLE, detail: openLinesLabel(order.lines) };
   return order.state === 'warenkorb'
     ? {
-        title: 'Noch nicht bestellt',
-        detail: 'Der Großhändler hat diesen Warenkorb nicht als Bestellung gemeldet.',
+        // The order does not keep whether the shop left its answer open, so this never claims „nicht bestellt“.
+        title: 'Bestellung nicht bestätigt',
+        detail: 'Frag beim Großhändler nach, bevor du noch einmal bestellst.',
       }
     : {
         title: 'Noch kein Wareneingang möglich',

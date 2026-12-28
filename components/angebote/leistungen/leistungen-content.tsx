@@ -1,18 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Undo2 } from 'lucide-react';
 
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
-import { CatalogList } from '@/components/angebote/catalog-list';
+import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
-import { useGroupRead } from '@/hooks/use-group-read';
 import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import { PageActionButton, usePageAction } from '@/components/shared/page-action';
+import { catalogEmpty } from '@/components/angebote/catalog-empty';
+import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
-import { useBanner } from '@/components/ui/banner';
 import { useBusyIds } from '@/hooks/use-busy-id';
 import { useRealtimeRouterRefresh } from '@/hooks/use-realtime-router-refresh';
 import { useSettleOnChange } from '@/hooks/use-settle-on-change';
@@ -41,7 +39,10 @@ import { LeistungRows, type LeistungRowActions } from './leistungen-table';
 
 const { views } = ANGEBOTE_CATALOGS.leistungen;
 
-type OpenDialog = { kind: 'edit' | 'prices'; leistungId: string } | null;
+type OpenDialog =
+  | { kind: 'edit'; entry: LeistungListEntry }
+  | { kind: 'prices'; entry: LeistungListEntry; priceDate: string }
+  | null;
 
 /**
  * The writes of the list. Each action revalidates the route, so its response
@@ -49,8 +50,8 @@ type OpenDialog = { kind: 'edit' | 'prices'; leistungId: string } | null;
  * A change and an archive run through `ownWrites`, so their own Realtime echo
  * refreshes nothing; a new Leistung's or price's echo refreshes once more.
  */
-function useLeistungWrites(entries: readonly LeistungListEntry[]) {
-  const { showBanner } = useBanner();
+function useLeistungWrites(current: boolean, entries: readonly LeistungListEntry[]) {
+  const { showBanner, showArchive } = useCatalogBanners(current);
   const settle = useSettleOnChange(entries);
   const { run: runBusy, isBusy } = useBusyIds();
 
@@ -97,13 +98,7 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
         showBanner({ variant: 'error', message: `„${entry.name}“ konnte nicht geändert werden: ${reason}` });
         return;
       }
-      showBanner({
-        variant: 'success',
-        message: archived ? `„${entry.name}“ archiviert.` : `„${entry.name}“ wiederhergestellt.`,
-        actionLabel: 'Rückgängig',
-        actionIcon: <Undo2 size={16} />,
-        onAction: () => setArchived(entry, !archived),
-      });
+      showArchive(entry.name, archived, () => setArchived(entry, !archived));
       await settle(since);
     });
   };
@@ -111,33 +106,15 @@ function useLeistungWrites(entries: readonly LeistungListEntry[]) {
   return { submitDialog, addPrice, setArchived, isBusy };
 }
 
-function emptyLeistungen(
-  hasAnyLeistung: boolean,
-  query: LeistungListQuery,
-  reset: () => void,
-): Extract<RegionState, { kind: 'empty' }> {
-  if (!hasAnyLeistung)
-    return {
-      kind: 'empty',
-      empty: {
-        title: 'Noch keine Leistungen',
-        reason: 'Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.',
-        action: <PageActionButton variant="outline">Erste Leistung anlegen</PageActionButton>,
-      },
-    };
-  const archiveOnly = query.view === 'archiviert' && !query.search;
-  return {
-    kind: 'empty',
-    empty: {
-      title: 'Keine Leistungen gefunden',
-      reason: archiveOnly
-        ? 'Du hast noch keine Leistung archiviert.'
-        : 'Zu Suche und Ansicht passt keine Leistung.',
-      resetLabel: archiveOnly ? 'Aktive Leistungen zeigen' : undefined,
-      onReset: reset,
-    },
-  };
-}
+const EMPTY = {
+  first: {
+    title: 'Noch keine Leistungen',
+    reason: 'Leistungen sind die Preise für Arbeitszeit, Anfahrt und Pauschalen in deinen Angeboten.',
+    action: 'Erste Leistung anlegen',
+  },
+  unmatched: { title: 'Keine Leistungen gefunden', reason: 'Zu Suche und Ansicht passt keine Leistung.' },
+  archive: { reason: 'Du hast noch keine Leistung archiviert.', resetLabel: 'Aktive Leistungen zeigen' },
+};
 
 const NO_ENTRIES: LeistungPage['entries'] = [];
 
@@ -164,16 +141,17 @@ export function LeistungenContent({
       'personnel_onboarding_requirements',
     ],
   });
-  const scope = JSON.stringify(query);
-  const { shown: page, stale } = useGroupRead(read, scope);
+  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
+  const { scope, page, stale, retryStale } = useCatalogRead(read, query, openDialog?.entry);
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, catalogUrl);
-  const [openDialog, setOpenDialog] = useState<OpenDialog>(null);
-  const writes = useLeistungWrites(entries);
+  const writes = useLeistungWrites(read !== null, entries);
   const preview = useRowPreview(page && entries, (entry) => entry.id, scope);
   const actions: LeistungRowActions = {
-    onOpenPrices: (entry) => setOpenDialog({ kind: 'prices', leistungId: entry.id }),
-    onEdit: (entry) => setOpenDialog({ kind: 'edit', leistungId: entry.id }),
+    onOpenPrices: (entry) => {
+      if (page) setOpenDialog({ kind: 'prices', entry, priceDate: page.priceDate });
+    },
+    onEdit: (entry) => setOpenDialog({ kind: 'edit', entry }),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
   };
@@ -182,7 +160,12 @@ export function LeistungenContent({
     ? { kind: 'failed', message: 'Leistungen konnten nicht geladen werden' }
     : entries.length > 0
       ? { kind: 'ready', content: <LeistungRows entries={entries} actions={actions} preview={preview} /> }
-      : emptyLeistungen(page.hasAnyLeistung, query, () => narrow({ search: '', view: 'aktiv' }));
+      : catalogEmpty({
+          ...EMPTY,
+          hasAny: page.hasAnyLeistung,
+          archiveOnly: query.view === 'archiviert' && !query.search,
+          onReset: () => narrow({ search: '', view: 'aktiv' }),
+        });
 
   return (
     <CatalogList
@@ -207,22 +190,13 @@ export function LeistungenContent({
         ) : undefined
       }
     >
-      {page && (
-        <LeistungDialogs
-          retryStale={
-            stale.stale
-              ? async () => {
-                  await stale.onRetry();
-                }
-              : undefined
-          }
-          openDialog={openDialog}
-          entries={entries}
-          priceDate={page.priceDate}
-          writes={writes}
-          onClose={() => setOpenDialog(null)}
-        />
-      )}
+      <LeistungDialogs
+        retryStale={retryStale}
+        openDialog={openDialog}
+        page={page}
+        writes={writes}
+        onClose={() => setOpenDialog(null)}
+      />
     </CatalogList>
   );
 }
@@ -231,20 +205,20 @@ export function LeistungenContent({
 function LeistungDialogs({
   retryStale,
   openDialog,
-  entries,
-  priceDate,
+  page,
   writes,
   onClose,
 }: {
   retryStale: RetryStale;
   openDialog: OpenDialog;
-  entries: readonly LeistungListEntry[];
-  priceDate: string;
+  page: LeistungPage | null;
   writes: Pick<ReturnType<typeof useLeistungWrites>, 'submitDialog' | 'addPrice'>;
   onClose: () => void;
 }) {
   const createDialog = usePageAction();
-  const entry = openDialog ? entries.find((candidate) => candidate.id === openDialog.leistungId) : undefined;
+  const entry = openDialog
+    ? (page?.entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
+    : undefined;
   return (
     <>
       {createDialog.open && (
@@ -267,7 +241,7 @@ function LeistungDialogs({
         <LeistungPriceDialog
           retryStale={retryStale}
           entry={entry}
-          priceDate={priceDate}
+          priceDate={page?.priceDate ?? openDialog.priceDate}
           onClose={onClose}
           onAddPrice={writes.addPrice}
         />

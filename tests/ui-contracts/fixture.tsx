@@ -902,9 +902,7 @@ createRoot(root).render(
   ) : window.uiContractFixture === 'inventory-movements' ? (
     <InventoryMovementsContractFixture />
   ) : window.uiContractFixture === 'leistungen-packages' ? (
-    <BannerProvider>
-      <PackagesContractFixture />
-    </BannerProvider>
+    <PackagesContractFixture />
   ) : window.uiContractFixture === 'customer-photos' ? (
     <CustomerPhotosContractFixture />
   ) : window.uiContractFixture === 'automations' ? (
@@ -912,9 +910,7 @@ createRoot(root).render(
       <AutomationsContractFixture />
     </BannerProvider>
   ) : window.uiContractFixture === 'textbausteine' ? (
-    <BannerProvider>
-      <TextBlocksContractFixture />
-    </BannerProvider>
+    <TextBlocksContractFixture />
   ) : window.uiContractFixture === 'leistungen' ? (
     <LeistungenContractFixture />
   ) : window.uiContractFixture === 'customer-conditions' ? (

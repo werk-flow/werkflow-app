@@ -25,6 +25,11 @@ test("the jobs that run the pull request's code keep no token in their checkout"
     expect(check.at('jobs', job, 'steps', 0, 'uses')).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
     expect(check.at('jobs', job, 'steps', 0, 'with', 'persist-credentials')).toBe(false);
   }
+  // A checkout that is cut off cannot remove its own.
+  expect(check.at('jobs', 'scope', 'steps', 1)).toEqual({
+    if: "steps.checkout.outcome != 'success'",
+    run: 'rm -f "$RUNNER_TEMP"/git-credentials-*.config',
+  });
 });
 
 test('the label workflow follows the check and holds one write permission', () => {

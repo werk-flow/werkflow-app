@@ -32,8 +32,13 @@ test('every top-level page area has an organization-switch skeleton', () => {
 test('the Angebote switch skeletons derive their tabs from the area navigation', () => {
   const nav = readFileSync(resolve(import.meta.dir, '../../components/angebote/angebote-nav.tsx'), 'utf8');
   expect(nav).toContain('items={ANGEBOTE_NAV_ITEMS}');
-  expect(overlaySource).toContain("inArea('Angebote', ANGEBOTE_NAV_ITEMS.length, Content)");
-  expect(overlaySource).toContain('<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />');
+  expect(overlaySource).toContain("inArea('Angebote', ANGEBOTE_NAV_ITEMS.length)");
+  expect(overlaySource).toContain(
+    '<PageSkeleton nav={<TabStripSkeleton count={ANGEBOTE_NAV_ITEMS.length} />} />',
+  );
+  for (const list of ['Offers', 'Leistungen', 'Package', 'TextBlock']) {
+    expect(overlaySource).toContain(`angebotePage(m.${list}PageSkeleton)`);
+  }
 });
 
 test('the open items switch loads its own skeleton before the invoice list can match', () => {
