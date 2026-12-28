@@ -278,6 +278,8 @@ for (const width of [375, 1280]) {
 
     for (const scheme of ['light', 'dark'] as const) {
       test(`renders in the ${scheme} theme`, async ({}, testInfo) => {
+        // The other theme's picture leaves the window as high as the page, and `vh` parts grow with it.
+        await page.setViewportSize({ width, height: 900 });
         await switchScheme(page, scheme);
         const size = await page.evaluate(() => ({
           width: document.documentElement.scrollWidth,
