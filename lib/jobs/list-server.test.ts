@@ -54,6 +54,7 @@ async function runFixture(): Promise<void> {
     inProgressJobCount: 0,
     parkedJobCount: 0,
     cancelledJobCount: 0,
+    interruptedByJobs: false,
     assignedUserIds: [],
   });
   const section = (entries: ReturnType<ReturnType<typeof entry>>[]) => ({
@@ -193,6 +194,14 @@ async function runFixture(): Promise<void> {
       `a failed ${read} read must fail the page`,
     );
   }
+
+  failing = null;
+  pages.active.entries = [{ ...entry('project')(projects.named), jobCount: 1, interruptedByJobs: true }];
+  const interrupted = await readJobListPage(
+    { userId: callerId, orgId: ORGANIZATION_A, role: 'buero', isManagerOrAbove: true },
+    queries,
+  );
+  assert.ok(interrupted !== 'load_failed' && interrupted.projects[0]?.interruptedByJobs);
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {

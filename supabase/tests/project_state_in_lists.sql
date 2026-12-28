@@ -6,8 +6,7 @@
 -- rule, so the page the database selects and the row the browser draws agree.
 -- In each case:
 -- - `workState` is the answer of app_private.resolve_project_execution_state.
--- - `section` and `listState` are where the list keeps the project and how. A set
---   status still wins there, and an interrupted job counts as a running one.
+-- - `section` and `listState` are where the list keeps the project and how.
 -- - `offered` is whether the project field of a job offers it.
 begin;
 
@@ -62,7 +61,7 @@ begin
      "workState": "in_progress", "section": "active", "listState": "in_progress", "offered": true},
     {"label": "a cancelled job beside an interrupted one", "ownState": null, "setStatus": null,
      "jobs": [{"status": "nicht_bearbeitet", "state": "cancelled"}, {"status": "in_bearbeitung", "state": "interrupted"}],
-     "workState": "interrupted", "section": "active", "listState": "in_progress", "offered": true},
+     "workState": "interrupted", "section": "active", "listState": "interrupted", "offered": true},
     {"label": "a cancelled job beside a parked one", "ownState": null, "setStatus": null,
      "jobs": [{"status": "nicht_bearbeitet", "state": "cancelled"}, {"status": "geparkt", "state": "not_started"}],
      "workState": "not_started", "section": "parked", "listState": "parked", "offered": true},
@@ -91,10 +90,18 @@ begin
      "workState": "in_progress", "section": "active", "listState": "in_progress", "offered": true},
     {"label": "set status running, every job cancelled", "ownState": null, "setStatus": "in_bearbeitung",
      "jobs": [{"status": "nicht_bearbeitet", "state": "cancelled"}],
-     "workState": "cancelled", "section": "active", "listState": "in_progress", "offered": false},
+     "workState": "cancelled", "section": "archived", "listState": "cancelled", "offered": false},
     {"label": "set status parked, every job cancelled", "ownState": null, "setStatus": "geparkt",
      "jobs": [{"status": "nicht_bearbeitet", "state": "cancelled"}],
-     "workState": "cancelled", "section": "parked", "listState": "parked", "offered": false},
+     "workState": "cancelled", "section": "archived", "listState": "cancelled", "offered": false},
+    {"label": "own state cancelled while parked", "ownState": "cancelled", "setStatus": "geparkt", "jobs": [],
+     "workState": "cancelled", "section": "archived", "listState": "cancelled", "offered": false},
+    {"label": "interrupted beside unstarted", "ownState": null, "setStatus": null,
+     "jobs": [{"status": "in_bearbeitung", "state": "interrupted"}, {"status": "nicht_bearbeitet", "state": null}],
+     "workState": "interrupted", "section": "active", "listState": "interrupted", "offered": true},
+    {"label": "interrupted beside finished", "ownState": null, "setStatus": null,
+     "jobs": [{"status": "in_bearbeitung", "state": "interrupted"}, {"status": "fertig", "state": null}],
+     "workState": "in_progress", "section": "active", "listState": "in_progress", "offered": true},
     {"label": "set status finished, a job running", "ownState": null, "setStatus": "abgeschlossen",
      "jobs": [{"status": "in_bearbeitung", "state": "in_progress"}],
      "workState": "in_progress", "section": "archived", "listState": "execution_complete", "offered": false}
@@ -125,7 +132,7 @@ begin
     foreach v_is_manager in array array[true, false] loop
       select jsonb_agg(jsonb_build_object('section', page.key, 'jobCount', entry.value -> 'jobCount',
         'completedJobCount', entry.value -> 'completedJobCount', 'parkedJobCount', entry.value -> 'parkedJobCount',
-        'cancelledJobCount', entry.value -> 'cancelledJobCount'))
+        'cancelledJobCount', entry.value -> 'cancelledJobCount', 'interruptedByJobs', entry.value -> 'interruptedByJobs'))
       into v_found
       from jsonb_each(public.list_job_entries_page(v_org, case when v_is_manager then v_admin else v_worker end,
         v_is_manager, (select jsonb_object_agg(section, jsonb_build_object('status', v_case."listState", 'pageSize', 100))
@@ -137,7 +144,7 @@ begin
       select jsonb_build_array(jsonb_build_object('section', v_case."section", 'jobCount', jobs.total,
         'completedJobCount', jobs.completed + jobs.cancelled,
         'parkedJobCount', case when jobs.parked > 0 and jobs.parked + jobs.cancelled = jobs.total then jobs.total else jobs.parked end,
-        'cancelledJobCount', jobs.cancelled))
+        'cancelledJobCount', jobs.cancelled, 'interruptedByJobs', v_case."workState" = 'interrupted'))
       into v_expected from (
         select count(*) total, count(*) filter (where job.value ->> 'state' = 'cancelled') cancelled,
           count(*) filter (where job.value ->> 'status' = 'fertig' and job.value ->> 'state' is distinct from 'cancelled') completed,
@@ -163,6 +170,14 @@ begin
       v_failures := v_failures || format('the search for every project lost one with %s', v_case."label");
     end if;
   end loop;
+
+  insert into public.jobs (organization_id, title, created_by, status, execution_state)
+  values (v_org, 'Montage', v_admin, 'geparkt', 'cancelled');
+  v_found := public.list_job_entries_page(v_org, v_admin, true,
+    '{"archived":{"entryType":"jobs","status":"cancelled"},"parked":{"entryType":"jobs"}}');
+  if v_found #>> '{archived,total}' is distinct from '1' or v_found #>> '{parked,total}' is distinct from '0' then
+    raise exception 'A standalone job cancelled while parked must appear only in the archive as cancelled';
+  end if;
 
   -- An employee's list judges a project by their own jobs in it, the office's by all of them.
   v_project := gen_random_uuid();

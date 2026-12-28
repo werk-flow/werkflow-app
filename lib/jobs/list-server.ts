@@ -28,6 +28,7 @@ const sectionPageSchema = z.object({
       inProgressJobCount: count,
       parkedJobCount: count,
       cancelledJobCount: count,
+      interruptedByJobs: z.boolean().default(false),
       assignedUserIds: z.array(uuidSchema),
     }),
   ),
@@ -112,6 +113,7 @@ function listProjects(projectRows: ProjectRow[], entries: JobListEntry[]): Proje
           ? entry.parkedJobCount - entry.cancelledJobCount
           : entry.parkedJobCount,
       cancelledJobCount: entry.cancelledJobCount,
+      interruptedByJobs: entry.interruptedByJobs,
     };
   });
 }
