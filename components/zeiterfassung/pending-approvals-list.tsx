@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -104,35 +105,36 @@ export function PendingApprovalsList({
   currentUserRole,
   currentUserId,
 }: PendingApprovalsListProps) {
+  const [editing, setEditing] = useState<PendingSession>();
   if (isInitialLoading) {
     return <PendingApprovalsSkeleton />;
   }
 
-  // Show error only if we have no items (initial load failed)
-  // If we have items, show inline error message below the header
-  if (error && allItems.length === 0) {
-    return <SectionError title={error} onRetry={onRetry} />;
-  }
-
-  if (allItems.length === 0) {
-    return (
-      <EmptyState
-        title="Keine ausstehenden Anträge"
-        reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
-        done
-      />
-    );
-  }
-
+  // Keep the editor mounted under its original key even when the queue no longer owns its card.
+  const removed = editing && !allItems.some((item) => item.type === 'session' && item.data.id === editing.id);
+  const items: PendingApprovalItem[] = removed ? [...allItems, { type: 'session', data: editing }] : allItems;
   return (
     <div className="space-y-3">
-      <PendingApprovalsInfoBanner />
-      {allItems.map((item) => {
+      {allItems.length ? (
+        <PendingApprovalsInfoBanner />
+      ) : error ? (
+        <SectionError title={error} onRetry={onRetry} />
+      ) : (
+        <EmptyState
+          title="Keine ausstehenden Anträge"
+          reason="Alle Anträge sind bearbeitet; neue erscheinen hier sofort."
+          done
+        />
+      )}
+      {items.map((item) => {
         if (item.type === 'session') {
           return (
             <SessionRequestCard
               key={`session-${item.data.id}`}
               session={item.data}
+              editing={editing?.id === item.data.id}
+              removed={Boolean(removed && item.data === editing)}
+              onEditingChange={(active) => setEditing(active ? item.data : undefined)}
               onApprove={() => void reviewPendingSession(item.data, 'approved')}
               onReject={() => void reviewPendingSession(item.data, 'rejected')}
               onRefresh={onRefresh}

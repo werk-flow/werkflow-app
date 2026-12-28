@@ -141,7 +141,7 @@ function SessionRequestActions({
   );
 }
 
-function useSessionDetails(session: PendingSession) {
+function useSessionDetails(session: PendingSession, removed: boolean) {
   const [opened, setOpened] = useState<PendingSession>();
   const [selected, setSelected] = useState<string>();
   const details = useClientRead({
@@ -157,7 +157,7 @@ function useSessionDetails(session: PendingSession) {
   });
   // A fresh queue may reflect changes outside the submitted entries, including approved breaks.
   // Reload in place so the form keeps its draft and the versions it opened with.
-  if (opened && opened !== session) {
+  if (!removed && opened && opened !== session) {
     setOpened(session);
     details.reload();
   }
@@ -176,6 +176,9 @@ function useSessionDetails(session: PendingSession) {
 // Card for session requests (new entry)
 export function SessionRequestCard({
   session,
+  editing,
+  removed,
+  onEditingChange,
   onApprove,
   onReject,
   onRefresh,
@@ -183,13 +186,16 @@ export function SessionRequestCard({
   currentUserId,
 }: {
   session: PendingSession;
+  editing: boolean;
+  removed: boolean;
+  onEditingChange: (editing: boolean) => void;
   onApprove: () => void;
   onReject: () => void;
   onRefresh: () => void;
   currentUserRole: OrgRole;
   currentUserId: string;
 }) {
-  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session);
+  const { details, blocks, workSession, close, select, toggle } = useSessionDetails(session, removed);
   const displayName =
     session.firstName || session.lastName
       ? `${session.firstName || ''} ${session.lastName || ''}`.trim()
@@ -197,44 +203,50 @@ export function SessionRequestCard({
 
   return (
     <>
-      <Card className="py-0" data-testid={`pending-session-${session.id}`} data-user-id={session.userId}>
-        <CardContent className="flex items-center justify-between p-4">
-          <SessionRequestSummary session={session} displayName={displayName} />
+      {!removed && (
+        <Card className="py-0" data-testid={`pending-session-${session.id}`} data-user-id={session.userId}>
+          <CardContent className="flex items-center justify-between p-4">
+            <SessionRequestSummary session={session} displayName={displayName} />
 
-          <SessionRequestActions
-            loading={details.loading}
-            onEdit={toggle}
-            onApprove={onApprove}
-            onReject={onReject}
-          />
-        </CardContent>
-        {details.failure && <SectionError failure={details.failure} />}
-        {blocks.length > 1 && (
-          <CardContent className="grid gap-2 pb-4">
-            {blocks.map((block) => {
-              const end = block.clockOut?.timestamp ?? block.boundaryAt;
-              return (
-                <Button
-                  variant="outline"
-                  key={block.calendarBlockId}
-                  onClick={() => select(block.calendarBlockId)}
-                >
-                  {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
-                  {end ? formatBerlinTime(end) : 'jetzt'}
-                  <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
-                </Button>
-              );
-            })}
+            <SessionRequestActions
+              loading={details.loading}
+              onEdit={toggle}
+              onApprove={onApprove}
+              onReject={onReject}
+            />
           </CardContent>
-        )}
-      </Card>
+          {details.failure && <SectionError failure={details.failure} />}
+          {blocks.length > 1 && (
+            <CardContent className="grid gap-2 pb-4">
+              {blocks.map((block) => {
+                const end = block.clockOut?.timestamp ?? block.boundaryAt;
+                return (
+                  <Button
+                    variant="outline"
+                    key={block.calendarBlockId}
+                    onClick={() => select(block.calendarBlockId)}
+                  >
+                    {block.clockIn && formatBerlinTime(block.clockIn.timestamp)} –{' '}
+                    {end ? formatBerlinTime(end) : 'jetzt'}
+                    <span className="truncate">{block.jobTitle ?? 'Ohne Auftrag'}</span>
+                  </Button>
+                );
+              })}
+            </CardContent>
+          )}
+        </Card>
+      )}
 
-      {workSession && (
+      {(workSession || editing) && (
         <EntryDetailsDialog
           open
           reviewOnCard
-          jobName={workSession.jobTitle}
-          onOpenChange={close}
+          jobName={workSession?.jobTitle}
+          onEditingChange={onEditingChange}
+          onOpenChange={() => {
+            onEditingChange(false);
+            close();
+          }}
           session={workSession}
           currentUserRole={currentUserRole}
           currentUserId={currentUserId}

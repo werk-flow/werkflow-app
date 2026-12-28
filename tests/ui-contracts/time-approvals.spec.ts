@@ -441,6 +441,23 @@ test('open approval edits keep the typed time and the versions from opening acro
   await refuseEditedEnd(page, dialog);
 });
 
+test('an edit survives a split into two jobs and sends the opening versions', async ({ page }) => {
+  const { dialog, end } = await editEnd(page);
+  await page.evaluate(() => {
+    const [session] = window.uiContractTimeApprovals.sessions;
+    const resume = session?.breaks[1];
+    if (!session || !resume) throw new Error('Missing break end');
+    session.breaks[1] = { ...resume, jobId: 'Heizung', updatedAt: '2026-10-02T08:00:00.000Z' };
+  });
+  await refreshQueue(page);
+  await expect(page.getByTestId(/^pending-session-/)).toContainText('Heizung');
+  await expect(end).toHaveText('17:00');
+  await refuseEditedEnd(page, dialog);
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /12:30.*16:00.*Heizung/ })).toBeVisible();
+});
+
 test('losing the clock-out during an edit never confirms an unsent end', async ({ page }) => {
   const { dialog } = await editEnd(page);
   await page.evaluate(() => {
@@ -454,4 +471,23 @@ test('losing the clock-out during an edit never confirms an unsent end', async (
   await expect(page.getByTestId(/^pending-session-/)).toContainText('Einstempeln: 08:00');
   await expect.poll(() => page.evaluate(() => window.uiContractTimeApprovals.detailReads)).toBe(2);
   await refuseEditedEnd(page, dialog);
+});
+
+test('an empty queue keeps only the edit until cancellation', async ({ page }) => {
+  const { dialog, end } = await editEnd(page);
+  await page.evaluate(() => {
+    window.uiContractTimeApprovals.sessions = [];
+    window.uiContractTimeApprovals.changeRequests = [];
+  });
+  await refreshQueue(page);
+  await expect(
+    page
+      .getByTestId('pending-approvals-panel')
+      .getByText('Alle Anträge sind bearbeitet; neue erscheinen hier sofort.'),
+  ).toBeVisible();
+  await expect(page.getByTestId(/^pending-session-/)).toHaveCount(0);
+  await expect(end).toHaveText('17:00');
+  await refuseEditedEnd(page, dialog);
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(dialog).toHaveCount(0);
 });
