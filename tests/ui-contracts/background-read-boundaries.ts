@@ -165,7 +165,8 @@ export async function readInBackground(kind: string, input: unknown, signal?: Ab
   if (kind === 'service-report-delivery') return readServiceReportDeliveryContract();
   if (kind === 'invoice-delivery-defaults' && input && typeof input === 'object' && 'invoiceId' in input)
     return getInvoiceDeliveryDefaults(String(input.invoiceId));
-  if (kind === 'equipment-detail' || kind === 'equipment-sources') return readEquipmentContract(kind, input);
+  if (kind === 'equipment-detail' || kind === 'equipment-sources' || kind === 'equipment-open-findings')
+    return readEquipmentContract(kind, input);
   if (kind === 'offer-revision-delivery') return readOfferRevisionDeliveryContract(input);
   if (kind === 'attachable-documents' && window.uiContractFixture === 'office-files')
     return { success: true, documents: [contractDocument('plan', 'Plan.pdf')], hasMore: false };

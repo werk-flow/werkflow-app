@@ -56,8 +56,7 @@ export function useEquipmentOpenFindings({
     },
   });
   const findings = live.data;
-  if (!findings && live.isLoading) return null;
-  // A failed first read, or a failed refresh of an empty list, has nothing to keep on screen.
+  // A missing first result means the server read failed, even while the automatic retry runs.
   if (!findings || (findings.length === 0 && live.isStale)) {
     return <SectionError title="Offene Mängel konnten nicht geladen werden" onRetry={live.replace} />;
   }

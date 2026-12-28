@@ -9,6 +9,7 @@ import { Archive, ArchiveRestore, RefreshCw, Replace } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { InlinePending } from '@/components/ui/inline-pending';
 import { SectionError } from '@/components/ui/section-error';
+import { StaleRegion } from '@/components/shared/stale-region';
 import { RecordPage } from '@/components/shared/record-page';
 import type { RecordAction } from '@/components/shared/record-actions';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
@@ -304,20 +305,27 @@ function EquipmentFeedback({ actions }: { actions: EquipmentDetailActions }) {
   );
 }
 
-function ready(content: ReactElement) {
-  return { kind: 'ready', content } as const;
+/** Links and commands depend on the current record. The header owns their shared retry. */
+function ready(content: ReactElement, live?: EquipmentDetailActions['live']) {
+  if (!live) return { kind: 'ready', content } as const;
+  const guarded = (
+    <StaleRegion stale={live.isStale} onRetry={live.replace} notice={null}>
+      {content}
+    </StaleRegion>
+  );
+  return { kind: 'ready', content: guarded } as const;
 }
 
 function equipmentGroups(props: EquipmentDetailRegionProps) {
   const { actions, dialogs } = props;
   const { item, live, busy } = actions;
   const stale = live.isStale;
-  const customer = ready(<EquipmentCustomer item={item} stale={stale} />);
+  const customer = ready(<EquipmentCustomer item={item} stale={stale} />, live);
   const hasRelations = item.parent || item.components.length || item.predecessor || item.successor;
   const relations = {
     id: 'beziehungen',
     title: 'Anlagenbeziehungen',
-    state: ready(<EquipmentRelations item={item} />),
+    state: ready(<EquipmentRelations item={item} />, live),
   };
   const history = {
     id: 'historie',
@@ -331,7 +339,7 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
         dialogs.setSourceOpen(true);
       },
     },
-    state: ready(<EquipmentHistoryTimeline events={item.events} />),
+    state: ready(<EquipmentHistoryTimeline events={item.events} />, live),
   };
   const previous = {
     id: 'vorgaenger',
@@ -344,6 +352,7 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
         initial={item.predecessorHistory}
         stale={stale}
       />,
+      live,
     ),
   };
   return {
@@ -353,7 +362,7 @@ function equipmentGroups(props: EquipmentDetailRegionProps) {
     ],
     side: {
       afterMain: hasRelations ? [relations] : [],
-      afterFacts: [{ id: 'dokumente', state: ready(equipmentDocuments(props)) }],
+      afterFacts: [{ id: 'dokumente', state: ready(equipmentDocuments(props), live) }],
     },
     history: [history, ...(item.predecessorHistory.events.length ? [previous] : [])],
   };
@@ -364,7 +373,7 @@ function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement 
   const { item, live } = actions;
   const tools = equipmentTools(props, ReplaceDialog.useWaiting(dialogs.replaceOpen));
   const findings = useEquipmentOpenFindings({ equipmentId: item.id, initial: openFindings });
-  const canChange = !item.archivedAt && !item.voidedAt && transitionStates.length > 0;
+  const canChange = props.allowed.canEdit && transitionStates.length > 0;
   const work = (
     <EquipmentWorkLinksSection
       actions={actions}
@@ -387,7 +396,7 @@ function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement 
         ...tools,
         feedback: <EquipmentFeedback actions={actions} />,
         main: [
-          ...(findings ? [{ id: 'maengel', state: ready(findings) }] : []),
+          ...(findings ? [{ id: 'maengel', state: ready(findings, live) }] : []),
           {
             id: 'daten',
             title: 'Anlagendaten',
@@ -401,7 +410,7 @@ function EquipmentDetailRegion(props: EquipmentDetailRegionProps): ReactElement 
             }),
             state: ready(<EquipmentDataSection item={item} />),
           },
-          { id: 'arbeit', state: ready(work) },
+          { id: 'arbeit', state: ready(work, live) },
         ],
         ...equipmentGroups(props),
       }}

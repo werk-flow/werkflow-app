@@ -725,7 +725,7 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
             initial={window.uiContractEquipment}
             documents={[]}
             documentsLoadFailed={false}
-            openFindings={[]}
+            openFindings={window.equipmentFindingsFailed ? null : []}
           />
         </RealtimeProvider>
       );

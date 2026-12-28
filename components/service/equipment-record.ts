@@ -25,13 +25,22 @@ export const noIdentifiers = {
 export function equipmentRecordActions(
   item: Pick<EquipmentDetail, 'state' | 'archivedAt' | 'voidedAt' | 'events'>,
 ) {
+  const canEdit = !item.voidedAt && !item.archivedAt;
+  const terminal = item.state === 'replaced' || item.state === 'decommissioned';
+  const corrected = new Set(item.events.map((event) => event.correctsEventId));
   return {
-    canEdit: !item.voidedAt,
-    canReplace: !['replaced', 'decommissioned'].includes(item.state) && !item.archivedAt,
-    canToggleArchive:
-      Boolean(item.archivedAt) || ['removed', 'replaced', 'decommissioned'].includes(item.state),
-    terminalEvent: item.archivedAt
-      ? undefined
-      : item.events.find((event) => event.eventType === 'replaced' || event.eventType === 'decommissioned'),
+    canEdit,
+    canReplace: canEdit && (item.state === 'active' || item.state === 'inactive'),
+    canToggleArchive: !item.voidedAt && (Boolean(item.archivedAt) || item.state === 'removed' || terminal),
+    terminalEvent:
+      canEdit && terminal
+        ? item.events.find(
+            (event) =>
+              event.eventType === item.state &&
+              event.toState === item.state &&
+              event.fromState !== null &&
+              !corrected.has(event.id),
+          )
+        : undefined,
   };
 }

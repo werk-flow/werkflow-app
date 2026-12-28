@@ -87,6 +87,122 @@ test('the Anlage offers a direct call and directions on the phone and in the des
   }
 });
 
+test('a live Anlage read finishing during an edit cannot advance the submitted version', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    window.holdEquipmentRead = true;
+    window.calendarContract.emit('client_sites');
+  });
+  await expect.poll(() => page.evaluate(() => Boolean(window.releaseEquipmentRead))).toBe(true);
+  await openEquipmentAction(page, 'Bearbeiten');
+  const dialog = page.getByRole('dialog', { name: 'Anlagendaten bearbeiten' });
+  const name = dialog.getByRole('textbox', { name: 'Bezeichnung' });
+  await name.fill('Kessel im Keller');
+  await dialog.getByRole('textbox', { name: 'Grund der Änderung' }).fill('Standort ergänzt');
+  // A focused field with typed text holds event results until focus moves.
+  const save = dialog.getByRole('button', { name: 'Speichern', exact: true });
+  await save.focus();
+  await page.evaluate(() => {
+    window.uiContractEquipment = { ...window.uiContractEquipment, version: 4, name: 'Neuer Kessel' };
+    window.releaseEquipmentRead?.();
+  });
+  await expect(page.getByRole('heading', { name: 'Neuer Kessel', includeHidden: true })).toBeAttached();
+  await save.click();
+  await expectHeldWrite(page, 'edit');
+  expect(await page.evaluate(() => window.uiContractWrites.calls[0]?.input)).toMatchObject({
+    equipmentId: 'contract-equipment',
+    expectedVersion: 3,
+    name: 'Kessel im Keller',
+  });
+  await answerHeldWrite(page, 'installed_equipment_stale_version');
+  await expect(dialog.getByRole('alert')).toHaveText(EQUIPMENT_STALE);
+  await expect(name).toHaveValue('Kessel im Keller');
+});
+
+test('a failed Anlage findings read stays visible during automatic retry until a read succeeds', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.equipmentFindingsFailed = true;
+  });
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await expect.poll(() => page.evaluate(() => Boolean(window.releaseFindingsRead))).toBe(true);
+  const warning = page.getByRole('alert').filter({ hasText: 'Offene Mängel konnten nicht geladen werden' });
+  const retry = warning.getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeEnabled();
+  await page.evaluate(() => {
+    window.equipmentFindingsFailed = false;
+  });
+  await retry.click();
+  await expect(warning).toHaveCount(0);
+});
+
+test('a stale Anlage locks links to the old organization until a successful retry', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    const item = window.uiContractEquipment;
+    const link = {
+      id: 'job',
+      jobId: 'job',
+      projectId: null,
+      label: 'Auftrag Heizung',
+      href: '/auftraege/A-1',
+    };
+    window.uiContractEquipment = {
+      ...item,
+      predecessor: { ...item, id: 'older', name: 'Alter Kessel', equipmentNumber: 'ANL-2' },
+      workLinks: [link],
+      events: item.events.map((event) => ({
+        ...event,
+        links: [
+          {
+            ...link,
+            label: 'Auftrag im Verlauf',
+            workArtifactRevisionId: null,
+            workHandoverReleaseId: null,
+            documentId: null,
+            documentVersionNumber: null,
+          },
+        ],
+      })),
+    };
+    window.calendarContract.emit('client_sites');
+  });
+  const links = page.getByRole('link', {
+    name: /Alter Kessel|Auftrag Heizung|Auftrag im Verlauf|Familie Hoffmann/,
+    includeHidden: true,
+  });
+  await expect(links).toHaveCount(4);
+  await page.evaluate(() => {
+    window.equipmentOrganizationChanged = true;
+    window.calendarContract.emit('client_sites');
+  });
+  const retry = page.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeEnabled();
+  const locked = () => links.evaluateAll((items) => items.filter((link) => link.closest('[inert]')).length);
+  await expect.poll(locked).toBe(4);
+  await expect(page.getByRole('link', { name: 'Anlagen & Geräte' })).toBeVisible();
+  await page.evaluate(() => {
+    window.equipmentOrganizationChanged = false;
+  });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(links).toHaveCount(4);
+  await expect.poll(locked).toBe(0);
+});
+
+test('an archived Anlage disables editing and offers only restoration in its menu', async ({ page }) => {
+  await openContractFixture(page, 'equipment-actions', { stylesheet: true });
+  await page.evaluate(() => {
+    window.uiContractEquipment = { ...window.uiContractEquipment, archivedAt: '2026-10-03T09:00:00.000Z' };
+    window.calendarContract.emit('client_sites');
+  });
+  await expect(visibleText(page, 'Archiviert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Weitere Aktionen' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Aus Archiv wiederherstellen']);
+});
+
 test('an Anlage is archived only with a reason, and a refusal keeps the reason until the next opening', async ({
   page,
 }) => {
