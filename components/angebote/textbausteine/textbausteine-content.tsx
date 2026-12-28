@@ -5,12 +5,16 @@ import { useState } from 'react';
 import { ANGEBOTE_CATALOGS, UNFILTERED } from '@/components/angebote/angebote-subpages';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { catalogEmpty } from '@/components/angebote/catalog-empty';
-import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
+import {
+  CatalogDialog,
+  CatalogList,
+  useCatalogBanners,
+  useCatalogRead,
+  useCatalogSaveSettlement,
+} from '@/components/angebote/catalog-list';
 import { editableCatalogActions, EditableCatalogRows } from '@/components/angebote/catalog-rows';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
-import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { Field } from '@/components/ui/field';
 import { RadioGroup } from '@/components/ui/radio-group';
@@ -40,6 +44,7 @@ import { TextBlockPhoneRow, TextBlockTableRow } from './textbausteine-table';
 
 const { views } = ANGEBOTE_CATALOGS.textBlocks;
 const ALL_KINDS = 'alle';
+const NEW_BLOCK = 'neu-';
 
 const KIND_OPTIONS = [
   { value: ALL_KINDS, label: 'Alle Verwendungen' },
@@ -67,7 +72,10 @@ function kindFilter(kind: TextBlockKind | null, onChange: (kind: TextBlockKind |
 const textBlockUrl = ({ kind, ...query }: TextBlockListQuery) => ({ ...catalogUrl(query), art: kind });
 
 /** Whether a new Textbaustein belongs in the list as the URL filters it, so its pending row shows there. */
-function belongsInList(input: TextBlockSave, query: TextBlockListQuery): boolean {
+function belongsInList(
+  input: Pick<TextBlockListEntry, 'kind' | 'name' | 'body'>,
+  query: TextBlockListQuery,
+): boolean {
   if (query.view !== 'aktiv' || query.page !== 1) return false;
   if (query.kind && query.kind !== input.kind) return false;
   const search = query.search.toLowerCase();
@@ -90,7 +98,7 @@ function projectSave(
     return previous.id;
   }
   if (!belongsInList(input, query)) return null;
-  const tempId = `neu-${input.attemptKey}`;
+  const tempId = NEW_BLOCK + input.attemptKey;
   list.insert(tempId, { id: tempId, ...draft, version: 1, archived: false });
   return tempId;
 }
@@ -113,6 +121,7 @@ function useTextBlockWrites(
     getId: (entry) => entry.id,
     placement: TEXT_BLOCK_PLACEMENT,
   });
+  const settleSave = useCatalogSaveSettlement(entries, list);
   const { run: runBusy, isBusy } = useBusyIds();
 
   /** Saves and answers null, or the refusal's sentence for the dialog after the row went back. */
@@ -139,9 +148,8 @@ function useTextBlockWrites(
         version: result.version,
         archived: false,
       });
-    } else if (shown) {
-      list.settle(shown);
     }
+    if (shown) settleSave(result.textBlockId, result.version);
     void runBusy(result.textBlockId, async () => {
       await settle(since);
     });
@@ -177,7 +185,11 @@ function useTextBlockWrites(
     });
   };
 
-  return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list };
+  // A pending create can outlive its query. Undo, in contrast, puts back a row with its real id.
+  const visible = list.items
+    .filter(({ tempId, item }) => !tempId?.startsWith(NEW_BLOCK) || belongsInList(item, query))
+    .map(({ item }) => item);
+  return { save, setArchived, isBusy: (id: string) => isBusy(id) || list.isOptimistic(id), list, visible };
 }
 
 const EMPTY = {
@@ -219,7 +231,7 @@ export function TextBlocksContent({
   const entries = page?.entries ?? NO_ENTRIES;
   const { navigation, shown, narrow } = useNarrowing(query, textBlockUrl);
   const writes = useTextBlockWrites(read !== null, entries, query, organizationId);
-  const visible = writes.list.items.map(({ item }) => item);
+  const visible = writes.visible;
   const total = page && page.total + visible.length - entries.length;
   const preview = useRowPreview(page && visible, (entry) => entry.id, scope);
   const actions = editableCatalogActions<TextBlockListEntry>(setEditing, writes.setArchived, writes.isBusy);
@@ -269,54 +281,17 @@ export function TextBlocksContent({
         )
       }
     >
-      {(page || editing) && (
-        <TextBlockDialogs
-          retryStale={retryStale}
-          editing={editing}
-          newKind={query.kind ?? 'einleitung'}
-          onCloseEdit={() => setEditing(undefined)}
-          onSave={writes.save}
-        />
-      )}
+      <CatalogDialog editing={editing} onClose={() => setEditing(undefined)}>
+        {(entry, close) => (
+          <TextBlockDialog
+            entry={entry}
+            kind={entry?.kind ?? query.kind ?? 'einleitung'}
+            retryStale={retryStale}
+            onClose={close}
+            onSave={writes.save}
+          />
+        )}
+      </CatalogDialog>
     </CatalogList>
-  );
-}
-
-/** The create dialog the header button opens, and the edit dialog of one row. */
-function TextBlockDialogs({
-  retryStale,
-  editing,
-  newKind,
-  onCloseEdit,
-  onSave,
-}: {
-  editing: TextBlockListEntry | undefined;
-  newKind: TextBlockKind;
-  onCloseEdit: () => void;
-  retryStale: RetryStale;
-  onSave: (input: TextBlockSave) => Promise<string | null>;
-}) {
-  const createDialog = usePageAction();
-  return (
-    <>
-      {createDialog.open && (
-        <TextBlockDialog
-          retryStale={retryStale}
-          entry={null}
-          kind={newKind}
-          onClose={() => createDialog.setOpen(false)}
-          onSave={onSave}
-        />
-      )}
-      {editing && (
-        <TextBlockDialog
-          retryStale={retryStale}
-          entry={editing}
-          kind={editing.kind}
-          onClose={onCloseEdit}
-          onSave={onSave}
-        />
-      )}
-    </>
   );
 }

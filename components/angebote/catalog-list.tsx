@@ -6,10 +6,11 @@ import { useBanner } from '@/components/ui/banner';
 import { ListFilterChips, ListFilters, ListFilterSheet } from '@/components/shared/list-filters';
 import { ListPage, ListPagePager } from '@/components/shared/list-page';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
-import { PageActionUnavailable } from '@/components/shared/page-action';
+import { PageActionUnavailable, usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { useGroupRead } from '@/hooks/use-group-read';
+import type { OptimisticList } from '@/hooks/use-optimistic-list';
 import type { useListNavigation } from '@/hooks/use-list-navigation';
 import type { LeistungListQuery } from '@/lib/price-catalog/list-page';
 import { AngeboteNav } from './angebote-nav';
@@ -25,14 +26,30 @@ export function useCatalogRead<T extends { entries: readonly { id: string }[] }>
   const scope = JSON.stringify(query);
   const { shown: page, stale } = useGroupRead(read, scope);
   // A successful retry can still lack the open record, for example after another session archived it.
-  const missing = editing && !read?.entries.some((entry) => entry.id === editing.id);
-  const retryStale =
-    stale.stale || missing
-      ? async () => {
-          await stale.onRetry();
-        }
-      : undefined;
+  const missing = !read || (editing && !read.entries.some((entry) => entry.id === editing.id));
+  const retryStale = missing
+    ? async () => {
+        await stale.onRetry();
+      }
+    : undefined;
   return { scope, page, stale, retryStale };
+}
+
+// A revalidated page can arrive before the save answers. Its version identifies a saved
+// package even though the server rebuilt its lines. A row outside this page has no echo to await.
+export function useCatalogSaveSettlement<Entry extends { id: string; version: number }>(
+  entries: readonly Entry[],
+  list: Pick<OptimisticList<Entry>, 'discard' | 'settle'>,
+) {
+  const latest = useRef(entries);
+  useLayoutEffect(() => {
+    latest.current = entries;
+  }, [entries]);
+  return (id: string, version: number) => {
+    const row = latest.current.find((entry) => entry.id === id);
+    if (latest.current !== entries && (!row || row.version >= version)) list.discard(id);
+    else list.settle(id);
+  };
 }
 
 // Undo lives in the banner, outside StaleRegion. Keep the confirmation when the read fails,
@@ -66,6 +83,21 @@ export function useCatalogBanners(current: boolean) {
     }).dropAction;
   }
   return { showBanner, showArchive };
+}
+
+// The dialog belongs to the page action or to the selected record, even when the list read fails.
+export function CatalogDialog<Entry>({
+  editing,
+  onClose,
+  children,
+}: {
+  editing: Entry | undefined;
+  onClose: () => void;
+  children: (entry: Entry | null, close: () => void) => ReactNode;
+}) {
+  const create = usePageAction();
+  if (editing) return children(editing, onClose);
+  return create.open ? children(null, () => create.setOpen(false)) : null;
 }
 
 /** Keep the dialog outside the inert list so a failed refresh can be retried without losing edits. */

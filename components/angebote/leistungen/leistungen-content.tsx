@@ -39,7 +39,10 @@ import { LeistungRows, type LeistungRowActions } from './leistungen-table';
 
 const { views } = ANGEBOTE_CATALOGS.leistungen;
 
-type OpenDialog = { kind: 'edit' | 'prices'; entry: LeistungListEntry } | null;
+type OpenDialog =
+  | { kind: 'edit'; entry: LeistungListEntry }
+  | { kind: 'prices'; entry: LeistungListEntry; priceDate: string }
+  | null;
 
 /**
  * The writes of the list. Each action revalidates the route, so its response
@@ -145,7 +148,9 @@ export function LeistungenContent({
   const writes = useLeistungWrites(read !== null, entries);
   const preview = useRowPreview(page && entries, (entry) => entry.id, scope);
   const actions: LeistungRowActions = {
-    onOpenPrices: (entry) => setOpenDialog({ kind: 'prices', entry }),
+    onOpenPrices: (entry) => {
+      if (page) setOpenDialog({ kind: 'prices', entry, priceDate: page.priceDate });
+    },
     onEdit: (entry) => setOpenDialog({ kind: 'edit', entry }),
     onSetArchived: writes.setArchived,
     isBusy: writes.isBusy,
@@ -185,16 +190,13 @@ export function LeistungenContent({
         ) : undefined
       }
     >
-      {page && (
-        <LeistungDialogs
-          retryStale={retryStale}
-          openDialog={openDialog}
-          entries={entries}
-          priceDate={page.priceDate}
-          writes={writes}
-          onClose={() => setOpenDialog(null)}
-        />
-      )}
+      <LeistungDialogs
+        retryStale={retryStale}
+        openDialog={openDialog}
+        page={page}
+        writes={writes}
+        onClose={() => setOpenDialog(null)}
+      />
     </CatalogList>
   );
 }
@@ -203,21 +205,19 @@ export function LeistungenContent({
 function LeistungDialogs({
   retryStale,
   openDialog,
-  entries,
-  priceDate,
+  page,
   writes,
   onClose,
 }: {
   retryStale: RetryStale;
   openDialog: OpenDialog;
-  entries: readonly LeistungListEntry[];
-  priceDate: string;
+  page: LeistungPage | null;
   writes: Pick<ReturnType<typeof useLeistungWrites>, 'submitDialog' | 'addPrice'>;
   onClose: () => void;
 }) {
   const createDialog = usePageAction();
   const entry = openDialog
-    ? (entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
+    ? (page?.entries.find((candidate) => candidate.id === openDialog.entry.id) ?? openDialog.entry)
     : undefined;
   return (
     <>
@@ -241,7 +241,7 @@ function LeistungDialogs({
         <LeistungPriceDialog
           retryStale={retryStale}
           entry={entry}
-          priceDate={priceDate}
+          priceDate={page?.priceDate ?? openDialog.priceDate}
           onClose={onClose}
           onAddPrice={writes.addPrice}
         />

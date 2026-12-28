@@ -207,3 +207,25 @@ test('the new text preview waits for the saved version before editing again', as
     'Einleitung Wartung',
   );
 });
+
+test('a saved text block beyond page one leaves the list on the first read', async ({ page }) => {
+  await createTextBlock(page);
+  await answerHeldWrite(page, null);
+  await expect(newRow(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Volle Seite lesen' }).dispatchEvent('click');
+  await expect(newRow(page)).toHaveCount(0);
+  await expect(visibleText(page, '51 Textbausteine', true)).toBeVisible();
+  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+});
+
+test('a pending text block stays out of the archive even before the answer', async ({ page }) => {
+  await createTextBlock(page);
+  await expect(newRow(page)).toBeVisible();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
+  await expect(visibleText(page, 'Du hast noch keinen Textbaustein archiviert.', true)).toBeVisible();
+  await expect(newRow(page)).toHaveCount(0);
+  await answerHeldWrite(page, null);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(newRow(page)).toHaveCount(0);
+  await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
+});

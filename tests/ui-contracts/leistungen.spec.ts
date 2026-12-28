@@ -575,3 +575,46 @@ test('an archive that answers after the refresh failed confirms without undo', a
   await expect(visibleText(page, '„Wartung“ archiviert.', true)).toBeVisible();
   await expect(nameButton(page, 'Rückgängig')).toHaveCount(0);
 });
+
+test('the package is editable when the saved page arrives before the answer', async ({ page }) => {
+  await openPackages(page);
+  await nameButton(page, 'Wartung').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Neue Wartung');
+  await dialog.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expectHeldWrite(page, 'save-package');
+  await page
+    .getByRole('button', { name: 'Gespeicherten Stand lesen', includeHidden: true })
+    .dispatchEvent('click');
+  await expectHeldWrite(page, 'save-package');
+  await answerHeldWrite(page, null);
+  await expect(dialog).toHaveCount(0);
+  await expect(packageUnconfirmedRows(page)).toHaveCount(0);
+  await nameButton(page, 'Neue Wartung').click();
+  await expect(dialog).toContainText('Fassung 2.');
+});
+
+for (const [fixture, title, action] of [
+  ['leistungen', 'Leistungen', 'Leistung anlegen'],
+  ['leistungen-packages', 'Leistungspakete', 'Leistungspaket anlegen'],
+  ['textbausteine', 'Textbausteine', 'Textbaustein anlegen'],
+] as const) {
+  test(`${title} keeps the create draft when a new search fails`, async ({ page }) => {
+    await openContractFixture(page, fixture, { stylesheet: true, heading: title });
+    await page.getByRole('textbox', { name: `${title} durchsuchen` }).fill('neue');
+    await nameButton(page, action).click();
+    const dialog = page.getByRole('dialog', { name: action });
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Neuer Entwurf');
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue&fehler=1'));
+    const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+    await expect(retry).toBeVisible();
+    await expect(name).toHaveValue('Neuer Entwurf');
+    await dialog.getByRole('button', { name: action, exact: true }).click();
+    await expect(retry).toBeFocused();
+    await retry.click();
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?q=neue'));
+    await expect(retry).toHaveCount(0);
+    await expect(name).toHaveValue('Neuer Entwurf');
+  });
+}

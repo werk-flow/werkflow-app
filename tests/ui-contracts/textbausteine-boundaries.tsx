@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { TextBlocksContent } from '@/components/angebote/textbausteine/textbausteine-content';
 import { Button } from '@/components/ui/button';
 import { parseTextBlockListQuery } from '@/lib/price-catalog/list-page';
+import { LIST_PAGE_SIZE } from '@/lib/ui/list-pagination';
 import type { TextBlockListEntry } from '@/lib/price-catalog/text-blocks';
 import { CatalogContext } from './leistungen-boundaries';
 import { useSearchParams } from './list-navigation-service-boundaries';
@@ -21,11 +22,20 @@ const existing: TextBlockListEntry = {
 /** The id the stub save answers for a new Textbaustein (offers-service-boundaries.ts). */
 export const CREATED_TEXT_BLOCK_ID = '38880000-0000-4000-8000-000000000102';
 
+const fullPage = Array.from({ length: LIST_PAGE_SIZE }, (_, index) => ({
+  ...existing,
+  id: String(index),
+  name: `Angebot ${String(index + 1)}`,
+}));
+
 export function TextBlocksContractFixture() {
   const [entries, setEntries] = useState<TextBlockListEntry[] | null>([existing]);
   const params = Object.fromEntries(useSearchParams().entries());
+  const rows = params.ansicht === 'archiviert' ? [] : entries;
+  const total = rows === fullPage ? LIST_PAGE_SIZE + 1 : (rows?.length ?? 0);
   return (
     <CatalogContext>
+      <Button onClick={() => setEntries(fullPage)}>Volle Seite lesen</Button>
       <Button
         onClick={() =>
           setEntries([
@@ -49,7 +59,15 @@ export function TextBlocksContractFixture() {
         <TextBlockPageSkeleton />
       ) : (
         <TextBlocksContent
-          page={!params.fehler && entries ? { entries, total: entries.length, hasAnyTextBlock: true } : null}
+          page={
+            !params.fehler && rows
+              ? {
+                  entries: rows,
+                  total,
+                  hasAnyTextBlock: true,
+                }
+              : null
+          }
           query={parseTextBlockListQuery(params)}
           organizationId={ORGANIZATION}
         />

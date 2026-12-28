@@ -5,12 +5,16 @@ import { useState } from 'react';
 import { ANGEBOTE_CATALOGS } from '@/components/angebote/angebote-subpages';
 import { catalogArchiveFilter, catalogUrl } from '@/components/angebote/catalog-archive-filter';
 import { catalogEmpty } from '@/components/angebote/catalog-empty';
-import { CatalogList, useCatalogBanners, useCatalogRead } from '@/components/angebote/catalog-list';
+import {
+  CatalogDialog,
+  CatalogList,
+  useCatalogBanners,
+  useCatalogRead,
+  useCatalogSaveSettlement,
+} from '@/components/angebote/catalog-list';
 import { editableCatalogActions, EditableCatalogRows } from '@/components/angebote/catalog-rows';
 import { useNarrowing } from '@/components/angebote/use-narrowing';
 import { useRowPreview } from '@/components/shared/list-preview';
-import type { RetryStale } from '@/components/dokumente/stale-record-guard';
-import { usePageAction } from '@/components/shared/page-action';
 import type { RegionState } from '@/components/shared/section';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
 import { useBusyIds } from '@/hooks/use-busy-id';
@@ -64,6 +68,7 @@ function usePackageWrites(current: boolean, entries: readonly PackageListEntry[]
     getId: (entry) => entry.id,
     placement: PACKAGE_PLACEMENT,
   });
+  const settleSave = useCatalogSaveSettlement(entries, list);
   const { run: runBusy, isBusy } = useBusyIds();
 
   /** Saves and answers null, or the refusal's sentence for the dialog after the row went back. */
@@ -93,7 +98,7 @@ function usePackageWrites(current: boolean, entries: readonly PackageListEntry[]
     }
     if (input.packageId) {
       const packageId = input.packageId;
-      list.settle(packageId);
+      settleSave(packageId, result.version);
       void runBusy(packageId, async () => {
         await settle(since);
       });
@@ -210,42 +215,11 @@ export function PackagesContent({
         )
       }
     >
-      {(page || editing) && (
-        <PackageDialogs
-          retryStale={retryStale}
-          editing={editing}
-          onClose={() => setEditing(undefined)}
-          onSave={writes.save}
-        />
-      )}
+      <CatalogDialog editing={editing} onClose={() => setEditing(undefined)}>
+        {(entry, close) => (
+          <PackageDialog entry={entry} retryStale={retryStale} onClose={close} onSave={writes.save} />
+        )}
+      </CatalogDialog>
     </CatalogList>
-  );
-}
-
-/** The create dialog the header button opens, and the edit dialog of one row. */
-function PackageDialogs({
-  retryStale,
-  editing,
-  onClose,
-  onSave,
-}: {
-  editing: PackageListEntry | undefined;
-  onClose: () => void;
-  retryStale: RetryStale;
-  onSave: (input: SavePackageInput) => Promise<string | null>;
-}) {
-  const createDialog = usePageAction();
-  return (
-    <>
-      {createDialog.open && (
-        <PackageDialog
-          retryStale={retryStale}
-          entry={null}
-          onClose={() => createDialog.setOpen(false)}
-          onSave={onSave}
-        />
-      )}
-      {editing && <PackageDialog retryStale={retryStale} entry={editing} onClose={onClose} onSave={onSave} />}
-    </>
   );
 }
