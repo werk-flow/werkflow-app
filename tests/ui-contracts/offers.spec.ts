@@ -1035,13 +1035,7 @@ test('an Annahme of a revision with Skonto tiers can record that no tier was tic
   });
 });
 
-// „Annahme erfassen“ with the signed copy: the file is stored before the Annahme is sent, which
-// names its upload. A retry after a lost answer sends the same upload under the same key, so the
-// first Annahme answers; after a refusal, which discards the upload on the server, the next press
-// stores the file again under a new key.
-test('an Annahme with a signed copy sends its upload, keeps it for a lost answer and stores it again after a refusal', async ({
-  page,
-}) => {
+async function chooseSignedCopy(page: Page) {
   await page.addInitScript(() => {
     window.uiContractOfferSent = true;
   });
@@ -1057,6 +1051,28 @@ test('an Annahme with a signed copy sends its upload, keeps it for a lost answer
     buffer: Buffer.from('%PDF-1.7 signed'),
   });
   await expect(dialog.getByText('Annahme Lindenhof.pdf', { exact: true })).toBeVisible();
+  return dialog;
+}
+
+test('a switch of organization refuses the signed copy before recording the Annahme', async ({ page }) => {
+  const dialog = await chooseSignedCopy(page);
+  await page.evaluate(() => {
+    window.uiContractOfferOrganization = 'other-organization';
+  });
+  await dialog.getByRole('button', { name: 'Annahme erfassen', exact: true }).click();
+  await expect(dialog).toContainText('Die Organisation hat gewechselt.');
+  expect(await page.evaluate(() => window.uiContractStagedUploads)).toEqual([]);
+  expect(await page.evaluate(() => window.uiContractWrites.calls)).toEqual([]);
+});
+
+// „Annahme erfassen“ with the signed copy: the file is stored before the Annahme is sent, which
+// names its upload. A retry after a lost answer sends the same upload under the same key, so the
+// first Annahme answers; after a refusal, which discards the upload on the server, the next press
+// stores the file again under a new key.
+test('an Annahme with a signed copy sends its upload, keeps it for a lost answer and stores it again after a refusal', async ({
+  page,
+}) => {
+  const dialog = await chooseSignedCopy(page);
   const record = dialog.getByRole('button', { name: 'Annahme erfassen', exact: true });
   const sent = (index: number) =>
     page.evaluate((at) => {

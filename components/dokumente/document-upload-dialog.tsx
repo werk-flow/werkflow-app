@@ -36,7 +36,7 @@ async function ensureUploadTargetFolder(
   folderCache: Map<string, string | null>,
   relativePath?: string,
 ): Promise<string | null> {
-  if (!allowFolderCreation) return target.folderId ?? null;
+  if (!allowFolderCreation || target.kind !== 'library') return target.folderId ?? null;
 
   const segments = getFolderSegments(relativePath);
   if (segments.length === 0) return target.folderId ?? null;
@@ -53,11 +53,12 @@ async function ensureUploadTargetFolder(
 
     const result = await createDocumentFolder({
       name: segment,
+      expectedOrganizationId: target.expectedOrganizationId,
       parentFolderId,
     });
 
     if (!result.success) {
-      throw new Error('folder_failed');
+      throw new Error(result.error);
     }
 
     parentFolderId = result.folder.id;
@@ -191,6 +192,7 @@ async function uploadQueuedRows(
   { allowFolderCreation, target, folderCache, signal, updateRow }: UploadQueueOptions,
 ) {
   let failures = 0;
+  let organizationChanged = false;
   const uploadedDocuments: OrganizationDocument[] = [];
 
   for (const row of queuedRows) {
@@ -199,14 +201,23 @@ async function uploadQueuedRows(
       continue;
     }
 
+    if (organizationChanged) {
+      failures++;
+      updateRow(row.id, failedUploadRow('organization_changed', row.transferred));
+      continue;
+    }
     updateRow(row.id, { status: 'uploading', progress: 0 });
 
     let folderId: string | null;
     try {
       folderId = await ensureUploadTargetFolder(allowFolderCreation, target, folderCache, row.relativePath);
-    } catch {
+    } catch (error) {
       failures++;
-      updateRow(row.id, failedUploadRow('folder_failed', row.transferred));
+      organizationChanged = error instanceof Error && error.message === 'organization_changed';
+      updateRow(
+        row.id,
+        failedUploadRow(organizationChanged ? 'organization_changed' : 'folder_failed', row.transferred),
+      );
       continue;
     }
     const outcome = await uploadDocumentDirect({
@@ -219,6 +230,7 @@ async function uploadQueuedRows(
     });
     if (outcome.status === 'failed') {
       failures++;
+      organizationChanged = outcome.reason === 'organization_changed';
       updateRow(row.id, failedUploadRow(outcome.reason, outcome.transferred));
       continue;
     }
@@ -286,9 +298,10 @@ function useDocumentUploadQueue(
   const { open, onOpenChange, items, target, allowFolderCreation, onComplete } = input;
   const { run: runUploadTask, isPending } = usePendingTask();
   const [rows, setRows] = useState<DocumentUploadRow[]>([]);
-  const [hasStarted, setHasStarted] = useState(false);
   const successClose = useSuccessClose();
-  const startedItemsKeyRef = useRef<string | null>(null);
+  // The page can refresh under the open dialog. A retry belongs to the original batch.
+  const [batch, setBatch] = useState<{ key: string; target: DocumentUploadTarget } | null>(null);
+  const hasStarted = batch !== null;
   const abortRef = useRef<AbortController | null>(null);
   // Folders a dropped folder created, kept for a retry of the same batch.
   const folderCacheRef = useRef(new Map<string, string | null>());
@@ -307,7 +320,7 @@ function useDocumentUploadQueue(
     void runUploadTask(async () => {
       const { failures, uploadedDocuments } = await uploadQueuedRows(queuedRows, {
         allowFolderCreation,
-        target,
+        target: batch?.target ?? target,
         folderCache: folderCacheRef.current,
         signal: controller.signal,
         updateRow,
@@ -324,8 +337,7 @@ function useDocumentUploadQueue(
     const initialRows = initialUploadRows(items);
 
     setRows(initialRows);
-    setHasStarted(true);
-    startedItemsKeyRef.current = itemsKey;
+    setBatch({ key: itemsKey, target });
     folderCacheRef.current = new Map();
     runQueue(initialRows, 0);
   }
@@ -346,19 +358,18 @@ function useDocumentUploadQueue(
   const clearSuccessClose = successClose.clear;
   useEffect(() => {
     if (!open || isPending || items.length === 0) return;
-    if (!hasStarted || startedItemsKeyRef.current === itemsKey) return;
+    if (!batch || batch.key === itemsKey) return;
 
     setRows([]);
-    setHasStarted(false);
+    setBatch(null);
     clearSuccessClose();
-  }, [clearSuccessClose, hasStarted, isPending, items.length, itemsKey, open]);
+  }, [clearSuccessClose, batch, isPending, items.length, itemsKey, open]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
       successClose.clear();
       setRows([]);
-      setHasStarted(false);
-      startedItemsKeyRef.current = null;
+      setBatch(null);
     }
     onOpenChange(nextOpen);
   }
