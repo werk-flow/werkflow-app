@@ -162,11 +162,11 @@ function useReviewAgain(count: StockCount, onReviewed: (revision: number) => voi
 /** The booking, or the new review once the count moved on, and what the booking changes. */
 function reviewStep(
   count: StockCount,
-  state: { stale: boolean; listed: number; differences: number; error: string | null },
+  state: { stale: boolean; differences: number; error: string | null },
   action: StepAction,
   back: RecordAction,
 ): RecordStep {
-  const { stale, listed, differences } = state;
+  const { stale, differences } = state;
   const errors = [
     stale ? 'Die Zählung wurde seit der Prüfung geändert. Prüfe die Differenzen erneut.' : null,
     state.error,
@@ -176,7 +176,7 @@ function reviewStep(
     detail: (
       <>
         <p>{reviewSummary(count)}</p>
-        {!stale && listed > 0 && (
+        {!stale && differences > 0 && (
           <p>
             {`„Zählung buchen“ setzt den Bestand in ${count.locationName} für ${differences} Artikel auf die gezählte Menge. Nicht gezählte Artikel bleiben, wie sie sind.`}
           </p>
@@ -234,7 +234,7 @@ export function CountReview({
   const step = reviewStep(
     count,
     // Once the count moved on, the answer to the earlier booking no longer holds.
-    { stale, listed: listed.length, differences: differences.length, error: stale ? again.error : error },
+    { stale, differences: differences.length, error: stale ? again.error : error },
     stale
       ? {
           id: 'erneut-pruefen',
@@ -270,7 +270,7 @@ export function CountReview({
           ? undefined
           : {
               title: 'Differenzen',
-              count: listed.length,
+              count: differences.length,
               content:
                 listed.length === 0 ? (
                   <EmptyState

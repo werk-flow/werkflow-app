@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { openContractFixture } from './open-fixture';
+import { nextStepPanel, openContractFixture } from './open-fixture';
 
 test('a count reveals invalid drafts and focuses its first rendered field, regardless of edit order', async ({
   page,
@@ -112,3 +112,20 @@ for (const [pointerType, clicks] of [
     await expect.poll(bookings).toEqual([1]);
   });
 }
+
+test('a changed item that now matches stays visible without counting as a difference', async ({ page }) => {
+  await openContractFixture(page, 'inventory-stock-count', { stylesheet: true });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Zählung mit Differenz laden').click();
+  await button('Differenzen prüfen').press('Enter');
+  await button('Neuen Stand laden').click();
+  const section = page.getByRole('region', { name: 'Differenzen', exact: true });
+  await expect(section.getByText('1', { exact: true })).toBeVisible();
+  await button('Zählung buchen').press('Enter');
+  await button('Neuen Stand laden').click();
+  await expect(
+    nextStepPanel(page).getByText('0 Differenzen · 1 stimmen · 0 nicht gezählt', { exact: true }),
+  ).toBeVisible();
+  await expect(section.getByText('Siphon', { exact: true })).toBeVisible();
+  await expect(section.getByText('0', { exact: true })).toBeVisible();
+});

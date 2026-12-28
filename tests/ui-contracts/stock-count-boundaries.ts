@@ -5,6 +5,7 @@ declare global {
   interface Window {
     uiContractFinishCountReview?: () => void;
     uiContractCountBookings?: number[];
+    uiContractChangedItemId?: string;
   }
 }
 
@@ -23,6 +24,7 @@ export async function addInventoryStockCountArticle(): Promise<ActionResult> {
 }
 
 export async function reviewInventoryStockCount(): Promise<ActionResult<{ revision: number }>> {
+  if (window.uiContractChangedItemId) return { success: true, revision: 1 };
   if (!window.uiContractCountBookings) return refused;
   await new Promise<void>((resolve) => {
     window.uiContractFinishCountReview = resolve;
@@ -35,6 +37,13 @@ export async function bookInventoryStockCount({
 }: {
   revision: number;
 }): Promise<ActionResult<{ status: 'booked' | 'changed'; corrections: number; changedItemIds: string[] }>> {
+  if (window.uiContractChangedItemId)
+    return {
+      success: true,
+      status: 'changed',
+      changedItemIds: [window.uiContractChangedItemId],
+      corrections: 0,
+    };
   window.uiContractCountBookings?.push(revision);
   return refused;
 }

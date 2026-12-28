@@ -7,6 +7,7 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import type { StockCount } from '@/lib/inventory/stock-count';
 
+const SIPHON = { itemId: '33400000-0000-4000-8000-000000000003', name: 'Siphon', sku: 'S-3' };
 const ARTICLES = [
   {
     itemId: 'a3400000-0000-4000-8000-000000000001',
@@ -18,7 +19,7 @@ const ARTICLES = [
     name: 'Rohrschelle 15 mm',
     sku: 'R-15',
   },
-  { itemId: '33400000-0000-4000-8000-000000000003', name: 'Siphon', sku: 'S-3' },
+  SIPHON,
 ];
 
 export const COUNT: StockCount = {
@@ -54,11 +55,27 @@ export function InventoryStockCountContractFixture() {
           onClick={() =>
             setCount((shown) => ({
               ...shown,
-              lines: shown.lines.map((line) => ({ ...line, onHand: line.onHand + 1 })),
+              lines: shown.lines.map((line) => ({
+                ...line,
+                onHand: line.onHand + 1,
+                reviewedOnHand: line.counted === null ? null : line.onHand + 1,
+              })),
             }))
           }
         >
           Neuen Stand laden
+        </Button>
+        <Button
+          type="button"
+          onClick={() => {
+            window.uiContractChangedItemId = SIPHON.itemId;
+            setCount({
+              ...COUNT,
+              lines: [{ ...SIPHON, unit: 'piece', onHand: 10, reviewedOnHand: null, counted: 12 }],
+            });
+          }}
+        >
+          Zählung mit Differenz laden
         </Button>
         <StockCountView count={count} />
       </main>
