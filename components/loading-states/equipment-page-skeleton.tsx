@@ -1,33 +1,20 @@
 'use client';
 
 import { ContextualDocumentsSkeleton } from '@/components/dokumente/contextual-documents-layout';
-import { EQUIPMENT_COLUMNS } from '@/components/service/equipment-list-content';
-import { EquipmentListBar } from '@/components/service/service-list-bars';
+import { EQUIPMENT_LIST, ServiceListSkeleton } from '@/components/service/service-list-frame';
 import { SERVICE_SUBPAGES } from '@/components/service/service-subpages';
 import { DetailColumns } from '@/components/shared/detail-columns';
 import { ListSubpageSkeleton } from '@/components/shared/list-subpage';
+import { ButtonSkeleton } from '@/components/ui/button-skeleton';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SkeletonList, SkeletonTable } from '@/components/ui/skeleton-table';
 
-/** Filter strip and rows. Loaded rows are links, so skeleton rows hover too. */
 export function EquipmentListSkeleton() {
   return (
-    <div className="space-y-4">
-      <EquipmentListBar
-        search={
-          <>
-            <span role="status" className="sr-only">
-              Anlagen und Geräte werden geladen.
-            </span>
-            <Skeleton className="h-9 w-full" />
-          </>
-        }
-        category={<Skeleton className="h-9 w-full" />}
-        archived={<Skeleton className="h-9 w-full md:w-44" />}
-      />
-      <SkeletonList interactive className="md:hidden" />
-      <SkeletonTable columns={EQUIPMENT_COLUMNS} interactive className="hidden md:block" />
-    </div>
+    <ServiceListSkeleton
+      list={EQUIPMENT_LIST}
+      label="Anlagen und Geräte werden geladen."
+      filters={<ButtonSkeleton variant="outline">Archivierte anzeigen</ButtonSkeleton>}
+    />
   );
 }
 

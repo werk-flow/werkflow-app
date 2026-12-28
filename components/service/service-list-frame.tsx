@@ -1,0 +1,234 @@
+import { CircleDashed, Layers, MapPin } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { ListContentFrame, ListPageRows } from '@/components/shared/list-page-frame';
+import {
+  ListFilterSheetSkeleton,
+  ListFiltersSkeleton,
+  type FilterButton,
+} from '@/components/shared/list-filter-buttons';
+import { ListResultSkeleton } from '@/components/shared/list-result-frame';
+import { ButtonSkeleton, IconButtonSkeleton } from '@/components/ui/button-skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ColumnsTableHeader, SkeletonRows, type SkeletonColumn } from '@/components/ui/skeleton-table';
+import { Table, TableBody } from '@/components/ui/table';
+
+// What the lists „Servicefälle“ and „Anlagen“ share with their loading pages. The organization
+// switch loads this file without the lists' dialogs.
+
+const TWO_LINE_CELL = (
+  <div className="space-y-0.5">
+    <Skeleton className="h-4 w-2/3" />
+    <Skeleton className="h-3 w-1/2" />
+  </div>
+);
+
+export const SERVICE_CASE_LIST = {
+  failure: 'Servicefälle konnten nicht geladen werden',
+  stale: 'Die angezeigten Servicefälle konnten nicht aktualisiert werden.',
+  search: {
+    label: 'Servicefälle nach Nummer, Kunde, Einsatzort oder Anlage durchsuchen',
+    placeholder: 'Nummer, Kunde, Ort …',
+  },
+  filter: { label: 'Status', icon: CircleDashed, value: 'Offen' },
+  phoneMetaHeight: 'h-4',
+  columns: [
+    { id: 'case', header: 'Servicefall', className: 'w-[36%]', skeleton: TWO_LINE_CELL },
+    { id: 'site', header: 'Kunde & Einsatzort', skeleton: TWO_LINE_CELL },
+    {
+      id: 'urgency',
+      header: 'Dringlichkeit',
+      className: 'w-32',
+      skeleton: <Skeleton className="h-4 w-16" />,
+    },
+    { id: 'status', header: 'Status', className: 'w-52', skeleton: <Skeleton className="h-5.5 w-21" /> },
+  ],
+} as const satisfies ServiceList;
+
+export const EQUIPMENT_LIST = {
+  failure: 'Anlagen und Geräte konnten nicht geladen werden',
+  stale: 'Die angezeigten Anlagendaten konnten nicht aktualisiert werden.',
+  search: {
+    label: 'Anlagen nach Nummer, Name, Hersteller, Modell, Kunde oder Kennung durchsuchen',
+    placeholder: 'Nr., Name, Kunde …',
+  },
+  filter: { label: 'Kategorie', icon: Layers, value: 'Alle' },
+  phoneMetaHeight: 'h-8.5',
+  columns: [
+    { id: 'equipment', header: 'Anlage', className: 'w-2/5', skeleton: TWO_LINE_CELL },
+    { id: 'site', header: 'Kunde & Einsatzort', skeleton: TWO_LINE_CELL },
+    { id: 'manufacturer', header: 'Hersteller', className: 'w-1/5', skeleton: TWO_LINE_CELL },
+    { id: 'state', header: 'Zustand', className: 'w-32', skeleton: <Skeleton className="h-5.5 w-21" /> },
+  ],
+} as const satisfies ServiceList;
+
+type ServiceList = {
+  search: { label: string; placeholder: string };
+  /** The room an entry's lines under the customer take on a phone: an Anlage has two, a case one. */
+  phoneMetaHeight: string;
+  failure: string;
+  stale: string;
+  filter: FilterButton;
+  columns: readonly SkeletonColumn[];
+};
+
+/** The rows as a table from `md`; `ListPageRows` holds the phone's. */
+export function ServiceTable({
+  columns,
+  children,
+}: {
+  columns: ServiceList['columns'];
+  children: ReactNode;
+}) {
+  return (
+    <div className="hidden md:block">
+      <Table list className="table-fixed" style={{ minWidth: 'calc(var(--spacing) * 180)' }}>
+        <ColumnsTableHeader columns={columns} />
+        <TableBody>{children}</TableBody>
+      </Table>
+    </div>
+  );
+}
+
+export function ServiceListSkeleton({
+  list,
+  label,
+  filters,
+}: {
+  list: ServiceList;
+  /** What screen readers hear while the list loads. */
+  label: string;
+  filters?: ReactNode;
+}) {
+  const { search, columns, phoneMetaHeight, filter } = list;
+  const cases = list === SERVICE_CASE_LIST;
+  return (
+    <ListContentFrame
+      search={{ ...search, loading: true }}
+      phoneFilter={<ListFilterSheetSkeleton count={cases ? 1 : 0} />}
+      filters={
+        <>
+          <ListFiltersSkeleton filters={[filter]} />
+          {filters}
+        </>
+      }
+      count={
+        <>
+          <span role="status" className="sr-only">
+            {label}
+          </span>
+          <Skeleton className="mt-1.5 mb-1 h-4 w-24 md:my-0" />
+        </>
+      }
+      results={{
+        kind: 'loading',
+        skeleton: (
+          <>
+            <ListPageRows composed>
+              {Array.from({ length: 6 }, (_, index) => (
+                <ListResultSkeleton
+                  key={index}
+                  status={<span className="h-5.5 w-21" />}
+                  subtitle=" "
+                  meta={<span className={phoneMetaHeight} />}
+                />
+              ))}
+            </ListPageRows>
+            <ServiceTable columns={columns}>
+              <SkeletonRows columns={columns} interactive />
+            </ServiceTable>
+          </>
+        ),
+      }}
+      detail={
+        <div className="flex flex-col gap-1.5 pt-1 pb-6">
+          <div className="mb-1 flex items-center gap-1.5">
+            <div className="flex-1">
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <ButtonSkeleton variant="outline" size="sm">
+              <svg />
+              Öffnen
+            </ButtonSkeleton>
+            <IconButtonSkeleton />
+          </div>
+          <Skeleton className="h-7 w-2/3" />
+          {cases && <Skeleton className="h-5 w-1/3" />}
+          <Skeleton className="mt-0.5 mb-1 h-5.5 w-1/2" />
+          <div className="grid gap-1 pb-4.5">
+            <Skeleton className="h-5 w-1/2" />
+            <Skeleton className="h-5 w-2/3" />
+          </div>
+          <PreviewFacts
+            facts={Array.from({ length: cases ? 4 : 5 }, (_, index) => ({
+              id: String(index),
+              label: <Skeleton className="h-5 w-16" />,
+              value: <Skeleton className="h-5 w-32" />,
+            }))}
+          />
+        </div>
+      }
+    />
+  );
+}
+
+/** How many entries match. The pager adds the range once there is a second page. */
+export function ServiceListCount({ total, noun }: { total: number; noun: string }) {
+  return (
+    <span role="status" className="pt-1.5 md:pt-0">
+      {total} {noun}
+    </span>
+  );
+}
+
+/** A state too long to stand beside the title on a phone takes a line of its own there. */
+export function hasLongState(label: string): boolean {
+  return label.length > 12;
+}
+
+/** The customer over the Einsatzort, each cut to its line with the full text on hover. */
+export function CustomerSite({ clientName, siteName }: { clientName: string; siteName: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate" title={clientName}>
+        {clientName}
+      </div>
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <MapPin className="size-3 shrink-0" />
+        <span className="truncate" title={siteName}>
+          {siteName}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** Where the work is: the customer, the Einsatzort and its address, in full. */
+export function PreviewSite(site: { clientName: string; siteName: string; siteAddress: string }) {
+  return (
+    <div className="grid gap-1 text-action wrap-anywhere">
+      <span>{site.clientName}</span>
+      <div className="flex gap-2">
+        <MapPin className="mt-0.5 size-4 shrink-0" />
+        <span>{[site.siteName, site.siteAddress].filter(Boolean).join(', ')}</span>
+      </div>
+    </div>
+  );
+}
+
+export function PreviewFacts({
+  facts,
+}: {
+  facts: readonly { id: string; label: ReactNode; value: ReactNode }[];
+}) {
+  return (
+    <dl className="divide-y text-action">
+      {facts.map(({ id, label, value }) => (
+        <div key={id} className="flex gap-2.5" style={{ paddingBlock: 'calc(var(--spacing) * 2.25)' }}>
+          <dt className="w-24 shrink-0 text-muted-foreground wrap-anywhere">{label}</dt>
+          <dd className="min-w-0 tabular-nums wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

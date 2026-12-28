@@ -20,6 +20,8 @@ async function runFixture(): Promise<void> {
 
   // The create dialog's server actions load server modules; nothing here calls them.
   mock.module('server-only', () => ({}));
+  const navigation = await import('next/navigation');
+  mock.module('next/navigation', () => ({ ...navigation, useRouter: () => ({ refresh: () => {} }) }));
 
   mock.module('@/components/ui/empty-state', () => ({
     EmptyState: (props: ShownEmptyState) => {
