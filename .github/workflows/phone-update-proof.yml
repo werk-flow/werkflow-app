@@ -1,0 +1,48 @@
+name: Android update proof
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  updates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APP_VARIANT: test
+      EXPO_NO_TELEMETRY: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/mobile
+        with:
+          platform: android
+      - name: Build two signed test APKs and export the update
+        working-directory: apps/mobile
+        run: |
+          bun e2e/updates.ts --prepare
+          export EXPO_PUBLIC_PROOF_BUNDLE=embedded
+          for APP_BUILD_NUMBER in 1 2; do
+            export APP_BUILD_NUMBER
+            ../../node_modules/.bin/expo prebuild --clean --no-install --platform android
+            (cd android && ./gradlew assembleRelease --build-cache --console=plain -PreactNativeArchitectures=x86_64)
+            if [ "$APP_BUILD_NUMBER" = 1 ]; then
+              cp android/app/build/outputs/apk/release/app-release.apk first.apk
+            fi
+          done
+          EXPO_PUBLIC_PROOF_BUNDLE=ota-proof ../../node_modules/.bin/expo export --platform android
+      - name: Keep and send the same taps through each update
+        run: |
+          mkdir -p .agent-logs/mobile
+          bun apps/mobile/e2e/updates.ts 2>&1 | tee .agent-logs/mobile/updates.log
+        shell: bash
+      - if: always()
+        uses: ./.github/actions/upload-evidence
+        with:
+          name: android-updates
