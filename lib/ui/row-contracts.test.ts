@@ -46,6 +46,7 @@ const PAIRS = [
   ],
   ['components/anfragen/request-list-rows.tsx', 'components/anfragen/request-list-frame.tsx'],
   ['components/rechnungen/open-items-list.tsx', 'components/rechnungen/open-items-parts.tsx'],
+  ['components/rechnungen/incoming-list.tsx', 'components/rechnungen/incoming-parts.tsx'],
   [
     'components/auftraege/list/unified-auftraege-table.tsx',
     'components/auftraege/list/unified-auftraege-table-skeleton.tsx',

@@ -275,6 +275,13 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig)$/,
   },
   {
+    id: 'rechnungen-eingang',
+    role: 'admin',
+    covers: ['/rechnungen/eingang'],
+    route: fixed('/rechnungen/eingang'),
+    heading: 'Rechnungen',
+  },
+  {
     id: 'rechnungen-offene-posten',
     role: 'admin',
     covers: ['/rechnungen/offene-posten'],

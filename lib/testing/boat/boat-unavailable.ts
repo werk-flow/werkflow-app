@@ -61,20 +61,16 @@ function localCost(id: string): string {
   return 'a production build at up to 2.9 GiB, then the stack and a browser';
 }
 
-/**
- * The notice a local run prints when Boat is unavailable: why, which groups it leaves blocked
- * with the cause, and how to run them here deliberately with `args`.
- */
-export function unavailableNotice(
-  reason: string,
-  heldBack: readonly string[],
-  args: readonly string[],
-): string[] {
-  if (!heldBack.length) return [`Boat is unavailable: ${reason} The plan runs only cheap groups, here.`];
+export function unavailableNotice(reason: string): string {
+  return `BOAT IS UNAVAILABLE: ${reason}`;
+}
+
+/** After the local plan, list the blocked groups and how to run them deliberately. */
+export function heldBackNotice(heldBack: readonly string[], args: readonly string[]): string[] {
+  if (!heldBack.length) return [];
   const rule = '='.repeat(72);
   return [
     rule,
-    `BOAT IS UNAVAILABLE: ${reason}`,
     `${heldBack.length} groups do NOT run here and are recorded as blocked:`,
     ...heldBack.map((id) => `  ${id}: ${localCost(id)}`),
     'Only the cheap groups run. This run cannot pass: it exits 1 and its report reads failed.',
