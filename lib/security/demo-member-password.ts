@@ -1,12 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-// The demo seeder (scripts/seed-demo-data.ts) creates confirmed accounts with
-// predictable addresses, so their password never comes from the repository.
-// Each run generates one that nobody learns. For a manual look on DEV the owner
-// may choose one through this variable; PROD refuses a chosen password.
+// Demo accounts have predictable addresses. Generate a fresh password per run
+// unless the owner chooses one for local or staging sign-in.
 export const DEMO_MEMBER_PASSWORD_ENV = 'DEMO_MEMBER_PASSWORD';
 
-/** The password of the demo members one seeder run creates. */
 export function resolveDemoMemberPassword(
   target: 'local' | 'dev' | 'prod',
   chosen: string | undefined,
