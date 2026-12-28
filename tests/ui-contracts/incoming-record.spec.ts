@@ -114,6 +114,8 @@ for (const width of [375, 1280])
     const loading = await readSkeletonGeometry(page);
     await stopSkeletonGeometry(page);
     expect(await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns)).toBe(columns);
+    const timestamp = historyRow.locator(':scope > :first-child');
+    await expect(timestamp.locator('[data-slot="skeleton"]')).toHaveCount(2);
     expect(
       frameBreaches(loading, ready),
       JSON.stringify({ loading: loading.parts, ready: ready.parts }),
