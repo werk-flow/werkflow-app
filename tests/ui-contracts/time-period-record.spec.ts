@@ -83,6 +83,9 @@ for (const role of ['admin', 'office', 'approver'] as const) {
     await page.evaluate(() => window.dispatchEvent(new Event('ui-contract:route-refresh')));
     await expect(dialog.getByRole('button', { name: 'Wieder öffnen', exact: true })).toBeEnabled();
     await expect(reason).toHaveValue('Korrektur für November');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(more).toBeFocused();
   });
 }
 

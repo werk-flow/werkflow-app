@@ -70,8 +70,12 @@ export function createPayrollExportButton(page: Page): Locator {
 export function reopenDialog(page: Page): Locator {
   return page.getByRole('dialog', { name: PERIOD_DETAIL_COPY.reopenForm, exact: true });
 }
+export function periodMenuButton(page: Page): Locator {
+  return page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true });
+}
+
 export async function reopenPeriodItem(page: Page): Promise<Locator> {
-  await page.getByRole('main').getByRole('button', { name: 'Weitere Aktionen', exact: true }).click();
+  await periodMenuButton(page).click();
   return page.getByRole('menuitem', { name: PERIOD_DETAIL_COPY.reopen, exact: true });
 }
 

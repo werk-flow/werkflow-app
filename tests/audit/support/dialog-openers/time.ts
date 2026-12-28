@@ -1,5 +1,11 @@
-import { reopenPeriodItem, reopenDialog } from '../../../golden/support/steps/time-periods';
-import { prepareClosedMonth } from '../company/month';
+import {
+  closeMonthButton,
+  periodMenuButton,
+  preparePeriodMonth,
+  reopenPeriodItem,
+  reopenDialog,
+} from '../../../golden/support/steps/time-periods';
+import { previousTestBusinessMonth } from '../../../../lib/testing/runner/business-date';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { addLocalDays } from '@werkflow/domain/berlin';
@@ -330,13 +336,17 @@ export const TIME_OPENERS = {
   'time.period-reopen': {
     trigger: async ({ page, world }) => {
       const address = await surfaceFixture(world, 'time.period-reopen', async () => {
-        await prepareClosedMonth(page, world);
+        // Before the seeded entry dates, the month can close without changing anyone's account or payroll setup.
+        await preparePeriodMonth(page, previousTestBusinessMonth().month);
+        await closeMonthButton(page).click();
+        await expect(periodMenuButton(page)).toBeVisible();
         return new URL(page.url()).pathname;
       });
       if (new URL(page.url()).pathname !== address) await page.goto(address);
       return enabled(await reopenPeriodItem(page));
     },
     layer: reopenDialog,
+    returnFocus: ({ page }) => periodMenuButton(page),
   },
   'time.period-prepare': {
     trigger: ({ page }) => enabled(periodPreparationButton(page)),
