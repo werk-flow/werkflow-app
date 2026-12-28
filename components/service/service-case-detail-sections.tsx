@@ -1,11 +1,9 @@
 import Link from 'next/link';
-import { ExternalLink, History, LinkIcon, MapPin, Phone, Wrench } from 'lucide-react';
+import { ExternalLink, MapPin, Phone, Wrench } from 'lucide-react';
 
-import { WorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-loaders';
-import { FormPair } from '@/components/shared/form-pair';
+import { BareWorkBillingPartiesSection } from '@/components/auftraege/shared/work-billing-parties-bare-loader';
 import { RecordRow } from '@/components/shared/record-rows';
 import { Section } from '@/components/shared/section';
-import { SectionTitle } from '@/components/shared/section-title';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListRow } from '@/components/ui/list-row';
@@ -17,6 +15,16 @@ import {
 } from '@/lib/service-cases/types';
 import { caseContactLinks } from '@/lib/service-cases/contact-links';
 import { formatBerlinDateTime } from '@/lib/utils';
+import {
+  Assessment,
+  AssessmentFrame,
+  CaseHistoryTitle,
+  linkRelation,
+  newJobLabel,
+  newJobNote,
+  noRelations,
+  relationsHeading,
+} from './service-case-record';
 
 const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventType'], string>> = {
   created: 'Servicefall erfasst',
@@ -32,6 +40,7 @@ const EVENT_LABELS: Readonly<Record<ServiceCaseDetail['events'][number]['eventTy
 };
 
 type CaseProps = { item: ServiceCaseDetail };
+const NOT_RECORDED = 'Nicht erfasst';
 
 export function ServiceCaseOrigin({ item }: CaseProps) {
   return (
@@ -49,32 +58,15 @@ export function ServiceCaseOrigin({ item }: CaseProps) {
   );
 }
 
-function Assessment({ label, value }: { label: string; value: string | null }) {
-  return (
-    <dl>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="whitespace-pre-wrap">{value || 'Nicht erfasst'}</dd>
-    </dl>
-  );
-}
-
 export function ServiceCaseTriage({ item }: CaseProps) {
   return (
-    <>
-      <FormPair>
-        <Assessment
-          label="Vorläufiger Kostenkontext"
-          value={SERVICE_CASE_CHARGE_CONTEXT_LABELS[item.chargeContext]}
-        />
-        <Assessment label="Zugang und Hinweise vor Ort" value={item.accessInstructions} />
-      </FormPair>
-      <Assessment label="Interne Einschätzung" value={item.triageNote} />
-      {item.resolutionNote && <Assessment label="Abschlussbegründung" value={item.resolutionNote} />}
-      <p className="text-action text-muted-foreground">
-        Diese Einordnung dient nur der Einsatzplanung. Sie ist keine rechtliche Gewährleistungs- oder
-        endgültige Kostenentscheidung.
-      </p>
-    </>
+    <AssessmentFrame
+      charge={SERVICE_CASE_CHARGE_CONTEXT_LABELS[item.chargeContext]}
+      access={item.accessInstructions || NOT_RECORDED}
+      triage={item.triageNote || NOT_RECORDED}
+    >
+      {item.resolutionNote && <Assessment label="Abschlussbegründung">{item.resolutionNote}</Assessment>}
+    </AssessmentFrame>
   );
 }
 
@@ -85,11 +77,9 @@ export function ServiceCaseJob({ item }: CaseProps) {
     </TextLink>
   ) : (
     <>
-      <p className="text-muted-foreground">
-        Lege den Auftrag im bestehenden Auftragsbereich an und ordne ihn anschließend hier zu.
-      </p>
+      <p className="text-muted-foreground">{newJobNote}</p>
       <Button asChild variant="outline">
-        <Link href="/auftraege/neu">Auftrag anlegen</Link>
+        <Link href="/auftraege/neu">{newJobLabel}</Link>
       </Button>
     </>
   );
@@ -108,12 +98,9 @@ export function ServiceCaseRelationsSection({
   return (
     <div data-testid="service-case-relations">
       <Section
-        title="Zusammenhänge"
-        note="Duplikate und Folgefälle bleiben als eigene Vorgänge erhalten."
+        {...relationsHeading}
         action={{
-          label: 'Verknüpfen',
-          icon: LinkIcon,
-          outline: true,
+          ...linkRelation,
           onClick: onLinkClick,
           disabled: isStale,
           pending: busy,
@@ -147,9 +134,7 @@ export function ServiceCaseRelationsSection({
                 kind: 'empty',
                 empty: {
                   size: 'compact',
-                  title: 'Noch keine verwandten Servicefälle.',
-                  reason: 'Dieser Fall steht für sich.',
-                  nextStep: 'Ist er ein Duplikat oder ein Folgefall, verbinde ihn über „Verknüpfen“.',
+                  ...noRelations,
                 },
               }
         }
@@ -161,9 +146,7 @@ export function ServiceCaseRelationsSection({
 export function ServiceCaseHistory({ item }: CaseProps) {
   return (
     <>
-      <SectionTitle as="h2" icon={<History aria-hidden className="size-4" />} className="text-foreground">
-        Verlauf
-      </SectionTitle>
+      <CaseHistoryTitle />
       <div className="divide-y">
         {item.events.map((event) => (
           <RecordRow key={event.id} kind="history" date={formatBerlinDateTime(event.recordedAt)}>
@@ -236,12 +219,12 @@ export function ServiceCaseBilling({
   retryStale: (() => Promise<void>) | undefined;
 }) {
   return (
-    <WorkBillingPartiesSection
+    <BareWorkBillingPartiesSection
       kind="service_case"
       id={item.id}
       workClientId={item.clientId}
       workStale={retryStale ? { title: CASE_REFRESH_FAILED, onRetry: retryStale } : undefined}
-      className="[&>section]:border-0 [&>section]:p-0 [&>section>dl]:grid-cols-1 [&>section>div]:flex-wrap"
+      bare
     />
   );
 }

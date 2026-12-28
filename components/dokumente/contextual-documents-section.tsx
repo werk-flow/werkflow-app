@@ -77,7 +77,9 @@ export function documentDialogIntent({
 
 type ContextualDocumentsSectionProps = {
   title: string;
-  description: string;
+  description?: string;
+  /** One group of a record among others, without the card. */
+  bare?: boolean;
   documents: OrganizationDocument[];
   jobDocumentGroups?: ProjectJobDocumentGroup[];
   documentTarget: DocumentContextTarget;
@@ -397,13 +399,15 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
       <lazyLinkDialog.Dialog
         key={section.linkDialogDocument?.id ?? 'closed-context-link-dialog'}
         document={section.linkDialogDocument}
-        open={!retryStale && !!section.linkDialogDocument}
+        retryStale={retryStale}
+        open={!!section.linkDialogDocument}
         onOpenChange={closeLinks}
         onComplete={section.showFeedback}
       />
 
       <lazyRenameDialog.Dialog
-        open={!retryStale && !!rowActions.renameDocument}
+        retryStale={retryStale}
+        open={!!rowActions.renameDocument}
         onOpenChange={closeRename}
         value={rowActions.renameValue}
         error={rowActions.renameError}
@@ -414,7 +418,8 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
 
       <lazyDeleteDialog.Dialog
         target={section.deleteDocumentTarget}
-        open={!retryStale && !!section.deleteDocumentTarget}
+        retryStale={retryStale}
+        open={!!section.deleteDocumentTarget}
         onOpenChange={closeDelete}
         onConfirm={rowActions.handleTrash}
       />
@@ -437,6 +442,7 @@ function DocumentManageDialogs({ section, contextLabel, retryStale }: DocumentMa
 export function ContextualDocumentsSection({
   title,
   description,
+  bare = false,
   documents,
   jobDocumentGroups = [],
   documentTarget,
@@ -464,6 +470,7 @@ export function ContextualDocumentsSection({
       data-testid="contextual-documents-section"
       title={showCount ? `${title} (${section.totalDocumentCount})` : title}
       description={description}
+      bare={bare}
       actions={
         canUpload ? (
           <ContextualDocumentsSectionToolbar section={section} emphasizeUpload={emphasizeUpload} />

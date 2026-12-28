@@ -45,12 +45,21 @@ import {
 import { makeReminderDue, REMINDED_CUSTOMER } from '../../../golden/support/db/photo-cases';
 import type { DialogOpener } from '../dialog-opener';
 import { surfaceFixture } from '../surface-fixtures';
+import { layoutNames, prepareLayoutDetails } from '../layout-fixtures';
 import { openSurface } from '../surface-routes';
 
 /** The responsibility whose card the settings openers use; every card has both dialogs. */
 const RESPONSIBILITY = 'time_approval';
 
 export const SETTINGS_OPENERS = {
+  'settings.customer-number': {
+    trigger: async ({ page, world }) => {
+      await prepareLayoutDetails(world);
+      await page.getByRole('textbox', { name: 'Kunde oder Debitorennummer' }).fill(layoutNames(world).client);
+      return page.getByRole('button', { name: 'Nummer eintragen' });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Debitorennummer eintragen' }),
+  },
   'settings.areas': {
     trigger: async ({ page }) => page.getByRole('button', { name: 'Einstellungsbereiche' }),
     layer: (page) => page.getByRole('dialog', { name: 'Einstellungsbereiche' }),

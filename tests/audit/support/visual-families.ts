@@ -139,6 +139,7 @@ const SETTINGS_SECTIONS = [
   'abonnement-abrechnung',
   'mitarbeiter',
   'auftraege-projekte',
+  'buchhaltung',
   'datenexport',
   'dokumente',
   'rechnungen',
@@ -275,7 +276,14 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     covers: ['/rechnungen/freigabe'],
     route: fixed('/rechnungen/freigabe'),
     heading: 'Freigabe',
-    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig \(\d+\))$/,
+    readyText: /^(Keine Rechnung wartet auf Freigabe|Unauffällig)$/,
+  },
+  {
+    id: 'rechnungen-offene-posten',
+    role: 'admin',
+    covers: ['/rechnungen/offene-posten'],
+    route: fixed('/rechnungen/offene-posten'),
+    heading: 'Rechnungen',
   },
   {
     id: 'angebote-leistungen',
@@ -363,8 +371,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/faelle/[caseNumber]'],
     route: (details) => `/service/faelle/${details.caseNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
-    title: VISUAL_NAMES.serviceCase,
+    heading: VISUAL_NAMES.serviceCase,
   },
   {
     id: 'service-anlagen',
@@ -530,7 +537,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'employee',
     covers: ['/einstellungen/profil'],
     route: fixed('/einstellungen/profil'),
-    heading: 'Einstellungen',
+    heading: 'Profil',
   },
 ];
 

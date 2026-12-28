@@ -72,12 +72,8 @@ export function useParkFlow({
         return;
       }
       parkFlowRef.current = mutations.beginPark(job);
-      setParkingContextJob({
-        ...job,
-        id: authoritativeJobId,
-        occurrenceId: undefined,
-        jobId: authoritativeJobId,
-      });
+      // A retry after rollback starts from the same visit as the original drag.
+      setParkingContextJob(job);
     },
     [mutations, showBanner],
   );

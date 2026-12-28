@@ -105,7 +105,7 @@ test.describe('Performance profile lists @AUDIT-PERFORMANCE', () => {
           // of the user's sort preference and the first page's identities.
           await page
             .getByRole('main')
-            .getByPlaceholder('Titel, Nr., Kunde, Ort …')
+            .getByPlaceholder('Titel, Nummer, Kunde, Ort …')
             .filter({ visible: true })
             .fill(seeded);
           await expect(

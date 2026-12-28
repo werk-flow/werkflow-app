@@ -47,6 +47,8 @@ Dokumente & Briefpapier
 Angebote als PDF
 Rechnungen
 Nummernkreis und Zahlungsziel
+Buchhaltung
+Angaben der Steuerberatung
 Großhändler
 Zugänge für Shop und Preise
 Kalender
@@ -59,10 +61,7 @@ Kunden
 Kundenverwaltung und Defaults
 Datenexport
 Alle Daten herunterladen
-Einstellungen
 Konto & Sicherheit
-Kontobezogene Informationen sowie sicherheitsrelevante Einstellungen.
-Persönliche Einstellungen
 E-Mail-Adresse
 Verifiziere zuerst deine aktuelle Adresse, hinterlege danach die neue E-Mail-Adresse und bestätige sie mit einem zweiten Code.
 Aktuelle E-Mail-Adresse

@@ -12,10 +12,11 @@ import { WorkArtifactsSection } from '@/components/auftraege/artifacts/work-arti
 import { JobMaterialsSection } from '@/components/inventar/job-materials-section';
 import { EntryDetailsDialog } from '@/components/kalender/entry-details-dialog';
 import { MonthCellEntry } from '@/components/kalender/month-view/month-cell-entry';
-import { ClientRelationsSection } from '@/components/kunden/client-relations-section';
+import { useClientRelationSections } from '@/components/kunden/client-relation-sections';
 import { AccountDeletionCard } from '@/components/settings/account-deletion-card';
 import { AiSettings } from '@/components/settings/ai-settings-card';
-import { StandbyRuleCard } from '@/components/settings/standby-rule-card';
+import { standbyRuleGroup } from '@/components/settings/standby-rule-card';
+import { FormGroupBody } from '@/components/shared/form-body';
 import { OwnQualificationOverview } from '@/components/mitarbeiter/own-qualification-overview';
 import {
   OwnQualificationRows,
@@ -31,9 +32,18 @@ import { ManualEntryButton } from '@/components/zeiterfassung/manual-entry-butto
 import { PendingApprovals } from '@/components/zeiterfassung/pending-approvals';
 import { TimeAccountList } from '@/components/zeiterfassung/time-account-list';
 import { MissingTimeAccountsCard } from '@/components/zeiterfassung/time-account-opening-form';
-import { TimeAreaFrame } from '@/components/zeiterfassung/time-area-frame';
+import { AreaForm } from '@/components/shared/area-form';
+import { PageBody } from '@/components/shared/page-shell';
+import { TimeAccountSettingsPlaceholder } from '@/components/loading-states/time-account-settings-skeleton';
+import { SETTINGS_DESCRIPTION } from '@/components/zeiterfassung/time-account-settings-copy';
+import { describePolicyVersions } from '@/lib/time-accounts/policy-versions';
+import { ContractPathname } from './service-boundaries';
+import { holdWrite } from './held-write-boundary';
+import { TimeAccountSettingsContent } from '@/components/zeiterfassung/time-account-settings';
+import { payrollCodesByKey } from '@/lib/time-accounts/payroll-mapping';
+import { TimeAreaFrame, TimeAreaTabs } from '@/components/zeiterfassung/time-area-frame';
 import {
-  EmployeeTimePolicyAssignmentCard,
+  EmployeeTimePolicyAssignments,
   PendingTimeAccountAdjustments,
 } from '@/components/zeiterfassung/time-account-settings-sections';
 import { TimeCorrectionRequests } from '@/components/zeiterfassung/time-correction-requests';
@@ -65,6 +75,7 @@ import { calendarWorkBlock, type RecordedWorkBlock } from './time-approval-bound
 import { approvedCustomerReport, CONTRACT_REPORT } from './work-artifact-boundaries';
 
 const FEEDBACK_FIXTURES = [
+  'correction-history',
   'time-approvals',
   'time-approval-echo',
   'entry-details',
@@ -87,6 +98,9 @@ const FEEDBACK_FIXTURES = [
   'time-account-bulk-opening',
   'time-account-approvals',
   'time-account-individual-rule',
+  'time-rules-admin',
+  'time-rules-loading',
+  'time-rules-buero',
   'work-artifact-report',
   'correction-timeline',
   'work-artifact-customer-decision',
@@ -115,7 +129,8 @@ function useRouteProps<Props>(read: () => Props): Props {
 
 const readMaterialLines = () => structuredClone(window.uiContractMaterial.lines);
 const readWorkBlock = () => structuredClone(window.uiContractWorkBlock);
-const readClientRelations = () => structuredClone(window.uiContractClientRelations);
+const readClientRelations = () =>
+  window.uiContractClientRelationsReadFails ? null : structuredClone(window.uiContractClientRelations);
 // Not cloned: a read that returns the same roles keeps their identity, as a
 // refresh with unchanged server props does.
 const readClientSiteRoles = () => window.uiContractClientSiteRoles;
@@ -201,15 +216,16 @@ function TimeAccountApprovalsHost(): React.JSX.Element {
 }
 
 /** The organization's rule and one exception, so each person's row has a single rule button. */
+const versions = describePolicyVersions([{ version: 1, effective_from: '2026-09-01' }], '2026-11-02');
 const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   policies: [
-    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions: [] },
-    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions: [] },
+    { id: 'contract-rule', name: 'Organisationsregel', isDefault: true, version: 1, versions },
+    { id: 'contract-exception', name: 'Teilzeit', isDefault: false, version: 1, versions },
   ],
   employeeCount: 1,
   openAccountCount: 1,
   payrollMapping: null,
-  payrollCodes: {},
+  payrollCodes: payrollCodesByKey(null),
   suggestedStartDate: '2026-09-01',
   missingAccounts: [],
   employees: [
@@ -218,6 +234,37 @@ const ONE_EXCEPTION_RULE: TimeAccountSettingsData = {
   accounts: [],
   pendingAdjustments: [],
 };
+
+function RulesHost({ isAdmin, loading = false }: { isAdmin: boolean; loading?: boolean }) {
+  const office = { isAdmin, canProposeAdjustments: true, canManage: true, managementReadFailed: false };
+  const [access, setAccess] = useState(() => Promise.resolve(office));
+  const [path, setPath] = useState('/zeiterfassung/zeitkonto');
+  return (
+    <ContractPathname value={path}>
+      <div
+        onClickCapture={(event) => {
+          if (!(event.target instanceof HTMLAnchorElement)) return;
+          event.preventDefault();
+          setPath(event.target.pathname);
+          setAccess(holdWrite('access', null).then(() => ({ ...office, canManage: false })));
+        }}
+      >
+        <TimeAreaFrame nav={<TimeAreaTabs access={access} />}>
+          {loading ? (
+            <TimeAccountSettingsPlaceholder admin={isAdmin} />
+          ) : (
+            <AreaForm description={SETTINGS_DESCRIPTION}>
+              <TimeAccountSettingsContent
+                access={office}
+                settings={{ ...ONE_EXCEPTION_RULE, accounts: window.uiContractTimeAccounts }}
+              />
+            </AreaForm>
+          )}
+        </TimeAreaFrame>
+      </div>
+    </ContractPathname>
+  );
+}
 
 const readOpeningSettings = () => ({
   missingAccounts: structuredClone(window.uiContractMissingAccounts),
@@ -462,19 +509,23 @@ function RequestListHost(): React.JSX.Element {
 function ClientRelationsHost(): React.JSX.Element {
   const relations = useRouteProps(readClientRelations);
   const siteRoles = useRouteProps(readClientSiteRoles);
+  const sections = useClientRelationSections({
+    clientId: clientRelationContractId,
+    clientAddress: null,
+    relations,
+    siteRoles,
+    equipment: [],
+    equipmentLoadFailed: false,
+    doNotContact: null,
+    onRequestContact: () => undefined,
+    isCheckingContact: () => false,
+  });
   return (
-    <ClientRelationsSection
-      clientId={clientRelationContractId}
-      clientAddress={null}
-      contacts={relations.contacts}
-      sites={relations.sites}
-      siteRoles={siteRoles}
-      isAdminOrManager
-      equipment={[]}
-      equipmentLoadFailed={false}
-      onRequestContact={() => undefined}
-      isCheckingContact={() => false}
-    />
+    <div className="grid gap-6">
+      {sections.contacts}
+      {sections.sites}
+      {sections.dialogs}
+    </div>
   );
 }
 
@@ -582,17 +633,23 @@ function CorrectionTimelineHost(): React.JSX.Element {
 
 function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Element {
   switch (name) {
+    case 'correction-history':
+      return <TimeCorrectionRequests organizationId="contract-organization" mode="history" />;
     case 'time-approvals':
+      // The page scrolls inside its column, which anchors the selection's bar. On a bare body the bar
+      // moves out of view as soon as its menu locks the scroll.
       return (
-        <>
-          <PendingApprovals
-            organizationId="contract-organization"
-            isAdmin
-            currentUserRole="admin"
-            currentUserId="contract-admin"
-          />
-          <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
-        </>
+        <div className="flex h-dvh flex-col">
+          <PageBody>
+            <PendingApprovals
+              organizationId="contract-organization"
+              isAdmin
+              currentUserRole="admin"
+              currentUserId="contract-admin"
+            />
+            <TimeCorrectionRequests organizationId="contract-organization" mode="approvals" />
+          </PageBody>
+        </div>
       );
     case 'time-approval-echo':
       // The live list with Realtime: the spec emits through the fake channel (calendar-service-boundaries.tsx).
@@ -680,8 +737,13 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
       return <TimeAccountBulkOpeningHost />;
     case 'time-account-approvals':
       return <TimeAccountApprovalsHost />;
+    case 'time-rules-loading':
+      return <RulesHost isAdmin loading />;
+    case 'time-rules-admin':
+    case 'time-rules-buero':
+      return <RulesHost isAdmin={name === 'time-rules-admin'} />;
     case 'time-account-individual-rule':
-      return <EmployeeTimePolicyAssignmentCard settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
+      return <EmployeeTimePolicyAssignments settings={ONE_EXCEPTION_RULE} today="2026-11-02" />;
     case 'correction-timeline':
       return <CorrectionTimelineHost />;
     case 'work-artifact-report':
@@ -706,10 +768,16 @@ function FeedbackSurface({ name }: { name: FeedbackFixtureName }): React.JSX.Ele
     case 'ki-memory':
       return <KiMemoryHost />;
     case 'time-standby-rule-admin':
-      return <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit />;
     case 'time-standby-rule-buero':
       return (
-        <StandbyRuleCard settings={STANDBY_RULE} organizationId={STANDBY_RULE_ORGANIZATION} canEdit={false} />
+        <FormGroupBody
+          {...standbyRuleGroup({
+            settings: STANDBY_RULE,
+            organizationId: STANDBY_RULE_ORGANIZATION,
+            canEdit: name === 'time-standby-rule-admin',
+          })}
+          primary={false}
+        />
       );
   }
 }

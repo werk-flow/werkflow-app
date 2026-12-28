@@ -146,6 +146,31 @@ test('a colour read at once after a scheme switch is between the schemes, after 
   expect(await colour()).toBe(await token());
 });
 
+for (const scheme of ['light', 'dark'] as const)
+  for (const filled of [false, true])
+    test(`the field record counts the ${filled ? 'filled' : 'outlined'} clock action below the fold in ${scheme} mode`, async ({
+      page,
+    }) => {
+      await switchScheme(page, scheme);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.addInitScript(() => {
+        window.uiContractDriftLayout = { page: 'field' };
+      });
+      await openContractFixture(page, 'drift-layouts', {
+        stylesheet: true,
+        heading: 'Einsatz',
+        extraCss: filled ? '[data-pattern-region="main"] button {background-color:var(--primary)}' : '',
+      });
+      await placeGrundlagenProbes(page);
+      const clock = page.getByRole('button', { name: 'Arbeitszeit beenden' });
+      await expect(clock).not.toBeInViewport();
+      const actions = filled ? ['Arbeitszeit beenden', 'Einsatz abschließen'] : ['Einsatz abschließen'];
+      expect((await page.evaluate(filledPrimaryActions, null))[0]?.actions).toEqual(actions);
+      expect(await measure(page)).toEqual(
+        filled ? [{ rule: 'primary', found: '2 filled actions in the page', where: actions.join(', ') }] : [],
+      );
+    });
+
 test('the record reserves its one fill for the next step', async ({ page }) => {
   await page.addInitScript(() => {
     window.uiContractDriftLayout = { page: 'record', example: 'refused' };

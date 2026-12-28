@@ -1,23 +1,6 @@
 import type { ReactElement } from 'react';
-import { ImagePlus } from 'lucide-react';
 
-import { useOrganization } from '@/components/organization/organization-context';
-import {
-  ACCOUNT_DELETION_BUTTONS,
-  ADMIN_DELETES_ORGANIZATION_FIRST,
-  AccountDeletionFacts,
-  AccountDeletionFrame,
-  AdminAccountDeletionNote,
-} from '@/components/settings/account-deletion-parts';
-import { AccountSecurityCard, AccountSecurityPanel } from '@/components/settings/account-security-parts';
 import { NoExportsYet, StartExportFrame } from '@/components/settings/organization-export/export-parts';
-import {
-  DisplayNameBody,
-  PROFILE_AVATAR_CLASS,
-  ProfileAvatarFrame,
-} from '@/components/settings/profile-card-parts';
-import { SettingsCardHeading } from '@/components/settings/settings-card-heading';
-import { SETTINGS_CARDS, SETTINGS_FIELDS } from '@/components/settings/settings-card-texts';
 import { NO_WHOLESALERS } from '@/components/settings/no-wholesalers';
 import {
   WHOLESALER_ACCESS_FLAG_TEXT,
@@ -33,7 +16,6 @@ import {
 } from '@/components/settings/wholesaler-connection-parts';
 import { StatusPill } from '@/components/ui/badge';
 import { ButtonSkeleton } from '@/components/ui/button-skeleton';
-import { Card } from '@/components/ui/card';
 import { Skeleton, skeletonProps } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { SettingsFieldSkeleton } from './settings-card-skeleton';
@@ -41,79 +23,6 @@ import { SettingsFieldSkeleton } from './settings-card-skeleton';
 // The settings sections while they load. Each is built from its page's own
 // layout parts and fixed words, with a placeholder where data or a control
 // comes, so a card that changes changes its skeleton with it.
-
-export function ProfileSettingsSkeleton(): ReactElement {
-  return (
-    <>
-      <ProfileAvatarFrame
-        avatar={<Skeleton className={cn(PROFILE_AVATAR_CLASS, 'rounded-full')} />}
-        buttons={
-          <ButtonSkeleton className="w-full sm:w-fit">
-            <ImagePlus className="mr-2 size-4" />
-            Profilbild hochladen
-          </ButtonSkeleton>
-        }
-      />
-      <Card>
-        <SettingsCardHeading {...SETTINGS_CARDS.displayName} />
-        <div>
-          <DisplayNameBody
-            fields={
-              <>
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.firstName} />
-                <SettingsFieldSkeleton {...SETTINGS_FIELDS.lastName} />
-              </>
-            }
-            submit={<ButtonSkeleton>Profil speichern</ButtonSkeleton>}
-          />
-        </div>
-      </Card>
-    </>
-  );
-}
-
-export function AccountSecuritySkeleton({
-  email,
-  canEdit,
-}: {
-  email: string | undefined;
-  canEdit: boolean;
-}): ReactElement {
-  const { activeOrg } = useOrganization();
-  const organizationName = activeOrg?.name ?? 'der aktiven Organisation';
-  return (
-    <>
-      <AccountSecurityCard card="email">
-        <AccountSecurityPanel
-          card="email"
-          value={email ?? '—'}
-          action={<ButtonSkeleton>E-Mail-Adresse ändern</ButtonSkeleton>}
-        />
-      </AccountSecurityCard>
-      <AccountSecurityCard card="password">
-        <AccountSecurityPanel
-          card="password"
-          value="Passwort aktualisieren"
-          action={<ButtonSkeleton>Passwort ändern</ButtonSkeleton>}
-        />
-      </AccountSecurityCard>
-      <AccountDeletionFrame>
-        {canEdit ? (
-          <>
-            <AdminAccountDeletionNote organizationName={organizationName} />
-            <TextSkeleton text={ADMIN_DELETES_ORGANIZATION_FIRST} />
-            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.organization}</ButtonSkeleton>
-          </>
-        ) : (
-          <>
-            <AccountDeletionFacts organizationName={organizationName} />
-            <ButtonSkeleton>{ACCOUNT_DELETION_BUTTONS.request}</ButtonSkeleton>
-          </>
-        )}
-      </AccountDeletionFrame>
-    </>
-  );
-}
 
 function TextSkeleton({ text }: { text: string }): ReactElement {
   return (

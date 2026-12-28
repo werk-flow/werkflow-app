@@ -40,6 +40,42 @@ const CASES: readonly Case[] = [
   },
 ];
 
+// The server has loaded the sections, but the ref for the approved rows is still unset.
+async function checkApprovalOrder() {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { BannerProvider } = await import('@/components/ui/banner');
+  const { VacationApprovals } = await import('@/components/zeiterfassung/vacation-approvals');
+  const { PendingApprovals } = await import('@/components/zeiterfassung/pending-approvals');
+  mock.module('@/components/zeiterfassung/zeiterfassung-lazy-sections', () => ({
+    VacationApprovals,
+    PendingApprovals,
+  }));
+  const { ApprovalSections } = await import('@/components/zeiterfassung/approval-sections');
+  const screen = renderToStaticMarkup(
+    <BannerProvider>
+      <ApprovalSections
+        organizationId="organization"
+        userId="admin"
+        canApproveLeave
+        canApproveTime
+        isAdmin
+        currentUserRole="admin"
+      />
+    </BannerProvider>,
+  );
+  assert.deepEqual(
+    screen.match(
+      /aria-label="(?:Urlaubsanträge|Genehmigter Urlaub)"|Zeitkorrekturen werden geladen|pending-approvals-panel/g,
+    ),
+    [
+      'aria-label="Urlaubsanträge"',
+      'Zeitkorrekturen werden geladen',
+      'pending-approvals-panel',
+      'aria-label="Genehmigter Urlaub"',
+    ],
+  );
+}
+
 async function runFixture(): Promise<void> {
   let current: Case | undefined;
   const now = (): Case => {
@@ -51,6 +87,7 @@ async function runFixture(): Promise<void> {
   const navigation = await import('next/navigation');
   mock.module('next/navigation', () => ({
     ...navigation,
+    useRouter: () => ({}),
     useSearchParams: () => new URLSearchParams(now().address),
   }));
   const organization = await import('@/components/organization/organization-context');
@@ -82,7 +119,11 @@ async function runFixture(): Promise<void> {
   );
   const { EntryHistorySkeleton } = await import('@/components/zeiterfassung/entry-history-skeleton');
   const overview = renderToStaticMarkup(<ZeiterfassungDashboardSkeleton />);
-  const requests = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton />);
+  const approvals = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="approvals" />);
+  const own = renderToStaticMarkup(<TimeCorrectionRequestsSkeleton mode="history" />);
+  assert.match(own, />Zeitkorrekturen<\/h2>/);
+  assert.match(own, />Vorschläge ändern die wirksame Zeit erst nach der Freigabe\.<\/p>/);
+  assert.doesNotMatch(approvals, />Zeitkorrekturen prüfen<\/h2>|>Vorschläge ändern [^<]+<\/p>/);
 
   const table = renderToStaticMarkup(<EntryHistorySkeleton layout="entries" />);
   const cards = renderToStaticMarkup(<EntryHistorySkeleton layout="activities" />);
@@ -94,11 +135,21 @@ async function runFixture(): Promise<void> {
     const words = JSON.stringify(entry);
     assert.equal(screen.includes('Anträge'), entry.tab, `the tab „Anträge“: ${words}`);
     assert.equal(screen.includes(overview), entry.view === 'overview', `the overview: ${words}`);
-    assert.equal(screen.includes(requests), entry.view !== 'overview', `the requests: ${words}`);
+    assert.equal(screen.includes(approvals), entry.view === 'approvals', `the review queue: ${words}`);
+    assert.equal(screen.includes(own), entry.view === 'history', `the own corrections: ${words}`);
+    if (entry.view === 'approvals') {
+      assert.ok(screen.includes('Urlaubsanträge') && screen.includes('Genehmigter Urlaub'), words);
+      assert.equal(screen.match(/data-slot="list-row"/g)?.length, 8, words);
+      assert.equal(screen.split('Ablehnen').length, 6, words);
+      for (const action of ['Genehmigen', 'Stornieren']) {
+        assert.equal(screen.split(action).length, 4, words);
+      }
+    }
     const history = entry.view === 'history';
     assert.equal(screen.includes(table), history && entry.role !== 'employee', `the table: ${words}`);
     assert.equal(screen.includes(cards), history && entry.role === 'employee', `the cards: ${words}`);
   }
+  await checkApprovalOrder();
 }
 
 if (process.env[FIXTURE_FLAG] === '1') {

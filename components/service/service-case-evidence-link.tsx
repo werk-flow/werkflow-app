@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactElement } from 'react';
-import { FileCheck2 } from 'lucide-react';
 
 import { useBanner } from '@/components/ui/banner';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -14,6 +13,7 @@ import { linkServiceCaseEvidence } from '@/lib/service-cases/actions';
 import type { ServiceCaseDetail, ServiceCaseEvidenceOption } from '@/lib/service-cases/types';
 import { WORK_ARTIFACT_KIND_LABELS } from '@/lib/work-artifacts/types';
 import { ServiceCaseEvidenceDialog, type ServiceCaseEvidenceFailure } from './service-case-detail-dialogs';
+import { evidenceHeading, linkEvidence } from './service-case-record';
 
 const EVIDENCE_ERRORS: Record<string, string> = {
   service_case_stale_version:
@@ -135,12 +135,9 @@ export function ServiceCaseEvidenceLink({
   return (
     <div data-testid="service-case-evidence">
       <Section
-        title="Arbeitsnachweise"
-        note="Exakte Versionen aus dem zugeordneten Auftrag."
+        {...evidenceHeading}
         action={{
-          label: 'Verknüpfen',
-          icon: FileCheck2,
-          outline: true,
+          ...linkEvidence,
           pending: busy,
           disabled: isStale || busy || !serviceCase.jobId || options.length === 0,
           onClick: () => {

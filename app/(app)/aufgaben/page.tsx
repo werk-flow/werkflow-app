@@ -4,8 +4,7 @@ import { redirect } from 'next/navigation';
 import { getCachedUser } from '@/lib/data/cached';
 import { resolveActiveOrgId } from '@/lib/org/cookies';
 import { AufgabenContent } from '@/components/aufgaben/aufgaben-content';
-import { PageHeader } from '@/components/shared/page-header';
-import { PageBody, PageShell } from '@/components/shared/page-shell';
+import { ListPage } from '@/components/shared/list-page';
 
 // P1-07: the one role-aware attention surface. Every role sees exactly what
 // concerns them — approvals for responsibility holders, open requests for the
@@ -28,21 +27,10 @@ export default async function AufgabenPage() {
 
   if (!activeOrgId) {
     return (
-      <PageShell>
-        <PageHeader title="Aufgaben" />
-        <PageBody>
-          <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
-        </PageBody>
-      </PageShell>
+      <ListPage title="Aufgaben">
+        <p className="text-muted-foreground">Bitte wähle zuerst eine Organisation aus.</p>
+      </ListPage>
     );
   }
-
-  return (
-    <PageShell>
-      <PageHeader title="Aufgaben" />
-      <PageBody>
-        <AufgabenContent />
-      </PageBody>
-    </PageShell>
-  );
+  return <AufgabenContent key={activeOrgId} />;
 }

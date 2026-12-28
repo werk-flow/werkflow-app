@@ -1,6 +1,7 @@
 Aufträge
 Erstellen
 Aktuelle Aufträge und Projekte
+Filter
 Alle
 4
 Nicht begonnen
@@ -9,7 +10,6 @@ In Ausführung
 0
 Unterbrochen
 0
-Filter
 Waschtisch im Behandlungsraum tauschen
 Nicht begonnen
 Praxis Dr. Wolf

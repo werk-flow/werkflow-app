@@ -11,7 +11,7 @@ import { formatOccurrenceSchedule } from './dispatch-panel-schedule';
 import type { DispatchPanelBatch, DispatchPanelBatchPreview } from './use-dispatch-panel-batch';
 
 /** The shift inputs below the list while visits are selected for a batch move. */
-export function DispatchPanelBatchForm({ batch }: { batch: DispatchPanelBatch }) {
+export function DispatchPanelBatchForm({ batch, stale }: { batch: DispatchPanelBatch; stale: boolean }) {
   const {
     selectedIds,
     dayShiftText,
@@ -30,7 +30,7 @@ export function DispatchPanelBatchForm({ batch }: { batch: DispatchPanelBatch })
   } = batch;
 
   return (
-    <div className="shrink-0 space-y-3 border-t p-4">
+    <div inert={stale} className="max-h-1/2 shrink-0 space-y-3 overflow-y-auto border-t p-4">
       <p className="text-sm font-medium">
         {selectedIds.size} Besuch{selectedIds.size === 1 ? '' : 'e'} ausgewählt
       </p>
@@ -64,6 +64,7 @@ export function DispatchPanelBatchForm({ batch }: { batch: DispatchPanelBatch })
       {/* While the preview dialog is open the error belongs inside it. */}
       <ErrorText>{batchPreview ? null : batchError}</ErrorText>
       <Button
+        variant="outline"
         pending={isBatchWorking}
         className="w-full"
         // eslint-disable-next-line ui/action-disabled-only-while-pending -- batch bar: with no visit selected there is nothing to check, not a field to fill
@@ -95,11 +96,11 @@ export function DispatchPanelBatchPreviewDetails({
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe requires a keyboard-focusable scroll region (scrollable-region-focusable), and a named region is the role for it
         tabIndex={0}
       >
-        <ul className="space-y-1 text-xs">
+        <ul className="divide-y text-action">
           {batchPreview.items.map((item) => (
             <li
               key={item.occurrenceId}
-              className="tabular-nums text-muted-foreground"
+              className="py-2 tabular-nums text-muted-foreground"
               data-batch-preview-item={item.occurrenceId}
             >
               <span className="font-medium text-foreground">{item.title}</span>

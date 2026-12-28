@@ -76,7 +76,7 @@ const EQUIPMENT_COPY = {
   notRecorded: 'Nicht erfasst',
   noIdentifier: 'Keine Kennung erfasst.',
   voidedSuccessor: 'Dieser Nachfolger wurde durch eine Korrektur als irrtümlich erfasst markiert.',
-  customerSection: 'Anlagen & Geräte',
+  customerFact: 'Anlage:',
   fieldPackHeading: 'Anlagen am Einsatzort',
   fieldRecord: 'Verlauf und Dokumente',
 } as const;
@@ -229,9 +229,9 @@ export function equipmentVoidedSuccessorNotice(page: Page): Locator {
   return visibleText(page, EQUIPMENT_COPY.voidedSuccessor);
 }
 
-/** The equipment section title of the customer detail. */
-export function customerEquipmentSectionTitle(page: Page): Locator {
-  return visibleText(page, EQUIPMENT_COPY.customerSection);
+/** The word before the equipment of a site on the customer page. */
+export function customerEquipmentFact(page: Page): Locator {
+  return visibleText(page, EQUIPMENT_COPY.customerFact);
 }
 
 /** The equipment heading inside the field work pack. */

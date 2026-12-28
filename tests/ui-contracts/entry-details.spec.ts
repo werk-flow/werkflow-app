@@ -95,3 +95,39 @@ for (const [device, width] of [
     expect(await segmentLines(dialog)).toEqual(oneLineEach);
   });
 }
+
+// A break without an end of its own: over with the work once the person clocked out, still running before.
+for (const { state, end, clockOut, shown } of [
+  {
+    state: 'clocked out of',
+    end: 'Bis Arbeitsende',
+    clockOut: '2026-10-01T10:45:00.000Z',
+    shown: ['45 Min.', '4 Std.'],
+  },
+  { state: 'still running', end: 'Noch in Pause', clockOut: undefined, shown: ['30 Min.', '4 Std.'] },
+])
+  test(`a break ${state} says „${end}“ and counts in its card as in the working time`, async ({ page }) => {
+    await page.clock.setFixedTime(
+      new Date(clockOut ? '2026-10-02T10:00:00.000Z' : '2026-10-01T10:30:00.000Z'),
+    );
+    await openContractFixture(page, 'entry-details');
+    // From 08:00 in Berlin, with a break from 12:00.
+    await page.evaluate((clock_out) => {
+      window.uiContractWorkBlock = {
+        clock_in: '2026-10-01T06:00:00.000Z',
+        break_start: '2026-10-01T10:00:00.000Z',
+        ...(clock_out ? { clock_out } : {}),
+      };
+      window.dispatchEvent(new Event('ui-contract:route-refresh'));
+    }, clockOut);
+    await page.getByRole('button', { name: 'Eintrag öffnen', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Eintrag Details', exact: true });
+    const expectShown = async () => {
+      await expect(dialog.getByText(end, { exact: true })).toBeVisible();
+      for (const duration of shown) await expect(dialog.getByText(duration, { exact: true })).toBeVisible();
+    };
+    await expectShown();
+    await expect(dialog.getByText('Neu', { exact: true })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    await expectShown();
+  });

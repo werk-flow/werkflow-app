@@ -13,6 +13,7 @@ type Transition = Awaited<ReturnType<VacationActions['decideVacationRequest']>>;
 
 declare global {
   interface Window {
+    failVacationRead?: boolean;
     uiContractApprovals: {
       pending: ApproverVacationRequest[];
       approved: ApproverVacationRequest[];
@@ -51,7 +52,7 @@ const pendingItem: ApproverVacationRequest = {
   request,
   personName: 'Bruno Beispiel',
   totalDays: 5,
-  balance: null,
+  balance: { year: 2026, remainingDays: 9, entitlementDays: 27, takenDays: 18, pendingDays: 5 },
   hasAbsenceOverlap: false,
   assignedJobsInRange: [],
   hasEntitlement: true,
@@ -65,10 +66,10 @@ window.uiContractApprovals = {
   answer: null,
 };
 
-export function readApprovalContract(kind: 'pending-vacation-for-approver' | 'decidable-approved-vacation'): {
-  success: true;
-  requests: ApproverVacationRequest[];
-} {
+export function readApprovalContract(
+  kind: 'pending-vacation-for-approver' | 'decidable-approved-vacation',
+): { success: true; requests: ApproverVacationRequest[] } | { success: false; error: 'fetch_failed' } {
+  if (window.failVacationRead) return { success: false, error: 'fetch_failed' };
   return {
     success: true,
     requests: structuredClone(

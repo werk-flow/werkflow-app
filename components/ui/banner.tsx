@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle, Info, X } from 'lucide-react';
 
 import { FIELD_WORKER_TARGET_CLASS } from '@/components/ui/field-worker-targets';
@@ -37,6 +37,8 @@ export type BannerVariant = 'success' | 'error' | 'info' | 'progress';
 
 export type BannerState = {
   id: number;
+  /** Show only on this pathname, including on return until dismissed or replaced. */
+  page?: string;
   variant: BannerVariant;
   message: string;
   actionLabel?: string;
@@ -68,6 +70,10 @@ function BannerIcon({ variant }: { variant: BannerVariant }) {
   return <Spinner className="size-5 shrink-0" />;
 }
 
+function OnBannerPage({ page, children }: { page: string; children: ReactNode }) {
+  return usePathname() === page ? children : null;
+}
+
 /** Presentational banner. Prefer `useBanner()`; use directly only in wrappers. */
 export function Banner({
   banner,
@@ -78,8 +84,9 @@ export function Banner({
   onDismiss: () => void;
   isExiting?: boolean;
 }) {
+  if (banner.page && isExiting) return null;
   const hasAction = Boolean(banner.actionLabel && banner.onAction);
-  return (
+  const content = (
     <div
       // CENTERING INVARIANT: `left-1/2 -translate-x-1/2` is the ONLY source
       // of horizontal centering. The banner keyframes in app/globals.css
@@ -149,19 +156,15 @@ export function Banner({
       </div>
     </div>
   );
+  return banner.page ? <OnBannerPage page={banner.page}>{content}</OnBannerPage> : content;
 }
 
-type ShowBannerInput = {
-  variant: BannerVariant;
-  message: string;
-  actionLabel?: string;
-  actionIcon?: ReactNode;
-  onAction?: () => void;
+type ShowBannerInput = Omit<BannerState, 'id' | 'page'> & {
   /** Override the encoded timing; `null` persists until dismissed/replaced. */
   autoDismissMs?: number | null;
   /** Wait while a progress banner shows, which already says what is happening, and show after it. */
   yieldsToProgress?: true;
-};
+} & ({ page?: never } | { page: string; variant: 'info' });
 
 /** One shown banner: `dispose` removes it, `dropAction` keeps its message without its action. */
 type BannerHandle = { dispose: () => void; dropAction: () => void };
@@ -298,7 +301,7 @@ export function BannerProvider({ children }: { children: ReactNode }) {
  * dropped. A failure still shows, without its action: a retry would run the
  * former page's write in the scope that replaced it. For the same reason a
  * failure the subtree showed before it unmounted loses its action and keeps
- * its message. A progress banner the subtree showed leaves with it.
+ * its message. Progress and page-specific banners leave with the subtree.
  *
  * The scope ends in the commit that removes it, not in passive cleanup: a save
  * answering between that commit and its passive effects already counts as late.
@@ -325,8 +328,8 @@ export function BannerScope({ children }: { children: ReactNode }) {
         return outer.showBannerHandle({ variant: banner.variant, message: banner.message });
       }
       const handle = outer.showBannerHandle(banner);
-      const end =
-        banner.variant === 'progress' ? handle.dispose : banner.onAction ? handle.dropAction : undefined;
+      const remove = banner.variant === 'progress' || banner.page;
+      const end = remove ? handle.dispose : banner.onAction ? handle.dropAction : undefined;
       if (!end) return handle;
       const endings = endingsRef.current;
       endings.add(end);
