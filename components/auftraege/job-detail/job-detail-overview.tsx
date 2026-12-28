@@ -67,22 +67,18 @@ function useJobSteps({
         }
       : null;
   const plan = { id: 'plan', icon: CalendarPlus };
+  // The job's team editor cannot staff individual calendar visits.
+  const board = multiple ? { ...plan, label: 'In der Plantafel planen', href: '/kalender' } : null;
   return {
-    details: [schedule, people || 'Niemand zugewiesen'].join(' · '),
-    plan: multiple
-      ? {
-          ...plan,
-          label: 'In der Plantafel planen',
-          href: liveJob.plannedDate ? `/kalender?date=${liveJob.plannedDate}` : '/kalender',
-        }
-      : {
-          ...plan,
-          label: 'Einsatz planen',
-          onClick: openEditDialog,
-          preload: lazyEditJobDialog.preload,
-          pending: editWaiting,
-        },
-    assign: {
+    details: multiple ? schedule : [schedule, people || 'Niemand zugewiesen'].join(' · '),
+    plan: board ?? {
+      ...plan,
+      label: 'Einsatz planen',
+      onClick: openEditDialog,
+      preload: lazyEditJobDialog.preload,
+      pending: editWaiting,
+    },
+    assign: board ?? {
       id: 'assign',
       icon: UserPlus,
       label: 'Mitarbeiter zuweisen',

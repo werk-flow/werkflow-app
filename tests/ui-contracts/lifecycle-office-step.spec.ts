@@ -1,13 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { ReadinessDimension } from '@/lib/dispatch/types';
+import { composeReadiness, type SiteReadinessFacts } from '@/lib/dispatch/readiness';
 import { workTransitionActionLabel } from '@/lib/work-lifecycle/types';
 import { nextStepPanel, openContractFixture } from './open-fixture';
+
+function assessSite(site: SiteReadinessFacts) {
+  const { dimensions, unplannedReason } = composeReadiness({
+    site,
+    material: { state: 'no_demand' },
+    travelNotes: [],
+    planning: { state: 'assessed', localDate: '2026-11-11', conflicts: [] },
+  });
+  return { dimensions, unplannedReason, snapshot: [] };
+}
 
 async function openOffice(
   page: Page,
   seed: {
     readinessLoadFailed?: boolean;
-    readiness?: { dimensions: ReadinessDimension[]; unplannedReason: null; snapshot: [] };
+    readiness?: ReturnType<typeof assessSite>;
     executionState?: 'in_progress' | 'cancelled';
   },
 ) {
@@ -84,6 +94,26 @@ test('an assessment failure offers recovery before recommending a start', async 
       .getByRole('region', { name: 'Einsatzbereitschaft', exact: true })
       .getByRole('button', { name: 'Erneut versuchen' }),
   ).toBeEnabled();
+});
+
+test('a failed site read offers retry while the permitted start remains available', async ({ page }) => {
+  await openOffice(page, { readiness: assessSite({ known: false, reason: 'load_failed' }) });
+  const region = page.getByRole('region', { name: 'Einsatzbereitschaft', exact: true });
+  const start = { name: workTransitionActionLabel('not_started', 'in_progress'), exact: true };
+  await expect(nextStepPanel(page)).toContainText('Einsatzbereitschaft prüfen');
+  await expect(nextStepPanel(page).getByRole('button', start)).toHaveCount(0);
+  await expect(page.getByRole('button', start)).toBeEnabled();
+  await expect(region).toContainText('Einsatzort konnte nicht geladen werden');
+  await page.evaluate(
+    (readiness) => {
+      const state = window.uiContractLifecycle;
+      state.snapshot = { ...state.snapshot, readiness };
+    },
+    assessSite({ known: false, reason: 'missing' }),
+  );
+  await region.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(region).toContainText('Kein Einsatzort hinterlegt');
+  await expect(nextStepPanel(page).getByRole('button', start)).toBeEnabled();
 });
 
 test('a live completion gate sends the office to the failing check and keeps its exception dialog', async ({

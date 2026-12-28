@@ -136,7 +136,7 @@ export function WorkLifecycleReadinessSection({
           Es wird nichts als erfüllt angenommen.
         </SectionError>
       ) : office && snapshot.readiness ? (
-        officeChecks(snapshot.readiness.dimensions)
+        officeChecks(snapshot.readiness.dimensions, onRetry)
       ) : snapshot.readiness ? (
         <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
           {snapshot.readiness.dimensions.map((dimension) => (
@@ -169,7 +169,7 @@ function checkDetails(dimension: ReadinessDimension) {
   return [...new Set(dimension.state === 'warning' ? dimension.details : dimension.details.slice(0, 1))];
 }
 
-function officeChecks(dimensions: ReadinessDimension[]) {
+function officeChecks(dimensions: ReadinessDimension[], onRetry: () => Promise<unknown>) {
   const fulfilled = dimensions.filter((check) => check.state === 'ok').length;
   return (
     <div>
@@ -180,14 +180,19 @@ function officeChecks(dimensions: ReadinessDimension[]) {
       >
         {fulfilled} von {dimensions.length} erfüllt
       </ReadinessStrip>
-      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">{dimensions.map(officeCheck)}</div>
+      <div className="grid gap-2.5 gap-x-5 lg:grid-cols-3">
+        {dimensions.map((check) => officeCheck(check, onRetry))}
+      </div>
     </div>
   );
 }
 
-function officeCheck(check: ReadinessDimension) {
+function officeCheck(check: ReadinessDimension, onRetry: () => Promise<unknown>) {
+  if (check.loadFailed) {
+    return <SectionError key={check.key} title={check.details[0] ?? check.label} onRetry={onRetry} />;
+  }
   const unknown = check.state === 'unknown';
-  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or failed read.
+  // Travel and tools have no further fact when unassessed. Other checks can name a missing plan or site.
   const unassessed = unknown && (check.key === 'travel' || check.key === 'tools');
   const state = READINESS_CHECK_LABELS[check.state];
   const details = unassessed ? [state] : checkDetails(check);
