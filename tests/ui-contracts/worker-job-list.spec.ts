@@ -215,7 +215,11 @@ for (const title of ['Heizzentrale erneuern', 'Heizkörper entlüften']) {
 for (const kind of ['Auftrag', 'Projekt']) {
   test(`stale creation preserves the ${kind} draft and blocks submission`, async ({ page }) => {
     await openOffice(page);
-    await page.getByRole('button', { name: 'Erstellen', exact: true }).click();
+    await page
+      .getByRole('main')
+      .locator('[data-pattern-region="primary"]')
+      .getByRole('button', { name: 'Auftrag', exact: true })
+      .click();
     const dialog = page.getByRole('dialog', { name: kind + ' anlegen' });
     if (kind === 'Projekt') {
       await page.getByRole('tab', { name: 'Projekt', exact: true }).click();
@@ -267,7 +271,11 @@ for (const source of ['create', 'edit'])
       }, warning);
       if (source === 'create') {
         await openOffice(page);
-        await page.getByRole('button', { name: 'Erstellen', exact: true }).click();
+        await page
+          .getByRole('main')
+          .locator('[data-pattern-region="primary"]')
+          .getByRole('button', { name: 'Auftrag', exact: true })
+          .click();
       } else await editWork(page);
       const form = page.getByRole('dialog');
       await form.getByRole('textbox', { name: 'Titel', exact: true }).fill('Pumpe');

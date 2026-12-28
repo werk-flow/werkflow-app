@@ -1,5 +1,5 @@
 'use client';
-import { WorkListFigures,type OfficeList } from '../work-list-figures';
+import { WorkListFigures, type OfficeList } from '../work-list-figures';
 import { useWorkListPreview } from '../use-work-list-preview';
 import { useListNavigation } from '@/hooks/use-list-navigation';
 import type { JobListPagination } from '@/lib/jobs/list-page';
@@ -45,7 +45,7 @@ interface AuftraegeContentProps {
   isAdminOrManager: boolean;
   visibleColumns: AuftraegeColumnId[];
   pagination?: JobListPagination;
-  interruptedHref?: string | undefined;
+  interruptedHref: string;
   office?: OfficeList | undefined;
 }
 
@@ -55,7 +55,7 @@ type AuftraegeSectionTableSharedProps = Omit<
 >;
 
 type AuftraegeActiveSectionProps = {
-  interruptedHref?: string | undefined;
+  interruptedHref: string;
   office?: OfficeList | undefined;
   activeStatusFilter: AuftraegeActiveStatusFilter;
   onStatusFilterChange: (status: AuftraegeActiveStatusFilter) => void;
@@ -68,7 +68,8 @@ type AuftraegeActiveSectionProps = {
 };
 
 function AuftraegeActiveSection({
-  interruptedHref, office,
+  interruptedHref,
+  office,
   activeStatusFilter,
   onStatusFilterChange,
   rawActive,
@@ -89,14 +90,16 @@ function AuftraegeActiveSection({
   };
   const entries = useAuftraegeSectionEntries(table);
   const preview = useWorkListPreview(
-    interruptedHref ? entries : [],
+    entries,
     clientMap,
-    JSON.stringify(pagination?.queries.active) ?? '', office?.organizationId,sectionTableProps.rowFeedback?.pendingIds,
+    JSON.stringify(pagination?.queries.active) ?? '',
+    office?.organizationId,
+    sectionTableProps.localPendingIds,
   );
   const slots = useJobListFilterSlots(query, members, true);
   return (
     <ActiveJobListFrame
-      figures={interruptedHref ? <WorkListFigures figures={{ counts, interruptedHref,office }} office={Boolean(office)} /> : undefined}
+      figures={<WorkListFigures figures={{ counts, interruptedHref, office }} />}
       detail={preview.detail}
       titleId="auftraege-active-title"
       title={

@@ -1,4 +1,6 @@
-import type { ComponentProps } from 'react';
+import { StaleRegion } from '@/components/shared/stale-region';
+import { useGroupRead } from '@/hooks/use-group-read';
+import { UNDATED_COUNT_FAILED } from './work-list-copy';
 import { RegionLoadError } from '@/components/shared/region-load-error';
 import { ListFigures } from '@/components/shared/list-figures';
 import { PageHeaderActions } from '@/components/shared/page-action';
@@ -6,42 +8,75 @@ import { JobListSummary, JobListSummarySkeleton } from './list/job-list-frame';
 import type { JobListPages } from '@/lib/jobs/list-page';
 
 export type OfficeList = {
- organizationId:string;
- undated:number|'load_failed';
- planHref:string;
+  organizationId: string;
+  undated: number | 'load_failed';
+  planHref: string;
 };
 type Figures = {
-  office?:OfficeList|undefined;
+  office?: OfficeList | undefined;
   counts: JobListPages['active']['statusCounts'];
   interruptedHref: string;
 };
 
+type Display = { figures: Figures; office?: never } | { figures: null; office: boolean };
+
+export function WorkListFigures({ figures, office }: Display) {
+  if (figures?.office) return <OfficeFigures figures={figures} office={figures.office} />;
+  return <FigureStrip figures={figures} showUndated={Boolean(office)} />;
+}
+
+function OfficeFigures({ figures, office }: { figures: Figures; office: OfficeList }) {
+  const { shown, stale } = useGroupRead(
+    typeof office.undated === 'number' ? office.undated : null,
+    office.organizationId,
+  );
+  return (
+    <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+      {shown === null && <RegionLoadError title={UNDATED_COUNT_FAILED} />}
+      <FigureStrip figures={figures} showUndated undated={shown} />
+    </StaleRegion>
+  );
+}
+
 /** The counts cover all active entries, independently of the search and page. */
-export function WorkListFigures({ figures,office=false }: { figures: Figures | null; office?:boolean }) {
+function FigureStrip({
+  figures,
+  showUndated,
+  undated,
+}: {
+  figures: Figures | null;
+  showUndated: boolean;
+  undated?: number | null;
+}) {
   const counts = figures?.counts;
-  const undated=figures?.office?.undated;
-  const first:ComponentProps<typeof ListFigures>['items']=office ? [{
-      label:'ohne Termin',
-      value:typeof undated==='number'?undated:'–',
-      family:'waiting',
-      action:{label:'Planen',href:figures?.office?.planHref??''}
-  }]:[];
+  const current = figures?.office?.undated;
+  const first = showUndated
+    ? [
+        {
+          label: 'ohne Termin',
+          value: undated ?? '–',
+          family: 'waiting' as const,
+          action: { label: 'Planen', href: figures?.office?.planHref ?? '' },
+        },
+      ]
+    : [];
   return (
     <>
       <PageHeaderActions>
         {counts ? (
           <JobListSummary
             total={counts.alle === 1 ? '1 Eintrag' : `${counts.alle} Einträge`}
-            running={counts.in_progress} undated={typeof undated==="number"?undated:undefined}
+            running={counts.in_progress}
+            undated={typeof current === 'number' ? current : undefined}
           />
         ) : (
           <JobListSummarySkeleton />
         )}
       </PageHeaderActions>
-      {undated==="load_failed" && <RegionLoadError title="Aufträge ohne Termin konnten nicht gezählt werden" />}
       <ListFigures
         loading={!figures}
-        items={[...first,
+        items={[
+          ...first,
           {
             label: 'unterbrochen',
             value: counts?.interrupted ?? 0,

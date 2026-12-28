@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react';
 import { AuftraegeContent } from '@/components/auftraege/list/auftraege-content';
 import { WorkListResults } from '@/components/auftraege/work-list-results';
 import { DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS } from '@/lib/jobs/auftraege-table-columns';
+import { WorkAreaNav, WORK_PRIMARY } from '@/components/auftraege/work-area-nav';
 import { ListPage } from '@/components/shared/list-page';
-import {
-  PageActionButton,
-  PageActionProvider,
-  PageHeaderSlot,
-  PageHeaderSlotProvider,
-} from '@/components/shared/page-action';
+import { PageActionProvider, PageHeaderSlot, PageHeaderSlotProvider } from '@/components/shared/page-action';
 import { BannerProvider } from '@/components/ui/banner';
 import { jobListHref, jobListQuery } from '@/lib/jobs/list-page';
 import { JOB_LIST_REFRESH } from '@/components/auftraege/list/job-list-frame';
@@ -103,6 +99,15 @@ function AssignedEntries({ jobs }: { jobs: Job[] }) {
       clientMap={{ customer: 'Gärtnerei' }}
       visibleColumns={DEFAULT_VISIBLE_AUFTRAEGE_COLUMNS}
       isAdminOrManager={Boolean(window.officeListContract)}
+      office={
+        window.officeListContract
+          ? {
+              organizationId: first.organizationId,
+              undated: window.failedWorkCount ? 'load_failed' : 7,
+              planHref: jobListHref({ active: { undated: true } }),
+            }
+          : undefined
+      }
       interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
       pagination={{ pages: { active, parked: empty, archived: empty }, queries }}
     />
@@ -133,7 +138,10 @@ export function WorkerJobListFixture() {
                 title={
                   window.officeListContract ? ROLE_NAMES['/auftraege'].office : ROLE_NAMES['/auftraege'].field
                 }
-                compactAction={window.officeListContract && <PageActionButton>Erstellen</PageActionButton>}
+                {...(window.officeListContract && {
+                  nav: <WorkAreaNav />,
+                  primary: { kind: 'create' as const, ...WORK_PRIMARY },
+                })}
                 summary={<PageHeaderSlot />}
                 phoneRefresh={{ label: JOB_LIST_REFRESH }}
               >

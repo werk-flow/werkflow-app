@@ -1082,7 +1082,10 @@ type WorkCreateTab = keyof typeof WORK_CREATE_COPY.tab;
 
 /** The Aufträge list's trigger of the job-or-project creation dialog. */
 export function workCreateButton(page: Page): Locator {
-  return page.getByRole('button', { name: WORK_CREATE_COPY.tab.job, exact: true });
+  return page
+    .getByRole('main')
+    .locator('[data-pattern-region="primary"]')
+    .getByRole('button', { name: WORK_CREATE_COPY.tab.job, exact: true });
 }
 
 export function workCreateHeading(scope: Page | Locator): Locator {

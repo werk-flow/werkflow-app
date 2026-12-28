@@ -134,6 +134,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'journey-clicks',
       'job-list-filters',
       'worker-job-list',
+      'office-job-list',
       'list-navigation',
       'locator-observation',
       'markers',

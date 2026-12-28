@@ -131,16 +131,23 @@ world.rpc = ({ args }) => ({
   error: null,
 });
 const fieldStart = world.rpcCalls.length;
-assert.equal((await readWorkList(filtered, ORGANIZATION_A))?.undated, null);
+assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, null);
 assert.equal(world.rpcCalls.length - fieldStart, 1, 'employees never request an office figure');
 signInAs(world, 'admin');
-assert.equal((await readWorkList(filtered, ORGANIZATION_A))?.undated, 9);
+assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, 9);
 assert.deepEqual(
   world.rpcCalls.at(-1)?.args.p_queries,
-  { active: jobListQuery({ undated: true, enabled: false }) },
+  { active: { ...jobListQuery({ undated: true, enabled: false }), workStates: true } },
   'the undated figure includes projects and ignores search, page and type',
 );
-assert.equal(await readWorkList(filtered, ORGANIZATION_B), null);
+assert.equal(await readWorkList(filtered, ORGANIZATION_B, CALLER_ID), null);
+
+assert.equal(await readWorkList(filtered, ORGANIZATION_A, 'other'), null);
+world.rpc = ({ args }) => {
+  if (JSON.stringify(args.p_queries).includes('"undated":true')) throw new Error('count unavailable');
+  return { data: { active: empty, parked: empty, archived: empty }, error: null };
+};
+assert.equal((await readWorkList(filtered, ORGANIZATION_A, CALLER_ID))?.undated, 'load_failed');
 
 const target = { organizationId: ORGANIZATION_A, targetType: 'job', targetId: jobId } as const;
 const projectTarget = { ...target, targetType: 'project', targetId: projectId } as const;

@@ -40,7 +40,7 @@ async function AuftraegeData({
     archived: parseJobListQuery(params, 'archived', initialVisibleColumns, direction),
   };
   const [list, people] = await Promise.allSettled([
-    readWorkList(queries, activeOrgId),
+    readWorkList(queries, activeOrgId, userId),
     getOrgMembersForUser(activeOrgId, userId),
   ]);
   const read = list.status === 'fulfilled' ? list.value : null;
@@ -54,7 +54,7 @@ async function AuftraegeData({
         role: member.role,
       }))
     : null;
-  if (!read || !members)
+  if (!read || !members || isAdminOrManager !== (read.undated !== null))
     return (
       <WorkListResults key={key} queries={queries} failedMembers={members ?? []}>
         {null}
@@ -70,7 +70,11 @@ async function AuftraegeData({
         clientMap={page.clientMap}
         pagination={page.pagination}
         interruptedHref={jobListHref({ active: { status: 'interrupted' } })}
-          office={isAdminOrManager && undated !== null ? {organizationId:activeOrgId,undated,planHref:jobListHref({active:{undated:true}})} : undefined}
+        office={
+          isAdminOrManager && undated !== null
+            ? { organizationId: activeOrgId, undated, planHref: jobListHref({ active: { undated: true } }) }
+            : undefined
+        }
         isAdminOrManager={isAdminOrManager}
         visibleColumns={initialVisibleColumns}
         members={members}

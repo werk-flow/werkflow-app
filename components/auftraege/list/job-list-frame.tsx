@@ -124,15 +124,34 @@ export function JobListSections({
   );
 }
 
-export function JobListSummary({ total, running,undated }: { total: string; running: number;undated?:number|undefined }) {
+export function JobListSummary({
+  total,
+  running,
+  undated,
+}: {
+  total: string;
+  running: number;
+  undated?: number | undefined;
+}) {
   return (
     <>
       {total}
-      <span className="hidden md:inline">{undated !== undefined && ` · ${undated} ohne Termin`} · {running} in Ausführung</span>
+      <span className="hidden md:inline">
+        {undated !== undefined && ` · ${undated} ohne Termin`} · {running} in Ausführung
+      </span>
     </>
   );
 }
 
 export function JobListSummarySkeleton() {
   return <Skeleton className="h-5 w-24" />;
+}
+
+export function JobPreviewFactsSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-5 w-full" />
+      <Skeleton className="h-5 w-32" />
+    </>
+  );
 }

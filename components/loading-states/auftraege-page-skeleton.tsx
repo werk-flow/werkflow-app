@@ -12,15 +12,22 @@ import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
 export function AuftraegePageSkeleton() {
   const { activeOrg } = useOrganization();
   const creates = activeOrg !== null && canDoOfficeWork(activeOrg.role);
-  return (
+  const title = <RoleName href="/auftraege" />;
+  const phoneRefresh = { label: JOB_LIST_REFRESH };
+  const rows = <AuftraegeContentSkeleton />;
+  return creates ? (
     <ListPageSkeleton
-      title={<RoleName href="/auftraege" />}
+      title={title}
       summary={null}
-      phoneRefresh={{label:JOB_LIST_REFRESH}}
-      nav={creates ? <WorkAreaNav/> : undefined}
-      primary={creates ? WORK_PRIMARY : undefined}
+      phoneRefresh={phoneRefresh}
+      nav={<WorkAreaNav />}
+      primary={WORK_PRIMARY}
     >
-      <AuftraegeContentSkeleton />
+      {rows}
+    </ListPageSkeleton>
+  ) : (
+    <ListPageSkeleton title={title} summary={null} phoneRefresh={phoneRefresh}>
+      {rows}
     </ListPageSkeleton>
   );
 }
