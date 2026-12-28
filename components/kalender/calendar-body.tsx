@@ -15,7 +15,8 @@ import type { OrganizationTimeTrackingSettings } from '@/lib/time-tracking/setti
 import type { WorkSession } from '@/lib/time-tracking/types';
 import { unconfirmedMarker } from '@/lib/ui/unconfirmed';
 import { useCalendarAnnounce } from './surface/live-region';
-import { isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
+import { PhoneDates } from './board/phone-week-parts';
+import { calendarAnchorDate, isCurrentCalendarPeriod } from '@/lib/calendar/navigation';
 import { cn, formatGermanDate, toLocalDateString } from '@/lib/utils';
 import { Plantafel } from './board/plantafel';
 import type { CalendarSurfaceActions } from './board/types';
@@ -109,11 +110,7 @@ export function CalendarBody({
             ref={scrollContainerRef}
           >
             {showUnavailable ? (
-              inPanel ? (
-                <p className="p-4">Kalender konnte nicht geladen werden.</p>
-              ) : (
-                readError
-              )
+              <FailedSurface {...surface} error={inPanel ? null : readError} />
             ) : isLoading ? (
               <LoadingSurface {...surface} />
             ) : (
@@ -154,13 +151,45 @@ function boardWeekAnchor(viewState: CalendarViewState, todayIso: string) {
   return { anchorIso, revealToday: !!viewState.todayJump && anchorIso === todayIso };
 }
 
+function weekColumns(viewState: CalendarViewState, todayIso: string) {
+  const { horizonWeeks, hideWeekends } = viewState.preferences;
+  return boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso });
+}
+
+function FailedSurface({
+  phone,
+  viewState,
+  todayIso,
+  data,
+  error,
+}: CalendarSurfaceProps & { error: React.ReactNode }) {
+  return (
+    <>
+      {phone && viewState.view === 'week' && (
+        <PhoneDates
+          columns={weekColumns(viewState, todayIso)}
+          selection={{
+            date: viewState.phoneSelection.date,
+            select: (date) => {
+              // The failed week covers this day, so navigation alone would keep showing the failure.
+              data.handleSilentRefresh();
+              viewState.handleOpenDay(calendarAnchorDate(date));
+            },
+          }}
+        />
+      )}
+      {error ?? <p className="p-4">Kalender konnte nicht geladen werden.</p>}
+    </>
+  );
+}
+
 /** The view's frame with the dates and the density it will have. */
 function LoadingSurface({
   viewState,
   todayIso,
   isAdminOrManager,
 }: Pick<CalendarSurfaceProps, 'viewState' | 'todayIso' | 'isAdminOrManager'>): React.JSX.Element {
-  const { horizonWeeks, hideWeekends, density } = viewState.preferences;
+  const { density } = viewState.preferences;
   return (
     <KalenderContentSkeleton
       view={viewState.view}
@@ -168,11 +197,7 @@ function LoadingSurface({
       monthAnchor={toLocalDateString(viewState.currentDate)}
       isAdminOrManager={isAdminOrManager}
       density={density}
-      columns={
-        viewState.view === 'week'
-          ? boardColumns({ ...boardWeekAnchor(viewState, todayIso), horizonWeeks, hideWeekends, todayIso })
-          : undefined
-      }
+      columns={viewState.view === 'week' ? weekColumns(viewState, todayIso) : undefined}
     />
   );
 }

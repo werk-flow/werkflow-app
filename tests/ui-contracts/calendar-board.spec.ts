@@ -491,12 +491,12 @@ test('the phone list shows each absence under every day it covers', async ({ pag
   await page.getByRole('button', { name: 'Abwesenheiten', exact: true }).click();
   await page.getByRole('button', { name: 'Telefonansicht', exact: true }).click();
   const day = (label: string) => page.getByRole('region', { name: label, exact: true });
-  await expect(day('Mo 7.9.')).toContainText('Urlaub – Bea Zwei (angefragt)');
+  await expect(day('Mo 7.9.').getByText('Urlaub (angefragt)', { exact: true })).toBeVisible();
   await expect(day('Mi 9.9.').locator('[data-calendar-bar]')).toHaveCount(0);
   for (const label of ['Do 10.9.', 'Fr 11.9.']) {
-    await expect(day(label)).toContainText('Abwesend – Bea Zwei (bis auf Weiteres)');
+    await expect(day(label).getByText('Abwesend (bis auf Weiteres)', { exact: true })).toBeVisible();
   }
-  await expect(day('Fr 11.9.')).toContainText('Urlaub – Alex Test');
+  await expect(day('Fr 11.9.').getByText('Urlaub', { exact: true })).toBeVisible();
 });
 
 test('leaving a saving calendar disposes only its own progress feedback', async ({ page }) => {

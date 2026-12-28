@@ -8,7 +8,7 @@ import { WEEKDAY_SHORT, type BoardColumn } from '@/lib/calendar/board-layout';
 import { formatRefusalDate } from '@/lib/calendar/messages';
 import { calendarWeekPeriod } from '@/lib/calendar/header-labels';
 import { inlineScrollDelta } from '@/lib/ui/tab-strip-scroll';
-import { cn, dayMonth } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { getLocalWeekday } from '@werkflow/domain/berlin';
 import { CALENDAR_LAYER_CLASS } from '../surface/layers';
 
@@ -24,10 +24,10 @@ export function phoneWeekPeriod(date: string, today: string, anchor: Date, weeks
   return (
     <div className="text-xs">
       <div data-week-date="" className="text-sm font-semibold text-foreground">
-        {WEEKDAY_SHORT[getLocalWeekday(date)]} {dayMonth(date)}
+        {WEEKDAY_SHORT[getLocalWeekday(date)]} {formatRefusalDate(date)}
       </div>
       {calendarWeekPeriod(anchor, weeks).label} ·{' '}
-      {`heute ${WEEKDAY_SHORT[getLocalWeekday(today)]} ${dayMonth(today)}`}
+      {`heute ${WEEKDAY_SHORT[getLocalWeekday(today)]} ${formatRefusalDate(today)}`}
     </div>
   );
 }
@@ -57,11 +57,11 @@ function dateButtonClass(active: boolean, today: boolean) {
 }
 
 type DatesProps = { columns: readonly BoardColumn[] } & (
-  | { id: string; selection: PhoneSelection; loading?: never; selectedDate?: never }
+  | { id?: string; selection: PhoneSelection; loading?: never; selectedDate?: never }
   | { id?: never; selection?: never; loading: 'dates' | 'rows'; selectedDate?: string | undefined }
 );
 
-/** Only the strip scrolls sideways. Its buttons lead to the corresponding days in the single vertical list. */
+/** Only the strip scrolls sideways. With a loaded list, focus its day. Without one, the caller opens that day directly. */
 export function PhoneDates(props: DatesProps) {
   const { columns, id, selection, loading } = props;
   const selected = selection?.date ?? props.selectedDate ?? columns[0]?.date;

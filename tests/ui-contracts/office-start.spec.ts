@@ -548,6 +548,26 @@ for (const width of [375, 1280]) {
   });
 }
 
+test('a failed first week still lets the phone open a day and retry the failed range', async ({ page }) => {
+  await openStart(page, '2026-09-08T10:00:00Z', 375);
+  await resolveCalendarRead(page, 0, '', false);
+  const main = page.getByRole('main');
+  const retry = main.getByRole('alert').getByRole('button', { name: 'Erneut versuchen' });
+  await expect(retry).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Nächste Woche', exact: true })).toBeEnabled();
+  const day = main.getByRole('button', { name: 'Mi 9.9.', exact: true });
+  await expect(day).toBeEnabled();
+  const dateBox = await day.boundingBox();
+  const retryBox = await retry.boundingBox();
+  if (!dateBox || !retryBox) throw new Error('Missing day strip or retry');
+  expect(dateBox.y + dateBox.height).toBeLessThanOrEqual(retryBox.y);
+  await day.click();
+  await resolveCalendarRead(page, 1, 'Rohrprüfung');
+  await expect(main.getByText('Mi 9.9. · KW 37')).toBeVisible();
+  await expect(main.getByRole('tab', { name: 'Tag', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(retry).toHaveCount(0);
+});
+
 test('the phone strip selects an existing date, keeps today separate and does not read the week again', async ({
   page,
 }) => {
@@ -555,8 +575,12 @@ test('the phone strip selects an existing date, keeps today separate and does no
   await resolveCalendarRead(page, 0, 'Rohrprüfung');
   const today = page.getByRole('button', { name: 'Heute, Di 8.9.', exact: true });
   const sunday = page.getByRole('button', { name: 'So 13.9.', exact: true });
+  const main = page.getByRole('main');
+  await expect(main.getByText('Mo 7.9.', { exact: true })).toHaveCount(2);
+  await expect(main.getByText('heute Di 8.9.')).toBeVisible();
   await expect(today).toHaveAttribute('aria-current', 'date');
   await sunday.click();
+  await expect(main.getByText('So 13.9.', { exact: true })).toHaveCount(2);
   await expect(sunday).toHaveAttribute('aria-pressed', 'true');
   await expect(today).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('region', { name: 'So 13.9.', exact: true })).toBeFocused();

@@ -57,7 +57,13 @@ function phoneWeekRows({
       })
       .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sortMinutes - b.sortMinutes);
     const absences = row
-      ? absenceItems({ employeeRecordId: row.employeeRecordId, vacation, sickness, school })
+      ? absenceItems({
+          employeeRecordId: row.employeeRecordId,
+          vacation,
+          sickness,
+          school,
+          omitPersonName: true,
+        })
       : [];
     return { person, total, visits, absences };
   });
