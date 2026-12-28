@@ -200,6 +200,17 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                   return { path: join(import.meta.dir, 'request-record-boundaries.tsx') };
               },
             );
+            // The service lists open rows and create records through their contract's stand-ins.
+            builder.onResolve(
+              {
+                filter:
+                  /^(?:@\/components\/organization\/organization-context|next\/navigation|\.\/(?:service-case|equipment)-form-dialog)$/,
+              },
+              (args) => {
+                if (/(?:(?:service-case|equipment)-list-content|service-list-rows)\.tsx$/.test(args.importer))
+                  return { path: join(import.meta.dir, 'service-list-boundaries.tsx') };
+              },
+            );
             // The shop dialog reads the caller's role from its contract.
             builder.onResolve({ filter: /^@\/components\/organization\/organization-context$/ }, (args) => {
               if (args.importer.endsWith('ids-shop-dialog.tsx'))
@@ -460,6 +471,7 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
                 args.importer.endsWith('client-offers-section.tsx') ||
                 args.importer.endsWith('unified-auftraege-row-cells.tsx') ||
                 args.importer.endsWith('billing-row.tsx') ||
+                args.importer.endsWith('service-list-rows.tsx') ||
                 /\/offers-(?:list|rows)\.tsx$/.test(args.importer) ||
                 args.importer.endsWith('work-handover-next-step.tsx') ||
                 args.importer.endsWith('page-header.tsx') ||
