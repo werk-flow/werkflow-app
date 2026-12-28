@@ -4,14 +4,22 @@ import { preserveTestProperties } from '@/lib/testing/test-properties';
 import {
   CLOCKED_OUT,
   OTHER_COMPANY,
+  SESSION_ID,
   WORKER,
+  WORKING,
+  capture,
+  command,
   installTabLocks,
   resetDevice,
+  result,
+  server,
   storage,
   installTimeOutboxStorage,
 } from '@/lib/testing/fixtures/time-outbox';
+import { createActivitySelection } from '@/lib/time-tracking/segments';
 import { z } from '@/lib/zod';
 import type { OutboxHolder } from '@werkflow/domain/time-outbox-record';
+import { sendTimeOutbox } from './time-outbox-send';
 
 // A discard after a session end's question (decision record 0010, the time outbox's invariant 6 and
 // the amendment "a discard waits only for what it deletes", werk-flow/werkflow-planning#407): it
@@ -139,6 +147,55 @@ async function isolatedTests(): Promise<void> {
   /** The ids of the work a question named, as the person was shown it. */
   function shownIds(items: { ids: readonly string[] }[]): string[] {
     return items.flatMap((item) => item.ids);
+  }
+
+  const readAt = new Date('2026-11-11T06:00:00.000Z');
+  for (const [removal, resume, started, version] of [
+    ['deletion after an older read', WORKING, readAt, 4],
+    ['discard without a read', null, null, 4],
+    [
+      'deletion after a newer read',
+      { ...WORKING, sessionVersion: 5 },
+      new Date('2026-11-11T09:05:00.000Z'),
+      5,
+    ],
+  ] as const) {
+    test(`${removal} sends a later tap from the freshest confirmed session version`, async () => {
+      await holdClock(WORKER, () => undefined, '');
+      const pause = command('switch', {
+        expectedSessionId: SESSION_ID,
+        expectedVersion: 3,
+        selection: createActivitySelection('break'),
+      });
+      await capture(WORKER, pause, { base: WORKING, readAt: readAt.toISOString() });
+      await capture(WORKER, command('switch'), { at: '2026-11-11T07:30:00.000Z' });
+      // Another tab records the break and stops on the return to work.
+      const send = server((event, call) =>
+        call === 1
+          ? result(event, {
+              outcome: 'accepted',
+              code: 'accepted',
+              state: { sessionId: SESSION_ID, segmentId: 'break', version: 4 },
+            })
+          : result(event, { outcome: 'rejected', code: 'forbidden' }),
+      );
+      await sendTimeOutbox(WORKER, send.options);
+      const ids = shownIds(await timeUnsentSource.summarize('session'));
+      // The end was tapped before the stop was known, but taken in after the question opened.
+      const end = command('end');
+      await capture(WORKER, end, { at: '2026-11-11T08:30:00.000Z' });
+      if (resume) await removeShownTimeEvents(WORKER, ids, resume, 'deleted', started);
+      else await timeUnsentSource.discard('session', ids);
+
+      const next = server((event) => result(event, { outcome: 'accepted', code: 'accepted' }));
+      await sendTimeOutbox(WORKER, { ...next.options, now: () => new Date('2026-11-11T09:06:00.000Z') });
+      expect(next.received).toMatchObject([
+        {
+          operationId: end.operationId,
+          payload: { expectedSessionId: SESSION_ID, expectedVersion: version },
+        },
+      ]);
+    });
   }
 
   describe('a discard after the session end’s question', () => {
@@ -407,7 +464,7 @@ async function isolatedTests(): Promise<void> {
       await setAsideShownStop(stop);
       const aside = keyAt('2026-11-11T07:00:00.000Z', 'from-a-newer-version', 'werkflow:unsent:clock-aside:');
 
-      await removeShownTimeEvents(WORKER, [aside], CLOCKED_OUT, 'deleted');
+      await removeShownTimeEvents(WORKER, [aside], CLOCKED_OUT, 'deleted', null);
 
       expect(storage.has(aside)).toBe(false);
     });

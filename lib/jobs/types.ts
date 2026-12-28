@@ -1,4 +1,5 @@
 import { INVOICE_DELIVERY_OPTIONS, type InvoiceDelivery } from '@/lib/clients/types';
+import { resolveProjectHandoverExecutionState } from '@/lib/work-handover/project-state';
 import type { ActionFailure, ActionResult } from '@/lib/action-result';
 import type { ProfileReference } from '@/lib/profile-reference';
 import type { Database } from '@werkflow/database-types';
@@ -169,6 +170,7 @@ export type ProjectWithDetails = Project & {
   parkedJobCount: number;
   /** Absent where the counts are placeholders and no list reads the project's state. */
   cancelledJobCount?: number;
+  interruptedByJobs?: boolean;
 };
 
 export type JobInstructionItemWithDetails = JobInstructionItem & {
@@ -188,8 +190,8 @@ export type JobInstructionItemWithDetails = JobInstructionItem & {
   predecessors: Array<{ id: string; content: string }>;
 };
 
-/** The status its jobs give a project. `ProjectStatus` has no word for a cancelled one. */
-export type ProjectStatusByJobs = ProjectStatus | 'cancelled';
+/** The status its jobs give a project. `ProjectStatus` has no word for cancellation or interruption. */
+export type ProjectStatusByJobs = ProjectStatus | 'cancelled' | 'interrupted';
 
 /** What a project's page shows of all its jobs, also to a person who gets only some of them. */
 export type DerivedProjectStatus = {
@@ -494,7 +496,12 @@ export const CLIENT_TYPE_LABELS: Record<ClientType, string> = {
 
 type ProjectJobCounts = Pick<
   ProjectWithDetails,
-  'jobCount' | 'completedJobCount' | 'inProgressJobCount' | 'parkedJobCount' | 'cancelledJobCount'
+  | 'jobCount'
+  | 'completedJobCount'
+  | 'inProgressJobCount'
+  | 'parkedJobCount'
+  | 'cancelledJobCount'
+  | 'interruptedByJobs'
 >;
 
 /** A project's jobs by state. A cancelled job keeps the status it had, so it counts as cancelled alone. */
@@ -506,46 +513,21 @@ export function countProjectJobs(jobs: Pick<Job, 'status' | 'executionState'>[])
     inProgressJobCount: open.filter((job) => job.status === 'in_bearbeitung').length,
     parkedJobCount: open.filter((job) => job.status === 'geparkt').length,
     cancelledJobCount: jobs.length - open.length,
+    interruptedByJobs: resolveProjectHandoverExecutionState(null, null, jobs) === 'interrupted',
   };
 }
 
-/**
- * Calculate project progress as a percentage (0-100).
- */
-export function calculateProjectProgress(jobs: Pick<Job, 'status'>[]): number {
-  if (jobs.length === 0) return 0;
-  const completed = jobs.filter((j) => j.status === 'fertig').length;
-  return Math.round((completed / jobs.length) * 100);
+export function progressJobCount(counts: ProjectJobCounts): number {
+  return counts.jobCount - (counts.cancelledJobCount ?? 0);
 }
 
-/**
- * Determine the traffic light color for a project based on job completions vs. planned end date.
- * Green: all jobs done, OR no planned end date, OR still before planned end date
- * Yellow: not all done AND on/past planned end date (within 1 week)
- * Red: not all done AND more than 1 week past planned end date
- */
-export function calculateTrafficLight(
-  project: Pick<Project, 'plannedStartDate' | 'plannedEndDate'>,
-  jobs: Pick<Job, 'status'>[],
-): 'green' | 'yellow' | 'red' {
-  if (jobs.length === 0) return 'green';
-
-  const allDone = jobs.every((j) => j.status === 'fertig');
-  if (allDone) return 'green';
-  if (!project.plannedEndDate) return 'green';
-
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const end = new Date(project.plannedEndDate);
-  end.setHours(0, 0, 0, 0);
-
-  if (now.getTime() < end.getTime()) return 'green';
-
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const daysOverdue = (now.getTime() - end.getTime()) / msPerDay;
-
-  if (daysOverdue > 7) return 'red';
-  return 'yellow';
+export function deriveProjectStatus(project: Project, counts: ProjectJobCounts): DerivedProjectStatus {
+  const total = progressJobCount(counts);
+  return {
+    statusByJobs: projectStatusByJobs(counts),
+    progress: total ? Math.round((counts.completedJobCount / total) * 100) : 0,
+    trafficLight: calculateTrafficLightFromCounts(project, total, counts.completedJobCount),
+  };
 }
 
 /**
@@ -560,10 +542,7 @@ export function calculateTrafficLightFromCounts(
   jobCount: number,
   completedJobCount: number,
 ): 'green' | 'yellow' | 'red' {
-  if (jobCount === 0) return 'green';
-
-  const allDone = completedJobCount >= jobCount;
-  if (allDone) return 'green';
+  if (completedJobCount >= jobCount) return 'green';
   if (!project.plannedEndDate) return 'green';
 
   const now = new Date();
@@ -590,6 +569,15 @@ export function projectStatusByJobs(project: ProjectJobCounts): ProjectStatusByJ
   if (cancelledJobCount === jobCount) return 'cancelled';
   if (parkedJobCount > 0 && parkedJobCount + cancelledJobCount === jobCount) return 'geparkt';
   if (completedJobCount + cancelledJobCount === jobCount) return 'abgeschlossen';
+  if (project.interruptedByJobs) return 'interrupted';
   if (completedJobCount > 0 || inProgressJobCount > 0) return 'in_bearbeitung';
   return 'nicht_begonnen';
+}
+
+/** A cancellation from the jobs supersedes even a legacy parking status. */
+export function effectiveProjectStatus(
+  status: ProjectStatus | null,
+  byJobs: ProjectStatusByJobs,
+): ProjectStatusByJobs {
+  return byJobs === 'cancelled' ? byJobs : (status ?? byJobs);
 }

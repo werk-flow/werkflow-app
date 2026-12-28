@@ -260,6 +260,8 @@ function CalendarSurface(props: CalendarSurfaceProps): React.JSX.Element {
   return (
     <MonthView
       {...everyView}
+      boardRows={board.rows}
+      memberUserIds={viewScope.selectedMemberIds}
       date={currentDate}
       entries={viewScope.filteredEntries}
       members={viewScope.filteredMembers}

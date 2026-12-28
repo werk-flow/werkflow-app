@@ -120,6 +120,98 @@ do $$ begin
     and table_name='organization_settings' and row_id='57000000-0000-0000-0000-000000000010') then raise exception 'organization_pk_invalidation_missing'; end if;
 end $$;
 
+reset role;
+-- Exercise Realtime's filter validation and receiver selection with the same
+-- subscriptions before and after revocation. No test subscription commits.
+savepoint live_receivers;
+do $$
+declare
+  org constant uuid := '57000000-0000-0000-0000-000000000010';
+  manager constant uuid := '57000000-0000-0000-0000-000000000001';
+  member constant uuid := '57000000-0000-0000-0000-000000000002';
+  outsider constant uuid := '57000000-0000-0000-0000-000000000003';
+begin
+  if has_column_privilege('authenticated', 'public.profiles', 'organization_id', 'INSERT,UPDATE')
+    or exists (select 1 from public.profiles where id = manager and organization_id is not null)
+  then raise exception 'profile_filter_column_must_be_empty_and_read_only'; end if;
+  begin
+    update public.profiles set organization_id = org where id = manager;
+    raise exception 'profile_accepted_organization';
+  exception when check_violation then null; end;
+
+  -- All three request the same organization, including the other organization's Admin.
+  insert into realtime.subscription (subscription_id, entity, claims, filters)
+    select receiver, format('%I.%I', schemaname, tablename)::regclass,
+      jsonb_build_object('role', 'authenticated', 'sub', receiver),
+      array[row('organization_id', 'eq', org::text, false)::realtime.user_defined_filter]
+    from pg_publication_tables cross join unnest(array[manager, member, outsider]) receiver
+    where pubname = 'supabase_realtime' and schemaname = 'public';
+  -- A second tab for the same Admin still binds profiles without a filter.
+  insert into realtime.subscription (subscription_id, entity, claims)
+    values ('57000000-0000-0000-0000-000000000004', 'public.profiles',
+      jsonb_build_object('role', 'authenticated', 'sub', manager));
+  update public.profiles set first_name = 'Neu' where id = manager;
+end $$;
+
+-- Minimal wal2json input, with each table's real key. apply_rls checks the stored row.
+create function pg_temp.live_receivers(source text, row_id uuid) returns uuid[]
+language sql as $$
+  select array(
+    select receiver from realtime.apply_rls(jsonb_build_object(
+      'schema', 'public', 'table', source, 'action', 'I', 'timestamp', clock_timestamp(),
+      'pk', case when source = 'profile_signals' then '[{"name":"id"},{"name":"organization_id"}]'::jsonb
+                 else '[{"name":"id"}]'::jsonb end,
+      'columns', jsonb_build_array(
+        jsonb_build_object('name', 'id', 'type', 'uuid', 'value', row_id),
+        jsonb_build_object('name', 'organization_id', 'type', 'uuid', 'value',
+          case when source <> 'profiles' then '57000000-0000-0000-0000-000000000010' end))
+    )) delivery cross join lateral unnest(delivery.subscription_ids) receiver
+    where delivery.errors = '{}' and receiver between '57000000-0000-0000-0000-000000000001'
+      and '57000000-0000-0000-0000-000000000004' order by receiver
+  );
+$$;
+
+savepoint active_member;
+do $$
+declare
+  org constant uuid := '57000000-0000-0000-0000-000000000010';
+  manager constant uuid := '57000000-0000-0000-0000-000000000001';
+  member constant uuid := '57000000-0000-0000-0000-000000000002';
+  legacy constant uuid := '57000000-0000-0000-0000-000000000004';
+  notice uuid;
+  target uuid;
+  employee uuid;
+begin
+  select id into strict notice from public.realtime_deletions where organization_id = org
+    and table_name = 'clients' and row_id = '57000000-0000-0000-0000-000000000020';
+  select id into strict target from public.employment_target_signals where organization_id = org and user_id = member;
+  select id into strict employee from public.employee_records where organization_id = org and user_id = member;
+  if pg_temp.live_receivers('profiles', manager) is distinct from array[legacy]
+  then raise exception 'only_legacy_binding_should_receive_raw_profile'; end if;
+  if pg_temp.live_receivers('profile_signals', manager) is distinct from array[manager, member]
+    or pg_temp.live_receivers('realtime_deletions', notice) is distinct from array[manager, member]
+  then raise exception 'live_profile_and_deletion_must_reach_only_current_members'; end if;
+  if pg_temp.live_receivers('employment_target_signals', target) is distinct from array[member]
+  then raise exception 'live_employment_target_must_reach_only_its_person'; end if;
+
+  perform public.set_personnel_access_transition(manager, org, employee, 0, 'suspend_now',
+    clock_timestamp(), 'Gesperrt', gen_random_uuid(), repeat('a', 64));
+  if pg_temp.live_receivers('profile_signals', manager) is distinct from array[manager]
+    or pg_temp.live_receivers('realtime_deletions', notice) is distinct from array[manager]
+    or pg_temp.live_receivers('employment_target_signals', target) is distinct from '{}'::uuid[]
+  then raise exception 'suspended_member_received_live_change'; end if;
+end $$;
+rollback to savepoint active_member;
+delete from public.organization_members where organization_id = '57000000-0000-0000-0000-000000000010'
+  and user_id = '57000000-0000-0000-0000-000000000002';
+do $$
+declare manager constant uuid := '57000000-0000-0000-0000-000000000001';
+begin
+  if pg_temp.live_receivers('profile_signals', manager) is distinct from array[manager]
+  then raise exception 'removed_member_received_live_change'; end if;
+end $$;
+rollback to savepoint live_receivers;
+
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"57000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
 do $$ begin

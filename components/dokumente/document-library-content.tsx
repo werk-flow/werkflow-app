@@ -32,8 +32,9 @@ import { MoveDestinationDialog } from './document-move-destination-dialog';
 import { type DocumentLibrary, useDocumentLibrary } from './use-document-library';
 import type { DocumentMoveCopy } from './use-document-move-copy';
 
-/** What the address asks the library for. */
+/** What the address asks the library for, and the organization it was read for. */
 type LibraryRequest = {
+  organizationId: string;
   page: number;
   folderPage: number;
   view: DocumentLibraryView;
@@ -136,6 +137,7 @@ type ListNavigation = ReturnType<typeof useListNavigation>;
  * `useTransition` exception (folder navigation).
  */
 function useDocumentLibraryContentState({
+  organizationId,
   view,
   searchQuery: initialSearchQuery,
   category,
@@ -153,6 +155,7 @@ function useDocumentLibraryContentState({
   const paginationNavigation = useListNavigation();
   const [isNavigationPending, startNavigationTransition] = useTransition();
   const library = useDocumentLibrary({
+    organizationId,
     view,
     initialSearchQuery,
     category,
@@ -339,6 +342,7 @@ export function DocumentLibraryContent({
           paginationNavigation={paginationNavigation}
         />
         <DocumentLibraryDialogs
+          organizationId={request.organizationId}
           library={library}
           uploadTargetFolderId={library.navigation.visibleView === 'folders' ? currentFolderId : null}
           moveCopyDialog={

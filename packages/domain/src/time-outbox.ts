@@ -427,8 +427,8 @@ export type RemovalReason = 'deleted' | 'filed';
  * The outbox without the events `operationIds` names, or null when it holds none of them. A filed request
  * removes nothing from a chain that is only notes by now, whatever the chain was when its form opened.
  * What stays behind deleted notes stays a note: it was tapped behind them, so its time is no more certain.
- * It goes on from `resume`, the clock the server confirmed. A client that names the start of that read in
- * `readAt`, or null for no read, goes on from the kept clock where the chain was settled since.
+ * The new head goes on from `resume` unless the chain settled after that read began (`readAt`).
+ * Without a read, the chain's last answer stands.
  */
 export function outboxWithoutEvents(
   current: TimeOutbox,
@@ -436,7 +436,7 @@ export function outboxWithoutEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
-  readAt?: Date | null,
+  readAt: Date | null,
   unreadableHeadRemoved = false,
 ): TimeOutbox | null {
   const onlyNotes = outboxIsOnlyNotes(current);
@@ -449,7 +449,7 @@ export function outboxWithoutEvents(
   if (!unreadableHeadRemoved && head.operationId === current.events[0]?.operationId)
     return { clock: current.clock, events: left };
   const wipeGeneration = current.clock?.wipeGeneration ?? 'unreadable';
-  const after = readAt === undefined ? null : leftSince(current.clock, readAt);
+  const after = leftSince(current.clock, readAt);
   const resumed = resume ? { sessionId: resume.sessionId, version: resume.sessionVersion } : NO_SESSION;
   return {
     clock: after

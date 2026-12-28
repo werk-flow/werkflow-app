@@ -116,6 +116,7 @@ function linkedDocumentFailed(result: DocumentDetailsResult | null): boolean {
 }
 
 async function DokumenteData({
+  organizationId,
   page,
   folderPage,
   folderId,
@@ -126,6 +127,7 @@ async function DokumenteData({
   linkFilter,
   initialDocumentId,
 }: {
+  organizationId: string;
   page: number;
   folderPage: number;
   folderId: string | null;
@@ -152,6 +154,7 @@ async function DokumenteData({
   ]);
 
   const request = {
+    organizationId,
     page,
     folderPage,
     view,
@@ -213,6 +216,7 @@ export default async function DokumentePage({ searchParams }: DokumentePageProps
   return (
     <Suspense fallback={<DokumentePageSkeleton view={view} inFolder={folderId !== null} />}>
       <DokumenteData
+        organizationId={membership.orgId}
         page={parseListPage(resolvedSearchParams.page)}
         folderPage={parseListPage(resolvedSearchParams.folderPage)}
         folderId={folderId}

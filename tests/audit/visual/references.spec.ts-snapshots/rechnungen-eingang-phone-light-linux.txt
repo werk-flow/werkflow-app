@@ -1,0 +1,18 @@
+Rechnungen
+0 Rechnungen
+Ausgang
+Eingang
+Offene Posten
+Filter
+1
+Noch keine Eingangsrechnungen
+Lade die Rechnungen hoch, die du von Lieferanten bekommst. WerkFlow liest E-Rechnungen und trägt die Werte ein.
+Erste Rechnung hochladen
+Rechnung hochladen
+Aufgaben
+3
+3 offene Aufgaben und Benachrichtigungen
+Aufträge
+Kalender
+Mehr
+Nicht eingestempelt

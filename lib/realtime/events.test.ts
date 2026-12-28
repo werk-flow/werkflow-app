@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   isEventForRow,
+  isRealtimeTable,
   shouldScheduleRealtimeRefresh,
   normalizeRealtimeDeletion,
   type RealtimeChangeEvent,
@@ -18,6 +19,13 @@ function event(
     old: eventType === 'DELETE' ? row : null,
   };
 }
+
+test('the wildcard routes only known view tables', () => {
+  expect(isRealtimeTable('profile_signals')).toBe(true);
+  for (const name of ['profiles', 'realtime_deletions', 'future_table', null]) {
+    expect(isRealtimeTable(name)).toBe(false);
+  }
+});
 
 describe('Realtime refresh event handling', () => {
   const clientFilter = (change: RealtimeChangeEvent) => {

@@ -1,6 +1,9 @@
 // What the reader of a received invoice gives back: the values the document
 // states, in the shape `register_supplier_invoice` takes, and the findings.
 
+/** A duplicate decision has to cover all matches in one registration request. */
+export const MAX_DUPLICATE_INVOICES = 100;
+
 export type SupplierInvoiceTax = {
   tax_category: string;
   /** Null when the document states no rate, as for a category outside the tax. */

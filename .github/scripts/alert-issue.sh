@@ -86,9 +86,15 @@ close_alert() {
 
 # This run's jobs that ended badly, with the steps that did; a Static gates step names its groups.
 failed_jobs() {
+  # One release can have both a red suite and a shipping failure.
+  local filter=.
+  case "${RELEASE_REPORT:-}" in
+    main) filter='select(.name | startswith("Full run / "))' ;;
+    shipping) filter='select(.name | startswith("Full run / ") | not)' ;;
+  esac
   gh api --paginate "repos/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '
     def ended_badly: .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out";
-    .jobs[] | select(ended_badly) | "- \(.name): \([.steps[] | select(ended_badly) | .name] | join(", "))"'
+    .jobs[] | select(ended_badly) | '"$filter"' | "- \(.name): \([.steps[] | select(ended_badly) | .name] | join(", "))"'
 }
 
 report_run() {
