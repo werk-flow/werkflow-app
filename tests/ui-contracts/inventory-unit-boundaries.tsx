@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableRow } from '@/components/ui/table';
 import { inventoryPageQuerySchema } from '@/lib/inventory/list-page';
 import type { InventoryLocation, InventoryOverview, InventoryOverviewItem } from '@/lib/inventory/types';
+import { ENTRIES } from './inventory-movements-boundaries';
 import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 
 // An article saved before the unit list with a unit outside it, beside one
@@ -29,6 +30,8 @@ declare global {
         | 'created'
         | 'material'
         | 'planned'
+        | 'movements'
+        | 'movements-failed'
         | 'locations'
         | 'planned-empty'
         | 'failed'
@@ -175,7 +178,7 @@ export function InventoryUnitContractFixture(): React.JSX.Element {
   );
 }
 
-type OfficeRead = { readKey: string; overview: InventoryOverview | null };
+type OfficeRead = { readKey: string; historyFailed?: boolean; overview: InventoryOverview | null };
 
 /** The office's page, whose next refresh fails, succeeds again or answers for another query. */
 export function InventoryRefreshContractFixture(): React.JSX.Element {
@@ -189,28 +192,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
-      const planned = answer === 'planned' || answer === 'planned-empty';
-      const locations = answer === 'locations';
-      const next = {
-        readKey: locations
-          ? 'locations'
-          : planned
-            ? 'planned'
-            : answer === 'other-query-failed'
-              ? 'planned'
-              : 'all',
-        overview: locations
-          ? locationOverview()
-          : planned
-            ? plannedOverview(answer === 'planned-empty')
-            : answer === 'created'
-              ? createdOverview()
-              : answer === 'material'
-                ? officeOverview('material')
-                : answer === 'loaded'
-                  ? officeOverview()
-                  : null,
-      };
+      const next = inventoryRead(answer);
       window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
       else setRead(next);
@@ -221,7 +203,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.addEventListener(ROUTE_REFRESH_EVENT, hold);
     return () => window.removeEventListener(ROUTE_REFRESH_EVENT, hold);
   }, []);
-  const { readKey, overview } = read instanceof Promise ? use(read) : read;
+  const { readKey, overview, historyFailed } = read instanceof Promise ? use(read) : read;
   return (
     <main style={{ height: '100vh' }}>
       {loading ? (
@@ -230,7 +212,13 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
         <InventoryContent
           readKey={readKey}
           overview={overview}
-          history={null}
+          history={
+            readKey !== 'movements'
+              ? null
+              : historyFailed
+                ? { status: 'failed' }
+                : { status: 'loaded', entries: ENTRIES, total: ENTRIES.length, hasAny: true, people: [] }
+          }
           orders={null}
           waitingBaskets={null}
         />
@@ -335,4 +323,30 @@ function locationOverview(): InventoryOverview {
       },
     ],
   };
+}
+
+function inventoryRead(answer: Parameters<Window['uiContractAnswerInventoryRead']>[0]): OfficeRead {
+  switch (answer) {
+    case 'movements':
+    case 'movements-failed': {
+      const overview = officeOverview();
+      overview.page.query = inventoryPageQuerySchema.parse({ tab: 'movements' });
+      return { readKey: 'movements', overview, historyFailed: answer === 'movements-failed' };
+    }
+    case 'created':
+      return { readKey: 'all', overview: createdOverview() };
+    case 'locations':
+      return { readKey: 'locations', overview: locationOverview() };
+    case 'planned':
+    case 'planned-empty':
+      return { readKey: 'planned', overview: plannedOverview(answer === 'planned-empty') };
+    case 'other-query-failed':
+      return { readKey: 'planned', overview: null };
+    case 'failed':
+      return { readKey: 'all', overview: null };
+    case 'material':
+      return { readKey: 'all', overview: officeOverview('material') };
+    case 'loaded':
+      return { readKey: 'all', overview: officeOverview() };
+  }
 }

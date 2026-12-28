@@ -68,6 +68,14 @@ for (const width of [320, 375, 768, 1280, 1920]) {
     await expect(place.getByRole('button', { name: 'Umlagern', exact: true })).toBeVisible();
     await checkLoading(page, count);
   });
+  test(`Bewegungen keeps the history filters and rows in place at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openContractFixture(page, 'inventory-refresh', office);
+    await page.evaluate(() => window.uiContractAnswerInventoryRead('movements'));
+    const job = page.getByRole('link', { name: /AUF-2026-125/ });
+    await expect(job).toBeVisible();
+    await checkLoading(page, job);
+  });
 }
 
 test('planning guidance covers both jobs and projects when nothing awaits withdrawal', async ({ page }) => {
@@ -76,6 +84,21 @@ test('planning guidance covers both jobs and projects when nothing awaits withdr
   const planned = page.getByRole('region', { name: 'Geplant', exact: true });
   await expect(planned).toContainText('Material planst du im Auftrag oder Projekt unter „Material“.');
   await expect(planned).not.toContainText('Kupferrohr');
+});
+
+test('a failed history refresh keeps the last movements inert until a successful retry', async ({ page }) => {
+  await openContractFixture(page, 'inventory-refresh', office);
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('movements'));
+  const job = page.getByRole('link', { name: /AUF-2026-125/ });
+  await expect(job).toBeVisible();
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('movements-failed'));
+  const stale = page.getByRole('main').locator('[data-slot=stale-content]');
+  await expect(stale).toHaveAttribute('inert', '');
+  await expect(stale).toContainText('Kugelhahn 28 mm');
+  await page.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+  await page.evaluate(() => window.uiContractAnswerInventoryRead('movements'));
+  await expect(stale).toHaveCount(0);
+  await expect(job).toBeVisible();
 });
 
 test('numbered places separate their names from stock and align transfers and status on a phone', async ({
