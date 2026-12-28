@@ -15079,6 +15079,7 @@ export type Database = {
           id: string;
           last_name: string | null;
           login_deleted_at: string | null;
+          organization_id: string | null;
           updated_at: string | null;
         };
         ComputedFields: never;
@@ -15090,6 +15091,7 @@ export type Database = {
           id: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -15100,6 +15102,7 @@ export type Database = {
           id?: string;
           last_name?: string | null;
           login_deleted_at?: string | null;
+          organization_id?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];
@@ -26696,6 +26699,18 @@ export type Database = {
           version: number;
         }[];
       };
+      list_supplier_invoice_page: {
+        Args: {
+          p_actor_id: string;
+          p_organization_id: string;
+          p_page?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_state?: string;
+          p_today?: string;
+        };
+        Returns: Json;
+      };
       list_time_correction_history_page: {
         Args: {
           p_caller_user_id: string;
@@ -26831,6 +26846,7 @@ export type Database = {
       open_photo_case_round: {
         Args: { p_link_hash: string; p_organization_id: string };
         Returns: {
+          photos: Json;
           round_id: string;
           state: string;
           wanted: string;
@@ -27278,6 +27294,35 @@ export type Database = {
       read_inventory_stock_count: {
         Args: { p_organization_id: string; p_stock_count_id: string };
         Returns: Json;
+      };
+      read_job_time_correction_applications: {
+        Args: {
+          p_from?: string;
+          p_job_ids: string[];
+          p_organization_id: string;
+          p_to?: string;
+          p_user_ids?: string[];
+        };
+        Returns: {
+          applied_at: string;
+          applied_by: string;
+          applied_snapshot: NonNullable<Json>;
+          before_snapshot: NonNullable<Json>;
+          id: string;
+          operation_id: string;
+          organization_id: string;
+          previous_application_id: string | null;
+          request_id: string;
+          responsibility_snapshot: NonNullable<Json>;
+          revision: number;
+          source_fingerprint: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "time_correction_applications";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
       };
       read_login_deletion_rule: {
         Args: { p_user_id: string };

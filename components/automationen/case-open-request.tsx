@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
-import { ConfirmActionDialog } from '@/components/shared/confirm-action-dialog';
+import { lazyDialog } from '@/components/shared/lazy-dialog';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
 import { useOptimisticList } from '@/hooks/use-optimistic-list';
@@ -12,6 +12,10 @@ import type { FurtherRequest } from '@/lib/photo-cases/case-page';
 import { PHOTO_CASE_REFUSALS, PHOTO_REQUEST_WITHDRAW_FAILED } from '@/lib/photo-cases/messages';
 import { formatGermanDate } from '@/lib/utils';
 import { describeFailure } from '@werkflow/copy/action-messages';
+
+const lazyWithdrawDialog = lazyDialog(() =>
+  import('./case-request-dialogs').then((mod) => mod.WithdrawRequestDialog),
+);
 
 /** „Zurücknehmen“ takes its own button away with the request; what the page shows first then gets the focus. */
 export const OPEN_REQUEST_FOCUS = 'fall-anforderung';
@@ -62,6 +66,7 @@ export function OpenRequest({
   linkLabel,
   disabled,
   error,
+  preloadLink,
   onFurtherLink,
   onWithdraw,
 }: {
@@ -70,9 +75,11 @@ export function OpenRequest({
   linkLabel: string;
   disabled: boolean;
   error: string | null;
+  preloadLink: () => void;
   onFurtherLink: () => void;
   onWithdraw: (request: FurtherRequest) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className="grid gap-4 text-sm">
       <div className="grid gap-1">
@@ -82,21 +89,32 @@ export function OpenRequest({
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={disabled} onClick={onFurtherLink}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onPointerEnter={preloadLink}
+          onPointerDown={preloadLink}
+          onFocus={preloadLink}
+          onClick={onFurtherLink}
+        >
           {linkLabel}
         </Button>
-        <ConfirmActionDialog
-          // Another request in its place closes the confirmation: the office has not read that one.
-          key={missing.id}
-          trigger={
-            <Button type="button" variant="ghost" disabled={disabled} data-focus-key={OPEN_REQUEST_FOCUS}>
-              Anforderung zurücknehmen
-            </Button>
-          }
-          title="Anforderung zurücknehmen?"
-          description="Der Link funktioniert dann nicht mehr. Fotos, die der Kunde noch nicht abgeschickt hat, werden gelöscht. Was er vorher abgeschickt hat, bleibt."
-          confirmLabel="Zurücknehmen"
-          closesAtOnce
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={disabled}
+          data-focus-key={OPEN_REQUEST_FOCUS}
+          onPointerEnter={lazyWithdrawDialog.preload}
+          onPointerDown={lazyWithdrawDialog.preload}
+          onFocus={lazyWithdrawDialog.preload}
+          onClick={() => setConfirming(true)}
+        >
+          Anforderung zurücknehmen
+        </Button>
+        <lazyWithdrawDialog.Dialog
+          open={confirming}
+          onOpenChange={setConfirming}
           onConfirm={() => onWithdraw(missing)}
         />
       </div>

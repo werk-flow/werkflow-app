@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectDefined } from '@/lib/testing/spec-support/expect-defined';
 import { textInDom, visibleText } from '../golden/support/steps/shared';
 import { openContractFixture } from './open-fixture';
 import { appFonts } from './app-fonts';
@@ -32,15 +33,17 @@ async function capture(page: Page, width: number, state: string) {
 
 async function preparePdf(page: Page) {
   let calls = 0;
+  const replacement = Promise.withResolvers<void>();
   await page.route('**/api/automationen/12790000-0000-4000-8000-000000000001/pdf', async (route) => {
     calls++;
+    if (calls === 2) await replacement.promise;
     await route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.6' });
   });
   const link = page.getByRole('link', { name: 'PDF öffnen', exact: true });
   const download = page.getByRole('link', { name: 'Herunterladen', exact: true });
   await page.getByRole('button', { name: 'Als PDF', exact: true }).click();
   await expect(link).toHaveAttribute('href', /^blob:/);
-  const first = await link.getAttribute('href');
+  const first = expectDefined(await link.getAttribute('href'), 'the prepared PDF URL');
   expect(await download.getAttribute('href')).toBe(first);
   return {
     async expectKept() {
@@ -50,10 +53,14 @@ async function preparePdf(page: Page) {
     },
     async expectReplaced() {
       await expect.poll(() => calls).toBe(2);
+      await expect(link).toHaveCount(0);
+      await expect(download).toHaveCount(0);
+      replacement.resolve();
       await expect(link).toHaveAttribute('href', /^blob:/);
-      const latest = await link.getAttribute('href');
+      const latest = expectDefined(await link.getAttribute('href'), 'the replacement PDF URL');
       expect(latest).not.toBe(first);
-      expect(await download.getAttribute('href')).toBe(latest);
+      await expect(download).toHaveAttribute('href', latest);
+      expect(calls).toBe(2);
     },
   };
 }

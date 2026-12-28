@@ -44,7 +44,7 @@ for (const width of [375, 1280])
 
 test('stage counts keep a space before the singular and plural for screen readers', async ({ page }) => {
   await open(page, 1280);
-  await expect(stage(page, 'Geöffnet')).toContainText('1 Kunde');
+  await expect(stage(page, 'Geöffnet')).toContainText(/1 Kunde\b/);
   await expect(stage(page, 'Link gesendet')).toContainText('2 Kunden');
 });
 

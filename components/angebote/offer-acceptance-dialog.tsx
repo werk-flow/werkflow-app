@@ -3,6 +3,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { UPLOAD_ORGANIZATION_CHANGED } from '@/components/dokumente/document-upload-rows';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-body';
 import { useBanner } from '@/components/ui/banner';
@@ -58,6 +59,7 @@ const FIELD = {
 
 const DOCUMENT_FAILED = 'Die Datei konnte nicht hochgeladen werden. Versuche es erneut.';
 const DOCUMENT_FAILURE_MESSAGES: Readonly<Partial<Record<UploadFailureReason, string>>> = {
+  organization_changed: UPLOAD_ORGANIZATION_CHANGED,
   too_large: 'Die Datei ist größer als 50 MB. Wähle eine kleinere Datei.',
   empty: 'Die Datei ist leer. Wähle eine andere Datei.',
 };
@@ -69,6 +71,8 @@ const ACCEPT_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   file_empty: DOCUMENT_FAILURE_MESSAGES.empty ?? DOCUMENT_FAILED,
   file_too_large: DOCUMENT_FAILURE_MESSAGES.too_large ?? DOCUMENT_FAILED,
 };
+
+export type AcceptanceRevision = SentRevision & { organizationId: string };
 
 type AcceptableOffer = Pick<OfferDetail, 'id' | 'offerNumber' | 'version' | 'status'>;
 
@@ -89,10 +93,10 @@ export function AcceptOfferButton({
   offer: AcceptableOffer;
   revision: Pick<OfferRevision, 'revision' | 'sentOn' | 'validUntil'>;
   /** The revision's content and tiers while the customer's decision is open; null once it is decided. */
-  sent: SentRevision | null;
+  sent: AcceptanceRevision | null;
 }) {
   const hydrated = useHydrated();
-  const [opened, setOpened] = useState<SentRevision | null>(null);
+  const [opened, setOpened] = useState<AcceptanceRevision | null>(null);
   return (
     <>
       {sent && (
@@ -158,7 +162,8 @@ function useAcceptOffer(
     revision,
     skontoTiers,
     expectedVersion,
-  }: { revision: Revision; skontoTiers: readonly SkontoTier[]; expectedVersion: number },
+    organizationId,
+  }: AcceptanceRevision & { revision: Revision; expectedVersion: number },
   onClose: () => void,
 ) {
   const { showBanner } = useBanner();
@@ -193,7 +198,7 @@ function useAcceptOffer(
       setError(null);
       const { file } = form;
       if (file && staged.current?.file !== file) {
-        const upload = await stageDocumentUpload(file);
+        const upload = await stageDocumentUpload(file, organizationId);
         if (!upload.success) {
           setError(describeFailure(upload.error, DOCUMENT_FAILURE_MESSAGES, DOCUMENT_FAILED));
           return;
@@ -244,7 +249,7 @@ function AcceptOfferDialog({
 }: {
   offer: AcceptableOffer;
   revision: Revision;
-  sent: SentRevision;
+  sent: AcceptanceRevision;
   onClose: () => void;
 }) {
   // The revision, its content and tiers and the version the office opened the dialog on: a page refresh

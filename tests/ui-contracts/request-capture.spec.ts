@@ -423,3 +423,15 @@ test('Beschreibung links to the case even without text and names photos only whe
   await expect(description).toBeVisible();
   await expect(page.getByRole('link', { name: /Angaben ansehen/ })).toHaveCount(0);
 });
+
+for (const table of ['organization_members', 'personnel_access_lifecycles', 'photo_cases'])
+  test(`the link to the case leaves after a change in ${table} that ends the access`, async ({ page }) => {
+    await openRequest(page, { read: 'photo-case' });
+    const link = page.getByRole('link', { name: 'Fotos und Angaben ansehen', exact: true });
+    await expect(link).toBeVisible();
+    await page.evaluate((changed) => {
+      window.uiContractRequestRead = 'caller';
+      window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: changed }));
+    }, table);
+    await expect(link).toHaveCount(0);
+  });

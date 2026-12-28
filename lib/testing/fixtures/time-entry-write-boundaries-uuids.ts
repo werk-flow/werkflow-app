@@ -2,7 +2,7 @@
 // responsibility and the database replaced: a caller-supplied id never reaches
 // a row of another organization or person.
 import assert from 'node:assert/strict';
-import { mock } from 'bun:test';
+import { mock, setSystemTime } from 'bun:test';
 import { createInMemoryAdmin, type InMemoryTables } from './in-memory-admin';
 
 const ownOrganization = '10000000-0000-4000-8000-000000000001';
@@ -708,3 +708,22 @@ assert.deepEqual(
   { success: false, error: 'past_day_needs_reason' },
 );
 assert.deepEqual(entryIds(), beforePastDay);
+
+// A midnight end belongs to the day before. It cannot complete two starts.
+setSystemTime(new Date('2026-11-04T12:00:00.000Z'));
+callerRole = 'admin';
+tables.time_entries = [entry(ownOut, ownOrganization, employeeUser, 'clock_out', '2026-11-04T23:00:00.000Z')];
+const beforeStarts = structuredClone(tables.time_entries);
+assert.deepEqual(
+  await addManualEntry({
+    organizationId: ownOrganization,
+    targetUserId: employeeUser,
+    entries: [
+      { entryType: 'clock_in', timestamp: '2026-11-04T08:00:00.000Z' },
+      { entryType: 'clock_in', timestamp: '2026-11-04T10:00:00.000Z' },
+    ],
+  }),
+  invalid,
+  'a pair needs one start and one end',
+);
+assert.deepEqual(tables.time_entries, beforeStarts);

@@ -9,7 +9,7 @@ export type PlannedVisitsAnswer =
 type PlannedVisitsState = {
   /** Every read the timeline issued, in order, with its input. */
   calls: unknown[];
-  /** Answers the oldest open read. */
+  /** Resolvers in request order, including reads the timeline has since abandoned. */
   answers: Array<(answer: PlannedVisitsAnswer) => void>;
 };
 

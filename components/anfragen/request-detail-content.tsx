@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { PHOTO_CASE_LIVE_TABLES } from '@/components/automationen/live-tables';
 import type { RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import type { RequestPhotoCase } from '@/lib/requests/photo-case';
@@ -141,8 +142,9 @@ function requestSections(
 }
 
 /**
- * Refreshes the request with its documents, linked case and Anlage. An
- * unmatched caller also depends on the customers and contacts it might match.
+ * Refreshes the request with its documents and Anlage, and with its linked case
+ * also when the member's access changes. An unmatched caller also depends on
+ * the customers and contacts it might match.
  */
 function useRequestLiveUpdates({ request, photoCase }: RequestDetailData, isEditable: boolean): void {
   const tables: RealtimeTable[] = ['client_requests', 'documents', 'document_links', 'invoices'];
@@ -150,7 +152,7 @@ function useRequestLiveUpdates({ request, photoCase }: RequestDetailData, isEdit
   if (isEditable && !request.clientId) tables.push('clients', 'client_contacts');
   // One hook, so one burst across these tables refreshes the route once.
   useRealtimeRouterRefresh({
-    tables: photoCase ? [...tables, 'photo_cases'] : tables,
+    tables: photoCase ? [...tables, ...PHOTO_CASE_LIVE_TABLES] : tables,
     eventFilter: isDocumentLinkRefreshEvent,
   });
 }

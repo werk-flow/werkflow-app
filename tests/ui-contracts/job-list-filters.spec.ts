@@ -321,7 +321,8 @@ test('other list toolbars keep their tabs and search fields usable at 768 px', a
     expect(tabs.y + tabs.height).toBeLessThan(box.y);
     await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
   }
-  // The offer list has a status select beside search.
-  await expect(page.getByRole('combobox', { name: 'Status' })).toBeInViewport({ ratio: 1 });
+  // The offer list has its status and customer filters beside search.
+  for (const name of [/^Status/, /^Kunde/])
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

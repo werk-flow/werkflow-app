@@ -17,7 +17,7 @@ import {
   type RecordTools,
   ToolsPlaceholder,
 } from './record-actions';
-import { RecordContent, type RecordGroups } from './record-groups';
+import { RecordContent, RecordDock, recordStep, type RecordGroups } from './record-groups';
 
 type Crumb = { label: string; href: string };
 type StandardState =
@@ -111,6 +111,7 @@ function QuickActions({ state }: { state: StandardState }) {
  */
 export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: ReactElement | null }) {
   const { back, crumbs = [], eyebrow, number, refresh, state } = props;
+  const step = state.kind === 'loading' || state.kind === 'ready' ? recordStep(state) : undefined;
   const compare = (state.kind === 'ready' || state.kind === 'loading') && !!state.compareFacts;
   const fallback = props.number === undefined ? props.fallback : (props.fallback ?? props.number);
   const title = state.kind === 'loading' ? null : state.kind === 'ready' ? state.title : fallback;
@@ -152,6 +153,7 @@ export function RecordPageFrame({ tools, ...props }: StandardRecord & { tools?: 
           )}
         </div>
       </PageBody>
+      {step && !('region' in step) && step.docked && <RecordDock step={step} />}
     </PageShell>
   );
 }

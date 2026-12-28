@@ -21,12 +21,11 @@ import { useSettleOnChange } from '@/hooks/use-settle-on-change';
 import { loadDocument } from '@/lib/navigation/document-load';
 import {
   openCaseWords,
-  PHOTO_CHECK_NOTE,
   type AnsweredRequest,
   type PhotoCaseDetail,
   type SentPhotoCase,
 } from '@/lib/photo-cases/case-page';
-import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS } from '@/lib/photo-cases/messages';
+import { PHOTO_CASE_DELETE_FAILED, PHOTO_CASE_REFUSALS, PHOTO_CHECK_NOTE } from '@/lib/photo-cases/messages';
 import { furtherLinkAction, PHOTO_CASE_STAGE_DATE_WORDS } from '@/lib/photo-cases/stages';
 import { requestDetailHref } from '@/lib/requests/types';
 import { phoneHref } from '@/lib/ui/contact-links';
@@ -38,9 +37,8 @@ import { CaseFailed } from './case-failed';
 import { OPEN_REQUEST_FOCUS, OpenRequest, useOpenRequest } from './case-open-request';
 import { useCasePdf } from './case-pdf';
 import { CasePhotos } from './case-photos';
-import { DeletePhotoCaseDialog } from './delete-photo-case-dialog';
 import { PHOTO_CASE_LIVE_TABLES } from './live-tables';
-import { AskCustomerDialog, PhotoLinkDialog, usePhotoLinkDialog } from './photo-link-dialog';
+import { usePhotoLinkDialog } from './photo-link-dialog';
 import { useLastGoodData } from './use-last-good-data';
 
 const lazyConvertDialog = lazyDialog(() =>
@@ -48,6 +46,11 @@ const lazyConvertDialog = lazyDialog(() =>
 );
 const lazyCloseDialog = lazyDialog(() =>
   import('@/components/anfragen/close-request-dialog').then((mod) => mod.CloseRequestDialog),
+);
+const lazyAskDialog = lazyDialog(() => import('./case-request-dialogs').then((mod) => mod.AskCustomerDialog));
+const lazyLinkDialog = lazyDialog(() => import('./case-request-dialogs').then((mod) => mod.PhotoLinkDialog));
+const lazyDeleteDialog = lazyDialog(() =>
+  import('./delete-photo-case-dialog').then((mod) => mod.DeletePhotoCaseDialog),
 );
 
 /** The case with its Anfrage, the customer and the work that one names, what can keep it, and its photos. */
@@ -188,6 +191,9 @@ function openSections(data: PhotoCaseDetail, disabled: boolean, onFurtherLink: (
             variant={remind ? 'default' : 'outline'}
             className={cn(remind && 'w-full md:w-auto')}
             disabled={disabled}
+            onPointerEnter={lazyLinkDialog.preload}
+            onPointerDown={lazyLinkDialog.preload}
+            onFocus={lazyLinkDialog.preload}
             onClick={onFurtherLink}
           >
             {label}
@@ -214,11 +220,14 @@ function photoCaseSections(
         'angefordert',
         'Noch angefordert',
         <OpenRequest
+          // A replacement must close the confirmation before the office can withdraw what it has not read.
+          key={missing.id}
           missing={missing}
           words={openCaseWords(data)}
           linkLabel={furtherLinkAction(data).label}
           disabled={disabled}
           error={request.error}
+          preloadLink={lazyLinkDialog.preload}
           onFurtherLink={onFurtherLink}
           onWithdraw={(open) => void request.withdraw(open)}
         />,
@@ -297,12 +306,13 @@ function CaseDialogs({
         </>
       )}
       {open === 'ask' && sent && (
-        <AskCustomerDialog
+        <lazyAskDialog.Dialog
           organizationId={organizationId}
           caseId={data.id}
           missing={sent.missing}
           askable={isAskable(sent)}
-          onClose={() => onOpenChange(null)}
+          open
+          onOpenChange={change('ask')}
           onIssued={(issued) => {
             onOpenChange(null);
             onAsked();
@@ -311,11 +321,12 @@ function CaseDialogs({
         />
       )}
       {open === 'delete' && (
-        <DeletePhotoCaseDialog
+        <lazyDeleteDialog.Dialog
           organizationId={organizationId}
           photoCase={data}
           sent={sent}
-          onClose={() => onOpenChange(null)}
+          open
+          onOpenChange={change('delete')}
           onDeleted={() => {
             // The page of a deleted case is not found, so it is left with a full load.
             loadDocument(`${caseBack.href}?geloescht=1`);
@@ -324,7 +335,12 @@ function CaseDialogs({
         />
       )}
       {link.step && link.step.kind !== 'form' && (
-        <PhotoLinkDialog step={link.step} onClose={link.close} onRetry={link.issueFurther} />
+        <lazyLinkDialog.Dialog
+          open
+          step={link.step}
+          onOpenChange={(next) => !next && link.close()}
+          onRetry={link.issueFurther}
+        />
       )}
     </>
   );
@@ -359,7 +375,13 @@ function caseNextStep(
       onClick: () => onOpen('convert'),
     },
     secondary: [
-      { ...ASK_CUSTOMER, id: 'anfordern', disabled, onClick: () => onOpen('ask') },
+      {
+        ...ASK_CUSTOMER,
+        id: 'anfordern',
+        disabled,
+        preload: lazyAskDialog.preload,
+        onClick: () => onOpen('ask'),
+      },
       {
         ...CLOSE_CASE,
         id: 'schliessen',
@@ -409,7 +431,7 @@ function LoadedCase({
           address,
           feedback: (
             <PhotoCaseFeedback
-              settling={settling}
+              settling={settling || request.withdrawing}
               refreshFailed={refreshFailed}
               failure={request.goneError}
             />
@@ -427,6 +449,7 @@ function LoadedCase({
                   icon: Trash2,
                   danger: true,
                   disabled,
+                  preload: lazyDeleteDialog.preload,
                   onClick: () => setOpen('delete'),
                 },
               ]

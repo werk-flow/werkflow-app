@@ -1,5 +1,5 @@
 -- What a customer sent through a photo link goes on time and not before
--- (migration 20271222120060_delete_photo_cases_on_time.sql): each period with a case on both sides of its limit, what
+-- (migration 20271222120119_delete_photo_cases_on_time.sql): each period with a case on both sides of its limit, what
 -- has to stay, and that every file waits for the purge. photo_case_retention_concurrency.sql proves two at once.
 begin;
 
@@ -399,24 +399,27 @@ select pg_temp.expect('how long an uploaded original waits', (
 do $$
 declare
   v_original constant text := '12840000-0000-4000-8000-000000000010/staging/fotos/b.jpg';
+  v_other constant text := '12840000-0000-4000-8000-000000000011/staging/fotos/other.jpg';
   v_claimed uuid[];
 begin
-  update public.storage_purge_queue set purge_after = now() where storage_path = v_original;
-  select array_agg(claimed.id) into v_claimed from public.claim_storage_purge(100000) claimed
-  where claimed.storage_path = v_original;
-  perform pg_temp.expect('the purge claims the due original', cardinality(v_claimed), 1);
+  -- storage_purge.sql tests the global claim. Set up its result for this original alone so a parallel
+  -- test's due uploads remain available to that test.
+  perform public.queue_storage_purge('12840000-0000-4000-8000-000000000011', array[v_other]);
+  update public.storage_purge_queue set purge_after = now() where storage_path = v_other;
+  update public.storage_purge_queue set purge_after = now(), last_attempt_at = now(), attempts = attempts + 1
+  where storage_path = v_original returning array[id] into strict v_claimed;
   perform public.queue_storage_purge('12840000-0000-4000-8000-000000000010', array[v_original]);
   perform public.complete_storage_purge(v_claimed);
   perform pg_temp.expect('an original queued again after the claim', (
     select queued.purge_after from public.storage_purge_queue queued where queued.storage_path = v_original
   ), now() + interval '1 day');
 
-  update public.storage_purge_queue set purge_after = now(), last_attempt_at = now() - interval '1 day'
-  where storage_path = v_original;
-  select array_agg(claimed.id) into v_claimed from public.claim_storage_purge(100000) claimed
-  where claimed.storage_path = v_original;
-  perform pg_temp.expect('the purge claims it again a day later', cardinality(v_claimed), 1);
+  update public.storage_purge_queue set purge_after = now(), last_attempt_at = now(), attempts = attempts + 1
+  where storage_path = v_original returning array[id] into strict v_claimed;
   perform public.complete_storage_purge(v_claimed);
+  perform pg_temp.expect('the other organization still has its due original unclaimed', (
+    select attempts from public.storage_purge_queue where storage_path = v_other
+  ), 0);
   perform pg_temp.expect('the completed original left the queue', (
     select count(*) from public.storage_purge_queue
     where organization_id = '12840000-0000-4000-8000-000000000010' and storage_path = v_original
