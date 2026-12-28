@@ -42,7 +42,7 @@ import { lazyDialog } from '@/components/shared/lazy-dialog';
 import type { ProjectDetailDialogs } from './project-detail-dialogs';
 import { ProjectDetailHeader } from './project-detail-header';
 import { buildProjectDetailMetadataFields } from './project-detail-metadata-fields';
-import { ProjectDetailOverview } from './project-detail-overview';
+import { projectOverview } from './project-detail-overview';
 import { ProjectDetailProgressCard } from './project-detail-progress-card';
 import { ProjectDetailTimeSummaryCard } from './project-detail-time-summary-card';
 import { LedJobsSection } from './led-project-overview';
@@ -279,7 +279,7 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
       <PageShell>
         <ProjectDetailHeader liveProject={liveProject} liveDerivedStatus={liveDerivedStatus} />
         <PageBody>
-          {overview}
+          {overview.render()}
           <DetailColumns layout="facts-and-work">
             <div className="min-w-0 space-y-6">
               <MetadataSection title="Details" fields={metadataFields} isEditable={false} />
@@ -301,6 +301,7 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
         targetLabel={liveProject.name}
         isManager
         projectSteps={{
+          handover: overview.handover,
           firstJob:
             !liveJobs.length && members
               ? { id: 'first-job', label: 'Auftrag hinzufügen', icon: Plus, onClick: createJob }
@@ -309,13 +310,13 @@ export function ProjectDetailContent(content: ProjectDetailContentProps) {
             <ProjectRecord
               {...shared}
               work={work}
-              jobs={jobs(work.firstJobPromoted)}
+              jobs={jobs(work.promotedAction === 'first-job')}
               files={files}
               lead={projectWorkLeadSection(content, liveProject.id)}
               parties={projectBillingSection(liveProject.id, liveClient?.id ?? null)}
               details={<MetadataSection fields={metadataFields} variant="compact" isEditable />}
             >
-              {overview}
+              {overview.render(work.promotedAction === 'handover')}
               <ProjectDetailWorkColumn {...shared} />
             </ProjectRecord>
           ),
@@ -423,14 +424,4 @@ function closeProjectDialogs(state: ProjectDetailState['dialogState']) {
   state.setShowCreateJob(false);
   state.setShowDeleteDialog(false);
   state.setShowEditDialog(false);
-}
-
-function projectOverview({ content, state }: ProjectDetailSectionProps) {
-  const { lifecycleSnapshot, handoverWorkspace, isAdminOrManager, originRequest } = content;
-  return (
-    <ProjectDetailOverview
-      liveProject={state.liveProject}
-      {...{ lifecycleSnapshot, handoverWorkspace, isAdminOrManager, originRequest }}
-    />
-  );
 }

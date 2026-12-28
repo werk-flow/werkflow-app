@@ -188,6 +188,7 @@ function lifecycleParts(
   lifecycle: ReactElement,
   next: ReturnType<typeof officeWorkStep> | null,
 ) {
+  const promotedAction = props.view.isStale ? undefined : next?.actionId;
   if (props.office?.projectSteps && next)
     return {
       overview: (
@@ -196,13 +197,13 @@ function lifecycleParts(
         </StaleRegion>
       ),
       controls: lifecycle,
-      firstJobPromoted: next.firstJobPromoted,
+      promotedAction,
     };
   return {
     overview: (
       <>
         {lifecycle}
-        {props.office?.jobSteps?.handover?.summary(!props.view.isStale && !!next?.handoverPromoted)}
+        {props.office?.jobSteps?.handover?.summary(promotedAction === 'handover')}
       </>
     ),
   };

@@ -396,7 +396,7 @@ export function WorkLifecycleCard({
       overview,
       ...(parts.controls && {
         controls: <div {...lifecycleProps}>{parts.controls}</div>,
-        firstJobPromoted: parts.firstJobPromoted,
+        ...(parts.promotedAction && { promotedAction: parts.promotedAction }),
       }),
       ...(!failure && { history: recordHistory(state) }),
     });

@@ -3,6 +3,8 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import * as lifecycle from '@/components/auftraege/lifecycle/work-lifecycle-card-sections';
+import { firstOpenWorkspace } from '../../tests/ui-contracts/work-handover-boundaries';
 import * as artifacts from '@/components/auftraege/artifacts/work-artifacts-section';
 import * as projectTime from '@/components/auftraege/project-detail/use-project-detail-time';
 import { fieldVisit } from '@/components/auftraege/work-pack/field-work-pack-overview';
@@ -138,6 +140,50 @@ test('the office project record keeps the next step, jobs, files, material and h
   const employee = view(false, []);
   expect(employee.includes('Deine Aufträge in diesem Projekt')).toBe(true);
   expect(employee.includes('Auftrag hinzufügen')).toBe(false);
+});
+
+test('a stale project step leaves first-job creation and handover available outside the stale region', () => {
+  const sections = lifecycle.workLifecycleCardSections;
+  const stale = spyOn(lifecycle, 'workLifecycleCardSections').mockImplementation((props, tab) =>
+    sections({ ...props, view: { ...props.view, isStale: true } }, tab),
+  );
+  try {
+    const page = renderDetails(
+      projectPage(null, [], true, {
+        lifecycleSnapshot: snapshot({ targetType: 'project', targetId: 'project' }),
+      }),
+    );
+    expect(page.split('Aufträge in diesem Projekt')[1]?.includes('>Auftrag hinzufügen<')).toBe(true);
+    expect(
+      completedProject(true).split('data-testid="work-handover-summary"')[1]?.includes('>Übergabe prüfen<'),
+    ).toBe(true);
+  } finally {
+    stale.mockRestore();
+  }
+});
+
+function completedProject(reviewer: boolean) {
+  return renderDetails(
+    projectPage('execution_complete', [job], true, {
+      lifecycleSnapshot: snapshot({
+        targetType: 'project',
+        targetId: 'project',
+        executionState: 'execution_complete',
+      }),
+      handoverWorkspace: reviewer
+        ? { ...firstOpenWorkspace(false), targetType: 'project', targetId: 'project' }
+        : 'not_reviewer',
+    }),
+  );
+}
+
+test('only the project reviewer sees the handover link as the next step, exactly once', () => {
+  const page = completedProject(true);
+  const href = 'href="/auftraege/projekt/PRJ-2026-001/uebergabe"';
+  expect(page.includes('Nächster Schritt: Übergabe prüfen')).toBe(true);
+  expect(page.split(href)).toHaveLength(2);
+  expect(page.indexOf(href)).toBeLessThan(page.indexOf('Aufträge in diesem Projekt'));
+  expect(completedProject(false).includes(href)).toBe(false);
 });
 
 test('the office project shows the site access note and each job’s own team', () => {

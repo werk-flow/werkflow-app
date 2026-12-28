@@ -20,7 +20,7 @@ declare global {
 const JOB_ID = '9a000000-0000-4000-8000-000000000163';
 
 /** An execution-complete job whose handover was never opened: no package, no draft. */
-function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
+export function firstOpenWorkspace(withSources: boolean): WorkHandoverWorkspace {
   return {
     targetType: 'job',
     targetId: JOB_ID,

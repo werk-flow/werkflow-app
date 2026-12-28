@@ -31,7 +31,8 @@ export type JobSteps = {
 
 export type ProjectSteps = {
   firstJob: RecordAction | null;
-  record: (parts: OfficeRecord & { controls?: ReactElement; firstJobPromoted?: boolean }) => ReactElement;
+  handover: RecordAction | null;
+  record: (parts: OfficeRecord & { controls?: ReactElement; promotedAction?: string }) => ReactElement;
 };
 
 export type OfficeStep = {
@@ -95,10 +96,10 @@ function recommendation({
       return { label, action: jobSteps?.plan };
     case 'no_assignees':
       return { label, action: jobSteps?.assign };
-    case 'execution_complete':
-      return jobSteps?.handover
-        ? { label: jobSteps.handover.label, action: jobSteps.handover }
-        : { label: 'Ausführung abgeschlossen' };
+    case 'execution_complete': {
+      const action = jobSteps?.handover ?? projectSteps?.handover;
+      return action ? { label: action.label, action } : { label: 'Ausführung abgeschlossen' };
+    }
     case 'handed_over':
       return { label };
     case 'cancelled':
@@ -164,7 +165,6 @@ export function officeWorkStep(props: OfficeControls, readiness: ReactElement) {
     panel,
     promoted,
     unpark,
-    firstJobPromoted: action?.id === 'first-job',
-    handoverPromoted: action?.id === 'handover',
+    actionId: action?.id,
   };
 }
