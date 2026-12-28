@@ -8,11 +8,7 @@ import {
   EmailChangeCompletedNotice,
   EmailChangeCompletionPendingNotice,
 } from '@/components/settings/email-change-status-panels';
-import {
-  EnterNewEmailStep,
-  VerifyCurrentEmailStep,
-  VerifyNewEmailStep,
-} from '@/components/settings/email-change-steps';
+import { EnterNewEmailStep, VerifyEmailStep } from '@/components/settings/email-change-steps';
 import { useEmailChangeWizard } from '@/components/settings/use-email-change-wizard';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/error-text';
@@ -67,17 +63,17 @@ export function EmailChangeCard({ initialState }: EmailChangeCardProps) {
       />
 
       {wizardState.step !== 'idle' && wizardState.step !== 'completion_pending' ? (
-        <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-          <EmailChangeStepIndicator currentStep={wizardState.step} isComplete={completionState !== null} />
+        <div className="grid grid-cols-1 gap-4">
+          <EmailChangeStepIndicator currentStep={wizardState.step} />
 
-          <div className="space-y-5 rounded-lg border bg-background p-5">
+          <div className="grid grid-cols-1 gap-4">
             <ErrorText>{formError}</ErrorText>
 
-            {wizardState.step === 'verify_current' ? <VerifyCurrentEmailStep wizard={wizard} /> : null}
-
-            {wizardState.step === 'enter_new' ? <EnterNewEmailStep wizard={wizard} /> : null}
-
-            {wizardState.step === 'verify_new' ? <VerifyNewEmailStep wizard={wizard} /> : null}
+            {wizardState.step === 'enter_new' ? (
+              <EnterNewEmailStep wizard={wizard} />
+            ) : (
+              <VerifyEmailStep key={wizardState.step} wizard={wizard} />
+            )}
           </div>
         </div>
       ) : null}
