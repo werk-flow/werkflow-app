@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { bookingLine } from '../material-messages';
 import { anna, JOB, quiet } from '../photos/fixtures';
 import { packOf } from '../store/fixtures';
+import { materialFacts } from '../visit-messages';
 import { app, LINE, offlinePhone, PIPE } from './fixtures';
+import { materialLines } from './lines';
 
 beforeEach(() => void setSystemTime(new Date('2026-12-24T12:00:00.000Z')));
 afterEach(() => void setSystemTime());
+
+test('a take of one thousandth stays visible when the renewed pack replaces the offline booking', async () => {
+  const { begin, save, online, packStore, material } = await offlinePhone();
+  await save(begin('take', { article: PIPE, lineId: null }), 0.001);
+  expect(material.state().bookings.map(bookingLine)).toEqual(['0,001 Meter entnommen · Hauptlager']);
+  await online();
+  expect(material.state().bookings).toEqual([]);
+  expect((await packStore.read(anna, JOB))?.materialLines.items.flatMap(materialFacts)).toEqual([
+    '0,001 Meter entnommen',
+  ]);
+});
 
 test('a take of a replaced article neither holds nor moves a use of the new article', async () => {
   const { begin, save, phone, online, booked, store } = await offlinePhone();
@@ -49,18 +63,22 @@ test('the material server counts the worker in job totals and keeps jobs separat
 
 test('a fresh pack after a lost reply counts a new line once, through replay', async () => {
   const { begin, save, phone, online, booked, packs, packStore, material, held } = await offlinePhone();
+  const open = async () =>
+    materialLines(await packStore.read(anna, JOB), material.state().bookings, JOB)[0]?.open;
   await save(begin('take', { lineId: null }), 3);
   phone.material.reply = () => 'lost';
   await online();
   await packs.reload(JOB);
   expect(booked()).toEqual(['take']);
   expect(held()).toEqual(['take waiting']);
+  expect(await open()).toBe(3);
   expect((await packStore.read(anna, JOB))?.materialLines.items).toEqual([]);
   expect(material.state().bookings.map(({ quantity }) => quantity)).toEqual([3]);
   phone.material.reply = () => undefined;
   await online();
   expect(booked()).toEqual(['take']);
   expect(held()).toEqual([]);
+  expect(await open()).toBe(3);
   expect((await packStore.read(anna, JOB))?.materialLines.items.map((line) => line.takenQuantity)).toEqual([
     3,
   ]);
@@ -75,6 +93,7 @@ test('an unanswered use keeps the previous quantities until the replay settles',
   await quiet();
   await packs.reload(JOB);
   const pack = await packStore.read(anna, JOB);
+  expect(materialLines(pack, material.state().bookings, JOB)[0]?.open).toBe(3);
   expect(pack?.materialLines.items[0]?.takenQuantity).toBe(5);
   expect(material.state().bookings).toMatchObject([{ action: 'use', quantity: 2, state: 'waiting' }]);
   expect(pack?.materialLines.items[0]?.usedQuantity).toBe(0);

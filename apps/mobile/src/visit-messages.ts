@@ -110,6 +110,8 @@ export function instructionDetails({
 export const EVIDENCE = 'Arbeitsnachweise';
 export const DOCUMENTS = 'Dokumente & Bilder';
 export const MATERIAL = 'Material';
+export const materialQuantity = (value: number, unit: string): string =>
+  formatInventoryQuantity(value, unit, 3);
 export function materialFacts(line: Item<'materialLines'>): string[] {
   const booked = [
     [line.takenQuantity, 'entnommen'],
@@ -117,15 +119,13 @@ export function materialFacts(line: Item<'materialLines'>): string[] {
     [line.returnedQuantity, 'zurück'],
   ] as const;
   const facts = booked.flatMap(([quantity, word]) =>
-    quantity > 0 ? [`${formatInventoryQuantity(quantity, line.unit)} ${word}`] : [],
+    quantity > 0 ? [`${materialQuantity(quantity, line.unit)} ${word}`] : [],
   );
   const open = openMaterialQuantity(line);
   if (open > 0 && line.usedQuantity + line.returnedQuantity > 0)
-    facts.push(`${formatInventoryQuantity(open, line.unit)} noch offen`);
+    facts.push(`${materialQuantity(open, line.unit)} noch offen`);
   return [
-    ...(line.plannedQuantity > 0
-      ? [`Bedarf ${formatInventoryQuantity(line.plannedQuantity, line.unit)}`]
-      : []),
+    ...(line.plannedQuantity > 0 ? [`Bedarf ${materialQuantity(line.plannedQuantity, line.unit)}`] : []),
     ...(facts.length > 0 ? [facts.join(' · ')] : []),
   ];
 }
@@ -188,3 +188,6 @@ export const NOT_YOURS = {
   hint: 'Frag im Büro nach, wenn du ihn noch brauchst.',
 };
 export const ALL_VISITS = 'Alle Einsätze von heute';
+
+/** From a notice to the Einsatz it is about. */
+export const OPEN_VISIT = 'Einsatz öffnen';

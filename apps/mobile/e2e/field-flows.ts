@@ -87,4 +87,10 @@ export const FIELD_FLOWS: Readonly<Record<`${string}-F${number}`, FieldFlow>> = 
     screens: { '(app)/(heute)/einsatz/arbeitsnachweis/[jobId].tsx': 'screen-arbeitsnachweis' },
     flows: ['work-report.yaml'],
   },
+  'E16-F09': {
+    does: 'Books material on an Einsatz, including offline',
+    platforms: BOTH,
+    screens: { '(app)/(heute)/einsatz/material.tsx': 'screen-material' },
+    flows: ['material.yaml'],
+  },
 };

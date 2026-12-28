@@ -8,7 +8,8 @@ import { ReportEditor } from '@/components/report-editor';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Heading, Text } from '@/components/ui/text';
-import { ARRIVED, CREATE_REPORT, jobLine, ON_THIS_DEVICE, titleOf } from '@/report-messages';
+import { ARRIVED_HINT, CREATE_REPORT, jobLine, ON_THIS_DEVICE, titleOf } from '@/report-messages';
+import { ARRIVED } from '@/sending-messages';
 import type { StoredReport } from '@/reports/report-store';
 import type { OpenReport } from '@/reports/reports';
 import {
@@ -37,10 +38,10 @@ function Arrived({ jobId, jobNumber }: { jobId: string; jobNumber: string | null
           <View style={styles.words}>
             <Text weight="medium">{titleOf(title)}</Text>
           </View>
-          <StatusPill state="done" label={ARRIVED.label} />
+          <StatusPill state="done" label={ARRIVED} />
         </View>
       ))}
-      <Text tone="quiet">{ARRIVED.hint}</Text>
+      <Text tone="quiet">{ARRIVED_HINT}</Text>
       <JobOnWeb label={OPEN_ON_WEB} jobNumber={jobNumber} />
     </View>
   );

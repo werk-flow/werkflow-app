@@ -9,7 +9,7 @@ import {
   type RecentStore,
 } from '@/material/articles';
 import type { BookingStore, NewBooking, StoredBooking } from '@/material/booking-store';
-import type { Action, BookedArticle, Place } from '@/material/lines';
+import { bookingNoteSchema, type Action, type BookedArticle, type Place } from '@/material/lines';
 import type { AppSession, Binding } from '@/session/session';
 import type { Owner } from '@/store/day-store';
 import type { createPacks } from '@/store/packs';
@@ -203,15 +203,20 @@ export function createMaterial({
   }
 
   /** Puts a booking on the phone, then sends. After `not_saved` the same one can be saved again. */
-  async function save(draft: BookingDraft, entries: Entries): Promise<'on_device' | 'not_saved'> {
+  async function save(
+    draft: BookingDraft,
+    entries: Entries,
+  ): Promise<'on_device' | 'not_saved' | 'invalid_note'> {
     const { owner, replaces, article, ...rest } = draft;
-    const { place, quantity, note } = entries;
+    const { place, quantity } = entries;
+    const note = bookingNoteSchema.safeParse(entries.note);
+    if (!note.success) return 'invalid_note';
     const booking: NewBooking = {
       ...rest,
       ...article,
       quantity,
       location: place && { id: place.id, name: place.name },
-      note: note.trim() || null,
+      note: note.data || null,
       capturedAt: new Date().toISOString(),
     };
     try {
@@ -291,15 +296,10 @@ export function createMaterial({
     save,
     remove,
     search,
-    /** An article with its stock: from the server, or else as the phone last saw it. */
-    async article({ itemId, name }: BookedArticle): Promise<Article | null> {
+    /** Only fresh stock can supersede what the picker already showed. */
+    async article({ itemId, name }: BookedArticle): Promise<Article | 'failed' | null> {
       const found = await search(name);
-      const named = ({ id }: Article): boolean => id === itemId;
-      return (
-        (typeof found === 'string' ? undefined : found.articles.find(named)) ??
-        state.recent?.articles.find(named) ??
-        null
-      );
+      return typeof found === 'string' ? 'failed' : (found.articles.find(({ id }) => id === itemId) ?? null);
     },
   };
 }
