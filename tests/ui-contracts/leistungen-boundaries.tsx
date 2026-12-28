@@ -1,134 +1,123 @@
 import { useState } from 'react';
-import { LeistungDialog, type LeistungDialogSubmit } from '@/components/angebote/leistungen/leistung-dialog';
-import { LeistungPriceDialog } from '@/components/angebote/leistungen/leistung-price-dialog';
-import {
-  LeistungenCards,
-  LeistungenTable,
-  type LeistungRowActions,
-} from '@/components/angebote/leistungen/leistungen-table';
-import {
-  PageActionButton,
-  PageActionProvider,
-  PageActionUnavailable,
-  usePageAction,
-} from '@/components/shared/page-action';
-import { Button } from '@/components/ui/button';
-import type { ActionResult } from '@/lib/action-result';
+
+import { LeistungenPageSkeleton } from '@/components/angebote/leistungen/leistungen-skeleton';
+import { LeistungenContent } from '@/components/angebote/leistungen/leistungen-content';
+import { OrganizationProvider } from '@/components/organization/organization-context';
+import { BannerProvider } from '@/components/ui/banner';
+import { parseLeistungListQuery } from '@/lib/price-catalog/list-page';
 import type { LeistungListEntry } from '@/lib/price-catalog/types';
+import { useSearchParams } from './list-navigation-service-boundaries';
 
-// The Leistungen list (docs/features/commercial-and-finance.md): a phone card
-// shows what the desktop row shows, the price dialog closes after a saved price
-// and keeps its values after a refusal, „Leistung anlegen“ is offered only
-// while the list that holds its dialog is loaded, and an existing Leistung
-// keeps its unit.
+// The Leistungen list as its page mounts it (docs/features/commercial-and-finance.md): the URL selects
+// the rows, `?fehler=1` fails the page's read, and the writes answer through
+// leistungen-service-boundaries.ts.
 
-declare global {
-  interface Window {
-    uiContractLeistungen: { refusePrice: boolean; savedPrices: string[]; savedEdits: LeistungDialogSubmit[] };
-  }
-}
-
-function entry(
-  id: string,
-  leistungNumber: string,
-  name: string,
-  description: string,
-  unit: LeistungListEntry['unit'],
-): LeistungListEntry {
-  return {
-    id,
-    leistungNumber,
-    name,
-    description,
-    kind: 'arbeit',
-    unit,
-    taxRateBasisPoints: 1900,
-    archived: false,
-    currentVersionId: `${id}-v1`,
-    nextValidFrom: null,
+const ORGANIZATION_ID = '20000000-0000-4000-8000-00000000000a';
+const SERVICE = {
+  kind: 'arbeit',
+  taxRateBasisPoints: 1900,
+  archived: false,
+  nextValidFrom: null,
+} as const;
+const VERSION = { recordedAt: '2026-01-01T08:00:00.000Z', superseded: false };
+const ENTRIES: LeistungListEntry[] = [
+  {
+    ...SERVICE,
+    id: 'monteur',
+    leistungNumber: 'L-100',
+    name: 'Arbeitszeit Monteur',
+    description: 'Geselle, je angefangene Viertelstunde',
+    unit: 'hour',
+    currentVersionId: 'monteur-v2',
+    nextValidFrom: '2027-01-01',
     versions: [
-      {
-        id: `${id}-v1`,
-        validFrom: '2026-01-01',
-        salePriceCents: 6500,
-        costRateCents: 3800,
-        recordedAt: '2026-01-01T08:00:00.000Z',
-        superseded: false,
-      },
+      { ...VERSION, id: 'monteur-v3', validFrom: '2027-01-01', salePriceCents: 6900, costRateCents: 4000 },
+      { ...VERSION, id: 'monteur-v2', validFrom: '2026-01-01', salePriceCents: 6500, costRateCents: 3800 },
+      { ...VERSION, id: 'monteur-v1', validFrom: '2025-01-01', salePriceCents: 6200, costRateCents: 0 },
     ],
-  };
-}
-
-const entries = [
-  entry('monteur', 'L-100', 'Arbeitszeit Monteur', 'Geselle, je angefangene Viertelstunde', 'hour'),
-  // A stored code outside the unit list.
-  entry('anfahrt', 'L-200', 'Anfahrt Zone 1', '', null),
+  },
+  {
+    ...SERVICE,
+    id: 'anfahrt',
+    leistungNumber: 'L-200',
+    name: 'Anfahrt Zone 1',
+    description: '',
+    // A stored code outside the unit list.
+    unit: null,
+    currentVersionId: 'anfahrt-v1',
+    versions: [
+      { ...VERSION, id: 'anfahrt-v1', validFrom: '2026-01-01', salePriceCents: 4900, costRateCents: null },
+    ],
+  },
+  {
+    ...SERVICE,
+    id: 'notdienst',
+    leistungNumber: 'L-300',
+    name: 'Notdienstpauschale',
+    description: '',
+    unit: 'flat_rate',
+    archived: true,
+    currentVersionId: 'notdienst-v1',
+    versions: [
+      { ...VERSION, id: 'notdienst-v1', validFrom: '2026-01-01', salePriceCents: 9900, costRateCents: null },
+    ],
+  },
 ];
 
-export function initializeLeistungenBoundary(): void {
-  window.uiContractLeistungen = { refusePrice: false, savedPrices: [], savedEdits: [] };
-}
-
-/** A data region that failed until „Erneut versuchen“, then holds the create dialog. */
-function CreateRegion(): React.JSX.Element {
-  const [failed, setFailed] = useState(true);
-  const createDialog = usePageAction();
-  if (failed)
-    return (
-      <section aria-label="Liste">
-        <PageActionUnavailable />
-        <p>Leistungen konnten nicht geladen werden</p>
-        <Button onClick={() => setFailed(false)}>Erneut versuchen</Button>
-      </section>
-    );
+function LeistungenList(): React.JSX.Element {
+  const params = Object.fromEntries(useSearchParams().entries());
+  const query = parseLeistungListQuery(params);
+  // A read of the page brings new row objects for the same services.
+  const [read, setRead] = useState({ key: '', entries: ENTRIES });
+  const key = JSON.stringify(params);
+  if (read.key !== key)
+    setRead({
+      key,
+      entries: ENTRIES.filter(
+        (entry) =>
+          !params.leer &&
+          entry.archived === (query.view === 'archiviert') &&
+          entry.name.toLocaleLowerCase('de').includes(query.search.toLocaleLowerCase('de')),
+      ).map((entry) => ({ ...entry })),
+    });
+  if (params.laedt) return <LeistungenPageSkeleton />;
   return (
-    <section aria-label="Liste">
-      <output aria-label="Anlegen-Dialog">{createDialog.open ? 'offen' : 'zu'}</output>
-    </section>
+    <LeistungenContent
+      page={
+        params.fehler
+          ? null
+          : {
+              entries: read.entries,
+              total: read.entries.length,
+              hasAnyLeistung: !params.leer,
+              priceDate: '2026-11-13',
+            }
+      }
+      query={query}
+    />
   );
 }
 
 export function LeistungenContractFixture(): React.JSX.Element {
-  const [pricesOf, setPricesOf] = useState<LeistungListEntry | null>(null);
-  const [editOf, setEditOf] = useState<LeistungListEntry | null>(null);
-  const actions: LeistungRowActions = {
-    onOpenPrices: setPricesOf,
-    onEdit: setEditOf,
-    onSetArchived: () => undefined,
-    isBusy: () => false,
-  };
-  const addPrice = async (leistungId: string, price: { salePrice: string }): Promise<ActionResult> => {
-    if (window.uiContractLeistungen.refusePrice) return { success: false, error: 'save_failed' };
-    window.uiContractLeistungen.savedPrices.push(`${leistungId} ${price.salePrice}`);
-    return { success: true };
-  };
   return (
-    <main className="space-y-4 p-4">
-      <h1>Komponentenverträge</h1>
-      <PageActionProvider>
-        <PageActionButton>Leistung anlegen</PageActionButton>
-        <CreateRegion />
-      </PageActionProvider>
-      <LeistungenCards entries={entries} actions={actions} />
-      <LeistungenTable entries={entries} actions={actions} />
-      {pricesOf && (
-        <LeistungPriceDialog
-          entry={pricesOf}
-          priceDate="2026-11-13"
-          onClose={() => setPricesOf(null)}
-          onAddPrice={addPrice}
-        />
-      )}
-      {editOf && (
-        <LeistungDialog
-          entry={editOf}
-          onClose={() => setEditOf(null)}
-          onSubmit={async (submit) => {
-            window.uiContractLeistungen.savedEdits.push(submit);
-            return { success: true };
-          }}
-        />
-      )}
-    </main>
+    <BannerProvider>
+      <OrganizationProvider
+        initialMemberships={[
+          {
+            orgId: ORGANIZATION_ID,
+            name: 'Musterbetrieb Haustechnik GmbH',
+            uniqueCode: ORGANIZATION_ID,
+            role: 'buero',
+            joinedAt: '2026-09-01T00:00:00Z',
+          },
+        ]}
+        initialActiveOrgId={ORGANIZATION_ID}
+        initialActiveOrgCookieNeedsSync={false}
+      >
+        <main className="h-dvh">
+          <LeistungenList />
+        </main>
+      </OrganizationProvider>
+    </BannerProvider>
   );
 }
