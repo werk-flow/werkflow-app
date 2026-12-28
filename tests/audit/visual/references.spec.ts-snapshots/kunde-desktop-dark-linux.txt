@@ -31,58 +31,100 @@ Martin Krämer
 Admin
 Kunden
 Familie Hoffmann
+Rechnung erstellen
 Familie Hoffmann
 Privat
-Rechnung erstellen
+·
+Lindenstraße 4, 71032 Böblingen
+Aufträge & Projekte
+1
+Erstellen
+Alle
+1
+Nicht begonnen
+1
+In Ausführung
+0
+Unterbrochen
+0
+Filter
+Auftrag
+Nr
+Status
+Priorität
+Datum
+Team
+Aktionen
+Gastherme warten und Abgasmessung
+A-2026-0101
+Nicht begonnen
+Mittel
+—
+KS
+Offene Anfragen
+1
+12.01.2026
+Heizung im Dachgeschoss bleibt kalt
+ANF-2026-0301
+Offen
+Nachfassaktionen
+Anlegen
+Keine offenen Nachfassaktionen.
+Bei diesem Kunden ist gerade nichts nachzufassen.
+Angebote
+1
+Austausch Gas-Brennwerttherme
+Entwurf
+ANG-2026-001 · gültig bis 12.01.2026
+Konditionen
+Noch keine Kundenkonditionen
+Neue Positionen in Angeboten bekommen den Listenpreis.
+Konditionen festlegen
+Ansprechpartner
+Hinzufügen
+Jürgen Hoffmann
+Hauptkontakt
+Telefon
+:
+07031 228190
+Einsatzorte
+Hinzufügen
+Einfamilienhaus
+Hauptstandort
+Adresse
+:
+Lindenstraße 4, 71032 Böblingen
+Zugang
+:
+Heizungsraum im Keller, Schlüssel bei den Nachbarn (Nr. 6).
+Ansprechpartner
+:
+Jürgen Hoffmann
+Anlage
+:
+Gas-Brennwerttherme
+·
+Aktiv
+Rollen nicht eingetragen
+Rollen verwalten
+Kontaktvorgaben
+Präferenz
+Noch keine Kontaktvorgaben hinterlegt.
+Unbekannt bedeutet weder erlaubt noch verboten. Vor einem Kontakt sollte die Situation geprüft werden.
+Allgemein bearbeiten
 Kundendetails
 Name
 Familie Hoffmann
 Typ
 Privat
+Kundennr.
 Kundennummer
 —
+Kundennr. im Altsystem
 Kundennummer im Altsystem
-—
-E-Mail
 —
 Telefon
 —
-Adresse
-Lindenstraße 4, 71032 Böblingen
-Notizen
+E-Mail
 —
-Erstellt am
-12.01.2026
-Ansprechpartner
-Ansprechpartner hinzufügen
-Jürgen Hoffmann
-Hauptkontakt
-07031 228190
-Ansprechpartner bearbeiten
-Ansprechpartner archivieren
-Einsatzorte
-Einsatzort hinzufügen
-Einfamilienhaus
-Hauptstandort
-Lindenstraße 4, 71032 Böblingen
-Jürgen Hoffmann
-Heizungsraum im Keller, Schlüssel bei den Nachbarn (Nr. 6).
-Rollen nicht eingetragen
-Rollen verwalten
-Anlagen & Geräte
-Gas-Brennwerttherme
-·
-Aktiv
-Einsatzort bearbeiten
-Einsatzort archivieren
-Finanzen
-Offene Rechnungen
-—
-Gesamtumsatz
-—
-Bezahlte Rechnungen
-—
-Offene Beträge
-—
-Finanzübersicht wird verfügbar, sobald Rechnungen und Verträge eingerichtet sind.
 Nicht eingestempelt

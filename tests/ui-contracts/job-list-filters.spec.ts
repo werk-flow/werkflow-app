@@ -53,6 +53,20 @@ test('typing shows at once, asks once after 250 ms and keeps a trailing space', 
   expect(await requests(page)).toHaveLength(2);
 });
 
+test('the date filter opens its calendar on demand and applies the chosen day', async ({ page }) => {
+  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await filter(list(page), 'Termin').click();
+  const from = page.getByRole('group', { name: 'Datum von' });
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await from.getByRole('button', { name: 'Kalender öffnen' }).click();
+  await page
+    .getByRole('grid')
+    .getByRole('button', { name: /23\. Dezember 2026/ })
+    .click();
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  expect((await settle(page)).get('active_from')).toBe('2026-12-23');
+});
+
 test('„Ohne Termin“ and the date bounds replace each other, and each section keeps its own filters', async ({
   page,
 }) => {
@@ -224,8 +238,14 @@ for (const { width, order } of [
   });
 }
 
+// The desktop sidebar starts at 768 px and takes 248 px. PageBody has 24 px padding on each side.
+const TABLET = {
+  stylesheet: true,
+  extraCss: '@media (min-width: 768px) { main { margin-left: 248px; padding: 24px; } }',
+};
+
 test('at the narrowest desktop width the strip scrolls and the jump stays in view', async ({ page }) => {
-  await openContractFixture(page, 'job-list-filters', { stylesheet: true });
+  await openContractFixture(page, 'job-list-filters', TABLET);
   const jump = list(page).getByRole('button', { name: 'Geparkt 4' });
   const measure = () =>
     strip(page).evaluate((element) => ({
@@ -234,12 +254,74 @@ test('at the narrowest desktop width the strip scrolls and the jump stays in vie
     }));
   await page.setViewportSize({ width: 640, height: 900 });
   await expect(jump).toBeInViewport({ ratio: 1 });
+  // The tabs have their own row. The narrowest strip is where the desktop sidebar appears.
+  expect((await measure()).scrolls).toBe(false);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(jump).toBeInViewport({ ratio: 1 });
   expect((await measure()).scrolls).toBe(true);
   // With room it follows the last tab by the strip's own gap.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const wide = await measure();
-  expect(wide.scrolls).toBe(false);
-  expect(((await jump.boundingBox())?.x ?? 0) - wide.right).toBeCloseTo(20, 0);
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const wide = await measure();
+    expect(wide.scrolls).toBe(false);
+    expect(((await jump.boundingBox())?.x ?? 0) - wide.right).toBeCloseTo(20, 0);
+    const search = await list(page).getByRole('textbox').boundingBox();
+    const tabs = await strip(page).boundingBox();
+    if (!search || !tabs) throw new Error('Missing tabs or search');
+    expect(search.x).toBeGreaterThan(tabs.x + tabs.width);
+    expect(search.y).toBeLessThan(tabs.y + tabs.height);
+  }
   await page.setViewportSize({ width: 375, height: 900 });
   await expect(jump).toBeHidden();
+});
+
+test('at 768 px the status strip gets a full row above search while loading and after every selection', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openContractFixture(page, 'job-list-filters', TABLET);
+  const positions = (region: Locator) =>
+    region.evaluate((node) => {
+      const tools = node.querySelector('[data-pattern-region="tools"]')?.getBoundingClientRect();
+      const tabs = node.querySelector('[data-pattern-region="tabs"]')?.getBoundingClientRect();
+      if (!tools || !tabs) throw new Error('Missing search or status strip');
+      return {
+        fullWidth: tabs.width === node.getBoundingClientRect().width,
+        gap: tools.top - tabs.bottom,
+        height: tabs.height,
+      };
+    });
+  const ready = await positions(list(page));
+  expect(ready.fullWidth).toBe(true);
+  expect(ready.gap).toBeGreaterThan(0);
+  expect(await positions(page.getByRole('region', { name: 'Platzhalter' }))).toEqual(ready);
+  const tabs = strip(page).getByRole('tab');
+  await tabs.filter({ hasText: 'Alle' }).focus();
+  for (const label of ['Nicht begonnen', 'In Ausführung', 'Unterbrochen', 'Alle']) {
+    await page.keyboard.press('ArrowRight');
+    const active = tabs.filter({ hasText: label });
+    await expect(active).toHaveAttribute('aria-selected', 'true');
+    await expect(active).toBeInViewport({ ratio: 0.99 });
+    await settle(page);
+  }
+});
+
+test('other list toolbars keep their tabs and search fields usable at 768 px', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openContractFixture(page, 'other-list-toolbars', TABLET);
+  for (const [status, label] of [
+    ['Anfragestatus', 'Anfragen durchsuchen'],
+    ['Rechnungsstatus', 'Rechnungen durchsuchen'],
+  ] as const) {
+    const strip = page.getByRole('tablist', { name: status });
+    const search = page.getByRole('textbox', { name: label });
+    const tabs = await strip.boundingBox();
+    const box = await search.boundingBox();
+    if (!tabs || !box) throw new Error('Missing tabs or search');
+    expect(tabs.y + tabs.height).toBeLessThan(box.y);
+    await expect(strip.getByRole('tab', { selected: true })).toBeInViewport({ ratio: 1 });
+  }
+  // The offer list has a status select beside search.
+  await expect(page.getByRole('combobox', { name: 'Status' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('textbox', { name: 'Angebote durchsuchen' })).toBeInViewport({ ratio: 1 });
 });

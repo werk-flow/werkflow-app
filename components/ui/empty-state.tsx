@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
 import { cn } from '@/lib/utils';
 
 /** What every empty state says: what is empty, and why. */
@@ -74,7 +75,10 @@ export function EmptyState(props: EmptyStateProps): ReactElement {
               type="button"
               data-slot="empty-state-reset"
               onClick={props.onReset}
-              className="rounded-sm text-primary-text underline underline-offset-2 focus-control"
+              className={cn(
+                'rounded-sm text-primary-text underline underline-offset-2 focus-control press-link',
+                PRESS_FEEDBACK_CLASS,
+              )}
             >
               {resetLabel}
             </button>

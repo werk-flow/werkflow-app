@@ -315,7 +315,7 @@ test.describe('P1-06 Urlaubsanträge und Urlaubssaldo @P1-06', () => {
     // Büro has no stored entitlement: the approver sees the labeled exception
     // instead of an invented number, and may still decide deliberately.
     await openVacationApprovals(adminPage);
-    await expect(visibleText(adminPage, VACATION_COPY.noEntitlement)).toBeVisible();
+    await expect(visibleText(adminPage, VACATION_COPY.missingRequestEntitlement)).toBeVisible();
     await approveVacationRequestFor(adminPage, bueroName);
     const bueroState = await getLatestVacationRequestState(world.orgId, bueroRecord.id);
     expect(bueroState.startDate).toBe(bueroStartIso);

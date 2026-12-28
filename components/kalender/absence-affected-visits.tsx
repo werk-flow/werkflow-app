@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { SectionTitle } from '@/components/shared/section-title';
 import { StatusPill } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionError } from '@/components/ui/section-error';
@@ -71,14 +72,24 @@ export function AbsenceAffectedVisits({
       className="min-w-0 space-y-2"
       data-absence-affected-visits=""
     >
-      <h3 id={headingId} className="text-sm font-medium">
+      <SectionTitle id={headingId} className="text-foreground">
         Betroffene Termine
-      </h3>
+      </SectionTitle>
       {read.state === 'loading' && (
-        <div className="space-y-2">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
+        <>
+          <Skeleton className="h-5 w-3/4" />
+          <div className="divide-y">
+            {[0, 1].map((key) => (
+              <div key={key} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <Skeleton className="h-5 w-1/2" />
+                  <Skeleton className="h-5 w-3/4" />
+                </div>
+                <Skeleton className="h-5 w-24" />
+              </div>
+            ))}
+          </div>
+        </>
       )}
       {read.state === 'failed' && (
         <SectionError title="Die betroffenen Termine konnten nicht geladen werden" onRetry={retry}>
@@ -99,18 +110,15 @@ export function AbsenceAffectedVisits({
             Diese Termine sind geplant{openEndSuffix(absence, read.result.through)}. Plane sie auf der
             Plantafel um.
           </p>
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y">
             {read.result.visits.map((visit) => (
-              <li
-                key={visit.occurrenceId}
-                className="flex items-start justify-between gap-3 px-3 py-2 text-sm"
-              >
+              <li key={visit.occurrenceId} className="flex items-start justify-between gap-3 py-2 text-sm">
                 <div className="min-w-0">
                   <TextLink href={`/kalender?date=${visit.date}`} className="tabular-nums">
                     {formatGermanDate(visit.date)}
                     {visit.time ? `, ${visit.time} Uhr` : ''}
                   </TextLink>
-                  <p className="break-words">
+                  <p className="wrap-anywhere">
                     {visit.title}
                     {visit.jobNumber && <span className="text-muted-foreground"> · {visit.jobNumber}</span>}
                   </p>

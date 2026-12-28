@@ -1,7 +1,18 @@
 import type { VariantProps } from 'class-variance-authority';
-import { Archive, Pencil, Plus } from 'lucide-react';
+import {
+  Archive,
+  Download,
+  ExternalLink,
+  FileCode,
+  FilePenLine,
+  ImagePlus,
+  Pencil,
+  Plus,
+  Stamp,
+} from 'lucide-react';
 import { useState } from 'react';
 import { de } from 'react-day-picker/locale';
+import { FormSteps } from '@/components/shared/form-steps';
 import { AreaNav } from '@/components/shared/area-nav';
 import { ChecklistRow } from '@/components/shared/checklist-row';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -13,7 +24,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { DurationHoursInput } from '@/components/ui/duration-hours-input';
 import { Field } from '@/components/ui/field';
-import { FileInput } from '@/components/ui/file-input';
+import { FileDropTarget, FileInput } from '@/components/ui/file-input';
 import { FormDisclosure } from '@/components/ui/form-disclosure';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
@@ -118,12 +129,38 @@ export function ButtonBlock() {
               Mit Symbol
             </Button>
           </Example>
+          <Example label="default, Freigabe">
+            <Button variant="outline">
+              <Stamp />
+              Freigeben
+            </Button>
+          </Example>
+          <Example label="default, Korrektur">
+            <Button variant="outline">
+              <FilePenLine />
+              Korrigieren
+            </Button>
+          </Example>
           <Example label="lg">
             <Button size="lg">Groß</Button>
           </Example>
           <Example label="icon">
             <Button size="icon" variant="outline" label="Bearbeiten">
               <Pencil />
+            </Button>
+          </Example>
+          <Example label="Eine Datei öffnen oder laden">
+            <Button variant="outline">
+              <ExternalLink aria-hidden="true" />
+              Öffnen
+            </Button>
+            <Button variant="outline">
+              <Download aria-hidden="true" />
+              Herunterladen
+            </Button>
+            <Button variant="link">
+              <FileCode aria-hidden="true" />
+              E-Rechnung
             </Button>
           </Example>
           <Example label="RefreshButton">
@@ -326,7 +363,34 @@ function TextFields() {
         <Field label="FileInput">
           <FileInput buttonLabel="Bild auswählen" fileName="anlage.jpg" onSelect={ignore} />
         </Field>
+        <Field label="Bild mit Ablage">
+          <Button type="button" variant="outline">
+            <ImagePlus aria-hidden="true" className="size-4" />
+            Profilbild hochladen
+          </Button>
+        </Field>
+        <Field label="FileInput mit Ablage">
+          <FileInput
+            buttonLabel="Hochladen"
+            fileName={null}
+            drop={{ words: 'Datei hierher ziehen oder', over: false }}
+            onSelect={ignore}
+          />
+        </Field>
+        <FileDropTarget words="Bild hierher ziehen oder" over onChoose={ignore} />
       </Columns>
+      <FormSteps
+        current="code"
+        steps={[
+          { key: 'code', label: 'Aktuelle E-Mail bestätigen', description: 'Code an die aktuelle Adresse' },
+          { key: 'email', label: 'Neue E-Mail eingeben', description: 'Neue Adresse für das Konto' },
+        ]}
+      />
+      <Field density="form" label="Bestätigungscode">
+        <InputOTP maxLength={6} value="" onChange={ignore}>
+          <InputOTPGroup sixDigits />
+        </InputOTP>
+      </Field>
     </Group>
   );
 }

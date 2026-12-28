@@ -64,6 +64,7 @@ export async function openHydrationFixture(
     | 'instruction-hydration'
     | 'auftraege-hydration'
     | 'invoice-deliveries-hydration'
+    | 'invoice-editor-hydration'
     | 'request-list-hydration'
     | 'offer-list-hydration',
   beforeMount: () => void = () => undefined,
@@ -79,6 +80,11 @@ export async function openHydrationFixture(
   await page.goto(url);
   await page.evaluate(beforeMount);
   await loadContractBundle(page);
+}
+
+/** The panel at a record's top that holds the page's next step, and its one filled button. */
+export function nextStepPanel(page: Page) {
+  return page.getByRole('main').locator('[data-pattern-region="next"]');
 }
 
 /** Waits for the exact call history with its last call still held open. */

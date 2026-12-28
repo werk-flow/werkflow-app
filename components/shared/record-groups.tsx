@@ -1,5 +1,6 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { type ComponentProps, Fragment, type ReactElement, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import type { ComparisonFacts } from './comparison-facts';
 import { SectionTitle } from './section-title';
 import { Section, type RegionState } from '@/components/shared/section';
 import { KindIcon } from '@/components/ui/kind-icon';
@@ -13,22 +14,36 @@ import {
   type StepAction,
 } from './record-actions';
 
+/** A part that arrives with its own read: it brings its own section, or nothing. */
+type Region = { region: ReactElement };
 type Group = readonly ({ id: string } & (
   | (ComponentProps<typeof Section> & {
       /** The content is several blocks: they stand apart at one distance. */
       stacked?: true;
       image?: never;
+      region?: never;
     })
   /** One private image at the section's width, whole, and never taller than most of the window. */
-  | { image: { src: string; alt: string } }
+  | { image: { src: string; alt: string }; region?: never }
+  | (Region & { image?: never })
 ))[];
+type ComparisonMode = { original: Group; pane: typeof ComparisonFacts };
 export type RecordGroups = {
-  facts?: Group;
   main?: Group;
   side?: { afterMain?: Group; afterFacts?: Group };
   continuation?: Group;
   history?: Group;
-} & ({ kind: 'ready'; next?: RecordStep } | { kind: 'loading'; next?: LoadingStep });
+} & (
+  | { facts?: Group; compareFacts?: never }
+  | { facts: Group; compareFacts: ComparisonMode & { mode: 'read' } }
+  | {
+      facts: Group;
+      compareFacts: ComparisonMode & { mode: 'form' };
+      /** The embedded form owns the filled action. */
+      next?: (RecordStep & { action?: never }) | (LoadingStep & { action?: never }) | Region;
+    }
+) &
+  ({ kind: 'ready'; next?: RecordStep | Region } | { kind: 'loading'; next?: LoadingStep });
 
 type LoadingStep = {
   action?: RecordLabel;
@@ -40,7 +55,7 @@ type LoadingStep = {
  * A title and optional detail without an action form the read-only next notice. `content` is what the
  * step works on, such as a form without a header: it brings the filled button, so the step has no `action`.
  */
-type RecordStep =
+export type RecordStep =
   | (LoadingStep & { kind: 'loading' })
   | {
       kind?: 'ready';
@@ -60,7 +75,7 @@ function TextPlaceholder({ width }: { width: 'w-56' | 'w-3/4' }) {
   );
 }
 
-function NextStep({ step }: { step: RecordStep }) {
+export function RecordNextStep({ step }: { step: RecordStep }) {
   const ready = step.kind !== 'loading';
   return (
     <div data-pattern-region="next" className="space-y-3 rounded-lg bg-panel p-4 md:px-4.5">
@@ -124,8 +139,9 @@ function groupState(state: RegionState, stacked?: true): RegionState {
     : shown;
 }
 
-function sections(group?: Group, fact = false) {
+function sections(group?: Group, density?: 'fact' | 'form') {
   return group?.map(({ id, ...item }) => {
+    if (item.region) return <Fragment key={id}>{item.region}</Fragment>;
     if (item.image)
       return (
         <div key={id} id={id} tabIndex={-1} className="min-w-0">
@@ -135,7 +151,7 @@ function sections(group?: Group, fact = false) {
     const { stacked, ...section } = item;
     return (
       <div key={id} id={id} tabIndex={-1} className="min-w-0">
-        <Section {...(fact && { density: 'fact' })} {...section} state={groupState(section.state, stacked)} />
+        <Section {...(density && { density })} {...section} state={groupState(section.state, stacked)} />
       </div>
     );
   });
@@ -174,6 +190,8 @@ export function RecordStacks({
   );
   const files = afterFacts && (
     <aside
+      // Two side regions on one page need a name to tell them apart.
+      aria-label={afterMain ? 'Weitere Angaben' : undefined}
       data-pattern-region={afterMain ? undefined : 'side'}
       className={cn('record-fold record-stack contents', afterMain ? 'record-extra' : 'record-only')}
     >
@@ -209,19 +227,60 @@ export function RecordStacks({
   );
 }
 
+function Comparison({
+  groups,
+  work,
+}: {
+  groups: Extract<RecordGroups, { compareFacts: object }>;
+  work: ReactNode;
+}) {
+  const { compareFacts, facts, side, continuation, history } = groups;
+  const values = (
+    <compareFacts.pane>{sections(facts, compareFacts.mode === 'form' ? 'form' : 'fact')}</compareFacts.pane>
+  );
+  return (
+    <>
+      {work && (
+        <div data-pattern-region="main" className="record-stack">
+          {work}
+        </div>
+      )}
+      {compareFacts.mode === 'read' && values}
+      <div data-pattern-region="original" className="record-stack">
+        {sections(compareFacts.original)}
+      </div>
+      {compareFacts.mode === 'form' && values}
+      {side?.afterMain?.length || side?.afterFacts?.length ? (
+        <aside data-pattern-region="side" className="record-fold record-only record-stack">
+          {sections(side.afterMain)}
+          {sections(side.afterFacts)}
+        </aside>
+      ) : null}
+      {continuation?.length || history?.length ? (
+        <div data-pattern-region="history" className="record-stack">
+          {sections(continuation)}
+          {sections(history)}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function RecordContent({ groups }: { groups: RecordGroups }) {
   const next =
     groups.kind === 'ready' ? groups.next : groups.next && { ...groups.next, kind: 'loading' as const };
   const { facts, main, side, continuation, history } = groups;
+  const work = (
+    <>
+      {next && ('region' in next ? next.region : <RecordNextStep step={next} />)}
+      {sections(main)}
+    </>
+  );
+  if (groups.compareFacts) return <Comparison groups={groups} work={next || main?.length ? work : null} />;
   return (
     <RecordStacks
-      main={
-        <>
-          {next && <NextStep step={next} />}
-          {sections(main)}
-        </>
-      }
-      facts={facts?.length ? sections(facts, true) : null}
+      main={work}
+      facts={facts?.length ? sections(facts, 'fact') : null}
       afterMain={side?.afterMain?.length ? sections(side.afterMain) : null}
       afterFacts={side?.afterFacts?.length ? sections(side.afterFacts) : null}
       tail={

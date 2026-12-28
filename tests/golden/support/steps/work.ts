@@ -250,9 +250,9 @@ export function lifecycleReadinessTitle(page: Page): Locator {
   return workLifecycleCard(page).getByText(LIFECYCLE_COPY.readiness);
 }
 
-/** A state filter of the Aufträge list with its count, as „Unterbrochen 1“. */
+/** A state tab of the Aufträge list with its count, as „Unterbrochen 1“. */
 export function workListStateFilter(page: Page, state: WorkExecutionState, count: number): Locator {
-  return page.getByRole('button', {
+  return page.getByRole('tab', {
     name: new RegExp(`^${escapeRegExp(WORK_EXECUTION_LABELS[state])}\\s+${count}$`),
   });
 }

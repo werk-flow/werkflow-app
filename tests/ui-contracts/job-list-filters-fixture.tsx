@@ -1,3 +1,8 @@
+import { RequestResults } from '@/components/anfragen/request-list-frame';
+import { OffersContent } from '@/components/angebote/offers-content';
+import { InvoiceResults } from '@/components/rechnungen/invoices-columns';
+import { PageActionProvider } from '@/components/shared/page-action';
+import { parseOfferListQuery } from '@/lib/offers/list-page';
 import { AuftraegeContentSkeleton } from '@/components/loading-states/auftraege-content-skeleton';
 import {
   AuftraegeCollapsibleSection,
@@ -75,6 +80,35 @@ export function JobListFiltersFixture(): React.JSX.Element {
             <AuftraegeContentSkeleton />
           </OrganizationProvider>
         </section>
+      </main>
+    </BannerProvider>
+  );
+}
+
+export function OtherListToolbars() {
+  const search = { value: '', onChange: () => undefined };
+  const results = { kind: 'ready', content: null } as const;
+  return (
+    <BannerProvider>
+      <main>
+        <h1>Komponentenverträge</h1>
+        <RequestResults
+          tabs={{ value: 'aktiv', onChange: () => undefined }}
+          search={search}
+          results={results}
+          detail={undefined}
+        />
+        <InvoiceResults
+          tabs={{ value: 'alle', onChange: () => undefined }}
+          search={search}
+          results={results}
+        />
+        <PageActionProvider>
+          <OffersContent
+            page={{ entries: [], total: 0, hasAnyOffer: false }}
+            query={parseOfferListQuery({})}
+          />
+        </PageActionProvider>
       </main>
     </BannerProvider>
   );

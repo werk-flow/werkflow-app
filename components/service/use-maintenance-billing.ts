@@ -26,7 +26,7 @@ export function useMaintenanceBilling(
   const settled = params.get('billingState') === 'settled';
   const live = useLiveView<MaintenanceBillingPage | null>({
     tables: [
-      'profiles',
+      'profile_signals',
       'organization_members',
       'clients',
       'client_sites',
@@ -39,8 +39,9 @@ export function useMaintenanceBilling(
       'invoices',
     ],
     eventFilter: (event): boolean => {
-      if (!active && ['profiles', 'organization_members', 'documents'].includes(event.table)) return false;
-      if (event.table !== 'profiles') return true;
+      if (!active && ['profile_signals', 'organization_members', 'documents'].includes(event.table))
+        return false;
+      if (event.table !== 'profile_signals') return true;
       const id = (event.new ?? event.old)?.id;
       return typeof id !== 'string' || !live.data || live.data.rows.some((row) => row.actor_id === id);
     },

@@ -33,7 +33,7 @@ function OfferPreviewFacts({ entry }: { entry: OfferListEntry }) {
     tables: [
       'offers',
       'client_sites',
-      'profiles',
+      'profile_signals',
       // Who may read it, checked by the server with each read.
       'employee_records',
       'organization_members',

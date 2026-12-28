@@ -14,6 +14,10 @@ import {
   getDefaultTimeTrackingSettings,
   type OrganizationTimeTrackingSettings,
 } from '@/lib/time-tracking/settings';
+import { approvalBlocks } from '@/lib/time-tracking/pending-sessions';
+import { z } from '@/lib/zod';
+import { submittedEntries } from '@/lib/time-tracking/types';
+import type { getPendingSessionDetails } from '@/lib/time-tracking/review-actions';
 import type { deleteEntry, saveEntryBlock } from '@/lib/time-tracking/entry-block-actions';
 import type { TimeCorrectionRequest, TimeCorrectionResult } from '@/lib/time-corrections/types';
 import { holdWrite } from './held-write-boundary';
@@ -152,7 +156,11 @@ declare global {
     uiContractWorkBlock?: RecordedWorkBlock;
     /** The entries the accepted saves of a block changed, with their new instants. */
     uiContractEntryTimes: Array<[entryId: string, timestamp: string]>;
+    correctionRead?: 'fail' | 'pair';
     uiContractTimeApprovals: {
+      detailReads: number;
+      failDetails?: boolean;
+      savedBreaks?: Parameters<typeof saveEntryBlock>[0]['addedBreaks'];
       sessions: PendingSession[];
       changeRequests: ChangeRequestWithDetails[];
       corrections: TimeCorrectionRequest[];
@@ -171,11 +179,13 @@ window.uiContractTimeApprovals = {
   changeRequests: [changeRequest],
   corrections: [correctionRequest],
   sessionReads: 0,
+  detailReads: 0,
 };
 
 export function readTimeApprovalContract(
   kind: 'pending-sessions' | 'pending-change-requests' | 'time-correction-requests',
 ):
+  | { success: false; error: 'fetch_failed' }
   | { success: true; sessions: PendingSession[] }
   | { success: true; requests: ChangeRequestWithDetails[] }
   | { success: true; requests: TimeCorrectionRequest[] } {
@@ -186,7 +196,40 @@ export function readTimeApprovalContract(
   }
   if (kind === 'pending-change-requests')
     return { success: true, requests: structuredClone(state.changeRequests) };
-  return { success: true, requests: structuredClone(state.corrections) };
+  if (window.correctionRead === 'fail') return { success: false, error: 'fetch_failed' };
+  const requests = structuredClone(state.corrections);
+  if (window.correctionRead === 'pair')
+    requests.push({ ...correctionRequest, id: 'second', currentRevision: 2, subjectName: 'Max Muster' });
+  return { success: true, requests };
+}
+
+export function readOwnCorrectionContract() {
+  const request: TimeCorrectionRequest = {
+    ...correctionRequest,
+    canReview: false,
+    canWithdraw: true,
+    canResubmit: true,
+    status: 'clarification_required',
+    decisionComment: 'Um wie viel Uhr?',
+  };
+  return { success: true, page: { requests: [request], total: 1 } };
+}
+
+export async function pendingDetailsContract(input: unknown): ReturnType<typeof getPendingSessionDetails> {
+  const state = window.uiContractTimeApprovals;
+  state.detailReads += 1;
+  const entries = z.array(z.object({ id: z.string() })).parse(input);
+  const session = state.sessions.find((item) => item.id === entries[0]?.id);
+  if (!session || state.failDetails) {
+    state.failDetails = false;
+    return { success: false, error: 'fetch_failed' };
+  }
+  const breaks = state.savedBreaks?.flatMap(({ start, end }) =>
+    approvedEntries({ break_start: start, break_end: end }),
+  );
+  const day = [...submittedEntries(session), ...(breaks ?? [])];
+  const blocks = approvalBlocks(session, day, getDefaultTimeTrackingSettings(organizationId));
+  return { success: true, blocks: blocks.map((block) => ({ ...block, jobTitle: block.jobId })) };
 }
 
 export async function reviewEntriesContract(
@@ -236,19 +279,22 @@ export async function reviewTimeCorrectionContract(input: {
   };
 }
 
-/** The scripted work block as the calendar builds it, with the organization's break rule. */
-export function calendarWorkBlock(recorded: RecordedWorkBlock): {
-  block: CalendarWorkBlock;
-  settings: OrganizationTimeTrackingSettings;
-} {
-  const entries = WORK_ENTRY_TYPES.flatMap((entryType) => {
+function approvedEntries(recorded: Partial<RecordedWorkBlock>): TimeEntry[] {
+  return WORK_ENTRY_TYPES.flatMap((entryType) => {
     const timestamp = recorded[entryType];
     if (!timestamp) return [];
     const entry = contractEntry(WORK_BLOCK_IDS[entryType], entryType, timestamp, 'approved');
     const jobId = entryType === 'break_end' ? (recorded.jobAfterBreak ?? null) : null;
     return [{ ...entry, jobId, updatedAt: recorded.version ?? createdAt }];
   });
-  const [block] = calculateCalendarWorkBlocks(entries);
+}
+
+/** The scripted work block as the calendar builds it, with the organization's break rule. */
+export function calendarWorkBlock(recorded: RecordedWorkBlock): {
+  block: CalendarWorkBlock;
+  settings: OrganizationTimeTrackingSettings;
+} {
+  const [block] = calculateCalendarWorkBlocks(approvedEntries(recorded));
   if (!block) throw new Error('The recorded instants make no block.');
   const settings = getDefaultTimeTrackingSettings(organizationId);
   return { block, settings: recorded.automaticBreak ? { ...settings, breakMode: 'automatic' } : settings };
@@ -263,6 +309,7 @@ export async function saveEntryBlockContract(
   const { version } = window.uiContractWorkBlock ?? {};
   if (edit.entries.some((entry) => entry.version !== (version ?? createdAt)))
     return { success: false, error: 'stale_version' };
+  if (edit.addedBreaks.length) window.uiContractTimeApprovals.savedBreaks = edit.addedBreaks;
   for (const { id, timestamp } of edit.changes)
     if (timestamp) window.uiContractEntryTimes.push([WORK_BLOCK_TYPES.get(id) ?? id, timestamp]);
   return { success: true };

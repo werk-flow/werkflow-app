@@ -93,12 +93,20 @@ describe('authorized deletion transport', () => {
       expect(normalizeRealtimeDeletion(value, organization)).toBeNull();
     }
   });
-  test('organization-keyed tables and profile invalidations use the same contract', () => {
-    for (const table of [
-      'organization_settings',
-      'organization_qualification_settings',
-      'profiles',
-    ] as const) {
+  test('a profile or membership deletion reaches the person even before the first signal', () => {
+    for (const table_name of ['profiles', 'profile_signals']) {
+      expect(
+        normalizeRealtimeDeletion({ table_name, row_id: row, organization_id: organization }, organization),
+      ).toEqual({
+        table: 'profile_signals',
+        eventType: 'DELETE',
+        new: null,
+        old: { id: row, organization_id: organization },
+      });
+    }
+  });
+  test('organization-keyed tables use the same contract', () => {
+    for (const table of ['organization_settings', 'organization_qualification_settings'] as const) {
       expect(
         normalizeRealtimeDeletion(
           { table_name: table, row_id: organization, organization_id: organization },

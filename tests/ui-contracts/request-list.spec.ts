@@ -223,6 +223,46 @@ for (const { list, fixture, title, cell, ready, href } of [
         }
       });
 
+test('the preview button stays in the tab order before hydration at 1440 px', async ({ page }) => {
+  await openServerList(page, 1440);
+  const row = page.getByRole('row', { name: /Wartung bestätigen/ });
+  await row.getByRole('link').press('Tab');
+  await expect(row.getByRole('button', { name: /^Vorschau:/ })).toBeFocused();
+});
+
+// Press the rendered text itself, even when the button passes pointer events through to its wrapper.
+for (const [target, text] of [
+  ['request number', '—'],
+  ['caller', 'Ines Imhof'],
+] as const)
+  test(`a press on the ${target} survives hydration before release at 1440 px`, async ({ page }) => {
+    await openServerList(page, 1440);
+    const row = page.getByRole('row', { name: /Wartung bestätigen/ });
+    const preview = row.getByRole('button', { name: /^Vorschau:/ });
+    const point = await preview.evaluate((button, label) => {
+      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const start = node.textContent?.indexOf(label) ?? -1;
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + label.length);
+        const rect = range.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+      throw new Error(`Missing request ${label}`);
+    }, text);
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.evaluate(() => window.hydrationContract.change());
+    await expect(page).toHaveTitle('Anfragen sind bedienbar');
+    await expect(preview).toHaveCount(0);
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.uiContractServices.navigation)).toEqual([
+      '/anfragen/contract-request-due',
+    ]);
+  });
+
 for (const width of [1280, 1920])
   test(`the server draws the first column as wide as the live list at ${width} px`, async ({ page }) => {
     await openServerList(page, width);

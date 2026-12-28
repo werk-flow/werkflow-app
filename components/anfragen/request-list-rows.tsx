@@ -11,7 +11,7 @@ import { InitialsStack } from '@/components/ui/avatar';
 import { PlainButton } from '@/components/ui/plain-button';
 import { ListTableFrame } from '@/components/ui/skeleton-table';
 import { TableCell, TableRow } from '@/components/ui/table';
-import { getInitials } from '@/lib/members/profile-name';
+import { getNameInitials } from '@/lib/members/profile-name';
 import type { RequestListEntry } from '@/lib/requests/list-page';
 import {
   REQUEST_CATEGORY_LABELS,
@@ -32,15 +32,7 @@ function caller({ clientName, request }: RequestListEntry) {
 
 function Assignee({ name }: { name: string | null }) {
   if (!name) return <span className="text-muted-foreground">—</span>;
-  const parts = name.split(' ');
-  return (
-    <InitialsStack
-      names
-      people={[
-        { name, initials: getInitials(parts[0] ?? null, parts.length > 1 ? (parts.at(-1) ?? null) : null) },
-      ]}
-    />
-  );
+  return <InitialsStack names people={[{ name, initials: getNameInitials(name) }]} />;
 }
 
 type RowProps = Pick<ReturnType<typeof useRowPreview<RequestListEntry>>, 'opener' | 'preview'> & {
@@ -91,7 +83,8 @@ function DesktopRow({ entry, overdue, current, opener, preview }: RowProps) {
               ref={current ? opener : null}
               aria-label={`Vorschau: ${request.summary}, ${label}`}
               aria-pressed={current}
-              className="block w-full truncate text-left"
+              // On narrow screens, target the wrapper because hydration can replace this button mid-press.
+              className="block w-full truncate text-left max-2xl:pointer-events-none"
             >
               {identity}
             </PlainButton>

@@ -108,6 +108,7 @@ mock.module('@/lib/time-tracking/entry-read-actions', () => ({
   getTimeEntryAuditEvents: seam('time-entry-audit-events'),
 }));
 mock.module('@/lib/time-tracking/review-actions', () => ({
+  getPendingSessionDetails: seam('pending-session-details'),
   getPendingSessions: seam('pending-sessions'),
   getPendingChangeRequests: seam('pending-change-requests'),
 }));
@@ -247,6 +248,9 @@ mock.module('@/lib/work-lifecycle/actions', () => ({
 }));
 mock.module('@/lib/installed-equipment/list-page-server', () => ({
   getInstalledEquipmentPage: seam('equipment-page'),
+}));
+mock.module('@/lib/settings/customer-number-read', () => ({
+  searchAccountingCustomers: seam('accounting-customers'),
 }));
 mock.module('@/lib/search/global-search-server', () => ({
   searchEverywhere: seam('global-search'),
@@ -473,6 +477,7 @@ const inputs: Record<string, unknown> = {
   'weekly-targets': { userId: jobId },
   'provisional-time-summary': { organizationId, userId: jobId },
   'profiles-by-ids': { userIds: [jobId] },
+  'pending-session-details': [{ id: jobId, version: '2026-07-14T06:00:00.000Z' }],
   'pending-sessions': { organizationId },
   'pending-change-requests': { organizationId },
   'time-correction-requests': { organizationId, scope: 'approvals' },
@@ -557,6 +562,7 @@ const inputs: Record<string, unknown> = {
   'work-artifact-detail': { artifactId: jobId },
   'instruction-items': { targetType: 'project', targetId: jobId },
   'work-predecessor-search': { organizationId, type: 'job', query: '  Heiz ' },
+  'accounting-customers': { organizationId, search: 'H'.repeat(300) },
   'global-search': { organizationId, query: ' 0711 / 123 45 ' },
   'ki-thread-page': { organizationId },
   'ki-thread-window': { organizationId, threadId: jobId },

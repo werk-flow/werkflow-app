@@ -25,7 +25,7 @@ import { CalendarDialogs } from './calendar-dialogs';
 import { CalendarToolbar } from './calendar-toolbar';
 import type { CalendarMember } from './members';
 import { useCalendarData } from './use-calendar-data';
-import { useCalendarStateMarker, useObservedHeight, usePhoneQuery } from './use-calendar-layout';
+import { useCalendarStateMarker, usePhoneQuery } from './use-calendar-layout';
 import {
   useCalendarOverlays,
   useCalendarSurfaceActions,
@@ -107,8 +107,6 @@ function useScopedCalendarReads({
   const overlays = useCalendarOverlays();
 
   const parkplatzButtonRef = useRef<HTMLButtonElement>(null);
-  const calendarHeaderRef = useRef<HTMLDivElement>(null);
-  const calendarHeaderHeight = useObservedHeight(calendarHeaderRef, 76);
 
   const data = useCalendarData({
     organizationId,
@@ -134,8 +132,6 @@ function useScopedCalendarReads({
     viewState,
     overlays,
     parkplatzButtonRef,
-    calendarHeaderRef,
-    calendarHeaderHeight,
     data,
   };
 }
@@ -157,13 +153,16 @@ function useScopedCalendarMutations({
     updateJobs: data.range.updateJobs,
     updateParkedJobs: data.updateParkedJobs,
     jobsRef: data.calendarJobsRef,
-    showBanner: (banner) => {
-      if (!scopeActive.current) return () => {};
-      return showBanner({
-        ...banner,
-        ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
-      });
-    },
+    showBanner: useCallback(
+      (banner) => {
+        if (!scopeActive.current) return () => {};
+        return showBanner({
+          ...banner,
+          ...(banner.actionLabel ? { actionIcon: <Undo2 className="size-3.5" /> } : {}),
+        });
+      },
+      [scopeActive, showBanner],
+    ),
     isScopeActive,
     requestApproval,
     requestPlanningApproval,
@@ -233,6 +232,7 @@ function useScopedCalendarFlows(
   useCalendarCommandKeys(viewState, overlays, mutations, isAdminOrManager, scrollContainerRef);
 
   const viewScope = useCalendarViewScope({
+    view,
     preferences,
     showWorkingHours: viewState.showWorkingHours,
     entries: range.entries,
@@ -326,8 +326,8 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
             members={members}
             isAdminOrManager={isAdminOrManager}
             phone={phone}
-            calendarHeaderRef={reads.calendarHeaderRef}
             parkingFailed={data.parkingFailed}
+            parkingLoading={data.parkingLoading}
             parkplatzButtonRef={reads.parkplatzButtonRef}
             onManualEntrySuccess={handleManualEntrySuccess}
             onSilentRefresh={handleSilentRefresh}
@@ -351,7 +351,6 @@ function ScopedCalendarContainer(props: CalendarContainerProps) {
             {...shared}
             members={members}
             boardRows={boardRows}
-            calendarHeaderHeight={reads.calendarHeaderHeight}
             showBanner={showBanner}
             announce={announce}
             onManualEntrySuccess={handleManualEntrySuccess}

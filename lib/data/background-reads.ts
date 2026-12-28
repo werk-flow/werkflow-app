@@ -96,7 +96,12 @@ import {
   getTimeEntriesForProjectJobs,
   getTimeEntryAuditEvents,
 } from '@/lib/time-tracking/entry-read-actions';
-import { getPendingChangeRequests, getPendingSessions } from '@/lib/time-tracking/review-actions';
+import { saveEntryBlockInputSchema } from '@/lib/time-tracking/action-schemas';
+import {
+  getPendingChangeRequests,
+  getPendingSessionDetails,
+  getPendingSessions,
+} from '@/lib/time-tracking/review-actions';
 import { getBreakPolicy } from '@/lib/time-tracking/break-policy-read';
 import { getClosedTimePeriods } from '@/lib/time-tracking/closed-period-reads';
 import { getTimeApprovalHolder } from '@/lib/time-tracking/approval-holder-reads';
@@ -124,6 +129,7 @@ import {
 } from '@/lib/work-templates/actions';
 import { workTemplatePreviewInputSchema, workTemplateTargetTypeSchema } from '@/lib/work-templates/schemas';
 import { getSubstituteAbsences } from '@/lib/responsibilities/substitute-absence-read';
+import { searchAccountingCustomers } from '@/lib/settings/customer-number-read';
 import { globalSearchInputSchema } from '@/lib/search/global-search-input';
 import { searchEverywhere } from '@/lib/search/global-search-server';
 
@@ -208,6 +214,7 @@ export const BACKGROUND_READS = {
   'profiles-by-ids': defineRead(z.object({ userIds: z.array(uuidSchema).max(1_000) }), (input) =>
     getProfilesByIds(input.userIds),
   ),
+  'pending-session-details': defineRead(saveEntryBlockInputSchema.shape.entries, getPendingSessionDetails),
   'pending-sessions': defineRead(organizationInput, (input) => getPendingSessions(input.organizationId)),
   'pending-change-requests': defineRead(organizationInput, (input) =>
     getPendingChangeRequests(input.organizationId),
@@ -453,6 +460,10 @@ export const BACKGROUND_READS = {
   'work-predecessor-search': defineRead(
     predecessorQuerySchema.extend({ organizationId: uuidSchema }),
     (input) => searchWorkPredecessors({ type: input.type, query: input.query }),
+  ),
+  'accounting-customers': defineRead(
+    organizationInput.extend({ search: z.string().max(300) }),
+    searchAccountingCustomers,
   ),
   // The header search: one settled query through every domain list the caller's role reaches.
   'global-search': defineRead(globalSearchInputSchema, (input) => searchEverywhere(input)),

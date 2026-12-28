@@ -18,6 +18,19 @@ export type PageTabSet = {
 
 export const PAGE_TAB_SETS = [
   {
+    // The customer page shows the same tabs; its own entry below opens the history's.
+    component: 'components/auftraege/list/work-status-tabs.tsx',
+    route: '/mitarbeiter/[userId]',
+    role: 'admin',
+    tabs: ['alle', 'not_started', 'in_progress', 'interrupted'],
+  },
+  {
+    component: 'components/aufgaben/aufgaben-tabs.tsx',
+    route: '/aufgaben',
+    role: 'admin',
+    tabs: ['tasks', 'Alle', 'Team', 'Ausführung', 'Verkauf', 'Betrieb', 'notes', 'own'],
+  },
+  {
     component: 'components/anfragen/request-list-frame.tsx',
     route: '/anfragen',
     role: 'admin',
@@ -58,6 +71,12 @@ export const PAGE_TAB_SETS = [
     route: '/kunden',
     role: 'admin',
     tabs: ['aktiv', 'archiviert'],
+  },
+  {
+    component: 'components/kunden/customer-timeline-section.tsx',
+    route: '/kunden/[clientId]',
+    role: 'admin',
+    tabs: ['all', 'work', 'documents', 'internal'],
   },
   {
     component: 'components/mitarbeiter/mitarbeiter-tabs-bar.tsx',

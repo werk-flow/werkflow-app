@@ -1,3 +1,4 @@
+import { BOAT_MACHINE_JOBS } from '../lib/testing/boat/boat-arguments';
 import { PLANNED_GROUPS_FILE, withVerificationReport } from '../lib/testing/runner/verification-lifecycle';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
@@ -102,9 +103,10 @@ import {
   checkBackendHealth,
   type BackendHealth,
 } from '../lib/testing/runner/backend-health';
-import { acquireHeavySlot } from '../lib/testing/runner/heavy-slot';
+import { acquireHeavySlot, typeCheckRefusedHere } from '../lib/testing/runner/heavy-slot';
 import { unavailableNotice } from '../lib/testing/boat/boat-unavailable';
-import { heldBackHere, verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
+import { heldBackHere, TYPE_CHECK_GROUP } from '../lib/testing/boat/boat-plan';
+import { verifyOnBoat } from '../lib/testing/boat/verify-on-boat';
 import {
   lacksTreeMigrations,
   localDriftNotice,
@@ -117,10 +119,13 @@ import { localSchemaChangeRefusal } from '../lib/testing/local-stack/stack-sync'
 // A local run holds one of the machine's heavy slots until it exits
 // (lib/testing/runner/heavy-slot.ts); a plan takes neither.
 let boatUnavailable: string | undefined;
+let typeCheckRefused: string | undefined;
 if (process.argv[2] === 'run') {
   const boat = await verifyOnBoat(process.argv.slice(3), resolve(import.meta.dir, '..'));
   if (typeof boat === 'number') process.exit(boat);
   boatUnavailable = boat?.unavailable;
+  // Asked before the slot, inside which every command passes.
+  typeCheckRefused = typeCheckRefusedHere();
   await acquireHeavySlot('test:verify');
 }
 
@@ -131,8 +136,6 @@ const historyCache = resolve(repository, '.agent-logs/verification-history.json'
 const BROWSER_KINDS: ReadonlySet<TestGroup['kind']> = new Set(['golden', 'audit', 'canary']);
 /** Browser workers share one application server and one local stack; beyond eight the server, not the groups, is the bottleneck. */
 const MAX_JOBS = 8;
-/** A Boat machine's 8 cores and 16 GB ran four groups at once as reliably as one, in under half the time. */
-const BOAT_MACHINE_JOBS = '4';
 /** A warm local Realtime tenant confirms a database subscription well under this; a slower answer gets one restart. */
 const REALTIME_HEALTHY_MS = 5_000;
 const reportSchema = z.object({
@@ -215,7 +218,7 @@ function parseArguments(): {
       .parse(
         values['--jobs'] ??
           process.env.WERKFLOW_VERIFY_JOBS ??
-          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : '1'),
+          (process.env.WERKFLOW_BOAT_MACHINE === '1' ? BOAT_MACHINE_JOBS : 1),
       ),
     mode: z.enum(['change', 'release']).parse(values['--mode'] ?? 'change'),
     target: z.enum(['local', 'cloud']).parse(values['--target'] ?? 'local'),
@@ -509,6 +512,8 @@ async function main(): Promise<void> {
   if (boatUnavailable !== undefined)
     for (const line of unavailableNotice(boatUnavailable, [...heldBack], process.argv.slice(3)))
       console.log(`[verify] ${line}`);
+  if (typeCheckRefused && planning.some(({ group, reusable }) => group.id === TYPE_CHECK_GROUP && !reusable))
+    console.log(`[verify] ${TYPE_CHECK_GROUP} is recorded as blocked. ${typeCheckRefused}`);
   // The breaker and the archive guard refuse in run mode and only warn in plan mode, so the plan still lists what a focused run must prove.
   const refusals = [
     options.mode === 'release'
@@ -708,6 +713,7 @@ async function main(): Promise<void> {
             // A browser group may run again once anything in the tree changed since its failure; the cheap groups compare their own inputs.
             const blocked =
               (heldBack.has(entry.group.id) ? heldBackReason : undefined) ??
+              (entry.group.id === TYPE_CHECK_GROUP ? typeCheckRefused : undefined) ??
               globalBlock ??
               (entry.tier > 0 ? changedTestsFirstBlock(failedFirstTier) : undefined) ??
               (entry.group.kind === 'static'

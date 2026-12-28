@@ -54,7 +54,8 @@ function OfferTableRow({ entry, current, opener, preview }: Preview & { entry: O
             ref={open ? opener : null}
             aria-label={`Vorschau: ${entry.offerNumber} ${entry.title}`}
             aria-pressed={open}
-            className="text-xs text-muted-foreground tabular-nums"
+            // On narrow screens, target the cell because hydration can replace this button mid-press.
+            className="text-xs text-muted-foreground tabular-nums max-2xl:pointer-events-none"
           >
             {entry.offerNumber}
           </PlainButton>
