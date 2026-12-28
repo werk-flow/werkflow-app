@@ -1,3 +1,4 @@
+import { ROUTE_REFRESH_EVENT } from './lifecycle-boundaries';
 import { holdWrite } from './held-write-boundary';
 
 declare global {
@@ -44,6 +45,7 @@ export async function saveMonthNumbers(input: unknown) {
 }
 export async function closeAccountingMonth(input: { month: string }) {
   const error = await holdWrite('close', input);
+  if (error && error !== 'update_failed') window.dispatchEvent(new Event(ROUTE_REFRESH_EVENT));
   if (error) return { success: false, error };
   window.closedMonthId = 'new-export';
   window.monthView = 'list';

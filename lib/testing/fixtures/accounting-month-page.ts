@@ -242,12 +242,21 @@ for (const role of ['admin', 'buero'] as const) {
     success: false,
     error: 'accounting_export_kind_not_supported',
   });
+  const monthPath = '/rechnungen/buchhaltung/' + month;
+  world.revalidations.length = 0;
   answer = { ...ready, fingerprint: 'bc'.repeat(32) };
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'accounting_export_changed' });
   assert.ok(world.rpcCalls.every((c) => c.name === 'preview_accounting_export'));
+  assert.deepEqual(world.revalidations, [monthPath]);
   answer = ready;
+  world.revalidations.length = 0;
+  closeError = { message: 'accounting_export_blocked', code: 'P0001' };
+  assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'accounting_export_blocked' });
+  assert.deepEqual(world.revalidations, [monthPath]);
+  world.revalidations.length = 0;
   closeError = { message: 'connection failure' };
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'update_failed' });
+  assert.deepEqual(world.revalidations, []);
   closeError = { message: 'constraint violation', code: '23514' };
   assert.deepEqual(await closeAccountingMonth(close), { success: false, error: 'close_failed' });
   closeError = null;

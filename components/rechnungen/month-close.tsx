@@ -59,7 +59,6 @@ export function useMonthClose(month: string, read: MonthRead | null, stale: bool
     attempt.settle();
     setPressed(null);
     showBanner({ variant: 'error', message: describeFailure(code, messages, failed) });
-    router.refresh();
   });
   let step: RecordStep | undefined;
   if (shown && typeof shown !== 'string' && !shown.closeBlocker) {

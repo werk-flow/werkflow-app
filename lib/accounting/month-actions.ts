@@ -164,10 +164,12 @@ export async function closeAccountingMonth(
       if (prior.error) throw prior.error;
       return !!prior.data;
     }
+    const monthPath = '/rechnungen/buchhaltung/' + month;
     if (!(await committed())) {
       const { data, error } = await previewForPeriod(actor, period);
       // The first request may have committed between the lookup and this preview.
       if ((!data || data.closeBlocker || data.fingerprint !== fingerprint) && !(await committed())) {
+        revalidatePath(monthPath);
         if (!data) return refusal(error, 'load_failed', 'closeAccountingMonth: preview failed');
         return { success: false, error: data.closeBlocker ?? 'accounting_export_changed' };
       }
@@ -180,6 +182,7 @@ export async function closeAccountingMonth(
       p_shown_fingerprint: fingerprint,
       p_tax_splits: [],
     });
+    if (data || isConfirmedWriteRefusal(error)) revalidatePath(monthPath);
     if (error || !data)
       return refusal(
         error,
@@ -187,7 +190,6 @@ export async function closeAccountingMonth(
         'closeAccountingMonth: close failed',
       );
     revalidatePath('/rechnungen/buchhaltung');
-    revalidatePath('/rechnungen/buchhaltung/' + month);
     return { success: true, month, export_id: uuidSchema.parse(data) };
   } catch (error) {
     logError('closeAccountingMonth: close failed', error);

@@ -50,7 +50,8 @@ export async function previewForPeriod(
   period: { period_from: string; period_to: string },
 ): Promise<{ data: MonthPreview | null; error: { message: string } | null }> {
   const { data, error } = await createSupabaseAdminClient().rpc('preview_accounting_export', {
-    ...actor,
+    p_actor_id: actor.p_actor_id,
+    p_organization_id: actor.p_organization_id,
     p_period_from: period.period_from,
     p_period_to: period.period_to,
     p_tax_splits: [],
