@@ -208,7 +208,11 @@ export function newPhone() {
 }
 
 /** The app on `phone`. Another one on the same phone is a restart: only what was stored is left. */
-export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) {
+export function app(
+  phone = newPhone(),
+  rules: Record<string, AnswerRule> = {},
+  onSettled?: Parameters<typeof createOperations>[0]['onSettled'],
+) {
   const device = createDeviceStore(phone.database.parts);
   const { auth } = scriptedAuth({
     signIn: async (email) => ({
@@ -237,7 +241,10 @@ export function app(phone = newPhone(), rules: Record<string, AnswerRule> = {}) 
       [WORK_ARTIFACT_DRAFT_KIND]: (...answered) => reports.answered(...answered),
       ...rules,
     },
-    onDone: () => void photos.tidy(),
+    onSettled: (operation, answer) => {
+      if (answer.means === 'done') void photos.tidy();
+      onSettled?.(operation, answer);
+    },
   });
   const photos = createPhotos({
     session,

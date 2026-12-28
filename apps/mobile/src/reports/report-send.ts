@@ -61,8 +61,10 @@ export async function maySendOperation(
   operation: StoredOperation,
 ): Promise<boolean> {
   if (operation.kind === DOCUMENT_REGISTER_KIND)
-    return device.useReports((database) => maySendPhoto(database, owner, operation.operationId));
+    return device.useAfterRefusals((database) => maySendPhoto(database, owner, operation.operationId));
   if (operation.kind !== WORK_ARTIFACT_DRAFT_KIND) return true;
   const report = draft.safeParse(operation.payload).data;
-  return !!report && device.useReports((database) => eligible(database, owner, report.artifactId, 'sent'));
+  return (
+    !!report && device.useAfterRefusals((database) => eligible(database, owner, report.artifactId, 'sent'))
+  );
 }

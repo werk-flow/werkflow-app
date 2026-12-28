@@ -93,6 +93,41 @@
           "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
         }
       ]
+    },
+    {
+      "user_version": 6,
+      "structure": [
+        {
+          "sql": "CREATE TABLE day_snapshots (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    snapshot TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_events (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    record TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE time_clocks (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    record TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE work_packs (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    valid_until INTEGER NOT NULL,\n    saved_at INTEGER NOT NULL,\n    day_version TEXT NOT NULL,\n    pack TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id, job_id)\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE operations (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    kind TEXT NOT NULL,\n    captured_at TEXT NOT NULL,\n    payload TEXT NOT NULL,\n    state TEXT NOT NULL,\n    answer TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photo_cleanup (source TEXT PRIMARY KEY) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE photos (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    document_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    file_name TEXT NOT NULL,\n    content_type TEXT NOT NULL,\n    size_bytes INTEGER NOT NULL,\n    taken_at TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  , report_id TEXT, link_id TEXT) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE reports (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    report_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    job_id TEXT NOT NULL,\n    form TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT,\n    since TEXT NOT NULL,\n    changed_at TEXT NOT NULL\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_bookings (\n    position INTEGER PRIMARY KEY AUTOINCREMENT,\n    operation_id TEXT NOT NULL UNIQUE,\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    line_id TEXT NOT NULL,\n    booking TEXT NOT NULL,\n    state TEXT NOT NULL,\n    reason TEXT\n  ) STRICT"
+        },
+        {
+          "sql": "CREATE TABLE material_recent (\n    user_id TEXT NOT NULL,\n    organization_id TEXT NOT NULL,\n    saved_at INTEGER NOT NULL,\n    articles TEXT NOT NULL,\n    PRIMARY KEY (user_id, organization_id)\n  ) STRICT"
+        }
+      ]
     }
   ],
   "records": [
@@ -3166,6 +3201,297 @@
           "reason": null,
           "since": "2026-12-23T11:00:00.000Z",
           "changed_at": "2026-12-23T11:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "day_snapshots": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "valid_until": 1798066800000,
+          "snapshot": {
+            "version": "1",
+            "berlinDate": "2026-12-23",
+            "validUntil": "2026-12-23T23:00:00.000Z",
+            "userId": "a0000000-0000-4000-8000-000000000001",
+            "organizationId": "10000000-0000-4000-8000-000000000001",
+            "assignments": [
+              {
+                "jobId": "c0000000-0000-4000-8000-000000000001",
+                "jobNumber": null,
+                "title": "Heizung warten",
+                "requestedOutcome": null,
+                "plannedWorkingMinutes": null,
+                "visits": [
+                  {
+                    "startAt": null,
+                    "endAt": null
+                  }
+                ],
+                "customerName": null,
+                "customerPhone": null,
+                "siteName": null,
+                "siteAddress": null,
+                "accessNotes": null,
+                "contactName": null,
+                "contactRole": null,
+                "contactPhone": null,
+                "project": {
+                  "name": "Neubau",
+                  "projectNumber": "PRJ-1"
+                },
+                "instructions": [
+                  {
+                    "id": "d0000000-0000-4000-8000-000000000001",
+                    "content": "Filter wechseln",
+                    "groupLabel": null,
+                    "notes": null,
+                    "required": true,
+                    "done": false
+                  }
+                ]
+              }
+            ],
+            "confirmedAt": "2026-12-23T07:30:00.000Z",
+            "refusedJobs": []
+          }
+        }
+      ],
+      "time_events": [],
+      "time_clocks": [],
+      "work_packs": [],
+      "operations": [
+        {
+          "position": 1,
+          "operation_id": "e3000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "material.booking",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "action": "take",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "lineId": "e4000000-0000-4000-8000-000000000001",
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "newLine": true,
+            "locationId": "e1000000-0000-4000-8000-000000000001",
+            "quantity": 2.5,
+            "note": "Für den Keller"
+          },
+          "state": "waiting",
+          "answer": null
+        },
+        {
+          "position": 4,
+          "operation_id": "e3000000-0000-4000-8000-000000000006",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "kind": "material.booking",
+          "captured_at": "2026-12-23T11:05:00.000Z",
+          "payload": {
+            "action": "take",
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "lineId": "e4000000-0000-4000-8000-000000000006",
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "newLine": true,
+            "locationId": "e1000000-0000-4000-8000-000000000001",
+            "quantity": 2.5,
+            "note": null
+          },
+          "state": "waiting",
+          "answer": null
+        }
+      ],
+      "photo_cleanup": [],
+      "photos": [],
+      "reports": [],
+      "material_bookings": [
+        {
+          "position": 1,
+          "operation_id": "e3000000-0000-4000-8000-000000000001",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": true,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": "Für den Keller",
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "waiting",
+          "reason": null
+        },
+        {
+          "position": 2,
+          "operation_id": "e3000000-0000-4000-8000-000000000002",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "use",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": null,
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "held",
+          "reason": null
+        },
+        {
+          "position": 3,
+          "operation_id": "e3000000-0000-4000-8000-000000000003",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000001",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "return",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "held",
+          "reason": null
+        },
+        {
+          "position": 4,
+          "operation_id": "e3000000-0000-4000-8000-000000000004",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000004",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "recorded",
+          "reason": null
+        },
+        {
+          "position": 5,
+          "operation_id": "e3000000-0000-4000-8000-000000000005",
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000005",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": false,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "refused",
+          "reason": "office_changed"
+        },
+        {
+          "position": 6,
+          "operation_id": "e3000000-0000-4000-8000-000000000006",
+          "user_id": "b0000000-0000-4000-8000-000000000002",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "line_id": "e4000000-0000-4000-8000-000000000006",
+          "booking": {
+            "jobId": "c0000000-0000-4000-8000-000000000001",
+            "jobLabel": "AUF-42 · Heizung prüfen",
+            "action": "take",
+            "newLine": true,
+            "itemId": "e2000000-0000-4000-8000-000000000001",
+            "name": "Dichtung",
+            "unit": "piece",
+            "quantity": 2.5,
+            "location": {
+              "id": "e1000000-0000-4000-8000-000000000001",
+              "name": "Hauptlager"
+            },
+            "note": null,
+            "capturedAt": "2026-12-23T11:05:00.000Z"
+          },
+          "state": "waiting",
+          "reason": null
+        }
+      ],
+      "material_recent": [
+        {
+          "user_id": "a0000000-0000-4000-8000-000000000001",
+          "organization_id": "10000000-0000-4000-8000-000000000001",
+          "saved_at": 1798023900000,
+          "articles": [
+            {
+              "id": "e2000000-0000-4000-8000-000000000001",
+              "itemType": "material",
+              "name": "Dichtung",
+              "unit": "piece",
+              "internalSku": "DI-1",
+              "manufacturer": "Musterwerk",
+              "primaryBarcode": "4000000000006",
+              "categoryName": "Dichtungen",
+              "availableQuantity": 12.5,
+              "stockByLocation": [
+                {
+                  "locationId": "e1000000-0000-4000-8000-000000000001",
+                  "locationName": "Hauptlager",
+                  "quantityOnHand": 12.5
+                }
+              ]
+            },
+            {
+              "id": "e2000000-0000-4000-8000-000000000002",
+              "itemType": "material",
+              "name": "Rohr",
+              "unit": "meter",
+              "internalSku": null,
+              "manufacturer": null,
+              "primaryBarcode": null,
+              "categoryName": null,
+              "availableQuantity": 0,
+              "stockByLocation": []
+            }
+          ]
         }
       ]
     }

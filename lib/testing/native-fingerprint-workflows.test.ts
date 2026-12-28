@@ -116,3 +116,11 @@ test('a rerun replaces its own artifact, so one result is left', () => {
 test('a rollback cannot run the pre-report photo sender against held report photos', async () => {
   expect(await extraSources()).toContainEqual({ type: 'contents', id: 'reportPhotoStore', contents: '1' });
 });
+
+test('a rollback cannot send a take without releasing the material bookings it holds', async () => {
+  expect(await extraSources()).toContainEqual({
+    type: 'contents',
+    id: 'materialBookingStore',
+    contents: '1',
+  });
+});

@@ -1375,6 +1375,22 @@ test('a stored pack that expires during the read never reaches a subscriber', as
   expect(packs.documentAccess(ONE)).toBeUndefined();
 });
 
+test('a pack that expires during reconciliation leaves a failed load without document access', async () => {
+  const { signIn, packs, store } = app();
+  await signIn();
+  const save = store.save;
+  store.save = async (...args) => {
+    const saved = await save(...args);
+    jest.setSystemTime(MIDNIGHT);
+    return saved;
+  };
+  store.read = async () => null;
+  packs.watch(ONE);
+  await rest();
+  expect(packs.state(ONE)).toMatchObject({ pack: null, loading: false, noAnswer: 'failed' });
+  expect(packs.documentAccess(ONE)).toBeUndefined();
+});
+
 test('a refusal cancels an earlier background pack without cancelling the next access check', async () => {
   const { server, day, packs, store, signIn } = app();
   const waiting = Promise.withResolvers<FieldWorkPack>();

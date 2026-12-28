@@ -54,15 +54,15 @@ export function createOperations({
   client,
   store,
   rules,
-  onDone,
+  onSettled,
 }: {
   session: AppSession;
   client: Pick<ReturnType<typeof createFieldSyncClient>, 'request' | 'checkAccess'>;
   store: OperationStore;
   /** By kind. Without one, a done operation goes and every other one stays. */
   rules: Readonly<Record<string, AnswerRule>>;
-  /** Hears that the server has an operation, after the phone's store knows it. */
-  onDone: () => void;
+  /** Only after the answer or its recovery has committed. */
+  onSettled: (operation: StoredOperation, answer: OperationAnswer) => void;
 }) {
   /** Sends one operation. Answers whether the next one may still get through. */
   async function sendOne(binding: Binding, owner: Owner, operation: StoredOperation): Promise<boolean> {
@@ -93,8 +93,9 @@ export function createOperations({
     const [verdict] = answer.kind === 'ok' ? answer.value.results : [{ operationId, ...answer.verdict }];
     if (verdict?.operationId?.toLowerCase() !== operationId.toLowerCase()) return true;
     const settled = answerOf(verdict, answer.kind === 'ok' ? 200 : answer.status);
-    await store.settle(owner, operation, settled, rules[kind]);
-    if (settled.means === 'done') onDone();
+    await store.settle(owner, operation, settled, rules[kind], () => {
+      if (settled.means !== 'waiting' && session.isLive(binding)) onSettled(operation, settled);
+    });
     if (settled.code !== 'unauthenticated' && settled.code !== 'organization_mismatch') return true;
     // The server took the session for somebody else's, or its organization is another one by now.
     void client.checkAccess();

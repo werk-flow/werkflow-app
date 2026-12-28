@@ -366,7 +366,9 @@ test('a report with a photo arrives once, and the flow can count it', async () =
       [DOCUMENT_REGISTER_KIND]: registrationAnswered,
       [WORK_ARTIFACT_DRAFT_KIND]: (...answer) => reports.answered(...answer),
     },
-    onDone: () => void photos.tidy(),
+    onSettled: (_, answer) => {
+      if (answer.means === 'done') void photos.tidy();
+    },
   });
   const photos = createPhotos({
     session,
