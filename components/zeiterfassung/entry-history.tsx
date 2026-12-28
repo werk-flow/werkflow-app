@@ -1,5 +1,10 @@
 'use client';
 
+import { Plus } from 'lucide-react';
+import { InlinePending } from '@/components/ui/inline-pending';
+import { Button } from '@/components/ui/button';
+import { ListPagination } from '@/components/shared/list-pagination';
+import { LIST_PAGE_SIZE, lastListPage } from '@/lib/ui/list-pagination';
 import { StatusPill } from '@/components/ui/badge';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,7 +29,13 @@ import { TimeCorrectionDialog } from './time-correction-dialog';
 import { useClosedTimePeriods } from './use-closed-time-periods';
 import type { MemberListEntry } from '@/lib/members/profile-name';
 import { EntryHistoryFilters } from './entry-history-filters';
-import { EntryHistoryHeaderRow, EntryHistorySkeleton } from './entry-history-skeleton';
+import {
+  ADD_TIME,
+  HISTORY_TITLE,
+  HistoryFrame,
+  EntryHistoryHeaderRow,
+  EntryHistorySkeleton,
+} from './entry-history-skeleton';
 import { DirectEntryChanges } from './direct-entry-changes';
 import { getEntryHistoryDisplayName, getEntryTypeLabel } from './entry-history-labels';
 import { historyRange, useHistoryFilters } from './entry-history-range';
@@ -159,24 +170,31 @@ function officeAction(entry: EntryWithProfile, intervals: OfficeRowsProps['inter
 /* Mobile cards */
 function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
-    <div className="space-y-2 md:hidden">
+    <div className="divide-y md:hidden">
       {entries.map((entry) => (
         <ListRow
           key={entry.id}
-          className="block space-y-2"
+          variant="result"
+          className="space-y-1 text-action wrap-anywhere"
           data-time-entry={entry.id}
           data-time-entry-status={entry.status}
         >
-          <div className="flex items-center justify-between">
-            <span className="font-medium">{getEntryTypeLabel(entry)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-semibold">{getEntryTypeLabel(entry)}</span>
             <StatusPill domain="timeEntry" state={entry.status} size="sm">
               {TIME_ENTRY_STATUS_LABELS[entry.status]}
             </StatusPill>
           </div>
-          <p className="text-sm font-medium">{getEntryHistoryDisplayName(entry)}</p>
-          <p className="text-sm text-muted-foreground">{formatBerlinDateTime(entry.timestamp)}</p>
-          {entry.isManual && (
-            <span className="inline-block rounded-sm bg-muted px-1.5 py-0.5 text-xs">Manuell</span>
+          <p>{getEntryHistoryDisplayName(entry)}</p>
+          <p className="text-muted-foreground">
+            <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.timestamp)}</span>
+            {entry.isManual && ' · Manuell'}
+          </p>
+          {entry.reviewedAt && (
+            <p className="text-muted-foreground">
+              Bearbeitet am{' '}
+              <span className="tabular-nums whitespace-nowrap">{formatBerlinDateTime(entry.reviewedAt)}</span>
+            </p>
           )}
           <EntryHistoryRowAction {...officeAction(entry, intervals)} {...actionProps} />
         </ListRow>
@@ -189,24 +207,36 @@ function EntryHistoryCards({ entries, intervals, ...actionProps }: OfficeRowsPro
 function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsProps) {
   return (
     <div className="hidden md:block">
-      <Table>
+      <Table list>
         <TableHeader>
           <EntryHistoryHeaderRow />
         </TableHeader>
         <TableBody>
           {entries.map((entry) => (
             <TableRow key={entry.id} data-time-entry={entry.id} data-time-entry-status={entry.status}>
-              <TableCell className="font-medium">{getEntryHistoryDisplayName(entry)}</TableCell>
+              <TableCell className="max-w-[200px] font-semibold wrap-anywhere">
+                {getEntryHistoryDisplayName(entry)}
+              </TableCell>
               <TableCell>{getEntryTypeLabel(entry)}</TableCell>
-              <TableCell>{formatBerlinDateTime(entry.timestamp)}</TableCell>
+              <TableCell>
+                <span className="tabular-nums whitespace-nowrap">
+                  {formatBerlinDateTime(entry.timestamp)}
+                </span>
+              </TableCell>
               <TableCell>
                 <StatusPill domain="timeEntry" state={entry.status} size="sm">
                   {TIME_ENTRY_STATUS_LABELS[entry.status]}
                 </StatusPill>
               </TableCell>
-              <TableCell>{entry.isManual ? 'Ja' : 'Nein'}</TableCell>
+              <TableCell>{entry.isManual ? 'Ja' : null}</TableCell>
               <TableCell className="text-muted-foreground">
-                {entry.reviewedAt ? formatBerlinDateTime(entry.reviewedAt) : '-'}
+                {entry.reviewedAt ? (
+                  <span className="tabular-nums whitespace-nowrap">
+                    {formatBerlinDateTime(entry.reviewedAt)}
+                  </span>
+                ) : (
+                  '–'
+                )}
               </TableCell>
               <EntryHistoryActionCell {...officeAction(entry, intervals)} {...actionProps} />
             </TableRow>
@@ -220,27 +250,25 @@ function EntryHistoryTable({ entries, intervals, ...actionProps }: OfficeRowsPro
 /** Why „Korrigieren“ is missing on the rows of a closed month. */
 function ClosedMonthNote() {
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="text-action text-muted-foreground">
       Einträge in abgeschlossenen Monaten lassen sich nicht korrigieren. Ein Admin muss die Periode zuerst
       wieder öffnen.
     </p>
   );
 }
 
-/** The found entries: their count, the closed-month note, and the cards or the table. */
-function EntryHistoryResults(props: OfficeRowsProps) {
-  return (
-    <>
-      <p className="text-sm text-muted-foreground">
-        {props.entries.length} {props.entries.length === 1 ? 'Eintrag' : 'Einträge'} gefunden
-      </p>
-      {props.entries.some((entry) => isEntryInClosedPeriod(entry, props.closedPeriods)) && (
-        <ClosedMonthNote />
-      )}
-      <EntryHistoryCards {...props} />
-      <EntryHistoryTable {...props} />
-    </>
-  );
+/** A day can cross a page boundary. Keep its heading with each slice of its activities. */
+function activityPage(days: EntryHistoryData['days'], offset: number) {
+  let start = 0;
+  const page = [];
+  for (const day of days) {
+    const from = Math.max(0, offset - start);
+    const intervals = day.intervals.slice(from, offset + LIST_PAGE_SIZE - start);
+    if (intervals.length) page.push({ ...day, intervals });
+    start += day.intervals.length;
+    if (start >= offset + LIST_PAGE_SIZE) break;
+  }
+  return page;
 }
 
 type EntryHistoryFoundProps = Omit<EntryHistoryRowsProps, 'entries'> & {
@@ -252,8 +280,11 @@ type EntryHistoryFoundProps = Omit<EntryHistoryRowsProps, 'entries'> & {
 
 /** The found time in the viewer's layout, or that the range holds none. */
 function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: EntryHistoryFoundProps) {
+  const [selected, setPage] = useState(1);
   const { entries, intervals, days, jobLabels } = data;
-  if (layout === 'entries' ? entries.length === 0 : days.length === 0) {
+  const office = layout === 'entries';
+  const total = office ? entries.length : days.reduce((sum, day) => sum + day.intervals.length, 0);
+  if (!total)
     return (
       <EmptyState
         title="Keine Einträge gefunden"
@@ -261,18 +292,40 @@ function EntryHistoryFound({ layout, data, onResetFilters, ...actionProps }: Ent
         onReset={onResetFilters}
       />
     );
-  }
-  if (layout === 'entries')
-    return <EntryHistoryResults entries={entries} intervals={intervals} {...actionProps} />;
-  const inClosedMonth = days.some((day) =>
-    day.intervals.some((interval) =>
-      isEntryInClosedPeriod(intervalAnchor(interval), actionProps.closedPeriods),
-    ),
-  );
+  const page = Math.min(selected, lastListPage(total));
+  const offset = (page - 1) * LIST_PAGE_SIZE;
+  const inClosedMonth = office
+    ? entries.some((entry) => isEntryInClosedPeriod(entry, actionProps.closedPeriods))
+    : days.some((day) =>
+        day.intervals.some((interval) =>
+          isEntryInClosedPeriod(intervalAnchor(interval), actionProps.closedPeriods),
+        ),
+      );
+  const rows = { entries: entries.slice(offset, offset + LIST_PAGE_SIZE), intervals, ...actionProps };
   return (
     <>
+      {office && (
+        <p className="text-action text-muted-foreground">
+          {total} {total === 1 ? 'Eintrag' : 'Einträge'} gefunden
+        </p>
+      )}
       {inClosedMonth && <ClosedMonthNote />}
-      <EntryHistoryActivities days={days} intervals={intervals} jobLabels={jobLabels} {...actionProps} />
+      {office ? (
+        <>
+          <EntryHistoryCards {...rows} />
+          <EntryHistoryTable {...rows} />
+        </>
+      ) : (
+        <EntryHistoryActivities
+          days={activityPage(days, offset)}
+          intervals={intervals}
+          jobLabels={jobLabels}
+          {...actionProps}
+        />
+      )}
+      {total > LIST_PAGE_SIZE && (
+        <ListPagination page={page} total={total} onPageChange={setPage} label={HISTORY_TITLE} />
+      )}
     </>
   );
 }
@@ -394,20 +447,21 @@ export function EntryHistory({
   const latestEntry = correction && view.data?.entries.find((row) => historyBoundaryId(row) === correctionId);
 
   return (
-    <section className="space-y-4" aria-labelledby="entry-history-heading">
-      <h2 id="entry-history-heading" className="font-semibold">
-        Zeiteinträge
-      </h2>
-      {/* Filters */}
-      <EntryHistoryFilters
-        {...filters}
-        members={members}
-        onRefresh={view.replace}
-        hydrated={hydrated}
-        onAddTime={addsTimeHere ? () => setCorrection(null) : undefined}
-        isSettlingNewEntry={settling.isBusy(NEW_ENTRY_ID)}
-      />
-
+    <HistoryFrame
+      action={
+        addsTimeHere && (
+          <div className="flex items-center gap-2">
+            <InlinePending active={settling.isBusy(NEW_ENTRY_ID)} />
+            <Button variant="outline" size="sm" disabled={!hydrated} onClick={() => setCorrection(null)}>
+              <Plus aria-hidden />
+              {ADD_TIME}
+            </Button>
+          </div>
+        )
+      }
+      filters={<EntryHistoryFilters {...filters} members={members} onRefresh={view.replace} />}
+    >
+      <ErrorText>{withdrawError}</ErrorText>
       <EntryHistoryRegion
         layout={layout}
         hasRange={hasRange}
@@ -421,7 +475,6 @@ export function EntryHistory({
         currentUserId={currentUserId}
         withdraw={withdraw}
       />
-      <ErrorText>{withdrawError}</ErrorText>
       {correction !== undefined ? (
         <TimeCorrectionDialog
           key={correctionId}
@@ -438,6 +491,6 @@ export function EntryHistory({
           onSubmitted={() => void settling.run(correctionId, view.refresh)}
         />
       ) : null}
-    </section>
+    </HistoryFrame>
   );
 }

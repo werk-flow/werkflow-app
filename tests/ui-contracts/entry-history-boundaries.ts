@@ -6,6 +6,9 @@ type RefreshChange = 'pending' | 'removed' | 'earlier';
 
 declare global {
   interface Window {
+    longHistory?: boolean;
+    holdHistory?: boolean;
+    releaseHistory: () => void;
     finishHistoryRefresh: (change: RefreshChange) => void;
   }
 }
@@ -111,6 +114,22 @@ export async function readInBackground(kind: string, input: { status?: string })
       return { success: true, events: [repeatedHour, employeeEdit, deletion, edit, decision] };
     }
     case 'time-entries': {
+      if (window.holdHistory)
+        await new Promise<void>((resolve) => {
+          window.releaseHistory = resolve;
+        });
+      if (input.status === 'rejected') return { success: true, entries: [] };
+      if (window.longHistory) {
+        const entries = Array.from({ length: 51 }, (_, index) => {
+          const time = (minute: number) =>
+            '0' + (5 + Math.floor(minute / 60)) + ':' + String(minute % 60).padStart(2, '0');
+          return [
+            applied('in' + index, 'clock_in', time(index * 2), 'work'),
+            applied('out' + index, 'clock_out', time(index * 2 + 1), 'work'),
+          ];
+        }).flat();
+        return { success: true, entries };
+      }
       const finalBreak = fixture === 'entry-history-final-break';
       const lastKind = finalBreak ? 'break' : 'work';
       const entries = [

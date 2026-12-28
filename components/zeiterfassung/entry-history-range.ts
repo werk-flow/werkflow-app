@@ -39,16 +39,21 @@ export function historyRange(dateFrom: Date, dateTo: Date): { from: string; to: 
 export function useHistoryFilters() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [memberFilter, setMemberFilter] = useState<string>('all');
-  const [dateFrom, setDateFrom] = useState<Date | undefined>(defaultFrom);
-  const [dateTo, setDateTo] = useState<Date | undefined>(defaultTo);
+  const [initial, setInitial] = useState(defaultDates);
+  const [dateFrom, setDateFrom] = useState(initial.from);
+  const [dateTo, setDateTo] = useState(initial.to);
   /** Back to every status, every person and the default range: the last 30 days and the next 14. */
   function resetFilters(): void {
     setStatusFilter('all');
     setMemberFilter('all');
-    setDateFrom(defaultFrom());
-    setDateTo(defaultTo());
+    const dates = defaultDates();
+    setInitial(dates);
+    setDateFrom(dates.from);
+    setDateTo(dates.to);
   }
   return {
+    initialFrom: initial.from,
+    initialTo: initial.to,
     statusFilter,
     setStatusFilter,
     memberFilter,
@@ -61,10 +66,10 @@ export function useHistoryFilters() {
   };
 }
 
-function defaultFrom(): Date | undefined {
-  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), -30));
-}
-
-function defaultTo(): Date | undefined {
-  return parseIsoLocalDate(addLocalDays(getBusinessTodayIso(), 14));
+function defaultDates() {
+  const today = getBusinessTodayIso();
+  return {
+    from: parseIsoLocalDate(addLocalDays(today, -30)),
+    to: parseIsoLocalDate(addLocalDays(today, 14)),
+  };
 }
