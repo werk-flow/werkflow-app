@@ -1,3 +1,4 @@
+import { ComparisonRecord } from './foundation-comparison';
 import { ListExample } from './foundation-list';
 import { FoundationSelection } from './foundation-selection';
 import { FoundationEntryForm, FoundationForm, FormReadFixture } from './foundation-form';
@@ -165,11 +166,13 @@ import {
 } from './invoice-editor-boundaries';
 import { InvoiceReleaseContractFixture } from './invoice-release-boundaries';
 import { InvoiceRecordContractFixture, recordExampleOf } from './invoice-record-boundaries';
+import { TimeSettingsContractFixture } from './time-settings-boundaries';
 import { AuthUrlContractFixture, isAuthUrlFixture } from './auth-url-boundaries';
 import { PersonnelSettingsContractFixture } from './personnel-settings-boundaries';
 import { MaintenanceBillingContractFixture } from './maintenance-billing-boundaries';
 import { MaintenanceDialogContractFixture } from './maintenance-dialog-boundaries';
 import { MaintenanceSettingsContractFixture } from './maintenance-settings-boundaries';
+import { ProfileSettingsContractFixture } from './profile-settings-boundaries';
 import { ServiceReportDeliveryContractFixture } from './service-report-delivery-boundaries';
 import { OfferDeliveryContractFixture } from './offer-delivery-boundaries';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -937,6 +940,8 @@ createRoot(root).render(
     <DriftFixture />
   ) : window.uiContractFixture === 'drift-layouts' ? (
     <DriftLayoutFixture />
+  ) : window.uiContractFixture === 'comparison' ? (
+    <ComparisonRecord />
   ) : window.uiContractFixture === 'interaction-registry' ? (
     <InteractionRegistryFixture />
   ) : window.uiContractFixture === 'list-drafts' ? (
@@ -981,6 +986,8 @@ createRoot(root).render(
     <InvoiceRecordContractFixture />
   ) : window.uiContractFixture === 'invoice-settings' ? (
     <InvoiceSettingsContractFixture />
+  ) : window.uiContractFixture === 'time-settings' ? (
+    <TimeSettingsContractFixture />
   ) : window.uiContractFixture === 'personnel-settings' ? (
     <PersonnelSettingsContractFixture />
   ) : window.uiContractFixture === 'invoice-deliveries-issued' ? (
@@ -1002,6 +1009,8 @@ createRoot(root).render(
     <MaintenanceDialogContractFixture />
   ) : window.uiContractFixture === 'maintenance-settings' ? (
     <MaintenanceSettingsContractFixture />
+  ) : window.uiContractFixture === 'profile-settings' ? (
+    <ProfileSettingsContractFixture />
   ) : window.uiContractFixture === 'service-report-delivery' ? (
     <ServiceReportDeliveryContractFixture />
   ) : window.uiContractFixture === 'offer-delivery' ? (

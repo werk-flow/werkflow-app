@@ -68,6 +68,11 @@ export const TAP_NOT_SAVED =
 export const NEEDS_REVIEW =
   'Diese Erfassung kannst du nur im Browser prüfen und beenden. Danach stempelst du hier wieder.';
 export const OPEN_ON_WEB = 'Im Browser öffnen';
+export const RETURN_TO_SETTLE =
+  'Wähle nach der nächsten Anmeldung wieder diese Organisation aus und öffne die Uhr, um die Zeiten zu klären.';
+export const RETURN_TO_ORGANIZATION = 'wenn du dich hier wieder anmeldest und diese Organisation auswählst';
+export const LOST_ACCESS =
+  'Für eine Organisation, auf die du keinen Zugriff mehr hast, warten noch Zeiten. Kläre sie mit dem Büro dieser Organisation.';
 export const WEB_OPEN_FAILED =
   'Du kannst die Zeiterfassung gerade nicht im Browser öffnen. Versuche es erneut.';
 /** New words, for every screen: a stop must not wait until somebody opens the clock. */
@@ -78,8 +83,10 @@ export const UNSENT_TITLE = 'Noch nicht übertragen';
 export const SEND_NOW = 'Jetzt senden';
 export const SEND_AGAIN = 'Erneut senden';
 export const DELETE = 'Löschen';
+/** The server can require an update while the end question is open. */
+export const END_AFTER_UPDATE =
+  'Die Erfassung konnte nicht beendet werden. Aktualisiere zuerst die App und beende dann die Erfassung.';
 export const CHANGE_PENDING = 'Wird bearbeitet';
-/** New words: the phone has no form for it yet (werk-flow/werkflow-planning#702). */
 export const CORRECT_ON_WEB = 'Zeitkorrektur im Browser beantragen';
 export const STORAGE_FAILED = 'Der Speicher deines Geräts hat nicht geantwortet. Bitte versuche es erneut.';
 

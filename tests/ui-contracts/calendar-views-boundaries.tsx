@@ -594,8 +594,13 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   );
 }
 
-/** The day after Erik Lindner's exit: he has no row, and two shared visits still name him. */
-const dayLeaverJobs = [
+/** After Erik Lindner's exit, shared visits still name him beside their other status marks. */
+const dayLeaverJobs: CalendarJob[] = [
+  {
+    ...visit('Entfallener Termin', 'o-cancelled', '2026-09-08', '11:00', ['r1'], ['worker']),
+    occurrenceStatus: 'cancelled',
+  },
+  visit('Frühe Kontrolle', 'o-early', '2026-09-08', '07:00', ['r-erik', 'r1'], ['worker-erik', 'worker']),
   visit(
     'Heizung zu zweit am Tag',
     'o-day-shared',
@@ -646,6 +651,7 @@ function dayBoard(withLeaver: boolean): CalendarBoardContext {
 
 export function CalendarDayContractFixture(): React.JSX.Element {
   const [phone, setPhone] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const [withLeaver, setWithLeaver] = useState(false);
   const shortEntries: TimeEntry[] = [0, 2].map((minute, index) => {
     const timestamp = `2026-09-08T05:0${minute}:00.000Z`;
@@ -705,8 +711,8 @@ export function CalendarDayContractFixture(): React.JSX.Element {
               phone={phone}
               date={weekAnchor}
               todayIso="2026-09-08"
-              zoom={1}
-              onZoomChange={() => {}}
+              zoom={zoom}
+              onZoomChange={setZoom}
               entries={entries}
               jobs={jobs}
               members={members}
@@ -905,6 +911,14 @@ function employeeBoard(date: string): CalendarBoardContext {
     days: board.days.slice(0, 1).map((day) => {
       if (date === '2026-12-19')
         return { ...day, targetMinutes: 0, baseTargetMinutes: 0, reason: 'no_work_day' };
+      if (date === '2026-12-26')
+        return {
+          ...day,
+          targetMinutes: 0,
+          reason: 'holiday',
+          label: '2. Weihnachtstag',
+          absence: { type: 'vacation', portion: 'full' },
+        };
       if (date === '2026-12-25')
         return { ...day, targetMinutes: 0, reason: 'holiday', label: '1. Weihnachtstag' };
       return day;
@@ -914,6 +928,9 @@ function employeeBoard(date: string): CalendarBoardContext {
 
 export function CalendarDayLoadingFixture(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const dayScroller = useCallback(() => innerRef.current, []);
+  const [office, setOffice] = useState(false);
   const phone = usePhoneQuery();
   const [now] = useState(Date.now);
   const today = formatBerlinLocalDate(new Date(now));
@@ -921,17 +938,20 @@ export function CalendarDayLoadingFixture(): React.JSX.Element {
   return (
     <Providers now={now}>
       <h1>Tagesansicht</h1>
+      <button type="button" onClick={() => setOffice(true)}>
+        Büro
+      </button>
       <button type="button" onClick={() => setLoading(false)}>
         Einträge zeigen
       </button>
       <ViewHarness jobs={[]} board={employeeBoard(today)} needed={getCalendarFetchRange(date, 'day')}>
-        {({ board, mutations, actions, scroller }) => (
+        {({ board, mutations, actions }) => (
           <main className="flex h-full flex-col">
             <CalendarPage embedded={false}>
               <CalendarColumn>
-                <div className="flex-1 overflow-hidden">
+                <div ref={innerRef} className="flex-1 overflow-auto">
                   {loading ? (
-                    <KalenderContentSkeleton view="day" isAdminOrManager={false} />
+                    <KalenderContentSkeleton view="day" isAdminOrManager={office} />
                   ) : (
                     <WithBoardAbsences board={board}>
                       <DayView
@@ -947,14 +967,14 @@ export function CalendarDayLoadingFixture(): React.JSX.Element {
                         holidays={{ ...holidays, holidayRegion: 'NW' }}
                         organizationSettings={settings}
                         currentUserId="worker"
-                        currentUserRole="employee"
+                        currentUserRole={office ? 'buero' : 'employee'}
                         changeRequestMap={{}}
                         mutations={mutations}
-                        actions={{ ...actions, isManager: false }}
+                        actions={{ ...actions, isManager: office }}
                         parkingContexts={new Map()}
                         onParkedContextMissing={() => {}}
                         onSessionClick={() => {}}
-                        verticalScroller={scroller}
+                        verticalScroller={dayScroller}
                         onResetFilters={() => {}}
                       />
                     </WithBoardAbsences>

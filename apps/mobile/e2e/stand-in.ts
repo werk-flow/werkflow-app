@@ -6,9 +6,10 @@ import { FORBIDDEN, UNAVAILABLE, UPDATE_REQUIRED, type FieldSyncVerdict } from '
 import { FIELD_SYNC_TODAY_PATH, fieldSyncTodaySchema } from '@werkflow/contracts/today';
 import { z } from '@werkflow/contracts/zod';
 import { createStandInClock } from './stand-in-clock';
+import { OWN_TIME_PATH, standInOwnTime } from './stand-in-own-time';
 
 // The server of the device flows: Supabase Auth's sign-in, refresh and sign-out, and field sync's reads
-// of the person, their day and their clock, and its record of their time, as far as the app asks them. Only the `test` app knows it
+// of the person, their day, their clock and their own time, and its record of their time, as far as the app asks them. Only the `test` app knows it
 // (src/variant.ts). It holds made-up people, one for each answer a flow needs, and keeps their sessions in memory.
 // Usage: bun apps/mobile/e2e/stand-in.ts
 
@@ -33,6 +34,7 @@ type Refusal = { status: number; verdict: FieldSyncVerdict };
 
 const UNAUTHENTICATED: Refusal = { status: 401, verdict: { outcome: 'retry', code: 'unauthenticated' } };
 
+const HAS_OWN_TIME = 'zeiten';
 const ANSWERS: Record<string, Answers> = {
   /** Everything works. */
   monteur: () => 'person',
@@ -50,6 +52,8 @@ const ANSWERS: Record<string, Answers> = {
   zweibetriebe: ({ connected }) => (connected ? 'person' : 'cut'),
   /** Something in front of the server sends the app elsewhere, once. */
   umleitung: ({ asked }) => (asked === 1 ? 'redirect' : 'person'),
+  /** Has recorded time and a Zeitkonto. Everybody else has none. Without signal while the flow says so. */
+  [HAS_OWN_TIME]: ({ connected }) => (connected ? 'person' : 'cut'),
 };
 /** This person's sign-in reaches no server. */
 const OFFLINE = 'offline';
@@ -61,15 +65,19 @@ const nameOf = (email: string): string => email.split('@')[0] ?? '';
 const HAUSTECHNIK = '10000000-0000-4000-8000-000000000001';
 const BAEDER = '20000000-0000-4000-8000-000000000002';
 /** Who has jobs today, and in which organization. Everybody else has none. */
-const JOBS_OF: Record<string, string> = { funkloch: HAUSTECHNIK, zweibetriebe: HAUSTECHNIK };
+const JOBS_OF: Record<string, string> = {
+  funkloch: HAUSTECHNIK,
+  zweibetriebe: HAUSTECHNIK,
+  [HAS_OWN_TIME]: HAUSTECHNIK,
+};
 
 /** A customer of the day the phone stores. e2e/stored-file.ts looks for the name in the phone's files. */
 export const STORED_CUSTOMER = 'Familie Musterhuber-Beispiel';
-/** Two jobs with three visits. */
+/** Two jobs with three visits. Only the first has an address and a number, so only it leads to the maps and the phone. */
 const JOBS = [
-  { title: 'Heizung warten', hours: [7, 13] },
-  { title: 'Waschbecken tauschen', hours: [10] },
-].map(({ title, hours }, index) => ({
+  { title: 'Heizung warten', hours: [7, 13], phone: '030 23125 012', address: 'Ahornweg 7, 34117 Kassel' },
+  { title: 'Waschbecken tauschen', hours: [10], phone: null, address: null },
+].map(({ title, hours, phone, address }, index) => ({
   jobId: `c0000000-0000-4000-8000-00000000000${index + 1}`,
   jobNumber: `AUF-2026-${index + 1}`,
   title,
@@ -80,9 +88,9 @@ const JOBS = [
     endAt: new Date(Date.UTC(2026, 11, 23, hour + 1)).toISOString(),
   })),
   customerName: STORED_CUSTOMER,
-  customerPhone: null,
+  customerPhone: phone,
   siteName: null,
-  siteAddress: null,
+  siteAddress: address,
   accessNotes: null,
   contactName: null,
   contactRole: null,
@@ -125,6 +133,7 @@ const FIELD_SYNC_PATHS: readonly string[] = [
   FIELD_SYNC_TODAY_PATH,
   FIELD_SYNC_CLOCK_PATH,
   FIELD_SYNC_OPERATIONS_PATH,
+  OWN_TIME_PATH,
 ];
 
 const signInSchema = z.object({ email: z.string(), password: z.string() });
@@ -235,6 +244,13 @@ export async function startStandIn(port = STAND_IN_PORT, elsewherePort = ELSEWHE
             ? clock.read({ userId, organizationId })
             : clock.take(await bodyOf(request), refuses),
         );
+      }
+      if (path === OWN_TIME_PATH) {
+        const { userId, organizationId } = meOf(session.name, organization);
+        const jobs = JOBS.map(({ jobId: id, jobNumber, title }) => ({ id, jobNumber, title }));
+        const own = session.name === HAS_OWN_TIME ? jobs : null;
+        const { searchParams } = new URL(request.url ?? '/', 'http://localhost');
+        return json(response, 200, standInOwnTime({ userId, organizationId }, searchParams, own));
       }
       return json(response, 200, (path === FIELD_SYNC_ME_PATH ? meOf : dayOf)(session.name, organization));
     }

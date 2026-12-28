@@ -1,10 +1,7 @@
-Einstellungen
+Profil
 Profil
 Konto & Sicherheit
 Aufträge & Projekte
-Profil
-Persönliche Angaben, die appweit als Anzeigename verwendet werden.
-Persönliche Einstellungen
 Profilbild
 Lade ein Bild hoch und passe den Ausschnitt vor dem Speichern genau so an, wie es später in der App erscheinen soll.
 KS
@@ -12,6 +9,13 @@ Unterstützt werden gängige Bildformate bis 5 MB. Vor dem Speichern kannst du d
 Profilbild hochladen
 Anzeigename
 Diese Angaben erscheinen in der Sidebar und an weiteren Stellen der App als dein Name.
+Vorname
+*
+Pflichtfeld
+Nachname
+*
+Pflichtfeld
+Profil speichern
 Heute
 Kalender
 Aufgaben

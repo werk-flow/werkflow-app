@@ -7,6 +7,7 @@ import { createContext, memo, use, useLayoutEffect, useMemo, useRef, type ReactE
 
 import { AreaNav, isCurrentArea, type AreaNavItem } from '@/components/shared/area-nav';
 import { PRESS_FEEDBACK_CLASS } from '@/components/ui/press-feedback';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { cn } from '@/lib/utils';
 
 // Apart from AreaNav: every page that prefetches an area with tabs would load the grouped list.
@@ -118,8 +119,9 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     mounted.pathname = pathname;
     mounted.strip = strip.current;
     focusDestination(destination === pathname ? destination : null);
-    const links = strip.current?.querySelector('a')?.parentElement;
+    const box = strip.current;
     return () => {
+      const links = box?.querySelector('a')?.parentElement;
       leftStrip = links ? { pathname, scroll: links.scrollLeft, focused: focusedControl() } : null;
       mounted.pathname = null;
       // A loading screen's title goes with it: the page that replaces it in this commit takes the focus.
@@ -131,6 +133,9 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
       });
     };
   }, [pathname, inFrame]);
+  // The column replaces the strip there. Each page brings its own strip, so its hidden links and button would
+  // be built again on every change of page.
+  const hasColumn = useMediaQuery('(min-width: 64rem)');
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   // A role update can insert links before a current link that was already mounted.
   useLayoutEffect(() => {
@@ -142,20 +147,21 @@ export function SettingsNav({ groups, ariaLabel }: GroupedNav): ReactElement {
     if (focused === PICKER) focusPicker();
     restored?.focus({ preventScroll: true });
     return keepInStrip(link, leftStrip?.pathname === pathname, restored);
-  }, [pathname, items]);
+  }, [pathname, items, hasColumn]);
   return (
     // The picker centers on the strip, whose height follows the role. Its target may overhang the strip,
     // so the outer row keeps it below the page tools.
     <div className="flex min-h-11 items-end lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div ref={strip} className="min-w-0 flex-1" onClickCapture={() => (destination = null)}>
-          <AreaNav items={items} ariaLabel={ariaLabel} />
+          {!hasColumn && <AreaNav items={items} ariaLabel={ariaLabel} />}
         </div>
-        {picker ?? (
-          <span className={AREA_PICKER_CLASS}>
-            <ChevronDown className="size-4" />
-          </span>
-        )}
+        {!hasColumn &&
+          (picker ?? (
+            <span className={AREA_PICKER_CLASS}>
+              <ChevronDown className="size-4" />
+            </span>
+          ))}
       </div>
     </div>
   );
@@ -167,7 +173,7 @@ export function SettingsNavColumn(props: GroupedNav) {
       aria-label={props.ariaLabel}
       className="relative hidden w-56 shrink-0 border-r lg:flex lg:flex-col"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-4 md:pt-7 2xl:pt-8">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 py-4 md:pt-7 2xl:pt-8">
         <SettingsNavGroups groups={props.groups} />
       </div>
       {/* Reserve the last two lines for the focused link's description. */}
@@ -184,7 +190,9 @@ export function SettingsNavGroups({ groups, select }: Pick<GroupedNav, 'groups'>
     <div className="space-y-3">
       {groups.map((group) => (
         <nav key={group.label} aria-label={group.label}>
-          <p className="mb-1 px-2 text-xs font-medium text-muted-foreground">{group.label}</p>
+          <p className={cn('mb-1 text-xs font-medium text-muted-foreground', select ? 'px-2' : 'px-1')}>
+            {group.label}
+          </p>
           {group.items.map((item) => (
             <GroupLink key={item.href} item={item} active={isCurrentArea(pathname, item)} select={select} />
           ))}
@@ -215,8 +223,8 @@ const GroupLink = memo(function GroupLink({
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) select?.(item.href);
       }}
       className={cn(
-        'group flex gap-2 rounded-md px-2 text-sm font-medium wrap-anywhere focus-control',
-        select ? 'min-h-11 items-start py-2' : 'min-h-9 items-center py-1',
+        'group flex rounded-md text-sm font-medium wrap-anywhere focus-control',
+        select ? 'min-h-11 items-start gap-2 p-2' : 'min-h-9 items-center gap-1.5 py-1 pl-1',
         PRESS_FEEDBACK_CLASS,
         active
           ? 'bg-accent text-accent-foreground'
