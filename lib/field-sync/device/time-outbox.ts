@@ -81,8 +81,8 @@ export function retryFirstTimeEvent(holder: OutboxHolder): ReturnType<typeof cha
 /**
  * Deletes exactly the events `operationIds` names: the ones the person was shown when they chose to
  * delete them, or the ones the correction they filed covers. An event kept after the question stays.
- * When the chain's first event leaves, the new first event goes on from `resume`, the clock the
- * server confirmed; unknown, it expects no open session, and a wrong guess ends as a conflict.
+ * The new first event uses the chain's last answer if it came after the read behind `resume`
+ * or there was no read (`readAt` is null).
  * `mustStay` is asked inside the transaction, at the moment the events would leave; true keeps them all.
  */
 export function removeTimeEvents(
@@ -90,9 +90,10 @@ export function removeTimeEvents(
   operationIds: readonly string[],
   resume: LiveClockState | null,
   reason: RemovalReason,
+  readAt: Date | null,
   mustStay: (current: TimeOutbox) => boolean = () => false,
 ): ReturnType<typeof changeTimeOutbox> {
   return changeTimeOutbox(holder, (current) =>
-    mustStay(current) ? null : outboxWithoutEvents(current, holder, operationIds, resume, reason),
+    mustStay(current) ? null : outboxWithoutEvents(current, holder, operationIds, resume, reason, readAt),
   );
 }

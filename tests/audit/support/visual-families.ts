@@ -394,8 +394,7 @@ export const APP_FAMILIES: readonly AppFamily[] = [
     role: 'admin',
     covers: ['/service/faelle/[caseNumber]'],
     route: (details) => `/service/faelle/${details.caseNumber}`,
-    heading: SERVICE_AREA_HEADER.title,
-    title: VISUAL_NAMES.serviceCase,
+    heading: VISUAL_NAMES.serviceCase,
   },
   {
     id: 'service-anlagen',
