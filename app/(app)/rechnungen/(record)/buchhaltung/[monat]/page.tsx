@@ -12,7 +12,7 @@ import { resolvePageMembership } from '@/lib/org/page-context';
 import { HandoverRecord } from '@/components/rechnungen/handover-record';
 import { HandoverPageSkeleton } from '@/components/rechnungen/handover-skeleton';
 import { readAccountingHandover } from '@/lib/accounting/handover-read';
-import { uuidSchema } from '@/lib/validation/uuid';
+import { isUuid } from '@/lib/validation/uuid';
 
 type BatchTarget = { organizationId: string; month: string; exportId: string };
 async function AccountingHandoverContent({ organizationId, month, exportId }: BatchTarget) {
@@ -49,18 +49,14 @@ export default async function AccountingMonthPage({
   if (!endedAccountingMonth(monat, getBusinessTodayIso())) notFound();
   const stapel = (await searchParams)?.stapel;
   if (stapel !== undefined) {
-    const id = uuidSchema.safeParse(stapel);
-    if (!id.success) notFound();
+    if (typeof stapel !== 'string' || !isUuid(stapel)) notFound();
+    const exportId = stapel.toLowerCase();
     return (
       <Suspense
-        key={id.data}
+        key={exportId}
         fallback={<HandoverPageSkeleton title={formatBerlin(monat + '-01', 'monthYear')} />}
       >
-        <AccountingHandoverContent
-          organizationId={membership.orgId}
-          month={monat}
-          exportId={id.data.toLowerCase()}
-        />
+        <AccountingHandoverContent organizationId={membership.orgId} month={monat} exportId={exportId} />
       </Suspense>
     );
   }

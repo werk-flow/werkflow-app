@@ -1,4 +1,4 @@
-import { handoverRejectionOpener } from './accounting';
+import { prepareAccountingHandover } from '../accounting-handover-fixture';
 import { pressKey } from '../../../golden/support/steps/interaction';
 import { offerDuplicate, uploadLayer } from '../invoice-steps';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -563,7 +563,14 @@ export const COMMERCIAL_OPENERS = {
     trigger: (context) => offerDecisionButton(context, 'angenommen', 'In Arbeit übernehmen'),
     layer: (page) => page.getByRole('dialog', { name: 'In Arbeit übernehmen', exact: true }),
   },
-  'commercial.handover-reject': handoverRejectionOpener,
+  'commercial.handover-reject': {
+    trigger: async ({ page, world }) => {
+      const id = await prepareAccountingHandover(world);
+      await page.goto('/rechnungen/buchhaltung/2025-11?stapel=' + id);
+      return page.getByRole('main').getByRole('button', { name: 'Abgelehnt', exact: true });
+    },
+    layer: (page) => page.getByRole('dialog', { name: 'Als abgelehnt eintragen' }),
+  },
   'commercial.incoming-duplicate': {
     trigger: ({ page }) => offerDuplicate(page),
     layer: (page) => page.getByRole('dialog', { name: 'Rechnung trotzdem aufnehmen?' }),

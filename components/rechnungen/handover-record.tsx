@@ -160,6 +160,7 @@ export function HandoverRecord({
       'employee_records',
       'personnel_access_lifecycles',
       'personnel_onboarding_requirements',
+      'profile_signals',
     ],
   });
   const { shown, stale } = useGroupRead(result, month);

@@ -1,41 +1,40 @@
 import { execFileSync } from 'node:child_process';
-import { uuidSchema } from '../../../../lib/validation/uuid';
-import { requireEnv } from '../../../golden/support/env';
-import { invoiceDeliverySeed, parseDeliverySeed } from '../invoice-delivery-fixtures';
-import { surfaceFixture } from '../surface-fixtures';
-import type { DialogOpener } from '../dialog-opener';
+import { uuidSchema } from '../../../lib/validation/uuid';
+import { requireEnv } from '../../golden/support/env';
+import { invoiceDeliverySeed, parseDeliverySeed } from './invoice-delivery-fixtures';
+import { surfaceFixture } from './surface-fixtures';
+import type { TestWorld } from '../../golden/support/world';
 
 // Closed months cannot be created through the browser yet. Give the local audit world one saved
 // copy of its synthetic invoice, with the same id on each visit to the dialog.
-export const handoverRejectionOpener: DialogOpener = {
-  trigger: async ({ page, world }) => {
-    const host = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).hostname;
-    if (host !== '127.0.0.1' && host !== 'localhost')
-      throw new Error('The saved handover fixture needs the local stack.');
-    const seed = invoiceDeliverySeed(world, 'fresh');
-    const { id } = parseDeliverySeed(await surfaceFixture(world, seed.name, seed.create));
-    execFileSync(
-      'docker',
-      [
-        'exec',
-        '-i',
-        'supabase_db_werkflow-app',
-        'psql',
-        '-U',
-        'postgres',
-        '-d',
-        'postgres',
-        '-v',
-        'ON_ERROR_STOP=1',
-        '-v',
-        `org=${uuidSchema.parse(world.orgId)}`,
-        '-v',
-        `actor=${uuidSchema.parse(world.users.admin.id)}`,
-        '-v',
-        `invoice=${uuidSchema.parse(id)}`,
-      ],
-      {
-        input: `
+export async function prepareAccountingHandover(world: TestWorld): Promise<string> {
+  const host = new URL(requireEnv('NEXT_PUBLIC_SUPABASE_URL')).hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost')
+    throw new Error('The saved handover fixture needs the local stack.');
+  const seed = invoiceDeliverySeed(world, 'fresh');
+  const { id } = parseDeliverySeed(await surfaceFixture(world, seed.name, seed.create));
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      'supabase_db_werkflow-app',
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-v',
+      `org=${uuidSchema.parse(world.orgId)}`,
+      '-v',
+      `actor=${uuidSchema.parse(world.users.admin.id)}`,
+      '-v',
+      `invoice=${uuidSchema.parse(id)}`,
+    ],
+    {
+      input: `
   begin;
   insert into public.accounting_mapping_versions(organization_id,version,chart,adviser_number,client_number,account_length,
     fiscal_year_start_month,reversal_style,customer_invoices_from,created_by)
@@ -55,10 +54,7 @@ export const handoverRejectionOpener: DialogOpener = {
   insert into public.accounting_export_events(organization_id,export_id,state,actor_id)
   values(:'org',:'invoice','draft',:'actor'),(:'org',:'invoice','handed_over',:'actor') on conflict do nothing;
   commit;`,
-      },
-    );
-    await page.goto('/rechnungen/buchhaltung/2025-11?stapel=' + id);
-    return page.getByRole('main').getByRole('button', { name: 'Abgelehnt', exact: true });
-  },
-  layer: (page) => page.getByRole('dialog', { name: 'Als abgelehnt eintragen' }),
-};
+    },
+  );
+  return id;
+}
