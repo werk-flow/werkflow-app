@@ -31,7 +31,8 @@ import {
 import { useUnifiedAuftraegeProjectEntry } from './use-unified-auftraege-project-entry';
 
 type PreviewRow = {
-  onPreview?: ((id: string) => void) | undefined;
+  /** Returns false while the pane is hidden: the row then opens its page. */
+  onPreview?: ((id: string) => boolean) | undefined;
   previewLink?: Ref<HTMLAnchorElement> | undefined;
 };
 
@@ -51,7 +52,9 @@ const JobTableRow = memo(
         onFocusCapture={(event) => {
           if (!cellProps.previewLink && event.target.matches('a:focus-visible')) onPreview?.(job.id);
         }}
-        onClick={() => (onPreview ? onPreview(job.id) : router.push(detailHref))}
+        onClick={() => {
+          if (!onPreview?.(job.id)) router.push(detailHref);
+        }}
         {...rowIntentPrefetch(() => router.prefetch(detailHref))}
       >
         <UnifiedAuftraegeJobRowCells job={job} project={project} detailHref={detailHref} {...cellProps} />
@@ -273,7 +276,9 @@ const ProjectRow = memo(
           isSettling={rowFeedback.settlingIds.has(project.id)}
           previewLink={previewLink}
           onPreview={onPreview}
-          onOpen={() => (onPreview ? onPreview(project.id) : router.push(projectHref))}
+          onOpen={() => {
+            if (!onPreview?.(project.id)) router.push(projectHref);
+          }}
           columns={columns}
           onPrefetch={() => router.prefetch(projectHref)}
           clientName={clientName}

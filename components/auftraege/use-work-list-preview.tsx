@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
-import { useKeptRow } from '@/components/shared/list-preview';
+import { lazy, Suspense } from 'react';
+import { useRowPreview } from '@/components/shared/list-preview';
 import { ListPreviewSkeleton } from '@/components/shared/list-result-frame';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { UnifiedListEntry } from '@/lib/jobs/unified-list';
@@ -18,32 +18,21 @@ export function useWorkListPreview(
   clientMap: Record<string, string>,
   scope: string,
 ) {
+  // The shared preview starts open until the page hydrates; waiting for the width keeps its code off phones.
   const wide = useMediaQuery('(min-width: 96rem)');
-  const { current, choose } = useKeptRow(entries, entryId, scope);
-  const [closed, setClosed] = useState(false);
-  const link = useRef<HTMLAnchorElement>(null);
-  const open = useCallback(
-    (id: string) => {
-      choose(id);
-      setClosed(false);
-    },
-    [choose],
+  const { current, opener, preview, close } = useRowPreview<UnifiedListEntry, HTMLAnchorElement>(
+    entries,
+    entryId,
+    scope,
   );
-  const selected = wide && !closed ? current : undefined;
+  const selected = wide ? current : undefined;
   return {
-    onPreview: wide && entries.length ? open : undefined,
+    onPreview: wide && entries.length ? preview : undefined,
     selectedId: selected && entryId(selected),
-    link,
+    link: opener,
     detail: selected ? (
       <Suspense fallback={<ListPreviewSkeleton />}>
-        <Preview
-          entry={selected}
-          clientMap={clientMap}
-          onClose={() => {
-            link.current?.focus({ preventScroll: true });
-            setClosed(true);
-          }}
-        />
+        <Preview entry={selected} clientMap={clientMap} onClose={close} />
       </Suspense>
     ) : undefined,
   };
