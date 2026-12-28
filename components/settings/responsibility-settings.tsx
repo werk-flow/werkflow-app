@@ -9,7 +9,7 @@ import {
 import {
   delegationsEmpty,
   personnelGroups,
-  personnelRows,
+  personnelRuleRows,
   RULE_ACTIONS,
   ruleFrame,
   RULES_LEAD,
@@ -83,7 +83,7 @@ function currentHolders(people: ResponsibilityPerson[], holders: EffectiveRespon
         Aktuell ist keine aktive Person verfügbar. Bitte prüfe die Verantwortlichkeit.
       </p>
     );
-  return personnelRows(
+  return personnelRuleRows(
     orderByPersonName(holders, people).map((holder) => ({
       id: holder.employeeRecordId,
       title: personName(people, holder.employeeRecordId),

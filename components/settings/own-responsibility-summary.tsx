@@ -1,4 +1,9 @@
-import { NO_OWN, OWN_GROUP, OWN_NOTE, personnelRows } from '@/components/settings/personnel-settings-parts';
+import {
+  NO_OWN,
+  OWN_GROUP,
+  OWN_NOTE,
+  personnelRuleRows,
+} from '@/components/settings/personnel-settings-parts';
 import {
   DELEGATION_LABELS,
   holderSourceLabel,
@@ -72,7 +77,7 @@ export function ownResponsibilitySummary(data?: ResponsibilitySettingsData) {
     <Section
       title={OWN_GROUP.title}
       note={OWN_NOTE}
-      state={{ kind: 'ready', content: personnelRows(rows, !data) }}
+      state={{ kind: 'ready', content: personnelRuleRows(rows, !data) }}
     />
   );
 }

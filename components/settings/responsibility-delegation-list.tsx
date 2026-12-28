@@ -1,6 +1,6 @@
 'use client';
 
-import { personnelRows } from '@/components/settings/personnel-settings-parts';
+import { personnelRuleRows } from '@/components/settings/personnel-settings-parts';
 import {
   DELEGATION_LABELS,
   ERROR_MESSAGES,
@@ -55,7 +55,7 @@ export function DelegationList({
     });
   };
 
-  return personnelRows(
+  return personnelRuleRows(
     delegations.map((delegation) => {
       const state = delegationWindowState(delegation, data.businessDate);
       const action = state === 'planned' ? PLANNED_ACTION : state === 'active' ? ACTIVE_ACTION : null;

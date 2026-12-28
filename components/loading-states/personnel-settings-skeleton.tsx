@@ -11,7 +11,7 @@ import {
   OWN_GROUP,
   personnelGroups,
   PersonnelPage,
-  personnelRows,
+  personnelRuleRows,
   RULE_ACTIONS,
   ruleFrame,
   RULES_LEAD,
@@ -34,7 +34,7 @@ const OWN_EMPTY = (
     }}
   />
 );
-const HOLDERS = personnelRows(
+const HOLDERS = personnelRuleRows(
   ['admin', 'buero'].map((id) => ({ id, title: '', lines: ['Standard: Admin'] })),
   true,
 );

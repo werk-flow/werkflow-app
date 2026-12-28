@@ -2,7 +2,11 @@
 
 import { useState } from 'react';
 
-import { noTemplates, personnelRows, TEMPLATES_GROUP } from '@/components/settings/personnel-settings-parts';
+import {
+  noTemplates,
+  personnelRuleRows,
+  TEMPLATES_GROUP,
+} from '@/components/settings/personnel-settings-parts';
 import { SettingsCheckboxRow } from '@/components/settings/settings-checkbox-row';
 import { DialogLayout } from '@/components/shared/dialog-layout';
 import { FormPair } from '@/components/shared/form-pair';
@@ -234,7 +238,7 @@ function templatesState(
   if (templates.length === 0) return { kind: 'empty', empty: { ...noTemplates(isAdmin), size: 'compact' } };
   return {
     kind: 'ready',
-    content: personnelRows(
+    content: personnelRuleRows(
       templates.map((template) => ({
         id: template.id,
         title: template.name,

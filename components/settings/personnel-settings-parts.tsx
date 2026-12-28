@@ -113,7 +113,7 @@ type PersonnelRow = {
 };
 
 /** Divided rows without a box. A name wraps. */
-export function personnelRows(rows: readonly PersonnelRow[], loading = false) {
+export function personnelRuleRows(rows: readonly PersonnelRow[], loading = false) {
   return (
     <ul className="divide-y wrap-anywhere">
       {rows.map(({ id, title, status, lines, action }) => (
