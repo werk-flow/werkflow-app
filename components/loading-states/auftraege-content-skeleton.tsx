@@ -26,7 +26,7 @@ export function AuftraegeContentSkeleton({
   const assigned = activeOrg && !office;
   return (
     <ActiveJobListFrame
-      figures={assigned ? <WorkListFigures figures={null} /> : undefined}
+      figures={assigned ? <WorkListFigures loading /> : undefined}
       jump={assigned && <ParkedJump count={0} />}
       detail={assigned ? <ListPreviewSkeleton /> : undefined}
       refresh={<IconButtonSkeleton />}

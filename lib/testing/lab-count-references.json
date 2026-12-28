@@ -3450,9 +3450,23 @@
               },
               "runKeys": ["2026-12-25T173147091Z-92e229"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 6402,
+                "tolerance": 201
+              },
+              "to": {
+                "reference": 4237,
+                "tolerance": 201
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 6402,
+          "reference": 4237,
           "tolerance": 201
         }
       },
@@ -5046,9 +5060,23 @@
               },
               "runKeys": ["2026-12-26T214442494Z-ce5b23"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 651,
+                "tolerance": 15
+              },
+              "to": {
+                "reference": 623,
+                "tolerance": 15
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 651,
+          "reference": 623,
           "tolerance": 15
         }
       },
@@ -5530,9 +5558,23 @@
               },
               "runKeys": ["2026-12-25T173147091Z-92e229"],
               "reason": null
+            },
+            {
+              "kind": "ratchet",
+              "target": "componentRenders",
+              "from": {
+                "reference": 3080,
+                "tolerance": 101
+              },
+              "to": {
+                "reference": 1953,
+                "tolerance": 101
+              },
+              "runKeys": ["2026-12-28T232814770Z-7d86b8"],
+              "reason": null
             }
           ],
-          "reference": 3080,
+          "reference": 1953,
           "tolerance": 101
         }
       },

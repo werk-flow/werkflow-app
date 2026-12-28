@@ -1,4 +1,7 @@
+'use client';
+
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StatusFamily } from '@/components/auftraege/status-classes';
@@ -14,12 +17,27 @@ type Figure = {
   value: number | string;
   family?: StatusFamily;
   detail?: ReactNode;
-  /** `warm` loads a destination in another area on the person's intent instead of when the figure shows. */
-  action?: { label: string } & ({ href: string; warm?: () => void } | { onClick: () => void });
+  /** `onIntent` loads a destination in another area on the person's intent instead of when the figure shows. */
+  action?: { label: string } & ({ href: string; onIntent?: true } | { onClick: () => void });
 };
 
 const CELL =
   'flex min-w-0 flex-1 flex-col items-start bg-panel px-3.5 py-3 text-left text-action leading-normal md:px-4 wrap-anywhere';
+
+/** Holds the router alone: `useRouter` draws its component again on every navigation. */
+function IntentLink({ href, className, children }: { href: string; className: string; children: ReactNode }) {
+  const router = useRouter();
+  return (
+    <Link
+      className={className}
+      href={href}
+      prefetch={false}
+      {...rowIntentPrefetch(() => router.prefetch(href))}
+    >
+      {children}
+    </Link>
+  );
+}
 
 function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; wide: boolean }) {
   const cell = cn(CELL, wide && 'col-span-2');
@@ -55,15 +73,15 @@ function FigureCell({ item, loading, wide }: { item: Figure; loading: boolean; w
     </>
   );
   if (!action) return <div className={cell}>{content}</div>;
-  return 'href' in action ? (
-    <Link
-      className={plainButtonClassName(cell, 'surface')}
-      href={action.href}
-      {...(action.warm && { prefetch: false, ...rowIntentPrefetch(action.warm) })}
-    >
-      {content}
-    </Link>
-  ) : (
+  if ('href' in action) {
+    const FigureLink = action.onIntent ? IntentLink : Link;
+    return (
+      <FigureLink className={plainButtonClassName(cell, 'surface')} href={action.href}>
+        {content}
+      </FigureLink>
+    );
+  }
+  return (
     <PlainButton focusAppearance="surface" className={cell} onClick={action.onClick}>
       {content}
     </PlainButton>

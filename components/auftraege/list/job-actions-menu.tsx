@@ -73,9 +73,9 @@ function useJobActionsMenuState({ job, onJobDeleted, onDeleteRequested }: JobDel
   const router = useRouter();
   const stale = useContext(StaleWorkList) !== null;
   const displayTitle = getJobDisplayTitle(job);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  // Mount the form only for a row someone edits. Keep it mounted after closing
-  // so its exit animation and focus return can finish.
+  // Mount a dialog only for a row someone deletes or edits: a closed one per row costs every list
+  // refresh. Keep it mounted after closing so its exit animation and focus return can finish.
+  const [showDeleteDialog, setShowDeleteDialog] = useState<boolean>();
   const [showEditDialog, setShowEditDialog] = useState<boolean>();
   const { run: runDelete, isPending: isDeleting } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
@@ -219,15 +219,17 @@ export function JobActionsMenu({
         />
       )}
 
-      <DeleteJobDialog
-        jobName={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
-        open={showDeleteDialog}
-        stale={stale}
-        isDeleting={isDeleting}
-        error={error}
-        onOpenChange={handleDeleteDialogOpenChange}
-        onDelete={() => void handleDelete()}
-      />
+      {showDeleteDialog !== undefined && (
+        <DeleteJobDialog
+          jobName={`${job.jobNumber ? `${job.jobNumber} – ` : ''}${displayTitle}`}
+          open={showDeleteDialog}
+          stale={stale}
+          isDeleting={isDeleting}
+          error={error}
+          onOpenChange={handleDeleteDialogOpenChange}
+          onDelete={() => void handleDelete()}
+        />
+      )}
 
       {showEditDialog !== undefined && (
         <lazyEditJobDialog.Dialog
