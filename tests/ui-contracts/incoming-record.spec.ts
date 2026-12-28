@@ -105,30 +105,40 @@ for (const width of [375, 1280])
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await startSkeletonGeometry(page);
     const ready = await readSkeletonGeometry(page);
+    const historyRow = page
+      .getByRole('main')
+      .locator('[data-pattern-region="history"] [data-slot="list-row"]');
+    const columns = await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns);
     await displayRecord(page, 'loading');
     await expect(page.getByRole('main').locator('[data-slot="skeleton"]')).not.toHaveCount(0);
     const loading = await readSkeletonGeometry(page);
     await stopSkeletonGeometry(page);
+    expect(await historyRow.evaluate((row) => getComputedStyle(row).gridTemplateColumns)).toBe(columns);
     expect(
       frameBreaches(loading, ready),
       JSON.stringify({ loading: loading.parts, ready: ready.parts }),
     ).toEqual([]);
   });
 
-test('a proposed supplier stays a proposal and matching tax rates show separate bases', async ({ page }) => {
-  await mountRecord(page, 1280, 'proposal');
-  const main = page.getByRole('main');
-  await expect(main.getByText('Lieferant vorgeschlagen', { exact: true })).toBeVisible();
-  await expect(main.getByText('Lieferant vorgeschlagen nach Zuordnung durch Kim Meyer')).toBeVisible();
-  await expect(main.getByText('Handel Nord GmbH')).toBeVisible();
-  await expect(main.getByText('123/456/78901')).toBeVisible();
-  await expect(main.getByText(/Bestellnummer AB-31.*USt. Z 0 %/)).toBeVisible();
-  await expect(main.getByText('Netto Z 0 %')).toBeVisible();
-  await expect(main.getByText('Netto E 0 %')).toBeVisible();
-  await expect(main.getByText('1.000,00 €')).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
-  await expect(main.locator('iframe')).toHaveCount(0);
-});
+for (const width of [375, 1280])
+  test('a supplier proposal and distinct tax categories at the same rate at ' + width, async ({ page }) => {
+    await mountRecord(page, width, 'proposal');
+    const main = page.getByRole('main');
+    await expect(main.getByText('Lieferant vorgeschlagen', { exact: true })).toBeVisible();
+    await expect(main.getByText('Lieferant vorgeschlagen nach Zuordnung durch Kim Meyer')).toBeVisible();
+    await expect(main.getByText('Handel Nord GmbH')).toBeVisible();
+    await expect(main.getByText('123/456/78901')).toBeVisible();
+    const facts = main.locator('[data-pattern-region="facts"]');
+    const lines = main.locator('[data-pattern-region="side"]');
+    await expect(lines.getByText(/Bestellnummer AB-31.*Nullsteuersatz \(0\s%\)/)).toBeVisible();
+    for (const label of ['Nullsteuersatz (0 %)', 'steuerfrei (0 %)']) {
+      await expect(facts.getByText('Netto · ' + label, { exact: true })).toBeVisible();
+      await expect(facts.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(main.getByText('1.000,00 €')).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Herunterladen' })).toBeVisible();
+    await expect(main.locator('iframe')).toHaveCount(0);
+  });
 
 test('a failed image transfer after signing can be retried', async ({ page }) => {
   const url = 'http://localhost/contract.pdf';

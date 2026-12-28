@@ -9,16 +9,17 @@ import {
 import { field, installPageWorld, refusal, renderTree } from '@/lib/testing/fixtures/page-render';
 
 import { ublDocument } from '@/lib/testing/fixtures/supplier-ubl';
+
+const foreignInvoiceDocument = '4abcdef0-0000-4000-8000-000000000002';
+const document = {
+  deleted_at: null,
+  display_name: 'Beleg.xml',
+  mime_type: 'application/xml',
+};
 const world = await installPageWorld({
   documents: [
-    {
-      id: CALLER_ID,
-      organization_id: ORGANIZATION_A,
-      deleted_at: null,
-      display_name: 'Beleg.xml',
-      mime_type: 'application/xml',
-      storage_path: 'own',
-    },
+    { ...document, id: CALLER_ID, organization_id: ORGANIZATION_A, storage_path: 'own' },
+    { ...document, id: foreignInvoiceDocument, organization_id: ORGANIZATION_B, storage_path: 'foreign' },
   ],
 });
 const signed: string[] = [];
@@ -55,7 +56,7 @@ for (const sign of [getDocumentSignedUrl, getDocumentViewSignedUrl]) {
   signInAs(world, 'employee');
   assert.equal((await sign(CALLER_ID)).success, false);
   signInAs(world, 'admin');
-  assert.equal((await sign(ORGANIZATION_B)).success, false);
+  assert.equal((await sign(foreignInvoiceDocument)).success, false);
   assert.equal(signed.length, 0);
 }
 const own = {

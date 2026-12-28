@@ -93,7 +93,11 @@ export function IncomingRecordSkeleton() {
             title: 'Verlauf',
             state: {
               ...state,
-              skeleton: <RecordRow loading kind="dated" date="" time="…" title="" status={null} />,
+              skeleton: (
+                <RecordRow loading kind="history" date="" time="…">
+                  {null}
+                </RecordRow>
+              ),
             },
           },
         ],

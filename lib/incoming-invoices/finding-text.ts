@@ -1,5 +1,5 @@
-import { formatEuroCents } from '@/lib/document-rendering/format';
-import type { InvoiceFinding, RuleCheck, SupplierInvoiceValues } from './model';
+import { formatEuroCents, formatTaxRate } from '@/lib/document-rendering/format';
+import type { InvoiceFinding, RuleCheck, SupplierInvoiceLine, SupplierInvoiceValues } from './model';
 import type { InvoiceRecord } from './record-schema';
 
 type Totals = Pick<SupplierInvoiceValues, 'net_cents' | 'tax_cents' | 'gross_cents'>;
@@ -170,4 +170,34 @@ export function invoiceReadingTexts(reading: InvoiceRecord['reading'], values: T
     (rule_check === 'failed' && findings.some((finding) => finding.kind === 'rule'));
   if (!explained) texts.add(checks[rule_check]);
   return [...texts];
+}
+
+// EN 16931 categories can share a rate while describing different tax treatments.
+const invoiceTaxNames = new Map<string, string>([
+  ['S', 'USt.'],
+  ['Z', 'Nullsteuersatz'],
+  ['E', 'steuerfrei'],
+  ['AE', 'Ohne USt. (§ 13b UStG)'],
+  ['K', 'Innergemeinschaftlicher Umsatz'],
+  ['G', 'Ausfuhr'],
+  ['O', 'nicht steuerbar'],
+  ['L', 'Kanarische Inseln (IGIC)'],
+  ['M', 'Ceuta und Melilla (IPSI)'],
+]);
+
+export function invoiceTaxLabel(
+  {
+    tax_category: category,
+    tax_rate_basis_points: basis,
+  }: Pick<SupplierInvoiceLine, 'tax_category' | 'tax_rate_basis_points'>,
+  amount: 'net' | 'tax' = 'tax',
+  row?: number,
+): string {
+  if (category === null && basis === null) return '';
+  const name = invoiceTaxNames.get(category ?? 'S') ?? (row ? 'Steuerzeile ' + row : 'Steuerart unbekannt');
+  const rate = basis === null ? '' : formatTaxRate(basis);
+  if (category === 'S' || category === null)
+    return (amount === 'net' ? 'Netto' : name) + ' ' + (rate || 'ohne Satzangabe');
+  const suffix = basis === 0 ? ' (0\u00a0%)' : rate && ' ' + rate;
+  return (amount === 'net' ? 'Netto · ' : '') + name + suffix;
 }
