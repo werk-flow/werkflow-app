@@ -24,7 +24,14 @@ declare global {
     uiContractInventoryLoading: (loading: boolean) => void;
     uiContractAdjustment: StockDialogState;
     uiContractAnswerInventoryRead: (
-      answer: 'loaded' | 'created' | 'material' | 'failed' | 'other-query-failed',
+      answer:
+        | 'loaded'
+        | 'created'
+        | 'material'
+        | 'planned'
+        | 'planned-empty'
+        | 'failed'
+        | 'other-query-failed',
     ) => void;
   }
 }
@@ -181,10 +188,12 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
     window.uiContractInventoryLoading = setLoading;
     let settle: ((read: OfficeRead) => void) | null = null;
     window.uiContractAnswerInventoryRead = (answer) => {
+      const planned = answer === 'planned' || answer === 'planned-empty';
       const next = {
-        readKey: answer === 'other-query-failed' ? 'planned' : 'all',
-        overview:
-          answer === 'created'
+        readKey: planned ? 'planned' : answer === 'other-query-failed' ? 'planned' : 'all',
+        overview: planned
+          ? plannedOverview(answer === 'planned-empty')
+          : answer === 'created'
             ? createdOverview()
             : answer === 'material'
               ? officeOverview('material')
@@ -192,6 +201,7 @@ export function InventoryRefreshContractFixture(): React.JSX.Element {
                 ? officeOverview()
                 : null,
       };
+      window.uiContractInventoryTab = next.readKey;
       if (settle) settle(next);
       else setRead(next);
       settle = null;
@@ -272,4 +282,26 @@ function createdOverview(): InventoryOverview {
   overview.summary.stockedItems++;
   overview.summary.totalOnHand += item.totalOnHand;
   return overview;
+}
+
+function plannedOverview(empty: boolean): InventoryOverview {
+  const overview = officeOverview();
+  const item: InventoryOverviewItem = {
+    ...listedItem,
+    plannedQuantity: 4.001,
+    shortfallQuantity: 0.001,
+    stockStatus: 'shortfall',
+  };
+  const ids = empty ? [] : [item.id];
+  return {
+    ...overview,
+    page: {
+      ...overview.page,
+      query: inventoryPageQuerySchema.parse({ tab: 'planned' }),
+      ids,
+      total: ids.length,
+    },
+    items: [legacyItem, item],
+    summary: { ...overview.summary, totalItems: 2, plannedItems: ids.length, shortfallItems: ids.length },
+  };
 }
