@@ -24,6 +24,7 @@ function monthRow(row: AccountingMonth, index: number, rows: AccountingMonth[]) 
   const findings = row.state === 'open' ? row.finding_count : null;
   return {
     key: row.state === 'open' ? row.month : row.export_id,
+    href: row.state === 'open' ? `/rechnungen/buchhaltung/${row.month.slice(0, 7)}` : null,
     month: formatBerlin(row.month, 'monthYear'),
     handover: handoverLabel(row, rows[index + 1]?.month === row.month),
     since: row.state === 'open' ? null : formatGermanDate(row.state_at),
@@ -50,6 +51,7 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
         {rows.map((row) => (
           <ListResultRow
             key={row.key}
+            {...(row.href && { link: { href: row.href, prefetch: false } })}
             title={row.month}
             status={row.status}
             meta={
@@ -77,7 +79,15 @@ export function AccountingMonthRows({ months }: { months: AccountingMonth[] }) {
         {rows.map((row) => (
           <TableRow key={row.key}>
             <TableCell identity>
-              <p className="font-semibold">{row.month}</p>
+              <p className="font-semibold">
+                {row.href ? (
+                  <TextLink href={row.href} prefetch={false}>
+                    {row.month}
+                  </TextLink>
+                ) : (
+                  row.month
+                )}
+              </p>
               {row.handover && <p className="text-xs text-muted-foreground">{row.handover}</p>}
               {row.marker}
             </TableCell>

@@ -1,4 +1,5 @@
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
+import { AccountingMonthFixture } from './accounting-month-fixture';
 import { AccountingSettings } from '@/components/settings/accounting-settings';
 import { AccountingSettingsSkeleton } from '@/components/loading-states/accounting-settings-skeleton';
 import { accountingForm, invoiceCases } from '@/lib/settings/accounting';
@@ -359,7 +360,13 @@ export function SidebarFitContractFixture(): ReactElement {
             }}
             serverNavEntries={[aiNavEntry([ORGANIZATION]), automationsNavEntry([ORGANIZATION])]}
           >
-            {window.sidebarSettings ? <SettingsFixture /> : <h1>Komponentenverträge</h1>}
+            {window.monthView ? (
+              <AccountingMonthFixture />
+            ) : window.sidebarSettings ? (
+              <SettingsFixture />
+            ) : (
+              <h1>Komponentenverträge</h1>
+            )}
             {window.sidebarJobsLoading && <AuftraegePageSkeleton />}
             {window.sidebarOtherRole && <SwitchButton />}
           </AppShell>

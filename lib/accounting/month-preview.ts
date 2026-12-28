@@ -61,7 +61,7 @@ type ControlDocument = Pick<
   'kind' | 'source_id' | 'is_reversal' | 'document_date' | 'sum_cents'
 > & { bookings: Line[]; partner: { account_number: string | null } };
 
-export function accountingDocumentKey(doc: Pick<Document, 'kind' | 'source_id' | 'is_reversal'>): string {
+function accountingDocumentKey(doc: Pick<Document, 'kind' | 'source_id' | 'is_reversal'>): string {
   return `${doc.kind}:${doc.source_id}:${doc.is_reversal}`;
 }
 
@@ -184,7 +184,7 @@ function closeBlocker(p: Preview) {
   return null;
 }
 export type MonthPreview = Omit<Preview, 'documents'> & {
-  documents: (Document & { directions: string[] })[];
+  documents: (Document & { key: string; directions: string[] })[];
   closeBlocker: ReturnType<typeof closeBlocker>;
 };
 
@@ -195,7 +195,11 @@ export function parseMonthPreview(answer: unknown): MonthPreview {
   const data = parsed.data;
   return {
     ...data,
-    documents: data.documents.map((doc) => ({ ...doc, directions: bookingDirections(doc) })),
+    documents: data.documents.map((doc) => ({
+      ...doc,
+      key: accountingDocumentKey(doc),
+      directions: bookingDirections(doc),
+    })),
     closeBlocker: closeBlocker(data),
   };
 }

@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { describeFailure } from '@werkflow/copy/action-messages';
 import { useOrganization } from '@/components/organization/organization-context';
 import { canDoOfficeWork } from '@/lib/org/can-do-office-work';
@@ -64,7 +65,7 @@ function Editor({ numbers, header, organizationId, mapping, read }: EditorProps)
   const [version, setVersion] = useState(mapping.version);
   const [last, setLast] = useState(mapping);
   const [error, setError] = useState<string | null>(null);
-  const [disclosureKey, setDisclosureKey] = useState(0);
+  const [disclosureKey, setDisclosureKey] = useAccountTarget(rows.folded);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // A refresh never advances the base of an unsaved draft. An accepted write alone can
   // advance that base while the person is already typing the next change.
@@ -139,4 +140,14 @@ function descriptionOf(mapping: AccountingForm) {
   return mapping.savedAt
     ? `${prompt} Zuletzt gespeichert am ${formatGermanDate(mapping.savedAt)}${author}. Eine Änderung gilt für neue Übergaben, frühere bleiben gleich.`
     : prompt;
+}
+
+function useAccountTarget(folded: number[]) {
+  const target = useSearchParams().get('konto');
+  const index = target && /^\d+$/.test(target) ? Number(target) : -1;
+  const disclosure = useState(() => (folded.includes(index) ? 1 : 0));
+  useEffect(() => {
+    if (index >= 0) focusFirstVisibleInvalid([`row-number-${index}`, `card-number-${index}`]);
+  }, [index]);
+  return disclosure;
 }

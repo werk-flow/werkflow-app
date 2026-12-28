@@ -8,19 +8,21 @@ async function open(
   state: 'empty' | 'saved' | 'failed' | 'loading',
   width = 375,
   role: 'admin' | 'buero' = 'buero',
+  query = '',
 ) {
   await page.setViewportSize({ width, height: width === 375 ? 812 : 800 });
   await page.route('http://localhost/logo-text-dark.svg', (route) =>
     route.fulfill({ path: 'public/logo-text-dark.svg', contentType: 'image/svg+xml' }),
   );
   await page.addInitScript(
-    ({ role, state }) => {
+    ({ role, state, query }) => {
       window.sidebarFitRole = role;
       window.sidebarSettings = 'section';
       window.accountingState = state;
-      if (location.pathname === '/ui-contracts') history.replaceState(null, '', '/einstellungen/buchhaltung');
+      if (location.pathname === '/ui-contracts')
+        history.replaceState(null, '', '/einstellungen/buchhaltung' + query);
     },
-    { role, state },
+    { role, state, query },
   );
   await openContractFixture(page, 'sidebar-fit', {
     stylesheet: true,
@@ -128,7 +130,7 @@ async function refresh(page: Page) {
 
 test('a failed refresh keeps the expanded form and newer edits but blocks saving until retry', async ({
   page,
-}) => {
+}, info) => {
   await open(page, 'saved');
   const save = page.getByRole('button', { name: 'Speichern' });
   const client = page.getByLabel('Mandantennummer');
@@ -141,11 +143,15 @@ test('a failed refresh keeps the expanded form and newer edits but blocks saving
   await answerHeldWrite(page, null);
   await page.evaluate(() => window.refreshAccounting('failed'));
   await expect(page.getByRole('button', { name: /erneut versuchen/i })).toBeVisible();
-  const retained = page.locator('form').filter({ hasText: /Konten/ });
+  const retained = page
+    .getByRole('main')
+    .locator('form')
+    .filter({ hasText: /Konten/ });
   await expect(retained).toBeVisible();
   await expect(retained.getByLabel('Mandantennummer')).toHaveValue('12345');
   await expect(retained.getByText(/3 Fälle/)).toHaveAttribute('aria-expanded', 'true');
   await expect(retained.getByText('Speichern', { exact: true })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('settings-retained.png'), animations: 'disabled' });
   await page.getByRole('button', { name: /erneut versuchen/i }).click();
   await refresh(page);
   await expect(fold).toHaveAttribute('aria-expanded', 'true');
@@ -678,3 +684,12 @@ test('DATEV blur only marks the field just left and submit still focuses the fir
     /gültiges Länderkürzel/,
   );
 });
+
+for (const width of [375, 1280])
+  test(`a month opens the folded account and focuses the visible input at ${width}`, async ({ page }) => {
+    await open(page, 'saved', width, 'buero', '?konto=5');
+    await expect(page.getByRole('button', { name: /3 Fälle/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id))
+      .toBe((width === 375 ? 'card' : 'row') + '-number-5');
+  });

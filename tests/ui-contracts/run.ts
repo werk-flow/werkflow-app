@@ -514,11 +514,16 @@ await withWorkspaceTestLock({ operation: 'UI component contracts', repositoryRoo
               )
                 return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
             });
+            builder.onResolve({ filter: /^next\/navigation$/ }, (args) => {
+              if (args.importer.endsWith('/components/settings/accounting-settings.tsx'))
+                return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
+            });
             // „Offene Posten“ runs its real list on the address; the spec plays the other session's writes.
             builder.onResolve(
               { filter: /^(?:next\/navigation|next\/link|@\/hooks\/use-realtime-router-refresh)$/ },
               (args) => {
-                if (!/\/(?:open-items|incoming|accounting-months)-[^/]+\.tsx$/.test(args.importer)) return;
+                if (!/\/(?:open-items|incoming|accounting-months|month)-[^/]+\.tsx$/.test(args.importer))
+                  return;
                 if (args.path === 'next/navigation')
                   return { path: join(import.meta.dir, 'list-navigation-service-boundaries.ts') };
                 return {
