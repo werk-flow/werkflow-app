@@ -15,8 +15,10 @@ export function useConfirmationClick({ replacesButton = false } = {}) {
       releasedValue.current = undefined;
     },
     onPointerUp(event: PointerEvent<HTMLButtonElement>) {
-      // A held finger cannot borrow the value of a later mouse press.
-      releasedValue.current = press.current?.pointerId === event.pointerId ? press.current.value : undefined;
+      // A different pointer must neither confirm nor cancel the current press.
+      releasedValue.current = undefined;
+      if (value !== undefined && press.current?.pointerId !== event.pointerId) return;
+      releasedValue.current = press.current?.value;
       press.current = null;
       // A remounted button can reset the browser's mouse click count too.
       const track = replacesButton || event.pointerType === 'touch' || event.pointerType === 'pen';

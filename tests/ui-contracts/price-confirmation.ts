@@ -1,14 +1,19 @@
 import { expect, type Locator } from '@playwright/test';
 
-// A touch click can have detail 1 even on the second tap. Replay event times so the
-// interval is independent of the time the preview takes to render on the runner.
-async function release(button: Locator, at: number) {
-  await button.evaluate((element, timeStamp) => {
-    const event = new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 2 });
-    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
-    element.dispatchEvent(event);
-    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-  }, at);
+const touch = { pointerType: 'touch', pointerId: 2 };
+const mouse = { pointerType: 'mouse', pointerId: 1 };
+
+// Even a second touch can have detail 1. Replay event times independently of render speed.
+async function release(button: Locator, at: number, pointer = touch) {
+  await button.evaluate(
+    (element, { timeStamp, pointer }) => {
+      const event = new PointerEvent('pointerup', { bubbles: true, ...pointer });
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+      element.dispatchEvent(event);
+      element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    },
+    { timeStamp: at, pointer },
+  );
 }
 
 export async function expectSeparatePriceConfirmation(
@@ -16,7 +21,7 @@ export async function expectSeparatePriceConfirmation(
   gesture: 'double tap' | 'held press' | 'overlapping press' = 'double tap',
 ) {
   const page = button.page();
-  const down = () => button.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 2 });
+  const down = () => button.dispatchEvent('pointerdown', touch);
   const sent = () =>
     page.evaluate(() => window.uiContractWholesalerImport.confirmations.map((c) => c.priceFingerprint));
   await page.evaluate(() => {
@@ -37,13 +42,12 @@ export async function expectSeparatePriceConfirmation(
   await expect(button).toBeEnabled();
   await expect.poll(() => page.evaluate(() => window.uiContractWholesalerImport.priceMoves)).toBe(1);
   if (gesture === 'double tap') await down();
-  if (gesture === 'overlapping press') {
-    await button.dispatchEvent('pointerdown', { pointerType: 'mouse', pointerId: 1, button: 2 });
-  }
+  if (gesture === 'overlapping press') await button.dispatchEvent('pointerdown', mouse);
   await release(button, gesture === 'double tap' ? 1185 : 1800);
   expect(await sent()).toEqual(first);
-  await down();
-  await release(button, 2500);
+  // A stale release must leave the deliberate press on the refreshed preview intact.
+  if (gesture !== 'overlapping press') await down();
+  await release(button, 2500, gesture === 'overlapping press' ? mouse : touch);
   await expect.poll(sent).toHaveLength(2);
   expect((await sent())[1]).not.toBe(first[0]);
 }

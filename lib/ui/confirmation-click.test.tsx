@@ -14,17 +14,12 @@ function confirmation() {
   return guard(true, 'refreshed');
 }
 
-test('a pointer click with no press on the enabled preview cannot accept its value', () => {
-  // A disabled button need not receive pointerdown while the first request is pending.
-  const button = confirmation();
-  const click = Object.assign(new Event('click', { cancelable: true }), { detail: 1 });
-  button.onClickCapture(click);
-  expect(click.defaultPrevented).toBe(true);
-});
-
-test('keyboard confirmation needs no pointer press', () => {
-  const button = confirmation();
-  const click = Object.assign(new Event('click', { cancelable: true }), { detail: 0 });
-  button.onClickCapture(click);
-  expect(click.defaultPrevented).toBe(false);
+// A disabled button need not receive pointerdown while the first request is pending.
+test.each([
+  { name: 'a pointer click needs a press on the refreshed preview', detail: 1, blocked: true },
+  { name: 'keyboard confirmation needs no pointer press', detail: 0, blocked: false },
+])('$name', ({ detail, blocked }) => {
+  const click = Object.assign(new Event('click', { cancelable: true }), { detail });
+  confirmation().onClickCapture(click);
+  expect(click.defaultPrevented).toBe(blocked);
 });
