@@ -1,5 +1,6 @@
 'use client';
 
+import { dayBlockPending } from '@/lib/calendar/day-block-pending';
 import { PlainButton } from '@/components/ui/plain-button';
 import { memo } from 'react';
 import { ArrowDown, ArrowUp, Clock, Coffee } from 'lucide-react';
@@ -12,7 +13,7 @@ import {
 import { formatDuration } from '@/lib/time-tracking/helpers';
 import type { EntryChangeRequestMap } from '@/lib/time-tracking/types';
 import { TIME_ACTIVITY_LABELS } from '@/lib/time-tracking/types';
-import { DAY_MIN_ITEM_WIDTH } from '@/lib/calendar/day-layout';
+import { timelineBox, timelineExtent, timelineHandle } from '@/components/shared/calendar-timeline';
 import type { TimeBlockSegment } from '@/lib/calendar/day-rows';
 import { formatMinutesOfDay } from '@/lib/calendar/drag-math';
 import { figureClass } from '@/components/ui/figure';
@@ -125,30 +126,15 @@ function blockEdgeHandles(
   block: CalendarWorkBlock,
   onPointerDownEdge: TimeBlockProps['onPointerDownEdge'],
 ): React.JSX.Element {
+  const handle = (edge: 'start' | 'end') =>
+    timelineHandle(edge, 'actual', (event) => {
+      event.stopPropagation();
+      onPointerDownEdge(event, block, edge);
+    });
   return (
     <>
-      <span
-        role="presentation"
-        className="absolute inset-y-0 -left-2 w-6 cursor-ew-resize"
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          onPointerDownEdge(event, block, 'start');
-        }}
-      >
-        <span className="absolute inset-y-0 left-2 w-2 opacity-0 transition-opacity group-hover/block:opacity-100 group-focus-visible/block:opacity-100 bg-calendar-actual-border" />
-      </span>
-      {!block.isOpen && (
-        <span
-          role="presentation"
-          className="absolute inset-y-0 -right-2 w-6 cursor-ew-resize"
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            onPointerDownEdge(event, block, 'end');
-          }}
-        >
-          <span className="absolute inset-y-0 right-2 w-2 opacity-0 transition-opacity group-hover/block:opacity-100 group-focus-visible/block:opacity-100 bg-calendar-actual-border" />
-        </span>
-      )}
+      {handle('start')}
+      {!block.isOpen && handle('end')}
     </>
   );
 }
@@ -160,21 +146,19 @@ function blockEdgeHandles(
  * body drags, the 8px edges resize (24px hit area).
  */
 export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
-  const { block, segments, startMinutes, endMinutes, hourWidth, laneTop, laneHeight } = props;
+  const { block, segments, startMinutes, hourWidth, laneTop, laneHeight } = props;
   const { changeRequestMap, showName, canManage, onOpen, onPointerDownMove, onPointerDownEdge } = props;
-  const pending =
-    block.isPending ||
-    block.sourceEntries.some((entry) => entry.status === 'pending' || entry.status === 'pending_delete');
-  const pendingDelete = block.sourceEntries.some((entry) => entry.status === 'pending_delete');
-  const hasRequest = block.sourceEntries.some((entry) => changeRequestMap[entry.id]);
-  const recordedWidth = ((endMinutes - startMinutes) / 60) * hourWidth;
-  const width = Math.max(DAY_MIN_ITEM_WIDTH, recordedWidth);
+  const state = dayBlockPending(block, changeRequestMap);
+  const pending = state !== null;
+  const pendingDelete = state?.kind === 'deletion';
+  const hasRequest = state?.kind === 'correction';
+  const { extent, style } = timelineBox(props, hourWidth, laneTop, laneHeight);
   const durationMinutes = segmentMinutes(segments, 'work');
   const breakMinutes = segmentMinutes(segments, 'break');
   const activityKind = shownActivityKind(block, segments);
   const isOnlyBreak = !block.isOpen && activityKind === 'break';
   // „08:00–10:00 Pause 2 Std.“ needs more room than a work figure.
-  const compact = width < (isOnlyBreak ? 200 : 90);
+  const compact = style.width < (isOnlyBreak ? 200 : 90);
   const duration = formatDuration(isOnlyBreak ? breakMinutes : durationMinutes);
   const activityLabel = TIME_ACTIVITY_LABELS[activityKind];
   // A short block has a readable hit area; the bottom rule retains its true time extent.
@@ -186,7 +170,7 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
   const counted = isOnlyBreak
     ? `${span}, Pause ${duration}`
     : `Arbeitszeit ${span}, ${activityLabel}, ${duration}${breakMinutes > 0 ? `, Pause ${formatDuration(breakMinutes)}` : ''}`;
-  const label = `${showName ? `${showName}, ` : ''}${counted}${pendingDelete ? ', Löschung ausstehend' : pending ? ', Freigabe ausstehend' : ''}`;
+  const label = `${showName ? `${showName}, ` : ''}${counted}${state ? ', ' + state.label : ''}`;
   return (
     <PlainButton
       focusAppearance="surface"
@@ -197,27 +181,21 @@ export const TimeBlock = memo(function TimeBlock(props: TimeBlockProps) {
       aria-label={label}
       title={label}
       className={cn(
-        'group/block absolute flex items-center overflow-hidden rounded-md border text-left text-xs outline-none transition-shadow',
+        'group/block absolute flex items-center overflow-hidden rounded-sm border text-left text-xs outline-none transition-shadow',
         pending
           ? 'border-warning-line bg-warning-soft text-warning-soft-foreground'
           : 'border-calendar-actual-border bg-calendar-actual text-calendar-actual-foreground',
         block.isOpen && 'border-dashed',
         canManage ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
       )}
-      style={{ left: (startMinutes / 60) * hourWidth, width, top: laneTop, height: laneHeight }}
+      style={style}
       onClick={() => onOpen(block)}
       onPointerDown={(event) => {
         if (canManage) onPointerDownMove(event, block);
       }}
     >
       {segments.map((segment) => breakMark(segment, startMinutes, hourWidth, isOnlyBreak))}
-      {recordedWidth < DAY_MIN_ITEM_WIDTH && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 h-1 bg-calendar-actual-border"
-          style={{ width: Math.max(2, recordedWidth) }}
-        />
-      )}
+      {timelineExtent(extent, 'actual')}
       {pending && (
         <span
           aria-hidden="true"

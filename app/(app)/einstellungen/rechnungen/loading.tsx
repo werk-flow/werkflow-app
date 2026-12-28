@@ -1,5 +1,5 @@
-import { SettingsSectionSkeleton } from '@/components/loading-states/einstellungen-page-skeleton';
+import { InvoiceSettingsSkeleton } from '@/components/loading-states/invoice-settings-skeleton';
 
 export default function RechnungenSettingsLoading() {
-  return <SettingsSectionSkeleton slug="rechnungen" />;
+  return <InvoiceSettingsSkeleton />;
 }

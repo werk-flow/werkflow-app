@@ -1,13 +1,13 @@
+import { TIME_ACCOUNT_DIALOG_INVENTORY } from './time-account-dialog-inventory';
 import { CUSTOMER_DIALOG_INVENTORY } from './customer-dialog-inventory';
 import { SERVICE_DIALOG_INVENTORY } from './service-dialog-inventory';
 import type { InventoriedRoute, SurfaceRole } from './mobile-route-inventory';
 
 /**
- * Each dialog, confirmation or sheet discovered by `lib/ui/dialog-discovery.ts` has a `file#Owner|title`
- * key and an audit or a reason it cannot open. The audit opens it by keyboard at 1280 px, measures it
- * at 1280, 768 and 375 px, runs axe in both themes, checks Tab order and closes with Escape without saving.
- * `dialog-inventory.test.ts` rejects missing or stale entries and unaudited create or edit dialogs.
- * `tests/audit/support/dialog-openers.ts` requires an opener for every id at compile time.
+ * Every discovered dialog has an audit opener or a reason it cannot open.
+ * The audit opens it by keyboard at 1280 px, measures all three widths, runs axe in both
+ * themes, walks Tab order and closes with Escape. Create and edit dialogs require an audit.
+ * dialog-inventory.test.ts checks coverage. The opener map checks ids at compile time.
  */
 type DialogAudit = {
   route: InventoriedRoute;
@@ -35,6 +35,9 @@ export type DialogInventoryEntry =
   | { skip: DialogSkipReason; note: string };
 
 export const DIALOG_INVENTORY = {
+  'components/settings/customer-number-dialog.tsx#CustomerNumberDialog|{title}': {
+    audits: [{ route: '/einstellungen/buchhaltung', role: 'admin', opener: 'settings.customer-number' }],
+  },
   'components/shared/dialog-loading-shell.tsx#DialogLoadingShell|Formular wird geladen': {
     audits: [{ route: '/auftraege', role: 'admin', opener: 'work.loading' }],
   },
@@ -566,14 +569,7 @@ export const DIALOG_INVENTORY = {
     {
       audits: [{ route: '/zeiterfassung', role: 'employee', opener: 'field.sickness-cancel' }],
     },
-  'components/zeiterfassung/time-account-opening-corrections.tsx#OpeningDateDialog|Eröffnungsdatum korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-opening-date' }],
-    },
-  'components/zeiterfassung/time-account-settings-forms.tsx#TimeAccountAdjustmentDialog|Zeitkonto korrigieren':
-    {
-      audits: [{ route: '/zeiterfassung/einstellungen', role: 'admin', opener: 'time.account-adjustment' }],
-    },
+  ...TIME_ACCOUNT_DIALOG_INVENTORY,
   'components/zeiterfassung/time-correction-dialog.tsx#TimeCorrectionDialog|Zeitkorrektur': {
     audits: [
       { route: '/zeiterfassung', role: 'admin', opener: 'time.correction' },

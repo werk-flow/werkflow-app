@@ -1,13 +1,13 @@
 'use client';
 
 import { Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import { RequestStatusBadge } from '@/components/anfragen/request-badges';
 import { requestOutcome } from '@/components/anfragen/request-outcome-notices';
 import { contactActions } from '@/components/shared/contact-actions';
 import { lazyDialog } from '@/components/shared/lazy-dialog';
-import type { RecordGroups } from '@/components/shared/record-groups';
+import { section, type RecordGroups } from '@/components/shared/record-groups';
 import { RecordPage } from '@/components/shared/record-page';
 import { StaleRegion } from '@/components/shared/stale-region';
 import { Button } from '@/components/ui/button';
@@ -65,13 +65,6 @@ const LIVE_TABLES = [
 type CaseDialog = 'convert' | 'close' | 'delete';
 type CaseSections = Pick<RecordGroups, 'facts' | 'main'>;
 type Section = NonNullable<RecordGroups['main']>[number];
-
-const section = (
-  id: string,
-  title: string,
-  content: ReactNode,
-  more: { count?: number; note?: string } = {},
-) => ({ id, title, ...more, state: { kind: 'ready', content } }) satisfies Section;
 
 /** The number as a call link's target, if somebody can be reached at it. */
 function callHref(phone: string | null): string | null {

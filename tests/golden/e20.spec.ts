@@ -8,6 +8,7 @@ import {
   onePhotoArrived,
   openPhotoCase,
   photoCaseKeptForWork,
+  photoCaseRow,
   photoCaseStage,
   photoLinkAddress,
   photoLinkCode,
@@ -98,7 +99,10 @@ test('Ein Kunde schickt sein Anliegen vom Handy, und im Büro rückt die Anzeige
     });
   });
 
-  await expect(photoCaseStage(bueroPage, 'Bereit', 1)).toBeVisible();
+  // Other tests of this organization leave customers in „Bereit“, so its number says nothing about this one.
+  await expect(photoCaseStage(bueroPage, 'KI hat geprüft', 0)).toBeVisible();
+  await photoCaseStage(bueroPage, 'Bereit').click();
+  await expect(photoCaseRow(bueroPage, customer)).toBeVisible();
   const request = await readSentRequest(world.orgId, customer);
   await openAufgaben(bueroPage);
   await requestTaskLink(bueroPage, expectDefined(request.requestNumber, 'the number of the Anfrage')).click();
