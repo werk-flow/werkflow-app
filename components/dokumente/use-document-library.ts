@@ -30,6 +30,7 @@ import { useDocumentViewer } from './use-document-viewer';
 export type DocumentLibrary = ReturnType<typeof useDocumentLibrary>;
 
 type DocumentLibraryOptions = {
+  organizationId: string;
   view: DocumentLibraryView;
   initialSearchQuery: string;
   category: DocumentLibraryCategoryFilter;
@@ -158,7 +159,7 @@ export function useDocumentLibrary(options: DocumentLibraryOptions) {
 
   const viewer = useDocumentViewer({ initialDocument, initialDocumentId });
   const [linkDialog, setLinkDialog] = useState<OrganizationDocument | null>(null);
-  const folderCreation = useDocumentFolderCreation({ currentFolderId, isTrashView });
+  const folderCreation = useDocumentFolderCreation({ ...options, isTrashView });
   const rename = useDocumentRename(libraryScope);
   const deleteActions = useDocumentDeleteActions({ mutations, selection });
   const moveCopy = useDocumentMoveCopy({
