@@ -64,6 +64,7 @@ export function LeistungPriceDialog({
               kind: 'ready',
               content: (
                 <div className="grid gap-4">
+                  {feedback}
                   <Section title={HISTORY} density="form" state={{ kind: 'ready', content: history }} />
                   <p className="text-sm text-muted-foreground">
                     Die Leistung ist archiviert. Stelle sie wieder her, um einen neuen Preis zu erfassen.

@@ -66,7 +66,8 @@ export function CatalogList({
     >
       <CatalogIntro>{copy.description}</CatalogIntro>
       {(total === null || stale.stale) && <PageActionUnavailable />}
-      <StaleRegion stale={stale.stale} onRetry={stale.onRetry}>
+      {/* Menus and filters render outside the inert region. Dismiss them when a refresh fails. */}
+      <StaleRegion key={stale.stale ? 'stale' : 'current'} stale={stale.stale} onRetry={stale.onRetry}>
         {detail ? (
           <ListContentFrame
             search={tools}

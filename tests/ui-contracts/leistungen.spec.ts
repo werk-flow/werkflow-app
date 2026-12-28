@@ -302,6 +302,37 @@ test('an edited package leaving the current page clears its unconfirmed layer', 
   await expect(packageUnconfirmedLayer(page)).not.toHaveAttribute('data-unconfirmed-layer');
 });
 
+for (const width of [375, 1280]) {
+  test(`a failed refresh closes the open service menu at ${width}px`, async ({ page }) => {
+    await openLeistungen(page, width);
+    await nameButton(page, 'Liste aktualisieren').click();
+    const row = page.getByRole(width === 375 ? 'group' : 'row', { name: /Arbeitszeit Monteur/ });
+    await row.getByRole('button', { name: 'Aktionen öffnen' }).click();
+    const archive = page.getByRole('menuitem', { name: 'Archivieren', exact: true });
+    await expect(archive).toBeVisible();
+    await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?fehler=1'));
+    await expect(nameButton(page, 'Erneut versuchen')).toBeVisible();
+    await expect(archive).toHaveCount(0);
+    expect(await savedWrites(page)).toEqual([]);
+  });
+}
+
+test('archived price history offers retry inside the dialog after a failed refresh', async ({ page }) => {
+  await openLeistungen(page);
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
+  await nameButton(page, 'Notdienstpauschale').click();
+  const dialog = page.getByRole('dialog', { name: 'Preise von „Notdienstpauschale“' });
+  await page.evaluate(() =>
+    window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert&fehler=1'),
+  );
+  const retry = dialog.getByRole('button', { name: 'Erneut versuchen' });
+  await retry.click();
+  await page.evaluate(() => window.listNavigationContract.commit('/ui-contracts?ansicht=archiviert'));
+  await expect(retry).toHaveCount(0);
+  await expect(dialog).toContainText('99,00 €');
+  await expect(dialog.getByRole('button', { name: 'Preis speichern' })).toHaveCount(0);
+});
+
 test('a failed refresh keeps the price draft but waits for fresh data before saving', async ({ page }) => {
   await openLeistungen(page);
   const dialog = await openPrices(page);
