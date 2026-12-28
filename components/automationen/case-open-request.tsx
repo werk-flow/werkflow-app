@@ -55,20 +55,10 @@ export function useOpenRequest(organizationId: string, caseId: string, missing: 
   };
 }
 
-/** What goes with the request: photos that arrived for it and were never sent. */
-function withdrawalEffect(unsentPhotos: number): string {
-  const photos =
-    unsentPhotos === 1
-      ? ', und das gerade angekommene Foto wird gelöscht'
-      : ', und die gerade angekommenen Fotos werden gelöscht';
-  return `Der Link funktioniert dann nicht mehr${unsentPhotos > 0 ? photos : ''}. Was der Kunde vorher abgeschickt hat, bleibt.`;
-}
-
 /** What the office waits for: its text, where the customer stands, a further link, and the way back. */
 export function OpenRequest({
   missing,
   words,
-  unsentPhotos,
   remind,
   disabled,
   error,
@@ -77,7 +67,6 @@ export function OpenRequest({
 }: {
   missing: FurtherRequest;
   words: string;
-  unsentPhotos: number;
   remind: boolean;
   disabled: boolean;
   error: string | null;
@@ -105,7 +94,7 @@ export function OpenRequest({
             </Button>
           }
           title="Anforderung zurücknehmen?"
-          description={withdrawalEffect(unsentPhotos)}
+          description="Der Link funktioniert dann nicht mehr. Fotos, die der Kunde noch nicht abgeschickt hat, werden gelöscht. Was er vorher abgeschickt hat, bleibt."
           confirmLabel="Zurücknehmen"
           closesAtOnce
           onConfirm={() => onWithdraw(missing)}

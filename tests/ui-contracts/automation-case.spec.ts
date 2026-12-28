@@ -13,8 +13,6 @@ type Read =
   | 'sent'
   | 'checked'
   | 'asked'
-  | 'asked-one-photo'
-  | 'asked-photos'
   | 'asked-due'
   | 'asked-by-another'
   | 'answered'
@@ -365,6 +363,9 @@ for (const width of [375, 1280])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 
+const WITHDRAWAL_WARNING =
+  'Der Link funktioniert dann nicht mehr. Fotos, die der Kunde noch nicht abgeschickt hat, werden gelöscht. Was er vorher abgeschickt hat, bleibt.';
+
 test('a request that is taken back leaves at once, keeps the focus on the page, and comes back with the reason', async ({
   page,
 }) => {
@@ -372,9 +373,7 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
   const withdraw = async () => {
     await pressed(page, 'Anforderung zurücknehmen').click();
     const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
-    await expect(confirmation).toContainText(
-      'Der Link funktioniert dann nicht mehr. Was der Kunde vorher abgeschickt hat, bleibt.',
-    );
+    await expect(confirmation).toContainText(WITHDRAWAL_WARNING);
     await confirmation.getByRole('button', { name: 'Zurücknehmen', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Noch angefordert' })).toHaveCount(0);
     await expect(pressed(page, 'Noch etwas anfordern')).toBeDisabled();
@@ -396,21 +395,11 @@ test('a request that is taken back leaves at once, keeps the focus on the page, 
   await expect(pressed(page, 'Noch etwas anfordern')).toBeEnabled();
 });
 
-test('the confirmation of a withdrawal says which photos go, also of one that arrives while it is open', async ({
-  page,
-}) => {
+test('a withdrawal warns about unsent photos even when none is waiting', async ({ page }) => {
   await open(page, 'asked');
   await pressed(page, 'Anforderung zurücknehmen').click();
   const confirmation = page.getByRole('alertdialog', { name: 'Anforderung zurücknehmen?', exact: true });
-  await expect(confirmation).not.toContainText('gelöscht');
-  await show(page, 'asked-one-photo');
-  await expect(confirmation).toContainText(
-    'Der Link funktioniert dann nicht mehr, und das gerade angekommene Foto wird gelöscht. Was der Kunde vorher abgeschickt hat, bleibt.',
-  );
-  await show(page, 'asked-photos');
-  await expect(confirmation).toContainText(
-    'Der Link funktioniert dann nicht mehr, und die gerade angekommenen Fotos werden gelöscht. Was der Kunde vorher abgeschickt hat, bleibt.',
-  );
+  await expect(confirmation).toContainText(WITHDRAWAL_WARNING);
 });
 
 test('a confirmation never takes back a request that came while it was open', async ({ page }) => {
