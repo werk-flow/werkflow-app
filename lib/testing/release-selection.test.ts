@@ -2,7 +2,7 @@
 // the last migration attempt can replace a red main commit.
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readWorkflow } from './ci-workflow';
 import { GITHUB_CURL_STUB } from './github-api-stub';
@@ -101,7 +101,11 @@ function choose(env: Record<string, string> = {}) {
 test('green at dispatch or in the release itself selects the starting commit even after main moves', () => {
   next('after dispatch');
   git('checkout', '-q', head);
-  for (const env of [{ FULL_RESULT: 'success' }, { FULL_RESULT: 'skipped', VERIFIED: 'true' }] as const) {
+  for (const env of [
+    { FULL_RESULT: 'success' },
+    { FULL_RESULT: 'success', MODE: 'manual' },
+    { FULL_RESULT: 'skipped', VERIFIED: 'true' },
+  ] as const) {
     expect(choose(env)).toMatchObject({ status: 0, output: `sha=${head}`, calls: [] });
   }
 });
@@ -198,6 +202,25 @@ test('only selection can rescue a failed suite, and all later jobs use the selec
     DEPLOYMENT: '${{ needs.release.outputs.deployment }}',
   });
   expect(workflow.step('alert', 'Close the rollback this release ended').env).toMatchObject({ SHA: chosen });
+});
+
+test('a renamed or removed fallback function stops the release before the migration attempt', () => {
+  const name = 'Check fallback function names';
+  const script = '.github/scripts/deploy-edge-functions.sh';
+  mkdirSync(join(stub, '.github/scripts'), { recursive: true });
+  copyFileSync(resolve(import.meta.dir, '../..', script), join(stub, script));
+  for (const folder of ['health', '_shared'])
+    mkdirSync(join(stub, 'supabase/functions', folder), { recursive: true });
+  const steps = JSON.stringify(workflow.at('jobs', 'release', 'steps'));
+  expect(steps.indexOf(name)).toBeGreaterThan(steps.indexOf("Use the release workflow's scripts"));
+  expect(steps.indexOf(name)).toBeLessThan(steps.indexOf('Record the migration attempt'));
+  expect(workflow.step('release', name).if).toBe('needs.select.outputs.sha != github.sha');
+  const check = () => workflow.runStep('release', name, { cwd: stub, env: { PATH: '/usr/bin:/bin' } });
+  expect(check().passed).toBe(true);
+  mkdirSync(join(stub, 'supabase/functions/previous-name'));
+  const renamed = check();
+  expect(renamed.passed).toBe(false);
+  expect(renamed.output).toContain('previous-name');
 });
 
 test('only a fallback can omit functions added after the selected commit', () => {

@@ -518,7 +518,13 @@ const NIGHTLY_RUN = {
 };
 
 /** Runs the release decision on a repository whose main is `ahead` of production. */
-function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: object = NIGHTLY_RUN) {
+function decide(
+  mode: string,
+  ahead: boolean,
+  fullRunConclusion: string,
+  run: object = NIGHTLY_RUN,
+  job: object = {},
+) {
   const repository = join(stub, 'repository');
   expect(spawnSync('git', ['init', '-qb', 'main', repository]).status).toBe(0);
   commit(repository, 'shipped');
@@ -541,6 +547,7 @@ function decide(mode: string, ahead: boolean, fullRunConclusion: string, run: ob
       completed_at: '2026-11-06T09:00:00Z',
       conclusion: fullRunConclusion,
       html_url: 'https://github.test/job',
+      ...job,
     },
   ]);
   const result = bash(repository, candidateScript, [mode], {
@@ -562,6 +569,16 @@ test('a red starting commit names the failed run for fallback and the main alert
     'skip=red-run',
     `skip_reason=The newest full run on main (${sha}) ended failure: https://github.test/job`,
   ]);
+});
+
+test('a suite still on Plan triggers a full run without supplying a failed run to the main alert', () => {
+  const { sha, outputs } = decide('scheduled', true, '', NIGHTLY_RUN, {
+    name: 'Full run / Plan',
+    status: 'in_progress',
+    completed_at: null,
+    conclusion: null,
+  });
+  expect(outputs).toEqual([`sha=${sha}`, 'verified=false', 'release=true']);
 });
 
 test('a scheduled release with main equal to production skips quietly', () => {
@@ -630,6 +647,7 @@ test("a red run report ends with the caller's detail", () => {
 
 test('the release reports a red suite on main independently of shipping and links the run that failed', () => {
   const release = readWorkflow('release.yml');
+  expect(release.text('jobs', 'alert', 'if')).toContain('!cancelled() && !inputs.dry_run &&');
   const shipping = 'Open, update or close the alert issue';
   const main = 'Report the full run on main';
   const env = {

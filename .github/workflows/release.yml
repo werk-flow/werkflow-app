@@ -151,7 +151,8 @@ jobs:
         env:
           SUPABASE_DEV_READ_TOKEN: ${{ secrets.SUPABASE_DEV_READ_TOKEN }}
           STAGING_PROJECT_REF: mbkkzuqjbdvzelqvuzcn
-        run: bash workflow/.github/scripts/staging-holds-migrations.sh
+        working-directory: workflow
+        run: bash .github/scripts/staging-holds-migrations.sh
 
   audit:
     name: Audit dependencies
@@ -218,6 +219,10 @@ jobs:
       # Keep the workflow and its scripts together. HEAD, supabase/ and the pushed tree stay at the selection.
       - name: Use the release workflow's scripts
         run: git restore --source="$GITHUB_SHA" -- .github/scripts
+
+      - name: Check fallback function names
+        if: needs.select.outputs.sha != github.sha
+        run: bash .github/scripts/deploy-edge-functions.sh --check-fallback
 
       # A rerun of this job reuses the candidate's decision, which may predate a rollback: a
       # scheduled release checks again before its first write to PROD. The hold it sees is the one a
