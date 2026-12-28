@@ -186,6 +186,54 @@ test('a fresh read keeps the typed address until the saved pending address chang
   );
   await expect(page.getByRole('main').getByText('09:00', { exact: true })).toBeVisible();
   await expect(email).toHaveValue('entwurf@example.test');
-  await page.evaluate(() => window.readAccountMail?.({ newEmail: 'gespeichert@example.test' }));
-  await expect(email).toHaveValue('gespeichert@example.test');
+  await page
+    .getByRole('navigation', { name: 'Einstellungsbereiche' })
+    .getByRole('link', { name: 'Profil', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Profil', level: 1, exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(email).toHaveValue('entwurf@example.test');
+  await page.evaluate(() =>
+    window.readAccountMail?.({
+      step: 'verify_new',
+      newEmail: 'gespeichert@example.test',
+      newEmailOtpExpiresAt: '2026-04-15T10:10:00Z',
+    }),
+  );
+  await expect(
+    page.getByRole('main').getByText('Wir haben einen sechsstelligen Code an gespeichert@example.test'),
+  ).toBeVisible();
+});
+
+test('a matching read after a local restart keeps the new address draft', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-04-15T10:00:00Z'));
+  await page.addInitScript(() => {
+    window.allowEmailRestart = true;
+  });
+  await openAccount(page, 'verify_new');
+  await page.getByRole('button', { name: 'E-Mail-Änderung abbrechen', exact: true }).click();
+  await expectHeldWrite(page, 'cancel');
+  await answerHeldWrite(page, null);
+  await page.getByRole('button', { name: 'E-Mail-Adresse ändern', exact: true }).click();
+  await expectHeldWrite(page, 'cancel', 'start');
+  await answerHeldWrite(page, null);
+  await page.getByRole('textbox', { name: 'Bestätigungscode', exact: true }).fill('123456');
+  await page.getByRole('button', { name: 'Code bestätigen', exact: true }).click();
+  await expectHeldWrite(page, 'cancel', 'start', 'verify_current');
+  await answerHeldWrite(page, null);
+  const email = page.getByRole('textbox', { name: 'Neue E-Mail-Adresse', exact: true });
+  await email.fill('entwurf@example.test');
+  await page.evaluate(() =>
+    window.readAccountMail?.({
+      step: 'enter_new',
+      newEmail: null,
+      currentOtpExpiresAt: null,
+      currentOtpResendAvailableAt: null,
+      newEmailOtpExpiresAt: null,
+      newEmailResendAvailableAt: null,
+      currentEmailVerifiedExpiresAt: '2026-04-15T10:09:00Z',
+    }),
+  );
+  await expect(page.getByRole('main').getByText('09:00', { exact: true })).toBeVisible();
+  await expect(email).toHaveValue('entwurf@example.test');
 });

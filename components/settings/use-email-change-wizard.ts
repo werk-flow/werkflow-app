@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 
 import { createFlowHandlers } from '@/components/settings/email-change-flow-handlers';
@@ -88,17 +88,11 @@ function useEmailChangeTasks() {
   };
 }
 
-/** Refresh the wizard on every read. Only a changed pending address replaces the draft. */
+/** EmailChangeCard remounts this wizard for a different verification. A matching read keeps the draft. */
 function useNewEmailForm(
   initialState: EmailChangeWizardState,
   setWizardState: (state: EmailChangeWizardState) => void,
 ): UseFormReturn<NewEmailValues> {
-  const pendingEmail = initialState.newEmail ?? '';
-  const emailForm = useForm<NewEmailValues>({
-    resolver: zodResolver(newEmailSchema),
-    defaultValues: { email: pendingEmail },
-  });
-
   // Adopted during render, never in an effect (realtime-and-caching checklist).
   const [adoptedState, setAdoptedState] = useState(initialState);
   if (initialState !== adoptedState) {
@@ -106,12 +100,10 @@ function useNewEmailForm(
     setWizardState(initialState);
   }
 
-  const { reset } = emailForm;
-  useEffect(() => {
-    reset({ email: pendingEmail });
-  }, [reset, pendingEmail]);
-
-  return emailForm;
+  return useForm<NewEmailValues>({
+    resolver: zodResolver(newEmailSchema),
+    defaultValues: { email: initialState.newEmail ?? '' },
+  });
 }
 
 /**
