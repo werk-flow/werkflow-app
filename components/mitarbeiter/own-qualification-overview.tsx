@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useReducer } from 'react';
 import { OwnQualificationRows, OwnTeamNames } from '@/components/mitarbeiter/own-qualification-rows';
 import { OwnQualificationSections } from '@/components/mitarbeiter/own-qualification-sections';
 import { ListContentFrame } from '@/components/shared/list-page-frame';
@@ -11,8 +11,8 @@ import { useBusinessDayRefresh } from '@/hooks/use-business-day-refresh';
 import type { OwnQualificationProfile } from '@/lib/qualifications/types';
 
 export function OwnQualificationOverview({ profile }: { profile: OwnQualificationProfile | null }) {
-  const [today, setToday] = useState(getBusinessTodayIso);
-  useBusinessDayRefresh(useCallback(() => setToday(getBusinessTodayIso()), []));
+  const [, renderNewBusinessDay] = useReducer((day: number) => day + 1, 0);
+  useBusinessDayRefresh(renderNewBusinessDay);
   const scheduleRefresh = useRealtimeRouterRefresh({
     tables: ['teams', 'team_memberships', 'organization_capabilities', 'employee_capabilities'],
   });
@@ -50,7 +50,7 @@ export function OwnQualificationOverview({ profile }: { profile: OwnQualificatio
             }
             qualifications={
               capabilities.length ? (
-                <OwnQualificationRows capabilities={capabilities} today={today} />
+                <OwnQualificationRows capabilities={capabilities} today={getBusinessTodayIso()} />
               ) : (
                 <EmptyState
                   size="compact"
