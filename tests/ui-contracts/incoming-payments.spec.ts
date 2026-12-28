@@ -1,0 +1,222 @@
+import { expect, test, type Page } from '@playwright/test';
+import { appFonts } from './app-fonts';
+import { answerHeldWrite, expectHeldWrite, nextStepPanel, openContractFixture } from './open-fixture';
+
+type Mode = NonNullable<Window['paymentMode']>;
+async function mount(page: Page, mode: Mode, offsetCount = 2, today = '2027-01-01') {
+  await page.clock.setFixedTime(new Date(today + 'T12:00:00Z'));
+  await page.addInitScript(
+    ({ mode, offsetCount }) => {
+      window.recordMode = 'clean';
+      window.invoiceState = 'approved';
+      window.paymentMode = mode;
+      window.offsetCount = offsetCount;
+      if (mode === 'open') window.comparisonMode = 'missing';
+    },
+    { mode, offsetCount },
+  );
+  await openContractFixture(page, 'incoming-record', {
+    stylesheet: true,
+    extraCss: appFonts(),
+    heading: 'Handel Nord',
+  });
+  return page.getByRole('region', { name: 'Zahlungen', exact: true });
+}
+async function refresh(page: Page, mode: Mode) {
+  await page.evaluate((value) => {
+    window.paymentMode = value;
+    window.dispatchEvent(new CustomEvent('ui-contract:realtime', { detail: 'open_item_signals' }));
+  }, mode);
+}
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const pay = 'Zahlung erfassen';
+const offset = 'Verrechnen';
+const refund = 'Erstattung erfassen';
+const calls = (page: Page) => page.evaluate(() => window.uiContractWrites.calls);
+
+for (const width of [375, 1280]) {
+  test(
+    'on a later visit only the confirmed open amount drives the next action at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      const history = await mount(page, 'open');
+      await expect(history).toContainText('Noch keine Zahlung');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText('Noch 1.487,50 € offen');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText(
+        'Skonto bis 01.01.2027, sonst fällig am 17.01.2027.',
+      );
+      await refresh(page, 'partial');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText('Noch 1.387,50 € offen');
+      await expect(history).toContainText('28.12.2026 · erfasst von Mara Muster');
+      await refresh(page, 'paid');
+      await expect(history).toContainText('1.487,50 €');
+      await expect(nextStepPanel(page).filter({ visible: true })).toHaveCount(0);
+      await refresh(page, 'offset');
+      await expect(history.getByRole('link', { name: 'Verrechnet mit Gutschrift GS-30131' })).toHaveAttribute(
+        'href',
+        /eingang\/.*2$/,
+      );
+      await expect(history.getByRole('button')).toHaveCount(0);
+      await refresh(page, 'credit');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText('214,20 € Guthaben');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText(
+        'Bei diesem Lieferanten sind 2 Rechnungen offen.',
+      );
+      await expect(button(page, offset)).toBeEnabled();
+      await expect(button(page, refund)).toBeEnabled();
+      await refresh(page, 'refund');
+      await expect(button(page, offset)).toHaveCount(0);
+      await button(page, refund).click();
+      await page.getByRole('dialog').getByRole('button', { name: refund }).click();
+      await expectHeldWrite(page, 'payment');
+      expect((await calls(page))[0]?.input).toMatchObject({
+        kind: 'refund',
+        amountCents: 21420,
+        side: 'supplier',
+      });
+      await answerHeldWrite(page, null);
+    },
+  );
+}
+
+test('the balance fails independently and a failed refresh keeps only the last readable history', async ({
+  page,
+}) => {
+  const history = await mount(page, 'loading');
+  await expect(history.getByRole('listitem', { includeHidden: true })).toBeVisible();
+  await expect(button(page, pay)).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('payments-failed')));
+  await expect(history).toContainText('Zahlungen konnten nicht geladen werden');
+  await expect(nextStepPanel(page).filter({ visible: true })).toHaveCount(0);
+  await page.evaluate(() => {
+    window.paymentMode = 'partial';
+  });
+  await history.getByRole('button', { name: 'Erneut versuchen' }).click();
+  await expect(history).toContainText('Mara Muster');
+  await refresh(page, 'failed');
+  await expect(page.getByRole('status').getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+  await expect(history).toContainText('Mara Muster');
+  await expect(history.getByRole('button')).toHaveCount(0);
+  await expect(button(page, pay)).toHaveCount(0);
+});
+
+for (const [kind, label] of [
+  ['payment', 'Bleibt offen'],
+  ['skonto', 'Skonto'],
+  ['reduction', 'Nachlass'],
+] as const) {
+  test(
+    'supplier part payment and ' + label + ' share one write and lock the decision and order',
+    async ({ page }) => {
+      await mount(page, 'open', 2, kind === 'payment' ? '2027-01-02' : '2027-01-01');
+      if (kind === 'payment')
+        await expect(nextStepPanel(page).filter({ visible: true })).toContainText('Fällig am 17.01.2027.');
+      await expect(button(page, 'Bestellung zuordnen')).toBeVisible();
+      await button(page, pay).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Betrag').fill('1400');
+      if (kind === 'reduction') {
+        await dialog.getByRole('radio', { name: label }).check();
+        await dialog.getByLabel('Grund').fill('Kulanz');
+      }
+      await expect(dialog.getByRole('radio', { name: label })).toBeChecked();
+      const save = dialog.getByRole('button', { name: pay });
+      await save.dblclick();
+      await expectHeldWrite(page, 'payment');
+      for (const name of ['Weitere Aktionen', 'Bestellung zuordnen'])
+        await expect(page.getByRole('button', { name, includeHidden: true })).toHaveCount(0);
+      expect((await calls(page))[0]?.input).toMatchObject({
+        kind,
+        side: 'supplier',
+        amountCents: 140000,
+        ...(kind === 'payment' ? {} : { expectedOpenCents: 148750 }),
+      });
+      await refresh(page, 'partial');
+      await answerHeldWrite(
+        page,
+        kind === 'payment' ? 'supplier_invoice_not_payable' : 'open_amount_changed',
+      );
+      await expect(dialog).toContainText(
+        kind === 'payment' ? 'nicht mehr zur Zahlung freigegeben' : 'Der offene Betrag hat sich geändert',
+      );
+      await expect(dialog).toContainText('1.487,50 €');
+      await page.keyboard.press('Escape');
+      await expect(nextStepPanel(page).filter({ visible: true })).toContainText('1.387,50 €');
+    },
+  );
+}
+
+for (const count of [1, 5, 6]) {
+  test('the proposed invoice and maximum stay together for ' + count + ' choices', async ({ page }) => {
+    await mount(page, 'credit', count);
+    await button(page, offset).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('radio')).toHaveCount(count > 5 ? 0 : count);
+    const amount = dialog.getByLabel('Betrag');
+    await expect(amount).toHaveValue('214,20');
+    await expect(dialog).toContainText('Danach sind noch 469,80 € auf der Rechnung offen.');
+    if (count > 5) {
+      await dialog.getByRole('combobox').click();
+      await page.getByRole('option', { name: /NL-204519/ }).click();
+      await expect(amount).toHaveValue('100,00');
+    } else await expect(dialog.getByRole('radio', { name: /NL-204377/ })).toBeChecked();
+    await dialog.getByRole('button', { name: offset, exact: true }).click();
+    await expectHeldWrite(page, 'offset');
+    expect((await calls(page))[0]?.input).toMatchObject({ amountCents: count > 5 ? 10000 : 21420 });
+    await answerHeldWrite(page, 'set_off_exceeds_open');
+    await expect(dialog).toContainText('Der Betrag ist höher');
+  });
+}
+
+for (const [mode, action] of [
+  ['credit', offset],
+  ['open', pay],
+  ['refund', refund],
+] as const) {
+  test(action + ' keeps the exact attempt across a different unanswered amount', async ({ page }) => {
+    await mount(page, mode);
+    await button(page, action).click();
+    const dialog = page.getByRole('dialog');
+    for (const amount of ['100', '10', '100']) {
+      await dialog.getByLabel('Betrag').fill(amount);
+      await dialog.getByRole('button', { name: action, exact: true }).click();
+      await expect(dialog.getByLabel('Betrag')).toBeDisabled();
+      await answerHeldWrite(page, 'answer_lost');
+      await expect(dialog).toContainText('Die Antwort ist ausgeblieben');
+    }
+    const [first, other, retry] = await calls(page);
+    expect(first?.input).toMatchObject({ attemptKey: expect.any(String) });
+    if (!first?.input || typeof first.input !== 'object' || !('attemptKey' in first.input))
+      throw new Error('Missing payment attempt key');
+    expect(other?.input).not.toMatchObject({ attemptKey: first.input.attemptKey });
+    expect(retry).toEqual(first);
+  });
+}
+test('a refund from a supplier is incoming and leaves no payment step when settled', async ({ page }) => {
+  const history = await mount(page, 'refunded');
+  await expect(history).toContainText('Erstattung');
+  await expect(nextStepPanel(page)).toHaveCount(0);
+  await history.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Zurücknehmen' }).click();
+  await expect(page.getByRole('dialog')).toContainText(
+    'Die Erstattung zählt danach nicht mehr als eingegangen.',
+  );
+});
+test('taking back a supplier entry keeps its reason and retry key', async ({ page }) => {
+  const history = await mount(page, 'paid');
+  await history.getByRole('button', { name: 'Aktionen öffnen' }).click();
+  await page.getByRole('menuitem', { name: 'Zurücknehmen' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Grund').fill('Falscher Betrag');
+  const save = dialog.getByRole('button', { name: 'Zurücknehmen' });
+  await save.click();
+  await expectHeldWrite(page, 'reverse');
+  await answerHeldWrite(page, 'answer_lost');
+  await expect(dialog).toContainText('Die Antwort ist ausgeblieben');
+  await save.click();
+  await expectHeldWrite(page, 'reverse', 'reverse');
+  const [first, retry] = await calls(page);
+  expect(first?.input).toMatchObject({ side: 'supplier', reason: 'Falscher Betrag' });
+  expect(retry).toEqual(first);
+  await answerHeldWrite(page, null);
+});

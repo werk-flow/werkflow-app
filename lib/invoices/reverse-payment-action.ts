@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
+import { incomingRecordHref } from '@/lib/incoming-invoices/list';
 import { logError } from '@/lib/logging';
 import { resolveActionContext } from '@/lib/org/action-context';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -12,6 +13,7 @@ import { z } from '@/lib/zod';
 const reversal = z.object({
   invoiceId: uuidSchema,
   paymentId: uuidSchema,
+  side: z.enum(['supplier', 'customer']).default('customer'),
   attemptKey: uuidSchema,
   day: z.iso.date(),
   reason: z.string().trim().min(1),
@@ -28,14 +30,15 @@ export async function reverseInvoicePayment(rawInput: z.input<typeof reversal>):
     if (!isManagerOrAbove) return { success: false, error: 'not_authorized' };
     const { invoiceId, paymentId, attemptKey, day, reason } = parsed.data;
     const admin = createSupabaseAdminClient();
-    // The writer accepts either side. Match the immutable customer entry here, also on an exact replay.
+    // Match the immutable original on the requested side, including on an exact replay.
+    const supplier = parsed.data.side === 'supplier';
     const entry = await admin
       .from('invoice_payments')
       .select('id')
       .eq('organization_id', orgId)
-      .eq('invoice_id', invoiceId)
+      .eq(supplier ? 'supplier_invoice_id' : 'invoice_id', invoiceId)
       .eq('id', paymentId)
-      .is('supplier_invoice_id', null)
+      .is(supplier ? 'invoice_id' : 'supplier_invoice_id', null)
       .is('reverses_payment_id', null)
       .maybeSingle();
     if (entry.error) throw entry.error;
@@ -51,7 +54,7 @@ export async function reverseInvoicePayment(rawInput: z.input<typeof reversal>):
     const saved = !error && uuidSchema.safeParse(data).success;
     if (saved || error?.message === 'payment_not_reversible') {
       revalidatePath('/rechnungen/offene-posten');
-      revalidatePath('/rechnungen/' + invoiceId);
+      revalidatePath(supplier ? incomingRecordHref(invoiceId) : '/rechnungen/' + invoiceId);
     }
     return saved ? { success: true } : refused(error, 'unexpected_error', 'Reverse invoice payment failed');
   } catch (error) {

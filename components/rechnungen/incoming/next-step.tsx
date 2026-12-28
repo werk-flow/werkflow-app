@@ -12,6 +12,7 @@ import type { useGroupRead } from '@/hooks/use-group-read';
 import { formatEuroCents } from '@/lib/document-rendering/format';
 import { decideIncomingInvoice } from '@/lib/incoming-invoices/decision-actions';
 import { incomingRecordHref } from '@/lib/incoming-invoices/list';
+import type { useSupplierPayments } from './payments';
 import { useInvoiceReview } from './review-step';
 import type { IncomingSnapshot } from '@/lib/incoming-invoices/record-read';
 import type { InvoiceRecord } from '@/lib/incoming-invoices/record-schema';
@@ -194,6 +195,7 @@ export function useInvoiceDecision(
   stale: ReturnType<typeof useGroupRead>['stale'],
   savingDay: boolean,
   linking: boolean,
+  payments: ReturnType<typeof useSupplierPayments>,
 ) {
   const { record } = shown;
   const {
@@ -204,7 +206,7 @@ export function useInvoiceDecision(
     unconfirmed,
     approve: submit,
     dialog,
-  } = useInvoiceWrite(record, organizationId, savingDay || linking);
+  } = useInvoiceWrite(record, organizationId, savingDay || linking || !!payments.dialog);
   const review = useInvoiceReview(shown, organizationId, locked || stale.stale);
   const advance = useNextInvoice(record, saved, locked);
   function command(decision: InvoiceReason): RecordAction {
@@ -232,13 +234,17 @@ export function useInvoiceDecision(
       : record.state === 'disputed'
         ? [command('reject')]
         : [];
-  const step = invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
+  const available = !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.dialog;
+  const pay =
+    record.state === 'approved' && !(saved?.decision === 'approve' && saved.version === record.version);
+  const step = pay ? null : invoiceNextStep(record, justDisputed, review, approve, secondary, advance);
   const menu = record.state === 'to_check' ? [] : [command('reopen')];
   if (review.action) menu.push(review.action);
   if (!step || justDisputed) menu.push(...secondary);
   return {
     tools: {
       menu: stale.stale || locked || review.busy || (review.form && record.values) ? [] : menu,
+      ...(pay && !stale.stale && { next: { region: <>{payments.step(available)}</> } }),
       ...(step && {
         next: {
           region: (
@@ -251,7 +257,7 @@ export function useInvoiceDecision(
     },
     dialog: review.dialog || dialog,
     form: justDisputed && !record.values && !review.busy ? null : review.form,
-    canLinkOrder: !locked && !unconfirmed && !dialog && !review.form && !review.busy && !review.dialog,
+    canLinkOrder: available,
     canEditDay: !review.form && !review.dialog && (!locked || savingDay),
   };
 }

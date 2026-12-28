@@ -11,3 +11,20 @@ export async function reverseInvoicePayment(input: unknown) {
   if (error === 'answer_lost') throw new Error('Response lost');
   return error ? { success: false, error } : { success: true };
 }
+
+export async function setOffCredit(input: unknown) {
+  const error = await holdWrite('offset', input);
+  if (error === 'answer_lost') throw new Error('Response lost');
+  return error ? { success: false, error } : { success: true };
+}
+
+export async function listSetOffInvoices() {
+  if (window.offsetCount === -1) return { success: false, error: 'load_failed' };
+  const invoices = Array.from({ length: window.offsetCount ?? 2 }, (_, index) => ({
+    supplier_invoice_id: '40000000-0000-4000-8000-00000000000' + (index + 2),
+    invoice_number: index ? 'NL-' + (204517 + index) : 'NL-204377',
+    due_date: index ? '2027-01-17' : '2026-12-31',
+    open_cents: index === 2 ? 10000 : index ? 148750 : 68400,
+  }));
+  return { success: true, invoices };
+}

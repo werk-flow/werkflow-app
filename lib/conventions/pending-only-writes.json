@@ -1175,6 +1175,10 @@
     "pending": "dialog",
     "reason": "money"
   },
+  "components/rechnungen/open-item-offset.tsx::setOffCredit": {
+    "pending": "dialog",
+    "reason": "money"
+  },
   "components/rechnungen/open-item-payment.tsx::recordOpenItemPayment": {
     "pending": "dialog",
     "reason": "money"

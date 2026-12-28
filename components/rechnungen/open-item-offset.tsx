@@ -1,0 +1,196 @@
+'use client';
+
+import { describeFailure } from '@werkflow/copy/action-messages';
+import { DialogLayout } from '@/components/shared/dialog-layout';
+import type { EmbeddedFormState } from '@/components/shared/form-layout';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useState } from 'react';
+import { useFormDraft } from '@/hooks/use-form-draft';
+import type { OpenItem } from '@/lib/invoices/open-items';
+import {
+  formatGroupedEuroAmount as amountText,
+  formatScreenEuroCents as formatEuroCents,
+} from '@/lib/document-rendering/format';
+import { listSetOffInvoices, setOffCredit } from '@/lib/invoices/open-item-actions';
+import { AMOUNT_KIND } from '@/lib/ui/amount-input';
+import { focusFirstInvalidField } from '@/lib/ui/field-validation';
+import { formatGermanDate } from '@/lib/utils';
+import {
+  amountError,
+  parsePaymentAmount as amountOf,
+  PaymentDialog,
+  documentLabel,
+  failures,
+  usePaymentSave,
+  type PaymentProps,
+} from './open-item-payment';
+
+import type { SetOffInvoice } from '@/lib/incoming-invoices/payment-read';
+
+type Choices = Awaited<ReturnType<typeof listSetOffInvoices>>;
+type Opened = { item: OpenItem; choices?: Choices | null };
+export function useOpenItemDialog() {
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const onClose = () => setOpened(null);
+  function open(item: OpenItem, offset = item.setOffInvoiceCount > 0) {
+    const snapshot: Opened = offset ? { item, choices: null } : { item };
+    setOpened(snapshot);
+    if (!offset) return;
+    const show = (choices: Choices) =>
+      setOpened((current) => (current === snapshot ? { item, choices } : current));
+    void listSetOffInvoices(item.id).then(show, () => show({ success: false, error: 'load_failed' }));
+  }
+  return {
+    open,
+    dialog:
+      opened &&
+      (opened.choices === undefined ? (
+        <PaymentDialog item={opened.item} onClose={onClose} />
+      ) : (
+        <OffsetDialog
+          item={opened.item}
+          choices={opened.choices}
+          retry={() => open(opened.item)}
+          onClose={onClose}
+          onRefund={() => open(opened.item, false)}
+        />
+      )),
+  };
+}
+type OffsetProps = PaymentProps & { choices: Choices | null; retry: () => void; onRefund: () => void };
+
+function offsetOption(row: SetOffInvoice) {
+  const day = row.due_date ? ', fällig ' + formatGermanDate(row.due_date) : '';
+  return {
+    value: row.supplier_invoice_id,
+    label: `${row.invoice_number ?? 'Ohne Nummer'}: ${formatEuroCents(row.open_cents)} offen${day}`,
+  };
+}
+
+function offsetHint(amount: number | null | undefined, open: number, problem?: string) {
+  if (amount && !problem) return `Danach sind noch ${formatEuroCents(open - amount)} auf der Rechnung offen.`;
+}
+
+const offsetFailures = {
+  ...failures,
+  set_off_exceeds_open: failures.set_off_exceeds_open + ' Öffne den Posten erneut und prüfe den Betrag.',
+};
+
+function useOffsetForm({ item, onClose, choices: data, retry }: OffsetProps): EmbeddedFormState {
+  const { draft, edit } = useFormDraft(() => ({ invoiceId: '', amount: '' }));
+  const [attempted, attempt] = useState(false);
+  const { save, attemptKey, error, pending } = usePaymentSave(onClose, offsetFailures);
+  if (data && !data.success)
+    return {
+      kind: 'failed',
+      message: describeFailure(data.error, failures, 'Die offenen Rechnungen konnten nicht geladen werden.'),
+      retry,
+    };
+  const invoice =
+    data?.invoices.find((row) => row.supplier_invoice_id === draft.invoiceId) ?? data?.invoices[0];
+  if (!data || !invoice) return offsetLoadingForm();
+  const options = data.invoices.map(offsetOption);
+  const maximum = Math.min(item.creditCents, invoice.open_cents);
+  const text = draft.invoiceId ? draft.amount : amountText(maximum);
+  const amount = amountOf(text);
+  const problem = !amount ? amountError : amount > maximum ? failures.set_off_exceeds_open : undefined;
+  const picker = {
+    value: invoice.supplier_invoice_id,
+    options,
+    disabled: pending,
+    onChange: (invoiceId: string) => {
+      const next = data.invoices.find((row) => row.supplier_invoice_id === invoiceId);
+      if (next) edit({ invoiceId, amount: amountText(Math.min(item.creditCents, next.open_cents)) });
+    },
+  };
+  return {
+    kind: 'ready',
+    error,
+    submit: { label: 'Verrechnen', pending, pendingLabel: 'Wird verrechnet…' },
+    onSubmit: () => {
+      attempt(true);
+      if (focusFirstInvalidField({ amount: problem }) || !amount) return;
+      const payload = {
+        creditNoteId: item.id,
+        invoiceId: invoice.supplier_invoice_id,
+        amountCents: amount,
+      };
+      save(
+        () => setOffCredit({ ...payload, attemptKey: attemptKey(payload) }),
+        'Die Gutschrift ist verrechnet.',
+      );
+    },
+    sections: [
+      {
+        fields: (
+          <>
+            <Field density="form" label="Rechnung" required htmlFor="invoice">
+              {options.length > 5 ? (
+                <SearchableSelect {...picker} id="invoice" ariaLabel="Rechnung" />
+              ) : (
+                <RadioGroup {...picker} />
+              )}
+            </Field>
+            <Field
+              density="form"
+              label="Betrag"
+              required
+              htmlFor="amount"
+              error={attempted && problem}
+              description={offsetHint(amount, invoice.open_cents, problem)}
+            >
+              <Input
+                kind={AMOUNT_KIND}
+                value={text}
+                disabled={pending}
+                onChange={(event) =>
+                  edit({ invoiceId: invoice.supplier_invoice_id, amount: event.target.value })
+                }
+              />
+            </Field>
+          </>
+        ),
+      },
+    ],
+  };
+}
+
+function OffsetDialog(props: OffsetProps) {
+  const form = useOffsetForm(props);
+  const credit = formatEuroCents(props.item.creditCents);
+  return (
+    <DialogLayout
+      open
+      onOpenChange={(open) => !open && props.onClose()}
+      showDescriptionOnPhone
+      title="Gutschrift verrechnen"
+      description={`${documentLabel(props.item)}, ${credit} Guthaben. Auf der Rechnung ist danach weniger offen, Geld fließt dabei nicht.`}
+      state={{
+        kind: 'form',
+        form,
+        secondaryAction: { label: 'Erstattung erfassen', onClick: props.onRefund },
+      }}
+    />
+  );
+}
+
+function offsetLoadingForm(): EmbeddedFormState {
+  return {
+    kind: 'loading',
+    submit: { label: 'Verrechnen' },
+    sections: [
+      {
+        fields: (
+          <>
+            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-20 w-full" />
+          </>
+        ),
+      },
+    ],
+  };
+}

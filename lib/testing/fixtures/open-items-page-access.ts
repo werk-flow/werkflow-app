@@ -168,14 +168,14 @@ for (const role of ['buero', 'admin'] as const) {
   }
 }
 
-assert.deepEqual(refreshed, []);
+assert.equal(refreshed.length, 0);
 world.rpc = () => ({ data: ROW.id, error: null });
 for (const [operation, write] of writes) {
   refreshed.length = 0;
   assert.deepEqual(await write(), { success: true });
   assert.deepEqual(refreshed, [
     '/rechnungen/offene-posten',
-    ...(operation === 'record_supplier_invoice_payment' ? [] : ['/rechnungen/' + ROW.id]),
+    (operation === 'record_supplier_invoice_payment' ? '/rechnungen/eingang/' : '/rechnungen/') + ROW.id,
   ]);
 }
 
@@ -247,6 +247,114 @@ assert.deepEqual(await reverseInvoicePayment({ ...undo, attemptKey: crypto.rando
   error: 'payment_not_reversible',
 });
 assert.deepEqual(refreshed, ['/rechnungen/offene-posten', '/rechnungen/' + ROW.id]);
+const { readSupplierPayments } = await import('@/lib/incoming-invoices/payment-read');
+const { setOffCredit, listSetOffInvoices } = await import('@/lib/invoices/open-item-actions');
+const supplierUndo = { ...undo, side: 'supplier' } as const;
+const offset = { ...payment, creditNoteId: crypto.randomUUID() };
+const supplierPath = '/rechnungen/eingang/' + ROW.id;
+world.tables.employee_records = [{ id: CALLER_ID, user_id: CALLER_ID, organization_id: ORGANIZATION_A }];
+world.tables.work_leads = [
+  { organization_id: ORGANIZATION_A, project_id: CALLER_ID, employee_record_id: CALLER_ID, ended_at: null },
+];
+signInAs(world, 'employee');
+world.adminClientRequests = 0;
+assert.equal(await readSupplierPayments(ROW.id), null);
+for (const operation of [
+  () => listSetOffInvoices(ROW.id),
+  () => recordOpenItemPayment({ ...payment, side: 'supplier' }),
+  () => setOffCredit(offset),
+  () => reverseInvoicePayment(supplierUndo),
+])
+  assert.deepEqual(await operation(), { success: false, error: 'not_authorized' });
+assert.equal(world.adminClientRequests, 0);
+
+for (const role of ['admin', 'buero'] as const) {
+  signInAs(world, role);
+  world.activeOrganizationCookie = ORGANIZATION_B;
+  world.tables.invoice_payments = [original];
+  assert.deepEqual(await reverseInvoicePayment(supplierUndo), { success: false, error: 'invoice_not_found' });
+  const supplierEntry = { ...original, invoice_id: null, supplier_invoice_id: ROW.id };
+  for (const patch of [{ organization_id: ORGANIZATION_B }, { supplier_invoice_id: crypto.randomUUID() }]) {
+    world.tables.invoice_payments = [{ ...supplierEntry, ...patch }];
+    assert.deepEqual(await reverseInvoicePayment(supplierUndo), {
+      success: false,
+      error: 'invoice_not_found',
+    });
+  }
+  world.tables.invoice_payments = [supplierEntry];
+  world.rpc = ({ name, args }) => {
+    assert.equal(args.p_actor_id, CALLER_ID);
+    assert.equal(args.p_organization_id, ORGANIZATION_A);
+    if (name === 'get_supplier_invoice_payments')
+      return {
+        data: {
+          ...ROW,
+          state: 'approved',
+          supplier_invoice_id: ROW.id,
+          paid_cents: 0,
+          refunded_cents: 0,
+          reduction_cents: 0,
+          facts: [],
+          set_offs: [],
+        },
+        error: null,
+      };
+    if (name === 'list_set_off_invoices')
+      return {
+        data:
+          args.p_credit_note_id === offset.creditNoteId
+            ? [{ supplier_invoice_id: ROW.id, invoice_number: 'NL-1', due_date: null, open_cents: 100 }]
+            : [],
+        error: null,
+      };
+    if (name === 'set_off_supplier_credit' && args.p_credit_note_id !== offset.creditNoteId)
+      return { data: null, error: { code: 'P0001', message: 'supplier_invoice_not_found' } };
+    if (name === 'set_off_supplier_credit' && args.p_supplier_invoice_id !== ROW.id)
+      return { data: null, error: { code: 'P0001', message: 'supplier_mismatch' } };
+    return { data: ROW.id, error: null };
+  };
+  assert.equal((await readSupplierPayments(ROW.id))?.openCents, ROW.open_cents);
+  assert.equal(await readSupplierPayments(ORGANIZATION_B), null);
+  assert.equal((await listSetOffInvoices(offset.creditNoteId)).success, true);
+  assert.equal((await listSetOffInvoices(ORGANIZATION_B)).success, false);
+  assert.deepEqual(await setOffCredit({ ...offset, creditNoteId: ORGANIZATION_B }), {
+    success: false,
+    error: 'supplier_invoice_not_found',
+  });
+  assert.deepEqual(await setOffCredit({ ...offset, invoiceId: ORGANIZATION_B }), {
+    success: false,
+    error: 'supplier_mismatch',
+  });
+  refreshed.length = 0;
+  assert.deepEqual(await setOffCredit(offset), { success: true });
+  assert.deepEqual(refreshed, [
+    '/rechnungen/offene-posten',
+    supplierPath,
+    '/rechnungen/eingang/' + offset.creditNoteId,
+  ]);
+  refreshed.length = 0;
+  assert.deepEqual(await reverseInvoicePayment(supplierUndo), { success: true });
+  assert.deepEqual(refreshed, ['/rechnungen/offene-posten', supplierPath]);
+  for (const error of ['supplier_invoice_not_payable', 'open_amount_changed', 'set_off_exceeds_open']) {
+    world.rpc = () => ({ data: null, error: { code: 'P0001', message: error } });
+    refreshed.length = 0;
+    const result =
+      error === 'set_off_exceeds_open'
+        ? await setOffCredit(offset)
+        : await recordOpenItemPayment({
+            ...payment,
+            side: 'supplier',
+            kind: 'skonto',
+            expectedOpenCents: 102,
+          });
+    assert.deepEqual(result, { success: false, error });
+    assert.deepEqual(refreshed, [
+      '/rechnungen/offene-posten',
+      supplierPath,
+      ...(error === 'set_off_exceeds_open' ? ['/rechnungen/eingang/' + offset.creditNoteId] : []),
+    ]);
+  }
+}
 const verified = await import('@/lib/data/cached');
 mock.module('@/lib/data/cached', () => ({
   ...verified,

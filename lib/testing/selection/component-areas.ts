@@ -58,6 +58,7 @@ const COMPONENT_AREAS: readonly (readonly [string, readonly string[], readonly s
       'offers',
       'incoming-invoices',
       'incoming-record',
+      'incoming-payments',
       'incoming-comparison',
       'incoming-decision',
       'incoming-values',

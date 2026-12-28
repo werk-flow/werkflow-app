@@ -34,7 +34,14 @@ const REST = [
 type Rest = (typeof REST)[number]['value'];
 const missing = INVOICE_FAILURE_MESSAGES.invoice_not_found;
 const retryHere = ANSWER_LOST + ' Bleib dafür in diesem Fenster.';
-const failures = {
+export const failures = {
+  credit_note_not_approved: 'Die Gutschrift ist nicht mehr freigegeben.',
+  supplier_invoice_not_approved: 'Die Rechnung ist nicht mehr freigegeben.',
+  set_off_exceeds_open: 'Der Betrag ist höher als das Guthaben oder der offene Rechnungsbetrag.',
+  set_off_not_found: 'Für diese Gutschrift ist keine passende Rechnung mehr offen.',
+  supplier_mismatch: 'Rechnung und Gutschrift gehören zu verschiedenen Lieferanten.',
+  not_a_credit_note: 'Dieser Beleg ist keine Gutschrift.',
+  supplier_invoice_is_credit_note: 'Wähle eine Rechnung statt einer Gutschrift.',
   invoice_not_found: missing,
   supplier_invoice_not_found: missing,
   supplier_invoice_not_payable: 'Die Rechnung ist nicht mehr zur Zahlung freigegeben.',
@@ -47,29 +54,35 @@ const failures = {
     'Prüfe deine Eingaben. Du kannst höchstens den Rechnungsbetrag als Skonto oder Nachlass abziehen.',
 };
 
-type PaymentProps = { item: OpenItem; onClose: () => void };
+export type PaymentProps = { item: OpenItem; onClose: () => void };
 export function paymentTitle(item: OpenItem) {
   return item.creditCents > 0 ? 'Erstattung erfassen' : 'Zahlung erfassen';
 }
-function documentLabel(item: OpenItem) {
+export function documentLabel(item: OpenItem) {
   const name =
     'customerName' in item
       ? (item.recipientName ?? item.customerName)
       : (item.supplierName ?? 'Unbekannter Lieferant');
   return (item.number ?? 'Ohne Nummer') + ', ' + name;
 }
-function parsePaymentAmount(text: string) {
+export function parsePaymentAmount(text: string) {
   return parseEuroCents(AMOUNT_KIND.normalize(text).value, Number.MAX_SAFE_INTEGER);
 }
-const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
+export const amountError = 'Gib einen Betrag über 0\u00a0€ ein.';
 
 export function usePaymentSave(onClose: () => void, messages: Readonly<Record<string, string>> = failures) {
   const { showBanner } = useBanner();
   const { run, isPending } = usePendingTask();
   const [error, setError] = useState<string | null>(null);
-  // One key per opening. A refusal rolls the claim back. After an uncertain answer even a changed
-  // amount must not cause a second payment if the first press already succeeded.
-  const [attemptKey] = useState(() => crypto.randomUUID());
+  // Keep each supplier retry with its exact payload, even after an intervening edit.
+  // Customer dialogs keep their single key across all edits.
+  const [attempts] = useState(() => new Map<string, string>());
+  function attemptKey(payload?: object) {
+    const body = JSON.stringify(payload ?? null);
+    const key = attempts.get(body) ?? crypto.randomUUID();
+    attempts.set(body, key);
+    return key;
+  }
   function save(write: () => Promise<ActionResult>, message: string) {
     void run(async () => {
       setError(null);
@@ -96,7 +109,9 @@ function restOf(item: OpenItem, amount: number, day: string, choice: Rest | null
     terms &&
     day &&
     day <= terms.until &&
-    (terms.amountCents === null ? item.skontoCents === 0 : rest <= terms.amountCents - item.skontoCents);
+    (terms.amountCents === null
+      ? 'supplierName' in item || item.skontoCents === 0
+      : rest <= terms.amountCents - item.skontoCents);
   const kind = choice ?? (within ? 'skonto' : 'payment');
   let description;
   if (terms && kind === 'skonto') {
@@ -146,15 +161,18 @@ function usePayment(props: PaymentProps) {
       canReduce && kind !== 'payment'
         ? { kind, expectedOpenCents: balance, reason: draft.reason }
         : { kind: refund ? ('refund' as const) : ('payment' as const) };
+    const payload = {
+      invoiceId: item.id,
+      side,
+      amountCents: amount,
+      day: draft.day,
+      ...action,
+    } satisfies Omit<Parameters<typeof recordOpenItemPayment>[0], 'attemptKey'>;
     save(
       () =>
         recordOpenItemPayment({
-          attemptKey,
-          invoiceId: item.id,
-          side,
-          amountCents: amount,
-          day: draft.day,
-          ...action,
+          ...payload,
+          attemptKey: attemptKey(side === 'supplier' ? payload : undefined),
         }),
       refund ? 'Die Erstattung ist erfasst.' : 'Die Zahlung ist erfasst.',
     );
