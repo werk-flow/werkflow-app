@@ -181,7 +181,7 @@ $$;
 revoke all on function app_private.erase_photo_case(uuid, uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function app_private.erase_photo_case(uuid, uuid, uuid, uuid) to service_role;
 
--- As in 20271222120054_ask_a_customer_for_what_is_missing.sql.
+-- As in 20271222120117_ask_a_customer_for_what_is_missing.sql.
 -- Refusals: not_authorized, automation_not_released, photo_case_not_found, photo_case_has_request,
 -- photo_case_has_work, photo_case_in_use.
 create or replace function public.delete_photo_case(
