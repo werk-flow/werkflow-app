@@ -1,6 +1,10 @@
 // Rule test: the agents' Supabase MCP server starts only on staging, read-only, on the machine's
 // agent token, which reaches the server only in its environment. Every value here is made up.
+// check:changed scans scripts/mcp/supabase-dev.ts
 import { expect, test } from 'bun:test';
+import { copyFileSync, mkdirSync, symlinkSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { temporaryDirectory } from '../testing/temporary-directory';
 
 import { devMcpLaunch } from './supabase-dev-mcp';
 
@@ -62,4 +66,34 @@ test('without the refs from the environments doc or the agent token, nothing sta
   const missing = launch([`--project-ref=${refs.dev}`], { token: undefined });
   expect(missing).toHaveProperty('refusal');
   expect(JSON.stringify(missing)).toContain('agent-access:check');
+});
+
+// A checkout without the environments doc reaches the project check only after imports and resolution.
+test.each([
+  ['checkout', 'The project refs cannot be read'],
+  ['done', 'The project refs cannot be read'],
+  ['failed', 'worktree setup failed'],
+  ['stuck', 'worktree setup timed out'],
+])('the wrapper respects worktree setup before loading packages (%s)', (scenario, reason) => {
+  const cwd = temporaryDirectory('mcp-setup-');
+  const wrapper = 'scripts/mcp/supabase-dev.ts';
+  mkdirSync(join(cwd, 'scripts/mcp'), { recursive: true });
+  copyFileSync(resolve(import.meta.dir, '../..', wrapper), join(cwd, wrapper));
+  for (const name of ['lib', 'packages', ...(scenario === 'checkout' ? ['node_modules'] : [])])
+    symlinkSync(resolve(import.meta.dir, '../..', name), join(cwd, name), 'dir');
+  const result = Bun.spawnSync({
+    cmd: [
+      process.execPath,
+      '--no-install',
+      '--preload',
+      resolve(import.meta.dir, '../testing/fixtures/mcp-setup.ts'),
+      wrapper,
+      scenario,
+    ],
+    cwd,
+    env: { HOME: cwd },
+  });
+  expect(result.stdout.toString()).toBe('');
+  expect(result.stderr.toString()).toContain(`[supabase] Refused: ${reason}`);
+  expect(result.exitCode).toBe(1);
 });
