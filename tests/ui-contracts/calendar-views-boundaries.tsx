@@ -518,6 +518,7 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
   const [search, setSearch] = useState('');
   const [populated, setPopulated] = useState(false);
   const [absent, setAbsent] = useState(false);
+  const [date, setDate] = useState('2026-09-07');
   const [phone, setPhone] = useState(false);
   const [loading, setLoading] = useState(false);
   const [horizonWeeks, setHorizonWeeks] = useState<1 | 4>(1);
@@ -612,6 +613,7 @@ export function CalendarBoardContractFixture(): React.JSX.Element {
               />
             )}
             <Plantafel
+              phoneSelection={{ date, select: setDate }}
               anchorIso="2026-09-08"
               todayIso="2026-09-08"
               preferences={{

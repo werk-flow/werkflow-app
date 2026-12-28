@@ -84,6 +84,8 @@ function usePlannedVisitRows(
       ? `${organizationId}:${employeeRecordId ?? 'own'}:${dateIso}:${attempt}`
       : null;
   const [answer, setAnswer] = useState<{ key: string; notice: VisitsNotice | null } | null>(null);
+  // Returning to a day starts a fresh read, even if the intervening day never answered.
+  if (answer && answer.key !== requestKey) setAnswer(null);
   useEffect(() => {
     if (!requestKey || !organizationId || !dateIso) return;
     const controller = new AbortController();
