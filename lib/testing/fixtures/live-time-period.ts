@@ -67,6 +67,7 @@ export function seedLiveTimePeriod(time: LiveTime, userId: string | null, rows: 
       ],
       projects: [{ id: 'project-1', organization_id: PERIOD_ORGANIZATION, project_number: 'P-1' }],
       ...recorded,
+      'rpc:read_job_time_correction_applications': recorded.time_correction_applications ?? [],
       'rpc:read_time_correction_applications': recorded.time_correction_applications ?? [],
       ...rows,
     },

@@ -63,11 +63,15 @@ function check(status: string, body: string, { exit = 0, trace = false } = {}) {
   writeFileSync(join(stub, 'status'), status);
   writeFileSync(join(stub, 'body'), body);
   writeFileSync(join(stub, 'exit'), String(exit));
+  const workflow = join(checkout, 'workflow');
+  mkdirSync(join(workflow, 'supabase/migrations'), { recursive: true });
+  writeFileSync(join(workflow, 'supabase/migrations/20261201090000_later.sql'), '');
   const result = spawnSync('bash', [...(trace ? ['-x'] : []), script], {
-    cwd: checkout,
+    cwd: workflow,
     encoding: 'utf8',
     env: {
       NODE_ENV: 'test',
+      GITHUB_WORKSPACE: checkout,
       PATH: `${stub}:${process.env.PATH ?? ''}`,
       STUB: stub,
       SUPABASE_DEV_READ_TOKEN: TOKEN,

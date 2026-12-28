@@ -136,7 +136,23 @@ const deleteBlock = (...ids: string[]) => deleteEntry(named(...ids));
 assert.deepEqual(await moveTime(closedIn, '2026-03-10T07:30:00.000Z'), refused);
 assert.deepEqual(await moveTime(closedOut, '2026-04-03T15:00:00.000Z'), refused);
 assert.deepEqual(await change(closedIn, { jobId: null }), refused);
-assert.deepEqual(await change(closedIn, { entryType: 'break_end' }), refused);
+const start = '20000000-0000-4000-8000-000000000011';
+const pause = '20000000-0000-4000-8000-000000000009';
+const resume = '20000000-0000-4000-8000-000000000010';
+tables.time_entries?.push(
+  entry(start, 'clock_in', '2026-03-11T07:00:00.000Z'),
+  entry(pause, 'break_start', '2026-03-11T11:00:00.000Z'),
+  entry(resume, 'break_end', '2026-03-11T11:30:00.000Z'),
+);
+assert.deepEqual(
+  await saveEntryBlock({
+    ...named(start, pause, resume),
+    changes: [{ id: resume, entryType: 'clock_out', jobId: null }],
+    removedIds: [pause],
+    addedBreaks: [],
+  }),
+  refused,
+);
 assert.equal(timestampOf(closedIn), '2026-03-10T07:00:00.000Z');
 assert.equal(timestampOf(closedOut), '2026-03-10T15:00:00.000Z');
 

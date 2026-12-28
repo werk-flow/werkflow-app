@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { PageHeaderActions } from '@/components/shared/page-action';
+import { VisitLegend } from '@/components/shared/calendar-visit';
 import { CalendarGrid, CalendarGridHead, CalendarGridRows } from '@/components/shared/calendar-grid';
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
@@ -96,7 +97,7 @@ function moveCellFocus(event: React.KeyboardEvent<HTMLDivElement>, root: HTMLEle
 }
 
 /** What every row of the board shares; a row adds its own model, index and jobs. */
-type BoardRowShared = Omit<BoardRowProps, 'model' | 'rowIndex' | 'jobs'>;
+type BoardRowShared = Omit<BoardRowProps, 'model' | 'rowIndex' | 'jobs' | 'overlaps' | 'running'>;
 
 function sharedRowProps(
   { vacation, sickness, school, preferences, actions }: PlantafelProps,
@@ -122,7 +123,7 @@ function sharedRowProps(
 
 /** The team groups with their headers and rows; the row index runs across the groups for the arrow keys. */
 function boardTeamGroups(
-  { groups, jobsByRow }: Pick<PlantafelModel, 'groups' | 'jobsByRow'>,
+  { groups, jobsByRow, overlaps, running }: PlantafelModel,
   collapsedTeams: ReadonlySet<string>,
   setCollapsedTeams: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
   shared: BoardRowShared,
@@ -147,6 +148,8 @@ function boardTeamGroups(
                 model={model}
                 rowIndex={rowIndex}
                 jobs={jobsByRow.get(model.key) ?? []}
+                overlaps={overlaps.rows.get(model.key)}
+                running={running.get(model.key)}
               />
             );
           })}
@@ -250,6 +253,8 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
     view;
   const { columns, rowModels, jobsByRow } = model;
 
+  const conflicts = model.overlaps.count;
+  const conflictLabel = conflicts ? `${conflicts} ${conflicts === 1 ? 'Konflikt' : 'Konflikte'}` : null;
   if (phone) {
     // Without rows the phone list would call every day free; it shows what the filters hid instead.
     if (rowModels.length === 0) return <NoBoardRows onReset={props.onResetFilters} />;
@@ -258,6 +263,10 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       <>
         {model.searchHidesVisits && <NoBoardVisits onReset={props.onResetFilters} />}
         <PhoneBoard
+          overlaps={model.overlaps.rows}
+          running={model.running}
+          nowMs={view.rowView.nowMs}
+          compact={preferences.density === 'compact'}
           columns={columns}
           rowModels={rowModels}
           jobsByRow={jobsByRow}
@@ -280,7 +289,9 @@ export function Plantafel(props: PlantafelProps): React.JSX.Element {
       <PageHeaderActions>
         {actions.isManager && ` · ${peopleCount} Mitarbeiter`}
         {` · ${visitCount} ${visitCount === 1 ? 'Einsatz' : 'Einsätze'}`}
+        {conflictLabel && ` · ${conflictLabel}`}
       </PageHeaderActions>
+      <VisitLegend />
       <CalendarGrid
         ref={rootRef}
         role="grid"

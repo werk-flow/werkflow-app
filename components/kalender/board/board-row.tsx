@@ -1,5 +1,6 @@
 'use client';
 
+import type { RowOverlaps } from '@/lib/calendar/visit-overlaps';
 import { PlainButton } from '@/components/ui/plain-button';
 import { InitialsStack } from '@/components/ui/avatar';
 import {
@@ -54,6 +55,8 @@ type LaneEntry = BoardSpanItem &
 
 export type BoardRowProps = {
   model: BoardRowModel;
+  overlaps: RowOverlaps | undefined;
+  running: string | undefined;
   rowIndex: number;
   columns: BoardColumn[];
   jobs: CalendarJob[];
@@ -179,6 +182,7 @@ function boardRowCell(
     <BoardCell
       key={column.date}
       column={column}
+      ranges={props.overlaps?.ranges.get(column.date)}
       columnIndex={columnIndex}
       rowIndex={rowIndex}
       row={row}
@@ -207,6 +211,7 @@ function boardRowLane(
       <CalendarLane key={item.key} {...placement}>
         <BarSegment
           tone={item.pending ? 'absence-pending' : 'absence'}
+          school={item.absenceKind === 'school'}
           edge="single"
           label={item.label}
           startDate={item.startDate}
@@ -218,6 +223,8 @@ function boardRowLane(
   return (
     <BoardRowCard
       key={item.key}
+      conflict={props.overlaps?.visits.has(item.job.id) ?? false}
+      running={props.running === item.job.id}
       job={item.job}
       startDate={item.startDate}
       {...placement}
@@ -254,6 +261,7 @@ export const BoardRow = memo(function BoardRow(props: BoardRowProps) {
     <CalendarRow
       data-board-row={model.key}
       aria-label={rowLabel}
+      overlaps={Boolean(props.overlaps)}
       lanes={laneCount}
       density={compact ? 'compact' : 'comfortable'}
     >
