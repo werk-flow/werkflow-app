@@ -68,20 +68,21 @@ export async function surfaceDestination(
   return isDynamicRoute(route) ? detailDestination(route, page, world, businessDate) : { route };
 }
 
+export const AUDIT_INCOMING_SUPPLIER = 'Haustechnik Sonnenberg und Partner GmbH';
+
 /** Uploads one incoming invoice into the organization the page is signed in to, which need not be the world's own. */
 async function incomingRecordDestination(
   page: Page,
   world: TestWorld,
   organizationId: string,
 ): Promise<{ route: string; heading: string }> {
-  const heading = 'Haustechnik Sonnenberg und Partner GmbH';
   const id = await surfaceFixture(world, `incoming.record.${organizationId}`, async () => {
     const draft = STANDARD_RATE_INVOICE;
     const xml = toEn16931(
       calculateInvoice({
         ...draft,
-        number: 'RE-' + crypto.randomUUID().slice(0, 8),
-        seller: { ...draft.seller, name: heading },
+        number: 'RE-2026-0417',
+        seller: { ...draft.seller, name: AUDIT_INCOMING_SUPPLIER },
         delivery: { kind: 'date', date: '2026-11-10' },
         paymentTerms: { ...draft.paymentTerms, discount: null },
         lines: draft.lines.slice(1, 2),
@@ -98,7 +99,7 @@ async function incomingRecordDestination(
     await dismissDialog(layer);
     return saved.supplier_invoice_id;
   });
-  return { route: '/rechnungen/eingang/' + id, heading };
+  return { route: '/rechnungen/eingang/' + id, heading: AUDIT_INCOMING_SUPPLIER };
 }
 
 export async function openIncomingRecord(
