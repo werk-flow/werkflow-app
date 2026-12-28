@@ -7,9 +7,8 @@
 # lib/security/edge-functions.test.ts fails until it is. --use-api bundles on Supabase's side, so
 # the runner pulls no Docker image and meets no registry rate limit.
 #
-# It deploys the source in ./supabase/functions. A rollback puts an older commit's source there,
-# which may lack a function added since: --present-only skips that one with a warning, and it
-# keeps serving its newer version, which the older code does not call. A release names every one.
+# It deploys the source in ./supabase/functions. A rollback or release fallback may predate a
+# named function. --present-only leaves that function untouched. All other deploys require it.
 # Needs SUPABASE_ACCESS_TOKEN and the Supabase CLI.
 set -euo pipefail
 

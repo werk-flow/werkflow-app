@@ -13,7 +13,7 @@ case "$FULL_RESULT" in
     fi
     test -n "$RED_RUN" || { echo "::error::Missing full run."; exit 1; }
     ;;
-  failure) RED_RUN="$GITHUB_RUN_ID" ;;
+  failure | cancelled) RED_RUN="$GITHUB_RUN_ID" ;;
   *) echo "::error::Unexpected full run result: $FULL_RESULT"; exit 1 ;;
 esac
 if test "$MODE" != scheduled && test "$MODE" != dry-run; then

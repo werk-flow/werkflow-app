@@ -198,7 +198,7 @@ test('a later failure replaces a pass, on a page the Link header names', () => {
   expect(manual.outputs).toContain('release=true');
 });
 
-test('a failed attempt counts while its rerun still runs', () => {
+test('an unfinished rerun displaces a failure and requires the release to test its starting commit', () => {
   actionsChecks([
     { conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' },
     { conclusion: 'failure', completed_at: T },
@@ -206,11 +206,11 @@ test('a failed attempt counts while its rerun still runs', () => {
   ]);
   const result = decide();
   expect(result.urls.some((url) => url.includes('/jobs?filter=all&'))).toBe(true);
-  expect(result.outputs).toContain('skip=red-run');
+  expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
 });
 
 test('a non-success that ends in the same second as a pass wins the tie, whatever its name sorts as', () => {
-  for (const conclusion of ['failure', 'timed_out', 'stale']) {
+  for (const conclusion of ['failure', 'timed_out', 'cancelled', 'stale']) {
     actionsChecks([
       { conclusion, completed_at: T },
       { conclusion: 'success', completed_at: T },
@@ -335,8 +335,7 @@ test('an unfinished check or a rerun still on Plan displaces an earlier green at
       { name, conclusion: null, completed_at: null, status: 'in_progress', run_attempt: 2 },
     ]);
     const result = decide();
-    expect(result.outputs).toContain('red_run=1');
-    expect(result.outputs).not.toContain('verified=true');
+    expect(result.outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
   }
 });
 
@@ -379,7 +378,7 @@ test('missing or invalid attempt numbers stop the gate before grouping jobs', ()
 test('a cancelled attempt without Check blocks an older pass but yields to a later green', () => {
   const cancelled = { name: 'Full run / Plan', conclusion: 'cancelled', completed_at: T };
   actionsChecks([{ conclusion: 'success', completed_at: '2026-11-21T08:00:00Z' }, cancelled]);
-  expect(decide().outputs).toContain('red_run=1');
+  expect(decide().outputs).toEqual([`sha=${commit}`, 'verified=false', 'release=true']);
   actionsChecks([cancelled, { conclusion: 'success', completed_at: '2026-11-21T10:00:00Z' }]);
   expect(decide().outputs).toContain('verified=true');
 });

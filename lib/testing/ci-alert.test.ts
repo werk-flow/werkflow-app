@@ -656,10 +656,12 @@ test('the release reports a red suite on main independently of shipping and link
     FULL_RESULT: '${{ needs.full.result }}',
     RELEASE_REPORT: 'main',
   });
-  for (const RED_RUN of ['', '42']) {
+  expect(release.step('alert', main).if).toContain("needs.full.result == 'cancelled'");
+  for (const FULL_RESULT of ['failure', 'cancelled', 'skipped']) {
+    const RED_RUN = FULL_RESULT === 'skipped' ? '42' : '';
     const calls = report(main, {
       RED_RUN,
-      FULL_RESULT: RED_RUN ? 'skipped' : 'failure',
+      FULL_RESULT,
       RELEASE_REPORT: 'main',
     });
     expect(calls).toContain('issue create --title CI alert: full run on main');
@@ -669,7 +671,7 @@ test('the release reports a red suite on main independently of shipping and link
     expect(calls).not.toContain('--assignee');
   }
   const results = release.text('jobs', 'alert', 'steps', 1, 'env', 'RESULTS');
-  expect(results.match(/needs\.[a-z]+\.result/g)).toEqual(
+  expect(Array.from(results.match(/needs\.[a-z]+\.result/g) ?? [])).toEqual(
     ['candidate', 'select', 'dev', 'audit', 'release', 'smoke', 'proof'].map((job) => `needs.${job}.result`),
   );
   const shipped = {

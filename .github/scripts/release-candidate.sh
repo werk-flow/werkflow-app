@@ -53,7 +53,7 @@ conclusion="$(echo "$latest" | cut -d ' ' -f 2)"
 if test "$conclusion" = success; then
   verified=true
   plan="reuses its green full run"
-elif test "$mode" != manual && test -n "$latest"; then
+elif [[ "$mode" != manual && -n "$conclusion" && "$conclusion" != unfinished && "$conclusion" != incomplete ]]; then
   # A scheduled release never reruns a red full run until it passes; main is repaired through a PR.
   echo "red_run=$(cut -d ' ' -f 4 <<< "$latest")" >> "$GITHUB_OUTPUT"
   skip red-run "The newest full run on main (${sha}) ended ${conclusion}: $(echo "$latest" | cut -d ' ' -f 3)"

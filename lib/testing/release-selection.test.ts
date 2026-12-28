@@ -2,7 +2,7 @@
 // the last migration attempt can replace a red main commit.
 import { beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readWorkflow } from './ci-workflow';
 import { GITHUB_CURL_STUB } from './github-api-stub';
@@ -117,6 +117,7 @@ test('both kinds of red select by first-parent order, excluding side branches an
   indexRuns([later, 'success'], [first, 'success'], [side, 'success'], [moved, 'success']);
   for (const env of [
     { FULL_RESULT: 'failure' },
+    { FULL_RESULT: 'cancelled' },
     { FULL_RESULT: 'skipped', RED_RUN: '32' },
     { FULL_RESULT: 'skipped', RED_RUN: '32', MODE: 'dry-run' },
   ] as const) {
@@ -149,7 +150,11 @@ test('the migration attempt is eligible but an earlier green is held and names t
 
 test('manual red and an unverified skipped suite never select a commit', () => {
   indexRuns([first, 'success']);
-  for (const env of [{ MODE: 'manual' }, { FULL_RESULT: 'skipped' }] as const) {
+  for (const env of [
+    { MODE: 'manual' },
+    { MODE: 'manual', FULL_RESULT: 'cancelled' },
+    { FULL_RESULT: 'skipped' },
+  ] as const) {
     expect(choose(env)).toMatchObject({ status: 1, output: '', calls: [] });
   }
 });
@@ -193,6 +198,17 @@ test('only selection can rescue a failed suite, and all later jobs use the selec
     DEPLOYMENT: '${{ needs.release.outputs.deployment }}',
   });
   expect(workflow.step('alert', 'Close the rollback this release ended').env).toMatchObject({ SHA: chosen });
+});
+
+test('only a fallback can omit functions added after the selected commit', () => {
+  const name = 'Deploy the edge functions to PROD';
+  mkdirSync(join(stub, '.github/scripts'), { recursive: true });
+  writeFileSync(join(stub, '.github/scripts/deploy-edge-functions.sh'), 'echo "mode=${2:-strict}"');
+  const deploy = (SHA: string) =>
+    workflow.runStep('release', name, { cwd: stub, env: { SHA, GITHUB_SHA: head } });
+  expect(deploy(head)).toEqual({ passed: true, output: 'mode=strict\n' });
+  expect(deploy(later)).toEqual({ passed: true, output: 'mode=--present-only\n' });
+  expect(workflow.step('release', name).env).toMatchObject({ SHA: chosen });
 });
 
 test('rollback reads the selected migration attempt even when the run started on a newer commit', () => {

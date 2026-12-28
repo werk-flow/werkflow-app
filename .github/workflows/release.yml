@@ -272,7 +272,12 @@ jobs:
       - name: Deploy the edge functions to PROD
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: bash .github/scripts/deploy-edge-functions.sh jbgaqpdjauzoocplgdsn
+          SHA: ${{ needs.select.outputs.sha }}
+        run: |
+          # A fallback can predate a function named by the starting commit.
+          args=()
+          if test "$SHA" != "$GITHUB_SHA"; then args+=(--present-only); fi
+          bash .github/scripts/deploy-edge-functions.sh jbgaqpdjauzoocplgdsn "${args[@]}"
 
       - name: Advance production
         env:
@@ -376,7 +381,7 @@ jobs:
           if test -n "$REASON"; then SKIP=red-run; SKIP_REASON="$REASON"; fi
           bash .github/scripts/alert-issue.sh run "$TITLE" "$RESULTS" "$SKIP" "$SKIP_REASON"
       - name: Report the full run on main
-        if: ${{ !cancelled() && (needs.candidate.outputs.red_run || needs.full.result == 'failure' || needs.full.result == 'success') }}
+        if: ${{ !cancelled() && (needs.candidate.outputs.red_run || needs.full.result == 'failure' || needs.full.result == 'cancelled' || needs.full.result == 'success') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
